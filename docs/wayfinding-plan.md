@@ -1,6 +1,6 @@
 # Wayfinding: indoor and outdoor maps on TINNOX CMS (milestone plan)
 
-Date: 2026-12-10, revised 2026-12-15. Status: **PROPOSED**, except W12 (Michael, 14 December 2026: "start phase 0"); phase 0 is under way (section 9). No board card exists yet (section 12 proposes them; the board changes only on Michael's word). Every claim about this repository was read at `origin/main` `bc580ec` on 10 December and again at `45bde6a` on 15 December 2026; the prototype was read in its own worktree; no figure is measured. Written by Opus 5.5 from the repository, the two earlier wayfinding sessions (27 and 28 November 2026), TINNOX's bid requirements report and web research done on 10 December 2026. Revised by Fable 5.2 on 15 December after a second study of signage products that have wayfinding (section 3.8) and a second read of the code. Both reviews are recorded in section 14; sources are in section 13.
+Date: 2026-12-10, revised 2026-12-15. Status: **PROPOSED**, except W12 (Michael, 14 December 2026: "start phase 0"). Phase 0 steps 0.1 to 0.3 are done on branch `claude/wayfinding-stage-1a` (two local commits, not yet a pull request; section 14.3); the walk on a phone, step 0.4, is left. No board card exists yet (section 12 proposes them; the board changes only on Michael's word). Every claim about this repository was read at `origin/main` `bc580ec` on 10 December and again at `45bde6a` on 15 December 2026; the prototype was read in its own worktree; no figure is measured. Written by Opus 5.5 from the repository, the two earlier wayfinding sessions (27 and 28 November 2026), TINNOX's bid requirements report and web research done on 10 December 2026. Revised by Fable 5.2 on 15 December after a second study of signage products that have wayfinding (section 3.8) and a second read of the code. Both reviews are recorded in section 14; sources are in section 13.
 
 Sources in the repository: `docs/decisions-2026-11.md` (DEC-13, DEC-17, DEC-23, DEC-33, DEC-35, DEC-36, DEC-40); `docs/security/threat-model.md`; `docs/security/control-matrix.md`; `docs/tinnox-mvp-spec.md` section 9 (interactive kiosks and touch out of release 1); `docs/yodeck-gap-analysis-2026-11-28.md` (the wayfinding row); `docs/deployment-plan-2026-11-24.md` section 8.1 (hostnames); `docs/sso-design.md`; `docs/implementation-backlog.md` (H1, Epic J). Outside it: TINNOX's bid requirements report and matrix (rows TR-50 to TR-62 and TR-126), and Part E1 of the Monash wayfinding tender, both in Michael's bid folder.
 
@@ -286,7 +286,7 @@ All tables have `org_id`, forced row-level security, the tenant policy and compo
 
 The stage 1A app grows; its rules stay.
 
-- The same policy, with `connect-src 'self'`: the page calls only `/map/v1/` on its own host. Headers as stage 1A: `Permissions-Policy: geolocation=(self), camera=(), microphone=()`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`, COOP, `nosniff`, HSTS.
+- The same policy, with `connect-src 'self'`: the page calls only `/map/v1/` on its own host. The policy is sent as a response header on every response of the host as well as in the page's meta element: MapLibre's worker takes its policy from its own response, not from the page (found in the phase 0 review; the development servers do this since then). Other headers as stage 1A: `Permissions-Policy: geolocation=(self), camera=(), microphone=()`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`, COOP, `nosniff`, HSTS.
 - The token and the deep-link values (`from`, `to`, `step-free`, `level`) live in the fragment, so they reach no server and no referrer; the page reads them, posts only the token, and never writes them into the page.
 - The page checks the answer against the contract before it draws anything, as stage 1A checks its files. No address in the map data becomes a link in phases 0 to 3; if place details later carry web addresses, only `https` ones, shown with their host.
 - Search, categories, levels, the route and its steps all run on the phone. The page shows the public title and the host at the top, and an "About this map" panel says that the page never asks for a name, a password or a payment, and that the map is published by the organisation named.
@@ -305,7 +305,7 @@ The stage 1A app grows; its rules stay.
 
 ### 6.6 The edge and hosting
 
-- A third site block in `infra/deploy/Caddyfile`: `{$MAP_HOST}` serves the page's build as `static_app` and forwards exactly `/map/v1/*` to the API, with the page headers plus the `Permissions-Policy` line. `infra/deploy/Dockerfile.web` builds the page and deletes its source maps, as it does the portal's and the player's (`infra/deploy/Dockerfile.web:37`; stage 1A's build writes them); DNS gets the name (W10).
+- A third site block in `infra/deploy/Caddyfile`: `{$MAP_HOST}` serves the page's build as `static_app` and forwards exactly `/map/v1/*` to the API, with the page headers, the `Permissions-Policy` line and the page's whole Content-Security-Policy as a header (held equal to the build's by a test, as the development edge's is). `infra/deploy/Dockerfile.web` builds the page and deletes its source maps, as it does the portal's and the player's (`infra/deploy/Dockerfile.web:37`; stage 1A's build writes them); DNS gets the name (W10).
 - Everything is served from Sydney (DEC-13). A content delivery network in front of the map host would cache public map documents at edges outside Australia, and CloudFront has no Australia-only option (prototype-m0, section 9): not without a DEC-13 review.
 - The test site first (`map.test.tinnox-one.com.au`), on the stage 0 server; production with CMS-37.
 
@@ -393,12 +393,14 @@ Each step goes up as its own pull request with tests.
 
 ### Phase 0: land stage 1A (W12, decided)
 
+Steps 0.1 to 0.3 were done on 15 December 2026 (section 14.3). Step 0.4 is Michael's.
+
 | Step | What | Build | Review | Size |
 |---|---|---|---|---|
 | 0.1 | Port the prototype onto current `main`: the new files, the shared-file edits re-applied by hand (lint layers, Dockerfiles with the source-map deletion, `TRANSPORT_FILES`, test counts), nothing git-ignored, no private map | Sonnet: a copy and small edits | Fable reads the shared-file diff: the lint layers are a security control | S |
 | 0.2 | Review in two parts. Security: the page's policy and build checks, the development map server's path handling, the development edge, the lint layers. Engine: the checker and the route finder against their rules, and what their tests miss | Fable, one reviewer per part | | S |
 | 0.3 | Fix the findings | Opus; Sonnet for one-line fixes | Fable checks each fix | S |
-| 0.4 | The walk on a phone (iPhone first, then Android) with the development edge, and a note of what was seen: accuracy, the policy on iOS, wake lock | Michael, with Opus | | S |
+| 0.4 | The walk on a phone (iPhone first, then Android) with the development edge, and a note of what was seen: accuracy, the policy on iOS (the map's worker under the header policy was tried in Chromium only), wake lock, and whether a phone standing still keeps getting fixes or shows "No recent position" | Michael, with Opus | | S |
 
 Gate: CI is green on the pull request; the page works on a phone on a site walk; the result is written down.
 
@@ -406,9 +408,9 @@ Gate: CI is green on the pull request; the page works on a phone on a site walk;
 
 | Step | What | Build | Review | Size |
 |---|---|---|---|---|
-| 1.1 | Format 2 contracts (section 5.2), the format 1 conversion, the limits | Fable: every later phase stands on it | Opus | M |
-| 1.2 | Checker 2: levels, connectors, reachability per profile, audience, sensitive names, with a spatial index so its work grows near-linearly | Fable: it decides what may be published | Opus | L |
-| 1.3 | Graph and route finder across levels with profiles and closures; property tests | Opus | Fable: a wrong route is a safety fault (T28) | M |
+| 1.1 | Format 2 contracts (section 5.2), the format 1 conversion, the limits. From the phase 0 review: a third coordinate is a fault, not dropped (ends at one place on two floors were joined); the checker's output is a type of its own, so nothing routes on an unchecked map; latitudes past 85° and a site across longitude 180 are refused or handled; a road or area name that shows nothing is stored as no name | Fable: every later phase stands on it | Opus | M |
+| 1.2 | Checker 2: levels, connectors, reachability per profile, audience, sensitive names, with a spatial index so its work grows near-linearly. From the phase 0 review: reachability follows one-way roads (a dock behind a one-way road the wrong way passed, then had no route); a dead end a few metres short of another road gets a warning; a road that doubles back over itself is looked for; the hub-shaped map that took 6.7 s at stage 1A's limits joins the limits test | Fable: it decides what may be published | Opus | L |
+| 1.3 | Graph and route finder across levels with profiles and closures; property tests. From the phase 0 review: the start snaps by the trail's heading or the road it was on, not only the nearest road (opposite one-way lanes 6 m apart flipped a route between 100 m and 406 m); the vehicle profile avoids roads lower than the vehicle, where stage 1A only shows the lowest clearance; the property generator draws off-road starts, roads of three or more segments and duplicate geometry | Opus | Fable: a wrong route is a safety fault (T28) | M |
 | 1.4 | Directions as text, with landmarks | Opus | Opus | M |
 | 1.5 | IMDF to format 2 and back, with a written mapping table | Opus | Fable: it parses files from outside | M |
 | 1.6 | A synthetic indoor and outdoor test site in the repository (made-up names), and the phone page on format 2 (levels, step-free choice, steps list) | Sonnet | Opus | M |
@@ -425,7 +427,7 @@ Gate: the synthetic site routes on foot, step-free and by vehicle across levels;
 | 2.3 | The public route `/map/v1/open`: lookup, same 404, Origin refusal, failure guard, limits, counts | Fable | Opus | M |
 | 2.4 | Portal: Apps › Wayfinding, import with the checker's list, publish with the public preview and the confirmation, links with QR codes and print sheets | Opus | Opus | L |
 | 2.5 | The page loads through the link; the deep-link contract written down; the page's "About this map" text and the privacy statement's paragraph, for a lawyer's read before the first external customer | Sonnet | Opus | S |
-| 2.6 | Edge, Dockerfile and test-site deploy of `map.test.tinnox-one.com.au` | Opus | Fable: a new public host | S |
+| 2.6 | Edge, Dockerfile and test-site deploy of `map.test.tinnox-one.com.au`. From the phase 0 review, before the page is public: no source maps served; the page's bundle no longer carries the portal's route and role tables (it imports the whole contracts package today); MapLibre's BSD-3 notice ships with the build; `img-src` narrowed if MapLibre draws without `data:` and `blob:`; lint for the HTML MapLibre makes of a source's attribution | Opus | Fable: a new public host | S |
 | 2.7 | Threat model T23 to T29, controls, residuals; cross-organisation, roles and audit tests; an end-to-end journey from import to a route on an emulated phone | Opus | Fable | M |
 | 2.8 | Review of the whole phase, security first | | Fable | M |
 
@@ -607,3 +609,28 @@ By Fable 5.2, a different model from the plan's author, at Michael's request: "r
 **Not changed, on purpose:** real geodata instead of a traced picture; no SMS; no 3D; destinations kept on the phone.
 
 **Not checked:** the vendor claims themselves; 22Miles's feature list beyond search extracts; nothing was measured.
+
+### 14.3 Phase 0: port, review and fixes (2026-12-15)
+
+Branch `claude/wayfinding-stage-1a`, cut from `origin/main` `45bde6a`: commit `ce6289c` (the port) and `1bb45fa` (the fixes). Local commits, not pushed.
+
+| Step | Who | Result |
+|---|---|---|
+| 0.1 Port | Sonnet; the shared-file diff read by Fable | The prototype's files copied unchanged; lint layers, Dockerfiles, lint fixtures and the lockfile re-applied by hand. `maplibre-gl` 6.20.0 is the one new dependency |
+| 0.2 Review, security | Fable 5.2 | Nothing above Medium: two Medium, seven Low, three observations |
+| 0.2 Review, engine | Fable 5.2, with scripts and a comparison of the route finder against an independent one on 2,452 random maps (no mismatch) | Two High, eight Medium, three Low, one observation |
+| 0.3 Fixes, security | Fable 5.2, reviewed by Opus (three Low found and fixed) | Fixed |
+| 0.3 Fixes, engine | Opus, read by Fable; one slowdown found by a failing limit test and fixed | Fixed |
+
+**Fixed now** (commit `1bb45fa`): a copy of a road no longer defeats a one-way road (a new fault, `overlapping_roads`); "arrived" needs the distance by road, holds until 40 m away, and is never shown on a late or stale fix; the route shows its lowest clearance; a position that is not a number has no route; the policy is also a response header, so it binds the map's worker; the policy checks can no longer be passed by a commented-out, weakened or misplaced element; map files are read with a 1 MB cap and a deadline; a place name must show something, and look-alike names count as one; lint refuses MapLibre's HTML and script sinks; the development map server refuses symlinks.
+
+**Deferred to named steps** (the prototype is not deployed, and each is rewritten or first exposed in that step): steps 1.1, 1.2, 1.3 and 2.6 above carry them.
+
+**Found outside wayfinding:**
+
+- The port commit shifted lines of `eslint.config.js` and twenty line pointers in `docs/security/controls.json` went stale, which `npm run check:controls` caught; they are moved in the fix commit. The port's own check list had not included that command.
+- `packages/contracts/src/text.ts` accepts a name made only of invisible characters for every name in the CMS (a screen, a playlist), not only for places. The wayfinding contract now refuses it for places; the shared rule is unchanged and is a question for Michael.
+
+**Checked on the final state:** lint, typecheck, format, the docs, controls, shortcuts and migrations checks, the unit project in full (its total on 15 December 2026 is the floor in `tests/test-counts.json`), the page's build, and the built page in Chromium (a route drawn, the worker's response carrying the policy, an empty console).
+
+**Not done:** integration and browser suites (the change touches no API, database or portal code; CI runs them on the pull request); a phone; Safari. No round folder was made under `docs/reviews/`: the outcome rule there registers every deferred finding as a residual with an owner and a date, which is Michael's to accept, so the reviewers' findings are summarised here, in steps 1.1 to 2.6 and in the fix commit's message until he says whether he wants a registered round.
