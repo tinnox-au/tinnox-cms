@@ -39,6 +39,7 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'deleteTag',
   'deleteFolder',
   'deleteApp',
+  'deleteWebPage',
   'deletePlaylist',
   'deleteSchedule',
   'deleteLayout',

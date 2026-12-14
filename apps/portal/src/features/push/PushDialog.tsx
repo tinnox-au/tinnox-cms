@@ -40,6 +40,7 @@ import {
   type PushGroup,
   type PushGroupId,
 } from '../../lib/pushDialog.ts';
+import { pushIssueText } from '../../lib/screenStatusPush.ts';
 import { summariseSelection, toggleAll, toggleOne } from '../../lib/selection.ts';
 import {
   Banner,
@@ -701,7 +702,7 @@ function PushRow({
         <ul className="tx-push-row__issues" data-testid="push-row-issues">
           {view.issues.map((issue, index) => (
             <li key={index}>
-              {issue.message} <span className="tx-code">{issue.code}</span>
+              {pushIssueText(issue)} <span className="tx-code">{issue.code}</span>
             </li>
           ))}
         </ul>

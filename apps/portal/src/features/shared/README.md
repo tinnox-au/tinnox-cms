@@ -4,10 +4,27 @@ Parts that several portal v2 pages need: tags, folders, media thumbnails, playli
 
 ```tsx
 import {
-  FolderSelect, InUseList, MediaThumb, MoveToFolderDialog, PlaylistMosaic, PlaylistPickerDialog,
-  PushStatePill, SchedulePickerDialog, ScreenPickerDialog, ScreenStatusPill, TagChips,
-  TagFilter, TagPicker, TagsDialog, useFolders, useNow, useTags,
-  type FoldersResource, type TagsResource, type TagsDialogItem, type MoveToFolderItem,
+  FolderSelect,
+  InUseList,
+  MediaThumb,
+  MoveToFolderDialog,
+  PlaylistMosaic,
+  PlaylistPickerDialog,
+  PushStatePill,
+  SchedulePickerDialog,
+  ScreenPickerDialog,
+  ScreenStatusPill,
+  TagChips,
+  TagFilter,
+  TagPicker,
+  TagsDialog,
+  useFolders,
+  useNow,
+  useTags,
+  type FoldersResource,
+  type TagsResource,
+  type TagsDialogItem,
+  type MoveToFolderItem,
 } from '../shared/index.ts';
 ```
 
@@ -41,11 +58,14 @@ interface TagsResource {
   added: (tag: TagDto) => void; // a tag useNewTag just created: in `tags` from the next render, then read again
 }
 
-function useNewTag(tags: TagsResource, options: {
-  onCreated: (tag: TagDto) => void; // put it where the person was choosing
-  readOnly?: boolean; // the role may not create tags here
-  subject?: string; // in a dialog: useOpening(open)
-}): NewTagForm; // DraftSave<null, { name, colour }>: give it to TagChecklist/TagPicker as `create`
+function useNewTag(
+  tags: TagsResource,
+  options: {
+    onCreated: (tag: TagDto) => void; // put it where the person was choosing
+    readOnly?: boolean; // the role may not create tags here
+    subject?: string; // in a dialog: useOpening(open)
+  },
+): NewTagForm; // DraftSave<null, { name, colour }>: give it to TagChecklist/TagPicker as `create`
 ```
 
 ```tsx
@@ -71,11 +91,14 @@ interface FoldersResource {
   added: (folder: FolderDto) => void; // a folder useNewFolder just created
 }
 
-function useNewFolder(folders: FoldersResource, options: {
-  onCreated: (folder: FolderDto) => void; // make it the choice
-  readOnly?: boolean;
-  subject?: string; // in a dialog: useOpening(open)
-}): NewFolderForm; // DraftSave<string, string>: the typed name; give it to FolderSelect as `create`
+function useNewFolder(
+  folders: FoldersResource,
+  options: {
+    onCreated: (folder: FolderDto) => void; // make it the choice
+    readOnly?: boolean;
+    subject?: string; // in a dialog: useOpening(open)
+  },
+): NewFolderForm; // DraftSave<string, string>: the typed name; give it to FolderSelect as `create`
 ```
 
 ```tsx
@@ -155,8 +178,15 @@ interface TagPickerProps {
 
 ```tsx
 <Field label="Tags">
-  {(control) => <TagPicker {...control} tags={tags} value={draft.tagIds} collapsible
-    onChange={(tagIds) => setDraft({ ...draft, tagIds })} />}
+  {(control) => (
+    <TagPicker
+      {...control}
+      tags={tags}
+      value={draft.tagIds}
+      collapsible
+      onChange={(tagIds) => setDraft({ ...draft, tagIds })}
+    />
+  )}
 </Field>
 // then, in the save (lib/patchOf.ts, D24: only what changed since the version the draft was edited from):
 // sendChanges(patchOf({ tagIds: editedFrom.tagIds }, { tagIds: [...draft.tagIds] }), (patch) => api.patchMedia(base.id, patch), base)
@@ -169,7 +199,11 @@ Test ids (with the default `testId`): `shared-tag-picker`, `-chosen`, `-toggle` 
 ## TagsDialog
 
 ```ts
-interface TagsDialogItem { id: string; name: string; tagIds: readonly string[] } // a MediaDto or DisplayDto fits
+interface TagsDialogItem {
+  id: string;
+  name: string;
+  tagIds: readonly string[];
+} // a MediaDto or DisplayDto fits
 
 interface TagsDialogProps {
   open: boolean;
@@ -213,8 +247,14 @@ interface FolderSelectProps {
 
 ```tsx
 <Field label="Folder">
-  {(control) => <FolderSelect {...control} folders={folders} value={draft.folderId}
-    onChange={(folderId) => setDraft({ ...draft, folderId })} />}
+  {(control) => (
+    <FolderSelect
+      {...control}
+      folders={folders}
+      value={draft.folderId}
+      onChange={(folderId) => setDraft({ ...draft, folderId })}
+    />
+  )}
 </Field>
 // then, in the save: sendChanges(patchOf({ folderId: editedFrom.folderId }, { folderId: draft.folderId }), (patch) => api.patchMedia(base.id, patch), base)
 ```
@@ -226,7 +266,11 @@ Test ids: `shared-folder-select`, `-control` (the select), `-new`, `-form`, `-fo
 ## MoveToFolderDialog
 
 ```ts
-interface MoveToFolderItem { id: string; name: string; folderId: string | null } // a MediaDto fits
+interface MoveToFolderItem {
+  id: string;
+  name: string;
+  folderId: string | null;
+} // a MediaDto fits
 
 interface MoveToFolderDialogProps {
   open: boolean;
@@ -240,8 +284,13 @@ interface MoveToFolderDialogProps {
 ```
 
 ```tsx
-<MoveToFolderDialog open={moveTarget !== null} onClose={() => setMoveTarget(null)}
-  items={moveTarget ?? []} folders={folders} onMoved={() => reload()} />
+<MoveToFolderDialog
+  open={moveTarget !== null}
+  onClose={() => setMoveTarget(null)}
+  items={moveTarget ?? []}
+  folders={folders}
+  onMoved={() => reload()}
+/>
 ```
 
 A radio list: "Library root" and every folder with its file count, a search field from nine folders up, and "New folder" (the new folder becomes the choice; while a move is on its way its small form takes nothing). When all items are in one place the dialog starts on it. "Move here" sends `patchMedia(id, { folderId })` for each item that is not there already, one after another; it is soft-disabled, with a note, when nothing would move. All moved: `onMoved`, close, toast "3 files moved to Promotions". Some failed: the same failure list and "Try again" as `TagsDialog`, and the same rule: no "Try again" after a refusal by role. It reloads `folders` after every attempt. Enter on a chosen radio confirms. `AssignToScreens` (`features/playlists/list/`) hides "Try again" after a refusal by role in the same way.
@@ -282,8 +331,11 @@ interface PlaylistMosaicProps {
 ```
 
 ```tsx
-<NameCell name={playlist.name} to={`/playlists/${playlist.id}`}
-  media={<PlaylistMosaic size="sm" mediaIds={playlist.previewMediaIds} kinds={playlist.kinds} />} />
+<NameCell
+  name={playlist.name}
+  to={`/playlists/${playlist.id}`}
+  media={<PlaylistMosaic size="sm" mediaIds={playlist.previewMediaIds} kinds={playlist.kinds} />}
+/>
 ```
 
 One thumbnail fills the tile, two share it side by side, three put the first beside two stacked ones, four make a grid; none (an empty or app-only playlist) shows a playlist placeholder. Decorative (`aria-hidden`). A summary does not say which preview is an image and which a video: when `kinds` holds one kind, every cell is requested as that kind; in a mixed playlist without `kindOf`, a cell is tried as a video first and as an image second (two requests for an image), so pass `kindOf` where the media list is at hand.
@@ -314,21 +366,40 @@ interface PlaylistPickerDialogProps {
 const [open, setOpen] = useState(false);
 // In a page with an EditorPage the page calls this above it and adds `assign` to its drafts.
 const assign = useDraftSave({
-  name: null, saved: display, draftOf: () => null, isDirty: () => false, guard: 'pending',
+  name: null,
+  saved: display,
+  draftOf: () => null,
+  isDirty: () => false,
+  guard: 'pending',
   subject: useOpening(open),
   // A playlist id also takes a schedule off the screen.
   save: ({ base, value }: Submitted<DisplayDto, null, PlaylistSummaryDto>) =>
-    sendChanges(playlistAssignmentPatch(base, value.id), (patch) => api.patchDisplay(base.id, patch), base),
+    sendChanges(
+      playlistAssignmentPatch(base, value.id),
+      (patch) => api.patchDisplay(base.id, patch),
+      base,
+    ),
   onSavedAnywhere: refreshPending,
-  onSaved: () => { setOpen(false); toast.success('Playlist assigned'); },
+  onSaved: () => {
+    setOpen(false);
+    toast.success('Playlist assigned');
+  },
 });
 
-<PlaylistPickerDialog open={open} onClose={() => setOpen(false)}
+<PlaylistPickerDialog
+  open={open}
+  onClose={() => setOpen(false)}
   title="Assign content"
   description={`Nothing changes on the screen until you push.${anyHasOtherContent([display]) ? ` ${CONTENT_REPLACED_NOTE}` : ''}`}
-  confirmLabel="Assign playlist" currentId={display.assignedPlaylist?.id ?? null}
-  drafts={[assign]} failure={assign.failure} failureWords={ASSIGN_WORDS}
-  onConfirm={(playlist) => { if (playlist !== null) assign.submit(playlist); }} />
+  confirmLabel="Assign playlist"
+  currentId={display.assignedPlaylist?.id ?? null}
+  drafts={[assign]}
+  failure={assign.failure}
+  failureWords={ASSIGN_WORDS}
+  onConfirm={(playlist) => {
+    if (playlist !== null) assign.submit(playlist);
+  }}
+/>;
 ```
 
 Loads `api.listPlaylists()` afresh each time it opens. A search field (name and description) over a radio list; each row shows the mosaic, the name and "3 items · 0:45". Focus starts in the search field; Tab reaches the list, arrows move the choice, Enter confirms. The current choice is scrolled into view. States: skeleton rows, load error with "Try again", "No playlists yet" with a link to Playlists, "No playlist matches" with "Clear search". The footer shows the count ("4 of 34 playlists" while searching).
@@ -360,12 +431,22 @@ interface SchedulePickerDialogProps {
 ```
 
 ```tsx
-<SchedulePickerDialog open={open} onClose={close}
-  title="Assign content" confirmLabel="Assign schedule"
+<SchedulePickerDialog
+  open={open}
+  onClose={close}
+  title="Assign content"
+  confirmLabel="Assign schedule"
   description={`Choose the schedule for ${display.name}. Nothing changes on the screen until you push. Screens need player 0.4.0 or later to play a schedule's events.`}
   currentId={display.assignedSchedule?.id ?? null}
-  busy={busy} failure={failure} failureWords={ASSIGN_WORDS}
-  onConfirm={(schedule) => { assign.submit(schedule); /* its save: assignmentPatch(base, { kind: 'schedule', id: schedule.id }) */ }} />
+  busy={busy}
+  failure={failure}
+  failureWords={ASSIGN_WORDS}
+  onConfirm={(schedule) => {
+    assign.submit(
+      schedule,
+    ); /* its save: assignmentPatch(base, { kind: 'schedule', id: schedule.id }) */
+  }}
+/>
 ```
 
 A clone of `PlaylistPickerDialog` without the mosaic and without "none": content is removed from a screen on the screen's page. Loads `api.listSchedules()` afresh each time it opens. A search field (name, description and the default playlist's name) over a radio list; each row shows a calendar icon, the name and "Default: Reception loop · 2 events" (`scheduleSummaryLabel` in `lib/schedules.ts`). Keyboard, states and footer as in `PlaylistPickerDialog`: "No schedules yet" links to Schedules, "No schedule matches" offers "Clear search". Assigning a schedule takes a playlist off the screen (the API clears the other side).
@@ -394,11 +475,20 @@ interface ScreenPickerDialogProps {
 ```
 
 ```tsx
-<ScreenPickerDialog open={open} onClose={close} multiple title="Assign to screens"
+<ScreenPickerDialog
+  open={open}
+  onClose={close}
+  multiple
+  title="Assign to screens"
   confirmLabel={(count) => (count === 1 ? 'Assign to 1 screen' : `Assign to ${count} screens`)}
-  disabledReason={(display) => (display.assignedPlaylist?.id === playlist.id ? 'Already has this playlist' : null)}
-  drafts={[assign]} failure={assign.failure} failureWords={ASSIGN_WORDS}
-  onConfirm={(displays) => assign.submit(displays)} />
+  disabledReason={(display) =>
+    display.assignedPlaylist?.id === playlist.id ? 'Already has this playlist' : null
+  }
+  drafts={[assign]}
+  failure={assign.failure}
+  failureWords={ASSIGN_WORDS}
+  onConfirm={(displays) => assign.submit(displays)}
+/>
 ```
 
 Loads `api.listDisplays()` and `api.listDisplayStatuses()` afresh each time it opens. Each row: the screen's name, "Assigned: Reception loop", "Assigned: schedule Weekdays" (a screen with a schedule), "Assigned: layout Lobby split" (a screen with a layout) or "Nothing assigned", and its `ScreenStatusPill` with the time of the last report. Search matches the name, the description and the assigned playlist, schedule or layout. `description` may be a function of the chosen screens, because the picker loads the screens itself and the caller cannot otherwise know what they hold: the two playlist pages use it to add `CONTENT_REPLACED_NOTE` once a ticked screen has a schedule or a layout. With `multiple`: an "All screens" box (or "All screens found" while searching) with the mixed state, and "2 of 33 screens chosen" in the footer; Space toggles a row and Enter does not confirm. Single: Enter on a chosen radio confirms. If only the statuses cannot be read, the screens are still listed and a warning says so with the error code. Other states as in `PlaylistPickerDialog` ("No screens yet" links to Add screen).
@@ -420,44 +510,57 @@ interface ScreenStatusPillProps {
 
 ```tsx
 const statuses = useLoad(loadStatuses, 10_000);
-const byId = useMemo(() => new Map((statuses.state.status === 'ready' ? statuses.state.data : []).map((v) => [v.displayId, v])), [statuses.state]);
+const byId = useMemo(
+  () =>
+    new Map(
+      (statuses.state.status === 'ready' ? statuses.state.data : []).map((v) => [v.displayId, v]),
+    ),
+  [statuses.state],
+);
 
-<ScreenStatusPill view={byId.get(display.id)} loading={statuses.state.status === 'loading'}
-  fetchedAt={statuses.state.status === 'ready' ? statuses.state.fetchedAt : undefined} />
+<ScreenStatusPill
+  view={byId.get(display.id)}
+  loading={statuses.state.status === 'loading'}
+  fetchedAt={statuses.state.status === 'ready' ? statuses.state.fetchedAt : undefined}
+/>;
 ```
 
 A kit `StatusPill` with an icon, and the time of the last report under it (`below`), beside it (`inline`), or for assistive technology only (`hidden`, where the page already shows that time next to the pill). With `fetchedAt` the age keeps counting once a second, on one shared timer however many pills are showing. The wrapper carries `data-summary` and `data-stale` exactly as the API sent them, plus `data-kind`.
 
-| API summary | Label | Tone |
-|---|---|---|
-| `in_sync` (paired, not stale) | In sync | ok |
-| `standing_by` | Standing by | neutral |
-| `updating` | Updating | warn |
-| `stale` | Not reporting | warn |
-| `error` | Error | danger |
-| `awaiting_player` | Waiting for player | warn |
-| `nothing_published` | Nothing pushed | neutral |
-| `unpaired` | Not paired | neutral |
+| API summary                   | Label              | Tone    |
+| ----------------------------- | ------------------ | ------- |
+| `in_sync` (paired, not stale) | In sync            | ok      |
+| `standing_by`                 | Standing by        | neutral |
+| `updating`                    | Updating           | warn    |
+| `stale`                       | Not reporting      | warn    |
+| `error`                       | Error              | danger  |
+| `awaiting_player`             | Waiting for player | warn    |
+| `nothing_published`           | Nothing pushed     | neutral |
+| `unpaired`                    | Not paired         | neutral |
 
 Guarantees (unit-tested in `lib/screenStatus.test.ts`): the ok tone needs `in_sync`, paired and not stale together; an `in_sync` summary that arrives stale reads "Not reporting", and one that arrives unpaired "Not paired", both in the warn tone; staleness comes only from the API's flag, never from the age of a report; no text contains "online", "offline" or "display". For the M0 status facts of the screen page (desired, downloaded, active, player state, staging, the `STALE` badge) keep using `presentStatus` from `lib/status.ts`; `screenStatus(view, elapsedMs)` gives the pill's `label`, `tone`, `detail` and a screen-worded `explanation` for the headline.
 
 ## PushStatePill
 
 ```ts
-interface PushStatePillProps { state: PushState; testId?: string; className?: string } // testId default 'shared-push-state'
+interface PushStatePillProps {
+  state: PushState;
+  testId?: string;
+  className?: string;
+} // testId default 'shared-push-state'
 ```
 
 ```tsx
-<PushStatePill state={row.state} />   // row of api.getPushPlan().items
+<PushStatePill state={row.state} /> // row of api.getPushPlan().items
 ```
 
-| State | Label | Tone |
-|---|---|---|
+| State              | Label            | Tone    |
+| ------------------ | ---------------- | ------- |
 | `nothing_assigned` | Nothing assigned | neutral |
-| `never_pushed` | Not pushed yet | warn |
-| `changes` | Changes waiting | warn |
-| `up_to_date` | Up to date | neutral |
-| `blocked` | Blocked | danger |
+| `never_pushed`     | Not pushed yet   | warn    |
+| `changes`          | Changes waiting  | warn    |
+| `up_to_date`       | Up to date       | neutral |
+| `blocked`          | Blocked          | danger  |
 
 "Up to date" is neutral on purpose: it compares what is assigned with what was pushed and says nothing about what the player reports, so it does not borrow the tone of "In sync". The wrapper carries `data-state`. `presentPushState(state).detail` is one sentence explaining the state.
 
@@ -494,10 +597,17 @@ function elementByTestId(testId: string): () => HTMLElement | null;
 ```
 
 ```tsx
-<DeleteMediaDialog targets={deleteTargets} onClose={close} onDeleted={afterDelete}
-  rowFocus={{ mode: deleteMode, order: list.rows.map((m) => m.id),
+<DeleteMediaDialog
+  targets={deleteTargets}
+  onClose={close}
+  onDeleted={afterDelete}
+  rowFocus={{
+    mode: deleteMode,
+    order: list.rows.map((m) => m.id),
     row: rowByTestId('media-library-row-', 'media-library-tile-'),
-    primary: elementByTestId('media-library-add') }} />
+    primary: elementByTestId('media-library-add'),
+  }}
+/>
 ```
 
 For delete dialogs (media, playlists, tags, layouts, schedules, apps, folders, alert addresses, members, invites). The order is read when the dialog opens. When the control that opened it has gone, focus goes to the "Actions for …" button of the row after the deleted one, else the row before, else `primary()`; after a bulk delete to the first remaining row's actions button, else the select-all checkbox, else `primary()`. The choice of neighbour is `rowFocusCandidates` in `lib/rowFocus.ts` (unit-tested).
@@ -515,7 +625,9 @@ The list of what still uses the thing being deleted, in the layout, schedule and
 ```tsx
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx'; // by its file path, not through index.ts
 
-{readOnly && <ReadOnlyNote>You can view this playlist. Editors make changes.</ReadOnlyNote>}
+{
+  readOnly && <ReadOnlyNote>You can view this playlist. Editors make changes.</ReadOnlyNote>;
+}
 ```
 
 One info `Banner`, first in the body of an editor (or a section of the screen page) that the signed-in role opens read-only (`docs/portal-v2/stage-c.md` section 7.3). One line: what the person can do here and who makes changes, never an instruction to act.
@@ -542,14 +654,14 @@ Words that depend on what the reader can do (SCR-18 to SCR-20). Each is an entry
 
 ## Pure logic (src/lib, unit-tested, no DOM)
 
-| Module | Exports |
-|---|---|
-| `lib/screenStatus.ts` | `screenStatus(view, elapsedSinceFetchMs)` → `{ kind, tone, label, detail, explanation, summary, stale, reportBadge, lastReportText, lastReportAgeSeconds }`; `SCREEN_STATUS_KINDS`, `SCREEN_STATUS_LABELS`, `screenStatusKindOf(summary)` (for the counters of `api.getOverview().displays.bySummary`), `screenStatusTone(kind)`, `screenStatusGroup(kind)` → `'in_sync' \| 'pending' \| 'attention' \| 'not_paired'` (`in_sync`: in sync, standing by; `pending`: updating, waiting for player, nothing pushed; `attention`: error, not reporting); types `ScreenStatus`, `ScreenStatusKind`, `ScreenStatusTone`, `ScreenStatusGroup` |
-| `lib/screenStatusPush.ts` | `presentPushState(state)` → `{ state, tone, label, detail }`, `PUSH_STATE_PRESENTATIONS`, type `PushStatePresentation` |
-| `lib/tagColours.ts` | `TAG_COLOUR_LABELS`, `tagColourLabel`, `suggestTagColour(tags)`, `sortTags`, `tagsById`, `resolveTags(tagIds, byId)`, `summariseTags(tags, max)`, `searchTags(tags, query)`, `findTagByName(tags, name)`, `tagNameProblem(name)` (message or null), `matchesTagFilter(itemTagIds, selected, mode = 'any')`, `tagCoverage`, `tagStateWithChanges`, `toggleTagChange`, `tagDelta(changes)`, `NO_TAG_CHANGES`, `MAX_TAGS_PER_ITEM`; types `TagSummary`, `TagCoverage`, `TagChanges` |
-| `lib/folderChoice.ts` | `LIBRARY_ROOT_LABEL`, `sortFolders`, `folderLabel(folderId, byId)`, `findFolderByName`, `folderNameProblem(name, existing?)`, `searchFolders`, `itemsToMove(items, targetFolderId)` |
-| `lib/mediaName.ts` | `mediaDisplayName(media)`, `mediaIsRenamed(media)`, `mediaKindLabel(kind)` ("Image"), `mediaKindPluralLabel(kind)` ("Images"), `mediaKindsLabel(kinds)` ("Images and videos"), `formatDimensions(width, height)` ("1920 × 1080 px" or null), `formatClock(ms)` ("1:05"), `mediaDetailsLabel(media)` ("1280 × 720 px · 0:12" or null), `mediaSizeLabel(media)` ("2.4 MB" or null), `presentMediaStatus(status)` → `{ tone, label }` (Ready, Processing, Failed), `playlistItemCountLabel(n)`, `playlistLengthLabel(totalDurationMs)`, `playlistSummaryLabel(playlist)` ("3 items · 0:45") |
-| `lib/bulkOutcome.ts` | `runInSequence(items, action, onProgress?)` → `{ done, failed }` (one at a time, carries on after a failure), `mergeBulkOutcomes`, `countOf(n, 'file')`, `bulkFailureTitle(failed, total, singular, verb)`; types `BulkOutcome`, `BulkSuccess`, `BulkFailure` |
+| Module                    | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/screenStatus.ts`     | `screenStatus(view, elapsedSinceFetchMs)` → `{ kind, tone, label, detail, explanation, summary, stale, reportBadge, lastReportText, lastReportAgeSeconds }`; `SCREEN_STATUS_KINDS`, `SCREEN_STATUS_LABELS`, `screenStatusKindOf(summary)` (for the counters of `api.getOverview().displays.bySummary`), `screenStatusTone(kind)`, `screenStatusGroup(kind)` → `'in_sync' \| 'pending' \| 'attention' \| 'not_paired'` (`in_sync`: in sync, standing by; `pending`: updating, waiting for player, nothing pushed; `attention`: error, not reporting); types `ScreenStatus`, `ScreenStatusKind`, `ScreenStatusTone`, `ScreenStatusGroup` |
+| `lib/screenStatusPush.ts` | `presentPushState(state)` → `{ state, tone, label, detail }`, `PUSH_STATE_PRESENTATIONS`, type `PushStatePresentation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `lib/tagColours.ts`       | `TAG_COLOUR_LABELS`, `tagColourLabel`, `suggestTagColour(tags)`, `sortTags`, `tagsById`, `resolveTags(tagIds, byId)`, `summariseTags(tags, max)`, `searchTags(tags, query)`, `findTagByName(tags, name)`, `tagNameProblem(name)` (message or null), `matchesTagFilter(itemTagIds, selected, mode = 'any')`, `tagCoverage`, `tagStateWithChanges`, `toggleTagChange`, `tagDelta(changes)`, `NO_TAG_CHANGES`, `MAX_TAGS_PER_ITEM`; types `TagSummary`, `TagCoverage`, `TagChanges`                                                                                                                                                       |
+| `lib/folderChoice.ts`     | `LIBRARY_ROOT_LABEL`, `sortFolders`, `folderLabel(folderId, byId)`, `findFolderByName`, `folderNameProblem(name, existing?)`, `searchFolders`, `itemsToMove(items, targetFolderId)`                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `lib/mediaName.ts`        | `mediaDisplayName(media)`, `mediaIsRenamed(media)`, `mediaKindLabel(kind)` ("Image"), `mediaKindPluralLabel(kind)` ("Images"), `mediaKindsLabel(kinds)` ("Images and videos"), `formatDimensions(width, height)` ("1920 × 1080 px" or null), `formatClock(ms)` ("1:05"), `mediaDetailsLabel(media)` ("1280 × 720 px · 0:12" or null), `mediaSizeLabel(media)` ("2.4 MB" or null), `presentMediaStatus(status)` → `{ tone, label }` (Ready, Processing, Failed), `playlistItemCountLabel(n)`, `playlistLengthLabel(totalDurationMs)`, `playlistSummaryLabel(playlist)` ("3 items · 0:45")                                               |
+| `lib/bulkOutcome.ts`      | `runInSequence(items, action, onProgress?)` → `{ done, failed }` (one at a time, carries on after a failure), `mergeBulkOutcomes`, `countOf(n, 'file')`, `bulkFailureTitle(failed, total, singular, verb)`; types `BulkOutcome`, `BulkSuccess`, `BulkFailure`                                                                                                                                                                                                                                                                                                                                                                          |
 
 `formatBytes`, `formatDurationMs`, `formatAge` and `formatTimestamp` stay in `lib/format.ts`.
 

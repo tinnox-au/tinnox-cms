@@ -33,6 +33,9 @@ import { api } from './api/index.ts';
 import { AuditDetailDialog } from './features/audit/AuditDetailDialog.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { DeleteAppDialog } from './features/apps/DeleteAppDialog.tsx';
+import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
+import { DeleteWebPageDialog } from './features/webPages/DeleteWebPageDialog.tsx';
+import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
 import { EndPairingDialog } from './features/displays/detail/ScreenDetail.tsx';
 import { DeleteScreenDialog } from './features/displays/DeleteScreenDialog.tsx';
 import { ClearEmergencyDialog } from './features/emergency/ClearEmergencyDialog.tsx';
@@ -75,7 +78,7 @@ import { NameDialog } from './features/users/NameDialog.tsx';
 import { RoleDialog } from './features/users/RoleDialog.tsx';
 import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/users/UsersPage.tsx';
 import type { AuditNames } from './lib/auditView.ts';
-import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
+import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
@@ -133,6 +136,14 @@ export interface DialogEntry {
 }
 
 export const T = '2026-11-14T03:00:00.000Z';
+
+/** The ready images a web page's fallback is chosen from (CMS-18). */
+const WEB_PAGE_IMAGES = {
+  status: 'ready',
+  data: [media(1, 'image', { name: 'Closed for the day.png' })],
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
 const noop = () => undefined;
 
 /** What a dialog that reads the push plan sees: no plan yet, and controls that do nothing. */
@@ -1039,6 +1050,65 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               app={app(1) satisfies AppDto}
               onClose={noop}
               onDeleted={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- web pages (CMS-18) ----
+  'features/webPages/AddWebPageDialog.tsx': {
+    scans: [
+      {
+        dialog: 'AddWebPageDialog',
+        name: 'add web page dialog',
+        element: () => (
+          <Host>
+            <AddWebPageDialog
+              open
+              images={WEB_PAGE_IMAGES}
+              onClose={noop}
+              onAdded={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/webPages/EditWebPageDialog.tsx': {
+    scans: [
+      {
+        dialog: 'EditWebPageDialog',
+        name: 'edit web page dialog',
+        element: () => (
+          <Host>
+            <EditWebPageDialog
+              page={webPage(5, { fallbackMediaId: ID(1) })}
+              images={WEB_PAGE_IMAGES}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/webPages/DeleteWebPageDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteWebPageDialog',
+        name: 'delete web page dialog',
+        element: () => (
+          <Host>
+            <DeleteWebPageDialog
+              page={webPage(5)}
+              onClose={noop}
+              onDeleted={noop}
+              onReread={noop}
               rowFocus="opener"
             />
           </Host>

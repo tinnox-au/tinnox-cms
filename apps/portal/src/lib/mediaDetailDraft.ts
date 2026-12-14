@@ -6,10 +6,10 @@ import {
   type ApiErrorDetail,
   type Limits,
   type MediaDto,
-  type PlaylistDto,
   type PlaylistItemInput,
   type PlaylistInput,
 } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { documentItemInput, newDocumentItem, SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
@@ -406,7 +406,7 @@ export type PlaylistAppendResult =
  * a video always plays for its own length.
  */
 export function appendToPlaylistBody(
-  playlist: PlaylistDto,
+  playlist: PortalPlaylistDto,
   media: Pick<MediaDto, 'id' | 'kind' | 'status' | 'defaultDurationMs'>,
   limits: Pick<Limits, 'maxPlaylistItems'>,
 ): PlaylistAppendResult {

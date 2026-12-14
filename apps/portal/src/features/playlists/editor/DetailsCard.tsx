@@ -1,4 +1,5 @@
-import { ABSOLUTE, type PlaylistDto, type Transition } from '@tinnox/contracts';
+import { ABSOLUTE, type Transition } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
 import type { RefObject } from 'react';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { guidanceText, PLAYLIST_SAVE_REPLACES } from '../../../lib/guidance.ts';
@@ -28,7 +29,7 @@ const TRANSITION_OPTIONS: readonly SegmentedOption<Transition>[] = [
 
 export interface DetailsCardProps {
   readonly draft: EditorDraft;
-  readonly saved: PlaylistDto;
+  readonly saved: PortalPlaylistDto;
   readonly errors: EditorErrors;
   readonly nameRef: RefObject<HTMLInputElement | null>;
   readonly descriptionRef: RefObject<HTMLTextAreaElement | null>;

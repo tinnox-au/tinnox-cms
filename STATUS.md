@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 95
+next_id: 97
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -38,6 +38,7 @@ None.
 | CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
+| CMS-95 | Linux device: browser (Chromium) updates without a visit; gates switching web pages on at sites nobody visits (DEC-49 E, RES-128), with the fix for RES-105 | proposed | - | 13 Dec |
 
 ## To do
 
@@ -56,6 +57,7 @@ None.
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
+| CMS-96 | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | Michael 14 Dec | - | 14 Dec |
 
 ## In review
 
@@ -63,13 +65,13 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
-| CMS-93 | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | Michael 13 Dec | #173 | 13 Dec |
-| CMS-94 | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | Michael 13 Dec | #175 | 13 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
+| CMS-93 | 13 Dec | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | #173 |
 | CMS-83 | 12 Dec | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | #167 |
 | CMS-82 | 12 Dec | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | #168 |
 | CMS-88 | 11 Dec | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | #160 |
@@ -108,8 +110,6 @@ None.
 | CMS-46 | 1 Dec | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | #70 |
 | CMS-34 | 1 Dec | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | #69 |
 | CMS-33 | 1 Dec | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | #68 |
-| CMS-43 | 29 Nov | Yodeck gap analysis: read-only walkthrough of the Unlimited trial vs TINNOX CMS, gaps by area and proposed work packages | #55 |
-| CMS-32 | 29 Nov | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | #62 |
 
 ## Parked
 
@@ -181,6 +181,11 @@ from: CMS-3
 
 **Notes**
 - 13 Dec: 13 Dec: Michael agreed option a for decisions A to J, with C as two modes (separate browser window for full-screen pages on the Linux device; sandboxed frame in zones and the Chrome-tab player). H goes to TINNOX with CMS-27. Step 0 is the P2-06 review and design note.
+- 13 Dec: 13 Dec: step 0 design note and P2-06 review in PR 177 (DEC-49; residuals RES-128 to RES-135 pending Michael's acceptance; CMS-95 added for browser updates). Bench results still to fill section 5.7.
+- 13 Dec: 13 Dec: bench record PR #179 (docs only, not merged): Pi not reachable; measured in a container with the image's Chromium 156 and on Mac Chrome 158; runbook for the Pi in section 9
+- 13 Dec: Step 1 contracts in PR 180, stacked on PR 177: address validator, manifest v6, webPages capability, publish codes, pending org.feature_set, supervisor web route schemas. Player reads v1-5 until step 4; step 2 must widen publication_manifest_shape to 6.
+- 13 Dec: Step 2 migration 0024 in PR 181, stacked on PR 180: web_pages_enabled flag (tinnox_app read-only), app type web, fallback image key, manifest v6; one grant. Awaiting Fable review.
+- 13 Dec: 13 Dec: step 7 portal PR 182 open (stacks on PR 180): Web pages page, add/edit/delete dialogs, switched-off state, playlist item, layout notices, push reasons; endpoints assumed of step 3 in apps/portal/src/api/webPageContract.ts and design note 9.2. Awaiting review.
 
 ### CMS-20
 from: CMS-13
@@ -208,16 +213,6 @@ from: CMS-28
 
 **Evidence**
 PR 107 merged after PR 102; all CI green including the full quality job and End-to-end; migration 0019 with its upgrade test
-
-### CMS-32
-from: CMS-30
-
-**Notes**
-- 24 Nov: Steps: 29 fast-check and the LYX-03 planner fix; 30 property tests; 31 twins test with a new migration; 32 model-based tests; 33 fault harness; 34 migrate-forward chain; 35 axe rules; 36 e2e workflow; 37 e2e as a required check.
-- 24 Nov: Waits on Michael: step 37 needs the ruleset on main (CMS-26) and nightly runs; step 30 needs a decision on how to treat an unknown time zone.
-
-**Evidence**
-Steps 29 to 36 merged in ten pull requests; full local run and End-to-end in CI green on the final tree; step 37 is card CMS-45
 
 ### CMS-33
 from: CMS-30
@@ -292,11 +287,6 @@ from: CMS-4
 - 4 Dec: Handover for the rest of the initial phase: docs/linux-player-initial-phase-handover.md
 - 6 Dec: From CMS-14, 6 Dec: emergency messages take heartbeat version 2 and ship first; the phase 4 device telemetry becomes heartbeat version 3. No supervisor or image change is needed; please add no alive phase for it.
 - 7 Dec: 7 Dec, seen from CMS-14 CI: apps/player-supervisor/src/launcher/launcher.test.ts has a flaky timing test that failed the quality job on PR 113 (which does not touch it) and passed on rerun; reported as also failing on main at times.
-
-### CMS-43
-
-**Evidence**
-docs/yodeck-gap-analysis-2026-11-28.md merged to main; required checks passed
 
 ### CMS-44
 from: CMS-4
@@ -531,9 +521,22 @@ from: CMS-84
 
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
+- 14 Dec: 14 Dec: PR 171 merged 13 Dec and released to test 13 Dec. Left: the fixes reach Linux devices only in the next player release; the corner not yet seen on the cabinet; Michael's choice a-d (resetting a revoked player without a pointer, PR 171 body)
+
+### CMS-93
+
+**Evidence**
+Released to test 13 Dec by the Deploy workflow on main (approved at Michael's request): the live portal serves a new build whose stylesheets carry PR 173's classes (screen detail aside, status chips, page intro); /health 200 and sign-in redirects to Cognito
 
 ### CMS-94
 
 **Notes**
 - 13 Dec: PR 175 merged 13 Dec. Not live yet: update tinnox-cms-test-identity from CloudShell (README section on the sign-in pages' style), run verify-identity.sh, then check dark mode, corner radii, logo size and favicon on the real page
 - 13 Dec: Deploy to tinnox-cms-test-identity on 13 Dec rolled back: Cognito refused the wordmark logo (6:1; logos must be 1:1 to 4:1). Page unchanged. Fix (logo canvas 3.9:1 plus a ratio test) ready on branch claude/managed-login-logo-ratio, not yet a PR.
+- 13 Dec: Live on test since 13 Dec, deployed from PR 178's branch: Cognito kept every setting and image, verify-identity.sh passes, light and dark pages checked. Dark-mode colours equal to light were dropped by Cognito; fixed by one-step offsets. Done once PR 178 merges.
+
+**Evidence**
+PR 175 and 178 merged; tinnox-cms-test-identity runs main's template (UPDATE_COMPLETE). Cognito kept all 171 settings and 3 images as sent; verify-identity.sh test passes; light and dark sign-in pages checked by eye and computed styles on 13 Dec
+
+### CMS-95
+from: CMS-18

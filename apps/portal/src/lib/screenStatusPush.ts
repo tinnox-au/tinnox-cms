@@ -1,4 +1,4 @@
-import { PUSH_STATES, type PushState } from '@tinnox/contracts';
+import { PUSH_STATES, type PushIssue, type PushState } from '@tinnox/contracts';
 import type { ScreenStatusTone } from './screenStatus.ts';
 
 /**
@@ -53,3 +53,23 @@ export function presentPushState(state: PushState): PushStatePresentation {
 /** Every push state with its wording, in the order of the contract. */
 export const PUSH_STATE_PRESENTATIONS: readonly PushStatePresentation[] =
   PUSH_STATES.map(presentPushState);
+
+// ---------------------------------------------------------------------------
+// Why a screen cannot be pushed to
+
+/**
+ * The portal's own plain reason for a publish code whose server sentence may name what an
+ * operator cannot see (CMS-18 section 4.2 and 4.3: the organisation's switch, the route's
+ * capability, the one-zone rule). Every other code keeps the server's sentence.
+ */
+const PLAIN_REASONS: Partial<Record<PushIssue['code'], string>> = {
+  web_pages_not_enabled:
+    'Web pages cannot be shown on this screen yet: they are not switched on for this organisation, or this screen cannot show them.',
+  web_in_more_than_one_zone:
+    'Web pages can play in one zone of a layout only, and more than one zone of this layout holds web pages.',
+};
+
+/** The sentence shown for an issue: the portal's plain reason where it has one, else the server's. */
+export function pushIssueText(issue: Pick<PushIssue, 'code' | 'message'>): string {
+  return PLAIN_REASONS[issue.code] ?? issue.message;
+}

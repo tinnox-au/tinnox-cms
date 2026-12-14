@@ -1,0 +1,60 @@
+/*
+ * Media, Web pages (CMS-18, docs/portal-v2/stage-c-web-pages.md, section 4.4). The frame, the
+ * table, the dialogs, the fields and the notices come from the kit; this file only arranges the
+ * page's own parts. Tokens only.
+ */
+
+/* The 44 px tile in a table row: a web page has no thumbnail, so a globe stands in. */
+.tx-web-page-icon-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--link);
+}
+
+/* The address: a link that opens the page in a new tab, cut at the column's width. */
+.tx-web-page-address {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  /* A cell grows to its content, so the link carries the cap that makes the address cut. */
+  max-inline-size: clamp(160px, 26cqi, 340px);
+  min-block-size: 24px;
+}
+
+.tx-web-page-address > .tx-truncate {
+  min-inline-size: 0;
+}
+
+.tx-web-page-address > svg {
+  flex: none;
+}
+
+/* What a screen can show: a short list inside the info notice. */
+.tx-web-page-limits {
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}
+
+.tx-web-page-limits > li + li {
+  margin-block-start: var(--s-1);
+}
+
+/* The error summary: focused after a refused Save, its notice draws the ring. */
+.tx-web-page-summary:focus-visible {
+  outline: none;
+}
+
+.tx-web-page-summary:focus-visible .tx-banner {
+  box-shadow: var(--focus-ring);
+}
+
+.tx-web-page-summary ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

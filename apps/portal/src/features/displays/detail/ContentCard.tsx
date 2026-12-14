@@ -21,7 +21,7 @@ import {
 } from '../../../lib/assignedContent.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { pushRowFor } from '../../../lib/screenDetail.ts';
-import { presentPushState } from '../../../lib/screenStatusPush.ts';
+import { presentPushState, pushIssueText } from '../../../lib/screenStatusPush.ts';
 import type { WriteErrorWords } from '../../../lib/writeFailure.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import {
@@ -459,7 +459,7 @@ function PushStatePart({ displayId }: { readonly displayId: string }) {
           <ul className="tx-screen-detail-issues" data-testid="screen-detail-push-issues">
             {row.issues.map((issue, index) => (
               <li key={index}>
-                {issue.message} <span className="tx-code">{issue.code}</span>
+                {pushIssueText(issue)} <span className="tx-code">{issue.code}</span>
               </li>
             ))}
           </ul>

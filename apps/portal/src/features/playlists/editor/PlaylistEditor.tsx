@@ -1,4 +1,5 @@
-import type { MediaDto, PlaylistDto, PlaylistInput } from '@tinnox/contracts';
+import type { MediaDto, PlaylistInput, WebPageDto } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -63,10 +64,10 @@ interface Announcement {
 }
 
 /** One save of the editor: the draft as typed, the playlist it was edited from, the body sent. */
-type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistInput>;
+type SentPlaylist = Submitted<PortalPlaylistDto, EditorDraft, PlaylistInput>;
 
 export interface PlaylistEditorProps {
-  readonly initial: PlaylistDto;
+  readonly initial: PortalPlaylistDto;
 }
 
 /**
@@ -76,7 +77,9 @@ export interface PlaylistEditorProps {
  * no header actions, no library, nothing to drag, move, remove or change.
  */
 export function PlaylistEditor({ initial }: PlaylistEditorProps) {
-  const { limits } = useSession();
+  const { limits, features } = useSession();
+  // Web pages are offered only while the organisation's switch is on (CMS-18 section 4.2).
+  const webPagesOn = features.webPages;
   const toast = useToast();
   const push = usePush();
   const readOnly = !useCanAtMount('content.write');
@@ -84,7 +87,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const [saved, setSaved] = useState(initial);
   const reread = useReread(
     useCallback((signal: AbortSignal) => api.getPlaylist(initial.id, signal), [initial.id]),
-    useCallback((fresh: PlaylistDto) => {
+    useCallback((fresh: PortalPlaylistDto) => {
       setSaved((held) => laterOf(held, fresh));
     }, []),
   );
@@ -136,6 +139,12 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   );
   const loadApps = useCallback((signal: AbortSignal) => api.listApps(signal), []);
   const apps = useLoad(loadApps);
+  const loadWebPages = useCallback(
+    (signal: AbortSignal) =>
+      webPagesOn ? api.listWebPages(signal) : Promise.resolve<WebPageDto[]>([]),
+    [webPagesOn],
+  );
+  const webPages = useLoad(loadWebPages);
 
   const validation = useMemo(() => validateEditorDraft(draft, limits), [draft, limits]);
   const errors = attempted && !validation.ok ? validation.errors : NO_EDITOR_ERRORS;
@@ -373,6 +382,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             <LibraryCard
               media={media}
               apps={apps}
+              webPages={webPagesOn ? webPages : null}
               draft={draft}
               limits={limits}
               dragSource={dragSource}

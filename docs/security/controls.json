@@ -1257,7 +1257,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2825",
+      "source": "eslint.config.js:2838",
       "controls": [
         "B4"
       ],
@@ -1750,7 +1750,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2711",
+      "source": "eslint.config.js:2724",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2101,7 +2101,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/draftSaves.test-support.tsx:184",
+      "source": "apps/portal/src/draftSaves.test-support.tsx:187",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2387,7 +2387,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:415",
+      "source": "apps/portal/src/pageScans.test-support.tsx:424",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2865,7 +2865,7 @@
       "findings": [
         "RES-133"
       ],
-      "reason": "Window mode (CMS-18). A web page is above the emergency message until it is hidden: the lease and one tick of root's timer at most, if that timer and systemd work. And the second browser is a client of the kiosk's compositor: one that a page has taken over could, on a socket the compositor does not restrict, capture the screen, send synthetic input, close the player's window, lock the session or turn the output off, and the last three outlast it, leaving the screen dark and an emergency message unseen until the compositor restarts. A restricted compositor socket is the design's first choice; an unrestricted one is not built without the owner's acceptance of this text after the bench has tried each. The second browser can reach neither the supervisor nor the site's network.",
+      "reason": "Window mode (CMS-18). A web page is above the emergency message until it is hidden: the lease and one tick of root's timer at most, if that timer and systemd work. And the second browser is a client of the kiosk's compositor: one that a page has taken over could, on a socket the compositor does not restrict, capture the screen (confirmed on the bench Pi on 13 December 2026: a screenshot tool run as that user read the whole screen), send synthetic input, close the player's window, lock the session or turn the output off, and the last three outlast it, leaving the screen dark and an emergency message unseen until the compositor restarts. A restricted compositor socket is the design's first choice; an unrestricted one is not built without the owner's acceptance of this text after the bench has tried each. The second browser can reach neither the supervisor nor the site's network.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
       "source": "docs/portal-v2/stage-c-web-pages.md:254",
