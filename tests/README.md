@@ -208,7 +208,7 @@ the staff tool itself (`scripts/org-feature.ts`, so its `org.feature_set` row ex
 the second organisation stays off. The fixtures of `fixtures/web-pages` are served over https by
 their own server (`serve.mjs --tls-cert --tls-key`) on `127.0.0.1:5176`, started by global set-up
 and stopped by global teardown, with a key and certificate `openssl` makes for each run under
-`tests/.run/web-fixtures` (no key is committed). A web page of the run is
+`tests/.run/web-fixtures`, which teardown removes (no key is committed). A web page of the run is
 `https://pages.tinnox-e2e.test/<page>`: the address rules refuse http, IP addresses, `localhost`
 and other ports, and `.test` is reserved, so nothing resolves the name but the player's browser,
 which `launchWebBrowser` (`e2e/support/web-fixtures.ts`) starts with Chromium's

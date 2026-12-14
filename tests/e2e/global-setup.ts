@@ -15,6 +15,7 @@ import {
   FIRST_ORG_ID,
   setWebPagesWithStaffTool,
   startWebFixtures,
+  stopWebFixtures,
 } from './support/web-fixtures.ts';
 
 /**
@@ -54,5 +55,11 @@ export default async function globalSetup(): Promise<void> {
   }
   mkdirSync(evidenceDir, { recursive: true });
   await startWebFixtures();
-  await startApi();
+  try {
+    await startApi();
+  } catch (error) {
+    // A failed set-up may not reach global teardown: stop the fixture server here (it is safe twice).
+    await stopWebFixtures();
+    throw error;
+  }
 }

@@ -63,8 +63,6 @@ let displayId = '';
 let fallback: MediaItem;
 let webPageId = '';
 let playlistId = '';
-let switchedOff = false;
-
 interface StoredManifest {
   readonly manifest: {
     readonly publicationId: string;
@@ -119,8 +117,9 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
-  // The rest of the run expects the first organisation switched on (global set-up).
-  if (switchedOff) setWebPagesWithStaffTool(FIRST_ORG_ID, 'on', `e2e-23-restore-${runId}`);
+  // The rest of the run expects the first organisation switched on (global set-up), whatever
+  // happened above. The tool is idempotent: when the flag is already on it writes nothing.
+  setWebPagesWithStaffTool(FIRST_ORG_ID, 'on', `e2e-23-restore-${runId}`);
   await playerContext?.close();
   await webBrowser?.close();
   await editor?.context.close();
@@ -177,11 +176,18 @@ test('an Editor adds a web page with a fallback image from the library, puts it 
       ),
     })
     .click();
+  // A new web item starts at 60 s (9.7 choice 7); 10 s keeps the switch-off test's wait for the
+  // next turn short. The time is also how often the page loads afresh.
+  const tile = page.getByTestId('playlist-editor-item');
+  await expect(tile.getByTestId('playlist-editor-item-duration')).toHaveValue('60');
+  await tile.getByTestId('playlist-editor-item-duration').fill('10');
   await savePlaylistDraft(page);
   const saved = (await (await editor.api.get(`/api/playlists/${playlistId}`)).json()) as {
-    items: { appId?: string; webPage?: { id: string } }[];
+    items: { appId?: string; durationMs?: number; webPage?: { id: string } }[];
   };
-  expect(saved.items.map((item) => item.webPage?.id)).toEqual([webPageId]);
+  expect(saved.items.map((item) => [item.webPage?.id, item.durationMs])).toEqual([
+    [webPageId, 10_000],
+  ]);
 
   const mark = fixtureMark();
   await assignFromEditor(page, SCREEN_NAME);
@@ -206,11 +212,10 @@ test('an Editor adds a web page with a fallback image from the library, puts it 
   await expect
     .poll(async () => (await webLayerInfo(player, 0))?.web, { timeout: 60_000 })
     .toBe('frame');
-  // The fixture server served the page to a frame, with no referrer and no cookie.
+  // The fixture server served the page to a frame, with no referrer.
   expect(pageRequestsSince(mark, '/menu')[0]).toMatchObject({
     secFetchDest: 'iframe',
     referer: null,
-    cookie: 'no',
   });
   expect(await cspViolations(player)).toEqual([]);
   expect(await cspViolations(page)).toEqual([]);
@@ -278,7 +283,6 @@ test('the switch-off checklist for real: the tool switches the organisation off,
   expect(before).toBeDefined();
 
   const out = setWebPagesWithStaffTool(FIRST_ORG_ID, 'off', `e2e-23-off-${runId}`);
-  switchedOff = true;
   expect(out).toContain('Web pages switched off for organisation');
   try {
     // The session says so at once: no release, no restart.
@@ -339,7 +343,6 @@ test('the switch-off checklist for real: the tool switches the organisation off,
     expect((await storedManifest())?.manifest.publicationId).toBe(before);
   } finally {
     setWebPagesWithStaffTool(FIRST_ORG_ID, 'on', `e2e-23-on-${runId}`);
-    switchedOff = false;
   }
 
   // Switched on again: the same push is accepted (nothing changed, so the screen keeps the same

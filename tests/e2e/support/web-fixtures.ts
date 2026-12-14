@@ -30,18 +30,27 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { request } from 'node:https';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { e2eUrls } from './database.ts';
 import { repoRoot, runDir, waitFor } from './stack.ts';
 import {
   WEB_FIXTURES_HOST,
+  WEB_FIXTURES_LISTEN_URL,
   WEB_FIXTURES_ORIGIN,
-  WEB_FIXTURES_PORT,
   WEB_FIXTURES_SUFFIX,
 } from './urls.ts';
 
 export { WEB_FIXTURES_HOST, WEB_FIXTURES_ORIGIN, WEB_FIXTURES_SUFFIX };
+
+/**
+ * Where the server listens, read from the one constant the stack's loopback check (EAX-09) also
+ * reads, so the address in use is the address checked.
+ */
+const LISTEN = new URL(WEB_FIXTURES_LISTEN_URL);
+const LISTEN_HOST = LISTEN.hostname;
+const LISTEN_PORT = Number(LISTEN.port);
 
 const dir = join(runDir, 'web-fixtures');
 const certFile = join(dir, 'cert.pem');
@@ -104,8 +113,8 @@ function serving(): Promise<boolean> {
   return new Promise((resolve) => {
     const req = request(
       {
-        host: '127.0.0.1',
-        port: WEB_FIXTURES_PORT,
+        host: LISTEN_HOST,
+        port: LISTEN_PORT,
         path: '/index',
         method: 'GET',
         servername: WEB_FIXTURES_HOST,
@@ -126,6 +135,30 @@ function serving(): Promise<boolean> {
     });
     req.end();
   });
+}
+
+/** True when anything accepts a connection on the fixtures' port. */
+function portTaken(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host: LISTEN_HOST, port: LISTEN_PORT });
+    socket.setTimeout(1000);
+    socket.on('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on('timeout', () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.on('error', () => {
+      resolve(false);
+    });
+  });
+}
+
+/** Removes this run's key and certificate (global teardown). */
+export function removeWebFixtureCertificate(): void {
+  rmSync(dir, { recursive: true, force: true });
 }
 
 /** Stops the fixture server of this or an interrupted run (by its pid file). */
@@ -156,12 +189,12 @@ export async function stopWebFixtures(): Promise<void> {
 /** Makes this run's certificate and starts the fixture server on its loopback port. */
 export async function startWebFixtures(): Promise<void> {
   await stopWebFixtures();
-  makeCertificate();
-  if (await serving()) {
+  if (await portTaken()) {
     throw new Error(
-      `something already serves https on port ${String(WEB_FIXTURES_PORT)}; stop it before the E2E run`,
+      `something already listens on ${LISTEN.host}, the web page fixtures' port; stop it before the E2E run`,
     );
   }
+  makeCertificate();
   writeFileSync(webFixturesLog, '');
   const out = openSync(webFixturesLog, 'a');
   const err = openSync(errorLog, 'w');
@@ -170,9 +203,9 @@ export async function startWebFixtures(): Promise<void> {
     [
       join(repoRoot, 'tests', 'fixtures', 'web-pages', 'serve.mjs'),
       '--host',
-      '127.0.0.1',
+      LISTEN_HOST,
       '--port',
-      String(WEB_FIXTURES_PORT),
+      String(LISTEN_PORT),
       '--port2',
       '0',
       '--tls-cert',
@@ -197,7 +230,7 @@ export function launchWebBrowser(): Promise<Browser> {
   return chromium.launch({
     args: [
       // Every port of the one name (a web page's address can only be on 443) to the server.
-      `--host-resolver-rules=MAP ${WEB_FIXTURES_HOST} 127.0.0.1:${String(WEB_FIXTURES_PORT)}`,
+      `--host-resolver-rules=MAP ${WEB_FIXTURES_HOST} ${LISTEN.host}`,
       `--ignore-certificate-errors-spki-list=${certificateSpki()}`,
     ],
   });
@@ -357,6 +390,8 @@ export interface Reveal {
   readonly kind: string;
   readonly web: string | null;
   readonly assetId: string | null;
+  /** A web item's frame address, when the layer holds a frame. */
+  readonly src: string | null;
 }
 
 /**
@@ -383,6 +418,7 @@ export async function startRevealLog(page: Page): Promise<void> {
           kind: layer.dataset['kind'] ?? '',
           web: layer.dataset['web'] ?? null,
           assetId: layer.dataset['assetId'] ?? null,
+          src: layer.querySelector('iframe')?.getAttribute('src') ?? null,
         });
       }
     });
@@ -397,4 +433,21 @@ export async function startRevealLog(page: Page): Promise<void> {
 
 export function reveals(page: Page): Promise<Reveal[]> {
   return page.evaluate(() => (window as unknown as { __reveals?: Reveal[] }).__reveals ?? []);
+}
+
+/**
+ * The features the player's frame withholds, `WEB_FRAME_WITHHELD`, read from the player's source
+ * (apps/player-web/src/ui/web-frame.ts) as text: the player package exports no entry for it, and
+ * this suite changes nothing in apps/. Throws when the constant cannot be read, so a renamed or
+ * reshaped list fails loudly instead of comparing against nothing.
+ */
+export function playerFrameWithheld(): string[] {
+  const source = readFileSync(
+    join(repoRoot, 'apps', 'player-web', 'src', 'ui', 'web-frame.ts'),
+    'utf8',
+  );
+  const list = /export const WEB_FRAME_WITHHELD = \[([\s\S]*?)\] as const;/.exec(source)?.[1];
+  const names = [...(list ?? '').matchAll(/'([a-z-]+)'/g)].map((match) => match[1] ?? '');
+  if (names.length < 10) throw new Error('could not read WEB_FRAME_WITHHELD from web-frame.ts');
+  return names;
 }
