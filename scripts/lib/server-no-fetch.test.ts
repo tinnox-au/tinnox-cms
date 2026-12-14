@@ -25,7 +25,8 @@ import {
  * What neither lint nor the reader sees, left to review (design section 9.3):
  * - a call through an alias of the global object (`const g = globalThis; g.fetch(url)`),
  *   `Reflect.get(globalThis, 'fetch')`, `eval` and `new Function`;
- * - a `require` that `createRequire` made under another name;
+ * - nothing of `createRequire` any more: lint refuses the name in this source and the reader
+ *   finds it, so a `require` under another name cannot be made;
  * - what a dependency does inside itself (SERVER_DEPENDENCIES judges each by reading its purpose,
  *   not its code), and what the two reviewed clients are asked to reach: the identity provider's
  *   client and the mailer take their hosts from the deployment's settings (apps/api/src/config.ts),
@@ -54,6 +55,11 @@ const FAULTS: readonly (readonly [string, string, RegExp])[] = [
     'const { fetch } = globalThis as typeof globalThis;',
     /fetch from globalThis/,
   ],
+  ['fetch under another name', 'const get = fetch; await get(url);', /global fetch/],
+  ['fetch called through call', 'await fetch.call(undefined, url);', /global fetch/],
+  ['fetch handed on', 'await Promise.resolve(url).then(fetch);', /global fetch/],
+  ['fetch through parentheses', 'void (globalThis).fetch(url);', /fetch from globalThis/],
+  ['a computed member', "await globalThis['fe' + 'tch'](url);", /computed member from globalThis/],
   ['a WebSocket', 'new WebSocket(url);', /global WebSocket/],
   ['an EventSource', 'new EventSource(url);', /global EventSource/],
   ['node:http', "import { request } from 'node:http';", /network module node:http/],
@@ -78,6 +84,16 @@ const FAULTS: readonly (readonly [string, string, RegExp])[] = [
   ['import()', "const https = await import('node:https');", /network module node:https/],
   ['require()', "const https = require('node:https');", /network module node:https/],
   ['a computed import()', "const m = await import('node:' + 'https');", /computed import\(\)/],
+  [
+    'a require made at once',
+    "const https = createRequire(import.meta.url)('node:https');",
+    /createRequire/,
+  ],
+  [
+    'a require by a computed name',
+    'const require = createRequire(import.meta.url); const m = require(name);',
+    /computed require\(\)/,
+  ],
   ['a builtin by name', "process.getBuiltinModule('node:https');", /process\.getBuiltinModule/],
   ['an internal binding', "process.binding('tcp_wrap');", /process\.binding/],
   ['an HTTP client package', "import axios from 'axios';", /client axios/],
@@ -138,6 +154,9 @@ describe('[B7] the reader of outbound request APIs (design 4.3, W12)', () => {
       'const rows = await repository.fetch(id);',
       'const { fetch: load } = options; await load(id);',
       "const text = 'await fetch(url)'; // fetch(url)",
+      'interface Loader { fetch(id: string): Promise<unknown>; readonly WebSocket: number }',
+      'const loader = { fetch: load, WebSocket: 1 };',
+      'function run({ fetch: get }: Loader, fetch2: unknown) { return get; }',
     ].join('\n');
     for (const path of [WEB_PAGE_ROUTE, WORKER_FILE, ...Object.keys(REVIEWED_CLIENTS)]) {
       expect(outboundFindings(path, quiet), path).toEqual([]);

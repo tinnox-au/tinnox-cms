@@ -2181,11 +2181,24 @@ function pgMessage(dir) {
 // page's address and never fetches or resolves it, so the forms the selectors above cannot read
 // are refused outright in the server source: an import() whose specifier is not a literal (no
 // file of OUTBOUND_SOURCES has one), and process.binding, which reaches Node's own socket code
-// under no module name. Still not seen, and left to review: a require that createRequire made
-// under another name, an alias of the global object (const g = globalThis; g.fetch(url)),
+// under no module name, createRequire by name, whose require no selector follows, and a
+// computed member of the global object (globalThis['fe' + 'tch']). Still not
+// seen, and left to review: an alias of the global object (const g = globalThis; g.fetch(url)),
 // Reflect.get(globalThis, 'fetch'), eval and new Function, and what a dependency does inside
 // (scripts/lib/server-no-fetch.test.ts holds the list of dependencies).
 const NO_UNREADABLE_OUTBOUND_LOAD = [
+  {
+    // globalThis[name]: a member of the global object whose name is worked out at run time.
+    selector:
+      "MemberExpression[computed=true][object.name=/^(globalThis|global|self|window)$/]:not([property.type='Literal']):not([property.type='TemplateLiteral'][property.expressions.length=0])",
+    message: `${OUTBOUND_MESSAGE} Name a member of the global object as a literal, so the outbound rule can read it.`,
+  },
+  {
+    // A require of one's own takes any name at run time, and under another name no selector
+    // follows it. No file of OUTBOUND_SOURCES makes one.
+    selector: "Identifier[name='createRequire']:not(ImportSpecifier > Identifier)",
+    message: `${OUTBOUND_MESSAGE} Server source makes no require of its own (createRequire): load a module with a static import, so the outbound rule can read it.`,
+  },
   {
     selector:
       "ImportExpression:not([source.type='Literal']):not([source.type='TemplateLiteral'][source.expressions.length=0])",

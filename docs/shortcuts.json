@@ -724,7 +724,7 @@
       "path": "apps/api/src/config.ts",
       "hash": "5071c4982e5e",
       "what": "TINNOX's own registrable domains, which no web page's address may name, are reckoned from the API's three origins by a rule (the last two labels, or three under a two-letter country code with a common second-level label such as com.au), not from the public suffix list.",
-      "why": "The repository carries no public suffix list. Where the rule is wrong it gives a wider domain, so more addresses are refused, never fewer than the origin's own host and its siblings; the deployment's hosts (app.test.tinnox-one.com.au and its like) give the right domain.",
+      "why": "The repository carries no public suffix list. Under a suffix it does not know it gives a wider domain, so more addresses are refused; only an origin whose registrable domain has three labels under an unlisted second-level label (api.id.me) would get too narrow a one, and its own host is refused even then; the deployment's hosts (app.test.tinnox-one.com.au and its like) give the right domain.",
       "acceptedBy": "unowned: built in CMS-18 step 3 and listed in docs/portal-v2/stage-c-web-pages.md section 9.3; no person has accepted it yet, for Michael at the step 3 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:460",
       "removedBy": "Carry the public suffix list (or a setting that names the domains) if TINNOX ever serves from a shared hosting suffix the rule does not know."

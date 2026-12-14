@@ -115,6 +115,40 @@ function loadsOf(path: string, text: string): Load[] {
   return loads;
 }
 
+/** An expression without its casts and parentheses: `(globalThis as G)` is `globalThis`. */
+function unwrapped(expression: ts.Expression): ts.Expression {
+  let inner = expression;
+  while (ts.isAsExpression(inner) || ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  return inner;
+}
+
+/**
+ * Whether an identifier is a use of the name itself: not the name of a property (`x.fetch`,
+ * `{ fetch: f }`, a key of a binding pattern), of a declaration (a parameter or a method called
+ * `fetch`), or of an import or export specifier, which the module rules judge.
+ */
+function isReference(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+  if (ts.isPropertyAssignment(parent) && parent.name === node) return false;
+  if (ts.isBindingElement(parent)) return parent.initializer === node;
+  if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)) return false;
+  if (
+    (ts.isParameter(parent) ||
+      ts.isVariableDeclaration(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isMethodSignature(parent) ||
+      ts.isPropertySignature(parent) ||
+      ts.isPropertyDeclaration(parent)) &&
+    parent.name === node
+  ) {
+    return false;
+  }
+  if (ts.isTypeReferenceNode(parent) || ts.isTypeQueryNode(parent)) return false;
+  return true;
+}
+
 /**
  * The outbound request APIs `text` uses, as sentences; empty when it uses none. `path` is the
  * file's repository path: it decides which reviewed client the file may load, and whether it may
@@ -144,31 +178,47 @@ export function outboundFindings(path: string, text: string): string[] {
 
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const visit = (node: ts.Node): void => {
-    // fetch(url), new WebSocket(url): the bare global.
+    // fetch(url), new WebSocket(url), and every other mention of the bare name: an alias
+    // (const get = fetch), fetch.call(...), .then(fetch). A property of that name on another
+    // object (repository.fetch, { fetch: load }) is not the global.
+    if (ts.isIdentifier(node) && NETWORK_GLOBALS.has(node.text) && isReference(node)) {
+      findings.push(`uses the global ${node.text}`);
+    }
+    // globalThis[name]: a member of the global object the reader cannot read.
+    if (ts.isElementAccessExpression(node) && !ts.isStringLiteralLike(node.argumentExpression)) {
+      const object = unwrapped(node.expression);
+      if (ts.isIdentifier(object) && GLOBAL_OBJECTS.has(object.text)) {
+        findings.push(`takes a computed member from ${object.text}`);
+      }
+    }
+    // createRequire: a require of its own, whose argument no reader follows.
+    if (ts.isIdentifier(node) && node.text === 'createRequire' && isReference(node)) {
+      findings.push('makes a require with createRequire');
+    }
     if (
-      (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+      ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      NETWORK_GLOBALS.has(node.expression.text)
+      node.expression.text === 'require' &&
+      (node.arguments[0] === undefined || !ts.isStringLiteralLike(node.arguments[0]))
     ) {
-      findings.push(`uses the global ${node.expression.text}`);
+      findings.push('loads a module by a computed require()');
     }
     // globalThis.fetch, global['fetch'], self.WebSocket.
-    if (
-      ts.isPropertyAccessExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      GLOBAL_OBJECTS.has(node.expression.text) &&
-      NETWORK_GLOBALS.has(node.name.text)
-    ) {
-      findings.push(`takes ${node.name.text} from ${node.expression.text}`);
+    if (ts.isPropertyAccessExpression(node) && NETWORK_GLOBALS.has(node.name.text)) {
+      const object = unwrapped(node.expression);
+      if (ts.isIdentifier(object) && GLOBAL_OBJECTS.has(object.text)) {
+        findings.push(`takes ${node.name.text} from ${object.text}`);
+      }
     }
     if (
       ts.isElementAccessExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      GLOBAL_OBJECTS.has(node.expression.text) &&
       ts.isStringLiteralLike(node.argumentExpression) &&
       NETWORK_GLOBALS.has(node.argumentExpression.text)
     ) {
-      findings.push(`takes ${node.argumentExpression.text} from ${node.expression.text}`);
+      const object = unwrapped(node.expression);
+      if (ts.isIdentifier(object) && GLOBAL_OBJECTS.has(object.text)) {
+        findings.push(`takes ${node.argumentExpression.text} from ${object.text}`);
+      }
     }
     // const { fetch } = globalThis.
     if (

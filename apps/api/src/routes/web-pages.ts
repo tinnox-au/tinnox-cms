@@ -123,7 +123,18 @@ export function registerWebPageRoutes(app: FastifyInstance, ctx: AppContext): vo
          LIMIT $1`,
         [ABSOLUTE.maxListItems],
       );
-      return { items: rows.map(toWebPageDto) };
+      // A row whose stored settings no longer pass the read rules (which only a later
+      // tightening of the rules could make) is left out and logged by its id, as publishing
+      // leaves out an app it cannot read: one such row must not hide every other.
+      const items: WebPageDto[] = [];
+      for (const row of rows) {
+        try {
+          items.push(toWebPageDto(row));
+        } catch {
+          request.log.error({ webPageId: row.id }, 'a stored web page cannot be read back');
+        }
+      }
+      return { items };
     });
   });
 

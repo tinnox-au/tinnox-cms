@@ -30,6 +30,7 @@ import {
   createPlaylist,
   createWebPage,
   imageItem,
+  publishImages,
   push,
   readyDocument,
   readyImage,
@@ -92,6 +93,20 @@ describe('web pages, with both switches on', () => {
   afterAll(async () => {
     await t.close();
   });
+
+  /**
+   * Publishes the image to a screen and frees it from its playlist: a publication holds it for
+   * good, so deleting it only marks its row (`deleted_at`), which the fallback's key cannot see.
+   */
+  async function heldByAPublication(mediaId: string): Promise<void> {
+    const display = await createDisplay(alice, org, `Screen of ${mediaId.slice(0, 8)}`);
+    const { playlistId } = await publishImages(alice, display.id, [mediaId]);
+    const freed = await replaceDocument(alice, `/api/playlists/${playlistId}`, {
+      name: 'Test playlist',
+      items: [],
+    });
+    expect(freed.status).toBe(200);
+  }
 
   it('creates a web page with its canonical address, lists by name, reads and changes it', async () => {
     const zulu = await createWebPage(alice, { name: 'zulu board' });
@@ -242,6 +257,10 @@ describe('web pages, with both switches on', () => {
     // Deleted: an image that was ready, then removed.
     const gone = await readyImage(t, alice, { width: 40, height: 20 });
     expect((await alice.fetch(`/api/media/${gone.id}`, { method: 'DELETE' })).status).toBe(204);
+    // Deleted, but its row is kept for a publication: only the route's own check refuses it.
+    const marked = await readyImage(t, alice, { width: 44, height: 22 });
+    await heldByAPublication(marked.id);
+    expect((await alice.fetch(`/api/media/${marked.id}`, { method: 'DELETE' })).status).toBe(204);
 
     const page = await createWebPage(alice, { name: 'With fallback', fallbackMediaId: image.id });
     expect(page.fallbackMediaId).toBe(image.id);
@@ -255,6 +274,7 @@ describe('web pages, with both switches on', () => {
       ["a document's page", document.pageIds[0] ?? ''],
       ['an image still being checked', processing],
       ['a deleted image', gone.id],
+      ['a deleted image whose row a publication keeps', marked.id],
     ] as const;
     for (const [what, fallbackMediaId] of notAnImageOfTheirs) {
       for (const response of [
@@ -337,6 +357,25 @@ describe('web pages, with both switches on', () => {
       204,
     );
     expect((await alice.fetch(`/api/media/${image.id}`, { method: 'DELETE' })).status).toBe(204);
+
+    // An image a publication holds is only marked when deleted, which the database's key does
+    // not see: the route's own check keeps it while a web page falls back to it.
+    const published = await readyImage(t, alice, { width: 68, height: 34 });
+    await heldByAPublication(published.id);
+    const page = await createWebPage(alice, {
+      name: 'Wall of a published image',
+      fallbackMediaId: published.id,
+    });
+    const kept = await alice.fetch(`/api/media/${published.id}`, { method: 'DELETE' });
+    expect(kept.status).toBe(409);
+    expect((await errorOf(kept)).details).toEqual([
+      { path: 'webPage', message: 'Wall of a published image' },
+    ]);
+    expect((await alice.fetch(`/api/media/${published.id}`)).status).toBe(200);
+    expect((await alice.fetch(`/api/web-pages/${page.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await alice.fetch(`/api/media/${published.id}`, { method: 'DELETE' })).status).toBe(
+      204,
+    );
   });
 
   it('keeps web pages out of the Apps routes, and apps out of the web page routes', async () => {
