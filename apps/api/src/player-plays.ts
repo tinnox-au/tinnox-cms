@@ -254,7 +254,7 @@ export const PLAY_BATCH_FACTS_SQL = `SELECT now() AS received_at,
  * The items the records name, each once: the publication is found only when it is this
  * display's, under row-level security, and the item is read from its stored manifest by index.
  * A pair whose publication is not found gives no row; an index past the end gives a null item.
- * `zones` is null for every manifest but version 5.
+ * `zones` is null for every manifest but version 5 and a version 6 manifest with a layout.
  *
  * Each publication's manifest is read and decompressed once, however many of its items are
  * asked for: a stored manifest of 500 items is compressed out of line, and every `->` on the

@@ -141,7 +141,8 @@ function manifest(id: string, assets: readonly unknown[]): string {
 async function publish(
   app: Pool,
   assets: readonly unknown[],
-  assetRows: readonly (readonly [number, string])[],
+  /** [position, media id, the row's org_id when not A's]. */
+  assetRows: readonly (readonly [number, string, string?])[],
 ): Promise<{ id: string; violation: Awaited<ReturnType<typeof pgViolation>> }> {
   const id = randomUUID();
   const violation = await pgViolation(
@@ -159,10 +160,10 @@ async function publish(
           A.owner,
         ],
       );
-      for (const [position, mediaId] of assetRows) {
+      for (const [position, mediaId, rowOrg] of assetRows) {
         await tx.query(
           'INSERT INTO publication_asset (publication_id, position, org_id, media_id) VALUES ($1, $2, $3, $4)',
-          [id, position, orgA, mediaId],
+          [id, position, rowOrg ?? orgA, mediaId],
         );
       }
     }),
@@ -315,18 +316,35 @@ describe('the guard after 0025, as the runtime role', () => {
     ).toEqual(refused);
   });
 
-  it('still refuses a row in another organisation’s name', async () => {
+  it('still refuses another organisation’s image as a web item’s fallback, and a row in its name', async () => {
+    // An image of 0004's second organisation, planted as the administrator.
+    const theirs = randomUUID();
+    await clients().admin.query(
+      `INSERT INTO media (id, org_id, kind, status, mime_type, bytes, sha256, width, height, storage_key, original_name, created_by)
+       VALUES ($1, $2, 'image', 'ready', 'image/png', 10, $3, 4, 4, $4, 'level-0025-b.png', $5)`,
+      [theirs, B.org, SHA, `${B.org}/${randomUUID()}`, B.owner],
+    );
+    // In the publication's own transaction: B's image as A's row, refused by the table's key.
+    expect((await publish(clients().pool, [web(theirs)], [[0, theirs]])).violation).toEqual({
+      code: PG.foreignKey,
+      constraint: 'publication_asset_media_id_org_id_fkey',
+    });
+    // A row in B's name for A's publication, in the same transaction: refused (row-level
+    // security, or the guard, which finds no publication of B).
+    const inB = (await publish(clients().pool, [web(theirs)], [[0, theirs, B.org]])).violation;
+    expect(inB).not.toBeNull();
+    expect([PG.rlsViolation, PG.restrict, PG.foreignKey]).toContain(inB?.code);
+    // And a later transaction under B's organisation finds nothing to add to.
     const { id, violation } = await publish(clients().pool, [web(other)], []);
     expect(violation).toBeNull();
-    // Under B's organisation the publication is not found: row-level security, or the guard.
-    const answer = await pgViolation(
+    const later = await pgViolation(
       withOrg(clients().pool, testOrgId(B.org), (tx) =>
         tx.query(
           'INSERT INTO publication_asset (publication_id, position, org_id, media_id) VALUES ($1, 0, $2, $3)',
-          [id, orgA, other],
+          [id, B.org, theirs],
         ),
       ),
     );
-    expect(answer).not.toBeNull();
+    expect(later).not.toBeNull();
   });
 });

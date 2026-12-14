@@ -442,15 +442,20 @@ async function nameItems(
         : new Map(
             (
               await tx.query<{ app_id: string; kind: string | null }>(
-                `SELECT DISTINCT ON (r.app_id) r.app_id,
-                   p.manifest -> 'assets' -> r.item_index ->> 'kind' AS kind
-                 FROM play_record r
-                 JOIN publication p ON p.id = r.publication_id AND p.org_id = r.org_id
-                 WHERE r.org_id = app_org_id() AND r.display_id = ANY($1::uuid[])
-                   AND r.ended_at >= (($2::date - 1)::timestamp AT TIME ZONE 'UTC')
-                   AND r.ended_at < (($3::date + 2)::timestamp AT TIME ZONE 'UTC')
-                   AND r.app_id = ANY($4::uuid[])
-                 ORDER BY r.app_id, r.id`,
+                // One record per id, and only its publication's manifest read (each `->` on
+                // the column decompresses it, src/player-plays.ts): not every record of the range.
+                `SELECT g.id AS app_id, p.manifest -> 'assets' -> one.item_index ->> 'kind' AS kind
+                 FROM unnest($4::uuid[]) AS g(id)
+                 CROSS JOIN LATERAL (
+                   SELECT r.publication_id, r.item_index FROM play_record r
+                   WHERE r.org_id = app_org_id() AND r.display_id = ANY($1::uuid[])
+                     AND r.ended_at >= (($2::date - 1)::timestamp AT TIME ZONE 'UTC')
+                     AND r.ended_at < (($3::date + 2)::timestamp AT TIME ZONE 'UTC')
+                     AND r.app_id = g.id
+                   ORDER BY r.id
+                   LIMIT 1
+                 ) AS one
+                 JOIN publication p ON p.id = one.publication_id AND p.org_id = app_org_id()`,
                 [screens.map((s) => s.ref.id), query.from, query.to, gone],
               )
             ).rows.map((row) => [row.app_id, row.kind]),

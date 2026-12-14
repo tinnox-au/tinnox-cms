@@ -4181,13 +4181,9 @@
     {
       "id": "publication-asset-guard-any-kind",
       "change": "The publication_asset guard takes a fallback object's id at the position of any item, not only a web item",
-      "edits": [
-        {
-          "file": "db/migrations/0025_publication_asset_web_fallback.sql",
-          "find": "  IF listed IS DISTINCT FROM NEW.media_id::text AND item ->> 'kind' = 'web' THEN",
-          "replace": "  IF listed IS DISTINCT FROM NEW.media_id::text THEN"
-        }
-      ],
+      "function": "public.publication_asset_guard()",
+      "find": "  IF listed IS DISTINCT FROM NEW.media_id::text AND item ->> 'kind' = 'web' THEN",
+      "replace": "  IF listed IS DISTINCT FROM NEW.media_id::text THEN",
       "tests": [
         {
           "file": "packages/db/test/migration-0025.integration.test.ts",
@@ -4198,13 +4194,9 @@
     {
       "id": "publication-asset-guard-fallback-unchecked",
       "change": "The publication_asset guard takes any media id at a web item's position",
-      "edits": [
-        {
-          "file": "db/migrations/0025_publication_asset_web_fallback.sql",
-          "find": "    listed := item -> 'fallback' ->> 'assetId';",
-          "replace": "    listed := NEW.media_id::text;"
-        }
-      ],
+      "function": "public.publication_asset_guard()",
+      "find": "    listed := item -> 'fallback' ->> 'assetId';",
+      "replace": "    listed := NEW.media_id::text;",
       "tests": [
         {
           "file": "packages/db/test/migration-0025.integration.test.ts",
@@ -4213,6 +4205,19 @@
         {
           "file": "packages/db/test/migration-0025.integration.test.ts",
           "title": "[B25] refuses a row for a web item whose fallback is null"
+        }
+      ]
+    },
+    {
+      "id": "publication-asset-guard-fallback-refused",
+      "change": "The publication_asset guard does not take a web item's fallback image, as before 0025",
+      "function": "public.publication_asset_guard()",
+      "find": "    listed := item -> 'fallback' ->> 'assetId';",
+      "replace": "    listed := NULL;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0025.integration.test.ts",
+          "title": "[B25] takes a web item’s fallback image at the item’s position"
         }
       ]
     }

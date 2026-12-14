@@ -39,6 +39,7 @@ import {
   publishImages,
   push,
   readyImage,
+  replaceDocument,
   scheduleEvent,
   signIn,
   startTestApp,
@@ -378,6 +379,30 @@ describe('publishing a web page (section 4.1)', () => {
     }
     const json = JSON.stringify([report, narrowed]);
     for (const needle of NEEDLES) expect(json).not.toContain(needle);
+
+    // Taken out of the playlist and deleted: its plays are still `web`, an unknown item now, the
+    // kind read from the manifest that played it.
+    const saved = await replaceDocument(alice, `/api/playlists/${playlist}`, {
+      name: 'Reported loop',
+      items: [imageItem(image.id, 5)],
+    });
+    expect(saved.status).toBe(200);
+    expect((await alice.fetch(`/api/web-pages/${page.id}`, { method: 'DELETE' })).status).toBe(204);
+    const after = PlaybackReportResponseSchema.parse(
+      await (await alice.fetch(`${ROUTES.reportsPlayback}?${query}&groupBy=item`)).json(),
+    );
+    expect(after.rows.find((row) => row.item?.id === page.id)?.item).toEqual({
+      type: 'web',
+      id: page.id,
+      name: null,
+      deleted: true,
+    });
+    const summaryAfter = await (
+      await alice.fetch(`${ROUTES.reportsPlaybackExport}?${query}&kind=summary`)
+    ).text();
+    const goneLine = summaryAfter.split('\r\n').find((l) => l.includes(page.id));
+    expect(goneLine).toContain('"web"');
+    expect(goneLine).toContain('"Unknown item"');
   });
 
   it('[B25] puts the address in no audit row, log line or error after publishing, pushing, refusing and reporting', async () => {
