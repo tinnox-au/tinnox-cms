@@ -28,3 +28,16 @@ regexTarget = "secret"
 regexes = [
   '''^ECC_NIST_EDWARDS25519$''',
 ]
+
+# Two made-up path segments of a made-up share link in apps/api/test/web-pages.integration.test.ts
+# (CMS-18 step 3): the test stores a web page whose address is a secret link and checks that no
+# audit row, log line or error carries it. Neither is a credential of anything; the host is
+# customer-site.com, which the tests never reach. The default rule generic-api-key matches a
+# constant named SECRET.
+[[allowlists]]
+description = "made-up share-link segments of the web pages address test"
+regexTarget = "secret"
+regexes = [
+  '''^b7Qm2xLk9PzR4vTn$''',
+  '''^Zc8Wd3HyK6JfN1sA$''',
+]
