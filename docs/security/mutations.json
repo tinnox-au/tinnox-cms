@@ -4047,7 +4047,7 @@
         }
       ],
       "failedOn": "2026-12-14",
-      "digest": "a45aed05f4ac1b9113aa5f33c4898f6fa22cb5d4bd8307f613d3a768bdf19125"
+      "digest": "43685720d91cd934270e70d2dbc4813adcdea0833288cabcc3520460d16276ee"
     },
     {
       "id": "web-page-address-in-log",
@@ -4066,7 +4066,7 @@
         }
       ],
       "failedOn": "2026-12-14",
-      "digest": "3ba8bd5c3c0a98dbbe54dab335b4d5c36bc7dc70b9fdd2d088709250a2c2949e"
+      "digest": "8a7cc6196e5d05f303dc84b88a2135e85ddd63a377a4ea351ebb8f1e897be831"
     },
     {
       "id": "org-flag-writable-by-the-runtime-role",
@@ -4134,7 +4134,9 @@
           "file": "apps/api/test/web-pages-publishing.integration.test.ts",
           "title": "[B25] refuses publish, the plan and push while either switch is off, and publishes once both are on"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "b9071b8f7f7ca18c9ec460214be79786a6a379febe26636d473c16af4839b27d"
     },
     {
       "id": "web-fallback-without-asset-row",
@@ -4151,7 +4153,9 @@
           "file": "apps/api/test/web-pages-publishing.integration.test.ts",
           "title": "[B25] writes a web item into manifest version 6 with its address, width, time and fallback image, a file the player may download"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "a9f67b057fc6a765869648c88b77c502c6085f9692018b081c89b02a928732d0"
     },
     {
       "id": "web-in-two-zones-allowed",
@@ -4168,7 +4172,9 @@
           "file": "apps/api/test/web-pages-publishing.integration.test.ts",
           "title": "[B25] takes web pages in one zone of a layout, and refuses them in two (section 4.3)"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "e7f8602afce8eb51e667cdfc7e065573936b8f7bf48edb68eeeafa55e2390f4a"
     },
     {
       "id": "web-report-named-app",
@@ -4185,7 +4191,9 @@
           "file": "apps/api/test/web-pages-publishing.integration.test.ts",
           "title": "[B25] names a web page’s plays `web` by its name in the report and its files, never by its address (section 6)"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "515c7d44e1dfb8b2f2e4f005717f62c20ba5d8201fc0b0c3f92e4f9af368ef5b"
     },
     {
       "id": "web-address-in-publish-refusal",
@@ -4202,7 +4210,9 @@
           "file": "apps/api/test/web-pages-publishing.integration.test.ts",
           "title": "[B25] puts the address in no audit row, log line or error after publishing, pushing, refusing and reporting"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "b45f4ce4177b63d09f9d4910a5e59cb15740e3fca3f69d136c4c7cf793b4b54e"
     },
     {
       "id": "publication-asset-guard-any-kind",
@@ -4215,7 +4225,9 @@
           "file": "packages/db/test/migration-0025.integration.test.ts",
           "title": "[B25] refuses a fallback id at the position of an item that is not a web item"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "2fc38e0a201f0fa32cd4fa9b044f054ad04c5186161e46ac78be0b085525d017"
     },
     {
       "id": "publication-asset-guard-fallback-unchecked",
@@ -4232,7 +4244,9 @@
           "file": "packages/db/test/migration-0025.integration.test.ts",
           "title": "[B25] refuses a row for a web item whose fallback is null"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "d8b53e57d7301fdca15fe9e235db78863a8e7714ea883717e49061b5e995f33c"
     },
     {
       "id": "publication-asset-guard-fallback-refused",
@@ -4245,7 +4259,9 @@
           "file": "packages/db/test/migration-0025.integration.test.ts",
           "title": "[B25] takes a web item’s fallback image at the item’s position"
         }
-      ]
+      ],
+      "failedOn": "2026-12-14",
+      "digest": "4d6f8eaa609578563876c052b9ba54361a8d30a98d37f7e405a9bae4d5d9773c"
     }
   ]
 }
