@@ -1,5 +1,6 @@
 import {
   parseWayfindingMapV2,
+  wayfindingRefKey,
   WAYFINDING_V2_LAYERS,
   WAYFINDING_V2_LIMITS,
   wayfindingPlaceNameKey,
@@ -13,16 +14,19 @@ import {
   mintCheckedWayfindingMap,
   WAYFINDING_PLACE_SNAP_M,
   WAYFINDING_PLACE_STAND_IN_M,
+  wayfindingMapBounds,
   type CheckedWayfindingMap,
 } from './wayfinding-checked.ts';
 import { findSegmentContacts } from './wayfinding-crossings.ts';
 import {
+  coordinateKey,
   localFrame,
   roundCoordinate,
   type LocalFrame,
   type WayfindingLonLat,
 } from './wayfinding-metres.ts';
 import { wayfindingPublicPart, type WayfindingPublicPart } from './wayfinding-public.ts';
+import { WAYFINDING_V2_ROUTING } from './wayfinding-route-v2.ts';
 
 // The format 2 checker: a document from outside goes in, and either a list of faults or a
 // CheckedWayfindingMap comes out. It decides what may be published and what a route is found
@@ -41,7 +45,8 @@ import { wayfindingPublicPart, type WayfindingPublicPart } from './wayfinding-pu
 // and says what to do.
 //
 // 1. The site is no more than `maxSiteSpanM` across. Nothing is measured until it is: every
-//    distance below is in local metres about the site's centre (wayfinding-metres.ts).
+//    distance below is in local metres about the site's centre (wayfinding-metres.ts), the
+//    centre the graph measures from as well (`wayfindingMapCentre`).
 // 2. The paths of each level, a level at a time (a coordinate on one level never joins the same
 //    coordinate on another):
 //    - on the coordinates themselves: a path that ends where it starts, a path through one
@@ -51,14 +56,18 @@ import { wayfindingPublicPart, type WayfindingPublicPart } from './wayfinding-pu
 //      crosses itself or doubles back over itself;
 //    - by distance, with a grid: ends that nearly meet, an end near the middle of another path,
 //      bends of two paths that nearly touch, two paths within `sameStretchM` of each other for
-//      a stretch (a copy of a path would be a second way between its junctions, and would undo
-//      a one-way path), a path that returns within that distance of itself.
+//      a stretch, a path that returns within that distance of itself, and two paths between
+//      the same two junctions that keep within the snap distance of each other all the way (a
+//      copy of a path, over it or beside it, would be a second way between its junctions, and
+//      would undo a one-way path).
 //    The distances are smaller indoors than outdoors: a floor is drawn from a plan to the
 //    centimetre and its doors stand a metre apart, a site from an aerial picture. One fault is
 //    told for each pair of paths, the gravest. A map with a hundred such faults found exactly
 //    is told with those: the searches by distance, connectors and places wait for the next check.
 // 3. Each point of a connector is the end of a path of its level.
-// 4. Each place lies within `placeFaultM` of a path of its level.
+// 4. Each place lies within its level's `placeFaultM` of a path of its level; and the path
+//    nearest to a public place, its door, is public: the route finder ends a route at the
+//    door, and a phone, which holds the public map alone, must find the same door there.
 // 5. The public part (wayfinding-public.ts), when the map has anything hidden: it must be a
 //    document, and every check above runs again on it, so that a connector left on a path that
 //    is hidden, or a place left with hidden paths only, is found. Its findings have the scope
@@ -66,12 +75,13 @@ import { wayfindingPublicPart, type WayfindingPublicPart } from './wayfinding-pu
 //
 // WARNINGS do not refuse the map. The main one is reachability, per profile (on foot,
 // step-free, by vehicle) and by direction, by the route finder's own rules. A place's door is
-// the path of its level nearest to it in the whole map; a traveller who cannot use that path
-// (its modes, a step, or its being hidden from the public) stands on another no more than
-// `standInM` further away, or has no route. Every place a profile can stand at should reach,
-// and be reached from, the others. A one-way path, a connector's direction and the `modes` of
-// both are followed, so a dock behind a one-way road drawn the wrong way is told; step-free
-// never takes stairs or an escalator, whatever their flag. Heights are not looked at:
+// the path of its level nearest to it; a traveller who cannot use that path (its modes, a
+// step) stands on another no more than `standInM` further away, or has no route; a place whose
+// door point is a path's end stands on the junction. Every place a profile can stand at should
+// reach, and be reached from, the others. A one-way path, a connector's direction and the
+// `modes` of both are followed, so a dock behind a one-way road drawn the wrong way is told;
+// step-free never takes stairs or an escalator, whatever their flag. Heights are not followed:
+// a clearance under `lowClearanceM` where vehicles go is told for itself, and beyond that
 // `max_height_m` depends on the vehicle. A map with a place no route reaches is still
 // accepted: "no route" stays a possible answer.
 //
@@ -98,24 +108,62 @@ export const WAYFINDING_V2_CHECKS = Object.freeze({
     junctionClearanceM: 10,
     /** A dead end this close to a path it does not join gets a warning. */
     deadEndNearM: 10,
+    /** A place further than this from every path of its level gets a warning. */
+    placeWarnM: 20,
+    /** A place further than this from every path of its level is refused. */
+    placeFaultM: WAYFINDING_PLACE_SNAP_M,
   }),
-  /** On any other level: a floor of a building. */
-  indoor: Object.freeze({ snapM: 0.5, junctionClearanceM: 2.5, deadEndNearM: 2 }),
+  /**
+   * On any other level: a floor of a building. A floor is drawn from a plan to the centimetre,
+   * its doors stand a metre apart, and a route that ends 20 m from a room ends behind walls.
+   */
+  indoor: Object.freeze({
+    snapM: 0.5,
+    junctionClearanceM: 2.5,
+    deadEndNearM: 2,
+    placeWarnM: 5,
+    placeFaultM: 15,
+  }),
   /**
    * Two paths within this distance of each other for longer than this are drawn over the same
    * stretch. 5 cm: a few times the 1 cm coordinates are rounded to, and far less than the gap
    * between two real paths.
    */
   sameStretchM: 0.05,
-  /** A place further than this from every path of its level gets a warning. */
-  placeWarnM: 20,
-  /** A place further than this from every path of its level is refused. */
-  placeFaultM: WAYFINDING_PLACE_SNAP_M,
   /**
    * A traveller who cannot use the path nearest to a place (its door) is stood on another path
    * no more than this much further from the place, or has no route to it.
    */
   standInM: WAYFINDING_PLACE_STAND_IN_M,
+  /**
+   * How much the checker keeps on the cautious side of `standInM`: it counts a path as standing
+   * in only when it is this much inside the limit, and by the most that two centres of one
+   * site can make a distance differ besides (a phone measures from the centre of the public
+   * map, the checker from the centre of the map it was given: east to west the two differ by
+   * the tangent of the latitude times the site's height in radians, under 0.03% for a site 2 km
+   * tall at latitude 60). So a place the checker counts as reachable is reachable on the phone;
+   * within the margin it may warn of a place the route finder still reaches.
+   */
+  standInMarginM: 0.002,
+  /**
+   * The door of a public place must be public: a public path counts as the door when it is no
+   * further from the place than the nearest path of all, to within this.
+   */
+  doorTieM: 0.001,
+  /**
+   * A place whose nearest point of a path is within this of the path's end stands on that end,
+   * the junction, and may take any path from it: the route finder's own distance.
+   */
+  nodeSnapM: WAYFINDING_V2_ROUTING.nodeSnapM,
+  /**
+   * A dead end near a path gets no warning when the paths already join the two a short way
+   * round: from the junction the dead-end path hangs off to either end of the other path in no
+   * more than this many times the level's `deadEndNearM`. Doors along one corridor are not
+   * paths that fail to meet.
+   */
+  wayRoundFactor: 3,
+  /** A clearance under this on a path or connector that takes vehicles gets a warning. */
+  lowClearanceM: 2,
   /** The points of a lift further apart than this get a warning: its floors are out of line. */
   liftSpanM: 10,
   /** Findings of one kind that are listed; one more says that the rest are not. */
@@ -140,12 +188,14 @@ export const WAYFINDING_V2_FAULT_CODES = [
   'unsplit_junction',
   'shared_interior_vertex',
   'overlapping_paths',
+  'duplicate_path',
   'path_doubles_back',
   'paths_cross',
   'path_crosses_itself',
   'too_crowded_to_check',
   'connector_off_path_end',
   'place_far_from_path',
+  'place_door_hidden',
   'nothing_public',
   'more_faults_not_listed',
 ] as const;
@@ -159,9 +209,11 @@ export const WAYFINDING_V2_WARNING_CODES = [
   'connector_step_free_unusual',
   'connector_points_apart',
   'connector_not_published',
+  'low_clearance',
   'level_ordinals_skip',
   'place_off_path',
   'sensitive_name_public',
+  'profile_has_no_paths',
   'place_unreachable',
   'more_warnings_not_listed',
 ] as const;
@@ -212,6 +264,8 @@ export interface WayfindingReachabilityV2 {
   readonly places: number;
   /** Those of them that reach, and are reached from, the largest group of places. */
   readonly connected: number;
+  /** The references of those: between any two of them the route finder finds a route. */
+  readonly reached: readonly string[];
 }
 
 export type WayfindingCheckV2Result =
@@ -546,6 +600,11 @@ interface Site {
   /** The site's western and southern edges, in whole units. */
   readonly west: number;
   readonly south: number;
+  /**
+   * The most a distance of this site can differ, as a ratio, between two frames whose centres
+   * both lie in it: the tangent of its furthest latitude times its height in radians.
+   */
+  readonly slack: number;
 }
 
 /** Calls `visit` with every coordinate of the document and the feature it belongs to. */
@@ -583,18 +642,20 @@ function median(values: number[]): number {
  */
 function siteOf(pass: Pass): Site | null {
   const { map } = pass;
-  let [west, east, south, north] = [Infinity, -Infinity, Infinity, -Infinity];
-  eachCoordinate(map, (_layer, _index, point) => {
-    if (point[0] < west) west = point[0];
-    if (point[0] > east) east = point[0];
-    if (point[1] < south) south = point[1];
-    if (point[1] > north) north = point[1];
-  });
+  // The centre the graph measures from as well (wayfinding-checked.ts).
+  const { west, east, south, north } = wayfindingMapBounds(map);
   const frame = localFrame({ lon: (west + east) / 2, lat: (south + north) / 2 });
   const width = (east - west) * frame.metresPerLon;
   const height = (north - south) * frame.metresPerLat;
   if (Math.max(width, height) <= WAYFINDING_V2_LIMITS.maxSiteSpanM) {
-    return { frame, west: whole(west), south: whole(south) };
+    const radians = Math.PI / 180;
+    const furthest = Math.max(Math.abs(south), Math.abs(north)) * radians;
+    return {
+      frame,
+      west: whole(west),
+      south: whole(south),
+      slack: Math.tan(furthest) * (north - south) * radians,
+    };
   }
   const [lons, lats]: [number[], number[]] = [[], []];
   eachCoordinate(map, (_layer, _index, point) => {
@@ -634,6 +695,8 @@ interface LevelRules {
   readonly snapM: number;
   readonly junctionClearanceM: number;
   readonly deadEndNearM: number;
+  readonly placeWarnM: number;
+  readonly placeFaultM: number;
 }
 
 /** Cells of all the grids of one document together: what keeps the index small. */
@@ -707,6 +770,18 @@ interface Network {
    */
   readonly clearStart: Int32Array;
   readonly clearEnd: Int32Array;
+  /** Per vertex: how far along its path it is, in metres; the last vertex has the length. */
+  readonly along: Float64Array;
+  /**
+   * The paths as ways between points, either way: the ways from point `n` are `linkTo` and
+   * `linkM` (the other end, and the path's length) from `linkStart[n]` to `linkStart[n + 1]`.
+   */
+  readonly linkStart: Int32Array;
+  readonly linkTo: Int32Array;
+  readonly linkM: Float64Array;
+  /** Per path, once asked for: what a tie between two paths is broken on (`pathKey`). */
+  readonly keys: (string | undefined)[];
+  readonly map: WayfindingMapV2;
   readonly grids: (Grid | null)[];
   /** Per segment: the search that last looked at it. */
   readonly seen: Int32Array;
@@ -725,14 +800,16 @@ type ContactCode =
   | 'unsplit_junction'
   | 'shared_interior_vertex'
   | 'overlapping_paths'
+  | 'duplicate_path'
   | 'path_doubles_back'
   | 'paths_cross'
   | 'path_crosses_itself';
 
 /** Of two findings about one pair of paths, the one of the higher rank is told. */
 const CONTACT_RANK: Record<ContactCode, number> = {
-  overlapping_paths: 6,
-  path_doubles_back: 6,
+  overlapping_paths: 7,
+  path_doubles_back: 7,
+  duplicate_path: 6,
   unsnapped_ends: 5,
   unsplit_junction: 4,
   shared_interior_vertex: 3,
@@ -842,6 +919,7 @@ function buildNetwork(
   const [x, y] = [new Float64Array(total), new Float64Array(total)];
   const [gx, gy] = [new Float64Array(total), new Float64Array(total)];
   const pathOf = new Int32Array(total);
+  const along = new Float64Array(total);
   const { frame } = site;
   map.paths.features.forEach((path, p) => {
     let vertex = int(first, p);
@@ -850,6 +928,11 @@ function buildNetwork(
       lat[vertex] = point[1];
       x[vertex] = (point[0] - frame.origin.lon) * frame.metresPerLon;
       y[vertex] = (point[1] - frame.origin.lat) * frame.metresPerLat;
+      if (vertex > int(first, p)) {
+        along[vertex] =
+          real(along, vertex - 1) +
+          span(real(x, vertex) - real(x, vertex - 1), real(y, vertex) - real(y, vertex - 1));
+      }
       gx[vertex] = whole(point[0]) - site.west;
       gy[vertex] = whole(point[1]) - site.south;
       pathOf[vertex] = p;
@@ -1015,7 +1098,37 @@ function buildNetwork(
     }
   }
 
+  // The ways between points: each path from either of its ends.
+  const linkStart = new Int32Array(points + 1);
+  for (let p = 0; p < paths; p += 1) {
+    linkStart[int(startPoint, p) + 1] = int(linkStart, int(startPoint, p) + 1) + 1;
+    linkStart[int(endPoint, p) + 1] = int(linkStart, int(endPoint, p) + 1) + 1;
+  }
+  for (let n = 0; n < points; n += 1) linkStart[n + 1] = int(linkStart, n + 1) + int(linkStart, n);
+  const linkTo = new Int32Array(2 * paths);
+  const linkM = new Float64Array(2 * paths);
+  const linkNext = linkStart.slice(0, points);
+  for (let p = 0; p < paths; p += 1) {
+    const [from, to] = [int(startPoint, p), int(endPoint, p)];
+    const length = real(along, int(first, p + 1) - 1);
+    for (const [here, there] of [
+      [from, to],
+      [to, from],
+    ] as const) {
+      const slot = int(linkNext, here);
+      linkTo[slot] = there;
+      linkM[slot] = length;
+      linkNext[here] = slot + 1;
+    }
+  }
+
   return {
+    along,
+    linkStart,
+    linkTo,
+    linkM,
+    keys: [],
+    map,
     levels,
     levelOf,
     rules,
@@ -1107,7 +1220,8 @@ function buildGrid(
     for (let point = int(net.pointBase, level); point < int(net.pointBase, level + 1); point += 1) {
       mark(real(x, int(vertexAt, point)), real(y, int(vertexAt, point)), 1);
     }
-    const rings = Math.floor(WAYFINDING_V2_CHECKS.placeFaultM / cell) + 1;
+    // A place is looked for as far as its level lets it lie, and its stand-in a little further.
+    const rings = Math.floor((rules.placeFaultM + WAYFINDING_V2_CHECKS.standInM) / cell) + 1;
     for (let n = 0; n + 1 < spots.length; n += 2) mark(at(spots, n), at(spots, n + 1), rings);
 
     // Each segment is walked once: the cells it passes through are kept, then sorted by cell.
@@ -1211,13 +1325,39 @@ function cover(
   return hits;
 }
 
+/**
+ * What a tie between two paths is broken on, as the graph has it (`WayfindingEdgeV2.key`): the
+ * reference's key for a path that has one (these come first), else the level's reference and
+ * the path's first, second and last coordinates.
+ */
+function pathKey(net: Network, path: number): string {
+  const known = net.keys[path];
+  if (known !== undefined) return known;
+  const feature = net.map.paths.features[path];
+  let key = '';
+  if (feature !== undefined) {
+    const { ref, level } = feature.properties;
+    const points = feature.geometry.coordinates;
+    const shape = [0, 1, points.length - 1]
+      .map((n) => coordinateKey(points[n] ?? [0, 0]))
+      .join(';');
+    key = ref === null ? `1|${wayfindingRefKey(level)}|${shape}` : `0|${wayfindingRefKey(ref)}`;
+  }
+  net.keys[path] = key;
+  return key;
+}
+
+/** Distances within this are equal, as the route finder has it: the tie goes to the path's key. */
+const SAME_DISTANCE_M = 1e-6;
+
 /** The answer of `nearestSegment`: one object, reused. `segment` is -1 when there is none. */
 const nearest = { segment: -1, gap: Infinity, along: 0 };
 
 /**
  * The segment of a level nearest to a point, no further than `reach`, among the paths `usable`
  * marks (all when null). Looks ring by ring outwards from the point's cell and stops once
- * nothing nearer can lie further out.
+ * nothing nearer can lie further out. Of two as near as each other the route finder's choice:
+ * the path that comes first by its key, then the earlier segment, then the earlier point.
  */
 function nearestSegment(
   net: Network,
@@ -1237,7 +1377,11 @@ function nearestSegment(
   const search = net.search;
   const [cx, cy] = [Math.floor((px - ox) / cell), Math.floor((py - oy) / cell)];
   // A cell `ring` cells away holds nothing nearer than `ring - 1` cells' widths.
-  for (let ring = 0; (ring - 1) * cell <= Math.min(reach, nearest.gap); ring += 1) {
+  for (
+    let ring = 0;
+    (ring - 1) * cell <= Math.min(reach, nearest.gap + SAME_DISTANCE_M);
+    ring += 1
+  ) {
     if (work.left <= 0) break;
     const [r0, r1] = [Math.max(0, cy - ring), Math.min(ny - 1, cy + ring)];
     for (let r = r0; r <= r1; r += 1) {
@@ -1258,7 +1402,17 @@ function nearestSegment(
           const raw = squared === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / squared;
           const along = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
           const gap = span(px - (ax + along * dx), py - (ay + along * dy));
-          if (gap < nearest.gap && gap <= reach) {
+          if (gap > reach) continue;
+          let better = nearest.segment === -1 || gap < nearest.gap - SAME_DISTANCE_M;
+          if (!better && gap <= nearest.gap + SAME_DISTANCE_M) {
+            const [mine, theirs] = [int(pathOf, segment), int(pathOf, nearest.segment)];
+            if (mine !== theirs) better = pathKey(net, mine) < pathKey(net, theirs);
+            else {
+              better =
+                segment < nearest.segment || (segment === nearest.segment && along < nearest.along);
+            }
+          }
+          if (better) {
             nearest.segment = segment;
             nearest.gap = gap;
             nearest.along = along;
@@ -1417,6 +1571,41 @@ interface DeadEnd {
 interface Nearby {
   readonly nearly: Map<number, NearlyTouching>;
   readonly deadEnds: DeadEnd[];
+  /** The pairs of paths a dead end was told for: two dead ends that face each other tell once. */
+  readonly deadPairs: Set<number>;
+}
+
+/**
+ * True when the paths lead from point `from` to an end of `path` within `limitM`: the two are
+ * joined already, a short way round. Looks no further than the limit, and at no more than a
+ * few dozen points.
+ */
+function joinedNearby(
+  net: Network,
+  from: number,
+  path: number,
+  limitM: number,
+  work: Work,
+): boolean {
+  const [one, other] = [int(net.startPoint, path), int(net.endPoint, path)];
+  const reached = new Map<number, number>([[from, 0]]);
+  const settled = new Set<number>();
+  while (settled.size < 48) {
+    let [next, nearestM] = [-1, Infinity];
+    for (const [point, metres] of reached) {
+      if (!settled.has(point) && metres < nearestM) [next, nearestM] = [point, metres];
+    }
+    work.left -= reached.size;
+    if (next === -1) return false;
+    if (next === one || next === other) return true;
+    settled.add(next);
+    for (let n = int(net.linkStart, next); n < int(net.linkStart, next + 1); n += 1) {
+      const metres = nearestM + real(net.linkM, n);
+      const to = int(net.linkTo, n);
+      if (metres <= limitM && metres < (reached.get(to) ?? Infinity)) reached.set(to, metres);
+    }
+  }
+  return false;
 }
 
 /**
@@ -1479,8 +1668,8 @@ function checkNearby(
     const reach = isDeadEnd ? Math.max(snapM, deadEndNearM) : snapM;
     // The path the point is told by: one that ends here, or the one that bends here.
     const mine = isEnd ? int(net.endingPath, point) : int(pathOf, int(net.bendAt, point));
-    let shortOf = -1;
-    let shortGap = Infinity;
+    // The paths a dead end stops short of, nearest first when they are told.
+    const shortOf: { path: number; gap: number }[] = [];
     net.search += 1;
     const search = net.search;
     const [cx, cy] = [
@@ -1602,9 +1791,8 @@ function checkNearby(
                   gap,
                 );
               }
-            } else if (isDeadEnd && path !== mine && gap < shortGap && !sharesNode(mine, path)) {
-              shortGap = gap;
-              shortOf = path;
+            } else if (isDeadEnd && path !== mine && !sharesNode(mine, path)) {
+              shortOf.push({ path, gap });
             }
             continue;
           }
@@ -1639,13 +1827,30 @@ function checkNearby(
         }
       }
     }
-    if (shortOf !== -1 && found.deadEnds.length <= maxListedPerCheck) {
-      found.deadEnds.push({
-        path: mine,
-        other: shortOf,
-        at: { lon: real(net.lon, own), lat: real(net.lat, own) },
-        gap: shortGap,
-      });
+    if (shortOf.length > 0 && found.deadEnds.length <= maxListedPerCheck) {
+      // The nearest path that the paths do not already join to this one a short way round:
+      // doors along one corridor stop short of each other, and are joined by the corridor.
+      const joinedEnd =
+        int(startPoint, mine) === point ? int(endPoint, mine) : int(startPoint, mine);
+      const limitM = WAYFINDING_V2_CHECKS.wayRoundFactor * deadEndNearM;
+      shortOf.sort((a, b) => a.gap - b.gap || a.path - b.path);
+      const told = new Set<number>();
+      for (const { path, gap } of shortOf.slice(0, 8)) {
+        if (told.has(path)) continue;
+        told.add(path);
+        if (joinedNearby(net, joinedEnd, path, limitM, work)) continue;
+        const pair = pairKey(mine, path);
+        if (!found.deadPairs.has(pair)) {
+          found.deadPairs.add(pair);
+          found.deadEnds.push({
+            path: mine,
+            other: path,
+            at: { lon: real(net.lon, own), lat: real(net.lat, own) },
+            gap,
+          });
+        }
+        break;
+      }
     }
   }
 }
@@ -1663,6 +1868,95 @@ function checkTurningBack(net: Network, contacts: Contacts): void {
       if (shared.lengthM === 0) continue;
       const middle = pointOn(net, shared.segment, shared.along);
       contacts.note('path_doubles_back', 'near', p, p, middle.lon, middle.lat, shared.lengthM);
+    }
+  }
+}
+
+/**
+ * DUPLICATE PATH: two paths that join the same two junctions and keep within the level's snap
+ * distance of each other all the way, every vertex of each. Drawn 5 cm apart or more they are
+ * not "over the same stretch", and yet a route takes whichever suits it: a two-way copy beside
+ * a one-way path lets everyone through against the arrow. Whatever their `oneway`: two real
+ * ways between two junctions part by more than the snap distance somewhere.
+ */
+function checkDuplicates(net: Network, contacts: Contacts, work: Work): void {
+  const { x, y, first, startPoint, endPoint } = net;
+  const between = new Map<number, number[]>();
+  for (let p = 0; p < net.paths; p += 1) {
+    const [a, b] = [int(startPoint, p), int(endPoint, p)];
+    if (a === b) continue;
+    const key = Math.min(a, b) * (net.points + 1) + Math.max(a, b);
+    const group = between.get(key);
+    if (group === undefined) between.set(key, [p]);
+    else group.push(p);
+  }
+  /** How far the vertex of `path` furthest from `other` is from it; Infinity past `limit`. */
+  const furthest = (path: number, other: number, limit: number): number => {
+    let most = 0;
+    for (let vertex = int(first, path); vertex < int(first, path + 1); vertex += 1) {
+      const [px, py] = [real(x, vertex), real(y, vertex)];
+      let least = Infinity;
+      for (let segment = int(first, other); segment < int(first, other + 1) - 1; segment += 1) {
+        work.left -= 1;
+        const [ax, ay] = [real(x, segment), real(y, segment)];
+        const [dx, dy] = [real(x, segment + 1) - ax, real(y, segment + 1) - ay];
+        const squared = dx * dx + dy * dy;
+        const raw = squared === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / squared;
+        const along = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+        least = Math.min(least, span(px - (ax + along * dx), py - (ay + along * dy)));
+        if (least === 0) break;
+      }
+      if (least > limit) return Infinity;
+      most = Math.max(most, least);
+    }
+    return most;
+  };
+  for (const group of between.values()) {
+    if (group.length < 2) continue;
+    const snapM = net.rules[int(net.pathLevel, group[0] ?? 0)]?.snapM ?? 0;
+    // Each path's box; a copy's box is the same to within the snap distance on every side.
+    const boxes = group.map((path) => {
+      let [west, east, south, north] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let vertex = int(first, path); vertex < int(first, path + 1); vertex += 1) {
+        west = Math.min(west, real(x, vertex));
+        east = Math.max(east, real(x, vertex));
+        south = Math.min(south, real(y, vertex));
+        north = Math.max(north, real(y, vertex));
+      }
+      return { path, west, east, south, north };
+    });
+    boxes.sort((a, b) => a.west - b.west || a.path - b.path);
+    for (const [n, one] of boxes.entries()) {
+      for (let m = n + 1; m < boxes.length; m += 1) {
+        const other = boxes[m];
+        if (other === undefined || other.west - one.west > snapM) break;
+        work.left -= 1;
+        if (work.left <= 0 || contacts.room() <= 0) return;
+        if (
+          Math.abs(other.east - one.east) > snapM ||
+          Math.abs(other.south - one.south) > snapM ||
+          Math.abs(other.north - one.north) > snapM
+        ) {
+          continue;
+        }
+        const apart = Math.max(
+          furthest(one.path, other.path, snapM),
+          furthest(other.path, one.path, snapM),
+        );
+        if (apart === Infinity) continue;
+        const [subject, earlier] = [Math.max(one.path, other.path), Math.min(one.path, other.path)];
+        // Told at the middle vertex of the later path.
+        const middle = (int(first, subject) + int(first, subject + 1) - 1) >> 1;
+        contacts.note(
+          'duplicate_path',
+          'near',
+          subject,
+          earlier,
+          real(net.lon, middle),
+          real(net.lat, middle),
+          apart,
+        );
+      }
     }
   }
 }
@@ -1706,6 +2000,12 @@ function tellContact(pass: Pass, net: Network, contact: Contact): void {
     );
     const much = value > 0 ? ` (${value.toFixed(1)} m of it)` : '';
     message = `${capital(one)} and ${two} are drawn over the same stretch here${much}, so a route may take either line${oneway ? ', and a path marked one-way can then be taken against its direction along the other line' : ''}. Draw each stretch once. If one is a copy, delete it. If they share only part of their length, split them where they part and delete the piece drawn twice. If they are two lanes, draw them apart, as they are on the ground.`;
+  } else if (code === 'duplicate_path') {
+    const paths = pass.map.paths.features;
+    const oneway = [paths[subject], paths[other]].some(
+      (path) => path !== undefined && path.properties.oneway !== 'no',
+    );
+    message = `${capital(one)} and ${two} join the same two junctions and run side by side, never more than ${gapText(value)} apart (the snap distance of this level is ${snapM} m), so a route may take either${oneway ? ', and a path marked one-way can then be taken against its direction along the other' : ''}. If one is a copy of the other, delete it. If they are two real ways, draw them where they are on the ground: more than ${snapM} m apart somewhere along the way.`;
   } else if (code === 'path_doubles_back') {
     const much = value > 0 ? ` (${value.toFixed(1)} m of it)` : '';
     message = `${capital(one)} doubles back over itself here${much}: it is drawn along the same stretch twice, so its length is wrong and a route along it turns round in the middle. Delete the points that run back over the line, or draw the path again from one junction to the next.`;
@@ -1769,7 +2069,6 @@ function placeConnectors(pass: Pass, net: Network, digits: WrittenDigits | null)
 
 /** CONNECTOR OFF PATH END: a point of a connector that is not the end of a path of its level. */
 function checkConnectors(pass: Pass, net: Network, joined: ConnectorPoints, work: Work): void {
-  const { placeFaultM } = WAYFINDING_V2_CHECKS;
   pass.map.connectors.features.forEach((connector, n) => {
     connector.geometry.coordinates.forEach((coordinate, entry) => {
       if (joined[n]?.[entry] !== -1 || pass.faults.full('connector_off_path_end')) return;
@@ -1780,6 +2079,7 @@ function checkConnectors(pass: Pass, net: Network, joined: ConnectorPoints, work
       const fix = `A route changes level only where a path ends on the connector's point: end a path of level "${ref}" on this point with snapping on, so that both have the same coordinate, or move the point onto the end of a path.`;
       const grid = net.grids[level] ?? null;
       const { frame } = net.site;
+      const { placeFaultM } = net.rules[level] ?? WAYFINDING_V2_CHECKS.outdoor;
       const near =
         grid === null
           ? null
@@ -1817,10 +2117,13 @@ function checkConnectors(pass: Pass, net: Network, joined: ConnectorPoints, work
   });
 }
 
-/** Where each place stands on the network: its nearest segment, or -1. */
+/** Where each place stands on the network: at its door, the nearest point of the nearest path. */
 interface PlaceStands {
+  /** The segment the door is on, or -1 when the place has none. */
   readonly segment: Int32Array;
-  /** How far the place is from that segment: from its door. Infinity when it has none. */
+  /** How far along that segment the door is, from 0 to 1. */
+  readonly along: Float64Array;
+  /** How far the place is from its door. Infinity when it has none. */
   readonly gap: Float64Array;
   readonly x: Float64Array;
   readonly y: Float64Array;
@@ -1828,23 +2131,37 @@ interface PlaceStands {
 }
 
 /**
- * PLACE FAR FROM PATH: a place more than `placeFaultM` from every path of its level is a fault;
- * one more than `placeWarnM` away a warning.
+ * PLACE FAR FROM PATH: a place more than the level's `placeFaultM` from every path of its level
+ * is a fault; one more than its `placeWarnM` away a warning.
+ *
+ * PLACE DOOR HIDDEN: the door of a public place, the path nearest to it, must be public (or a
+ * public path as near, to within `doorTieM`). The route finder ends a route at the door. With a
+ * hidden door the public has no route to the place on the whole map, and on a phone, which
+ * holds the public map alone, another path is the nearest and the route stops short of the
+ * place: two answers for one question. So the map is refused until the place stands at a door
+ * the public may use.
  */
 function checkPlaces(pass: Pass, net: Network, work: Work): PlaceStands {
-  const { placeWarnM, placeFaultM } = WAYFINDING_V2_CHECKS;
+  const { doorTieM } = WAYFINDING_V2_CHECKS;
   const places = pass.map.places.features;
   const stands: PlaceStands = {
     segment: new Int32Array(places.length).fill(-1),
+    along: new Float64Array(places.length),
     gap: new Float64Array(places.length).fill(Infinity),
     x: new Float64Array(places.length),
     y: new Float64Array(places.length),
     level: new Int32Array(places.length),
   };
+  // The paths the public sees.
+  const shown = new Uint8Array(net.paths);
+  pass.map.paths.features.forEach(({ properties }, p) => {
+    if (properties.audience === 'public') shown[p] = 1;
+  });
   const { frame } = net.site;
   places.forEach((place, n) => {
     const [lon, lat] = place.geometry.coordinates;
     const level = net.levelOf.get(place.properties.level) ?? 0;
+    const { placeWarnM, placeFaultM } = net.rules[level] ?? WAYFINDING_V2_CHECKS.outdoor;
     const px = (lon - frame.origin.lon) * frame.metresPerLon;
     const py = (lat - frame.origin.lat) * frame.metresPerLat;
     stands.x[n] = px;
@@ -1854,7 +2171,8 @@ function checkPlaces(pass: Pass, net: Network, work: Work): PlaceStands {
     const grid = net.grids[level] ?? null;
     const near = grid === null ? null : nearestSegment(net, grid, px, py, placeFaultM, null, work);
     const which = label(pass, 'places', n);
-    if (near === null || near.segment === -1) {
+    const about: About = { layer: 'places', index: n };
+    if (grid === null || near === null || near.segment === -1) {
       if (work.left <= 0) return;
       const why =
         grid === null
@@ -1862,23 +2180,41 @@ function checkPlaces(pass: Pass, net: Network, work: Work): PlaceStands {
           : `is more than ${placeFaultM} m from every path of its level, "${place.properties.level}"`;
       pass.faults.add(
         'place_far_from_path',
-        { layer: 'places', index: n },
+        about,
         { lon, lat },
-        `${capital(which)} ${why}. A route starts and ends on the path nearest to the place, so a place with no path within ${placeFaultM} m cannot be reached: draw the path that leads to it, or move the place next to a path.`,
+        `${capital(which)} ${why}. A route starts and ends on the path nearest to the place, so a place with no path within ${placeFaultM} m ${placeFaultM < WAYFINDING_PLACE_SNAP_M ? 'on a floor of a building ' : ''}cannot be reached: draw the path that leads to it, or move the place next to a path.`,
       );
       return;
     }
-    stands.segment[n] = near.segment;
-    stands.gap[n] = near.gap;
-    if (near.gap > placeWarnM) {
-      const path = label(pass, 'paths', int(net.pathOf, near.segment));
+    // The answer is one object, used again by the next search: its numbers are taken now.
+    const [door, doorGap] = [near.segment, near.gap];
+    const doorPath = int(net.pathOf, door);
+    stands.segment[n] = door;
+    stands.along[n] = near.along;
+    stands.gap[n] = doorGap;
+    if (doorGap > placeWarnM) {
       pass.warnings.add(
         'place_off_path',
-        { layer: 'places', index: n },
+        about,
         { lon, lat },
-        `${capital(which)} is ${Math.round(near.gap)} m from the nearest path (${path}). A route will end on that path, ${Math.round(near.gap)} m short of the place. Check that this is the path to arrive by; if not, draw the path that leads to the place.`,
+        `${capital(which)} is ${Math.round(doorGap)} m from the nearest path (${label(pass, 'paths', doorPath)}). A route will end on that path, ${Math.round(doorGap)} m short of the place. Check that this is the path to arrive by; if not, draw the path that leads to the place.`,
       );
     }
+    if (place.properties.audience !== 'public' || bit(shown, doorPath) === 1) return;
+    // A public place at a hidden door: unless a public path is as near.
+    if (nearestSegment(net, grid, px, py, doorGap + doorTieM, shown, work).segment !== -1) return;
+    if (work.left <= 0) return;
+    const open = nearestSegment(net, grid, px, py, placeFaultM, shown, work);
+    const nearestPublic =
+      open.segment === -1
+        ? `no public path lies within ${placeFaultM} m of the place`
+        : `the nearest public path (${label(pass, 'paths', int(net.pathOf, open.segment))}) is ${gapText(open.gap)} from the place, ${gapText(open.gap - doorGap)} further`;
+    pass.faults.add(
+      'place_door_hidden',
+      about,
+      { lon, lat },
+      `${capital(which)} is public, but the path nearest to it (${label(pass, 'paths', doorPath)}, ${gapText(doorGap)} away) is hidden; ${nearestPublic}. A route ends at the path nearest to a place, its door: with a hidden door the public gets no route to this place on the whole map, and a phone, which holds only the public map, would end the route at another path, short of the place. Move the place to its public door, beside the public path visitors arrive by, or hide the place.`,
+    );
   });
   return stands;
 }
@@ -2011,41 +2347,63 @@ function reachedFrom(nodes: number, edges: Edges, from: number): Uint8Array {
 const VEHICLE_PLACE_KINDS: readonly string[] = ['gate', 'dock', 'weighbridge'];
 /** Places only a vehicle goes to: one with no route for a vehicle is told. */
 const VEHICLE_ONLY_KINDS: readonly string[] = ['dock', 'weighbridge'];
+/** Places a vehicle may go to: a map with one of these and no path for vehicles is told. */
+const VEHICLE_KINDS: readonly string[] = [...VEHICLE_PLACE_KINDS, 'parking', 'accessible_parking'];
 
-const PROFILE_WORDS: Record<WayfindingCheckProfile, { route: string; paths: string; not: string }> =
-  {
-    walk: { route: 'route on foot', paths: 'for walking', not: 'is for vehicles only' },
-    step_free: { route: 'step-free route', paths: 'that is step-free', not: 'is not step-free' },
-    vehicle: { route: 'route for a vehicle', paths: 'for vehicles', not: 'is for walking only' },
-  };
+const PROFILE_WORDS: Record<
+  WayfindingCheckProfile,
+  { route: string; paths: string; none: string; fix: string }
+> = {
+  walk: {
+    route: 'route on foot',
+    paths: 'for walking',
+    none: 'No path of the map can be walked: every path is for vehicles only',
+    fix: 'If people walk here, set the "modes" of the paths they take to "walk" or "both".',
+  },
+  step_free: {
+    route: 'step-free route',
+    paths: 'that is step-free',
+    none: 'No path of the map is step-free',
+    fix: 'Set "step_free" to true on the paths a wheelchair can take.',
+  },
+  vehicle: {
+    route: 'route for a vehicle',
+    paths: 'for vehicles',
+    none: 'No path of the map takes vehicles, though the map has a place vehicles go to',
+    fix: 'Set the "modes" of the roads to "vehicle" or "both".',
+  },
+};
 
 /** What the whole map's pass found, for the pass over its public part. */
 interface WholeMap {
   /** For each profile, the places (by position in the whole map) that reach the others. */
   readonly fine: ReadonlyMap<WayfindingCheckProfile, ReadonlySet<number>>;
-  /** For each place of the whole map, how far its door is. */
-  readonly doorGap: Float64Array;
 }
 
 /**
- * REACHABILITY, for each profile, by the route finder's rules. A place's DOOR is the path of
- * its level nearest to it in the whole map. A profile stands the place on its door when it may
- * use that path, and otherwise on the nearest path it may use that is no more than `standInM`
- * further from the place; with no such path the place has no route for that profile. In the
- * public part a hidden path is one nobody may use: the door is still measured in the whole
- * map, so a public place whose door is hidden is out of the public's reach unless a public
- * path lies within `standInM` more, whatever path the public document shows further away.
+ * REACHABILITY, for each profile, by the route finder's rules (wayfinding-route-v2.ts).
+ *
+ * Where a place stands. Its DOOR is the path of its level nearest to it. A profile that may use
+ * that path stands the place there; one that may not stands it on the nearest path it may use,
+ * if that is no more than `standInM` further from the place (less the margin of
+ * `standInMarginM`); with no such path the place has no route for that profile. A place whose
+ * point on its path is within `nodeSnapM` of the path's end stands on that end, the junction,
+ * and may take any path from it; otherwise it leaves along its path, one way only when the
+ * path binds the profile to its direction. In the public part the door is a public path: the
+ * checker has refused a public place whose door is hidden (`place_door_hidden`).
  *
  * Every place a profile can stand at should reach, and be reached from, the others. The largest
  * group of places that all reach one another is the yardstick: a place that cannot reach it, or
  * cannot be reached from it, gets a warning.
  *
- * Told, all as `place_unreachable` with the profile: on foot, every place that cannot be stood
- * at (unless no path of the map can be walked at all, or the place is a gate, a dock or a
- * weighbridge) and every place that is cut off. Step-free, the same for the places that are
- * fine on foot. By vehicle, a dock or a weighbridge that cannot be stood at, and the places
- * that are cut off; a gate may be the way in only, or out only. `whole` is given to the pass
- * over the public part, so that it tells only what the hidden features took away.
+ * Told, as `place_unreachable` with the profile: on foot, every place that cannot be stood at
+ * (unless the place is a gate, a dock or a weighbridge) and every place that is cut off.
+ * Step-free, the same for the places that are fine on foot. By vehicle, a dock or a weighbridge
+ * that cannot be stood at, and the places that are cut off; a gate may be the way in only, or
+ * out only. A profile that may use no path of the map at all is told once
+ * (`profile_has_no_paths`), the vehicle only when the map has a place vehicles go to. `whole`
+ * is given to the pass over the public part, so that it tells only what the hidden features
+ * took away.
  */
 function checkReachability(
   pass: Pass,
@@ -2055,7 +2413,8 @@ function checkReachability(
   work: Work,
   whole: WholeMap | null,
 ): { reports: WayfindingReachabilityV2[]; fine: Map<WayfindingCheckProfile, Set<number>> } {
-  const { standInM } = WAYFINDING_V2_CHECKS;
+  const { standInM, standInMarginM, nodeSnapM } = WAYFINDING_V2_CHECKS;
+  const { slack } = net.site;
   const { map } = pass;
   const paths = map.paths.features;
   const places = map.places.features;
@@ -2065,35 +2424,128 @@ function checkReachability(
     pass.scope === 'public'
       ? ' The whole map has such a route: it runs through hidden paths or connectors. Make them public, or hide the place.'
       : '';
-  /** How far a place's door is: in the whole map, whichever part is being looked at. */
-  const doorGap = (n: number) =>
-    whole === null ? real(stands.gap, n) : real(whole.doorGap, given(pass, 'places', n));
 
   for (const profile of WAYFINDING_CHECK_PROFILES) {
     const words = PROFILE_WORDS[profile];
     const usable = new Uint8Array(net.paths);
     const bound = new Uint8Array(net.paths);
     const levelHasUsable = new Uint8Array(net.levels);
-    const [from, to]: [number[], number[]] = [[], []];
+    let usablePaths = 0;
     paths.forEach((path, p) => {
       if (!usableBy(profile, path.properties)) return;
       usable[p] = 1;
+      usablePaths += 1;
       levelHasUsable[int(net.pathLevel, p)] = 1;
-      const [a, b] = [int(net.startPoint, p), int(net.endPoint, p)];
-      from.push(a);
-      to.push(b);
-      if (boundBy(profile, path.properties)) {
-        bound[p] = 1;
-      } else {
-        from.push(b);
-        to.push(a);
-      }
+      if (boundBy(profile, path.properties)) bound[p] = 1;
     });
     const passed = new Set<number>();
     fine.set(profile, passed);
-    if (from.length === 0) {
-      reports.push({ scope: pass.scope, profile, places: 0, connected: 0 });
+    if (usablePaths === 0) {
+      reports.push({ scope: pass.scope, profile, places: 0, connected: 0, reached: [] });
+      const wanted =
+        profile !== 'vehicle' ||
+        places.some(({ properties }) => VEHICLE_KINDS.includes(properties.kind));
+      if (wanted) {
+        pass.warnings.add(
+          'profile_has_no_paths',
+          null,
+          null,
+          `${words.none}, so no ${words.route} is given to any place. ${words.fix}`,
+          profile,
+        );
+      }
       continue;
+    }
+
+    // Where each place stands for this profile: the path, how far along it, and the junction
+    // when it stands on one.
+    const standsOn = new Int32Array(places.length).fill(-1);
+    const standsAt = new Int32Array(places.length).fill(-1);
+    const standsM = new Float64Array(places.length);
+    places.forEach((_place, n) => {
+      const door = int(stands.segment, n);
+      if (door === -1) return;
+      let [segment, along] = [door, real(stands.along, n)];
+      if (bit(usable, int(net.pathOf, door)) === 0) {
+        // The door is not this profile's to use: the nearest path that is, if it is near enough.
+        const level = int(stands.level, n);
+        const grid = net.grids[level] ?? null;
+        if (grid === null || bit(levelHasUsable, level) === 0 || work.left <= 0) return;
+        const doorGap = real(stands.gap, n);
+        const near = nearestSegment(
+          net,
+          grid,
+          real(stands.x, n),
+          real(stands.y, n),
+          doorGap + standInM,
+          usable,
+          work,
+        );
+        if (near.segment === -1) return;
+        // On the cautious side of the limit, in any frame of this site.
+        const limit = doorGap * (1 - slack) + standInM - standInMarginM;
+        if (near.gap * (1 + slack) > limit) return;
+        [segment, along] = [near.segment, near.along];
+      }
+      const path = int(net.pathOf, segment);
+      standsOn[n] = path;
+      const metres =
+        real(net.along, segment) +
+        along * (real(net.along, segment + 1) - real(net.along, segment));
+      const length = real(net.along, int(net.first, path + 1) - 1);
+      standsM[n] = metres;
+      if (metres <= nodeSnapM) standsAt[n] = int(net.startPoint, path);
+      else if (length - metres <= nodeSnapM) standsAt[n] = int(net.endPoint, path);
+    });
+
+    // The graph the route finder searches, for this profile: the junctions, and each place that
+    // stands along a path as a point of its own that cuts the path in two, as the route finder
+    // cuts it. Places at one point of a path are one point; a path taken one way only is so
+    // in each of its pieces.
+    const [from, to]: [number[], number[]] = [[], []];
+    const link = (one: number, other: number, eitherWay: boolean) => {
+      from.push(one);
+      to.push(other);
+      if (eitherWay) {
+        from.push(other);
+        to.push(one);
+      }
+    };
+    const placeNode = new Int32Array(places.length).fill(-1);
+    const midway: number[] = [];
+    const cut = new Uint8Array(net.paths);
+    for (let n = 0; n < places.length; n += 1) {
+      const path = int(standsOn, n);
+      if (path === -1) continue;
+      if (int(standsAt, n) !== -1) placeNode[n] = int(standsAt, n);
+      else {
+        midway.push(n);
+        cut[path] = 1;
+      }
+    }
+    for (let path = 0; path < net.paths; path += 1) {
+      if (bit(usable, path) === 1 && bit(cut, path) === 0) {
+        link(int(net.startPoint, path), int(net.endPoint, path), bit(bound, path) === 0);
+      }
+    }
+    midway.sort(
+      (a, b) => int(standsOn, a) - int(standsOn, b) || real(standsM, a) - real(standsM, b) || a - b,
+    );
+    let nodes = net.points;
+    for (let n = 0; n < midway.length;) {
+      const path = int(standsOn, midway[n] ?? 0);
+      const eitherWay = bit(bound, path) === 0;
+      let [before, beforeM] = [int(net.startPoint, path), -1];
+      for (; n < midway.length && int(standsOn, midway[n] ?? 0) === path; n += 1) {
+        const place = midway[n] ?? 0;
+        if (real(standsM, place) !== beforeM) {
+          link(before, nodes, eitherWay);
+          [before, beforeM] = [nodes, real(standsM, place)];
+          nodes += 1;
+        }
+        placeNode[place] = before;
+      }
+      link(before, int(net.endPoint, path), eitherWay);
     }
     map.connectors.features.forEach((connector, n) => {
       const properties: ConnectorProperties = connector.properties;
@@ -2102,85 +2554,41 @@ function checkReachability(
       for (let entry = 0; entry + 1 < points.length; entry += 1) {
         const [lower, upper] = [int(points, entry), int(points, entry + 1)];
         if (lower === -1 || upper === -1) continue;
-        if (properties.direction !== 'backward') {
-          from.push(lower);
-          to.push(upper);
-        }
-        if (properties.direction !== 'forward') {
-          from.push(upper);
-          to.push(lower);
-        }
+        if (properties.direction !== 'backward') link(lower, upper, false);
+        if (properties.direction !== 'forward') link(upper, lower, false);
       }
     });
-    const forwards = edgesOf(net.points, from, to);
-    const backwards = edgesOf(net.points, to, from);
-    const group = groupsOf(net.points, forwards);
+    const forwards = edgesOf(nodes, from, to);
+    const backwards = edgesOf(nodes, to, from);
+    const group = groupsOf(nodes, forwards);
 
-    // Where each place stands for this profile: on its door, or on the nearest path the
-    // profile may use within `standInM` more than the door.
-    const standsOn = new Int32Array(places.length).fill(-1);
-    places.forEach((_place, n) => {
-      const nearest = int(stands.segment, n);
-      if (nearest === -1) return;
-      const reach = doorGap(n) + standInM;
-      if (bit(usable, int(net.pathOf, nearest)) === 1) {
-        // The nearest path of this document: the door itself, or (in the public part, when the
-        // door is hidden) the nearest public path, which stands in only when it is near enough.
-        if (real(stands.gap, n) <= reach) standsOn[n] = int(net.pathOf, nearest);
-        return;
-      }
-      const level = int(stands.level, n);
-      const grid = net.grids[level] ?? null;
-      if (grid === null || bit(levelHasUsable, level) === 0 || work.left <= 0) return;
-      const near = nearestSegment(
-        net,
-        grid,
-        real(stands.x, n),
-        real(stands.y, n),
-        reach,
-        usable,
-        work,
-      );
-      if (near.segment !== -1) standsOn[n] = int(net.pathOf, near.segment);
-    });
-    // A place on a path taken one way only is entered at the path's start and left at its end.
-    const entered = (n: number, reached: Uint8Array): boolean => {
-      const path = int(standsOn, n);
-      return (
-        bit(reached, int(net.startPoint, path)) === 1 ||
-        (bit(bound, path) === 0 && bit(reached, int(net.endPoint, path)) === 1)
-      );
-    };
-    const left = (n: number, reaching: Uint8Array): boolean => {
-      const path = int(standsOn, n);
-      return (
-        bit(reaching, int(net.endPoint, path)) === 1 ||
-        (bit(bound, path) === 0 && bit(reaching, int(net.startPoint, path)) === 1)
-      );
-    };
-
-    // The largest group of places that all reach one another: a place counts for a group when
-    // both ends of its path are in it. Of two groups as large, the one whose first place comes
-    // first in the layer. With no such group at all, the end of the first place's path.
-    const sizes = new Map<number, { node: number; places: number }>();
-    let fallback = -1;
+    // The largest group of places that all reach one another. Of two groups with as many
+    // places, the one with more points (the body of the network, not a gate at its edge), then
+    // the one whose first place comes first in the layer.
+    const members = new Int32Array(nodes);
+    for (let node = 0; node < nodes; node += 1) {
+      members[int(group, node)] = int(members, int(group, node)) + 1;
+    }
+    const sizes = new Map<number, { node: number; places: number; points: number }>();
     for (let n = 0; n < places.length; n += 1) {
-      const path = int(standsOn, n);
-      if (path === -1) continue;
-      const [a, b] = [int(net.startPoint, path), int(net.endPoint, path)];
-      if (fallback === -1) fallback = b;
-      if (int(group, a) !== int(group, b)) continue;
-      const size = sizes.get(int(group, a));
-      if (size === undefined) sizes.set(int(group, a), { node: a, places: 1 });
-      else size.places += 1;
+      const node = int(placeNode, n);
+      if (node === -1) continue;
+      const size = sizes.get(int(group, node));
+      if (size === undefined) {
+        sizes.set(int(group, node), { node, places: 1, points: int(members, int(group, node)) });
+      } else size.places += 1;
     }
-    let [main, most] = [fallback, 0];
-    for (const { node, places: size } of sizes.values()) {
-      if (size > most) [main, most] = [node, size];
+    let main = -1;
+    let [most, widest] = [0, 0];
+    for (const size of sizes.values()) {
+      if (size.places > most || (size.places === most && size.points > widest)) {
+        [main, most, widest] = [size.node, size.places, size.points];
+      }
     }
-    let [served, connected] = [0, 0];
-    const reached = main === -1 ? null : reachedFrom(net.points, forwards, main);
-    const reaching = main === -1 ? null : reachedFrom(net.points, backwards, main);
+    const reachedRefs: string[] = [];
+    let served = 0;
+    const reached = main === -1 ? null : reachedFrom(nodes, forwards, main);
+    const reaching = main === -1 ? null : reachedFrom(nodes, backwards, main);
 
     places.forEach((place, n) => {
       const { properties } = place;
@@ -2195,28 +2603,33 @@ function checkReachability(
         (profile === 'step_free' && fine.get('walk')?.has(original) !== true) ||
         (whole !== null && whole.fine.get(profile)?.has(original) !== true);
       if (int(standsOn, n) === -1 || reached === null || reaching === null) {
-        if (told) return;
+        const door = int(stands.segment, n);
+        if (told || door === -1) return;
         if (profile === 'walk' && VEHICLE_PLACE_KINDS.includes(properties.kind)) return;
         if (profile === 'vehicle' && !VEHICLE_ONLY_KINDS.includes(properties.kind)) return;
-        const door = int(stands.segment, n);
-        const doorIsHidden = door === -1 || real(stands.gap, n) > doorGap(n) + standInM;
-        // The door of the whole map, when this document has it.
-        const why = doorIsHidden
-          ? `the path nearest to it is hidden, and no public path ${words.paths} lies within ${standInM} m more of it. A route ends at the path nearest to a place: make that path public, move the place beside a public path, or hide the place.`
-          : `the path nearest to it (${label(pass, 'paths', int(net.pathOf, door))}) ${words.not}, and no path ${words.paths} lies within ${standInM} m more of it. A route ends at the path nearest to a place: correct the "modes" and "step_free" of that path, draw the path that leads to the place, or move the place beside it.`;
+        // Why the door is not this profile's: its modes first, then its steps.
+        const doorPath = int(net.pathOf, door);
+        const { modes } = (paths[doorPath] ?? paths[0])?.properties ?? { modes: 'both' };
+        const not =
+          profile === 'vehicle'
+            ? 'is for walking only'
+            : modes === 'vehicle'
+              ? 'is for vehicles only'
+              : 'is not step-free';
         pass.warnings.add(
           'place_unreachable',
           about,
           where,
-          `No ${words.route} reaches ${named}: ${why}`,
+          `No ${words.route} reaches ${named}: the path nearest to it (${label(pass, 'paths', doorPath)}) ${not}, and no path ${words.paths} lies within ${standInM} m more of it. A route ends at the path nearest to a place: correct the "modes" and "step_free" of that path, draw the path that leads to the place, or move the place beside it.`,
           profile,
         );
         return;
       }
       served += 1;
-      const [isEntered, isLeft] = [entered(n, reached), left(n, reaching)];
+      const node = int(placeNode, n);
+      const [isEntered, isLeft] = [bit(reached, node) === 1, bit(reaching, node) === 1];
       if (isEntered && isLeft) {
-        connected += 1;
+        reachedRefs.push(properties.ref);
         passed.add(original);
         return;
       }
@@ -2240,7 +2653,13 @@ function checkReachability(
         profile,
       );
     });
-    reports.push({ scope: pass.scope, profile, places: served, connected });
+    reports.push({
+      scope: pass.scope,
+      profile,
+      places: served,
+      connected: reachedRefs.length,
+      reached: reachedRefs,
+    });
   }
   return { reports, fine };
 }
@@ -2358,6 +2777,28 @@ function checkConnectorFlags(pass: Pass, net: Network): void {
   });
 }
 
+/**
+ * LOW CLEARANCE: a path or a connector that takes vehicles under a clearance lower than
+ * `lowClearanceM`. No vehicle as tall is routed under it, so a slip of the hand (0.5 for 5.0)
+ * cuts a dock off from every truck without a word from reachability, which looks at no height.
+ */
+function checkClearances(pass: Pass): void {
+  const { lowClearanceM } = WAYFINDING_V2_CHECKS;
+  for (const layer of ['paths', 'connectors'] as const) {
+    pass.map[layer].features.forEach(({ geometry, properties }, n) => {
+      const clearance = properties.max_height_m;
+      if (clearance === null || clearance >= lowClearanceM || properties.modes === 'walk') return;
+      const [point] = geometry.coordinates;
+      pass.warnings.add(
+        'low_clearance',
+        { layer, index: n },
+        point === undefined ? null : { lon: point[0], lat: point[1] },
+        `${capital(label(pass, layer, n))} takes vehicles under a clearance of ${clearance} m: no vehicle that tall or taller is routed that way, which is nearly every vehicle. If the number is a slip, correct "max_height_m" (in metres); if nothing is over it, leave it empty; if it really is that low, set its "modes" to "walk".`,
+      );
+    });
+  }
+}
+
 /** LEVEL ORDINALS SKIP: the ordinals of one building's levels are not consecutive. */
 function checkOrdinals(pass: Pass): void {
   const ofBuilding = new Map<string, { ordinal: number; index: number }[]>();
@@ -2415,15 +2856,21 @@ function sensitiveWord(name: string): string | null {
   return null;
 }
 
-/** SENSITIVE NAME PUBLIC: a public place or area whose name suggests a room to keep hidden. */
+/**
+ * SENSITIVE NAME PUBLIC: a public feature of any layer whose name suggests a room to keep
+ * hidden. A path "Server Room Corridor" or a level "Plant Level" gives away as much as the
+ * room's own name.
+ */
 function checkSensitiveNames(pass: Pass): void {
-  for (const layer of ['places', 'areas'] as const) {
+  for (const layer of WAYFINDING_V2_LAYERS) {
     pass.map[layer].features.forEach((feature, n) => {
-      const { name, audience, kind } = feature.properties;
-      if (audience !== 'public' || name === null || TRADING_KINDS.includes(kind)) return;
+      const { properties, geometry } = feature;
+      const { name, audience } = properties;
+      if (audience !== 'public' || name === null) return;
+      if ('kind' in properties && TRADING_KINDS.includes(properties.kind)) return;
       const word = sensitiveWord(name);
       if (word === null) return;
-      const point = feature.geometry.type === 'Point' ? feature.geometry.coordinates : null;
+      const point = geometry.type === 'Point' ? geometry.coordinates : null;
       pass.warnings.add(
         'sensitive_name_public',
         { layer, index: n },
@@ -2457,7 +2904,7 @@ function checkDocument(
   const net = buildNetwork(pass, site, digits, contacts);
   const joined = placeConnectors(pass, net, digits);
   const work: Work = { left: WAYFINDING_V2_CHECKS.maxProximityWork };
-  const nearby: Nearby = { nearly: new Map(), deadEnds: [] };
+  const nearby: Nearby = { nearly: new Map(), deadEnds: [], deadPairs: new Set() };
   // Exactly, first: it needs no grid, and a map that is all crossings is told with those alone.
   for (let level = 0; level < net.levels; level += 1) {
     if (contacts.room() > 0) checkContacts(net, level, contacts);
@@ -2500,6 +2947,7 @@ function checkDocument(
     if (grid !== null) checkNearby(net, level, grid, contacts, nearby, work);
   }
   checkTurningBack(net, contacts);
+  checkDuplicates(net, contacts, work);
   for (const contact of contacts.list()) tellContact(pass, net, contact);
   if (contacts.room() <= 0) {
     tooMany();
@@ -2538,6 +2986,7 @@ function checkDocument(
   }
   if (pass.scope === 'map') {
     checkPieces(pass, net, joined);
+    checkClearances(pass);
     checkOrdinals(pass);
     checkSensitiveNames(pass);
   }
@@ -2547,7 +2996,7 @@ function checkDocument(
     crowded();
     return null;
   }
-  return { ...reach, doorGap: stands.gap };
+  return reach;
 }
 
 /** True when a public map would differ from the map: something is hidden. */
@@ -2560,6 +3009,7 @@ function hasHidden(map: WayfindingMapV2): boolean {
 /** The warnings of the public pass that say something the whole map's did not. */
 const PUBLIC_WARNINGS: readonly WayfindingWarningCodeV2[] = [
   'place_off_path',
+  'profile_has_no_paths',
   'place_unreachable',
   'more_warnings_not_listed',
 ];

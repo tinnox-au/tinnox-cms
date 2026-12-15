@@ -31,7 +31,9 @@ import {
   CheckedWayfindingMap,
   WAYFINDING_PLACE_SNAP_M,
 } from './wayfinding-checked.ts';
+import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
+import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import {
   areaV2,
   box,
@@ -130,7 +132,16 @@ describe('the building fixture', () => {
 
   it('reports who reaches what: the whole map, then its public part', () => {
     const { reachability } = accepted(checkWayfindingMapV2(wayfindingV2Fixture()));
-    expect(reachability).toEqual([
+    const counts = reachability.map(({ reached, ...count }) => {
+      expect(reached).toHaveLength(count.connected);
+      return count;
+    });
+    expect(reachability[2]?.reached).toEqual([
+      PLACE_V2.gate,
+      PLACE_V2.parking,
+      PLACE_V2.basementParking,
+    ]);
+    expect(counts).toEqual([
       // The gate stands on a road for vehicles only, 80 m from the footpath.
       { scope: 'map', profile: 'walk', places: 7, connected: 7 },
       { scope: 'map', profile: 'step_free', places: 7, connected: 7 },
@@ -161,10 +172,11 @@ describe('the building fixture', () => {
   });
 
   it('passes anywhere on the globe a map may lie', () => {
-    // The same building at latitude 60 north and longitude 100 west, and near the latitude limit.
+    // The same building at latitude 60 north and longitude 100 west, at latitude 70, and on
+    // the equator near longitude 180.
     for (const [lon, lat] of [
       [-235, 90],
-      [-235, 114.9],
+      [-235, 100],
       [44, 30],
     ] as const) {
       const moved = wayfindingV2Fixture();
@@ -481,6 +493,24 @@ const FAULTS: Record<WayfindingFaultCodeV2, FaultCase> = {
     at: [50, 0],
     says: /^Path 2 and path 1 are drawn over the same stretch here \(100\.0 m of it\), so a route may take either line, and a path marked one-way can then be taken against its direction along the other line\. Draw each stretch once\./,
   },
+  duplicate_path: {
+    map: () =>
+      yard([
+        pathV2(
+          'ground',
+          [
+            [-50, 0],
+            [50, 0],
+          ],
+          { oneway: 'all' },
+        ),
+        road([50, 0], [49, 0.2], [-49, 0.2], [-50, 0]),
+      ]),
+    layer: 'paths',
+    featureIndex: 1,
+    at: [49, 0.2],
+    says: /^Path 2 and path 1 join the same two junctions and run side by side, never more than 0\.20 m apart \(the snap distance of this level is 2 m\), so a route may take either, and a path marked one-way can then be taken against its direction along the other\. If one is a copy of the other, delete it\. If they are two real ways, draw them where they are on the ground: more than 2 m apart somewhere along the way\.$/,
+  },
   path_doubles_back: {
     map: () => yard([road([0, 0], [100, 0], [40, 0])]),
     layer: 'paths',
@@ -537,6 +567,31 @@ const FAULTS: Record<WayfindingFaultCodeV2, FaultCase> = {
     featureRef: 'shed',
     at: [50, 51],
     says: /^Place 2 "shed" is more than 50 m from every path of its level, "ground"\. A route starts and ends on the path nearest to the place, so a place with no path within 50 m cannot be reached: draw the path that leads to it, or move the place next to a path\.$/,
+  },
+  place_door_hidden: {
+    map: () =>
+      yard(
+        [
+          road([0, 0], [100, 0]),
+          pathV2(
+            'ground',
+            [
+              [0, 20],
+              [100, 20],
+            ],
+            { audience: 'hidden' },
+          ),
+        ],
+        [
+          placeV2('office', 'ground', 'office', 'Office', [1, 1]),
+          placeV2('shop', 'ground', 'shop', 'Shop', [50, 19]),
+        ],
+      ),
+    layer: 'places',
+    featureIndex: 1,
+    featureRef: 'shop',
+    at: [50, 19],
+    says: /^Place 2 "shop" is public, but the path nearest to it \(path 2, 1\.00 m away\) is hidden; the nearest public path \(path 1\) is 19\.00 m from the place, 18\.00 m further\./,
   },
   nothing_public: {
     map: () => {
@@ -719,7 +774,8 @@ describe('the paths of a level', () => {
 
   it('accepts ends further apart than the snap distance, with a warning for the dead ends', () => {
     const map = yard([road([0, 0], [100, 0]), road([102.5, 0], [200, 0])]);
-    expect(warningCodes(map)).toEqual(expect.arrayContaining(['dead_end_near_path']));
+    // Two dead ends that face each other: one warning for the pair.
+    expect(warningCodes(map)).toEqual(['dead_end_near_path', 'network_in_pieces']);
   });
 
   it('measures in metres, never in degrees', () => {
@@ -893,10 +949,44 @@ describe('paths drawn over the same stretch', () => {
   it('accepts two different ways between the same two junctions, and paths end to end on one line', () => {
     expect(warningCodes(yard([base(), road([0, 0], [50, 30], [100, 0])]))).toEqual([]);
     expect(warningCodes(yard([base(), road([100, 0], [200, 0])]))).toEqual([]);
-    // 10 cm to the side is another way, though a bend that close to a path is worth a look.
-    expect(warningCodes(yard([base(), road([0, 0], [50, 0.1], [100, 0])]))).toEqual([
-      'paths_nearly_touch',
+  });
+
+  it('refuses a copy drawn beside a path, between the same two junctions', () => {
+    // 10 cm to the side is not over the same stretch, and it is no other way either.
+    const beside = only(
+      faultsOf(yard([base(), road([0, 0], [50, 0.1], [100, 0])])),
+      'duplicate_path',
+    );
+    expect(beside).toMatchObject({ layer: 'paths', featureIndex: 1 });
+    expect(beside.message).toMatch(
+      /never more than 0\.10 m apart \(the snap distance of this level is 2 m\), so a route may take either\. If one is a copy/,
+    );
+    expect(away(beside, [50, 0.1])).toBeLessThan(0.02);
+    // The reviewer's case: a turnstile lane, and a two-way path 20 cm beside it the other way.
+    const turnstile = yard([
+      pathV2(
+        'ground',
+        [
+          [-50, 0],
+          [50, 0],
+        ],
+        { oneway: 'all' },
+      ),
+      road([50, 0], [49, 0.2], [-49, 0.2], [-50, 0]),
     ]);
+    expect(faultCodes(turnstile)).toEqual(['duplicate_path']);
+    // Whatever their direction: two two-way paths, and a copy with many bends.
+    expect(
+      faultCodes(yard([base(), road([100, 0], [75, 1.5], [50, -1.5], [25, 1.9], [0, 0])])),
+    ).toEqual(['duplicate_path']);
+    // A way that parts from the other by more than the snap distance somewhere is another way.
+    expect(warningCodes(yard([base(), road([0, 0], [50, 2.1], [100, 0])]))).toEqual([]);
+    // On a floor the snap distance is 0.5 m: 0.4 m beside is a copy, 0.6 m is a second way.
+    expect(faultCodes(floor([base(), road([0, 0], [50, 0.4], [100, 0])]))).toEqual([
+      'duplicate_path',
+    ]);
+    expect(faultCodes(floor([base(), road([0, 0], [50, 0.4], [100, 0])]))).toHaveLength(1);
+    expect(warningCodes(floor([base(), road([0, 0], [50, 0.6], [100, 0])]))).toEqual([]);
   });
 
   it('finds a path that doubles back over itself, exactly or a hair to the side', () => {
@@ -998,16 +1088,14 @@ describe('connectors', () => {
     const door = other.connectors.features[0]?.geometry.coordinates;
     if (door !== undefined) door[1] = at(-20, 0);
     const wrongLevel = only(faultsOf(other), 'connector_off_path_end');
-    expect(wrongLevel.message).toMatch(
-      /on level "g" is 20\.00 m from path 3, the nearest path of that level/,
-    );
+    expect(wrongLevel.message).toMatch(/on level "g" has no path of that level within 15 m\./);
 
     // Nowhere near a path.
     const lost = wayfindingV2Fixture();
     const ramp = lost.connectors.features[3]?.geometry.coordinates;
     if (ramp !== undefined) ramp[0] = at(-20, 80);
     expect(only(faultsOf(lost), 'connector_off_path_end').message).toMatch(
-      /on level "b1" has no path of that level within 50 m\./,
+      /on level "b1" has no path of that level within 15 m\./,
     );
   });
 
@@ -1086,7 +1174,7 @@ describe('places', () => {
   });
 
   it('holds the distance the route finder snaps by', () => {
-    expect(WAYFINDING_V2_CHECKS.placeFaultM).toBe(WAYFINDING_PLACE_SNAP_M);
+    expect(WAYFINDING_V2_CHECKS.outdoor.placeFaultM).toBe(WAYFINDING_PLACE_SNAP_M);
     expect(WAYFINDING_PLACE_SNAP_M).toBeLessThanOrEqual(50);
   });
 });
@@ -1208,19 +1296,23 @@ describe('reachability, for each profile and by direction', () => {
       /^No route for a vehicle leads to "Dock 3", Ground \(place 3 "dock-3"\) from the other places, though routes lead away from it\. Check the direction of the one-way paths and of the connectors around it\.$/,
     );
     expect(away(warning, [197, 3])).toBeLessThan(0.02);
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'vehicle',
-      places: 3,
-      connected: 2,
-    });
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'vehicle',
+        places: 3,
+        connected: 2,
+      }),
+    );
     // On foot the road is taken either way.
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 3,
-      connected: 3,
-    });
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 3,
+        connected: 3,
+      }),
+    );
 
     // Drawn towards the dock, a truck gets in and never out.
     const inOnly = site(
@@ -1316,20 +1408,28 @@ describe('reachability, for each profile and by direction', () => {
       ],
     );
     const result = accepted(checkWayfindingMapV2(map));
-    expect(result.warnings).toEqual([]);
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'vehicle',
-      places: 3,
-      connected: 1,
-    });
+    // Nothing about the gates; that no path can be walked is told once for each walking profile.
+    expect(result.warnings.map(({ code, profile }) => [code, profile])).toEqual([
+      ['profile_has_no_paths', 'walk'],
+      ['profile_has_no_paths', 'step_free'],
+    ]);
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'vehicle',
+        places: 3,
+        connected: 1,
+      }),
+    );
     // No path of the map can be walked: nothing is said of walking.
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 0,
-      connected: 0,
-    });
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 0,
+        connected: 0,
+      }),
+    );
   });
 
   it("follows a connector's direction: an escalator up, and no way down", () => {
@@ -1423,18 +1523,22 @@ describe('reachability, for each profile and by direction', () => {
     expect(warning.message).toMatch(
       /^No step-free route joins "Library", Level 1 \(place 2 "library"\) to the other places\./,
     );
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 2,
-      connected: 2,
-    });
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'step_free',
-      places: 2,
-      connected: 1,
-    });
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 2,
+        connected: 2,
+      }),
+    );
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'step_free',
+        places: 2,
+        connected: 1,
+      }),
+    );
     // With a lift, none.
     expect(warningCodes(twoFloors([stairsAt20(), liftAt40()]))).toEqual([]);
     // A lift marked not step-free does not count, and is itself worth a look.
@@ -1493,12 +1597,14 @@ describe('reachability, for each profile and by direction', () => {
     // The footpath 4.9 m from the office: 2.9 m further than the door, so it stands in.
     const beside = accepted(checkWayfindingMapV2(site(6.9, [office])));
     expect(beside.warnings).toEqual([]);
-    expect(beside.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 1,
-      connected: 1,
-    });
+    expect(beside.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 1,
+        connected: 1,
+      }),
+    );
     // 5.1 m from the office: 3.1 m further. Nobody on foot is routed to the office.
     const apart = accepted(checkWayfindingMapV2(site(7.1, [office])));
     const told = only(apart.warnings, 'place_unreachable');
@@ -1506,18 +1612,22 @@ describe('reachability, for each profile and by direction', () => {
     expect(told.message).toMatch(
       /^No route on foot reaches "Office", Ground \(place 1 "office"\): the path nearest to it \(path 1\) is for vehicles only, and no path for walking lies within 3 m more of it\. A route ends at the path nearest to a place: correct the "modes" and "step_free" of that path, draw the path that leads to the place, or move the place beside it\.$/,
     );
-    expect(apart.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 0,
-      connected: 0,
-    });
-    expect(apart.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'vehicle',
-      places: 1,
-      connected: 1,
-    });
+    expect(apart.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 0,
+        connected: 0,
+      }),
+    );
+    expect(apart.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'vehicle',
+        places: 1,
+        connected: 1,
+      }),
+    );
     // A gate on the road is not somewhere to walk to: nothing is told.
     expect(warningCodes(site(30, [placeV2('gate', 'ground', 'gate', 'Gate', [50, 2])]))).toEqual(
       [],
@@ -1608,18 +1718,22 @@ describe('reachability, for each profile and by direction', () => {
     expect(library.message).toMatch(
       /^No step-free route reaches "Library", Ground \(place 2 "library"\): the path nearest to it \(path 1\) is not step-free, and no path that is step-free lies within 3 m more of it\./,
     );
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 2,
-      connected: 2,
-    });
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'step_free',
-      places: 1,
-      connected: 1,
-    });
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 2,
+        connected: 2,
+      }),
+    );
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'step_free',
+        places: 1,
+        connected: 1,
+      }),
+    );
   });
 
   it('never takes stairs or an escalator step-free, whatever their flag says', () => {
@@ -1694,18 +1808,22 @@ describe('reachability, for each profile and by direction', () => {
     expect(told[0]?.message).toMatch(
       /^In the public map, with the hidden features left out: No route on foot joins "Library", Ground \(place 3 "library"\) to the other places\. .* The whole map has such a route: it runs through hidden paths or connectors\. Make them public, or hide the place\.$/,
     );
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 3,
-      connected: 3,
-    });
-    expect(result.reachability).toContainEqual({
-      scope: 'public',
-      profile: 'walk',
-      places: 3,
-      connected: 2,
-    });
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 3,
+        connected: 3,
+      }),
+    );
+    expect(result.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'public',
+        profile: 'walk',
+        places: 3,
+        connected: 2,
+      }),
+    );
   });
 
   it('does not tell twice, in public, what the whole map is told', () => {
@@ -1715,6 +1833,115 @@ describe('reachability, for each profile and by direction', () => {
     );
     const told = warningsOf(map).filter(({ code }) => code === 'place_unreachable');
     expect(told.map(({ scope, profile }) => [scope, profile])).toEqual([['map', 'step_free']]);
+  });
+});
+
+describe('the door of a public place', () => {
+  /** A shop at the origin and an office, with `paths`; the office stands on the first path. */
+  const shopAmong = (paths: WayfindingPathV2[]) =>
+    yard(paths, [
+      placeV2('office', 'ground', 'office', 'Office', [-30, 20]),
+      placeV2('shop', 'ground', 'shop', 'Shop', [0, 0]),
+    ]);
+  const hiddenPath = (...points: Metres[]) => pathV2('ground', points, { audience: 'hidden' });
+  const spine = [road([-30, 20], [-20, 20]), road([-20, 20], [20, 20])];
+
+  it('refuses a public place whose nearest path is hidden', () => {
+    // A staff corridor a metre behind the shop; the public corridor is 20 m away.
+    const map = shopAmong([...spine, hiddenPath([-15, 1], [15, 1]), road([-20, 20], [-20, -10])]);
+    const faults = faultsOf(map);
+    const fault = only(faults, 'place_door_hidden');
+    expect(faults).toHaveLength(1);
+    expect(fault).toMatchObject({
+      scope: 'map',
+      layer: 'places',
+      featureIndex: 1,
+      featureRef: 'shop',
+      profile: null,
+    });
+    expect(fault.message).toMatch(
+      /^Place 2 "shop" is public, but the path nearest to it \(path 3, 1\.00 m away\) is hidden; the nearest public path \(path \d\) is 20\.00 m from the place, 19\.00 m further\. A route ends at the path nearest to a place, its door: with a hidden door the public gets no route to this place on the whole map, and a phone, which holds only the public map, would end the route at another path, short of the place\. Move the place to its public door, beside the public path visitors arrive by, or hide the place\.$/,
+    );
+    expect(away(fault, [0, 0])).toBeLessThan(0.02);
+  });
+
+  it('refuses it however near a public path is, unless one is as near as the door', () => {
+    // A public path 2.5 m further than the hidden door would stand in on the whole map; the
+    // phone would take it for the door, and allow another 3 m from there.
+    const within = shopAmong([
+      ...spine,
+      hiddenPath([-15, 1], [15, 1]),
+      road([-20, 20], [-20, -3.5]),
+      road([-20, -3.5], [20, -3.5]),
+    ]);
+    expect(faultCodes(within)).toEqual(['place_door_hidden']);
+    // The reviewer's case: hidden door at 5 m, a public path with steps at 7 m, a public
+    // step-free path at 9.5 m. The whole map allowed 8 m and found no step-free route; the
+    // phone's door was the path at 7 m, so it allowed 10 m and routed.
+    const steps = shopAmong([
+      ...spine,
+      hiddenPath([-15, 5], [15, 5]),
+      road([-20, 20], [-20, -7]),
+      pathV2(
+        'ground',
+        [
+          [-20, -7],
+          [20, -7],
+        ],
+        { step_free: false },
+      ),
+      road([-20, -7], [-20, -9.5]),
+      road([-20, -9.5], [20, -9.5]),
+    ]);
+    expect(faultCodes(steps)).toEqual(['place_door_hidden']);
+    expect(only(faultsOf(steps), 'place_door_hidden').message).toMatch(
+      /the path nearest to it \(path 3, 5\.00 m away\) is hidden; the nearest public path \(path 5\) is 7\.0\d m from the place/,
+    );
+  });
+
+  it('accepts a public path as near as the hidden one, and a hidden place at a hidden door', () => {
+    // The place stands on the junction where a public path and a hidden one both end.
+    const junction = yard(
+      [road([0, 0], [100, 0]), hiddenPath([100, 0], [100, 50])],
+      [
+        placeV2('office', 'ground', 'office', 'Office', [1, 1]),
+        placeV2('desk', 'ground', 'information', 'Desk', [100, 0]),
+      ],
+    );
+    expect(warningCodes(junction)).toEqual([]);
+    const hiddenShop = shopAmong([
+      ...spine,
+      hiddenPath([-15, 1], [15, 1]),
+      hiddenPath([-20, 20], [-15, 1]),
+    ]);
+    const shop = hiddenShop.places.features[1];
+    if (shop !== undefined) shop.properties.audience = 'hidden';
+    expect(warningCodes(hiddenShop)).toEqual([]);
+  });
+
+  it('gives the public part the door the whole map has: the phone and the server agree', () => {
+    // Every public place of an accepted map stands at the same path in its public part.
+    const map = shopAmong([
+      ...spine,
+      road([-20, 20], [-20, 1]),
+      road([-20, 1], [15, 1]),
+      hiddenPath([15, 1], [15, -8]),
+      hiddenPath([15, -8], [-15, -8]),
+    ]);
+    const result = accepted(checkWayfindingMapV2(map));
+    const whole = buildWayfindingGraphV2(result.checked);
+    const shown = accepted(checkWayfindingMapV2(deriveWayfindingPublicMap(result.checked)));
+    const phone = buildWayfindingGraphV2(shown.checked);
+    for (const graph of [whole, phone]) {
+      const route = findWayfindingRouteV2(graph, {
+        from: { kind: 'place', ref: 'office' },
+        to: { kind: 'place', ref: 'shop' },
+        profile: { kind: 'walk' },
+      });
+      if (route.kind !== 'route') throw new Error(`no route: ${route.reason}`);
+      expect(route.end.offPathM).toBeCloseTo(1, 1);
+      expect(metresBetween(route.end.point, at(0, 1))).toBeLessThan(0.02);
+    }
   });
 });
 
@@ -1801,6 +2028,9 @@ describe('the public part', () => {
     // The ground-floor path to the lift is hidden: in public the lift's point there dangles.
     const toLift = map.paths.features[PATH_V2.groundHallToLift];
     if (toLift !== undefined) toLift.properties.audience = 'hidden';
+    // The toilets' door is that path: they are hidden with it.
+    const toilets = map.places.features[3];
+    if (toilets !== undefined) toilets.properties.audience = 'hidden';
     const faults = faultsOf(map);
     const fault = only(faults, 'connector_off_path_end');
     expect(fault).toMatchObject({
@@ -1811,126 +2041,9 @@ describe('the public part', () => {
       featureRef: CONNECTOR_V2.lift,
     });
     expect(fault.message).toMatch(
-      /^In the public map, with the hidden features left out: The point of connector 2 "lift-a" on level "g" is 20\.00 m from path 3, the nearest path of that level/,
+      /^In the public map, with the hidden features left out: The point of connector 2 "lift-a" on level "g" has no path of that level within 15 m\./,
     );
     expect(faults).toHaveLength(1);
-  });
-
-  it('refuses a map whose public place is left with hidden paths only', () => {
-    const map = yard(
-      [
-        road([0, 0], [100, 0]),
-        pathV2(
-          'ground',
-          [
-            [100, 0],
-            [100, 100],
-          ],
-          { audience: 'hidden' },
-        ),
-      ],
-      [
-        placeV2('office', 'ground', 'office', 'Office', [1, 1]),
-        placeV2('lab', 'ground', 'office', 'Lab', [103, 97]),
-      ],
-    );
-    const fault = only(faultsOf(map), 'place_far_from_path');
-    expect(fault).toMatchObject({
-      scope: 'public',
-      layer: 'places',
-      featureIndex: 1,
-      featureRef: 'lab',
-    });
-    expect(fault.message).toMatch(
-      /^In the public map, with the hidden features left out: Place 2 "lab" is more than 50 m from every path/,
-    );
-    // 31 m from the public path, which is not its door: the route ends short of it in public.
-    const near = yard(
-      [
-        road([0, 0], [100, 0]),
-        pathV2(
-          'ground',
-          [
-            [100, 0],
-            [100, 30],
-          ],
-          { audience: 'hidden' },
-        ),
-      ],
-      [
-        placeV2('office', 'ground', 'office', 'Office', [1, 1]),
-        placeV2('lab', 'ground', 'office', 'Lab', [100, 31]),
-      ],
-    );
-    const warning = only(warningsOf(near), 'place_off_path');
-    expect(warning).toMatchObject({ scope: 'public', featureIndex: 1 });
-  });
-
-  it("counts a public place whose door is hidden as out of the public's reach", () => {
-    // The lab is 1 m from the end of a hidden path, its door; the public path ends `gap` m away.
-    const site = (gap: number) =>
-      yard(
-        [
-          road([0, 0], [100, 0]),
-          pathV2(
-            'ground',
-            [
-              [100, 0],
-              [100, 30],
-            ],
-            { audience: 'hidden' },
-          ),
-        ],
-        [
-          placeV2('office', 'ground', 'office', 'Office', [1, 1]),
-          placeV2('lab', 'ground', 'office', 'Lab', [100 + gap, 30 + 1]),
-        ],
-      );
-    // The public document shows the lab and a public path 31 m from it; the route finder still
-    // ends a route at the door, and the door is hidden.
-    const result = accepted(checkWayfindingMapV2(site(0)));
-    const told = only(result.warnings, 'place_unreachable');
-    expect(told).toMatchObject({
-      scope: 'public',
-      profile: 'walk',
-      featureIndex: 1,
-      featureRef: 'lab',
-    });
-    expect(told.message).toMatch(
-      /^In the public map, with the hidden features left out: No route on foot reaches "Lab", Ground \(place 2 "lab"\): the path nearest to it is hidden, and no public path for walking lies within 3 m more of it\. A route ends at the path nearest to a place: make that path public, move the place beside a public path, or hide the place\.$/,
-    );
-    expect(result.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 2,
-      connected: 2,
-    });
-    expect(result.reachability).toContainEqual({
-      scope: 'public',
-      profile: 'walk',
-      places: 1,
-      connected: 1,
-    });
-    // With a public path within 3 m more than the door, the public stands there.
-    const beside = yard(
-      [
-        road([0, 0], [100, 0]),
-        pathV2(
-          'ground',
-          [
-            [100, 0],
-            [100, 30],
-          ],
-          { audience: 'hidden' },
-        ),
-        road([100, 0], [103.5, 30]),
-      ],
-      [
-        placeV2('office', 'ground', 'office', 'Office', [1, 1]),
-        placeV2('lab', 'ground', 'office', 'Lab', [100, 31]),
-      ],
-    );
-    expect(warningCodes(beside)).toEqual([]);
   });
 
   it('says once that a place is far from its path, when the public part has the same path', () => {
@@ -1954,35 +2067,31 @@ describe('the public part', () => {
   });
 
   it('counts positions in the map that was given, whatever was left out before a feature', () => {
-    const map = yard(
-      [
-        pathV2(
-          'ground',
-          [
-            [0, -100],
-            [0, -50],
-          ],
-          { audience: 'hidden' },
-        ),
-        road([0, 0], [100, 0]),
-        pathV2(
-          'ground',
-          [
-            [100, 0],
-            [100, 100],
-          ],
-          { audience: 'hidden' },
-        ),
-      ],
-      [
-        placeV2('vault', 'ground', 'room', 'Archive', [0, -52], { audience: 'hidden' }),
-        placeV2('office', 'ground', 'office', 'Office', [1, 1]),
-        placeV2('lab', 'ground', 'office', 'Lab', [103, 97]),
-      ],
+    const map = wayfindingV2Fixture();
+    // A hidden staff staircase listed first, and the ground-floor path to the lift hidden.
+    map.connectors.features.unshift(
+      connectorV2(
+        'stairs-staff',
+        'stairs',
+        [
+          ['g', [20, 20]],
+          ['l1', [20, 20]],
+        ],
+        { audience: 'hidden' },
+      ),
     );
-    const fault = only(faultsOf(map), 'place_far_from_path');
-    expect(fault).toMatchObject({ scope: 'public', featureIndex: 2, featureRef: 'lab' });
-    expect(fault.message).toMatch(/Place 3 "lab"/);
+    const toLift = map.paths.features[PATH_V2.groundHallToLift];
+    if (toLift !== undefined) toLift.properties.audience = 'hidden';
+    const toilets = map.places.features[3];
+    if (toilets !== undefined) toilets.properties.audience = 'hidden';
+    const fault = only(faultsOf(map), 'connector_off_path_end');
+    // The lift is the third connector of the map, and the second of its public part.
+    expect(fault).toMatchObject({
+      scope: 'public',
+      featureIndex: 2,
+      featureRef: CONNECTOR_V2.lift,
+    });
+    expect(fault.message).toMatch(/The point of connector 3 "lift-a" on level "g"/);
   });
 
   it('refuses to derive from anything but a checked map', () => {
@@ -2065,6 +2174,40 @@ const WARNINGS: Record<
     featureIndex: 0,
     at: [40, 0],
     says: /^Connector 1 "lift" is public but joins only one public level, so it is left out of the public map\. Mark it hidden, or make the levels it joins public\.$/,
+  },
+  low_clearance: {
+    map: () =>
+      yard([
+        pathV2(
+          'ground',
+          [
+            [0, 0],
+            [100, 0],
+          ],
+          { modes: 'both', max_height_m: 0.5 },
+        ),
+      ]),
+    layer: 'paths',
+    featureIndex: 0,
+    at: [0, 0],
+    says: /^Path 1 takes vehicles under a clearance of 0\.5 m: no vehicle that tall or taller is routed that way, which is nearly every vehicle\. If the number is a slip, correct "max_height_m" \(in metres\); if nothing is over it, leave it empty; if it really is that low, set its "modes" to "walk"\.$/,
+  },
+  profile_has_no_paths: {
+    map: () =>
+      yard([
+        pathV2(
+          'ground',
+          [
+            [0, 0],
+            [100, 0],
+          ],
+          { step_free: false },
+        ),
+      ]),
+    layer: null,
+    featureIndex: null,
+    at: null,
+    says: /^No path of the map is step-free, so no step-free route is given to any place\. Set "step_free" to true on the paths a wheelchair can take\.$/,
   },
   level_ordinals_skip: {
     map: () => {
@@ -2218,6 +2361,291 @@ describe('warnings: each is shown and the map is accepted', () => {
   });
 });
 
+describe('the review of step 1.2', () => {
+  it("stands a place on the junction when its nearest point of a path is the path's end", () => {
+    // A two-way path to a junction, and a one-way lane on from it to a dead end. The lane's
+    // reference sorts first, so it is the kiosk's door; the kiosk's nearest point of it is the
+    // junction, where the route finder stands it, free to leave by the two-way path.
+    const site = (kiosk: Metres) =>
+      yard(
+        [
+          road([0, 0], [100, 0]),
+          pathV2(
+            'ground',
+            [
+              [100, 0],
+              [200, 0],
+            ],
+            { ref: 'a-lane', oneway: 'all' },
+          ),
+        ],
+        [
+          placeV2('office', 'ground', 'office', 'Office', [1, 1]),
+          placeV2('kiosk', 'ground', 'kiosk', 'Kiosk', kiosk),
+        ],
+      );
+    const atJunction = accepted(checkWayfindingMapV2(site([100, 3])));
+    expect(atJunction.warnings).toEqual([]);
+    const graph = buildWayfindingGraphV2(atJunction.checked);
+    const back = findWayfindingRouteV2(graph, {
+      from: { kind: 'place', ref: 'kiosk' },
+      to: { kind: 'place', ref: 'office' },
+      profile: { kind: 'walk' },
+    });
+    expect(back.kind).toBe('route');
+    // Half a metre along the lane it stands on the lane, and can only go on to the dead end.
+    const along = only(warningsOf(site([100.5, 3])), 'place_unreachable');
+    expect(along.message).toMatch(/^No route on foot leads away from "Kiosk"/);
+  });
+
+  it('says once when a profile may use no path at all', () => {
+    // No vehicle path, and a dock: no truck is routed anywhere.
+    const dock = yard(
+      [road([0, 0], [100, 0])],
+      [
+        placeV2('office', 'ground', 'office', 'Office', [1, 1]),
+        placeV2('dock', 'ground', 'dock', 'Dock 1', [50, 2]),
+      ],
+    );
+    const result = accepted(checkWayfindingMapV2(dock));
+    const told = only(result.warnings, 'profile_has_no_paths');
+    expect(told).toMatchObject({ profile: 'vehicle', layer: null, featureIndex: null, at: null });
+    expect(told.message).toMatch(
+      /^No path of the map takes vehicles, though the map has a place vehicles go to, so no route for a vehicle is given to any place\. Set the "modes" of the roads to "vehicle" or "both"\.$/,
+    );
+    expect(result.reachability).toContainEqual({
+      scope: 'map',
+      profile: 'vehicle',
+      places: 0,
+      connected: 0,
+      reached: [],
+    });
+    // Without a place vehicles go to, a map with no road is a map for walking: nothing is said.
+    expect(warningCodes(yard([road([0, 0], [100, 0])]))).toEqual([]);
+    // In the public part alone: the one step-free path of the map is hidden. (The whole map is
+    // told of the office too: its door has steps, and the step-free path is 99 m away.)
+    const hiddenWay = yard(
+      [
+        pathV2(
+          'ground',
+          [
+            [0, 0],
+            [100, 0],
+          ],
+          { step_free: false },
+        ),
+        pathV2(
+          'ground',
+          [
+            [100, 0],
+            [200, 0],
+          ],
+          { audience: 'hidden' },
+        ),
+      ],
+      [placeV2('office', 'ground', 'office', 'Office', [1, 1])],
+    );
+    expect(warningsOf(hiddenWay).map(({ code, scope, profile }) => [code, scope, profile])).toEqual(
+      [
+        ['place_unreachable', 'map', 'step_free'],
+        ['profile_has_no_paths', 'public', 'step_free'],
+      ],
+    );
+  });
+
+  it('warns of a clearance under 2 m where vehicles go, on a path and on a connector', () => {
+    const clearance = (height: number | null, modes: 'walk' | 'vehicle' | 'both') =>
+      warningCodes(
+        yard([
+          pathV2(
+            'ground',
+            [
+              [0, 0],
+              [100, 0],
+            ],
+            { modes: 'both' },
+          ),
+          pathV2(
+            'ground',
+            [
+              [100, 0],
+              [200, 0],
+            ],
+            { modes, max_height_m: height },
+          ),
+        ]),
+      );
+    expect(clearance(0.5, 'vehicle')).toEqual(['low_clearance']);
+    expect(clearance(1.99, 'both')).toEqual(['low_clearance']);
+    expect(clearance(2, 'both')).toEqual([]);
+    expect(clearance(null, 'vehicle')).toEqual([]);
+    // Nobody drives under it: a low doorway on a footpath is no trap for a truck.
+    expect(clearance(0.5, 'walk')).toEqual([]);
+    const map = wayfindingV2Fixture();
+    const ramp = map.connectors.features[3];
+    if (ramp !== undefined) ramp.properties.max_height_m = 0.21;
+    const told = only(warningsOf(map), 'low_clearance');
+    expect(told).toMatchObject({
+      layer: 'connectors',
+      featureIndex: 3,
+      featureRef: CONNECTOR_V2.carRamp,
+    });
+    expect(told.message).toMatch(
+      /^Connector 4 "car-ramp" takes vehicles under a clearance of 0\.21 m/,
+    );
+  });
+
+  it('holds a place on a floor to nearer distances than one outdoors', () => {
+    const room = (level: 'g' | 'ground', where: Metres) => {
+      const paths = [road([0, 0], [100, 0])];
+      const map = level === 'g' ? floor(paths) : yard(paths);
+      map.places.features.push(placeV2('room', level, 'room', 'Room 1', where));
+      return map;
+    };
+    expect(WAYFINDING_V2_CHECKS.indoor).toMatchObject({
+      placeWarnM: 5,
+      placeFaultM: 15,
+      snapM: 0.5,
+    });
+    expect(WAYFINDING_V2_CHECKS.outdoor).toMatchObject({
+      placeWarnM: 20,
+      placeFaultM: 50,
+      snapM: 2,
+    });
+    expect(warningCodes(room('g', [50, 4.5]))).toEqual([]);
+    const off = only(warningsOf(room('g', [50, 6])), 'place_off_path');
+    expect(off.message).toMatch(/^Place 2 "room" is 6 m from the nearest path/);
+    const far = only(faultsOf(room('g', [50, 16])), 'place_far_from_path');
+    expect(far.message).toMatch(
+      /^Place 2 "room" is more than 15 m from every path of its level, "g"\. A route starts and ends on the path nearest to the place, so a place with no path within 15 m on a floor of a building cannot be reached/,
+    );
+    // Outdoors the same distances pass without a word.
+    expect(warningCodes(room('ground', [50, 16]))).toEqual([]);
+  });
+
+  it('says nothing of doors that stop short of each other along one corridor', () => {
+    // A corridor split at four doors a metre apart, each with a stub into its room.
+    const doors = [3, 4, 5, 6];
+    const corridor = [0, ...doors, 10]
+      .slice(1)
+      .map((x, n) => road([[0, ...doors, 10][n] ?? 0, 0], [x, 0]));
+    const stubs = doors.map((x) => road([x, 0], [x, 1.5]));
+    expect(warningCodes(floor([...corridor, ...stubs]))).toEqual([]);
+    // A stub that stops short of another corridor, a long way round, is still told: once.
+    const other = [road([0, 3], [10, 3]), road([10, 3], [10, 0])];
+    const told = warningsOf(floor([...corridor, ...stubs, ...other])).filter(
+      ({ code }) => code === 'dead_end_near_path',
+    );
+    expect(told.map(({ featureIndex }) => featureIndex)).toEqual([5, 6, 7, 8]);
+    expect(told[0]?.message).toMatch(
+      /^Path 6 stops 1\.50 m short of path 10 and joins nothing there/,
+    );
+  });
+
+  it('reads the names of every layer for a word that suggests a private room', () => {
+    const map = wayfindingV2Fixture();
+    const [level, building, path, connector] = [
+      map.levels.features[2],
+      map.buildings.features[0],
+      map.paths.features[PATH_V2.firstHallToEnd],
+      map.connectors.features[1],
+    ];
+    if (level !== undefined) level.properties.name = 'Plant Level';
+    if (building !== undefined) building.properties.name = 'Security Lodge';
+    if (path !== undefined) path.properties.name = 'Server Room Corridor';
+    if (connector !== undefined) connector.properties.name = 'Cash Office Lift';
+    const told = warningsOf(map).filter(({ code }) => code === 'sensitive_name_public');
+    expect(told.map(({ layer, featureIndex }) => [layer, featureIndex])).toEqual([
+      ['levels', 2],
+      ['buildings', 0],
+      ['paths', PATH_V2.firstHallToEnd],
+      ['connectors', 1],
+    ]);
+    expect(told[2]?.message).toMatch(
+      /^Path 9 is named "Server Room Corridor" and is public: the word "server"/,
+    );
+    // The hidden path to the plant room may be called what it is.
+    const hidden = wayfindingV2Fixture();
+    const toPlant = hidden.paths.features[PATH_V2.groundHallToPlant];
+    if (toPlant !== undefined) toPlant.properties.name = 'Plant Room Corridor';
+    expect(warningCodes(hidden)).toEqual([]);
+  });
+
+  it('measures from the centre the graph measures from, whatever lies far away', () => {
+    // A building 19 km north moves the centre of the map; the graph has the same one.
+    const far = wayfindingV2Fixture();
+    far.buildings.features.push(buildingV2('depot', box(-5, 19_000, 5, 19_010)));
+    const { checked } = accepted(checkWayfindingMapV2(far));
+    const graph = buildWayfindingGraphV2(checked);
+    const lats = [...checked.map.buildings.features, ...checked.map.levels.features].flatMap(
+      ({ geometry }) => geometry.coordinates.flat().map((point) => point[1]),
+    );
+    expect(graph.origin.lat).toBe((Math.min(...lats) + Math.max(...lats)) / 2);
+    expect(graph.origin.lat).toBeGreaterThan(-29.95);
+  });
+
+  it('keeps on the cautious side of the stand-in limit: what it counts as reachable is', () => {
+    // The office's door is a road for vehicles 10 m east of it; a footpath runs `gap` m further
+    // east. Around 3 m the checker may warn of a place the route finder still reaches, never
+    // the other way round; away from the limit the two agree. With a building 19 km north, as
+    // in the review, where a second centre could make a distance differ by centimetres.
+    let [reachable, routed] = [0, 0];
+    for (let step = -60; step <= 60; step += 1) {
+      const x = 13 + step * 0.01;
+      const map = yard(
+        [
+          pathV2(
+            'ground',
+            [
+              [10, -50],
+              [10, 50],
+            ],
+            { modes: 'vehicle' },
+          ),
+          road([x, -50], [x, 50]),
+          pathV2(
+            'ground',
+            [
+              [x, 50],
+              [10, 50],
+            ],
+            { modes: 'both' },
+          ),
+          pathV2(
+            'ground',
+            [
+              [x, -50],
+              [10, -50],
+            ],
+            { modes: 'both' },
+          ),
+        ],
+        [
+          placeV2('shop', 'ground', 'shop', 'Shop', [0, 0]),
+          placeV2('office', 'ground', 'office', 'Office', [20, 0]),
+        ],
+      );
+      map.buildings.features.push(buildingV2('depot', box(-5, 19_000, 5, 19_010)));
+      const result = accepted(checkWayfindingMapV2(map));
+      const counted = result.reachability[0]?.reached.includes('shop') === true;
+      const route = findWayfindingRouteV2(buildWayfindingGraphV2(result.checked), {
+        from: { kind: 'place', ref: 'office' },
+        to: { kind: 'place', ref: 'shop' },
+        profile: { kind: 'walk' },
+        audience: 'all',
+      });
+      if (counted) reachable += 1;
+      if (route.kind === 'route') routed += 1;
+      // Never counted as reachable where no route is given.
+      if (counted) expect(route.kind, `at ${x.toFixed(2)} m`).toBe('route');
+      if (step <= -15) expect(counted, `at ${x.toFixed(2)} m`).toBe(true);
+      if (step >= 5) expect(route.kind, `at ${x.toFixed(2)} m`).toBe('none');
+    }
+    expect(reachable).toBeGreaterThan(40);
+    expect(routed).toBeGreaterThanOrEqual(reachable);
+  });
+});
+
 describe('the checker at the limits of the format', () => {
   /** Checks `map` and says how long it took, in milliseconds. */
   function timed(map: WayfindingMapV2): { result: WayfindingCheckV2Result; elapsed: number } {
@@ -2235,18 +2663,22 @@ describe('the checker at the limits of the format', () => {
     const { result, elapsed } = timed(map);
     const ok = accepted(result);
     expect(ok.warnings).toEqual([]);
-    expect(ok.reachability).toContainEqual({
-      scope: 'map',
-      profile: 'walk',
-      places: 987,
-      connected: 987,
-    });
-    expect(ok.reachability).toContainEqual({
-      scope: 'public',
-      profile: 'vehicle',
-      places: 987,
-      connected: 987,
-    });
+    expect(ok.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'walk',
+        places: 987,
+        connected: 987,
+      }),
+    );
+    expect(ok.reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'public',
+        profile: 'vehicle',
+        places: 987,
+        connected: 987,
+      }),
+    );
     expect(elapsed).toBeLessThan(3_000);
   });
 
@@ -2373,12 +2805,14 @@ describe('the checker at the limits of the format', () => {
       ],
     });
     const { result, elapsed } = timed(map);
-    expect(accepted(result).reachability).toContainEqual({
-      scope: 'map',
-      profile: 'step_free',
-      places: 30,
-      connected: 30,
-    });
+    expect(accepted(result).reachability).toContainEqual(
+      expect.objectContaining({
+        scope: 'map',
+        profile: 'step_free',
+        places: 30,
+        connected: 30,
+      }),
+    );
     expect(elapsed).toBeLessThan(3_000);
   });
 });

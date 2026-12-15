@@ -1062,6 +1062,28 @@ describe('the bounded way in, for a document from outside', () => {
     ]);
   });
 
+  it('shows a member name without the characters that turn a message round or break its line', () => {
+    // A right-to-left override, a line break, a zero-width space, a line separator and half a
+    // surrogate pair, in the name of a member of the map and of a member of a feature.
+    const hostile = 'gro\u202eund\n\u200b\u2028\ud800';
+    const map = small();
+    put(map, [hostile], 1);
+    put(map, ['places', 'features', 0, 'properties', hostile], 1);
+    const messages = issuesOf(map).issues.map(({ message }) => message);
+    expect(messages).toEqual(['a map has no member "ground"']);
+    const feature = small();
+    put(feature, ['places', 'features', 0, 'properties', hostile], 1);
+    expect(issuesOf(feature).issues.map(({ message }) => message)).toEqual([
+      'a feature has no member "ground"',
+    ]);
+    // Cut at 40 characters, counted whole: a pair of surrogates is never split.
+    const long = small();
+    put(long, ['\u{1f600}'.repeat(50)], 1);
+    expect(issuesOf(long).issues[0]?.message).toBe(
+      `a map has no member "${'\u{1f600}'.repeat(40)}..."`,
+    );
+  });
+
   it('says it stopped when the coordinates ran past the limit, with one problem listed', () => {
     const map = changed((draft) => {
       first(draft.paths.features).geometry.coordinates = Array.from(

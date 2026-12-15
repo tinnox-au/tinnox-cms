@@ -11,9 +11,13 @@ import {
   WAYFINDING_V2_CHECKS,
   WAYFINDING_V2_FAULT_CODES,
   WAYFINDING_V2_WARNING_CODES,
+  type WayfindingCheckProfile,
+  type WayfindingReachabilityV2,
 } from './wayfinding-check-v2.ts';
-import type { DeepReadonly } from './wayfinding-checked.ts';
+import type { CheckedWayfindingMap, DeepReadonly } from './wayfinding-checked.ts';
+import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
+import { findWayfindingRouteV2, type WayfindingProfileV2 } from './wayfinding-route-v2.ts';
 import {
   box,
   buildingV2,
@@ -69,6 +73,8 @@ interface MapCase {
     node: number;
     kind: 'lift' | 'stairs' | 'entrance';
     direction: 'both' | 'forward' | 'backward';
+    /** Whatever the kind: stairs marked step-free are stairs still. */
+    stepFree: boolean;
     hidden: boolean;
   }[];
 }
@@ -140,6 +146,7 @@ const placeArb = fc.record({
 });
 
 const connectorArb = fc.record({
+  stepFree: fc.boolean(),
   anywhere: fc.integer({ min: 0, max: 4 }).map((n) => n === 0),
   pick: fc.nat({ max: 20 }),
   node: nodeArb,
@@ -167,10 +174,10 @@ const wildArb: fc.Arbitrary<MapCase> = fc
         const [east, north] = junction(end);
         return { level, at: [east + by[0], north + by[1]] as const, hidden };
       }),
-      connectors: connectors.flatMap(({ anywhere, pick, node, kind, direction, hidden }) => {
+      connectors: connectors.flatMap(({ anywhere, pick, node, ...connector }) => {
         const shared = onBoth[pick % Math.max(1, onBoth.length)];
-        if (anywhere) return [{ node, kind, direction, hidden }];
-        return shared === undefined ? [] : [{ node: shared, kind, direction, hidden }];
+        if (anywhere) return [{ node, ...connector }];
+        return shared === undefined ? [] : [{ node: shared, ...connector }];
       }),
     };
   });
@@ -217,7 +224,11 @@ function buildMap({ paths, places, connectors }: MapCase): WayfindingMapV2 {
           ['ground', junction(connector.node)],
           ['g', junction(connector.node)],
         ],
-        { direction: connector.direction, audience: connector.hidden ? 'hidden' : 'public' },
+        {
+          direction: connector.direction,
+          step_free: connector.stepFree,
+          audience: connector.hidden ? 'hidden' : 'public',
+        },
       ),
     ),
   });
@@ -375,7 +386,7 @@ function expectGuarantees(map: DeepReadonly<WayfindingMapV2>): void {
         ...segments.map(({ a, b }) => metresTo(geometry.coordinates, a, b)),
         Infinity,
       );
-      expect(nearest).toBeLessThanOrEqual(WAYFINDING_V2_CHECKS.placeFaultM * 1.01);
+      expect(nearest).toBeLessThanOrEqual(WAYFINDING_V2_CHECKS.outdoor.placeFaultM * 1.01);
     }
   }
 }
@@ -454,7 +465,9 @@ describe('whatever is drawn', () => {
           },
         ],
         places: [{ level: 0, at: [2, 2], hidden: false }],
-        connectors: [{ node: 1, kind: 'entrance', direction: 'both', hidden: false }],
+        connectors: [
+          { node: 1, kind: 'entrance', direction: 'both', stepFree: true, hidden: false },
+        ],
       }),
     );
     // A value anywhere in the document replaced by any JSON value.
@@ -486,86 +499,223 @@ describe('whatever is drawn', () => {
   });
 });
 
-describe('a map drawn by the rules', () => {
-  // Streets between neighbouring junctions only, each drawn once: nothing crosses, nothing lies
-  // on anything, and every end is on a junction. Each place stands 3 m from a junction that a
-  // street of its level reaches; each connector on a junction that streets of both levels reach.
-  const streetArb = fc
-    .record({
-      level: levelArb,
-      node: nodeArb,
-      upward: fc.boolean(),
-      modes: fc.constantFrom<'walk' | 'vehicle' | 'both'>('walk', 'vehicle', 'both'),
-      oneway: fc.boolean(),
-      stepFree: fc.boolean(),
-      hidden: fc.boolean(),
-    })
-    .filter(({ node, upward }) => hasNeighbour(node, upward));
+// ---------------------------------------------------------------------------------------------
+// The checker's reachability against the route finder.
 
-  const tidyArb = fc.uniqueArray(streetArb, {
-    minLength: 1,
-    maxLength: 14,
-    selector: ({ level, node, upward }) => `${level}-${node}-${upward}`,
+/** The route finder's profile for each of the checker's; a vehicle low enough for any clearance. */
+const ROUTE_PROFILES: Record<WayfindingCheckProfile, WayfindingProfileV2> = {
+  walk: { kind: 'walk' },
+  step_free: { kind: 'step_free' },
+  vehicle: { kind: 'vehicle', heightM: 0.01 },
+};
+
+/**
+ * True when the place stands so near the stand-in limit that the checker, which keeps on the
+ * cautious side of it (`standInMarginM`), may count it out while the route finder still
+ * reaches it: the nearest path the traveller may use is within 5 cm of 3 m further than the
+ * place's door. Worked out here from the document, pair by pair.
+ */
+function atTheLimit(
+  map: DeepReadonly<WayfindingMapV2>,
+  ref: string,
+  profile: WayfindingCheckProfile,
+  publicOnly: boolean,
+): boolean {
+  const place = map.places.features.find(({ properties }) => properties.ref === ref);
+  if (place === undefined) return false;
+  let [door, usable] = [Infinity, Infinity];
+  for (const { geometry, properties } of map.paths.features) {
+    if (properties.level !== place.properties.level) continue;
+    const may =
+      !(publicOnly && properties.audience === 'hidden') &&
+      (profile === 'vehicle'
+        ? properties.modes !== 'walk'
+        : properties.modes !== 'vehicle' && (profile === 'walk' || properties.step_free));
+    geometry.coordinates.slice(1).forEach((b, n) => {
+      const gap = metresTo(place.geometry.coordinates, geometry.coordinates[n] ?? b, b);
+      door = Math.min(door, gap);
+      if (may) usable = Math.min(usable, gap);
+    });
+  }
+  return Math.abs(usable - door - WAYFINDING_V2_CHECKS.standInM) < 0.05;
+}
+
+/** How many questions were put to the route finder, and how many it answered with a route. */
+interface Tally {
+  asked: number;
+  routes: number;
+}
+
+/**
+ * Holds one report of the checker to the route finder's answers on `graph`: between any two
+ * places the checker counts as reached there is a route, each way; and no other place has a
+ * route both to and from them.
+ */
+function expectRoutesAgree(
+  graph: WayfindingGraphV2,
+  map: DeepReadonly<WayfindingMapV2>,
+  report: WayfindingReachabilityV2,
+  audience: 'all' | 'public',
+  tally: Tally,
+): void {
+  const profile = ROUTE_PROFILES[report.profile];
+  const routed = (from: string, to: string): boolean => {
+    const answer = findWayfindingRouteV2(graph, {
+      from: { kind: 'place', ref: from },
+      to: { kind: 'place', ref: to },
+      profile,
+      audience,
+    });
+    tally.asked += 1;
+    if (answer.kind === 'route') tally.routes += 1;
+    return answer.kind === 'route';
+  };
+  const where = `${report.scope}/${report.profile} for ${audience}`;
+  const reached = new Set(report.reached);
+  for (const from of report.reached) {
+    for (const to of report.reached) {
+      if (from !== to) expect(routed(from, to), `${where}: ${from} to ${to}`).toBe(true);
+    }
+  }
+  const others = map.places.features
+    .filter(({ properties }) => audience === 'all' || properties.audience === 'public')
+    .map(({ properties }) => properties.ref)
+    .filter((ref) => !reached.has(ref));
+  const [one] = report.reached;
+  for (const other of others) {
+    if (atTheLimit(map, other, report.profile, audience === 'public')) continue;
+    // With nobody reached, no two places have a route each way; else none has with the reached.
+    for (const peer of one === undefined ? others.filter((ref) => ref !== other) : [one]) {
+      if (atTheLimit(map, peer, report.profile, audience === 'public')) continue;
+      const both = routed(peer, other) && routed(other, peer);
+      expect(both, `${where}: ${other} is not counted, and routes both ways with ${peer}`).toBe(
+        false,
+      );
+    }
+  }
+}
+
+/** Every report of an accepted map, held to the route finder on the whole map and on the phone's. */
+function expectReachabilityAgrees(
+  checked: CheckedWayfindingMap,
+  reports: readonly WayfindingReachabilityV2[],
+  tally: Tally,
+): void {
+  const whole = buildWayfindingGraphV2(checked);
+  const shown = checkWayfindingMapV2(deriveWayfindingPublicMap(checked));
+  if (!shown.ok) throw new Error('the public part of an accepted map was refused');
+  const phone = buildWayfindingGraphV2(shown.checked);
+  for (const report of reports) {
+    if (report.scope === 'map') {
+      expectRoutesAgree(whole, checked.map, report, 'all', tally);
+    } else {
+      // The public's routes: found on the whole map, and found on the phone's public map.
+      expectRoutesAgree(whole, checked.map, report, 'public', tally);
+      expectRoutesAgree(phone, shown.checked.map, report, 'public', tally);
+    }
+  }
+}
+
+describe('the route finder', () => {
+  // The review compared the two by hand and found 350 disagreements in 3,690 public cases,
+  // every one a public place whose door was hidden; such a map is now refused.
+  it('answers as the checker reports: per profile, on the whole map and on its public part', () => {
+    const tally: Tally = { asked: 0, routes: 0 };
+    let accepted = 0;
+    const hold = (drawn: MapCase) => {
+      const result = checkWayfindingMapV2(buildMap(drawn));
+      if (!result.ok) return;
+      accepted += 1;
+      expectReachabilityAgrees(result.checked, result.reachability, tally);
+    };
+    fc.assert(fc.property(wildArb, hold), { numRuns: 3_000 });
+    fc.assert(fc.property(tidyArb, hold), { numRuns: 1_500 });
+    // A run checks about 1,750 accepted maps and asks the route finder about 53,000 questions,
+    // two in five of them answered with a route: enough of both for the comparison to mean
+    // something.
+    expect(accepted).toBeGreaterThan(1_200);
+    expect(tally.asked).toBeGreaterThan(30_000);
+    expect(tally.routes).toBeGreaterThan(10_000);
+    expect(tally.asked - tally.routes).toBeGreaterThan(10_000);
+  });
+});
+
+// A map drawn by the rules: streets between neighbouring junctions only, each drawn once, so
+// nothing crosses, nothing lies on anything, and every end is on a junction. Each place stands
+// 3 m to the side of the middle of a street, which is its door, and is hidden when the street
+// is; a lift stands on a junction that public streets of both levels reach, when there is one.
+const streetArb = fc
+  .record({
+    level: levelArb,
+    node: nodeArb,
+    upward: fc.boolean(),
+    modes: fc.constantFrom<'walk' | 'vehicle' | 'both'>('walk', 'vehicle', 'both'),
+    oneway: fc.boolean(),
+    stepFree: fc.boolean(),
+    hidden: fc.boolean(),
+  })
+  .filter(({ node, upward }) => hasNeighbour(node, upward));
+
+const tidyArb: fc.Arbitrary<MapCase> = fc
+  .tuple(
+    fc.uniqueArray(streetArb, {
+      minLength: 1,
+      maxLength: 14,
+      selector: ({ level, node, upward }) => `${level}-${node}-${upward}`,
+    }),
+    fc.array(nodeArb, { maxLength: 6 }),
+    fc.boolean(),
+  )
+  .map(([streets, picks, hide]) => {
+    const paths: PathCase[] = streets.map((street) => ({
+      level: street.level,
+      from: street.node,
+      to: neighbour(street.node, street.upward),
+      bend: null,
+      nudge: [0, 0],
+      modes: street.modes,
+      oneway: street.oneway,
+      stepFree: street.stepFree,
+      // A map needs a public path: the first street always is.
+      hidden: street !== streets[0] && street.hidden,
+    }));
+    const reached = (level: 0 | 1) =>
+      paths
+        .filter((path) => path.level === level && !path.hidden)
+        .flatMap(({ from, to }) => [from, to]);
+    const beside = (path: PathCase): readonly [number, number] => {
+      const [a, b] = [junction(path.from), junction(path.to)];
+      const upward = a[0] === b[0];
+      return [(a[0] + b[0]) / 2 + (upward ? 3 : 0), (a[1] + b[1]) / 2 + (upward ? 0 : 3)];
+    };
+    // The first place is public, by the first street.
+    const places: MapCase['places'][number][] = [];
+    [0, ...picks].forEach((pick, n) => {
+      const street = paths[n === 0 ? 0 : pick % paths.length];
+      if (street === undefined) return;
+      places.push({
+        level: street.level,
+        at: beside(street),
+        hidden: street.hidden || (n > 0 && hide),
+      });
+    });
+    const both = reached(0).filter((node) => reached(1).includes(node));
+    const connectors: MapCase['connectors'][number][] =
+      both[0] === undefined
+        ? []
+        : [{ node: both[0], kind: 'lift', direction: 'both', stepFree: true, hidden: hide }];
+    return { paths, places, connectors };
   });
 
+describe('a map drawn by the rules', () => {
   it('is accepted, with its public part, whatever is hidden and whoever may use each street', () => {
     fc.assert(
-      fc.property(
-        tidyArb,
-        fc.array(nodeArb, { maxLength: 3 }),
-        fc.boolean(),
-        (streets, picks, hide) => {
-          const paths: PathCase[] = streets.map((street) => ({
-            level: street.level,
-            from: street.node,
-            to: neighbour(street.node, street.upward),
-            bend: null,
-            nudge: [0, 0],
-            modes: street.modes,
-            oneway: street.oneway,
-            stepFree: street.stepFree,
-            // A map needs a public path: the first street always is.
-            hidden: street !== streets[0] && street.hidden,
-          }));
-          const reached = (level: 0 | 1, onlyPublic: boolean) =>
-            paths
-              .filter((path) => path.level === level && !(onlyPublic && path.hidden))
-              .flatMap(({ from, to }) => [from, to]);
-          const firstLevel = paths[0]?.level ?? 0;
-          const firstNode = paths[0]?.from ?? 0;
-          // The first place is public and stands by the first street; the others by any street.
-          const places: MapCase['places'][number][] = [
-            {
-              level: firstLevel,
-              at: [junction(firstNode)[0] + 3, junction(firstNode)[1] + 3],
-              hidden: false,
-            },
-          ];
-          picks.forEach((pick, n) => {
-            const level = n % 2 === 0 ? 0 : 1;
-            const nodes = reached(level, false);
-            const node = nodes[pick % Math.max(1, nodes.length)];
-            if (node === undefined) return;
-            // By a street that may be hidden: the place is hidden with it.
-            const lit = reached(level, true).includes(node);
-            places.push({
-              level,
-              at: [junction(node)[0] + 3, junction(node)[1] - 3],
-              hidden: hide || !lit,
-            });
-          });
-          // A lift on a junction that public streets of both levels reach, when there is one.
-          const both = reached(0, true).filter((node) => reached(1, true).includes(node));
-          const connectors: MapCase['connectors'][number][] =
-            both[0] === undefined
-              ? []
-              : [{ node: both[0], kind: 'lift', direction: 'both', hidden: hide }];
-          const map = buildMap({ paths, places, connectors });
-          const result = checkWayfindingMapV2(map);
-          if (!result.ok) throw new Error(result.faults.map(({ message }) => message).join(' | '));
-          expectSound(map);
-        },
-      ),
+      fc.property(tidyArb, (drawn) => {
+        const map = buildMap(drawn);
+        const result = checkWayfindingMapV2(map);
+        if (!result.ok) throw new Error(result.faults.map(({ message }) => message).join(' | '));
+        expectSound(map);
+      }),
       { numRuns: 600 },
     );
   });

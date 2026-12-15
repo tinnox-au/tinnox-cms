@@ -37,7 +37,7 @@ function siteOf(paths: WayfindingPathV2[], place: Metres): WayfindingMapV2 {
         outdoor: true,
       }),
     ],
-    places: [placeV2('gate', 'ground', 'gate', 'Gate', place)],
+    places: [placeV2('gate', 'ground', 'office', 'Gate Office', place)],
     paths,
   });
 }
