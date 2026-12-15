@@ -350,8 +350,9 @@ compgen -G "$fs/usr/lib/*/libpcre2-8.so.0" > /dev/null ||
 # Both builds: the kiosk's two units' OOMPolicy (README.md 20.12; Michael's decisions of 15 December
 # 2026, 20.13 item 8). With the memory controller on (cgroup_enable=memory, 16.8) systemd sees every
 # OOM kill. The browser's unit says OOMPolicy=stop, held rather than left to the default: any OOM
-# kill in it ends the unit and Restart= brings the browser back about 1 s later, where continue
-# would leave Chromium's error page up for a minute or more. The compositor's says
+# kill in it ends the unit and Restart= brings the browser back about 1 s after the unit has
+# stopped (its other processes get up to TimeoutStopSec=10), where continue would leave Chromium's
+# error page up for a minute or more. The compositor's says
 # OOMPolicy=continue: an OOM kill there loses that one process, where stop would end the kiosk
 # session. Each unit file says its value once, in [Service], and no line of it continues on the
 # next. No other file systemd reads for either unit sets the key: in every folder of systemd's

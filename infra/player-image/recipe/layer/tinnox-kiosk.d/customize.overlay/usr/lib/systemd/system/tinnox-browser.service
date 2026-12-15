@@ -33,7 +33,7 @@ Restart=always
 RestartSec=1
 TimeoutStopSec=10
 # An OOM kill of any process of this unit ends the whole unit (result `oom-kill`), and Restart=
-# starts it again 1 s later. Held here, not left to systemd's default (the same stop, once the
+# starts it again 1 s after the unit has stopped. Held here, not left to systemd's default (the same stop, once the
 # memory controller is on: cgroup_enable=memory, README.md 16.8 and 20.12); the build guard
 # (postbuild10-check-variant) requires this line, once. Why stop: under continue, a renderer of the
 # supervisor's player page killed for memory would leave Chromium's error page on the screen until
@@ -45,7 +45,8 @@ TimeoutStopSec=10
 # framed page's renderer) restarts the whole browser the same way. Each such restart is systemd's,
 # not the watchdog's, so it does not count on the supervisor's restart ladder
 # (apps/player-supervisor/README.md, "The watchdog"); kiosk-browser's own slowdown of a crash loop
-# applies to it. Expected, not yet seen on a Pi (README.md 20.11, check 14). Michael's decision of
+# applies to it. In such a loop its 30 s wait can leave the page silent for more than 60 s; the
+# watchdog then restarts the browser itself, and that restart does count (README.md 20.12). Expected, not yet seen on a Pi (README.md 20.11, check 14). Michael's decision of
 # 15 December 2026, changed the same day from continue ("Yes, browser to stop"; README.md 20.13,
 # item 8); the compositor keeps continue.
 OOMPolicy=stop
