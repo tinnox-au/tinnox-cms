@@ -165,7 +165,8 @@ mmdebstrap:
           "$1/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf" \
           "$1/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf" \
           "$1/usr/libexec/tinnox/web-window" "$1/usr/libexec/tinnox/web-output-width" \
-          "$1/usr/libexec/tinnox/web-root" "$1/usr/libexec/tinnox/web-display"
+          "$1/usr/libexec/tinnox/web-root" "$1/usr/libexec/tinnox/web-display" \
+          "$1/usr/libexec/tinnox/web-memory"
         rm -rf "$1/usr/share/tinnox/web"
         # labwc's rule for the restricted socket's windows: the one windowRule element that
         # names the sandbox engine, with the comment above it.

@@ -635,7 +635,7 @@ fi
 web_files=(tinnox-web.service tinnox-web-display.service tinnox-web-show.service tinnox-web-player.service
    tinnox-web-request.path tinnox-web-request.service tinnox-web-lease.service
    tinnox-supervisor.service.d/50-tinnox-web.conf tinnox-compositor.service.d/50-tinnox-web.conf)
-web_scripts=(web-window web-output-width web-root web-display)
+web_scripts=(web-window web-output-width web-root web-display web-memory)
 web_policy=$fs/usr/share/tinnox/web/policy
 labwc_rc=$fs/usr/share/tinnox/labwc/rc.xml
 web_found=$(find "${unit_dirs[@]}" \( -name 'tinnox-web*' -o -path '*/tinnox-web*.d/*' -o -name '50-tinnox-web.conf' \) |
@@ -721,7 +721,7 @@ if on tinnox_web_window; then
    joined=$(grep -rlsE "^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=(.*[[:space:]])?(tinnox-web|944)([[:space:]]|\$)" "$fs/etc/systemd" "$units" "$fs/usr/local/lib/systemd" 2> /dev/null |
       grep -vxF "$units/tinnox-web.service" || true)
    [[ -z $joined ]] || fail "another unit runs as the web browser's user or joins its group: ${joined//$fs/}"
-   # The four programs: root's, nobody else may write them, and each runs on the image's own shell
+   # The five programs: root's, nobody else may write them, and each runs on the image's own shell
    # or Python and refuses what is not its one use.
    for script in "${web_scripts[@]}"; do
       [[ -f $fs/usr/libexec/tinnox/$script && ! -L $fs/usr/libexec/tinnox/$script ]] || fail "no /usr/libexec/tinnox/$script"
@@ -736,7 +736,7 @@ if on tinnox_web_window; then
    chroot "$fs" /bin/sh -n /usr/libexec/tinnox/web-window || fail "web-window does not parse on the image's shell"
    [[ $(chroot "$fs" /usr/libexec/tinnox/web-root 2>&1 || true) == '<3>web-root: usage: web-root request|ended|lease' ]] ||
       fail "web-root does not run on the image's Python"
-   [[ $(chroot "$fs" /usr/libexec/tinnox/web-display 2>&1 || true) == 'web-display: usage: web-display serve|show|player' ]] ||
+   [[ $(chroot "$fs" /usr/libexec/tinnox/web-display 2>&1 || true) == '<3>web-display: usage: web-display serve|show|player' ]] ||
       fail "web-display does not run on the image's Python"
    if chroot "$fs" env -i /usr/libexec/tinnox/web-output-width > /dev/null 2>&1; then
       fail "web-output-width answered with no compositor"
@@ -767,6 +767,41 @@ if on tinnox_web_window; then
    ! grep -qE '(^|[^[:alnum:]_])(eval|source|sh -c|bash|xargs)([^[:alnum:]_]|$)|^[[:space:]]*\. ' <(grep -v '^[[:space:]]*#' "$launcher") ||
       fail "web-window runs something through a shell (eval, source, sh -c)"
    [[ $(grep -c '^exec /' "$launcher") == 1 ]] || fail "web-window has more than one exec of a program"
+   # The memory check again, from the launcher's own process, as the last command before Chromium
+   # (README.md 20.16): a killed ExecStartPre= counts as passed under SuccessExitStatus=SIGKILL.
+   [[ $(grep -v '^[[:space:]]*#' "$launcher" | grep -B 1 -xF 'exec 2> /dev/null' | head -n 1) == \
+      '/usr/libexec/tinnox/web-memory || refuse "the memory check did not pass just before the browser" 78' ]] ||
+      fail "web-window does not run the memory check, with a refusal, just before Chromium"
+   # The memory check, which the unit runs before the launcher (its reviewed lines hold that): the
+   # limit it requires of the kernel is the unit's own MemoryMax= in bytes, for the unit's own
+   # control group, and each refusal ends it. On a device without the kernel's memory controller
+   # it is all that keeps a page from a window with no limit (README.md 20.2).
+   memory_check=$fs/usr/libexec/tinnox/web-memory
+   # The reviewed lines are compared sorted, so the order is held here: the memory check first.
+   [[ $(grep -m 1 '^ExecStartPre=' "$units/tinnox-web.service") == 'ExecStartPre=/usr/libexec/tinnox/web-memory' ]] ||
+      fail "tinnox-web.service's first ExecStartPre= is not the memory check"
+   chroot "$fs" /bin/sh -n /usr/libexec/tinnox/web-memory || fail "web-memory does not parse on the image's shell"
+   memory_max=$(sed -n 's/^MemoryMax=//p' "$units/tinnox-web.service")
+   [[ $memory_max =~ ^[1-9][0-9]*M$ ]] || fail "tinnox-web.service's MemoryMax= is not one figure in M: $memory_max"
+   # shellcheck disable=SC2016 # the lines as web-memory has them
+   for line in 'set -eu' 'group=/system.slice/tinnox-web.service' "limit=$((${memory_max%M} * 1048576))" \
+      '  exit 78' \
+      '[ "$mine" = "$group" ] || refuse "not run in tinnox-web.service'"'"'s control group"' \
+      'file=/sys/fs/cgroup$group/memory.max' \
+      'if [ ! -f "$file" ] || [ ! -r "$file" ]; then' \
+      'read -r now < "$file" || now=' \
+      '[ "$now" = "$limit" ] || refuse "the unit'"'"'s memory limit in force is not its MemoryMax (memory.max does not hold $limit)"' \
+      'exit 0'; do
+      grep -qxF -- "$line" "$memory_check" || fail "web-memory lacks the line: $line"
+   done
+   [[ $(grep -c '^limit=\|^group=\|^file=' "$memory_check") == 3 ]] || fail "web-memory sets its limit, its control group or its file more than once"
+   [[ $(grep -cx 'exit 0' "$memory_check") == 1 && $(tail -n 1 "$memory_check") == 'exit 0' ]] || fail "web-memory has another way to pass than its last line"
+   ! grep -qE '(^|[^[:alnum:]_])(eval|source|sh -c|bash|xargs|exec)([^[:alnum:]_]|$)|^[[:space:]]*\. ' <(grep -v '^[[:space:]]*#' "$memory_check") ||
+      fail "web-memory runs something (eval, source, sh -c, exec)"
+   # Outside the unit it refuses: the build's own process is in no control group of that name.
+   status=0
+   chroot "$fs" setpriv --reuid=944 --regid=944 --clear-groups env -i PATH=/usr/sbin:/usr/bin /usr/libexec/tinnox/web-memory > /dev/null 2>&1 || status=$?
+   [[ $status == 78 ]] || fail "web-memory exited $status outside the unit's control group, not 78"
    # The web browser's own managed policy, alone in the directory its unit binds over the kiosk's:
    # everything the kiosk's refuses, every address blocked but https, and no capture or device.
    [[ $(find "$web_policy" -mindepth 1 | sed "s|^$fs||") == /usr/share/tinnox/web/policy/tinnox-web.json ]] ||

@@ -12,7 +12,9 @@
 #                        windows, session lock, output power and configuration), and its window
 #                        rule for that engine minimises whatever such a client maps. Stays until
 #                        it is stopped: the compositor takes connections for as long as this
-#                        process holds the other end of the pipe it was given.
+#                        process holds the other end of the pipe it was given. Waits up to 15 s
+#                        for the compositor's socket first: it starts with the compositor, whose
+#                        unit is "Started" before labwc listens.
 #   web-display show     tinnox-web-show.service. Un-minimises and raises the web window (the
 #                        windows whose identifier is tinnox-web), through wlr-foreign-toplevel.
 #                        Exits 3 when there is none within 3 s.
@@ -40,11 +42,18 @@ SANDBOX_ENGINE = "tinnox-web"
 # How long `show` waits for the window, and any helper for an answer of the compositor.
 SHOW_WAIT_S = 3.0
 ANSWER_WAIT_S = 5.0
+# How long `serve` waits for the compositor to listen. Its unit starts with the compositor's,
+# which is Type=simple: systemd calls it started when labwc is run, not when its socket is made.
+# On the bench Pi, 15 December 2026, this helper exited 1 at every boot 0.2 s after that, with
+# labwc not yet listening, and was up only after Restart= 2 s later. Restart= stays the backstop.
+COMPOSITOR_WAIT_S = 15.0
 SERVER_IDS = 0xFF000000
 
 
 def fail(message, status=1):
-    print("web-display: " + message, file=sys.stderr)
+    # As an error (<3>), or the units' LogLevelMax=notice drops it: the journal takes a line with
+    # no priority as info.
+    print("<3>web-display: " + message, file=sys.stderr)
     sys.exit(status)
 
 
@@ -56,14 +65,25 @@ def text(value):
 class Compositor:
     """One connection to the kiosk's compositor: requests out, events in."""
 
-    def __init__(self):
-        runtime = "/run/user/%d" % os.getuid()
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(ANSWER_WAIT_S)
-        try:
-            self.sock.connect(runtime + "/wayland-0")
-        except OSError as error:
-            fail("no compositor at %s/wayland-0: %s" % (runtime, error.strerror))
+    def __init__(self, wait=0.0):
+        """Connects, waiting up to `wait` seconds while there is no socket yet (no runtime
+        directory, no socket file) or nobody listens on it (a socket left by a compositor that
+        went)."""
+        path = "/run/user/%d/wayland-0" % os.getuid()
+        deadline = time.monotonic() + wait
+        while True:
+            self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.sock.settimeout(ANSWER_WAIT_S)
+            try:
+                self.sock.connect(path)
+                break
+            except (FileNotFoundError, ConnectionRefusedError) as error:
+                self.sock.close()
+                if time.monotonic() >= deadline:
+                    fail("no compositor at %s: %s" % (path, error.strerror))
+                time.sleep(0.1)
+            except OSError as error:
+                fail("no compositor at %s: %s" % (path, error.strerror))
         self.buffer = b""
         self.next_id = 2
         self.globals = {}
@@ -142,7 +162,7 @@ class Compositor:
 
 
 def serve():
-    compositor = Compositor()
+    compositor = Compositor(wait=COMPOSITOR_WAIT_S)
     manager = compositor.bind("wp_security_context_manager_v1", 1)
     if manager is None:
         fail("the compositor has no security-context protocol; no restricted socket is made")

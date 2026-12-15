@@ -40,6 +40,14 @@ if mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -qx "brcm
 else
   echo "Wi-Fi WPA3 (SAE): driver default"
 fi
+# The kernel's memory controller, which Raspberry Pi's kernel leaves off unless asked: the web
+# window's memory limit needs it (README.md 20.2).
+if [ "$(mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -c "^cgroup_")" = 1 ] &&
+  mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -qx "cgroup_enable=memory"; then
+  echo "kernel memory controller: asked for (cgroup_enable=memory)"
+else
+  echo "kernel memory controller: not asked for, or a second cgroup_ word"
+fi
 echo
 echo "== file systems"
 for p in root data; do
@@ -302,6 +310,12 @@ debugfs -R "cat /usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" "$root" 2>/
   grep "^CtrlAltDelBurstAction=" | sed "s|^|system.conf.d/50-tinnox-kiosk.conf: |" || true
 debugfs -R "cat /usr/lib/systemd/system/tinnox-compositor.service" "$root" 2>/dev/null |
   grep "^ExecStartPre=" | sed "s|^|tinnox-compositor.service: |" || true
+# The kiosk's two units' OOMPolicy: stop on the browser's, continue on the compositor's (README.md
+# 20.12, 20.13 item 8): every OOMPolicy line of each unit file, in any form.
+for u in tinnox-compositor tinnox-browser; do
+  debugfs -R "cat /usr/lib/systemd/system/$u.service" "$root" 2>/dev/null |
+    grep -E "^[[:space:]]*OOMPolicy[[:space:]]*=" | sed "s|^|$u.service: |" || true
+done
 # The pointer (README.md section 14.9): not drawn unless kiosk_pointer is y.
 cursor=$(debugfs -R "cat /usr/share/tinnox/cursors/tinnox-none/cursors/default" "$root" 2>/dev/null | od -An -tx1 -v | tr -d " \n")
 if debugfs -R "cat /usr/share/tinnox/labwc/environment" "$root" 2>/dev/null | grep -qx "XCURSOR_THEME=tinnox-none" &&
@@ -433,14 +447,14 @@ for f in /usr/lib/systemd/system/tinnox-firewall-sets.service /etc/systemd/syste
          /usr/lib/systemd/system/tinnox-web-lease.service /etc/systemd/system/paths.target.wants/tinnox-web-request.path \
          /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf \
          /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf \
-         /usr/libexec/tinnox/web-window /usr/libexec/tinnox/web-output-width /usr/libexec/tinnox/web-root /usr/libexec/tinnox/web-display \
+         /usr/libexec/tinnox/web-window /usr/libexec/tinnox/web-output-width /usr/libexec/tinnox/web-root /usr/libexec/tinnox/web-display /usr/libexec/tinnox/web-memory \
          /usr/share/tinnox/web/policy/tinnox-web.json /var/lib/tinnox-web /usr/lib/tmpfiles.d/tinnox-web.conf \
          /etc/systemd/system/multi-user.target.wants/tinnox-web.service; do
   if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
 done
 echo "user tinnox-web: $(debugfs -R "cat /etc/passwd" "$root" 2>/dev/null | awk -F: "\$1 == \"tinnox-web\" { print \"uid \" \$3 \", gid \" \$4 \", home \" \$6 \", shell \" \$7 }" | grep . || echo none)"
 debugfs -R "cat /usr/lib/systemd/system/tinnox-web.service" "$root" 2>/dev/null |
-  grep -E "^(User|BindsTo|KillSignal|KillMode|TimeoutStopSec|TemporaryFileSystem|PrivateTmp|PrivateIPC|RemoveIPC|IPAddressDeny|SocketBindDeny|RestrictAddressFamilies|MemoryMax|CPUQuota|TasksMax|OOMScoreAdjust|PrivateDevices|ProtectSystem|InaccessiblePaths|ProtectProc|BindReadOnlyPaths|StartLimitIntervalSec|ExecStart[A-Za-z]*|ExecStopPost|Environment)=" |
+  grep -E "^(User|BindsTo|KillSignal|KillMode|TimeoutStopSec|SuccessExitStatus|OOMPolicy|TemporaryFileSystem|PrivateTmp|PrivateIPC|RemoveIPC|IPAddressDeny|SocketBindDeny|RestrictAddressFamilies|MemoryMax|CPUQuota|TasksMax|OOMScoreAdjust|PrivateDevices|ProtectSystem|InaccessiblePaths|ProtectProc|BindReadOnlyPaths|StartLimitIntervalSec|ExecStart[A-Za-z]*|ExecStopPost|Environment)=" |
   sed "s|^|tinnox-web.service: |"
 for f in tinnox-web-request.service tinnox-web-lease.service tinnox-web-display.service tinnox-web-show.service tinnox-web-player.service; do
   debugfs -R "cat /usr/lib/systemd/system/$f" "$root" 2>/dev/null |

@@ -8,23 +8,37 @@
 #
 # A debian:trixie container (the image's release, so its systemd 257) boots systemd as process 1
 # with, from this checkout and unchanged: every tinnox-web* unit, the two drop-ins, the tmpfiles
-# file and root's helper web-root. Stand-ins, because the container has no compositor, no
-# Chromium and no network: the compositor and the supervisor (a sleep each, the supervisor's as
-# its user with the real drop-in), web-display (serve makes a listening socket where the real one
-# does; show and player do nothing) and web-window (check wants root's copy readable and the
+# file, root's helper web-root, the unit's memory check web-memory and `web-display serve`.
+# Stand-ins, because the container has no compositor, no Chromium and no network: the compositor
+# (its unit is "Started" at once and it listens 3 s later, as labwc on the Pi; it answers only
+# what `serve` asks), the supervisor (a sleep, as its user with the real drop-in), `web-display
+# show` and `player` (they do nothing) and web-window (check wants root's copy readable and the
 # socket there, and fails for the address https://fails.example.org/; run says to the journal
-# whether it could write either of root's directories, then sleeps). The test then plays the
-# supervisor, as its user, through the files of apps/player-supervisor/src/web/root-files.ts.
+# whether it could write either of root's directories, then sleeps, or, for two addresses, takes
+# memory until the kernel kills it). The test then plays the supervisor, as its user, through the
+# files of apps/player-supervisor/src/web/root-files.ts.
 #
 # It proves: both directories exist with their owners and modes before any unit needs them; the
-# restricted socket's unit starts and comes back with the compositor; a prepare reaches `ready`,
-# a show `showing`, a stop `none`; a failed check, a killed browser, a lapsed lease and a
-# compositor that went each leave `failed`; a newer prepare replaces a window; the web user finds
+# restricted socket's unit starts with the compositor, waits for its socket without failing, and
+# comes back with the compositor; a prepare reaches `ready`, a show `showing`, a stop `none` with
+# the unit `inactive`, not `failed`; a failed check, a browser killed or crashed, a page over the
+# memory limit (the unit `failed` with the result `oom-kill`), a lapsed lease and a compositor
+# that went each leave `failed`; a newer prepare replaces a window; the web user finds
 # root's directories read-only and its copy of the request readable; a helper that fails says so
-# in the journal at the units' LogLevelMax; and no unit ever failed to set up its sandbox.
+# in the journal at the units' LogLevelMax (web-root, and `web-display serve` when no compositor
+# comes); a browser that died while wanted is in web-root's lines; and no unit ever failed to set
+# up its sandbox. And the
+# memory limit (README.md 20.2): web-memory, as uid 944 under the unit's sandbox, finds the
+# unit's limit in the kernel's own file and lets the window start; with the limit lifted by a
+# drop-in, and with the memory controller kept from the unit's control group (what the bench Pi
+# had on 15 December 2026, there for want of cgroup_enable=memory), no window starts, the state
+# is `failed` and the journal says why in one line.
 #
-# Not covered: the real compositor, Chromium, the launcher's own checks, the firewall, the cgroup
-# network filters' effect, the Pi's kernel. Those are the bench's (README.md 20.11).
+# Not covered: the real compositor (labwc's protocol beyond the registry and sync), Chromium, the
+# launcher's own checks, the firewall, the cgroup network filters' effect, the Pi's kernel:
+# whether cgroup_enable=memory turns its memory controller on, and web-memory's words for a
+# kernel without one (this container's kernel has it, and the test fails without it). Those are
+# the bench's (README.md 20.11).
 # ci.sh check runs it. Needs Docker, and a daemon that lets a privileged container run systemd.
 set -euo pipefail
 
@@ -72,17 +86,69 @@ sed 's/@TINNOX_OWN_DOMAIN@/tinnox.invalid/' "$overlay$units/tinnox-supervisor.se
 cp "$overlay$units/tinnox-compositor.service.d/50-tinnox-web.conf" "$units/tinnox-compositor.service.d/"
 if [ -d "$overlay/usr/lib/tmpfiles.d" ]; then cp "$overlay"/usr/lib/tmpfiles.d/* /usr/lib/tmpfiles.d/; fi
 install -m 0755 "$overlay/usr/libexec/tinnox/web-root" /usr/libexec/tinnox/web-root
+install -m 0755 "$overlay/usr/libexec/tinnox/web-memory" /usr/libexec/tinnox/web-memory
 mkdir -p /etc/systemd/system/paths.target.wants /etc/systemd/system/multi-user.target.wants
 ln -s "$units/tinnox-web-request.path" /etc/systemd/system/paths.target.wants/
 
 # Stand-ins.
+# The compositor: Type=simple as the kiosk's unit is, so systemd says "Started" at once, and its
+# socket comes 3 s later, as labwc's does on the Pi (15 December 2026: web-display failed 0.2 s
+# after the compositor's "Started"). It answers what web-display serve asks: the registry with the
+# security-context manager, and every wl_display.sync. logind's runtime directory of the kiosk's
+# session is the unit's own here.
 cat > "$units/tinnox-compositor.service" << 'EOF'
 [Unit]
 Description=Stand-in for the compositor
 [Service]
 User=kiosk
-ExecStart=/usr/bin/sleep infinity
+RuntimeDirectory=user/989
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/bin/compositor
 EOF
+cat > /usr/local/bin/compositor << 'EOF'
+#!/usr/bin/python3 -I
+import os, select, socket, struct, time
+time.sleep(3)
+path = "/run/user/%d/wayland-0" % os.getuid()
+listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+listener.bind(path)
+listener.listen(8)
+def text(value):
+    data = value.encode() + b"\0"
+    return struct.pack("<I", len(data)) + data + b"\0" * (-len(data) % 4)
+def event(obj, opcode, args):
+    return struct.pack("<II", obj, ((8 + len(args)) << 16) | opcode) + args
+clients, kept = {}, []
+while True:
+    ready, _, _ = select.select([listener, *clients], [], [])
+    for sock in ready:
+        if sock is listener:
+            clients[listener.accept()[0]] = b""
+            continue
+        try:
+            data, fds, _, _ = socket.recv_fds(sock, 65536, 8)
+        except OSError:
+            data, fds = b"", []
+        kept += fds  # the restricted socket's listener and pipe, held as labwc holds them
+        if not data:
+            sock.close()
+            del clients[sock]
+            continue
+        buffer = clients[sock] + data
+        while len(buffer) >= 8:
+            obj, word = struct.unpack_from("<II", buffer)
+            size, opcode = word >> 16, word & 0xFFFF
+            if len(buffer) < size:
+                break
+            args, buffer = buffer[8:size], buffer[size:]
+            if (obj, opcode) == (1, 1):  # wl_display.get_registry
+                registry = struct.unpack_from("<I", args)[0]
+                sock.sendall(event(registry, 0, struct.pack("<I", 1) + text("wp_security_context_manager_v1") + struct.pack("<I", 1)))
+            elif (obj, opcode) == (1, 0):  # wl_display.sync
+                sock.sendall(event(struct.unpack_from("<I", args)[0], 0, struct.pack("<I", 0)))
+        clients[sock] = buffer
+EOF
+chmod 0755 /usr/local/bin/compositor
 cat > "$units/tinnox-supervisor.service" << 'EOF'
 [Unit]
 Description=Stand-in for the supervisor
@@ -92,21 +158,13 @@ ExecStart=/usr/bin/sleep infinity
 EOF
 ln -s "$units/tinnox-compositor.service" "$units/tinnox-supervisor.service" /etc/systemd/system/multi-user.target.wants/
 
+# web-display: `serve` is the checkout's own, against the stand-in compositor; `show` and
+# `player` need windows, which nothing here has, and do nothing.
+install -m 0755 "$overlay/usr/libexec/tinnox/web-display" /usr/libexec/tinnox/web-display.checkout
 cat > /usr/libexec/tinnox/web-display << 'EOF'
-#!/usr/bin/python3 -I
-import os, signal, socket, sys
-if sys.argv[1] != "serve":
-    sys.exit(0)
-path = "/run/tinnox-web-display/wayland"
-try:
-    os.unlink(path)
-except FileNotFoundError:
-    pass
-listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-listener.bind(path)
-os.chmod(path, 0o660)
-listener.listen(1)
-signal.pause()
+#!/bin/sh
+if [ "$1" = serve ]; then exec /usr/libexec/tinnox/web-display.checkout serve; fi
+exit 0
 EOF
 cat > /usr/libexec/tinnox/web-window << 'EOF'
 #!/bin/sh
@@ -128,6 +186,13 @@ for dir in /run/tinnox-web /run/tinnox-web-display; do
 done
 # Everything in its /run, two levels down, but the contents of the two directories.
 say 5 "sees in /run: $(find /run -mindepth 1 -maxdepth 2 ! -path '/run/tinnox-web/*' ! -path '/run/tinnox-web-display/*' | sort | tr '\n' ' ')"
+# A page that takes more memory than the unit's MemoryMax: in the browser's own process, or in a
+# process of its (a renderer, as Chromium's would be).
+grow='b = []
+while True:
+    b.append(bytearray(64 << 20))'
+if grep -qx 'url https://heavy.example.org/' "$request"; then exec /usr/bin/python3 -I -c "$grow"; fi
+if grep -qx 'url https://heavy-renderer.example.org/' "$request"; then /usr/bin/python3 -I -c "$grow" & fi
 # For as long as it lives it reads root's copy, as a page that took the browser over could: it
 # must never find another preparation's request there. Every 2 ms: root's copy of the next
 # request is its alone until this window is gone, and a slower reader would miss a copy that was
@@ -224,13 +289,24 @@ check "the socket's directory is 2750 kiosk:tinnox-web" test "$(stat -c '%a %U %
 check "root's directory is 755 root:root" test "$(stat -c '%a %U %G' /run/tinnox-web)" = "755 root root"
 wait_for 15 systemctl is-active --quiet tinnox-web-display.service
 check "tinnox-web-display.service is running" systemctl is-active --quiet tinnox-web-display.service
+# It started with the compositor, 3 s before the compositor's socket was there, and waited for it.
+check "the socket's helper waited for the compositor: no restart" test "$(systemctl show -p NRestarts --value tinnox-web-display.service)" = 0
+check "the socket's helper waited for the compositor: no failure" sh -c "! journalctl -b -o cat -u tinnox-web-display.service | grep -E 'status=|Failed with result'"
 wait_for 5 test -S /run/tinnox-web-display/wayland
 check "the restricted socket is there, group tinnox-web" test "$(stat -c '%G' /run/tinnox-web-display/wayland)" = tinnox-web
 check "the supervisor's directory is 700 tinnox-supervisor" test "$(stat -c '%a %U' /run/tinnox-web-request)" = "700 tinnox-supervisor"
+# A failure of `serve`, at the units' LogLevelMax: as a user with no compositor it waits its 15 s
+# and fails. Looked at in section 9, so the wait costs nothing.
+systemd-run --quiet --unit=web-display-fails -p User=tinnox-supervisor -p LogLevelMax=notice \
+  /usr/libexec/tinnox/web-display.checkout serve
 
-# 2. A window: prepare, ready, show, stop.
+# 2. A window: prepare, ready, show, stop. The memory check let it start, as uid 944 under the
+# unit's sandbox, because the kernel holds the unit's limit.
+check "this container's kernel has the memory controller (the rest needs it)" grep -qw memory /sys/fs/cgroup/cgroup.controllers
 prepare 1
 expect_state "ready 1" 20 "a prepare"
+check "the window's memory limit is in force: memory.max is 1610612736" test "$(cat /sys/fs/cgroup/system.slice/tinnox-web.service/memory.max)" = 1610612736
+check "the unit ran the memory check first" test "$(systemctl show -p ExecStartPre tinnox-web.service | grep -o 'path=[^ ]*' | head -n 1)" = "path=/usr/libexec/tinnox/web-memory"
 check "tinnox-web.service is running as tinnox-web" test "$(stat -c %U "/proc/$(systemctl show -p MainPID --value tinnox-web.service)")" = tinnox-web
 check "root's copy is 640 root:tinnox-web" test "$(stat -c '%a %U %G' /run/tinnox-web/request)" = "640 root tinnox-web"
 wait_for 5 sh -c "journalctl -b -o cat -u tinnox-web.service | grep -q 'sees in /run'"
@@ -248,6 +324,12 @@ check "the window's unit is gone after a stop" sh -c '! systemctl is-active --qu
 wait_for 5 sh -c '! systemctl is-active --quiet tinnox-web-lease.service'
 check "root's lease is gone after a stop" sh -c '! systemctl is-active --quiet tinnox-web-lease.service'
 check "root's copy is gone after a stop" test ! -e /run/tinnox-web/request
+# A stop is the unit's own KillSignal=SIGKILL, which SuccessExitStatus= counts as a clean end.
+unit_end() { echo "$(systemctl show -p ActiveState --value tinnox-web.service) $(systemctl show -p Result --value tinnox-web.service)"; }
+check "a stop ends the window's unit inactive, not failed" test "$(unit_end)" = "inactive success"
+check "a stop leaves nothing in systemctl --failed" sh -c '! systemctl --failed --no-legend | grep -q tinnox-web'
+# And says nothing at the unit's LogLevelMax: systemd logs a clean end below notice.
+check "a stop writes no line of systemd's about the kill" sh -c "! journalctl -b -o cat -u tinnox-web.service | grep -E 'status=9/KILL|Failed with result'"
 
 # 3. A page that does not answer.
 prepare 2 https://fails.example.org/
@@ -255,12 +337,72 @@ expect_state "failed 2" 20 "a failed check"
 check "root's copy is gone after a failure" test ! -e /run/tinnox-web/request
 stop_beating
 
-# 4. A browser that dies.
-prepare 3
-expect_state "ready 3" 20 "a second prepare"
-systemctl kill tinnox-web.service
-expect_state "failed 3" 10 "a killed browser"
-stop_beating
+# 3b. No memory limit in force, no window (README.md 20.2). First the limit lifted by a drop-in:
+# the kernel's file says max. Then the memory controller kept from the unit's control group: no
+# memory.max there at all, which is what a kernel without the controller leaves too.
+memory_said() { journalctl -b -o cat -p err -u tinnox-web.service | grep -qxF -- "$1"; }
+no_window_without_limit() { # ticket, name, the journal's line
+  local before
+  before=$(journalctl -b -o cat -p err -u tinnox-web.service | grep -c 'web-memory: ')
+  prepare "$1"
+  expect_state "failed $1" 20 "$2"
+  stop_beating
+  check "$2: no window" sh -c '! systemctl is-active --quiet tinnox-web.service'
+  check "$2: root's copy is gone" test ! -e /run/tinnox-web/request
+  check "$2: the journal says why" memory_said "web-memory: $3; no web window"
+  check "$2: in one line" test "$(journalctl -b -o cat -p err -u tinnox-web.service | grep -c 'web-memory: ')" = "$((before + 1))"
+  check "$2: the launcher never ran" sh -c "! journalctl -b -o cat _SYSTEMD_INVOCATION_ID=\$(systemctl show -p InvocationID --value tinnox-web.service) | grep -q 'web-window stand-in'"
+}
+mkdir -p /run/systemd/system/tinnox-web.service.d
+printf '[Service]\nMemoryMax=infinity\n' > /run/systemd/system/tinnox-web.service.d/zz-test.conf
+systemctl daemon-reload
+no_window_without_limit 20 "a unit with its memory limit lifted" "the unit's memory limit in force is not its MemoryMax (memory.max does not hold 1610612736)"
+rm -r /run/systemd/system/tinnox-web.service.d
+mkdir -p /run/systemd/system/system.slice.d
+printf '[Slice]\nDisableControllers=memory\n' > /run/systemd/system/system.slice.d/zz-test.conf
+systemctl daemon-reload
+no_window_without_limit 21 "a unit without the memory controller" "the memory controller is not on for the unit's control group, so its memory limit is not in force"
+check "it had no memory.max, as on the bench Pi" test ! -e /sys/fs/cgroup/system.slice/tinnox-web.service/memory.max
+rm -r /run/systemd/system/system.slice.d
+systemctl daemon-reload
+
+# 4. A browser that dies. Root's state is `failed` whatever systemd makes of the end: it is
+# decided by whether the window was still wanted (web-root ended), not by the unit's result.
+# SIGTERM to the main process is a clean end to systemd, before SuccessExitStatus=SIGKILL too;
+# SIGKILL is one now; a crash by another signal is not.
+# And web-root says so in the journal, whatever the unit's result: after a SIGKILL its own line
+# is all there is, since systemd logs a clean end below the unit's LogLevelMax.
+root_warnings() { journalctl -b -o cat -p warning -u tinnox-web-lease.service | grep -c '^web-root: '; }
+root_warnings_above() { [ "$(root_warnings)" -gt "$1" ]; }
+browser_dies() { # ticket, signal, systemd's word for the end, name
+  local before
+  prepare "$1"
+  expect_state "ready $1" 20 "a prepare"
+  before=$(root_warnings)
+  systemctl kill --signal="$2" tinnox-web.service
+  expect_state "failed $1" 10 "$4"
+  check "$4: the unit is $3" test "$(unit_end)" = "$3"
+  wait_for 5 root_warnings_above "$before"
+  check "$4: web-root says the window ended, at notice or above" root_warnings_above "$before"
+  stop_beating
+}
+browser_dies 3 SIGTERM "inactive success" "a browser killed by SIGTERM"
+browser_dies 10 SIGKILL "inactive success" "a browser killed by SIGKILL, not by the OOM killer"
+browser_dies 13 SIGUSR1 "failed signal" "a browser that crashed on a signal"
+
+# 4b. A page over the memory limit: the kernel's OOM killer sends SIGKILL, and systemd still says
+# so (OOMPolicy=stop: the whole unit ends, its result oom-kill), whichever process it killed.
+heavy() { # ticket, address, name
+  prepare "$1" "$2"
+  expect_state "failed $1" 30 "$3"
+  stop_beating
+  check "$3: the unit is failed (oom-kill)" test "$(unit_end)" = "failed oom-kill"
+  check "$3: systemctl --failed lists it" sh -c 'systemctl --failed --no-legend | grep -q tinnox-web.service'
+  check "$3: no process of the window is left" sh -c '[ -z "$(find /proc -mindepth 1 -maxdepth 1 -user 944 -name "[0-9]*")" ]'
+}
+heavy 11 https://heavy.example.org/ "the browser over the memory limit"
+heavy 12 https://heavy-renderer.example.org/ "a renderer over the memory limit"
+check "the journal says the OOM killer ended it, at the unit's LogLevelMax" sh -c "journalctl -b -o cat -u tinnox-web.service | grep -c 'killed by the OOM killer' | grep -qx 2"
 
 # 5. A lease that lapses while shown (5 s).
 prepare 4
@@ -323,7 +465,12 @@ expect_state "ready 9" 20 "a prepare after the fault is gone"
 stop
 expect_state "none 0" 10 "its stop"
 
-# 9. Nothing failed to set up its sandbox, and no line holds an address.
+# 9. The failure of `serve` started in section 1 is in the journal as an error.
+fails_said() { journalctl -b -o cat -p err -u web-display-fails.service | grep -qxF 'web-display: no compositor at /run/user/942/wayland-0: No such file or directory'; }
+wait_for 20 fails_said
+check "a failure of web-display serve reaches the journal as an error, at the units' LogLevelMax" fails_said
+
+# 10. Nothing failed to set up its sandbox, and no line holds an address.
 check "no unit failed at its sandbox (226/NAMESPACE)" sh -c "! journalctl -b -o cat | grep -E 'status=226|NAMESPACE|Failed to set up mount namespacing'"
 check "no journal line holds an address" sh -c "! journalctl -b -o cat | grep -F 'example.org'"
 
