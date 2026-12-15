@@ -667,8 +667,8 @@ export function ScreensList() {
       ),
     },
     // A fixed width: the age text ('Last report 59 minutes ago') changes length while the page is
-    // open, and the measured fit must not flip Site and Canvas with it. On a phone the cap gives
-    // way to the text's own width, so the table still fits the screen.
+    // open, and the measured fit must not flip Site and Canvas with it. On a phone the age wraps
+    // (shared.css), so it cannot widen the column.
     {
       id: 'status',
       header: 'Status',

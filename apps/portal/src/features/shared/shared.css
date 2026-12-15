@@ -800,6 +800,13 @@
   white-space: nowrap;
 }
 
+/* In a phone-narrow table the age wraps, so it cannot widen its column past the column's width. */
+@container tx-table (max-width: 479px) {
+  .tx-table .tx-shared-status__detail {
+    white-space: normal;
+  }
+}
+
 .tx-shared-pickrow__end .tx-shared-status {
   justify-items: end;
 }
