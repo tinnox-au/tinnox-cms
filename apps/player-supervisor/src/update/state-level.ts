@@ -11,10 +11,11 @@
 // one; the second writes it.
 //
 // Level 2 (CMS-18, web pages on screens): the active and the staging record may hold a manifest
-// of version 6, with web items. This release is the first of the two: it reads level 2 and still
-// writes level 1 (the state routes refuse a manifest above DEVICE_STORED_MANIFEST_VERSION of
-// @tinnox/player-state, and the device player refuses version 6 from the server). The next
-// release sets STATE_WRITES to 2 and DEVICE_STORED_MANIFEST_VERSION to 6, with its own folder of
-// pins; state-level.test.ts holds the two numbers together.
-export const STATE_WRITES = 1;
+// of version 6, with web items. Release 0.8.0 was the first of the two: it read level 2 and still
+// wrote level 1. This is the second, from release 0.9.0: it writes level 2, so the state routes
+// store a manifest of version 6 and the device player takes one from the server
+// (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state is 6; state-level.test.ts holds the two
+// numbers together). A device takes this release only from one that reads level 2, and goes back
+// from it only to one: 0.8.0, never a release before it (state_incompatible).
+export const STATE_WRITES = 2;
 export const STATE_READS = [1, 2] as const;

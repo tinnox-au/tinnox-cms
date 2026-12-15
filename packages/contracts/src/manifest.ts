@@ -531,8 +531,8 @@ export type Manifest = z.infer<typeof ManifestSchema>;
 
 /**
  * Versions 1 to 5 alone: the manifests of stored-state level 1, which a device's supervisor
- * writes until the release after CMS-18 build step 4 (docs/linux-player-update-design.md
- * section 7.3; `DEVICE_STORED_MANIFEST_VERSION` of @tinnox/player-state).
+ * wrote up to release 0.8.0 (docs/linux-player-update-design.md section 7.3;
+ * `DEVICE_STORED_MANIFEST_VERSION` of @tinnox/player-state).
  */
 export const ManifestBeforeV6Schema = z.discriminatedUnion('schemaVersion', [
   ManifestV1Schema,
@@ -544,12 +544,12 @@ export const ManifestBeforeV6Schema = z.discriminatedUnion('schemaVersion', [
 export type ManifestBeforeV6 = z.infer<typeof ManifestBeforeV6Schema>;
 
 /**
- * The manifest in a player's stored records, as they are read: every version, 6 with its web
- * items included (stored-state level 2). What a build writes is narrower where a rollback must
- * stay safe: the browser player stores what it parses, and the device stores a version only once
- * the level its supervisor writes allows it (`DEVICE_STORED_MANIFEST_VERSION`).
+ * The manifest in a player's stored records: every version, 6 with its web items included
+ * (stored-state level 2). The browser player stores what it parses. The device stores a version
+ * only once the level its supervisor writes holds it (`DEVICE_STORED_MANIFEST_VERSION`, 6 since
+ * release 0.9.0): a new version is read for one release before it is written, so that a
+ * rollback never finds a record it cannot read.
  */
-// shortcut: the device still stores manifest versions 1 to 5 only and its player refuses version 6 as unsupported: this release reads stored-state level 2 and writes level 1 (docs/linux-player-update-design.md section 7.3, a format change takes two releases). The next release writes level 2 and raises DEVICE_STORED_MANIFEST_VERSION to 6; until then only the Chrome-tab player shows web pages.
 export const StoredManifestSchema: z.ZodType<Manifest> = ManifestSchema;
 
 /** Playback facts of any manifest; version 1 carries the defaults. */

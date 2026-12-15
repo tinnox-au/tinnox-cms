@@ -1151,7 +1151,7 @@ describe('[B19.2] the decide step', () => {
     ],
     [
       'refuses a release that cannot read what the running one writes',
-      {},
+      { state: { reads: [1], writes: 1 } },
       { running: { key: running.key, state: { reads: [1, 2], writes: 2 } } },
       { kind: 'refused', reason: 'state_incompatible' },
     ],

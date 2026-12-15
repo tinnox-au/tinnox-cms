@@ -23,6 +23,7 @@ import {
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { PLAYER_PHASES, type PlayerPhase } from '../core/machine.ts';
 import { AbortedError, PlayerFault } from '../core/errors.ts';
+import { PLAYER_MANIFEST_VERSION } from '../core/staging.ts';
 import { PLAYER_RELEASE } from '../release.ts';
 import type { FetchLike } from './api.ts';
 import { DeviceAssetStore, DeviceMediaStores } from './device-asset-store.ts';
@@ -342,6 +343,12 @@ describe('the device platform', () => {
     expect(DEVICE_PLAYER_VERSION.length).toBeLessThanOrEqual(40);
     const platform = createDevicePlatform(new LocalTransport(ORIGIN, hangingFetch));
     expect(platform.version).toBe(DEVICE_PLAYER_VERSION);
+  });
+
+  it('takes manifest version 6 from the server, the newest the player reads: its supervisor stores it', () => {
+    const platform = createDevicePlatform(new LocalTransport(ORIGIN, hangingFetch));
+    expect(platform.manifestVersion).toBe(6);
+    expect(platform.manifestVersion).toBe(PLAYER_MANIFEST_VERSION);
   });
 
   it('fails its first read when the supervisor is not running, and says to try again', async () => {
