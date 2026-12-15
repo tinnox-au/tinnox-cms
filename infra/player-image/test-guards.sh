@@ -230,6 +230,8 @@ web: not bound to root's lease nor to the supervisor|sed -i 's/^BindsTo=.*/Binds
 web: a polite stop signal|sed -i '/^KillSignal=SIGKILL$/d' $fs/usr/lib/systemd/system/tinnox-web.service
 web: a long stop|sed -i 's/^TimeoutStopSec=2$/TimeoutStopSec=90/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: only the main process is killed|sed -i 's/^KillMode=control-group$/KillMode=process/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: an OOM kill not the unit's end|sed -i 's/^OOMPolicy=stop$/OOMPolicy=continue/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: every signal a clean end, a crash too|sed -i 's/^SuccessExitStatus=SIGKILL$/SuccessExitStatus=SIGKILL SIGSEGV SIGABRT SIGTRAP/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: no file system of its own for the profile|sed -i '/^TemporaryFileSystem=\/var\/lib\/tinnox-web/d' $fs/usr/lib/systemd/system/tinnox-web.service
 web: its file system without a size|sed -i 's/^\(TemporaryFileSystem=\/var\/lib\/tinnox-web:\)size=256M,/\1/' $fs/usr/lib/systemd/system/tinnox-web.service && ! grep -q 'size=256M' $fs/usr/lib/systemd/system/tinnox-web.service
 web: the host's /tmp|sed -i '/^PrivateTmp=yes$/d' $fs/usr/lib/systemd/system/tinnox-web.service

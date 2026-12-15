@@ -37,6 +37,16 @@ TimeoutStartSec=25
 KillMode=control-group
 KillSignal=SIGKILL
 TimeoutStopSec=2
+# That kill is the unit's own stop, so systemd counts it a clean end: after a hide the unit is
+# `inactive`, not `failed` (it was `failed (Result: signal)` after every hide on the bench Pi,
+# 15 December 2026). Nobody read that result: root's state says `failed` when a window that was
+# still wanted is gone, however it went (web-root ended). It also makes a SIGKILL from outside a
+# clean end, of a command before the browser too, and only root can send one. The kernel's OOM
+# killer is told apart by systemd from memory.events, not by the signal: OOMPolicy=stop (systemd's
+# default, held here) ends the whole unit with the result `oom-kill`, which stays `failed`, for the
+# browser's own process and for any of its others (test-web-units.sh shows both).
+SuccessExitStatus=SIGKILL
+OOMPolicy=stop
 # One web item's turn logs nothing unless something fails: Chromium's own lines and systemd's
 # "Started" are below this level (the journal is on the card: README.md 17.10).
 LogLevelMax=notice

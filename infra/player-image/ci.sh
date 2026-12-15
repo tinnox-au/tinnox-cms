@@ -375,6 +375,7 @@ for variant in $variants; do
     'tinnox-web.service: ExecStartPre=/usr/libexec/tinnox/web-window check' \
     'tinnox-web.service: ExecStart=/usr/libexec/tinnox/web-window run' \
     'tinnox-web.service: KillMode=control-group' 'tinnox-web.service: KillSignal=SIGKILL' 'tinnox-web.service: TimeoutStopSec=2' \
+    'tinnox-web.service: SuccessExitStatus=SIGKILL' 'tinnox-web.service: OOMPolicy=stop' \
     'tinnox-web.service: TemporaryFileSystem=/var/lib/tinnox-web:size=256M,mode=0700,uid=944,gid=944,nosuid,nodev,noexec' \
     'tinnox-web.service: TemporaryFileSystem=/run:ro,mode=0755,nosuid,nodev,noexec' \
     'tinnox-web.service: PrivateTmp=yes' 'tinnox-web.service: PrivateIPC=yes' 'tinnox-web.service: RemoveIPC=yes' \

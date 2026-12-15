@@ -448,7 +448,7 @@ for f in /usr/lib/systemd/system/tinnox-firewall-sets.service /etc/systemd/syste
 done
 echo "user tinnox-web: $(debugfs -R "cat /etc/passwd" "$root" 2>/dev/null | awk -F: "\$1 == \"tinnox-web\" { print \"uid \" \$3 \", gid \" \$4 \", home \" \$6 \", shell \" \$7 }" | grep . || echo none)"
 debugfs -R "cat /usr/lib/systemd/system/tinnox-web.service" "$root" 2>/dev/null |
-  grep -E "^(User|BindsTo|KillSignal|KillMode|TimeoutStopSec|TemporaryFileSystem|PrivateTmp|PrivateIPC|RemoveIPC|IPAddressDeny|SocketBindDeny|RestrictAddressFamilies|MemoryMax|CPUQuota|TasksMax|OOMScoreAdjust|PrivateDevices|ProtectSystem|InaccessiblePaths|ProtectProc|BindReadOnlyPaths|StartLimitIntervalSec|ExecStart[A-Za-z]*|ExecStopPost|Environment)=" |
+  grep -E "^(User|BindsTo|KillSignal|KillMode|TimeoutStopSec|SuccessExitStatus|OOMPolicy|TemporaryFileSystem|PrivateTmp|PrivateIPC|RemoveIPC|IPAddressDeny|SocketBindDeny|RestrictAddressFamilies|MemoryMax|CPUQuota|TasksMax|OOMScoreAdjust|PrivateDevices|ProtectSystem|InaccessiblePaths|ProtectProc|BindReadOnlyPaths|StartLimitIntervalSec|ExecStart[A-Za-z]*|ExecStopPost|Environment)=" |
   sed "s|^|tinnox-web.service: |"
 for f in tinnox-web-request.service tinnox-web-lease.service tinnox-web-display.service tinnox-web-show.service tinnox-web-player.service; do
   debugfs -R "cat /usr/lib/systemd/system/$f" "$root" 2>/dev/null |
