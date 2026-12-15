@@ -3,8 +3,14 @@ import type { CheckedWayfindingMap } from './wayfinding-checked.ts';
 import { buildWayfindingGraphV2, WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import {
+  box,
   checkedForTest,
   CONNECTOR_V2,
+  connectorV2,
+  levelV2,
+  mapV2,
+  pathV2,
+  placeV2,
   PATH_V2,
   PLACE_V2,
   wayfindingV2Fixture,
@@ -88,25 +94,57 @@ describe('buildWayfindingGraphV2 on the building fixture', () => {
     expect(bays?.to).toBe(nodeAt('b1', 30, -10));
   });
 
-  it('gives every ordered pair of a connector its own hop: one lift ride is one hop', () => {
-    const lift = graph.connectorByKey.get(CONNECTOR_V2.lift);
-    const hops = graph.hops.filter((hop) => hop.connector === lift);
-    // Three levels: six hops, including basement to level 1 directly.
-    expect(hops).toHaveLength(6);
-    const down = hops.find((hop) => hop.fromLevel === level('l1') && hop.toLevel === level('b1'));
-    expect(down).toMatchObject({ kind: 'lift', fromPoint: 2, toPoint: 0, ordinalChange: -2 });
-    expect(down?.horizontalM).toBe(0);
-    expect(down?.from).toBe(nodeAt('l1', 40, 0));
-    expect(down?.to).toBe(nodeAt('b1', 40, 0));
-    // Two points: two hops each. 6 + 2 + 2 + 2 + 2.
-    expect(graph.hops).toHaveLength(14);
-    for (const hop of graph.hops) {
-      expect(graph.links[hop.from]).toContainEqual({
-        kind: 'hop',
-        hop: graph.hops.indexOf(hop),
-        to: hop.to,
-      });
+  it('keeps each connector once, with the node of each point: one link per point', () => {
+    const lift = graph.connectorIndex(CONNECTOR_V2.lift);
+    if (lift === undefined) throw new Error('unreachable');
+    const connector = graph.connectors[lift];
+    expect(connector).toMatchObject({ kind: 'lift', ref: 'lift-a', direction: 'both' });
+    expect(connector?.points).toEqual([
+      { level: level('b1'), node: nodeAt('b1', 40, 0) },
+      { level: level('g'), node: nodeAt('g', 40, 0) },
+      { level: level('l1'), node: nodeAt('l1', 40, 0) },
+    ]);
+    // Rides are worked out by the route finder: the graph holds one link per point, 3 + 2 * 4.
+    const rides = graph.links.flat().filter((link) => link.kind === 'connector');
+    expect(rides).toHaveLength(11);
+    for (const [index, { points }] of graph.connectors.entries()) {
+      for (const [point, { node }] of points.entries()) {
+        expect(graph.links[node]).toContainEqual({ kind: 'connector', connector: index, point });
+      }
     }
+  });
+
+  it('stays near the size of the map with 200 connectors over 30 levels', () => {
+    const levels = Array.from({ length: 30 }, (_, n) =>
+      levelV2(`l${n}`, n, box(-10, -10, 410, 10)),
+    );
+    const big = buildWayfindingGraphV2(
+      checkedForTest(
+        mapV2({
+          levels,
+          places: [placeV2('a', 'l0', 'room', 'A', [0, 0])],
+          // 100 short paths a level, whose 200 ends are where the 200 lifts stand.
+          paths: levels.flatMap((_, n) =>
+            Array.from({ length: 100 }, (_, k) =>
+              pathV2(`l${n}`, [
+                [k * 4, 0],
+                [k * 4 + 2, 0],
+              ]),
+            ),
+          ),
+          connectors: Array.from({ length: 200 }, (_, k) =>
+            connectorV2(
+              `lift-${k}`,
+              'lift',
+              levels.map((_, n) => [`l${n}`, [k * 2, 0]] as const),
+            ),
+          ),
+        }),
+      ),
+    );
+    // One link per point, 6,000; the 174,000 rides between them are never stored.
+    expect(big.links.flat().filter((link) => link.kind === 'connector')).toHaveLength(6_000);
+    expect(big.connectors).toHaveLength(200);
   });
 
   it('lets every path be left from both ends: the route finder decides who may', () => {
@@ -127,11 +165,44 @@ describe('buildWayfindingGraphV2 on the building fixture', () => {
     });
   });
 
-  it('finds levels, places and connectors by reference whatever their capitals', () => {
-    expect(graph.levelByKey.get('l1')).toBe(level('l1'));
-    expect(graph.placeByKey.get(PLACE_V2.room)).toBe(
+  it('finds levels, places, paths and connectors by reference whatever their capitals', () => {
+    expect(graph.levelIndex('L1')).toBe(level('l1'));
+    expect(graph.placeIndex(PLACE_V2.room)).toBe(
       map.places.features.findIndex((place) => place.properties.ref === PLACE_V2.room),
     );
-    expect(graph.connectorByKey.get('lift-a')).toBe(1);
+    expect(graph.connectorIndex('LIFT-A')).toBe(1);
+    expect(graph.edgeIndex('nothing')).toBeUndefined();
+    expect(graph.levelIndex(7)).toBeUndefined();
+  });
+
+  it('cannot be changed once built, at any depth, and its lookups are not reachable', () => {
+    const write = (change: () => void) => expect(change).toThrow(TypeError);
+    const loose = graph as unknown as Record<string, unknown[]>;
+    write(() => {
+      (graph.edges[PATH_V2.groundHallToPlant] as { audience: string }).audience = 'public';
+    });
+    write(() => {
+      (graph.places[0] as { audience: string }).audience = 'hidden';
+    });
+    write(() => {
+      (graph.connectors[0] as { direction: string }).direction = 'both';
+    });
+    write(() => {
+      (graph.connectors[0]?.points as unknown[]).push({});
+    });
+    write(() => {
+      (graph.links[0] as unknown[]).push({});
+    });
+    write(() => {
+      (graph.levels[0] as { audience: string }).audience = 'hidden';
+    });
+    write(() => {
+      (graph.edges[0]?.xy[0] as { x: number }).x = 1;
+    });
+    write(() => {
+      loose['edges']?.pop();
+    });
+    expect(Object.keys(graph)).not.toContain('levelByKey');
+    expect(Object.values(graph).some((value) => value instanceof Map)).toBe(false);
   });
 });

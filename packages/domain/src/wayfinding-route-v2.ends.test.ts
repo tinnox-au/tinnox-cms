@@ -1,0 +1,399 @@
+import { describe, expect, it } from 'vitest';
+import type { WayfindingMapV2, WayfindingPathV2 } from '@tinnox/contracts';
+import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
+import {
+  findWayfindingRouteV2,
+  WAYFINDING_V2_ROUTING,
+  type WayfindingEndV2,
+  type WayfindingProfileV2,
+  type WayfindingRouteRequestV2,
+  type WayfindingRouteResultV2,
+  type WayfindingRouteV2,
+} from './wayfinding-route-v2.ts';
+import {
+  box,
+  checkedForTest,
+  levelV2,
+  mapV2,
+  pathV2,
+  placeV2,
+  type Metres,
+} from './wayfinding-v2.test-support.ts';
+import { at, metresBetween } from './wayfinding.test-support.ts';
+
+// Where a route starts and ends: a place at its door, a position by its heading and its path,
+// and what a request may and may not hold.
+
+const WALK: WayfindingProfileV2 = { kind: 'walk' };
+const STEP_FREE: WayfindingProfileV2 = { kind: 'step_free' };
+const car = (heightM: number): WayfindingProfileV2 => ({ kind: 'vehicle', heightM });
+const place = (ref: string): WayfindingEndV2 => ({ kind: 'place', ref });
+type Position = Extract<WayfindingEndV2, { kind: 'position' }>;
+function position(level: string, where: Metres, more: Partial<Position> = {}): Position {
+  const [lon, lat] = at(...where);
+  return { kind: 'position', level, lon, lat, ...more };
+}
+
+function routeOf(result: WayfindingRouteResultV2): WayfindingRouteV2 {
+  if (result.kind !== 'route') throw new Error(`expected a route, got ${result.reason}`);
+  return result;
+}
+
+/** A map of one level "g", 600 m across, of these paths and places. */
+function oneLevel(
+  paths: WayfindingPathV2[],
+  places: [ref: string, where: Metres][],
+): WayfindingGraphV2 {
+  const map: WayfindingMapV2 = mapV2({
+    levels: [levelV2('g', 0, box(-200, -200, 400, 400))],
+    places: places.map(([ref, where]) => placeV2(ref, 'g', 'room', ref, where)),
+    paths,
+  });
+  return buildWayfindingGraphV2(checkedForTest(map));
+}
+
+const line = (from: Metres, to: Metres, more: Partial<WayfindingPathV2['properties']> = {}) =>
+  pathV2('g', [from, to], more);
+
+describe('a place is put on the path at its door, whoever asks', () => {
+  // The Library is 1 m from a corridor with steps; a step-free corridor runs 41 m behind it,
+  // joined to the stepped one only by stairs at the west end.
+  const library = oneLevel(
+    [
+      line([0, 0], [100, 0], { step_free: false, ref: 'steps' }),
+      line([0, -40], [100, -40]),
+      line([0, -40], [0, 0], { step_free: false }),
+    ],
+    [
+      ['a', [0, -40]],
+      ['lib', [50, 1]],
+    ],
+  );
+  const go = (request: Partial<WayfindingRouteRequestV2>) =>
+    findWayfindingRouteV2(library, {
+      from: place('a'),
+      to: place('lib'),
+      profile: WALK,
+      ...request,
+    });
+
+  it('walks to the Library along its own corridor', () => {
+    const route = routeOf(go({}));
+    expect(route.end.offPathM).toBeCloseTo(1, 2);
+    expect(route.end.place?.ref).toBe('lib');
+  });
+
+  it('has no step-free route to it, rather than one that ends 41 m away behind a wall', () => {
+    expect(go({ profile: STEP_FREE })).toMatchObject({
+      kind: 'none',
+      reason: 'no_route',
+      end: 'to',
+    });
+    const result = go({ profile: STEP_FREE });
+    if (result.kind === 'none') expect(result.nearestPathM).toBeCloseTo(41, 1);
+    // As a start too.
+    expect(go({ profile: STEP_FREE, from: place('lib'), to: place('a') })).toMatchObject({
+      reason: 'no_route',
+      end: 'from',
+    });
+  });
+
+  it('has no route to it while its corridor is closed', () => {
+    expect(go({ closed: { paths: ['steps'] } })).toMatchObject({ reason: 'no_route', end: 'to' });
+  });
+
+  it('keeps a truck taller than the dock road out, rather than stopping it 47 m away', () => {
+    const graph = oneLevel(
+      [
+        line([0, 0], [100, 0], { modes: 'vehicle', max_height_m: 3 }),
+        line([0, -45], [100, -45], { modes: 'vehicle' }),
+        line([0, -45], [0, 0], { modes: 'vehicle', max_height_m: 3 }),
+      ],
+      [
+        ['gate', [0, -45]],
+        ['dock', [50, 2]],
+      ],
+    );
+    const truck = (heightM: number) =>
+      findWayfindingRouteV2(graph, {
+        from: place('gate'),
+        to: place('dock'),
+        profile: car(heightM),
+      });
+    expect(truck(4)).toMatchObject({ kind: 'none', reason: 'no_route', end: 'to' });
+    expect(truck(3)).toMatchObject({ kind: 'none', reason: 'no_route', end: 'to' });
+    expect(routeOf(truck(2.9)).end.offPathM).toBeCloseTo(2, 2);
+  });
+
+  it('does not route the public to a public place whose door is on a hidden path', () => {
+    const graph = oneLevel(
+      [
+        line([0, 0], [100, 0], { audience: 'hidden' }),
+        line([0, -45], [100, -45]),
+        line([0, -45], [0, 0], { audience: 'hidden' }),
+      ],
+      [
+        ['a', [0, -45]],
+        ['office', [50, 1]],
+      ],
+    );
+    const go = (audience?: 'all') =>
+      findWayfindingRouteV2(graph, {
+        from: place('a'),
+        to: place('office'),
+        profile: WALK,
+        audience,
+      });
+    expect(go()).toMatchObject({ kind: 'none', reason: 'no_route', end: 'to' });
+    expect(routeOf(go('all')).end.offPathM).toBeCloseTo(1, 2);
+  });
+
+  it('lets a path no more than 3 m further than the door stand in for it', () => {
+    // A stepped corridor 1 m from the room, and a step-free one beside it.
+    const beside = (north: number) =>
+      oneLevel(
+        [line([0, 0], [100, 0], { step_free: false }), line([0, north], [100, north])],
+        [['room', [50, 1]]],
+      );
+    const reach = (north: number) =>
+      findWayfindingRouteV2(beside(north), {
+        from: position('g', [10, north]),
+        to: place('room'),
+        profile: STEP_FREE,
+      });
+    expect(WAYFINDING_V2_ROUTING.standInM).toBe(3);
+    expect(routeOf(reach(3.9)).end.offPathM).toBeCloseTo(2.9, 2);
+    expect(routeOf(reach(-2.95)).end.offPathM).toBeCloseTo(3.95, 2);
+    expect(reach(-3.05)).toMatchObject({ kind: 'none', reason: 'no_route', end: 'to' });
+  });
+
+  it('trusts the checker that a place is near a path: no distance limit is judged again', () => {
+    for (const north of [49.99, 50, 60]) {
+      const graph = oneLevel(
+        [line([0, 0], [300, 0])],
+        [
+          ['a', [0, 0]],
+          ['far', [300, north]],
+        ],
+      );
+      expect(
+        findWayfindingRouteV2(graph, { from: place('a'), to: place('far'), profile: WALK }).kind,
+      ).toBe('route');
+    }
+  });
+
+  it('says which place each end is, and where it was asked from', () => {
+    const route = routeOf(go({}));
+    expect(route.start.place?.ref).toBe('a');
+    expect(route.end.place?.ref).toBe('lib');
+    expect(metresBetween(route.end.asked, at(50, 1))).toBeLessThan(0.01);
+    expect(metresBetween(route.end.point, at(50, 0))).toBeLessThan(0.01);
+    const fromHere = routeOf(go({ from: position('g', [30, -42]) }));
+    expect(fromHere.start.place).toBeNull();
+    expect(fromHere.start.asked).toEqual(at(30, -42));
+    expect(fromHere.start.offPathM).toBeCloseTo(2, 2);
+  });
+});
+
+describe('a moving start', () => {
+  // A walkway north to south at x = 0, an east-west one 25 m north joined to it far away.
+  const walks = oneLevel(
+    [
+      line([0, -50], [0, 0]),
+      line([0, 0], [0, 100]),
+      line([10, 25], [100, 25]),
+      line([100, 25], [100, 100]),
+      line([100, 100], [0, 100]),
+    ],
+    [['d', [0, -50]]],
+  );
+  const from = (where: Metres, more: Partial<Position> = {}) =>
+    findWayfindingRouteV2(walks, {
+      from: position('g', where, more),
+      to: place('d'),
+      profile: WALK,
+    });
+
+  it('is never dragged off the path it stands on by its heading', () => {
+    // Heading east 11 m from the east-west walkway's end, and 30 m from it.
+    expect(routeOf(from([0, 20], { headingDeg: 90 })).lengthM).toBeCloseTo(70, 1);
+    expect(routeOf(from([0, -3], { headingDeg: 90 })).lengthM).toBeCloseTo(47, 1);
+  });
+
+  it('nor by the path it was on, when that is further than the nearest by more than the window', () => {
+    expect(routeOf(from([0, -3], { onPath: 2 })).lengthM).toBeCloseTo(47, 1);
+    expect(routeOf(from([0, -20], { onPath: 2, accuracyM: 20 })).lengthM).toBeCloseTo(30, 1);
+  });
+
+  it("widens the window to the fix's accuracy", () => {
+    // Standing on the north-south walkway at (0, 10), heading east: the east-west one is
+    // 18 m away at its west end. Beyond 10 m; within an accuracy of 20 m.
+    const heading = (accuracyM?: number) =>
+      routeOf(from([0, 10], { headingDeg: 60, accuracyM })).start.point;
+    expect(metresBetween(heading(), at(0, 10))).toBeLessThan(0.01);
+    expect(metresBetween(heading(20), at(10, 25))).toBeLessThan(0.01);
+  });
+
+  // Two one-way vehicle lanes 6 m apart: eastbound at y = 0, westbound at y = 6; the dock
+  // 100 m beyond the east end. A car in the eastbound lane, its fix 4 m north.
+  const lanes = oneLevel(
+    [
+      line([0, 0], [200, 0], { modes: 'vehicle', oneway: 'vehicles' }),
+      line([200, 6], [0, 6], { modes: 'vehicle', oneway: 'vehicles' }),
+      line([200, 0], [200, 6], { modes: 'vehicle' }),
+      line([0, 6], [0, 0], { modes: 'vehicle' }),
+      line([200, 0], [300, 0], { modes: 'vehicle' }),
+    ],
+    [['dock', [300, 0]]],
+  );
+  const drive = (where: Metres, more: Partial<Position> = {}) =>
+    routeOf(
+      findWayfindingRouteV2(lanes, {
+        from: position('g', where, more),
+        to: place('dock'),
+        profile: car(2),
+      }),
+    ).lengthM;
+
+  it('keeps a driver in their own lane by heading, within 45 degrees of it', () => {
+    expect(drive([100, 4])).toBeCloseTo(406, 0);
+    expect(drive([100, 4], { headingDeg: 90 })).toBeCloseTo(200, 0);
+    expect(drive([100, 4], { headingDeg: 90 - 40 })).toBeCloseTo(200, 0);
+    expect(drive([100, 4], { headingDeg: 90 + 40 })).toBeCloseTo(200, 0);
+    expect(drive([100, 4], { headingDeg: 90 - 50 })).toBeCloseTo(406, 0);
+    expect(drive([100, 4], { headingDeg: 90 + 50 })).toBeCloseTo(406, 0);
+    expect(drive([100, 4], { headingDeg: -270 })).toBeCloseTo(200, 0);
+  });
+
+  it('chooses by heading within 10 m of the nearest path, and never beyond the reach', () => {
+    // On the westbound lane, heading east: the eastbound lane 6 m away is within the window.
+    expect(drive([100, 6], { headingDeg: 90 })).toBeCloseTo(200, 0);
+    // 25 m south of the eastbound lane, heading west: the westbound lane is 31 m away, within
+    // 25 + 10 m but beyond the 30 m reach, so the nearest lane it is.
+    expect(drive([100, -25], { headingDeg: 270 })).toBeCloseTo(200, 0);
+  });
+
+  it('drops the path it was on when its heading cannot be driven there', () => {
+    expect(drive([100, 4], { onPath: 0 })).toBeCloseTo(200, 0);
+    // A stale lane: it was on the westbound lane, and now drives east on the eastbound one.
+    expect(drive([100, 0], { headingDeg: 90, onPath: 1 })).toBeCloseTo(200, 0);
+  });
+
+  it('takes no heading and no path for the destination', () => {
+    // Ending beside both lanes, 1 m nearer the westbound one: put on it whatever is asked.
+    const end = (more: Partial<Position>) =>
+      routeOf(
+        findWayfindingRouteV2(lanes, {
+          from: position('g', [10, 0], { headingDeg: 90 }),
+          to: position('g', [150, 3.5], more),
+          profile: car(2),
+        }),
+      ).end.point;
+    const nearest = end({});
+    expect(metresBetween(nearest, at(150, 6))).toBeLessThan(0.01);
+    expect(end({ headingDeg: 90 })).toEqual(nearest);
+    expect(end({ onPath: 0 })).toEqual(nearest);
+  });
+
+  it('ignores an onPath that is not a whole number of a path of this graph', () => {
+    for (const onPath of [0.5, -1, 99, Number.NaN, '0' as unknown as number]) {
+      expect(drive([100, 4], { onPath })).toBeCloseTo(406, 0);
+    }
+  });
+});
+
+describe('what a request may hold', () => {
+  const graph = oneLevel(
+    [line([0, 0], [100, 0], { ref: 'main' }), line([100, 0], [100, 50])],
+    [
+      ['a', [0, 0]],
+      ['b', [100, 50]],
+    ],
+  );
+  const go = (request: Partial<WayfindingRouteRequestV2>) =>
+    findWayfindingRouteV2(graph, { from: place('a'), to: place('b'), profile: WALK, ...request });
+
+  it('refuses a position that is not a longitude and a latitude', () => {
+    for (const [lon, lat] of [
+      [1e308, -30],
+      [135, 1e308],
+      [-1e308, 1e308],
+      [180.5, -30],
+      [135, -90.5],
+      [Number.NaN, -30],
+    ]) {
+      expect(go({ from: { kind: 'position', level: 'g', lon: lon ?? 0, lat: lat ?? 0 } })).toEqual({
+        kind: 'none',
+        reason: 'invalid_position',
+        end: 'from',
+        nearestPathM: null,
+      });
+    }
+  });
+
+  it('takes another reach for a position, up to a ceiling', () => {
+    // West of the path's west end, `away` metres off.
+    const off = (away: number, offMapM?: number) =>
+      go({ from: position('g', [-away, 0]), offMapM }).kind;
+    expect(off(35)).toBe('none');
+    expect(off(35, 40)).toBe('route');
+    expect(off(15, 10)).toBe('none');
+    expect(WAYFINDING_V2_ROUTING.maxOffMapM).toBe(100);
+    expect(off(95, 1e308)).toBe('route');
+    expect(off(105, 1e308)).toBe('none');
+    expect(off(105, 120)).toBe('none');
+    // Not a number, or below 0: the default.
+    expect(off(25, -1)).toBe('route');
+    expect(off(35, Number.NaN)).toBe('none');
+  });
+
+  it('refuses closures that are not lists of references, and reads a set as one', () => {
+    for (const closed of [
+      { paths: 'main' },
+      { paths: 5 },
+      { paths: [null] },
+      { connectors: [{}] },
+      null,
+    ]) {
+      expect(() => go({ closed: closed as never })).toThrow(TypeError);
+    }
+    expect(go({ closed: { paths: new Set(['MAIN']) } })).toMatchObject({ reason: 'no_route' });
+  });
+
+  it('puts an end a centimetre from a junction on the junction', () => {
+    const [lon, lat] = at(100, 0);
+    const route = routeOf(go({ from: { kind: 'position', level: 'g', lon: lon - 1e-9, lat } }));
+    expect(route.start.point).toEqual([lon, lat]);
+    expect(route.legs[0]?.pieces.map((piece) => piece.lengthM)).toEqual([expect.closeTo(50, 1)]);
+    expect(route.start.offPathM).toBeLessThan(0.01);
+  });
+
+  it('gives a route whose start is its end no piece at all', () => {
+    const route = routeOf(go({ from: position('g', [40, 0]), to: position('g', [40, 0]) }));
+    expect(route.legs).toHaveLength(1);
+    expect(route.legs[0]?.pieces).toEqual([]);
+    expect(route.legs[0]?.lengthM).toBe(0);
+    expect(route.legs[0]?.coordinates).toHaveLength(2);
+    expect(route.lengthM).toBe(0);
+  });
+
+  it('puts a position on the nearer of two paths, and of two as near on the first by reference', () => {
+    const twin = (order: 'ab' | 'ba') => {
+      const paths = [
+        line([0, 3], [100, 3], { ref: 'b-north' }),
+        line([0, -3], [100, -3], { ref: 'a-south' }),
+      ];
+      return oneLevel(order === 'ab' ? paths : paths.reverse(), [['x', [0, 3]]]);
+    };
+    for (const order of ['ab', 'ba'] as const) {
+      const route = routeOf(
+        findWayfindingRouteV2(twin(order), {
+          from: position('g', [50, 0]),
+          to: position('g', [60, 0]),
+          profile: WALK,
+        }),
+      );
+      expect(route.legs[0]?.pieces.map((piece) => piece.ref)).toEqual(['a-south']);
+    }
+  });
+});

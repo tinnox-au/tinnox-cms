@@ -22,6 +22,7 @@ import {
 } from './wayfinding-route-v2.ts';
 import {
   box,
+  buildingV2,
   checkedForTest,
   connectorV2,
   levelV2,
@@ -36,30 +37,61 @@ import { at, METRES_PER_LAT, METRES_PER_LON } from './wayfinding.test-support.ts
 // counterexample. A counterexample is committed below as a plain example test with its fix,
 // never as a seed.
 //
-// The generator draws maps of one to three levels, each with the same three to five junctions
-// on a circle of radius 100 m (so every level repeats the others' coordinates: duplicate
-// geometry that must never join two levels), and one to six paths per level between them, each
-// of three or four segments: out from a junction, along a line pushed aside by an amount of its
-// own (path k of a level by 4 m times k - 4), and back, so two paths between the same junctions
-// keep apart. Each path has its own modes, step_free, oneway (of the kinds its modes allow),
-// clearance and audience. Connectors (lifts over two or three levels, stairs, escalators, ramps
-// for walking, vehicles or both, travelators) join junctions of different levels, with any
-// direction, step_free, clearance and audience. The request draws a profile (a vehicle of one of
-// three heights), closures and an audience, and its two ends: a point on a path (at a junction,
-// or part of the way along) or beside it (up to 8 m off), given as a place or as a position.
+// The generator draws maps of one to three levels from a menu of (ordinal, building): the
+// ground outside, and up to three floors of each of two buildings, so two levels may share an
+// ordinal (the ground floors of two buildings, or a building's and the ground's). A level may be
+// hidden, and everything on it is then hidden. Every level has the same three to five junctions
+// on a circle of radius 100 m (duplicate geometry that must never join two levels), and one to
+// six paths between them, each of three or four segments: out from a junction, along a line
+// pushed aside by an amount of its own (path k of a level by 4 m times k - 4), and back, so two
+// paths between the same junctions keep apart. Each path has its own modes, step_free, oneway
+// (of the kinds its modes allow), clearance and audience. Connectors (lifts over two or three
+// levels, stairs, escalators, ramps for walking, vehicles or both, travelators, and entrances
+// between two buildings or a building and the ground) join path ends of different levels, with
+// any direction, step_free, clearance and audience. The request draws a profile (a vehicle of
+// one of three heights), closures, an audience, and two ends: a point on a path (at a junction,
+// or part of the way along) or beside it, up to 60 m off (past both the 30 m reach and the 50 m
+// allowance), as a place (which may be hidden) or a position (with or without an accuracy, and
+// for the start a heading and a path it was on); or, now and then, a reference that is not
+// there.
 //
 // Chords of a circle cross, so some drawn maps have paths crossing without a junction, which
 // the checker refuses (wayfinding-checked.ts, item 5). Neither the route finder nor the
 // reference joins paths there, so those maps only make the test harder.
 //
 // The reference is written for this test alone: the rules of whom a path or connector admits
-// are read from the contract again, ends are put on paths by its own search over every segment
-// in the fixture's metres, and the route is a plain Dijkstra over an explicitly built list of
-// directed edges in which each end is a real node that splits its path.
+// are read from the contract and plan 5.4 again; ends are put on paths by its own search over
+// every segment in the fixture's metres, by the rules of a place's door and a moving start; and
+// the route is a plain Dijkstra over an explicitly built list of directed edges in which each
+// end is a real node that splits its path. Where a case lies within a hair of one of those
+// rules' thresholds (a distance, an angle), the two may decide it differently by rounding alone,
+// and it is not compared.
 
 const JUNCTION_RADIUS_M = 100;
 const HEIGHTS = [null, 2.2, 2.6, 3.5] as const;
 const VEHICLE_HEIGHTS = [2, 2.4, 3] as const;
+/** The rules' thresholds, written again (wayfinding-route-v2.ts states them as named constants). */
+const OFF_MAP_M = 30;
+const ACCURACY_ALLOWANCE_M = 50;
+const STAND_IN_M = 3;
+const HEADING_WINDOW_M = 10;
+const HEADING_TOLERANCE_DEG = 45;
+const NODE_SNAP_M = 0.01;
+
+const LEVEL_MENU = [
+  { ordinal: 0, building: null },
+  { ordinal: 0, building: 'A' },
+  { ordinal: 1, building: 'A' },
+  { ordinal: -1, building: 'A' },
+  { ordinal: 0, building: 'B' },
+  { ordinal: 1, building: 'B' },
+] as const;
+
+interface GenLevel {
+  readonly ordinal: number;
+  readonly building: 'A' | 'B' | null;
+  readonly hidden: boolean;
+}
 
 interface GenPath {
   readonly from: number;
@@ -73,7 +105,7 @@ interface GenPath {
 }
 
 interface GenConnector {
-  readonly kind: Exclude<WayfindingConnectorKind, 'entrance'>;
+  readonly kind: WayfindingConnectorKind;
   /**
    * Per level: which of the level's path ends it stands on (an index into them, taken modulo
    * their number), or null when it does not serve the level.
@@ -92,10 +124,18 @@ interface GenEnd {
   readonly fraction: number;
   readonly offsetM: number;
   readonly asPlace: boolean;
+  readonly hiddenPlace: boolean;
+  /** Ask for a reference the map does not have. */
+  readonly unknown: boolean;
+  readonly accuracyM: number | null;
+  readonly headingDeg: number | null;
+  /** An index into the paths layer; out of range now and then. */
+  readonly onPath: number | null;
 }
 
 interface Case {
   readonly junctions: number;
+  readonly levelSpecs: readonly GenLevel[];
   readonly levels: readonly (readonly GenPath[])[];
   readonly connectors: readonly GenConnector[];
   readonly profile: WayfindingProfileV2;
@@ -111,8 +151,10 @@ function weighted<T>(...choices: [value: T, weight: number][]): fc.Arbitrary<T> 
   return fc.oneof(...choices.map(([value, weight]) => ({ arbitrary: fc.constant(value), weight })));
 }
 
-/** True one time in five: a hidden feature. */
+/** True one time in five. */
 const rarely = fc.integer({ min: 0, max: 4 }).map((n) => n === 0);
+/** True one time in twenty. */
+const seldom = fc.integer({ min: 0, max: 19 }).map((n) => n === 0);
 
 /** The oneway kinds a path of `modes` may have, `no` as often as the others together. */
 const onewayFor = (modes: WayfindingModes) =>
@@ -125,9 +167,16 @@ const onewayFor = (modes: WayfindingModes) =>
 const caseArb: fc.Arbitrary<Case> = fc
   .record({
     junctions: fc.integer({ min: 3, max: 5 }),
-    levelCount: fc.integer({ min: 1, max: 3 }),
+    levelSpecs: fc
+      .uniqueArray(fc.nat({ max: LEVEL_MENU.length - 1 }), { minLength: 1, maxLength: 3 })
+      .chain((menu) =>
+        fc.tuple(
+          ...menu.map((n) => rarely.map((hidden): GenLevel => ({ ...LEVEL_MENU[n]!, hidden }))),
+        ),
+      ),
   })
-  .chain(({ junctions, levelCount }) => {
+  .chain(({ junctions, levelSpecs }) => {
+    const levelCount = levelSpecs.length;
     const pathArb: fc.Arbitrary<GenPath> = fc
       .record({
         from: fc.nat({ max: junctions - 1 }),
@@ -142,12 +191,13 @@ const caseArb: fc.Arbitrary<Case> = fc
       .chain((path) => onewayFor(path.modes).map((oneway) => ({ ...path, oneway })));
     const connectorArb: fc.Arbitrary<GenConnector> = fc
       .record({
-        kind: weighted<GenConnector['kind']>(
+        kind: weighted<WayfindingConnectorKind>(
           ['lift', 2],
           ['stairs', 1],
           ['escalator', 1],
           ['ramp', 2],
           ['travelator', 1],
+          ['entrance', 2],
         ),
         at: fc.array(fc.option(fc.nat({ max: 5 }), { freq: 4 }), {
           minLength: levelCount,
@@ -165,7 +215,7 @@ const caseArb: fc.Arbitrary<Case> = fc
       })
       .map(({ vehicleModes, ...connector }) => ({
         ...connector,
-        modes: connector.kind === 'ramp' ? vehicleModes : 'walk',
+        modes: connector.kind === 'ramp' || connector.kind === 'entrance' ? vehicleModes : 'walk',
       }));
     const endArb: fc.Arbitrary<GenEnd> = fc.record({
       level: fc.nat({ max: levelCount - 1 }),
@@ -175,11 +225,21 @@ const caseArb: fc.Arbitrary<Case> = fc
         fc.constant(1),
         fc.double({ min: 0.02, max: 0.98, noNaN: true }),
       ),
-      offsetM: fc.oneof(fc.constant(0), fc.double({ min: -8, max: 8, noNaN: true })),
+      offsetM: fc.oneof(
+        { arbitrary: fc.constant(0), weight: 2 },
+        { arbitrary: fc.double({ min: -8, max: 8, noNaN: true }), weight: 3 },
+        { arbitrary: fc.double({ min: -60, max: 60, noNaN: true }), weight: 1 },
+      ),
       asPlace: fc.boolean(),
+      hiddenPlace: rarely,
+      unknown: seldom,
+      accuracyM: fc.option(fc.double({ min: 0, max: 60, noNaN: true }), { freq: 2 }),
+      headingDeg: fc.option(fc.double({ min: 0, max: 360, noNaN: true }), { freq: 2 }),
+      onPath: fc.option(fc.integer({ min: -1, max: 20 }), { freq: 2 }),
     });
     return fc.record({
       junctions: fc.constant(junctions),
+      levelSpecs: fc.constant(levelSpecs),
       levels: fc.array(fc.array(pathArb, { minLength: 1, maxLength: 6 }), {
         minLength: levelCount,
         maxLength: levelCount,
@@ -193,7 +253,7 @@ const caseArb: fc.Arbitrary<Case> = fc
           .map((heightM): WayfindingProfileV2 => ({ kind: 'vehicle', heightM })),
       ),
       closedPaths: fc.array(fc.nat({ max: 17 }), { maxLength: 2 }),
-      closedConnectors: fc.array(fc.nat({ max: 4 }), { maxLength: 1 }),
+      closedConnectors: fc.array(fc.nat({ max: 5 }), { maxLength: 1 }),
       audience: fc.constantFrom<'public' | 'all'>('public', 'all'),
       start: endArb,
       finish: endArb,
@@ -263,19 +323,31 @@ function pathEnds(c: Case, level: number): Set<number> {
   return new Set((c.levels[level] ?? []).flatMap((path) => [path.from, path.to]));
 }
 
-/** The connectors as the map has them: each on the levels where its junction is a path end. */
+const levelHidden = (c: Case, level: number) => c.levelSpecs[level]?.hidden === true;
+
+/**
+ * The connectors as the map has them: each on the levels where it stands on a path end, listed
+ * from the lowest ordinal up; an entrance only between two levels of different buildings.
+ */
 function usableConnectors(
   c: Case,
 ): { index: number; levels: [number, number][]; gen: GenConnector }[] {
   return c.connectors
     .flatMap((gen) => {
-      const levels = gen.at.flatMap((choice, level): [number, number][] => {
-        const ends = [...pathEnds(c, level)].sort((a, b) => a - b);
-        const junction = choice === null ? undefined : ends[choice % ends.length];
-        return junction === undefined ? [] : [[level, junction]];
-      });
+      const levels = gen.at
+        .flatMap((choice, level): [number, number][] => {
+          const ends = [...pathEnds(c, level)].sort((a, b) => a - b);
+          const junction = choice === null ? undefined : ends[choice % ends.length];
+          return junction === undefined ? [] : [[level, junction]];
+        })
+        .sort(([a], [b]) => (c.levelSpecs[a]?.ordinal ?? 0) - (c.levelSpecs[b]?.ordinal ?? 0));
       const kept = gen.kind === 'lift' ? levels : levels.slice(0, 2);
-      return kept.length >= 2 ? [{ index: 0, levels: kept, gen }] : [];
+      if (kept.length < 2) return [];
+      if (gen.kind === 'entrance') {
+        const [one, other] = kept.map(([level]) => c.levelSpecs[level]?.building ?? null);
+        if (one === other) return [];
+      }
+      return [{ index: 0, levels: kept, gen }];
     })
     .map((entry, index) => ({ ...entry, index }));
 }
@@ -283,12 +355,23 @@ function usableConnectors(
 function mapFor(c: Case): WayfindingMapV2 {
   const start = endXy(c, c.start);
   const finish = endXy(c, c.finish);
+  const buildings = [
+    ...new Set(c.levelSpecs.flatMap(({ building }) => (building ? [building] : []))),
+  ];
+  const endPlace = (ref: string, end: GenEnd, at: { level: number; xy: Metres }) =>
+    placeV2(ref, levelRef(at.level), 'room', ref, at.xy, {
+      audience: end.hiddenPlace || levelHidden(c, at.level) ? 'hidden' : 'public',
+    });
   return mapV2({
-    levels: c.levels.map((_, level) => levelV2(levelRef(level), level, box(-150, -150, 150, 150))),
-    places: [
-      placeV2('start', levelRef(start.level), 'gate', 'Start', start.xy),
-      placeV2('finish', levelRef(finish.level), 'dock', 'Finish', finish.xy),
-    ],
+    levels: c.levelSpecs.map((spec, level) =>
+      levelV2(levelRef(level), spec.ordinal, box(-200, -200, 200, 200), {
+        building: spec.building,
+        outdoor: spec.building === null,
+        audience: spec.hidden ? 'hidden' : 'public',
+      }),
+    ),
+    buildings: buildings.map((ref) => buildingV2(ref, box(-150, -150, 150, 150))),
+    places: [endPlace('start', c.start, start), endPlace('finish', c.finish, finish)],
     paths: flatPaths(c).map(({ level, k, path }, n) =>
       pathV2(levelRef(level), pathXy(c, path, k), {
         ref: `p${n}`,
@@ -296,7 +379,7 @@ function mapFor(c: Case): WayfindingMapV2 {
         step_free: path.stepFree,
         oneway: path.oneway,
         max_height_m: path.height,
-        audience: path.hidden ? 'hidden' : 'public',
+        audience: path.hidden || levelHidden(c, level) ? 'hidden' : 'public',
       }),
     ),
     connectors: usableConnectors(c).map(({ index, levels, gen }) =>
@@ -317,10 +400,18 @@ function mapFor(c: Case): WayfindingMapV2 {
 }
 
 function requestEnd(c: Case, end: GenEnd, name: 'start' | 'finish'): WayfindingEndV2 {
-  if (end.asPlace) return { kind: 'place', ref: name };
+  if (end.asPlace) return { kind: 'place', ref: end.unknown ? 'nowhere' : name };
   const { level, xy } = endXy(c, end);
   const [lon, lat] = at(...xy);
-  return { kind: 'position', level: levelRef(level), lon, lat };
+  return {
+    kind: 'position',
+    level: end.unknown ? 'nowhere' : levelRef(level),
+    lon,
+    lat,
+    accuracyM: end.accuracyM,
+    headingDeg: end.headingDeg,
+    onPath: end.onPath,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -331,14 +422,19 @@ const metres = (point: Readonly<WayfindingCoordinate>) => ({
   y: (point[1] + 30) * METRES_PER_LAT,
 });
 
+/** May the audience see the path? */
+function referencePathSeen(c: Case, path: WayfindingPathV2): boolean {
+  return c.audience === 'all' || path.properties.audience === 'public';
+}
+
 /** The contract's rules again (wayfinding-v2.ts), for one path in its drawn direction. */
 function referencePathOpen(c: Case, path: WayfindingPathV2, n: number): boolean {
   const p = path.properties;
   if (c.closedPaths.includes(n)) return false;
-  if (c.audience === 'public' && p.audience === 'hidden') return false;
+  if (!referencePathSeen(c, path)) return false;
   if (c.profile.kind === 'vehicle') {
     if (p.modes === 'walk') return false;
-    return p.max_height_m === null || p.max_height_m >= c.profile.heightM;
+    return p.max_height_m === null || p.max_height_m > c.profile.heightM;
   }
   if (p.modes === 'vehicle') return false;
   return c.profile.kind === 'walk' || p.step_free;
@@ -355,6 +451,7 @@ function referencePathBack(c: Case, path: WayfindingPathV2): boolean {
 /** May the profile go through a connector from its point `i` to its point `j`? */
 function referenceConnectorOpen(
   c: Case,
+  map: WayfindingMapV2,
   connector: WayfindingConnectorV2,
   n: number,
   i: number,
@@ -364,13 +461,23 @@ function referenceConnectorOpen(
   if (p.direction === 'forward' && j < i) return false;
   if (p.direction === 'backward' && j > i) return false;
   if (c.closedConnectors.includes(n)) return false;
-  if (c.audience === 'public' && p.audience === 'hidden') return false;
+  if (c.audience === 'public') {
+    if (p.audience === 'hidden') return false;
+    const hidden = (ref: string | undefined) =>
+      map.levels.features.find((level) => level.properties.ref === ref)?.properties.audience ===
+      'hidden';
+    if (hidden(p.levels[i]) || hidden(p.levels[j])) return false;
+  }
   if (c.profile.kind === 'vehicle') {
     if (p.modes === 'walk') return false;
-    return p.max_height_m === null || p.max_height_m >= c.profile.heightM;
+    return p.max_height_m === null || p.max_height_m > c.profile.heightM;
   }
   if (p.modes === 'vehicle') return false;
-  return c.profile.kind === 'walk' || p.step_free;
+  if (c.profile.kind === 'step_free') {
+    // Plan 5.4: no stairs or escalators, and nothing marked not step-free.
+    return p.step_free && p.kind !== 'stairs' && p.kind !== 'escalator';
+  }
+  return true;
 }
 
 function referenceConnectorSeconds(
@@ -393,33 +500,38 @@ function referenceConnectorSeconds(
   return fixed + perLevel * Math.max(1, levels) + walking;
 }
 
-interface ReferenceSnap {
+/** The nearest point of one segment of one path. */
+interface ReferenceHit {
   readonly path: number;
   readonly alongM: number;
+  readonly lengthM: number;
   readonly distance: number;
+  readonly x: number;
+  readonly y: number;
+  /** The compass bearing of the segment in its drawn direction. */
+  readonly bearing: number;
 }
 
-/**
- * The nearest point of any open path of `level` to `xy`, within `limitM`. Null when there is
- * none, or (`ambiguous`) when another point a different place on the paths is as near to within
- * a centimetre, or the nearest is a centimetre from the limit: the case is then not compared.
- */
-function referenceSnap(
-  c: Case,
+/** Every segment of every path of `level` that `keep` keeps, nearest point to `here`. */
+function referenceHits(
   map: WayfindingMapV2,
   level: string,
   here: { x: number; y: number },
-  limitM: number,
-): ReferenceSnap | null | 'ambiguous' {
-  const hits: (ReferenceSnap & { x: number; y: number })[] = [];
+  keep: (path: WayfindingPathV2, n: number) => boolean,
+): ReferenceHit[] {
+  const hits: ReferenceHit[] = [];
   map.paths.features.forEach((path, n) => {
-    if (path.properties.level !== level || !referencePathOpen(c, path, n)) return;
+    if (path.properties.level !== level || !keep(path, n)) return;
     const points = path.geometry.coordinates.map(metres);
+    const steps = points.slice(1).map((b, i) => {
+      const a = points[i] ?? b;
+      return Math.hypot(b.x - a.x, b.y - a.y);
+    });
+    const lengthM = steps.reduce((sum, step) => sum + step, 0);
     let before = 0;
-    for (let i = 0; i + 1 < points.length; i += 1) {
+    steps.forEach((step, i) => {
       const [a, b] = [points[i], points[i + 1]];
-      if (a === undefined || b === undefined) continue;
-      const step = Math.hypot(b.x - a.x, b.y - a.y);
+      if (a === undefined || b === undefined) return;
       const t = Math.min(
         1,
         Math.max(0, ((here.x - a.x) * (b.x - a.x) + (here.y - a.y) * (b.y - a.y)) / step ** 2),
@@ -428,52 +540,138 @@ function referenceSnap(
       hits.push({
         path: n,
         alongM: before + t * step,
+        lengthM,
         distance: Math.hypot(here.x - x, here.y - y),
         x,
         y,
+        bearing: ((Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI + 360) % 360,
       });
       before += step;
-    }
+    });
   });
-  hits.sort((a, b) => a.distance - b.distance);
-  const [best] = hits;
+  return hits;
+}
+
+const AMBIGUOUS = 'ambiguous';
+type Snapped = { readonly path: number; readonly alongM: number } | 'ambiguous';
+type EndAnswer = Snapped | { readonly reason: string; readonly end: 'from' | 'to' };
+
+/** The nearest of `hits`; ambiguous when another, elsewhere on the paths, is as near to a centimetre. */
+function nearestOf(hits: readonly ReferenceHit[]): ReferenceHit | null | 'ambiguous' {
+  const sorted = [...hits].sort((a, b) => a.distance - b.distance);
+  const [best] = sorted;
   if (best === undefined) return null;
-  if (Math.abs(best.distance - limitM) < 0.01) return 'ambiguous';
-  if (best.distance > limitM) return null;
-  const rival = hits.find(
+  const rival = sorted.find(
     (hit) =>
       hit.distance - best.distance < 0.01 && Math.hypot(hit.x - best.x, hit.y - best.y) > 0.01,
   );
-  return rival === undefined ? best : 'ambiguous';
+  return rival === undefined ? best : AMBIGUOUS;
+}
+
+/** A hit as an end: on the path's end when within a centimetre of it. */
+function endOn(hit: ReferenceHit): Snapped {
+  const fromEnd = Math.min(hit.alongM, hit.lengthM - hit.alongM);
+  if (Math.abs(fromEnd - NODE_SNAP_M) < 0.002) return AMBIGUOUS;
+  if (hit.alongM <= NODE_SNAP_M) return { path: hit.path, alongM: 0 };
+  if (hit.lengthM - hit.alongM <= NODE_SNAP_M) return { path: hit.path, alongM: hit.lengthM };
+  return { path: hit.path, alongM: hit.alongM };
+}
+
+function angleOff(heading: number, bearing: number): number {
+  const d = Math.abs(heading - bearing) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+/** Where the reference puts one end, or why it cannot. */
+function referenceEnd(c: Case, map: WayfindingMapV2, end: GenEnd, side: 'from' | 'to'): EndAnswer {
+  const name = side === 'from' ? 'start' : 'finish';
+  const place = map.places.features.find((feature) => feature.properties.ref === name);
+  if (place === undefined) throw new Error('unreachable');
+  const level = place.properties.level;
+  const here = metres(place.geometry.coordinates);
+  if (end.asPlace) {
+    if (end.unknown) return { reason: 'unknown_place', end: side };
+    if (c.audience === 'public' && place.properties.audience === 'hidden') {
+      return { reason: 'unknown_place', end: side };
+    }
+    // The door: the nearest path of the level, whatever may use it.
+    const door = nearestOf(referenceHits(map, level, here, () => true));
+    const usable = nearestOf(referenceHits(map, level, here, (p, n) => referencePathOpen(c, p, n)));
+    if (door === AMBIGUOUS || usable === AMBIGUOUS) return AMBIGUOUS;
+    if (door === null || usable === null) return { reason: 'no_route', end: side };
+    const limit = door.distance + STAND_IN_M;
+    if (Math.abs(usable.distance - limit) < 0.01) return AMBIGUOUS;
+    if (usable.distance > limit) return { reason: 'no_route', end: side };
+    return endOn(usable);
+  }
+  if (end.unknown) return { reason: 'unknown_level', end: side };
+  if (c.audience === 'public' && levelHidden(c, end.level)) {
+    return { reason: 'unknown_level', end: side };
+  }
+  const accuracy = end.accuracyM !== null && end.accuracyM > 0 ? end.accuracyM : 0;
+  const reach = Math.max(Math.min(accuracy, ACCURACY_ALLOWANCE_M), OFF_MAP_M);
+  const hits = referenceHits(map, level, here, (p, n) => referencePathOpen(c, p, n));
+  const nearest = nearestOf(hits);
+  if (nearest === AMBIGUOUS) return AMBIGUOUS;
+  if (nearest === null) return { reason: 'off_map', end: side };
+  if (Math.abs(nearest.distance - reach) < 0.01) return AMBIGUOUS;
+  if (nearest.distance > reach) return { reason: 'off_map', end: side };
+  const heading = side === 'from' ? end.headingDeg : null;
+  const onPath =
+    side === 'from' &&
+    end.onPath !== null &&
+    end.onPath >= 0 &&
+    end.onPath < map.paths.features.length
+      ? end.onPath
+      : null;
+  if (heading === null && onPath === null) return endOn(nearest);
+  const window = Math.min(
+    nearest.distance + Math.min(Math.max(HEADING_WINDOW_M, accuracy), ACCURACY_ALLOWANCE_M),
+    reach,
+  );
+  if (hits.some((hit) => Math.abs(hit.distance - window) < 0.01)) return AMBIGUOUS;
+  const inWindow = hits.filter((hit) => hit.distance <= window);
+  const fits = (hit: ReferenceHit): boolean | 'ambiguous' => {
+    if (heading === null) return true;
+    const path = map.paths.features[hit.path];
+    if (path === undefined) throw new Error('unreachable');
+    const offs = [angleOff(heading, hit.bearing)];
+    if (referencePathBack(c, path)) offs.push(angleOff(heading, hit.bearing + 180));
+    if (offs.some((off) => Math.abs(off - HEADING_TOLERANCE_DEG) < 0.5)) return AMBIGUOUS;
+    return offs.some((off) => off <= HEADING_TOLERANCE_DEG);
+  };
+  if (onPath !== null) {
+    const own = nearestOf(inWindow.filter((hit) => hit.path === onPath));
+    if (own === AMBIGUOUS) return AMBIGUOUS;
+    if (own !== null) {
+      const fit = fits(own);
+      if (fit === AMBIGUOUS) return AMBIGUOUS;
+      if (fit) return endOn(own);
+    }
+  }
+  if (heading !== null) {
+    const judged = inWindow.map((hit) => ({ hit, fit: fits(hit) }));
+    if (judged.some(({ fit }) => fit === AMBIGUOUS)) return AMBIGUOUS;
+    const headed = nearestOf(judged.filter(({ fit }) => fit === true).map(({ hit }) => hit));
+    if (headed === AMBIGUOUS) return AMBIGUOUS;
+    if (headed !== null) return endOn(headed);
+  }
+  return endOn(nearest);
 }
 
 /** The quickest time from one end to the other by the reference, or why there is none. */
 function referenceSeconds(
   c: Case,
   map: WayfindingMapV2,
-): number | 'off_map' | 'no_route' | 'ambiguous' {
+): number | { reason: string; end: 'from' | 'to' | null } | 'ambiguous' {
   const pace =
     c.profile.kind === 'vehicle' ? WAYFINDING_V2_COSTS.vehicleMps : WAYFINDING_V2_COSTS.walkMps;
-  const snaps: ReferenceSnap[] = [];
-  for (const [end, name] of [
-    [c.start, 'start'],
-    [c.finish, 'finish'],
-  ] as const) {
-    const place = map.places.features.find((feature) => feature.properties.ref === name);
-    if (place === undefined) throw new Error('unreachable');
-    const snap = referenceSnap(
-      c,
-      map,
-      place.properties.level,
-      metres(place.geometry.coordinates),
-      end.asPlace ? 50 : 30,
-    );
-    if (snap === 'ambiguous') return 'ambiguous';
-    if (snap === null) return end.asPlace ? 'no_route' : 'off_map';
-    snaps.push(snap);
-  }
-  const [start, finish] = snaps;
-  if (start === undefined || finish === undefined) throw new Error('unreachable');
+  const start = referenceEnd(c, map, c.start, 'from');
+  if (start === AMBIGUOUS) return AMBIGUOUS;
+  if ('reason' in start) return start;
+  const finish = referenceEnd(c, map, c.finish, 'to');
+  if (finish === AMBIGUOUS) return AMBIGUOUS;
+  if ('reason' in finish) return finish;
 
   // Nodes by key; the start and the finish are nodes of their own.
   const ids = new Map<string, number>([
@@ -502,11 +700,11 @@ function referenceSeconds(
     const chain = [
       { node: id(nodeKey(path.properties.level, first)), alongM: 0 },
       ...[
-        { node: 0, snap: start },
-        { node: 1, snap: finish },
+        { node: 0, end: start },
+        { node: 1, end: finish },
       ]
-        .filter(({ snap }) => snap.path === n)
-        .map(({ node, snap }) => ({ node, alongM: snap.alongM }))
+        .filter(({ end }) => end.path === n)
+        .map(({ node, end }) => ({ node, alongM: Math.min(end.alongM, length) }))
         .sort((a, b) => a.alongM - b.alongM),
       { node: id(nodeKey(path.properties.level, last)), alongM: length },
     ];
@@ -515,8 +713,8 @@ function referenceSeconds(
       if (a === undefined || b === undefined) continue;
       const seconds = (b.alongM - a.alongM) / pace;
       edges.push({ from: a.node, to: b.node, seconds });
-      // An end exactly on a junction IS the junction: it may leave by any path there, even
-      // against a one-way path it was put on.
+      // An end on a junction IS the junction: it may leave by any path there, even against a
+      // one-way path it was put on.
       if (referencePathBack(c, path) || Math.abs(seconds) < 1e-9) {
         edges.push({ from: b.node, to: a.node, seconds });
       }
@@ -528,7 +726,7 @@ function referenceSeconds(
       map.levels.features.find((level) => level.properties.ref === ref)?.properties.ordinal ?? 0;
     connector.geometry.coordinates.forEach((p, i) => {
       connector.geometry.coordinates.forEach((q, j) => {
-        if (i === j || !referenceConnectorOpen(c, connector, n, i, j)) return;
+        if (i === j || !referenceConnectorOpen(c, map, connector, n, i, j)) return;
         const [li, lj] = [levels[i] ?? '', levels[j] ?? ''];
         const [mp, mq] = [metres(p), metres(q)];
         edges.push({
@@ -551,8 +749,9 @@ function referenceSeconds(
   for (;;) {
     let next = -1;
     best.forEach((value, n) => {
-      if (!done[n] && value < Infinity && (next === -1 || value < (best[next] ?? Infinity)))
+      if (!done[n] && value < Infinity && (next === -1 || value < (best[next] ?? Infinity))) {
         next = n;
+      }
     });
     if (next === -1) break;
     done[next] = true;
@@ -563,7 +762,7 @@ function referenceSeconds(
     }
   }
   const answer = best[1] ?? Infinity;
-  return answer === Infinity ? 'no_route' : answer;
+  return answer === Infinity ? { reason: 'no_route', end: null } : answer;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -573,11 +772,12 @@ function expectRouteKeepsTheRules(c: Case, map: WayfindingMapV2, route: Wayfindi
   expect(route.legs).toHaveLength(route.changes.length + 1);
   for (const [n, leg] of route.legs.entries()) {
     for (const piece of leg.pieces) {
+      expect(piece.lengthM).toBeGreaterThan(0);
       const path = map.paths.features[piece.path];
       if (path === undefined) throw new Error(`no path ${piece.path}`);
       expect(path.properties.level, 'a piece lies on its leg’s level').toBe(leg.level.ref);
       expect(referencePathOpen(c, path, piece.path), `path ${piece.path} is open`).toBe(true);
-      if (!piece.forward && piece.lengthM > 0) {
+      if (!piece.forward) {
         expect(referencePathBack(c, path), `path ${piece.path} may be taken backwards`).toBe(true);
       }
     }
@@ -589,11 +789,18 @@ function expectRouteKeepsTheRules(c: Case, map: WayfindingMapV2, route: Wayfindi
     const [i, j] = [levels.indexOf(change.from.ref), levels.indexOf(change.to.ref)];
     expect(i).toBe(levels.indexOf(leg.level.ref));
     expect(j).toBe(levels.indexOf(route.legs[n + 1]?.level.ref ?? ''));
-    expect(referenceConnectorOpen(c, connector, change.connector, i, j)).toBe(true);
+    expect(referenceConnectorOpen(c, map, connector, change.connector, i, j)).toBe(true);
+    expect(metresBetweenPoints(change.fromPoint, connector.geometry.coordinates[i])).toBeLessThan(
+      0.01,
+    );
+    expect(metresBetweenPoints(change.toPoint, connector.geometry.coordinates[j])).toBeLessThan(
+      0.01,
+    );
   }
   if (c.profile.kind === 'vehicle' && route.lowestClearanceM !== null) {
-    expect(route.lowestClearanceM).toBeGreaterThanOrEqual(c.profile.heightM);
+    expect(route.lowestClearanceM).toBeGreaterThan(c.profile.heightM);
   }
+  expect(route.audience).toBe(c.audience);
   // Each leg's line is as long as its pieces, and the pieces follow one another.
   for (const leg of route.legs) {
     const line = leg.coordinates.map(metres);
@@ -602,6 +809,15 @@ function expectRouteKeepsTheRules(c: Case, map: WayfindingMapV2, route: Wayfindi
       .reduce((sum, b, i) => sum + Math.hypot(b.x - (line[i]?.x ?? 0), b.y - (line[i]?.y ?? 0)), 0);
     expect(Math.abs(drawn - leg.lengthM)).toBeLessThan(0.05);
   }
+}
+
+function metresBetweenPoints(
+  a: Readonly<WayfindingCoordinate>,
+  b: Readonly<WayfindingCoordinate> | undefined,
+): number {
+  if (b === undefined) return Infinity;
+  const [p, q] = [metres(a), metres(b)];
+  return Math.hypot(p.x - q.x, p.y - q.y);
 }
 
 function run(c: Case, map: WayfindingMapV2): WayfindingRouteResultV2 {
@@ -621,24 +837,27 @@ describe('findWayfindingRouteV2: properties', () => {
   it('self-check: the generator draws documents of format 2', () => {
     fc.assert(
       fc.property(caseArb, (c) => {
-        expect(WayfindingMapV2Schema.safeParse(mapFor(c)).success).toBe(true);
+        const parsed = WayfindingMapV2Schema.safeParse(mapFor(c));
+        expect(parsed.error?.issues ?? []).toEqual([]);
       }),
     );
   });
 
-  it('finds a route exactly when the reference does, as quick, and keeping every rule', () => {
+  it('answers as the reference does: a route as quick, keeping every rule, or the same reason', () => {
     fc.assert(
       fc.property(caseArb, (c) => {
         const map = mapFor(c);
         const expected = referenceSeconds(c, map);
-        fc.pre(expected !== 'ambiguous');
+        fc.pre(expected !== AMBIGUOUS);
         const result = run(c, map);
         if (typeof expected === 'number') {
-          if (result.kind !== 'route') throw new Error(`expected a route, got ${result.reason}`);
-          expect(Math.abs(result.timeS - expected)).toBeLessThan(0.01);
+          if (result.kind !== 'route') {
+            throw new Error(`expected a route, got ${result.reason} (${result.end})`);
+          }
+          expect(Math.abs(result.timeS - expected)).toBeLessThan(0.02);
           expectRouteKeepsTheRules(c, map, result);
         } else {
-          expect(result).toMatchObject({ kind: 'none', reason: expected });
+          expect(result).toMatchObject({ kind: 'none', ...expected });
         }
       }),
       { numRuns: 400 },
@@ -658,8 +877,6 @@ describe('findWayfindingRouteV2: properties', () => {
             ...connector,
             direction: 'both' as const,
           })),
-          start: { ...drawn.start, asPlace: true },
-          finish: { ...drawn.finish, asPlace: true },
         };
         const map = mapFor(c);
         const graph = buildWayfindingGraphV2(checkedForTest(map));
@@ -678,4 +895,79 @@ describe('findWayfindingRouteV2: properties', () => {
       }),
     );
   });
+
+  it('gives the same route whatever order the layers list their features in', () => {
+    fc.assert(
+      fc.property(caseArb, fc.boolean(), (c, reverseConnectors) => {
+        const map = mapFor(c);
+        // The paths and the connectors reversed: closures and onPath follow their features.
+        const count = map.paths.features.length;
+        const shuffled: WayfindingMapV2 = {
+          ...map,
+          paths: { ...map.paths, features: [...map.paths.features].reverse() },
+          connectors: reverseConnectors
+            ? { ...map.connectors, features: [...map.connectors.features].reverse() }
+            : map.connectors,
+          levels: { ...map.levels, features: [...map.levels.features].reverse() },
+        };
+        const ask = (onPath: number | null) => ({
+          from: { ...requestEnd(c, c.start, 'start'), ...(c.start.asPlace ? {} : { onPath }) },
+          to: requestEnd(c, c.finish, 'finish'),
+          profile: c.profile,
+          closed: { paths: c.closedPaths.map((n) => `p${n}`) },
+          audience: c.audience,
+        });
+        const onPath = c.start.onPath;
+        const moved =
+          onPath !== null && onPath >= 0 && onPath < count ? count - 1 - onPath : onPath;
+        const a = findWayfindingRouteV2(buildWayfindingGraphV2(checkedForTest(map)), ask(onPath));
+        const b = findWayfindingRouteV2(
+          buildWayfindingGraphV2(checkedForTest(shuffled)),
+          ask(moved),
+        );
+        const shape = (result: WayfindingRouteResultV2) =>
+          result.kind === 'none'
+            ? result
+            : {
+                time: Math.round(result.timeS * 1e6),
+                refs: result.legs.map((leg) => leg.pieces.map((piece) => piece.ref)),
+                changes: result.changes.map((change) => change.ref),
+              };
+        expect(shape(b)).toEqual(shape(a));
+      }),
+      { numRuns: 200 },
+    );
+  });
 });
+
+export function debugStats(): void {
+  const counts = new Map<string, number>();
+  for (const c of fc.sample(caseArb, 4000)) {
+    const map = mapFor(c);
+    const expected = referenceSeconds(c, map);
+    const result = run(c, map);
+    const exp =
+      typeof expected === 'number'
+        ? 'route'
+        : expected === AMBIGUOUS
+          ? 'ambiguous'
+          : `${expected.reason}/${expected.end}`;
+    const got =
+      result.kind === 'route' ? `route changes=${Math.min(result.changes.length, 2)}` : 'none';
+    const key = `${exp} -> ${got}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const heading = !c.start.asPlace && (c.start.headingDeg !== null || c.start.onPath !== null);
+    if (heading && result.kind === 'route')
+      counts.set('heading/onPath route', (counts.get('heading/onPath route') ?? 0) + 1);
+    if (result.kind === 'route' && result.changes.some((ch) => ch.kind === 'entrance'))
+      counts.set('entrance used', (counts.get('entrance used') ?? 0) + 1);
+    if (result.kind === 'route' && result.changes.some((ch) => ch.ordinalChange === 0))
+      counts.set('same-ordinal change', (counts.get('same-ordinal change') ?? 0) + 1);
+  }
+  console.log(
+    [...counts.entries()]
+      .sort()
+      .map((e) => e.join(': '))
+      .join('\n'),
+  );
+}

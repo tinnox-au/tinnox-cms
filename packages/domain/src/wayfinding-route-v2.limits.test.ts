@@ -23,7 +23,8 @@ import {
 // and 100,000 coordinates. Four levels, each a grid of 50 by 50 junctions 10 m apart, joined by
 // 4,900 paths of five coordinates (three bends each); 96 lifts and 4 ramps for vehicles at every
 // fifth junction of every fifth row join all four levels; 296 places. Some paths are one-way for
-// vehicles, some not step-free, some low.
+// vehicles, some not step-free, some low: only paths along the columns, so every shop's door
+// (on a row) is open to every profile.
 //
 // The budgets are generous for a CI machine under load; the times measured on a developer's
 // machine are in the step's report. A phone or a Raspberry Pi is measured in plan step 1.7.
@@ -48,9 +49,10 @@ function gridPath(level: string, a: Metres, b: Metres, n: number): WayfindingPat
   return pathV2(level, trap ? [b, ...bends.reverse(), a] : [a, ...bends, b], {
     ref: `${level}-p${n}`,
     modes: 'both',
-    oneway: trap ? 'all' : n % 7 === 0 ? 'vehicles' : 'no',
-    step_free: n % 11 !== 0,
-    max_height_m: n % 13 === 0 ? 2.2 : null,
+    // The rows, where the shops' doors are, are open to all; the columns are mixed.
+    oneway: trap ? 'all' : dx === 0 && n % 7 === 0 ? 'vehicles' : 'no',
+    step_free: dx !== 0 || n % 11 !== 0,
+    max_height_m: dx === 0 && n % 13 === 0 ? 2.2 : null,
   });
 }
 
@@ -129,9 +131,12 @@ describe('the route finder at the limits', () => {
 
   it('builds the graph in under a second and routes across it in under half a second each', () => {
     const checked = checkedForTest(map);
+    const heapBefore = process.memoryUsage().heapUsed;
     let started = performance.now();
     const graph = buildWayfindingGraphV2(checked);
     const buildMs = performance.now() - started;
+    // Approximate: no collection is forced, so this is what building added at most, and more.
+    const heapMb = (process.memoryUsage().heapUsed - heapBefore) / 1e6;
     expect(graph.nodes).toHaveLength(LEVELS * SIDE * SIDE);
 
     const profiles: WayfindingProfileV2[] = [
@@ -168,7 +173,9 @@ describe('the route finder at the limits', () => {
     expect(none).toMatchObject({ kind: 'none', reason: 'no_route' });
 
     console.info(
-      `wayfinding limits: graph ${buildMs.toFixed(0)} ms; routes ${Object.entries(times)
+      `wayfinding limits: graph ${buildMs.toFixed(0)} ms, heap +${heapMb.toFixed(0)} MB; routes ${Object.entries(
+        times,
+      )
         .map(([kind, ms]) => `${kind} ${ms.toFixed(0)} ms`)
         .join(', ')}`,
     );

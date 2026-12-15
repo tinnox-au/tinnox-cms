@@ -14,6 +14,7 @@ import {
 } from './wayfinding-route-v2.ts';
 import {
   box,
+  buildingV2,
   checkedForTest,
   connectorV2,
   CONNECTOR_V2,
@@ -86,14 +87,16 @@ describe('findWayfindingRouteV2 on the building fixture', () => {
       profile: car(2.2),
     });
     expect(result).toMatchObject({ kind: 'none', reason: 'no_route' });
-    // Exactly the clearance passes: a limit binds what is taller than it.
-    expect(
+    // The clearance must be above the vehicle (plan 5.4): 2.1 m does not take a 2.1 m van, and
+    // takes a 2.09 m one.
+    const go = (heightM: number) =>
       onFixture({
         from: place(PLACE_V2.gate),
         to: place(PLACE_V2.basementParking),
-        profile: car(2.1),
-      }).kind,
-    ).toBe('route');
+        profile: car(heightM),
+      }).kind;
+    expect(go(2.1)).toBe('none');
+    expect(go(2.09)).toBe('route');
   });
 
   it('walks out through the one-way side exit, and never in through it', () => {
@@ -345,10 +348,11 @@ describe('modes, step-free and clearances', () => {
     expect(go(choice({ step_free: false }), WALK)).toEqual([0]);
   });
 
-  it('a vehicle goes round a path lower than itself; a lower vehicle and a walker do not', () => {
+  it('a vehicle goes round a path no higher than itself; a lower vehicle and a walker do not', () => {
     const graph = choice({ max_height_m: 2.5 });
     expect(go(graph, car(3))).toEqual([1]);
-    expect(go(graph, car(2.5))).toEqual([0]);
+    expect(go(graph, car(2.5))).toEqual([1]);
+    expect(go(graph, car(2.49))).toEqual([0]);
     expect(go(graph, WALK)).toEqual([0]);
     const under = routeOf(
       findWayfindingRouteV2(graph, { from: place('west'), to: place('east'), profile: car(2) }),
@@ -715,7 +719,8 @@ describe('starts and ends', () => {
 
   it('on the path it was on, when that is within reach', () => {
     expect(routeOf(fix({ onPath: 0 })).lengthM).toBeCloseTo(100, 0);
-    expect(routeOf(fix({ onPath: 0, headingDeg: 270 })).lengthM).toBeCloseTo(100, 0);
+    // A heading that cannot be travelled on the path it was on drops that path.
+    expect(routeOf(fix({ onPath: 0, headingDeg: 270 })).lengthM).toBeCloseTo(206, 0);
     // A path out of reach (the west link is 50 m away) is not snapped to.
     expect(routeOf(fix({ onPath: 2 })).lengthM).toBeCloseTo(206, 0);
   });
@@ -968,11 +973,340 @@ describe('audience', () => {
   });
 });
 
+describe('the profile', () => {
+  const graph = graphOf(
+    mapV2({
+      levels: [levelV2('a', 0, box(-50, -50, 150, 50))],
+      places: [placeV2('x', 'a', 'room', 'X', [0, 0]), placeV2('y', 'a', 'room', 'Y', [100, 0])],
+      paths: [
+        pathV2(
+          'a',
+          [
+            [0, 0],
+            [100, 0],
+          ],
+          { step_free: false },
+        ),
+      ],
+    }),
+  );
+
+  it('is one of three: anything else is refused, never routed as walking', () => {
+    for (const profile of [
+      { kind: 'stepfree' },
+      { kind: 'step-free' },
+      { kind: 'wheelchair' },
+      { kind: 'VEHICLE', heightM: 5 },
+      {},
+      null,
+      'walk',
+    ]) {
+      expect(
+        findWayfindingRouteV2(graph, {
+          from: place('x'),
+          to: place('y'),
+          profile: profile as unknown as WayfindingProfileV2,
+        }),
+      ).toEqual({ kind: 'none', reason: 'invalid_profile', end: null, nearestPathM: null });
+    }
+    expect(
+      findWayfindingRouteV2(graph, { from: place('x'), to: place('y'), profile: WALK }).kind,
+    ).toBe('route');
+  });
+
+  it('echoes the audience and the vehicle height the route was found for, and each level', () => {
+    const walked = routeOf(
+      findWayfindingRouteV2(graph, { from: place('x'), to: place('y'), profile: WALK }),
+    );
+    expect([walked.audience, walked.vehicleHeightM]).toEqual(['public', null]);
+    const driven = routeOf(
+      findWayfindingRouteV2(fixture, {
+        from: place(PLACE_V2.gate),
+        to: place(PLACE_V2.basementParking),
+        profile: car(1.9),
+        audience: 'all',
+      }),
+    );
+    expect([driven.audience, driven.vehicleHeightM]).toEqual(['all', 1.9]);
+    expect(driven.legs[0]?.level).toMatchObject({ ref: 'ground', building: null, outdoor: true });
+    expect(driven.legs[1]?.level).toMatchObject({ ref: 'b1', building: 'main', outdoor: false });
+    expect(driven.changes[0]?.to).toMatchObject({ building: 'main', outdoor: false });
+  });
+});
+
+/** Two levels `l0` and `l1` of building `m`, a corridor on each, joined by `connector`. */
+function twoFloors(connector: ReturnType<typeof connectorV2>): WayfindingGraphV2 {
+  return graphOf(
+    mapV2({
+      levels: [
+        levelV2('l0', 0, box(-50, -50, 150, 50), { building: 'm' }),
+        levelV2('l1', 1, box(-50, -50, 150, 50), { building: 'm' }),
+      ],
+      buildings: [buildingV2('m', box(-50, -50, 150, 50))],
+      places: [placeV2('a', 'l0', 'room', 'A', [0, 0]), placeV2('b', 'l1', 'room', 'B', [0, 0])],
+      paths: [
+        pathV2('l0', [
+          [0, 0],
+          [20, 0],
+        ]),
+        pathV2('l1', [
+          [0, 0],
+          [30, 0],
+        ]),
+      ],
+      connectors: [connector],
+    }),
+  );
+}
+
+describe('step-free connectors', () => {
+  it('never takes stairs or an escalator, whatever their step_free says', () => {
+    for (const kind of ['stairs', 'escalator'] as const) {
+      const graph = twoFloors(
+        connectorV2(
+          's',
+          kind,
+          [
+            ['l0', [20, 0]],
+            ['l1', [30, 0]],
+          ],
+          { step_free: true },
+        ),
+      );
+      const go = (profile: WayfindingProfileV2) =>
+        findWayfindingRouteV2(graph, { from: place('a'), to: place('b'), profile });
+      expect(go(STEP_FREE)).toMatchObject({ kind: 'none', reason: 'no_route', end: null });
+      expect(go(WALK).kind).toBe('route');
+    }
+  });
+
+  it('never takes a connector not marked step-free, an entrance included', () => {
+    const doors = (stepFree: boolean) =>
+      graphOf(
+        mapV2({
+          levels: [
+            levelV2('out', 0, box(-50, -50, 150, 50), { outdoor: true }),
+            levelV2('in', 0, box(-50, -50, 150, 50), { building: 'm' }),
+          ],
+          buildings: [buildingV2('m', box(-50, -50, 150, 50))],
+          places: [
+            placeV2('a', 'out', 'gate', 'A', [0, 0]),
+            placeV2('b', 'in', 'room', 'B', [0, 0]),
+          ],
+          paths: [
+            pathV2('out', [
+              [0, 0],
+              [20, 0],
+            ]),
+            pathV2('in', [
+              [0, 0],
+              [20, 0],
+            ]),
+          ],
+          connectors: [
+            connectorV2(
+              'door',
+              'entrance',
+              [
+                ['out', [20, 0]],
+                ['in', [20, 0]],
+              ],
+              { step_free: stepFree },
+            ),
+          ],
+        }),
+      );
+    const go = (stepFree: boolean) =>
+      findWayfindingRouteV2(doors(stepFree), {
+        from: place('a'),
+        to: place('b'),
+        profile: STEP_FREE,
+      }).kind;
+    expect(go(false)).toBe('none');
+    expect(go(true)).toBe('route');
+  });
+});
+
+describe('changes of level', () => {
+  it('says where the connector is entered and where it is left', () => {
+    // Stairs from the end of the lower corridor, 20 m east, up to 30 m east.
+    const graph = twoFloors(
+      connectorV2('s', 'stairs', [
+        ['l0', [20, 0]],
+        ['l1', [30, 0]],
+      ]),
+    );
+    const up = routeOf(
+      findWayfindingRouteV2(graph, { from: place('a'), to: place('b'), profile: WALK }),
+    );
+    const change = up.changes[0];
+    if (change === undefined) throw new Error('expected a change');
+    expect(metresBetween(change.fromPoint, at(20, 0))).toBeLessThan(0.01);
+    expect(metresBetween(change.toPoint, at(30, 0))).toBeLessThan(0.01);
+    expect(change.lengthM).toBeCloseTo(10, 2);
+    expect(change.timeS).toBeCloseTo(
+      WAYFINDING_V2_COSTS.stairsPerLevelS + 10 / WAYFINDING_V2_COSTS.walkMps,
+      2,
+    );
+    const down = routeOf(
+      findWayfindingRouteV2(graph, { from: place('b'), to: place('a'), profile: WALK }),
+    );
+    expect(down.changes[0]?.fromPoint).toEqual(change.toPoint);
+    expect(down.changes[0]?.toPoint).toEqual(change.fromPoint);
+  });
+
+  it('charges a connector between levels of one ordinal for one level', () => {
+    // Stairs between the ground floors of two buildings, both ordinal 0.
+    const graph = graphOf(
+      mapV2({
+        levels: [
+          levelV2('east', 0, box(-50, -50, 150, 50), { building: 'e' }),
+          levelV2('west', 0, box(-50, -50, 150, 50), { building: 'w' }),
+        ],
+        buildings: [buildingV2('e', box(0, -50, 150, 50)), buildingV2('w', box(-50, -50, 0, 50))],
+        places: [
+          placeV2('a', 'east', 'room', 'A', [0, 0]),
+          placeV2('b', 'west', 'room', 'B', [0, 0]),
+        ],
+        paths: [
+          pathV2('east', [
+            [0, 0],
+            [20, 0],
+          ]),
+          pathV2('west', [
+            [0, 0],
+            [20, 0],
+          ]),
+        ],
+        connectors: [
+          connectorV2('link', 'stairs', [
+            ['east', [20, 0]],
+            ['west', [20, 0]],
+          ]),
+        ],
+      }),
+    );
+    const route = routeOf(
+      findWayfindingRouteV2(graph, { from: place('a'), to: place('b'), profile: WALK }),
+    );
+    expect(route.changes[0]).toMatchObject({ ordinalChange: 0 });
+    expect(route.changes[0]?.timeS).toBe(WAYFINDING_V2_COSTS.stairsPerLevelS);
+  });
+
+  it('rides one staircase over three levels as one change, whatever rounding does', () => {
+    const levels = [0, 1, 2].map((n) =>
+      levelV2(`l${n}`, n, box(-50, -50, 150, 50), { building: 'm' }),
+    );
+    let changes = 0;
+    for (let k = 0; k < 200; k += 1) {
+      const [a, b] = [3 + ((k * 0.37) % 9), 2 + ((k * 0.91) % 7)];
+      const graph = graphOf(
+        mapV2({
+          levels,
+          buildings: [buildingV2('m', box(-50, -50, 150, 50))],
+          places: [
+            placeV2('a', 'l0', 'room', 'A', [-20, 0]),
+            placeV2('b', 'l2', 'room', 'B', [a + b + 20, 0]),
+          ],
+          paths: [
+            pathV2('l0', [
+              [-20, 0],
+              [0, 0],
+            ]),
+            pathV2('l1', [
+              [a, 0],
+              [a, 10],
+            ]),
+            pathV2('l2', [
+              [a + b, 0],
+              [a + b + 20, 0],
+            ]),
+          ],
+          connectors: [
+            connectorV2('s', 'stairs', [
+              ['l0', [0, 0]],
+              ['l1', [a, 0]],
+              ['l2', [a + b, 0]],
+            ]),
+          ],
+        }),
+      );
+      const route = routeOf(
+        findWayfindingRouteV2(graph, { from: place('a'), to: place('b'), profile: WALK }),
+      );
+      changes += route.changes.length;
+    }
+    expect(changes).toBe(200);
+  });
+});
+
+describe('the search', () => {
+  it('finds the quickest way when the way that heads straight for the destination is not', () => {
+    // East along the top and down a dog-leg is 130 m; south, east and back up is 120 m.
+    const leg = (from: Metres, to: Metres) => pathV2('a', [from, to]);
+    const graph = oneLevel(
+      [
+        leg([0, 0], [90, 0]),
+        leg([90, 0], [90, 15]),
+        leg([90, 15], [100, 15]),
+        leg([100, 15], [100, 0]),
+        leg([0, 0], [0, -10]),
+        leg([0, -10], [100, -10]),
+        leg([100, -10], [100, 0]),
+      ],
+      [
+        ['s', [0, 0]],
+        ['t', [100, 0]],
+      ],
+    );
+    const route = routeOf(
+      findWayfindingRouteV2(graph, { from: place('s'), to: place('t'), profile: WALK }),
+    );
+    expect(pathsOf(route)).toEqual([4, 5, 6]);
+    expect(route.lengthM).toBeCloseTo(120, 1);
+  });
+
+  it('breaks a tie between two equal ways on their references, not the order of the layer', () => {
+    const north = pathV2(
+      'a',
+      [
+        [0, 0],
+        [50, 30],
+        [100, 0],
+      ],
+      { ref: 'north' },
+    );
+    const south = pathV2(
+      'a',
+      [
+        [0, 0],
+        [50, -30],
+        [100, 0],
+      ],
+      { ref: 'south' },
+    );
+    for (const paths of [
+      [north, south],
+      [south, north],
+    ]) {
+      const graph = oneLevel(paths, [
+        ['w', [0, 0]],
+        ['e', [100, 0]],
+      ]);
+      const route = routeOf(
+        findWayfindingRouteV2(graph, { from: place('w'), to: place('e'), profile: WALK }),
+      );
+      expect(route.legs[0]?.pieces.map((piece) => piece.ref)).toEqual(['north']);
+    }
+  });
+});
+
 describe('the reasons', () => {
   it('are a closed list', () => {
     expect(WAYFINDING_V2_NO_ROUTE_REASONS).toEqual([
-      'invalid_position',
+      'invalid_profile',
       'invalid_vehicle_height',
+      'invalid_position',
       'unknown_place',
       'unknown_level',
       'off_map',
