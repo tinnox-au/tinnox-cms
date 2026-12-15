@@ -175,6 +175,43 @@ describe('buildWayfindingGraphV2 on the building fixture', () => {
     expect(graph.levelIndex(7)).toBeUndefined();
   });
 
+  it('has a class nobody can change: a lookup or the check replaced, a closed lift opened', () => {
+    const write = (change: () => void) => expect(change).toThrow(TypeError);
+    const loose = WayfindingGraphV2 as unknown as Record<string, unknown> & {
+      prototype: Record<string, unknown>;
+    };
+    write(() => {
+      loose.prototype['connectorIndex'] = () => undefined;
+    });
+    write(() => {
+      loose['is'] = () => true;
+    });
+    write(() => {
+      Object.defineProperty(loose.prototype, 'edgeIndex', { value: () => undefined });
+    });
+    const stepFree = findWayfindingRouteV2(graph, {
+      from: { kind: 'place', ref: PLACE_V2.reception },
+      to: { kind: 'place', ref: PLACE_V2.room },
+      profile: { kind: 'step_free' },
+      closed: { connectors: [CONNECTOR_V2.lift] },
+    });
+    expect(stepFree).toMatchObject({ kind: 'none', reason: 'no_route' });
+    expect(WayfindingGraphV2.is({})).toBe(false);
+  });
+
+  it('names the building of each level, or none', () => {
+    expect(graph.levels[level('g')]).toMatchObject({
+      building: 'main',
+      buildingName: 'Main Building',
+      buildingAudience: 'public',
+    });
+    expect(graph.levels[level('ground')]).toMatchObject({
+      building: null,
+      buildingName: null,
+      buildingAudience: null,
+    });
+  });
+
   it('cannot be changed once built, at any depth, and its lookups are not reachable', () => {
     const write = (change: () => void) => expect(change).toThrow(TypeError);
     const loose = graph as unknown as Record<string, unknown[]>;

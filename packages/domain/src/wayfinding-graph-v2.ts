@@ -55,6 +55,10 @@ export interface WayfindingGraphLevelV2 {
   readonly shortName: string;
   readonly ordinal: number;
   readonly building: string | null;
+  /** The building's name, when it has one; null for the ground of the site. */
+  readonly buildingName: string | null;
+  /** The building's audience; null for the ground of the site. */
+  readonly buildingAudience: WayfindingAudience | null;
   readonly outdoor: boolean;
   readonly audience: WayfindingAudience;
   /** The edges on this level, in the paths layer's order. */
@@ -241,6 +245,10 @@ export class WayfindingGraphV2 implements WayfindingGraphV2Parts {
 
   static {
     make = (parts, lookups) => new WayfindingGraphV2(BUILD, parts, lookups);
+    // Nobody may replace a lookup or the check after the fact: a closure looked up by a method
+    // someone swapped for one that finds nothing would close nothing.
+    Object.freeze(this.prototype);
+    Object.freeze(this);
   }
 }
 
@@ -371,12 +379,22 @@ export function buildWayfindingGraphV2(checked: CheckedWayfindingMap): Wayfindin
     };
   });
 
+  // A level names its building letter for letter (contracts, wayfinding-v2.ts).
+  const buildingByRef = new Map(
+    map.buildings.features.map(({ properties }) => [properties.ref, properties] as const),
+  );
   const levels = map.levels.features.map(({ properties }, index): WayfindingGraphLevelV2 => ({
     ref: properties.ref,
     name: properties.name,
     shortName: properties.short_name,
     ordinal: properties.ordinal,
     building: properties.building,
+    buildingName:
+      properties.building === null ? null : (buildingByRef.get(properties.building)?.name ?? null),
+    buildingAudience:
+      properties.building === null
+        ? null
+        : (buildingByRef.get(properties.building)?.audience ?? null),
     outdoor: properties.outdoor,
     audience: properties.audience,
     edges: item(levelEdges, index),

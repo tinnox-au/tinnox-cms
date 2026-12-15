@@ -130,8 +130,8 @@ export type WayfindingEndV2 =
  * A reference the map does not have closes nothing.
  */
 export interface WayfindingClosuresV2 {
-  readonly paths?: Iterable<string> | undefined;
-  readonly connectors?: Iterable<string> | undefined;
+  readonly paths?: readonly string[] | ReadonlySet<string> | undefined;
+  readonly connectors?: readonly string[] | ReadonlySet<string> | undefined;
 }
 
 export interface WayfindingRouteRequestV2 {
@@ -159,6 +159,11 @@ export interface WayfindingRouteLevelV2 {
   readonly ordinal: number;
   /** The building the level belongs to, or null for the ground of the site. */
   readonly building: string | null;
+  /**
+   * The building's name ("Main Building"), or null when it has none, for the ground of the
+   * site, and for a hidden building on a public route.
+   */
+  readonly buildingName: string | null;
   readonly outdoor: boolean;
 }
 
@@ -1009,9 +1014,20 @@ export function findWayfindingRouteV2(
   return assemble(graph, rules, request.audience === 'all' ? 'all' : 'public', start, end, moves);
 }
 
-function levelInfo(graph: WayfindingGraphV2, index: number): WayfindingRouteLevelV2 {
-  const { ref, name, shortName, ordinal, building, outdoor } = item(graph.levels, index);
-  return { index, ref, name, shortName, ordinal, building, outdoor };
+function levelInfo(rules: Rules, index: number): WayfindingRouteLevelV2 {
+  const level = item(rules.graph.levels, index);
+  const { ref, name, shortName, ordinal, building, outdoor } = level;
+  const named = !(rules.publicOnly && level.buildingAudience === 'hidden');
+  return {
+    index,
+    ref,
+    name,
+    shortName,
+    ordinal,
+    building,
+    buildingName: named ? level.buildingName : null,
+    outdoor,
+  };
 }
 
 /** The route as step 1.4 reads it: legs per level, the changes between them, and the totals. */
@@ -1040,7 +1056,7 @@ function assemble(
     if (line.length === 1) line.push([...item(line, 0)]);
     const lengthM = pieces.reduce((sum, piece) => sum + piece.lengthM, 0);
     const timeS = pieces.reduce((sum, piece) => sum + piece.timeS, 0);
-    legs.push({ level: levelInfo(graph, level), pieces, coordinates: line, lengthM, timeS });
+    legs.push({ level: levelInfo(rules, level), pieces, coordinates: line, lengthM, timeS });
   };
   for (const move of moves) {
     if (move.kind === 'path') {
@@ -1070,8 +1086,8 @@ function assemble(
         ref: taken.connector.ref,
         kind: taken.connector.kind,
         name: taken.connector.name,
-        from: levelInfo(graph, taken.from.level),
-        to: levelInfo(graph, taken.to.level),
+        from: levelInfo(rules, taken.from.level),
+        to: levelInfo(rules, taken.to.level),
         fromPoint: [from.lon, from.lat],
         toPoint: [to.lon, to.lat],
         ordinalChange: taken.ordinalChange,
@@ -1085,7 +1101,7 @@ function assemble(
   }
   closeLeg();
   const endInfo = (anchor: Anchor): WayfindingRouteEndInfoV2 => ({
-    level: levelInfo(graph, anchor.level),
+    level: levelInfo(rules, anchor.level),
     asked: [anchor.asked[0], anchor.asked[1]],
     point: [anchor.point[0], anchor.point[1]],
     offPathM: anchor.offPathM,

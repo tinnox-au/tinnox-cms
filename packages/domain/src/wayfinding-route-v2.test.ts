@@ -1031,6 +1031,70 @@ describe('the profile', () => {
     expect(driven.legs[0]?.level).toMatchObject({ ref: 'ground', building: null, outdoor: true });
     expect(driven.legs[1]?.level).toMatchObject({ ref: 'b1', building: 'main', outdoor: false });
     expect(driven.changes[0]?.to).toMatchObject({ building: 'main', outdoor: false });
+    expect(driven.legs[0]?.level.buildingName).toBeNull();
+    expect(driven.legs[1]?.level.buildingName).toBe('Main Building');
+    expect(driven.changes[0]?.to.buildingName).toBe('Main Building');
+  });
+
+  it("names a hidden building only in the organisation's own view", () => {
+    // A hidden plant house, whose one level is hidden, by a door from the ground.
+    const graph = graphOf(
+      mapV2({
+        levels: [
+          levelV2('ground', 0, box(-50, -50, 150, 50), { outdoor: true }),
+          levelV2('plant', 0, box(-50, -50, 150, 50), {
+            building: 'house',
+            audience: 'hidden',
+          }),
+        ],
+        buildings: [
+          {
+            ...buildingV2('house', box(0, -50, 150, 50), 'Plant House'),
+            properties: { ref: 'house', name: 'Plant House', audience: 'hidden' },
+          },
+        ],
+        places: [
+          placeV2('gate', 'ground', 'gate', 'Gate', [0, 0]),
+          placeV2('pumps', 'plant', 'room', 'Pumps', [20, 0], { audience: 'hidden' }),
+        ],
+        paths: [
+          pathV2('ground', [
+            [0, 0],
+            [20, 0],
+          ]),
+          pathV2(
+            'plant',
+            [
+              [20, 0],
+              [40, 0],
+            ],
+            { audience: 'hidden' },
+          ),
+        ],
+        connectors: [
+          connectorV2(
+            'door',
+            'entrance',
+            [
+              ['ground', [20, 0]],
+              ['plant', [20, 0]],
+            ],
+            { audience: 'hidden' },
+          ),
+        ],
+      }),
+    );
+    const go = (audience?: 'all') =>
+      findWayfindingRouteV2(graph, {
+        from: place('gate'),
+        to: place('pumps'),
+        profile: WALK,
+        audience,
+      });
+    expect(routeOf(go('all')).legs[1]?.level.buildingName).toBe('Plant House');
+    const publicAnswer = go();
+    expect(publicAnswer).toMatchObject({ kind: 'none', reason: 'unknown_place' });
+    expect(JSON.stringify(publicAnswer)).not.toContain('Plant');
   });
 });
 
@@ -1153,6 +1217,59 @@ describe('changes of level', () => {
     );
     expect(down.changes[0]?.fromPoint).toEqual(change.toPoint);
     expect(down.changes[0]?.toPoint).toEqual(change.fromPoint);
+  });
+
+  it('takes one change rather than two that cost the same, whichever the search meets first', () => {
+    // Walking from (0, 0) on l0 to (0, 0) on l2: along l0 and up the escalator at (36, 0), then
+    // back along l2; or a travelator to l1 at (0, 0) and another on to l2 at (36, 0), then back
+    // along l2. Both take 100 s, and the two-change way reaches l2 first.
+    const levels = [0, 1, 2].map((n) =>
+      levelV2(`l${n}`, n, box(-50, -50, 150, 50), { building: 'm' }),
+    );
+    const graph = graphOf(
+      mapV2({
+        levels,
+        buildings: [buildingV2('m', box(-50, -50, 150, 50))],
+        places: [placeV2('a', 'l0', 'room', 'A', [0, 0])],
+        paths: [
+          pathV2('l0', [
+            [0, 0],
+            [36, 0],
+          ]),
+          pathV2('l1', [
+            [0, 0],
+            [0, -10],
+          ]),
+          pathV2('l2', [
+            [36, 0],
+            [0, 0],
+          ]),
+        ],
+        connectors: [
+          connectorV2('escalator', 'escalator', [
+            ['l0', [36, 0]],
+            ['l2', [36, 0]],
+          ]),
+          connectorV2('travelator-1', 'travelator', [
+            ['l0', [0, 0]],
+            ['l1', [0, 0]],
+          ]),
+          connectorV2('travelator-2', 'travelator', [
+            ['l1', [0, 0]],
+            ['l2', [36, 0]],
+          ]),
+        ],
+      }),
+    );
+    const route = routeOf(
+      findWayfindingRouteV2(graph, {
+        from: position('l0', [0, 0]),
+        to: position('l2', [0, 0]),
+        profile: WALK,
+      }),
+    );
+    expect(changesOf(route)).toEqual(['escalator:escalator:l0>l2']);
+    expect(route.timeS).toBeCloseTo(100, 1);
   });
 
   it('charges a connector between levels of one ordinal for one level', () => {

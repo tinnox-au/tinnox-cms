@@ -358,6 +358,11 @@ describe('what a request may hold', () => {
       expect(() => go({ closed: closed as never })).toThrow(TypeError);
     }
     expect(go({ closed: { paths: new Set(['MAIN']) } })).toMatchObject({ reason: 'no_route' });
+    function* refs() {
+      yield 'main';
+    }
+    // @ts-expect-error A generator is not a list: the type refuses it, as the code does.
+    expect(() => go({ closed: { paths: refs() } })).toThrow(TypeError);
   });
 
   it('puts an end a centimetre from a junction on the junction', () => {
