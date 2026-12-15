@@ -205,12 +205,12 @@ A second study, 15 December 2026, of the signage products that sell wayfinding t
 
 | Layer | Geometry | Main properties |
 |---|---|---|
-| levels | Polygon (the floor's outline) | `ref`, `ordinal` (IMDF rule), `name`, `short_name`, `building` (ref or none), `outdoor` |
-| buildings | Polygon (footprint) | `ref`, `name` |
-| areas | Polygon | `ref`, `level`, `kind` (room, corridor, lobby, toilet, stairs, lift, building, yard, parking, other), `name`, `audience` |
-| places | Point | `ref`, `level`, `kind` (closed list: room, entrance, toilet, accessible toilet, lift, stairs, AED, first aid, assembly point, information, café, library, parking, accessible parking, gate, dock, weighbridge, office, kiosk), `name`, `code`, `audience` |
-| paths | LineString | `ref` (needed where a closure or a deep link names the path), `level`, `modes` (walk, vehicle or both), `step_free`, `oneway`, `max_height_m`, `audience`; ends snapped on the same level, as in stage 1A |
-| connectors | MultiPoint, one point per level it joins | `ref`, `kind` (lift, stairs, escalator, ramp, travelator, entrance between an outdoor level and a building's level), `levels`, `step_free`, `direction` (both, up, down), `audience` |
+| levels | Polygon (the floor's outline) | `ref`, `ordinal` (IMDF rule), `name`, `short_name`, `building` (ref or none), `outdoor`, `audience` |
+| buildings | Polygon (footprint) | `ref`, `name`, `audience` |
+| areas | Polygon | `ref`, `level`, `kind` (room, shop, corridor, lobby, toilet, stairs, lift, escalator, building, yard, parking, other), `name`, `audience` |
+| places | Point | `ref`, `level`, `kind` (closed list: room, shop, food, ATM, escalator, entrance, toilet, accessible toilet, lift, stairs, AED, first aid, assembly point, information, café, library, parking, accessible parking, gate, dock, weighbridge, office, kiosk), `name`, `code`, `audience` |
+| paths | LineString | `ref` (needed where a closure or a deep link names the path), `level`, `name`, `modes` (walk, vehicle or both), `step_free`, `oneway` (no; vehicles, where people still walk either way; all, for a turnstile lane or a flat travelator), `max_height_m`, `audience`; ends snapped on the same level, as in stage 1A |
+| connectors | MultiPoint, one point per level it joins | `ref`, `kind` (lift, stairs, escalator, ramp, travelator, entrance between an outdoor level and a building's level), `name`, `levels` (lowest first), `modes` (only a ramp or an entrance may take vehicles: a car park ramp), `step_free`, `direction` (both, forward or backward along `levels`, so an up escalator and an exit-only door are both written), `max_height_m`, `audience` |
 
 Closures are not part of a version (section 6.2): they come and go faster than versions.
 
@@ -720,3 +720,20 @@ Michael, on reading the second review: "say if we'd like to have QR code scannin
 4. He asked whether wayfinding is a separate application plugged into Apps, and whether it needs another server. Section 6.10 answers: it is part of the CMS, under Apps, with no new server through phase 5. Whether it is switched on per organisation is the new decision W16.
 5. W16: "per customer". TINNOX staff switch wayfinding on for an organisation, as they do web pages on screens.
 6. "okay, start phase 1", directed by this session on Fable 5.2 with sessions side by side. Steps 1.4 and 1.6 had a builder and a reviewer on the same model, against the rule of section 9; that is corrected, and the shopping centre map goes to Sonnet, since the checker verifies it.
+
+### 14.6 Phase 1, step 1.1: the format (2026-12-15)
+
+Branch `claude/wayfinding-phase-1`, commit `245bca1`, local. Built by Fable 5.2, reviewed twice by Opus 5.5: one High, six Medium and eight Low findings, all fixed in that commit. The table of section 5.2 is brought up to what was built.
+
+**What the review changed in the format:**
+
+1. A vehicle could not change level, so a basement car park could not be drawn. Connectors now carry `modes` and `max_height_m`.
+2. People could not be sent one way on one level (an exit-only door, a turnstile). A connector's `direction` is now read along its `levels`, and a path's `oneway` is no, vehicles or all.
+3. A copy of a checked map kept its mark. The checked map is now a class whose mark no copy, spread or cast carries, with a frozen document, and the graph builder must look before it reads.
+4. One hostile document of 9 MB cost 1.2 GB of memory, because every problem was listed. Anything from outside is now read by a bounded parser that stops at 50 problems.
+5. Hidden and public were not held consistent: everything on a hidden level is now hidden.
+6. References made in the format 1 conversion moved from one place to another when the file was edited. They no longer depend on file order.
+
+**Added beyond the plan's lists:** the kinds shop, food, ATM and escalator; `audience` on levels and buildings; names on paths and connectors. Place names need not be unique in format 2; a place is found by its reference.
+
+**Then:** steps 1.2, 1.3, 1.5 and the map of 1.6 run side by side, each in its own worktree. They run as subagents, not as sessions: the app starts a session only on Michael's own message, and step 1.1 finished on a background notice.
