@@ -1,0 +1,7141 @@
+{
+  "format": 2,
+  "levels": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0023884, -30.0012591],
+              [135.0068538, -30.0012591],
+              [135.0068538, -29.9989208],
+              [135.0023884, -29.9989208],
+              [135.0023884, -30.0012591]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "outside",
+          "ordinal": 0,
+          "name": "Outside",
+          "short_name": "Out",
+          "building": null,
+          "outdoor": true,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0049326, -30],
+              [135.0049326, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "b1",
+          "ordinal": -1,
+          "name": "Car park",
+          "short_name": "B1",
+          "building": "centre",
+          "outdoor": false,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0047769, -30],
+              [135.0047769, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "g",
+          "ordinal": 0,
+          "name": "Ground",
+          "short_name": "G",
+          "building": "centre",
+          "outdoor": false,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0047769, -30],
+              [135.0047769, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "l1",
+          "ordinal": 1,
+          "name": "Level 1",
+          "short_name": "L1",
+          "building": "centre",
+          "outdoor": false,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0047769, -30],
+              [135.0047769, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "l2",
+          "ordinal": 2,
+          "name": "Level 2",
+          "short_name": "L2",
+          "building": "centre",
+          "outdoor": false,
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "buildings": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0047769, -30],
+              [135.0047769, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "centre",
+          "name": "Demo Shopping Centre",
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "areas": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0049845, -30.0010342],
+              [135.0064384, -30.0010342],
+              [135.0064384, -30.0005396],
+              [135.0049845, -30.0005396],
+              [135.0049845, -30.0010342]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "car-park",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Car park",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.003323, -30.0004047],
+              [135.0045692, -30.0004047],
+              [135.0045692, -30.0001349],
+              [135.003323, -30.0001349],
+              [135.003323, -30.0004047]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "forecourt",
+          "level": "outside",
+          "kind": "yard",
+          "name": "Forecourt",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040499, -29.9992356],
+              [135.0059191, -29.9992356],
+              [135.0059191, -29.9990557],
+              [135.0040499, -29.9990557],
+              [135.0040499, -29.9992356]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "service-yard",
+          "level": "outside",
+          "kind": "yard",
+          "name": "Service yard",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031361, -29.999982],
+              [135.0047561, -29.999982],
+              [135.0047561, -29.9992985],
+              [135.0031361, -29.9992985],
+              [135.0031361, -29.999982]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "car-park-b1",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Car park B1",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -29.9999011],
+              [135.0046419, -29.9999011],
+              [135.0046419, -29.9993795],
+              [135.0032503, -29.9993795],
+              [135.0032503, -29.9999011]
+            ],
+            [
+              [135.0033126, -29.9998471],
+              [135.0045796, -29.9998471],
+              [135.0045796, -29.9994334],
+              [135.0033126, -29.9994334],
+              [135.0033126, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corridor-g",
+          "level": "g",
+          "kind": "corridor",
+          "name": "Corridor",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0032503, -30],
+              [135.0032503, -29.9999011],
+              [135.0031153, -29.9999011],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-g-sw",
+          "level": "g",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -30],
+              [135.0047769, -30],
+              [135.0047769, -29.9999011],
+              [135.0046419, -29.9999011],
+              [135.0046419, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-g-se",
+          "level": "g",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9993795],
+              [135.0032503, -29.9993795],
+              [135.0032503, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-g-nw",
+          "level": "g",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9993795],
+              [135.0047769, -29.9993795],
+              [135.0047769, -29.9992805],
+              [135.0046419, -29.9992805],
+              [135.0046419, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-g-ne",
+          "level": "g",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -30],
+              [135.0033957, -30],
+              [135.0033957, -29.9999011],
+              [135.0032503, -29.9999011],
+              [135.0032503, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Marlow Threads",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0033957, -30],
+              [135.0035411, -30],
+              [135.0035411, -29.9999011],
+              [135.0033957, -29.9999011],
+              [135.0033957, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Gwindle Gifts",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0035411, -30],
+              [135.0036865, -30],
+              [135.0036865, -29.9999011],
+              [135.0035411, -29.9999011],
+              [135.0035411, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s03",
+          "level": "g",
+          "kind": "shop",
+          "name": "Kestrel Footwear",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036865, -30],
+              [135.0038423, -30],
+              [135.0038423, -29.9999011],
+              [135.0036865, -29.9999011],
+              [135.0036865, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s04",
+          "level": "g",
+          "kind": "shop",
+          "name": "Lantern Lane Pharmacy",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0038423, -30],
+              [135.0040499, -30],
+              [135.0040499, -29.9999011],
+              [135.0038423, -29.9999011],
+              [135.0038423, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lobby-main",
+          "level": "g",
+          "kind": "lobby",
+          "name": "Main entrance lobby",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040499, -30],
+              [135.0041953, -30],
+              [135.0041953, -29.9999011],
+              [135.0040499, -29.9999011],
+              [135.0040499, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s05",
+          "level": "g",
+          "kind": "shop",
+          "name": "Wren & Willow Books",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0041953, -30],
+              [135.0043511, -30],
+              [135.0043511, -29.9999011],
+              [135.0041953, -29.9999011],
+              [135.0041953, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s06",
+          "level": "g",
+          "kind": "shop",
+          "name": "Copper Kettle Cafe",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0043511, -30],
+              [135.0044965, -30],
+              [135.0044965, -29.9999011],
+              [135.0043511, -29.9999011],
+              [135.0043511, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s07",
+          "level": "g",
+          "kind": "shop",
+          "name": "Juniper Optical",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0044965, -30],
+              [135.0046419, -30],
+              [135.0046419, -29.9999011],
+              [135.0044965, -29.9999011],
+              [135.0044965, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-s08",
+          "level": "g",
+          "kind": "shop",
+          "name": "Saltbush Sports",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -29.9993795],
+              [135.0034165, -29.9993795],
+              [135.0034165, -29.9992805],
+              [135.0032503, -29.9992805],
+              [135.0032503, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Nimbus Phones",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0034165, -29.9993795],
+              [135.0035826, -29.9993795],
+              [135.0035826, -29.9992805],
+              [135.0034165, -29.9992805],
+              [135.0034165, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Ochre Home & Garden",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0035826, -29.9993795],
+              [135.0037384, -29.9993795],
+              [135.0037384, -29.9992805],
+              [135.0035826, -29.9992805],
+              [135.0035826, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n03",
+          "level": "g",
+          "kind": "shop",
+          "name": "Thistle Toys",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0037384, -29.9993795],
+              [135.0038838, -29.9993795],
+              [135.0038838, -29.9992805],
+              [135.0037384, -29.9992805],
+              [135.0037384, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n04",
+          "level": "g",
+          "kind": "shop",
+          "name": "Quill & Ink Stationery",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0038838, -29.9993795],
+              [135.0040292, -29.9993795],
+              [135.0040292, -29.9992805],
+              [135.0038838, -29.9992805],
+              [135.0038838, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n05",
+          "level": "g",
+          "kind": "shop",
+          "name": "Fennel Bakehouse",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040292, -29.9993795],
+              [135.0042784, -29.9993795],
+              [135.0042784, -29.9993165],
+              [135.0040292, -29.9993165],
+              [135.0040292, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "plant-room",
+          "level": "g",
+          "kind": "room",
+          "name": "Plant room",
+          "audience": "hidden"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.004133, -29.9993165],
+              [135.0041746, -29.9993165],
+              [135.0041746, -29.9992805],
+              [135.004133, -29.9992805],
+              [135.004133, -29.9993165]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "service-corridor",
+          "level": "g",
+          "kind": "corridor",
+          "name": "Service corridor",
+          "audience": "hidden"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0042784, -29.9993795],
+              [135.004403, -29.9993795],
+              [135.004403, -29.9992805],
+              [135.0042784, -29.9992805],
+              [135.0042784, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n06",
+          "level": "g",
+          "kind": "shop",
+          "name": "Hobbleby Furniture",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.004403, -29.9993795],
+              [135.0045276, -29.9993795],
+              [135.0045276, -29.9992805],
+              [135.004403, -29.9992805],
+              [135.004403, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n07",
+          "level": "g",
+          "kind": "shop",
+          "name": "Harbourlight Jewellers",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0045276, -29.9993795],
+              [135.0046419, -29.9993795],
+              [135.0046419, -29.9992805],
+              [135.0045276, -29.9992805],
+              [135.0045276, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-n08",
+          "level": "g",
+          "kind": "shop",
+          "name": "Zimbly Kids Wear",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9999011],
+              [135.0032503, -29.9999011],
+              [135.0032503, -29.9996852],
+              [135.0031153, -29.9996852],
+              [135.0031153, -29.9999011]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-w01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Tidewater Travel",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9996852],
+              [135.0032503, -29.9996852],
+              [135.0032503, -29.9995953],
+              [135.0031153, -29.9995953],
+              [135.0031153, -29.9996852]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lobby-exit",
+          "level": "g",
+          "kind": "lobby",
+          "name": "West exit lobby",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9995953],
+              [135.0032503, -29.9995953],
+              [135.0032503, -29.9993795],
+              [135.0031153, -29.9993795],
+              [135.0031153, -29.9995953]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-w02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Bramble Florist",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9999011],
+              [135.0047769, -29.9999011],
+              [135.0047769, -29.9996852],
+              [135.0046419, -29.9996852],
+              [135.0046419, -29.9999011]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-e01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Cobble Lane Shoes",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9996852],
+              [135.0047769, -29.9996852],
+              [135.0047769, -29.9995953],
+              [135.0046419, -29.9995953],
+              [135.0046419, -29.9996852]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lobby-east",
+          "level": "g",
+          "kind": "lobby",
+          "name": "East entrance lobby",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9995953],
+              [135.0047769, -29.9995953],
+              [135.0047769, -29.9993795],
+              [135.0046419, -29.9993795],
+              [135.0046419, -29.9995953]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-g-e02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Brillox Electronics",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036346, -29.9998471],
+              [135.0037592, -29.9998471],
+              [135.0037592, -29.9997572],
+              [135.0036346, -29.9997572],
+              [135.0036346, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "toilets-g",
+          "level": "g",
+          "kind": "toilet",
+          "name": "Toilets",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0037799, -29.9998471],
+              [135.003863, -29.9998471],
+              [135.003863, -29.9997572],
+              [135.0037799, -29.9997572],
+              [135.0037799, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "toilets-acc-g",
+          "level": "g",
+          "kind": "toilet",
+          "name": "Accessible toilet",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039149, -29.9998471],
+              [135.0039773, -29.9998471],
+              [135.0039773, -29.9994334],
+              [135.0039149, -29.9994334],
+              [135.0039149, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "cross-g",
+          "level": "g",
+          "kind": "corridor",
+          "name": "Cross corridor",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -29.9999011],
+              [135.0046419, -29.9999011],
+              [135.0046419, -29.9993795],
+              [135.0032503, -29.9993795],
+              [135.0032503, -29.9999011]
+            ],
+            [
+              [135.0033126, -29.9998471],
+              [135.0045796, -29.9998471],
+              [135.0045796, -29.9994334],
+              [135.0033126, -29.9994334],
+              [135.0033126, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corridor-l1",
+          "level": "l1",
+          "kind": "corridor",
+          "name": "Corridor",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0032503, -30],
+              [135.0032503, -29.9999011],
+              [135.0031153, -29.9999011],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l1-sw",
+          "level": "l1",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -30],
+              [135.0047769, -30],
+              [135.0047769, -29.9999011],
+              [135.0046419, -29.9999011],
+              [135.0046419, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l1-se",
+          "level": "l1",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9993795],
+              [135.0032503, -29.9993795],
+              [135.0032503, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l1-nw",
+          "level": "l1",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9993795],
+              [135.0047769, -29.9993795],
+              [135.0047769, -29.9992805],
+              [135.0046419, -29.9992805],
+              [135.0046419, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l1-ne",
+          "level": "l1",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -30],
+              [135.0034165, -30],
+              [135.0034165, -29.9999011],
+              [135.0032503, -29.9999011],
+              [135.0032503, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Alder Outfitters",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0034165, -30],
+              [135.0035411, -30],
+              [135.0035411, -29.9999011],
+              [135.0034165, -29.9999011],
+              [135.0034165, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Pebble Pets",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0035411, -30],
+              [135.003728, -30],
+              [135.003728, -29.9999011],
+              [135.0035411, -29.9999011],
+              [135.0035411, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s03",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Moss & Cedar Skincare",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.003728, -30],
+              [135.0039149, -30],
+              [135.0039149, -29.9999011],
+              [135.003728, -29.9999011],
+              [135.003728, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s04",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Orchard Fresh Juice",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039149, -30],
+              [135.0040396, -30],
+              [135.0040396, -29.9999011],
+              [135.0039149, -29.9999011],
+              [135.0039149, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s05",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Ironbark Tools",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040396, -30],
+              [135.0042057, -30],
+              [135.0042057, -29.9999011],
+              [135.0040396, -29.9999011],
+              [135.0040396, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s06",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Linen & Lark",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0042057, -30],
+              [135.0043719, -30],
+              [135.0043719, -29.9999011],
+              [135.0042057, -29.9999011],
+              [135.0042057, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s07",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Sparrow Games",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0043719, -30],
+              [135.0046419, -30],
+              [135.0046419, -29.9999011],
+              [135.0043719, -29.9999011],
+              [135.0043719, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-s08",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Quartz Watches",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -29.9993795],
+              [135.0033957, -29.9993795],
+              [135.0033957, -29.9992805],
+              [135.0032503, -29.9992805],
+              [135.0032503, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Larkspur Ladies Wear",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0033957, -29.9993795],
+              [135.0035411, -29.9993795],
+              [135.0035411, -29.9992805],
+              [135.0033957, -29.9992805],
+              [135.0033957, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Bellbird Baby",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0035411, -29.9993795],
+              [135.003728, -29.9993795],
+              [135.003728, -29.9992805],
+              [135.0035411, -29.9992805],
+              [135.0035411, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n03",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Rowan Menswear",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.003728, -29.9993795],
+              [135.0038942, -29.9993795],
+              [135.0038942, -29.9992805],
+              [135.003728, -29.9992805],
+              [135.003728, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n04",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Tansy Tea House",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0038942, -29.9993795],
+              [135.0040396, -29.9993795],
+              [135.0040396, -29.9992805],
+              [135.0038942, -29.9992805],
+              [135.0038942, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n05",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Cinder Pizza Bar",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040396, -29.9993795],
+              [135.0042265, -29.9993795],
+              [135.0042265, -29.9992805],
+              [135.0040396, -29.9992805],
+              [135.0040396, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n06",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Mosaic Crafts",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0042265, -29.9993795],
+              [135.0044342, -29.9993795],
+              [135.0044342, -29.9992805],
+              [135.0042265, -29.9992805],
+              [135.0042265, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n07",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Pewter & Plum Homewares",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0044342, -29.9993795],
+              [135.0046419, -29.9993795],
+              [135.0046419, -29.9992805],
+              [135.0044342, -29.9992805],
+              [135.0044342, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-n08",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Zephyr Cycles",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9999011],
+              [135.0032503, -29.9999011],
+              [135.0032503, -29.9996223],
+              [135.0031153, -29.9996223],
+              [135.0031153, -29.9999011]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-w01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Gilly's Music",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9996223],
+              [135.0032503, -29.9996223],
+              [135.0032503, -29.9993795],
+              [135.0031153, -29.9993795],
+              [135.0031153, -29.9996223]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-w02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Hollow Oak Antiques",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9999011],
+              [135.0047769, -29.9999011],
+              [135.0047769, -29.9996583],
+              [135.0046419, -29.9996583],
+              [135.0046419, -29.9999011]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-e01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Sunfern Beauty",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9996583],
+              [135.0047769, -29.9996583],
+              [135.0047769, -29.9993795],
+              [135.0046419, -29.9993795],
+              [135.0046419, -29.9996583]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l1-e02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Tern Phone Repair",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036346, -29.9998471],
+              [135.0037592, -29.9998471],
+              [135.0037592, -29.9997572],
+              [135.0036346, -29.9997572],
+              [135.0036346, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "toilets-l1",
+          "level": "l1",
+          "kind": "toilet",
+          "name": "Toilets",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0037799, -29.9998471],
+              [135.003863, -29.9998471],
+              [135.003863, -29.9997572],
+              [135.0037799, -29.9997572],
+              [135.0037799, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "toilets-acc-l1",
+          "level": "l1",
+          "kind": "toilet",
+          "name": "Accessible toilet",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039149, -29.9998471],
+              [135.0039773, -29.9998471],
+              [135.0039773, -29.9994334],
+              [135.0039149, -29.9994334],
+              [135.0039149, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "cross-l1",
+          "level": "l1",
+          "kind": "corridor",
+          "name": "Cross corridor",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -29.9999011],
+              [135.0046419, -29.9999011],
+              [135.0046419, -29.9993795],
+              [135.0032503, -29.9993795],
+              [135.0032503, -29.9999011]
+            ],
+            [
+              [135.0033126, -29.9998471],
+              [135.0045796, -29.9998471],
+              [135.0045796, -29.9994334],
+              [135.0033126, -29.9994334],
+              [135.0033126, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corridor-l2",
+          "level": "l2",
+          "kind": "corridor",
+          "name": "Corridor",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -30],
+              [135.0032503, -30],
+              [135.0032503, -29.9999011],
+              [135.0031153, -29.9999011],
+              [135.0031153, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l2-sw",
+          "level": "l2",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -30],
+              [135.0047769, -30],
+              [135.0047769, -29.9999011],
+              [135.0046419, -29.9999011],
+              [135.0046419, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l2-se",
+          "level": "l2",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9993795],
+              [135.0032503, -29.9993795],
+              [135.0032503, -29.9992805],
+              [135.0031153, -29.9992805],
+              [135.0031153, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l2-nw",
+          "level": "l2",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9993795],
+              [135.0047769, -29.9993795],
+              [135.0047769, -29.9992805],
+              [135.0046419, -29.9992805],
+              [135.0046419, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "corner-l2-ne",
+          "level": "l2",
+          "kind": "room",
+          "name": "Storage",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -30],
+              [135.003458, -30],
+              [135.003458, -29.9999011],
+              [135.0032503, -29.9999011],
+              [135.0032503, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Delphine Dresses",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.003458, -30],
+              [135.0036034, -30],
+              [135.0036034, -29.9999011],
+              [135.003458, -29.9999011],
+              [135.003458, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s02",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Kite Hobby Shop",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036034, -30],
+              [135.0037696, -30],
+              [135.0037696, -29.9999011],
+              [135.0036034, -29.9999011],
+              [135.0036034, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s03",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Bluegum Outdoors",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0037696, -30],
+              [135.0039357, -30],
+              [135.0039357, -29.9999011],
+              [135.0037696, -29.9999011],
+              [135.0037696, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s04",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Rivet Denim",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039357, -30],
+              [135.0040811, -30],
+              [135.0040811, -29.9999011],
+              [135.0039357, -29.9999011],
+              [135.0039357, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s05",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Lumen Lighting",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040811, -30],
+              [135.004268, -30],
+              [135.004268, -29.9999011],
+              [135.0040811, -29.9999011],
+              [135.0040811, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s06",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Cornflower Cards",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.004268, -30],
+              [135.0044134, -30],
+              [135.0044134, -29.9999011],
+              [135.004268, -29.9999011],
+              [135.004268, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s07",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Poppy's Pretzels",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0044134, -30],
+              [135.0046419, -30],
+              [135.0046419, -29.9999011],
+              [135.0044134, -29.9999011],
+              [135.0044134, -30]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-s08",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Teal Tea Bar",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0032503, -29.9993795],
+              [135.0033957, -29.9993795],
+              [135.0033957, -29.9992805],
+              [135.0032503, -29.9992805],
+              [135.0032503, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Marigold Maternity",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0033957, -29.9993795],
+              [135.0036034, -29.9993795],
+              [135.0036034, -29.9992805],
+              [135.0033957, -29.9992805],
+              [135.0033957, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n02",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Basalt Bags",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036034, -29.9993795],
+              [135.0037696, -29.9993795],
+              [135.0037696, -29.9992805],
+              [135.0036034, -29.9992805],
+              [135.0036034, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n03",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Quorra Spice Kitchen",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0037696, -29.9993795],
+              [135.0039149, -29.9993795],
+              [135.0039149, -29.9992805],
+              [135.0037696, -29.9992805],
+              [135.0037696, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n04",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Opal Gym Wear",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039149, -29.9993795],
+              [135.0041019, -29.9993795],
+              [135.0041019, -29.9992805],
+              [135.0039149, -29.9992805],
+              [135.0039149, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n05",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Skylark Sleep Shop",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0041019, -29.9993795],
+              [135.0042888, -29.9993795],
+              [135.0042888, -29.9992805],
+              [135.0041019, -29.9992805],
+              [135.0041019, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n06",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Gumnut Gifts",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0042888, -29.9993795],
+              [135.0044342, -29.9993795],
+              [135.0044342, -29.9992805],
+              [135.0042888, -29.9992805],
+              [135.0042888, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n07",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Ripple Swimwear",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0044342, -29.9993795],
+              [135.0046419, -29.9993795],
+              [135.0046419, -29.9992805],
+              [135.0044342, -29.9992805],
+              [135.0044342, -29.9993795]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-n08",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Parlour Hair Studio",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9999011],
+              [135.0032503, -29.9999011],
+              [135.0032503, -29.9996852],
+              [135.0031153, -29.9996852],
+              [135.0031153, -29.9999011]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-w01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Nook Cushions",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0031153, -29.9996852],
+              [135.0032503, -29.9996852],
+              [135.0032503, -29.9993795],
+              [135.0031153, -29.9993795],
+              [135.0031153, -29.9996852]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-w02",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Cask & Crumb Bakery",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9999011],
+              [135.0047769, -29.9999011],
+              [135.0047769, -29.9995953],
+              [135.0046419, -29.9995953],
+              [135.0046419, -29.9999011]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-e01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Willet & Co. Tailors",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0046419, -29.9995953],
+              [135.0047769, -29.9995953],
+              [135.0047769, -29.9993795],
+              [135.0046419, -29.9993795],
+              [135.0046419, -29.9995953]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "shop-l2-e02",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Bayleaf Bistro",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036346, -29.9998471],
+              [135.0037592, -29.9998471],
+              [135.0037592, -29.9997572],
+              [135.0036346, -29.9997572],
+              [135.0036346, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "toilets-l2",
+          "level": "l2",
+          "kind": "toilet",
+          "name": "Toilets",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0037799, -29.9998471],
+              [135.003863, -29.9998471],
+              [135.003863, -29.9997572],
+              [135.0037799, -29.9997572],
+              [135.0037799, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "toilets-acc-l2",
+          "level": "l2",
+          "kind": "toilet",
+          "name": "Accessible toilet",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039876, -29.9998471],
+              [135.0044653, -29.9998471],
+              [135.0044653, -29.9995953],
+              [135.0039876, -29.9995953],
+              [135.0039876, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "food-court",
+          "level": "l2",
+          "kind": "other",
+          "name": "Food Court",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039149, -29.9998471],
+              [135.0039773, -29.9998471],
+              [135.0039773, -29.9994334],
+              [135.0039149, -29.9994334],
+              [135.0039149, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "cross-l2",
+          "level": "l2",
+          "kind": "corridor",
+          "name": "Cross corridor",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0034684, -29.9998471],
+              [135.00351, -29.9998471],
+              [135.00351, -29.9998111],
+              [135.0034684, -29.9998111],
+              [135.0034684, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-a-b1",
+          "level": "b1",
+          "kind": "lift",
+          "name": "Lift A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0045069, -29.9994694],
+              [135.0045484, -29.9994694],
+              [135.0045484, -29.9994334],
+              [135.0045069, -29.9994334],
+              [135.0045069, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-b-b1",
+          "level": "b1",
+          "kind": "lift",
+          "name": "Lift B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0033126, -29.9997932],
+              [135.0033542, -29.9997932],
+              [135.0033542, -29.9997572],
+              [135.0033126, -29.9997572],
+              [135.0033126, -29.9997932]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-a-b1",
+          "level": "b1",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.004538, -29.9995234],
+              [135.0045796, -29.9995234],
+              [135.0045796, -29.9994874],
+              [135.004538, -29.9994874],
+              [135.004538, -29.9995234]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-b-b1",
+          "level": "b1",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036138, -29.9994694],
+              [135.0036553, -29.9994694],
+              [135.0036553, -29.9994334],
+              [135.0036138, -29.9994334],
+              [135.0036138, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-bg-up-b1",
+          "level": "b1",
+          "kind": "escalator",
+          "name": "Escalator up to Ground",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036969, -29.9994694],
+              [135.0037384, -29.9994694],
+              [135.0037384, -29.9994334],
+              [135.0036969, -29.9994334],
+              [135.0036969, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-bg-down-b1",
+          "level": "b1",
+          "kind": "escalator",
+          "name": "Escalator down to Car park",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0034684, -29.9998471],
+              [135.00351, -29.9998471],
+              [135.00351, -29.9998111],
+              [135.0034684, -29.9998111],
+              [135.0034684, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-a-g",
+          "level": "g",
+          "kind": "lift",
+          "name": "Lift A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0045069, -29.9994694],
+              [135.0045484, -29.9994694],
+              [135.0045484, -29.9994334],
+              [135.0045069, -29.9994334],
+              [135.0045069, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-b-g",
+          "level": "g",
+          "kind": "lift",
+          "name": "Lift B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0033126, -29.9997932],
+              [135.0033542, -29.9997932],
+              [135.0033542, -29.9997572],
+              [135.0033126, -29.9997572],
+              [135.0033126, -29.9997932]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-a-g",
+          "level": "g",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.004538, -29.9995234],
+              [135.0045796, -29.9995234],
+              [135.0045796, -29.9994874],
+              [135.004538, -29.9994874],
+              [135.004538, -29.9995234]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-b-g",
+          "level": "g",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036138, -29.9994694],
+              [135.0036553, -29.9994694],
+              [135.0036553, -29.9994334],
+              [135.0036138, -29.9994334],
+              [135.0036138, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-bg-up-g",
+          "level": "g",
+          "kind": "escalator",
+          "name": "Escalator up to Ground",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0036969, -29.9994694],
+              [135.0037384, -29.9994694],
+              [135.0037384, -29.9994334],
+              [135.0036969, -29.9994334],
+              [135.0036969, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-bg-down-g",
+          "level": "g",
+          "kind": "escalator",
+          "name": "Escalator down to Car park",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039253, -29.9994694],
+              [135.0039669, -29.9994694],
+              [135.0039669, -29.9994334],
+              [135.0039253, -29.9994334],
+              [135.0039253, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-gl1-up-g",
+          "level": "g",
+          "kind": "escalator",
+          "name": "Escalator up to Level 1",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040084, -29.9994694],
+              [135.0040499, -29.9994694],
+              [135.0040499, -29.9994334],
+              [135.0040084, -29.9994334],
+              [135.0040084, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-gl1-down-g",
+          "level": "g",
+          "kind": "escalator",
+          "name": "Escalator down to Ground",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0034684, -29.9998471],
+              [135.00351, -29.9998471],
+              [135.00351, -29.9998111],
+              [135.0034684, -29.9998111],
+              [135.0034684, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-a-l1",
+          "level": "l1",
+          "kind": "lift",
+          "name": "Lift A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0045069, -29.9994694],
+              [135.0045484, -29.9994694],
+              [135.0045484, -29.9994334],
+              [135.0045069, -29.9994334],
+              [135.0045069, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-b-l1",
+          "level": "l1",
+          "kind": "lift",
+          "name": "Lift B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0033126, -29.9997932],
+              [135.0033542, -29.9997932],
+              [135.0033542, -29.9997572],
+              [135.0033126, -29.9997572],
+              [135.0033126, -29.9997932]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-a-l1",
+          "level": "l1",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.004538, -29.9995234],
+              [135.0045796, -29.9995234],
+              [135.0045796, -29.9994874],
+              [135.004538, -29.9994874],
+              [135.004538, -29.9995234]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-b-l1",
+          "level": "l1",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0039253, -29.9994694],
+              [135.0039669, -29.9994694],
+              [135.0039669, -29.9994334],
+              [135.0039253, -29.9994334],
+              [135.0039253, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-gl1-up-l1",
+          "level": "l1",
+          "kind": "escalator",
+          "name": "Escalator up to Level 1",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0040084, -29.9994694],
+              [135.0040499, -29.9994694],
+              [135.0040499, -29.9994334],
+              [135.0040084, -29.9994334],
+              [135.0040084, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-gl1-down-l1",
+          "level": "l1",
+          "kind": "escalator",
+          "name": "Escalator down to Ground",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0042369, -29.9994694],
+              [135.0042784, -29.9994694],
+              [135.0042784, -29.9994334],
+              [135.0042369, -29.9994334],
+              [135.0042369, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-l1l2-up-l1",
+          "level": "l1",
+          "kind": "escalator",
+          "name": "Escalator up to Level 2",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0043199, -29.9994694],
+              [135.0043615, -29.9994694],
+              [135.0043615, -29.9994334],
+              [135.0043199, -29.9994334],
+              [135.0043199, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-l1l2-down-l1",
+          "level": "l1",
+          "kind": "escalator",
+          "name": "Escalator down to Level 1",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0034684, -29.9998471],
+              [135.00351, -29.9998471],
+              [135.00351, -29.9998111],
+              [135.0034684, -29.9998111],
+              [135.0034684, -29.9998471]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-a-l2",
+          "level": "l2",
+          "kind": "lift",
+          "name": "Lift A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0045069, -29.9994694],
+              [135.0045484, -29.9994694],
+              [135.0045484, -29.9994334],
+              [135.0045069, -29.9994334],
+              [135.0045069, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "lift-b-l2",
+          "level": "l2",
+          "kind": "lift",
+          "name": "Lift B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0033126, -29.9997932],
+              [135.0033542, -29.9997932],
+              [135.0033542, -29.9997572],
+              [135.0033126, -29.9997572],
+              [135.0033126, -29.9997932]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-a-l2",
+          "level": "l2",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.004538, -29.9995234],
+              [135.0045796, -29.9995234],
+              [135.0045796, -29.9994874],
+              [135.004538, -29.9994874],
+              [135.004538, -29.9995234]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-b-l2",
+          "level": "l2",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0042369, -29.9994694],
+              [135.0042784, -29.9994694],
+              [135.0042784, -29.9994334],
+              [135.0042369, -29.9994334],
+              [135.0042369, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-l1l2-up-l2",
+          "level": "l2",
+          "kind": "escalator",
+          "name": "Escalator up to Level 2",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0043199, -29.9994694],
+              [135.0043615, -29.9994694],
+              [135.0043615, -29.9994334],
+              [135.0043199, -29.9994334],
+              [135.0043199, -29.9994694]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "esc-l1l2-down-l2",
+          "level": "l2",
+          "kind": "escalator",
+          "name": "Escalator down to Level 1",
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "places": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0024923, -30.0003597]
+        },
+        "properties": {
+          "ref": "gate",
+          "level": "outside",
+          "kind": "gate",
+          "name": "Main Gate",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041694, -29.9991322]
+        },
+        "properties": {
+          "ref": "dock",
+          "level": "outside",
+          "kind": "dock",
+          "name": "Loading Dock",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0051195, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-acc-493",
+          "level": "outside",
+          "kind": "accessible_parking",
+          "name": "Accessible space 1",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0051611, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-acc-497",
+          "level": "outside",
+          "kind": "accessible_parking",
+          "name": "Accessible space 2",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0052026, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-acc-501",
+          "level": "outside",
+          "kind": "accessible_parking",
+          "name": "Accessible space 3",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0052442, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-acc-505",
+          "level": "outside",
+          "kind": "accessible_parking",
+          "name": "Accessible space 4",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0052857, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-acc-509",
+          "level": "outside",
+          "kind": "accessible_parking",
+          "name": "Accessible space 5",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0053272, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-acc-513",
+          "level": "outside",
+          "kind": "accessible_parking",
+          "name": "Accessible space 6",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0051299, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-494s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 01",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.005213, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-502s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 02",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0052961, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-510s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 03",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0053792, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-518s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 04",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0054622, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-526s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 05",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0055453, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-534s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 06",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0056284, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-542s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 07",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0057115, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-550s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 08",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0057945, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-558s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 09",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0058776, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-566s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 10",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0059607, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-574s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 11",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0060438, -30.0007779]
+        },
+        "properties": {
+          "ref": "space-582s",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 12",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0054415, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-524n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 13",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0055245, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-532n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 14",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0056076, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-540n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 15",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0056907, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-548n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 16",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0057738, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-556n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 17",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0058568, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-564n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 18",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0059399, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-572n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 19",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.006023, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-580n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 20",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0061061, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-588n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 21",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0061891, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-596n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 22",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0062722, -30.0007509]
+        },
+        "properties": {
+          "ref": "space-604n",
+          "level": "outside",
+          "kind": "parking",
+          "name": "Space 23",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034269, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-330a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-01",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034269, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-330b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-02",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0035307, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-340a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-03",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0035307, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-340b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-04",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036346, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-350a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-05",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036346, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-350b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-06",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0037384, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-360a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-07",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0037384, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-360b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-08",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038423, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-370a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-09",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038423, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-370b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-10",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0039461, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-380a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-11",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0039461, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-380b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-12",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0040499, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-390a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-13",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0040499, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-390b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-14",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041538, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-400a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-15",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041538, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-400b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-16",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0042576, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-410a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-17",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0042576, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-410b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-18",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0043615, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-420a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-19",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0043615, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-420b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-20",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0044653, -29.9996538]
+        },
+        "properties": {
+          "ref": "bay-b1-430a",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-21",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0044653, -29.9996268]
+        },
+        "properties": {
+          "ref": "bay-b1-430b",
+          "level": "b1",
+          "kind": "parking",
+          "name": "Bay B1-22",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0033438, -29.9998606]
+        },
+        "properties": {
+          "ref": "bay-b1-acc-322",
+          "level": "b1",
+          "kind": "accessible_parking",
+          "name": "Accessible bay B1-A1",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0033853, -29.9998606]
+        },
+        "properties": {
+          "ref": "bay-b1-acc-326",
+          "level": "b1",
+          "kind": "accessible_parking",
+          "name": "Accessible bay B1-A2",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034269, -29.9998606]
+        },
+        "properties": {
+          "ref": "bay-b1-acc-330",
+          "level": "b1",
+          "kind": "accessible_parking",
+          "name": "Accessible bay B1-A3",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.003323, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Marlow Threads",
+          "code": "G.S01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034684, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Gwindle Gifts",
+          "code": "G.S02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036138, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s03",
+          "level": "g",
+          "kind": "shop",
+          "name": "Kestrel Footwear",
+          "code": "G.S03",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0037644, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s04",
+          "level": "g",
+          "kind": "shop",
+          "name": "Lantern Lane Pharmacy",
+          "code": "G.S04",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041226, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s05",
+          "level": "g",
+          "kind": "shop",
+          "name": "Wren & Willow Books",
+          "code": "G.S05",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0042732, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s06",
+          "level": "g",
+          "kind": "cafe",
+          "name": "Copper Kettle Cafe",
+          "code": "G.S06",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0044238, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s07",
+          "level": "g",
+          "kind": "shop",
+          "name": "Juniper Optical",
+          "code": "G.S07",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045692, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-g-s08",
+          "level": "g",
+          "kind": "shop",
+          "name": "Saltbush Sports",
+          "code": "G.S08",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0033334, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Nimbus Phones",
+          "code": "G.N01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034996, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Ochre Home & Garden",
+          "code": "G.N02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036605, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n03",
+          "level": "g",
+          "kind": "shop",
+          "name": "Thistle Toys",
+          "code": "G.N03",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038111, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n04",
+          "level": "g",
+          "kind": "shop",
+          "name": "Quill & Ink Stationery",
+          "code": "G.N04",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0039565, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n05",
+          "level": "g",
+          "kind": "food",
+          "name": "Fennel Bakehouse",
+          "code": "G.N05",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041538, -29.999339]
+        },
+        "properties": {
+          "ref": "plant-room",
+          "level": "g",
+          "kind": "room",
+          "name": "Plant Room",
+          "code": null,
+          "audience": "hidden"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0043407, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n06",
+          "level": "g",
+          "kind": "shop",
+          "name": "Hobbleby Furniture",
+          "code": "G.N06",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0044653, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n07",
+          "level": "g",
+          "kind": "shop",
+          "name": "Harbourlight Jewellers",
+          "code": "G.N07",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045847, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-g-n08",
+          "level": "g",
+          "kind": "shop",
+          "name": "Zimbly Kids Wear",
+          "code": "G.N08",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032659, -29.9997932]
+        },
+        "properties": {
+          "ref": "shop-g-w01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Tidewater Travel",
+          "code": "G.W01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032659, -29.9994874]
+        },
+        "properties": {
+          "ref": "shop-g-w02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Bramble Florist",
+          "code": "G.W02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0046263, -29.9997932]
+        },
+        "properties": {
+          "ref": "shop-g-e01",
+          "level": "g",
+          "kind": "shop",
+          "name": "Cobble Lane Shoes",
+          "code": "G.E01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0046263, -29.9994874]
+        },
+        "properties": {
+          "ref": "shop-g-e02",
+          "level": "g",
+          "kind": "shop",
+          "name": "Brillox Electronics",
+          "code": "G.E02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036969, -29.9998606]
+        },
+        "properties": {
+          "ref": "toilets-g",
+          "level": "g",
+          "kind": "toilet",
+          "name": "Toilets",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038215, -29.9998606]
+        },
+        "properties": {
+          "ref": "toilets-acc-g",
+          "level": "g",
+          "kind": "accessible_toilet",
+          "name": "Accessible Toilet",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0039617, -29.9999281]
+        },
+        "properties": {
+          "ref": "info-g",
+          "level": "g",
+          "kind": "information",
+          "name": "Information Desk",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0040915, -29.9998606]
+        },
+        "properties": {
+          "ref": "atm-g-1",
+          "level": "g",
+          "kind": "atm",
+          "name": "ATM 1",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041746, -29.9998606]
+        },
+        "properties": {
+          "ref": "atm-g-2",
+          "level": "g",
+          "kind": "atm",
+          "name": "ATM 2",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0043615, -29.9998606]
+        },
+        "properties": {
+          "ref": "aed-g",
+          "level": "g",
+          "kind": "aed",
+          "name": "Defibrillator (AED)",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0044446, -29.9998606]
+        },
+        "properties": {
+          "ref": "first-aid-g",
+          "level": "g",
+          "kind": "first_aid",
+          "name": "First Aid",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0039461, -29.9999865]
+        },
+        "properties": {
+          "ref": "entrance-main",
+          "level": "g",
+          "kind": "entrance",
+          "name": "Main Entrance",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0047613, -29.9996403]
+        },
+        "properties": {
+          "ref": "entrance-east",
+          "level": "g",
+          "kind": "entrance",
+          "name": "East Entrance",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0031309, -29.9996403]
+        },
+        "properties": {
+          "ref": "entrance-exit",
+          "level": "g",
+          "kind": "entrance",
+          "name": "West Exit",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0033334, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Alder Outfitters",
+          "code": "L1.S01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034788, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Pebble Pets",
+          "code": "L1.S02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036346, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s03",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Moss & Cedar Skincare",
+          "code": "L1.S03",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038215, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s04",
+          "level": "l1",
+          "kind": "food",
+          "name": "Orchard Fresh Juice",
+          "code": "L1.S04",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0039773, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s05",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Ironbark Tools",
+          "code": "L1.S05",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041226, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s06",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Linen & Lark",
+          "code": "L1.S06",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0042888, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s07",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Sparrow Games",
+          "code": "L1.S07",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045069, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l1-s08",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Quartz Watches",
+          "code": "L1.S08",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.003323, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Larkspur Ladies Wear",
+          "code": "L1.N01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034684, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Bellbird Baby",
+          "code": "L1.N02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036346, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n03",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Rowan Menswear",
+          "code": "L1.N03",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038111, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n04",
+          "level": "l1",
+          "kind": "cafe",
+          "name": "Tansy Tea House",
+          "code": "L1.N04",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0039669, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n05",
+          "level": "l1",
+          "kind": "food",
+          "name": "Cinder Pizza Bar",
+          "code": "L1.N05",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.004133, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n06",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Mosaic Crafts",
+          "code": "L1.N06",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0043303, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n07",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Pewter & Plum Homewares",
+          "code": "L1.N07",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.004538, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l1-n08",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Zephyr Cycles",
+          "code": "L1.N08",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032659, -29.9997617]
+        },
+        "properties": {
+          "ref": "shop-l1-w01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Gilly's Music",
+          "code": "L1.W01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032659, -29.9995009]
+        },
+        "properties": {
+          "ref": "shop-l1-w02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Hollow Oak Antiques",
+          "code": "L1.W02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0046263, -29.9997797]
+        },
+        "properties": {
+          "ref": "shop-l1-e01",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Sunfern Beauty",
+          "code": "L1.E01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0046263, -29.9995189]
+        },
+        "properties": {
+          "ref": "shop-l1-e02",
+          "level": "l1",
+          "kind": "shop",
+          "name": "Tern Phone Repair",
+          "code": "L1.E02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036969, -29.9998606]
+        },
+        "properties": {
+          "ref": "toilets-l1",
+          "level": "l1",
+          "kind": "toilet",
+          "name": "Toilets",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038215, -29.9998606]
+        },
+        "properties": {
+          "ref": "toilets-acc-l1",
+          "level": "l1",
+          "kind": "accessible_toilet",
+          "name": "Accessible Toilet",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0033542, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Delphine Dresses",
+          "code": "L2.S01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0035307, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s02",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Kite Hobby Shop",
+          "code": "L2.S02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036865, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s03",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Bluegum Outdoors",
+          "code": "L2.S03",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038526, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s04",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Rivet Denim",
+          "code": "L2.S04",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0040084, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s05",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Lumen Lighting",
+          "code": "L2.S05",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041746, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s06",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Cornflower Cards",
+          "code": "L2.S06",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0043407, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s07",
+          "level": "l2",
+          "kind": "food",
+          "name": "Poppy's Pretzels",
+          "code": "L2.S07",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045276, -29.9998876]
+        },
+        "properties": {
+          "ref": "shop-l2-s08",
+          "level": "l2",
+          "kind": "cafe",
+          "name": "Teal Tea Bar",
+          "code": "L2.S08",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.003323, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Marigold Maternity",
+          "code": "L2.N01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034996, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n02",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Basalt Bags",
+          "code": "L2.N02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036865, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n03",
+          "level": "l2",
+          "kind": "food",
+          "name": "Quorra Spice Kitchen",
+          "code": "L2.N03",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038423, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n04",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Opal Gym Wear",
+          "code": "L2.N04",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0040084, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n05",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Skylark Sleep Shop",
+          "code": "L2.N05",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041953, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n06",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Gumnut Gifts",
+          "code": "L2.N06",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0043615, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n07",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Ripple Swimwear",
+          "code": "L2.N07",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.004538, -29.999393]
+        },
+        "properties": {
+          "ref": "shop-l2-n08",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Parlour Hair Studio",
+          "code": "L2.N08",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032659, -29.9997932]
+        },
+        "properties": {
+          "ref": "shop-l2-w01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Nook Cushions",
+          "code": "L2.W01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032659, -29.9995324]
+        },
+        "properties": {
+          "ref": "shop-l2-w02",
+          "level": "l2",
+          "kind": "food",
+          "name": "Cask & Crumb Bakery",
+          "code": "L2.W02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0046263, -29.9997482]
+        },
+        "properties": {
+          "ref": "shop-l2-e01",
+          "level": "l2",
+          "kind": "shop",
+          "name": "Willet & Co. Tailors",
+          "code": "L2.E01",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0046263, -29.9994874]
+        },
+        "properties": {
+          "ref": "shop-l2-e02",
+          "level": "l2",
+          "kind": "food",
+          "name": "Bayleaf Bistro",
+          "code": "L2.E02",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0036969, -29.9998606]
+        },
+        "properties": {
+          "ref": "toilets-l2",
+          "level": "l2",
+          "kind": "toilet",
+          "name": "Toilets",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0038215, -29.9998606]
+        },
+        "properties": {
+          "ref": "toilets-acc-l2",
+          "level": "l2",
+          "kind": "accessible_toilet",
+          "name": "Accessible Toilet",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0041538, -29.9998606]
+        },
+        "properties": {
+          "ref": "food-court",
+          "level": "l2",
+          "kind": "food",
+          "name": "Food Court",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034996, -29.9998606]
+        },
+        "properties": {
+          "ref": "lift-a-b1",
+          "level": "b1",
+          "kind": "lift",
+          "name": "Lift A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.004538, -29.9994199]
+        },
+        "properties": {
+          "ref": "lift-b-b1",
+          "level": "b1",
+          "kind": "lift",
+          "name": "Lift B",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032971, -29.9997662]
+        },
+        "properties": {
+          "ref": "stairs-a-b1",
+          "level": "b1",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045951, -29.9994964]
+        },
+        "properties": {
+          "ref": "stairs-b-b1",
+          "level": "b1",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034996, -29.9998606]
+        },
+        "properties": {
+          "ref": "lift-a-g",
+          "level": "g",
+          "kind": "lift",
+          "name": "Lift A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.004538, -29.9994199]
+        },
+        "properties": {
+          "ref": "lift-b-g",
+          "level": "g",
+          "kind": "lift",
+          "name": "Lift B",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032971, -29.9997662]
+        },
+        "properties": {
+          "ref": "stairs-a-g",
+          "level": "g",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045951, -29.9994964]
+        },
+        "properties": {
+          "ref": "stairs-b-g",
+          "level": "g",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034996, -29.9998606]
+        },
+        "properties": {
+          "ref": "lift-a-l1",
+          "level": "l1",
+          "kind": "lift",
+          "name": "Lift A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.004538, -29.9994199]
+        },
+        "properties": {
+          "ref": "lift-b-l1",
+          "level": "l1",
+          "kind": "lift",
+          "name": "Lift B",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032971, -29.9997662]
+        },
+        "properties": {
+          "ref": "stairs-a-l1",
+          "level": "l1",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045951, -29.9994964]
+        },
+        "properties": {
+          "ref": "stairs-b-l1",
+          "level": "l1",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0034996, -29.9998606]
+        },
+        "properties": {
+          "ref": "lift-a-l2",
+          "level": "l2",
+          "kind": "lift",
+          "name": "Lift A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.004538, -29.9994199]
+        },
+        "properties": {
+          "ref": "lift-b-l2",
+          "level": "l2",
+          "kind": "lift",
+          "name": "Lift B",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0032971, -29.9997662]
+        },
+        "properties": {
+          "ref": "stairs-a-l2",
+          "level": "l2",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0045951, -29.9994964]
+        },
+        "properties": {
+          "ref": "stairs-b-l2",
+          "level": "l2",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "code": null,
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "paths": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0024923, -30.0003597],
+            [135.0029077, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-240_m40-280_m40",
+          "level": "outside",
+          "name": "Approach road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0029077, -30.0003597],
+            [135.0034269, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-280_m40-330_m40",
+          "level": "outside",
+          "name": "Approach road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0034269, -30.0003597],
+            [135.0044653, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-330_m40-430_m40",
+          "level": "outside",
+          "name": "Forecourt loop",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "vehicles",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0044653, -30.0003597],
+            [135.0044653, -30.0001799]
+          ]
+        },
+        "properties": {
+          "ref": "outside-430_m40-430_m20",
+          "level": "outside",
+          "name": "Forecourt loop",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "vehicles",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0044653, -30.0001799],
+            [135.0039461, -30.0001799]
+          ]
+        },
+        "properties": {
+          "ref": "outside-430_m20-380_m20",
+          "level": "outside",
+          "name": "Forecourt loop",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "vehicles",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -30.0001799],
+            [135.0034269, -30.0001799]
+          ]
+        },
+        "properties": {
+          "ref": "outside-380_m20-330_m20",
+          "level": "outside",
+          "name": "Forecourt loop",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "vehicles",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0034269, -30.0001799],
+            [135.0034269, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-330_m20-330_m40",
+          "level": "outside",
+          "name": "Forecourt loop",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "vehicles",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -30.0001799],
+            [135.0039461, -30]
+          ]
+        },
+        "properties": {
+          "ref": "outside-380_m20-380_0",
+          "level": "outside",
+          "name": "Main entrance path",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0044653, -30.0003597],
+            [135.0048807, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-430_m40-470_m40",
+          "level": "outside",
+          "name": "Ring road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0048807, -30.0003597],
+            [135.0050884, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-470_m40-490_m40",
+          "level": "outside",
+          "name": "Ring road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0050884, -30.0003597],
+            [135.0053999, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-490_m40-520_m40",
+          "level": "outside",
+          "name": "Ring road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0053999, -30.0003597],
+            [135.0058153, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-520_m40-560_m40",
+          "level": "outside",
+          "name": "Ring road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0048807, -30.0003597],
+            [135.0048807, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "outside-470_m40-470_25",
+          "level": "outside",
+          "name": "Car park ramp road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0053999, -30.0003597],
+            [135.0053999, -30.0007644]
+          ]
+        },
+        "properties": {
+          "ref": "outside-520_m40-520_m85",
+          "level": "outside",
+          "name": "Car park entry",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0050884, -30.0007644],
+            [135.0053999, -30.0007644]
+          ]
+        },
+        "properties": {
+          "ref": "outside-490_m85-520_m85",
+          "level": "outside",
+          "name": "Car park aisle",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0053999, -30.0007644],
+            [135.0063345, -30.0007644]
+          ]
+        },
+        "properties": {
+          "ref": "outside-520_m85-610_m85",
+          "level": "outside",
+          "name": "Car park aisle",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0050884, -30.0007644],
+            [135.0050884, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-490_m85-490_m40",
+          "level": "outside",
+          "name": "Car park footpath",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0050884, -30.0003597],
+            [135.0050884, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "outside-490_m40-490_40",
+          "level": "outside",
+          "name": "Car park footpath",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0050884, -29.9996403],
+            [135.0047769, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "outside-490_40-460_40",
+          "level": "outside",
+          "name": "East entrance path",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0031153, -29.9996403],
+            [135.0029077, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "outside-300_40-280_40",
+          "level": "outside",
+          "name": "West exit steps",
+          "modes": "walk",
+          "step_free": false,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0029077, -29.9996403],
+            [135.0029077, -30.0003597]
+          ]
+        },
+        "properties": {
+          "ref": "outside-280_40-280_m40",
+          "level": "outside",
+          "name": "West exit path",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0058153, -30.0003597],
+            [135.0058153, -29.9991456]
+          ]
+        },
+        "properties": {
+          "ref": "outside-560_m40-560_95",
+          "level": "outside",
+          "name": "Service road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0058153, -29.9991456],
+            [135.0041538, -29.9991456]
+          ]
+        },
+        "properties": {
+          "ref": "outside-560_95-400_95",
+          "level": "outside",
+          "name": "Service road",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0041538, -29.9991456],
+            [135.0041538, -29.9992805]
+          ]
+        },
+        "properties": {
+          "ref": "outside-400_95-400_80",
+          "level": "outside",
+          "name": "Staff door path",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "hidden"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9998741],
+            [135.0034892, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "b1-316_14-336_14",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0034892, -29.9998741],
+            [135.0046107, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "b1-336_14-444_14",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9998741],
+            [135.0046107, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "b1-444_14-444_25",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9997752],
+            [135.0046107, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "b1-444_25-444_40",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9996403],
+            [135.0046107, -29.9995054]
+          ]
+        },
+        "properties": {
+          "ref": "b1-444_40-444_55",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9995054],
+            [135.0046107, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "b1-444_55-444_66",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9994064],
+            [135.0045276, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "b1-444_66-436_66",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0045276, -29.9994064],
+            [135.0037176, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "b1-436_66-358_66",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0037176, -29.9994064],
+            [135.0036346, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "b1-358_66-350_66",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0036346, -29.9994064],
+            [135.0032815, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "b1-350_66-316_66",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9994064],
+            [135.0032815, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "b1-316_66-316_40",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9996403],
+            [135.0032815, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "b1-316_40-316_25",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9997752],
+            [135.0032815, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "b1-316_25-316_14",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9996403],
+            [135.0046107, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "b1-316_40-444_40",
+          "level": "b1",
+          "name": null,
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9997752],
+            [135.0047769, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "b1-444_25-460_25",
+          "level": "b1",
+          "name": "Ramp aisle",
+          "modes": "both",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 2.4,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9998741],
+            [135.0034892, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "g-316_14-336_14",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0034892, -29.9998741],
+            [135.0039461, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "g-336_14-380_14",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9998741],
+            [135.0046107, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "g-380_14-444_14",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9998741],
+            [135.0046107, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "g-444_14-444_40",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9996403],
+            [135.0046107, -29.9995054]
+          ]
+        },
+        "properties": {
+          "ref": "g-444_40-444_55",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9995054],
+            [135.0046107, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-444_55-444_66",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9994064],
+            [135.0045276, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-444_66-436_66",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0045276, -29.9994064],
+            [135.0040292, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-436_66-388_66",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0040292, -29.9994064],
+            [135.0039461, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-388_66-380_66",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9994064],
+            [135.0037176, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-380_66-358_66",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0037176, -29.9994064],
+            [135.0036346, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-358_66-350_66",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0036346, -29.9994064],
+            [135.0032815, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-350_66-316_66",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9994064],
+            [135.0032815, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "g-316_66-316_40",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9996403],
+            [135.0032815, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "g-316_40-316_25",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9997752],
+            [135.0032815, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "g-316_25-316_14",
+          "level": "g",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9998741],
+            [135.0039461, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "g-380_14-380_66",
+          "level": "g",
+          "name": "Cross corridor",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9998741],
+            [135.0039461, -30]
+          ]
+        },
+        "properties": {
+          "ref": "g-380_14-380_0",
+          "level": "g",
+          "name": "Main entrance",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9996403],
+            [135.0047769, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "g-444_40-460_40",
+          "level": "g",
+          "name": "East entrance",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9996403],
+            [135.0031153, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "g-316_40-300_40",
+          "level": "g",
+          "name": "West exit",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0041538, -29.9992805],
+            [135.0041538, -29.9993255]
+          ]
+        },
+        "properties": {
+          "ref": "g-400_80-400_75",
+          "level": "g",
+          "name": "Service corridor",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "hidden"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9998741],
+            [135.0034892, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l1-316_14-336_14",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0034892, -29.9998741],
+            [135.0039461, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l1-336_14-380_14",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9998741],
+            [135.0046107, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l1-380_14-444_14",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9998741],
+            [135.0046107, -29.9995054]
+          ]
+        },
+        "properties": {
+          "ref": "l1-444_14-444_55",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9995054],
+            [135.0046107, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-444_55-444_66",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9994064],
+            [135.0045276, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-444_66-436_66",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0045276, -29.9994064],
+            [135.0043407, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-436_66-418_66",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0043407, -29.9994064],
+            [135.0042576, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-418_66-410_66",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0042576, -29.9994064],
+            [135.0040292, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-410_66-388_66",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0040292, -29.9994064],
+            [135.0039461, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-388_66-380_66",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9994064],
+            [135.0032815, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-380_66-316_66",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9994064],
+            [135.0032815, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "l1-316_66-316_25",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9997752],
+            [135.0032815, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l1-316_25-316_14",
+          "level": "l1",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9998741],
+            [135.0039461, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l1-380_14-380_66",
+          "level": "l1",
+          "name": "Cross corridor",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9998741],
+            [135.0034892, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l2-316_14-336_14",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0034892, -29.9998741],
+            [135.0039461, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l2-336_14-380_14",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9998741],
+            [135.0046107, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l2-380_14-444_14",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9998741],
+            [135.0046107, -29.9995054]
+          ]
+        },
+        "properties": {
+          "ref": "l2-444_14-444_55",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9995054],
+            [135.0046107, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l2-444_55-444_66",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0046107, -29.9994064],
+            [135.0045276, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l2-444_66-436_66",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0045276, -29.9994064],
+            [135.0043407, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l2-436_66-418_66",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0043407, -29.9994064],
+            [135.0042576, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l2-418_66-410_66",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0042576, -29.9994064],
+            [135.0039461, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l2-410_66-380_66",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9994064],
+            [135.0032815, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l2-380_66-316_66",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9994064],
+            [135.0032815, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "l2-316_66-316_25",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0032815, -29.9997752],
+            [135.0032815, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "l2-316_25-316_14",
+          "level": "l2",
+          "name": null,
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0039461, -29.9998741],
+            [135.0039461, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "l2-380_14-380_66",
+          "level": "l2",
+          "name": "Cross corridor",
+          "modes": "walk",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "connectors": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0034892, -29.9998741],
+            [135.0034892, -29.9998741],
+            [135.0034892, -29.9998741],
+            [135.0034892, -29.9998741]
+          ]
+        },
+        "properties": {
+          "ref": "lift-a",
+          "kind": "lift",
+          "name": "Lift A",
+          "levels": ["b1", "g", "l1", "l2"],
+          "modes": "walk",
+          "step_free": true,
+          "direction": "both",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0045276, -29.9994064],
+            [135.0045276, -29.9994064],
+            [135.0045276, -29.9994064],
+            [135.0045276, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "lift-b",
+          "kind": "lift",
+          "name": "Lift B",
+          "levels": ["b1", "g", "l1", "l2"],
+          "modes": "walk",
+          "step_free": true,
+          "direction": "both",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0032815, -29.9997752],
+            [135.0032815, -29.9997752],
+            [135.0032815, -29.9997752],
+            [135.0032815, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-a",
+          "kind": "stairs",
+          "name": "Stairs A",
+          "levels": ["b1", "g", "l1", "l2"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "both",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0046107, -29.9995054],
+            [135.0046107, -29.9995054],
+            [135.0046107, -29.9995054],
+            [135.0046107, -29.9995054]
+          ]
+        },
+        "properties": {
+          "ref": "stairs-b",
+          "kind": "stairs",
+          "name": "Stairs B",
+          "levels": ["b1", "g", "l1", "l2"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "both",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0036346, -29.9994064],
+            [135.0036346, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "esc-bg-up",
+          "kind": "escalator",
+          "name": "Escalator up to Ground",
+          "levels": ["b1", "g"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "forward",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0037176, -29.9994064],
+            [135.0037176, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "esc-bg-down",
+          "kind": "escalator",
+          "name": "Escalator down to Car park",
+          "levels": ["b1", "g"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "backward",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0039461, -29.9994064],
+            [135.0039461, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "esc-gl1-up",
+          "kind": "escalator",
+          "name": "Escalator up to Level 1",
+          "levels": ["g", "l1"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "forward",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0040292, -29.9994064],
+            [135.0040292, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "esc-gl1-down",
+          "kind": "escalator",
+          "name": "Escalator down to Ground",
+          "levels": ["g", "l1"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "backward",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0042576, -29.9994064],
+            [135.0042576, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "esc-l1l2-up",
+          "kind": "escalator",
+          "name": "Escalator up to Level 2",
+          "levels": ["l1", "l2"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "forward",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0043407, -29.9994064],
+            [135.0043407, -29.9994064]
+          ]
+        },
+        "properties": {
+          "ref": "esc-l1l2-down",
+          "kind": "escalator",
+          "name": "Escalator down to Level 1",
+          "levels": ["l1", "l2"],
+          "modes": "walk",
+          "step_free": false,
+          "direction": "backward",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0039461, -30],
+            [135.0039461, -30]
+          ]
+        },
+        "properties": {
+          "ref": "door-main",
+          "kind": "entrance",
+          "name": "Main entrance",
+          "levels": ["outside", "g"],
+          "modes": "walk",
+          "step_free": true,
+          "direction": "both",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0047769, -29.9996403],
+            [135.0047769, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "door-east",
+          "kind": "entrance",
+          "name": "East entrance",
+          "levels": ["outside", "g"],
+          "modes": "walk",
+          "step_free": true,
+          "direction": "both",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0031153, -29.9996403],
+            [135.0031153, -29.9996403]
+          ]
+        },
+        "properties": {
+          "ref": "door-exit",
+          "kind": "entrance",
+          "name": "West exit (exit only)",
+          "levels": ["g", "outside"],
+          "modes": "walk",
+          "step_free": true,
+          "direction": "forward",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0047769, -29.9997752],
+            [135.0048807, -29.9997752]
+          ]
+        },
+        "properties": {
+          "ref": "ramp-b1",
+          "kind": "ramp",
+          "name": "Car park ramp",
+          "levels": ["b1", "outside"],
+          "modes": "vehicle",
+          "step_free": true,
+          "direction": "both",
+          "max_height_m": 2.1,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "MultiPoint",
+          "coordinates": [
+            [135.0041538, -29.9992805],
+            [135.0041538, -29.9992805]
+          ]
+        },
+        "properties": {
+          "ref": "door-staff",
+          "kind": "entrance",
+          "name": "Staff door",
+          "levels": ["outside", "g"],
+          "modes": "walk",
+          "step_free": true,
+          "direction": "both",
+          "max_height_m": null,
+          "audience": "hidden"
+        }
+      }
+    ]
+  }
+}
