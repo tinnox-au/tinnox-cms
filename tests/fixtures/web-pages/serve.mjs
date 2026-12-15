@@ -1,10 +1,12 @@
 // Local server for the CMS-18 web page fixtures ("web pages on screens").
-// Zero dependencies: node:http only. Usage:
-//   node serve.mjs [--port 8090] [--host 127.0.0.1] [--port2 8091]
+// Zero dependencies: node:http and node:https only. Usage:
+//   node serve.mjs [--port 8090] [--host 127.0.0.1] [--port2 8091] [--tls-cert c.pem --tls-key k.pem]
 // --port2 serves the same pages on a second port (0 turns it off), so a test harness and the page
-// it frames can sit on different origins. stdout carries one JSON line per request (and one per
-// /report body); the start-up banner goes to stderr.
+// it frames can sit on different origins. --tls-cert and --tls-key (both or neither) serve https
+// instead of http, as the end-to-end stack does (tests/e2e/support/web-fixtures.ts). stdout carries
+// one JSON line per request (and one per /report body); the start-up banner goes to stderr.
 import { createServer } from 'node:http';
+import { createServer as createTlsServer } from 'node:https';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -20,6 +22,8 @@ const { values: args } = parseArgs({
     port: { type: 'string', default: '8090' },
     host: { type: 'string', default: '127.0.0.1' },
     port2: { type: 'string' },
+    'tls-cert': { type: 'string' },
+    'tls-key': { type: 'string' },
   },
 });
 const port = Number(args.port);
@@ -28,6 +32,15 @@ if (!Number.isInteger(port) || !Number.isInteger(port2) || port < 1 || port2 < 0
   console.error('--port and --port2 must be whole numbers (--port2 0 turns the second port off)');
   process.exit(1);
 }
+if ((args['tls-cert'] === undefined) !== (args['tls-key'] === undefined)) {
+  console.error('--tls-cert and --tls-key go together');
+  process.exit(1);
+}
+const tls =
+  args['tls-cert'] === undefined
+    ? null
+    : { cert: readFileSync(args['tls-cert']), key: readFileSync(args['tls-key']) };
+const scheme = tls === null ? 'http' : 'https';
 
 // Pages are the .html files in pages/, served at /<name>. Per-page extras:
 // headers (response headers), status (response status).
@@ -216,12 +229,13 @@ async function handle(req, res) {
 }
 
 function start(listenPort) {
-  const server = createServer((req, res) => {
+  const listener = (req, res) => {
     handle(req, res).catch((error) => {
       log({ type: 'server-error', message: String(error) });
       if (!res.headersSent) send(res, 500, 'text/plain', 'Server error');
     });
-  });
+  };
+  const server = tls === null ? createServer(listener) : createTlsServer(tls, listener);
   server.listen(listenPort, args.host);
   return server;
 }
@@ -238,7 +252,7 @@ if (args.host === '0.0.0.0') {
 for (const address of addresses) {
   const ports = port2 > 0 ? `${port} and ${port2}` : `${port}`;
   console.error(
-    `fixtures at http://${address}:${port}/index (ports ${ports}); harness at /frame-host`,
+    `fixtures at ${scheme}://${address}:${port}/index (ports ${ports}); harness at /frame-host`,
   );
 }
 
