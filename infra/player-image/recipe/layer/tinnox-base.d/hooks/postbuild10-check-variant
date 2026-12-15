@@ -351,12 +351,20 @@ compgen -G "$fs/usr/lib/*/libpcre2-8.so.0" > /dev/null ||
 # 20.12; Michael's decision of 15 December 2026, 20.13 item 8). With the memory controller on
 # (cgroup_enable=memory, 16.8) systemd sees every OOM kill, and its default OOMPolicy=stop would end
 # the whole unit. Each unit file says OOMPolicy=continue once, in [Service], and no line of it
-# continues on the next; no other file systemd reads for either unit sets the key (a drop-in of its
-# own, of a prefix of its name or of its type, in any folder), and no file of the same name in
-# another folder replaces the unit. Not seen: DefaultOOMPolicy= (the unit's own line wins over it),
-# and a drop-in made at run time.
+# continues on the next. No other file systemd reads for either unit sets the key: in every folder
+# of systemd's search path that the image holds (none of which may be a link), no file of the same
+# name replaces or masks the unit, no link elsewhere gives it another name (whose drop-ins would
+# apply too), every entry of its own drop-in folder, of tinnox-.service.d/ and of service.d/ (the
+# folders included) is a plain file or folder, never a link, which this check would read on the
+# build host and not in the image, and none of those files sets the key. Every message names
+# OOMPolicy (test-guards.sh requires it of its oom: faults). Not seen: DefaultOOMPolicy= (the
+# unit's own line wins over it), and anything made at run time (a generator's output, a
+# `systemctl set-property` or a portable service attached on the device).
 oom_dirs=()
-for d in /etc/systemd/system /etc/systemd/system.control /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system; do
+for d in /etc/systemd/system.control /run/systemd/system.control /run/systemd/transient /run/systemd/generator.early \
+   /etc/systemd/system /etc/systemd/system.attached /run/systemd/system /run/systemd/system.attached /run/systemd/generator \
+   /usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late; do
+   [[ ! -L $fs$d ]] || fail "$d is a link, which the OOMPolicy check of the kiosk's units does not follow"
    [[ ! -d $fs$d ]] || oom_dirs+=("$fs$d")
 done
 for unit in tinnox-browser tinnox-compositor; do
@@ -365,11 +373,17 @@ for unit in tinnox-browser tinnox-compositor; do
       [[ $(awk '/^\[/ { section = $0 } /^OOMPolicy=/ { print section }' "$file") != '[Service]' ]]; then
       fail "$unit.service does not say OOMPolicy=continue once, in [Service]: an OOM kill of one of its processes would end the whole unit"
    fi
-   ! grep -qE '\\$' "$file" || fail "$unit.service has a line that continues on the next (a backslash at its end)"
-   replaced=$(find "${oom_dirs[@]}" -name "$unit.service" ! -path '*.wants/*' ! -path '*.requires/*' ! -path '*.upholds/*' | grep -vxF "$file" || true)
-   [[ -z $replaced ]] || fail "another file replaces $unit.service: ${replaced//$fs/}"
-   oom_again=$(find "${oom_dirs[@]}" \( -path "*/$unit.service.d/*" -o -path '*/tinnox-.service.d/*' -o -path '*/service.d/*' \) \
-      \( -type f -o -type l \) -exec grep -lsE '^[[:space:]]*OOMPolicy[[:space:]]*=' {} + || true)
+   ! grep -qE '\\$' "$file" || fail "$unit.service has a line that continues on the next (a backslash at its end), which the OOMPolicy check does not read"
+   not_wanted=(! -path '*.wants/*' ! -path '*.requires/*' ! -path '*.upholds/*')
+   replaced=$(find "${oom_dirs[@]}" -name "$unit.service" "${not_wanted[@]}" | grep -vxF "$file" || true)
+   [[ -z $replaced ]] || fail "another file replaces $unit.service and its OOMPolicy=continue: ${replaced//$fs/}"
+   alias=$(find "${oom_dirs[@]}" \( -lname "$unit.service" -o -lname "*/$unit.service" \) ! -name "$unit.service" "${not_wanted[@]}")
+   [[ -z $alias ]] || fail "a link gives $unit.service another name, whose drop-ins the OOMPolicy check does not read: ${alias//$fs/}"
+   read_by_systemd=(\( -name "$unit.service" -o -name "$unit.service.d" -o -path "*/$unit.service.d/*" -o -name tinnox-.service.d \
+      -o -path '*/tinnox-.service.d/*' -o -name service.d -o -path '*/service.d/*' \) "${not_wanted[@]}")
+   linked=$(find "${oom_dirs[@]}" "${read_by_systemd[@]}" ! -type f ! -type d)
+   [[ -z $linked ]] || fail "a file systemd reads for $unit.service is a link or not a plain file, which the OOMPolicy check does not follow: ${linked//$fs/}"
+   oom_again=$(find "${oom_dirs[@]}" "${read_by_systemd[@]}" -type f ! -name "$unit.service" -exec grep -lsE '^[[:space:]]*OOMPolicy[[:space:]]*=' {} + || true)
    [[ -z $oom_again ]] || fail "a drop-in sets OOMPolicy= for $unit.service again: ${oom_again//$fs/}"
 done
 

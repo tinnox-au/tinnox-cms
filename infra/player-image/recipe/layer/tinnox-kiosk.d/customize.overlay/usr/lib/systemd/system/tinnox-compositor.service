@@ -47,11 +47,14 @@ Restart=always
 RestartSec=2
 # An OOM kill loses the one process the kernel chose, as before the memory controller was on
 # (cgroup_enable=memory, README.md 16.8 and 20.12). systemd's default, OOMPolicy=stop, would end
-# the whole unit at any OOM kill in it, and BindsTo= would take the browser, the restricted
-# socket's helper and any web window with it. labwc itself killed still ends the unit (result
-# `signal`), and Restart= starts it again, with the browser. Michael's decision of 15 December
-# 2026 (README.md 20.13, item 8); the build guard (postbuild10-check-variant) requires this line,
-# once.
+# the whole unit at any OOM kill counted in it, and BindsTo= would take the browser, the
+# restricted socket's helper and any web window with it. labwc itself killed still ends the unit
+# (result `signal`), and Restart= starts it again, with the browser. Unverified pending runtime
+# (README.md 20.11, check 4): with PAMName= and pam_systemd, labwc is likely moved into the kiosk's
+# session scope (systemd.exec(5), PAMName=), where a kill is counted under the scope's policy, not
+# this line, which then governs only what stays in this unit's own control group. Michael's
+# decision of 15 December 2026 (README.md 20.13, item 8); the build guard
+# (postbuild10-check-variant) requires this line, once.
 OOMPolicy=continue
 # Sandboxing: the hardening layer's drop-in, tinnox-compositor.service.d/50-tinnox-sandbox.conf
 # (step 4, README.md section 16.6), with what it leaves out and why.

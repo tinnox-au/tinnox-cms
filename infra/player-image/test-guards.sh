@@ -20,7 +20,9 @@
 #      command line), and for each fault an overlay over them gets the fault, then the four
 #      guards run on it as the build runs them (with the values of out/field/config.yaml). The
 #      copy without a fault must pass, each fault must make a guard fail, and each line named
-#      EXPECT-PASS must pass. A fault whose plant no longer applies shows as MISSED.
+#      EXPECT-PASS must pass. A fault whose plant no longer applies shows as MISSED. A fault named
+#      `oom: ...` must be refused with a message that names OOMPolicy (the kiosk units' check),
+#      since other guards also refuse some of the files it plants.
 #
 # The field image must be one built without tinnox.trust_development_root, from trust files with a
 # plain root, as `ci.sh check` builds it. Prints one line per check and a summary naming the
@@ -508,6 +510,12 @@ oom: a drop-in for every tinnox- unit sets it back|mkdir -p $fs/usr/lib/systemd/
 oom: a drop-in for every service in /etc sets it back|mkdir -p $fs/etc/systemd/system/service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system/service.d/90-oom.conf
 oom: the compositor's unit replaced from /etc|sed 's/^OOMPolicy=continue$/OOMPolicy=stop/' $fs/usr/lib/systemd/system/tinnox-compositor.service > $fs/etc/systemd/system/tinnox-compositor.service
 oom: the browser's unit masked in /etc|ln -s /dev/null $fs/etc/systemd/system/tinnox-browser.service
+oom: a drop-in of the browser's in /etc a link to a file that sets it back|mkdir -p $fs/usr/share/tinnox-oom $fs/etc/systemd/system/tinnox-browser.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/share/tinnox-oom/90-oom.conf && ln -s /usr/share/tinnox-oom/90-oom.conf $fs/etc/systemd/system/tinnox-browser.service.d/90-oom.conf
+oom: the compositor's drop-in folder in /etc a link to one that sets it back|mkdir -p $fs/usr/share/tinnox-oom && printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/share/tinnox-oom/90-oom.conf && ln -s /usr/share/tinnox-oom $fs/etc/systemd/system/tinnox-compositor.service.d
+oom: a drop-in of the browser's in /etc/systemd/system.attached sets it back|mkdir -p $fs/etc/systemd/system.attached/tinnox-browser.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system.attached/tinnox-browser.service.d/90-oom.conf
+oom: /etc/systemd/system.attached a link to a folder with a drop-in that sets it back|mkdir -p $fs/usr/share/tinnox-oom/tinnox-compositor.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/share/tinnox-oom/tinnox-compositor.service.d/90-oom.conf && ln -s /usr/share/tinnox-oom $fs/etc/systemd/system.attached
+oom: another name for the compositor's unit, with a drop-in that sets it back|ln -s /usr/lib/systemd/system/tinnox-compositor.service $fs/etc/systemd/system/kiosk-display.service && mkdir -p $fs/etc/systemd/system/kiosk-display.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system/kiosk-display.service.d/90-oom.conf
+oom: the browser's unit file a link to a copy|mv $fs/usr/lib/systemd/system/tinnox-browser.service $fs/usr/lib/systemd/system/tinnox-browser.service.copy && ln -s tinnox-browser.service.copy $fs/usr/lib/systemd/system/tinnox-browser.service
 # The device setup
 setup: a reader that takes UTC|sed -i 's|^      if \[\[ \${timezone,,} =~ .*|      if false \&\& [[ x =~ x ]] \&\& false \|\||; s|^         cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC .*|         false; then|' $fs/usr/libexec/tinnox/device-setup
 setup: a reader that takes UTC under another name|sed -i 's|cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC \|\| cmp -s "\$zone" /usr/share/zoneinfo/Etc/GMT|false|; s#(utc|uct|universal|zulu|gmt|gmt\[+-\]?0|greenwich)#(utc)#' $fs/usr/libexec/tinnox/device-setup
@@ -528,7 +536,7 @@ FAULTS
 # both read-only; /w is the container's own volume.
 in_container() {
   local img=/pi/out/field/tinnox-player-field.img recipe=/pi/recipe w=/w
-  local caught=0 passed=0 bad=0 name snippet pair
+  local caught=0 passed=0 bad=0 name snippet pair refusal
   start() {
     sfdisk --json "$img" | python3 -c 'import json, sys; print(json.load(sys.stdin)["partitiontable"]["partitions"][int(sys.argv[1])]["start"] * 512)' "$1"
   }
@@ -658,8 +666,17 @@ EOF
       echo "MISSED: $name"
       bad=$((bad + 1))
     else
-      echo "caught: $name: $(printf '%s\n' "$out" | grep -E '^tinnox: .*(build|supervisor|setup): ' | grep -vE 'checked$|parse on Node|installed for|started the factory' | tail -n 1 | cut -c1-220)"
-      caught=$((caught + 1))
+      refusal=$(printf '%s\n' "$out" | grep -E '^tinnox: .*(build|supervisor|setup): ' | grep -vE 'checked$|parse on Node|installed for|started the factory' | tail -n 1)
+      # An oom: fault must be refused by the OOMPolicy check of the kiosk's units, whose every
+      # message names OOMPolicy: some of its files are also refused by other guards' lists (the
+      # Wi-Fi backstop's, the supervisor's), which would hide a check that no longer sees them.
+      if [[ $name == oom:* && $refusal != *OOMPolicy* ]]; then
+        echo "REFUSED FOR ANOTHER REASON: $name: $(printf '%s' "$refusal" | cut -c1-220)"
+        bad=$((bad + 1))
+      else
+        echo "caught: $name: $(printf '%s' "$refusal" | cut -c1-220)"
+        caught=$((caught + 1))
+      fi
     fi
   }
 

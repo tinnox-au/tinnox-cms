@@ -33,12 +33,17 @@ Restart=always
 RestartSec=1
 TimeoutStopSec=10
 # An OOM kill loses the one process the kernel chose, as before the memory controller was on
-# (cgroup_enable=memory, README.md 16.8 and 20.12): a renderer killed for memory leaves Chromium's
-# error page in its place and the browser up, and the supervisor's watchdog restarts the browser
-# once the page stops reporting. systemd's default, OOMPolicy=stop, would end the whole unit at
-# any OOM kill in it. Chromium's own process killed still ends the unit (result `signal`), and
-# Restart= starts it again. Michael's decision of 15 December 2026 (README.md 20.13, item 8); the
-# build guard (postbuild10-check-variant) requires this line, once.
+# (cgroup_enable=memory, README.md 16.8 and 20.12). systemd's default, OOMPolicy=stop, would end
+# the whole unit at any OOM kill in it. Expected, not yet seen on a Pi (README.md 20.11, check
+# 14): a renderer killed for memory leaves Chromium's error page in its place and the browser up.
+# If it was the supervisor's player page, the supervisor's watchdog restarts the browser once the
+# page stops reporting, when its browser action is on (README.md 17.4, 17.7); otherwise (a page
+# that sends no alive reports, the watchdog's action off) the error page stays until the browser's
+# next restart, such as the nightly one when it is on. A framed page's renderer leaves a dead frame
+# in a player page that goes on reporting, until the item changes (README.md 20.12). Chromium's
+# own process killed still ends the unit (result `signal`), and Restart= starts it again.
+# Michael's decision of 15 December 2026 (README.md 20.13, item 8); the build guard
+# (postbuild10-check-variant) requires this line, once.
 OOMPolicy=continue
 # Two of Chromium's lines are not kept in the journal. The kiosk has no D-Bus session bus, by
 # design, and Chromium says so about thirty times at each start and twice at each play of a
