@@ -322,6 +322,8 @@ check "root's copy is gone after a stop" test ! -e /run/tinnox-web/request
 unit_end() { echo "$(systemctl show -p ActiveState --value tinnox-web.service) $(systemctl show -p Result --value tinnox-web.service)"; }
 check "a stop ends the window's unit inactive, not failed" test "$(unit_end)" = "inactive success"
 check "a stop leaves nothing in systemctl --failed" sh -c '! systemctl --failed --no-legend | grep -q tinnox-web'
+# And says nothing at the unit's LogLevelMax: systemd logs a clean end below notice.
+check "a stop writes no line of systemd's about the kill" sh -c "! journalctl -b -o cat -u tinnox-web.service | grep -E 'status=9/KILL|Failed with result'"
 
 # 3. A page that does not answer.
 prepare 2 https://fails.example.org/
