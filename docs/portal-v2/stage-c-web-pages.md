@@ -620,7 +620,7 @@ Built on 2026-12-13 (Fable 5.2; review by Opus, recorded at the end of this sect
 
 #### Built later: the second release (0.9.0)
 
-Built on 2026-12-16 (Fable 5.2), asked for by Michael on 16 December 2026, on the branch `claude/cms-18-device-v6-release`. The supervisor, the player and their shared package; no image, API, migration or portal work, and **no frozen file changed** (the launcher, `selection.ts`, `selection-files.ts`, `notes.ts`, `release.ts`: `frozen.test.ts` passes untouched). No migration, grant, residual or allow-list entry.
+Built on 2026-12-16 (Fable 5.2), asked for by Michael on 16 December 2026, on the branch `claude/cms-18-device-v6-release`. The supervisor, the player and their shared package; no image, API, migration or portal work, and **no frozen file changed** (the launcher and `apps/player-supervisor/src/update/`'s `selection.ts`, `selection-files.ts`, `notes.ts` and `release.ts`: `frozen.test.ts` passes untouched; the player's `apps/player-web/src/release.ts`, which names the release, is not one of them). No migration, grant, residual or allow-list entry.
 
 **What changed.**
 
