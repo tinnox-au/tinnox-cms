@@ -491,6 +491,23 @@ journal: a sync interval in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && pri
 journal: debug lines kept, from /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nMaxLevelStore=debug\n' > $fs/etc/systemd/journald.conf.d/90-level.conf
 journal: a sync interval in a later drop-in in /usr/lib|printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/usr/lib/systemd/journald.conf.d/90-x.conf
 journal: the drop-in hidden by an empty one of its name in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\n' > $fs/etc/systemd/journald.conf.d/50-tinnox-journal.conf
+# The kiosk's two units lose one process to an OOM kill, not the unit (README.md 20.12; Michael's decision of 15 December 2026, 20.13 item 8)
+oom: the browser's OOMPolicy gone|sed -i '/^OOMPolicy=continue$/d' $fs/usr/lib/systemd/system/tinnox-browser.service && ! grep -q '^OOMPolicy=' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: the browser's unit stopped at an OOM kill|sed -i 's/^OOMPolicy=continue$/OOMPolicy=stop/' $fs/usr/lib/systemd/system/tinnox-browser.service && grep -qx 'OOMPolicy=stop' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: the browser's unit killed whole at an OOM kill|sed -i 's/^OOMPolicy=continue$/OOMPolicy=kill/' $fs/usr/lib/systemd/system/tinnox-browser.service && grep -qx 'OOMPolicy=kill' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: the compositor's OOMPolicy gone|sed -i '/^OOMPolicy=continue$/d' $fs/usr/lib/systemd/system/tinnox-compositor.service && ! grep -q '^OOMPolicy=' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the compositor's unit stopped at an OOM kill|sed -i 's/^OOMPolicy=continue$/OOMPolicy=stop/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -qx 'OOMPolicy=stop' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the compositor's unit killed whole at an OOM kill|sed -i 's/^OOMPolicy=continue$/OOMPolicy=kill/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -qx 'OOMPolicy=kill' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the browser's OOMPolicy=stop on a later line|echo 'OOMPolicy=stop' >> $fs/usr/lib/systemd/system/tinnox-browser.service && [[ $(tail -n 1 $fs/usr/lib/systemd/system/tinnox-browser.service) == OOMPolicy=stop ]]
+oom: the compositor's OOMPolicy spelled with spaces as stop|sed -i 's/^OOMPolicy=continue$/OOMPolicy = stop/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -qx 'OOMPolicy = stop' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the compositor's OOMPolicy under [Unit]|sed -i -e '/^OOMPolicy=continue$/d' -e 's/^\[Unit\]$/&\nOOMPolicy=continue/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -A1 -x '\[Unit\]' $fs/usr/lib/systemd/system/tinnox-compositor.service | grep -qx 'OOMPolicy=continue'
+oom: the browser's OOMPolicy continued from the line before|sed -i 's/^TimeoutStopSec=10$/& \\/' $fs/usr/lib/systemd/system/tinnox-browser.service && grep -qx 'TimeoutStopSec=10 \\' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: a drop-in of the browser's in /etc sets it back|mkdir -p $fs/etc/systemd/system/tinnox-browser.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system/tinnox-browser.service.d/90-oom.conf
+oom: a drop-in of the compositor's in /usr/lib sets it back|printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/lib/systemd/system/tinnox-compositor.service.d/90-oom.conf
+oom: a drop-in for every tinnox- unit sets it back|mkdir -p $fs/usr/lib/systemd/system/tinnox-.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/lib/systemd/system/tinnox-.service.d/90-oom.conf
+oom: a drop-in for every service in /etc sets it back|mkdir -p $fs/etc/systemd/system/service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system/service.d/90-oom.conf
+oom: the compositor's unit replaced from /etc|sed 's/^OOMPolicy=continue$/OOMPolicy=stop/' $fs/usr/lib/systemd/system/tinnox-compositor.service > $fs/etc/systemd/system/tinnox-compositor.service
+oom: the browser's unit masked in /etc|ln -s /dev/null $fs/etc/systemd/system/tinnox-browser.service
 # The device setup
 setup: a reader that takes UTC|sed -i 's|^      if \[\[ \${timezone,,} =~ .*|      if false \&\& [[ x =~ x ]] \&\& false \|\||; s|^         cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC .*|         false; then|' $fs/usr/libexec/tinnox/device-setup
 setup: a reader that takes UTC under another name|sed -i 's|cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC \|\| cmp -s "\$zone" /usr/share/zoneinfo/Etc/GMT|false|; s#(utc|uct|universal|zulu|gmt|gmt\[+-\]?0|greenwich)#(utc)#' $fs/usr/libexec/tinnox/device-setup

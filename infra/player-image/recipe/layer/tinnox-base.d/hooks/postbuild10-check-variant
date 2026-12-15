@@ -347,6 +347,32 @@ done
 compgen -G "$fs/usr/lib/*/libpcre2-8.so.0" > /dev/null ||
    fail "no libpcre2-8.so.0 in the image: journald could not apply tinnox-browser.service's LogFilterPatterns"
 
+# Both builds: an OOM kill in the kiosk's two units loses that one process, not the unit (README.md
+# 20.12; Michael's decision of 15 December 2026, 20.13 item 8). With the memory controller on
+# (cgroup_enable=memory, 16.8) systemd sees every OOM kill, and its default OOMPolicy=stop would end
+# the whole unit. Each unit file says OOMPolicy=continue once, in [Service], and no line of it
+# continues on the next; no other file systemd reads for either unit sets the key (a drop-in of its
+# own, of a prefix of its name or of its type, in any folder), and no file of the same name in
+# another folder replaces the unit. Not seen: DefaultOOMPolicy= (the unit's own line wins over it),
+# and a drop-in made at run time.
+oom_dirs=()
+for d in /etc/systemd/system /etc/systemd/system.control /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system; do
+   [[ ! -d $fs$d ]] || oom_dirs+=("$fs$d")
+done
+for unit in tinnox-browser tinnox-compositor; do
+   file=$fs/usr/lib/systemd/system/$unit.service
+   if [[ $(grep -cE '^[[:space:]]*OOMPolicy[[:space:]]*=' "$file") != 1 ]] || ! grep -qx 'OOMPolicy=continue' "$file" ||
+      [[ $(awk '/^\[/ { section = $0 } /^OOMPolicy=/ { print section }' "$file") != '[Service]' ]]; then
+      fail "$unit.service does not say OOMPolicy=continue once, in [Service]: an OOM kill of one of its processes would end the whole unit"
+   fi
+   ! grep -qE '\\$' "$file" || fail "$unit.service has a line that continues on the next (a backslash at its end)"
+   replaced=$(find "${oom_dirs[@]}" -name "$unit.service" ! -path '*.wants/*' ! -path '*.requires/*' ! -path '*.upholds/*' | grep -vxF "$file" || true)
+   [[ -z $replaced ]] || fail "another file replaces $unit.service: ${replaced//$fs/}"
+   oom_again=$(find "${oom_dirs[@]}" \( -path "*/$unit.service.d/*" -o -path '*/tinnox-.service.d/*' -o -path '*/service.d/*' \) \
+      \( -type f -o -type l \) -exec grep -lsE '^[[:space:]]*OOMPolicy[[:space:]]*=' {} + || true)
+   [[ -z $oom_again ]] || fail "a drop-in sets OOMPolicy= for $unit.service again: ${oom_again//$fs/}"
+done
+
 # Both builds: no pointer is drawn unless kiosk_pointer is y (README.md section 14.9). With n,
 # labwc's environment and Chromium's unit name the theme tinnox-none, which inherits nothing,
 # and every cursor in it is a link to the one transparent image (16 + 12 + 36 + 4 bytes, its

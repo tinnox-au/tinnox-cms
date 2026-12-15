@@ -514,6 +514,13 @@ for variant in $variants; do
     'kiosk pointer: not drawn (cursor theme tinnox-none, one transparent pixel)' \
     'NetworkManager: autoconnect-retries-default=0' 'NetworkManager: connection.auth-retries=0' \
     'NetworkManager.service.d: ExecStartPre=-/usr/libexec/tinnox/nm-known-profiles'
+  # The kiosk's two units lose one process to an OOM kill, not the whole unit (README.md 20.12;
+  # Michael's decision of 15 December 2026, 20.13 item 8): OOMPolicy=continue, once in each unit.
+  expect "$variant" 'tinnox-compositor.service: OOMPolicy=continue' 'tinnox-browser.service: OOMPolicy=continue'
+  for u in tinnox-compositor tinnox-browser; do
+    [ "$(grep -cE "^$u\.service: [[:space:]]*OOMPolicy[[:space:]]*=" "$here/out/$variant/inspection.txt")" = 1 ] ||
+      fail "the $variant image's $u.service does not set OOMPolicy= exactly once"
+  done
   # The device setup of step 14 (README.md section 18): run at every boot before NetworkManager,
   # the supervisor and the kiosk; the image is for the test environment and writes the supervisor's
   # address when /data has none; the boot partition carries the example and no setup file of its
