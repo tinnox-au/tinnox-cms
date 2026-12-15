@@ -8,12 +8,21 @@
 #   web-root request    tinnox-web-request.service, started by tinnox-web-request.path when the
 #                       supervisor touched its trigger. Handles the newest request, one at a time:
 #                       prepare (a new window, whatever there was), show, stop.
-#   web-root starting   ExecStartPre=+ of tinnox-web.service: which preparation this start is of.
-#   web-root started    ExecStartPost=+: Chromium is running; after a moment the state is `ready`.
-#   web-root ended      ExecStopPost=+: the unit is gone; `failed` unless that was asked for.
 #   web-root lease      tinnox-web-lease.service, which tinnox-web.service is bound to: every
 #                       second, ends the window when the supervisor's lease is missing, names
-#                       another preparation, or has not changed for 25 s (prepared) or 5 s (shown).
+#                       another preparation, or has not changed for 25 s (prepared) or 5 s (shown),
+#                       and when the window's unit is gone or is another start than the one this
+#                       preparation made (systemd starts the unit again by itself after the
+#                       compositor or the supervisor restarted); and says `ready` once Chromium
+#                       has run for a moment.
+#   web-root ended      ExecStopPost= of tinnox-web-lease.service, which systemd stops when the
+#                       window's unit is gone, however it went: `failed`, unless a stop or a
+#                       newer request said otherwise first.
+#
+# Every write of root's is made from root's own two units, never from tinnox-web.service: that
+# unit's file system holds /run/tinnox-web read-only, and systemd 257 applies a unit's
+# TemporaryFileSystem= and bind mounts to its `+` commands too (seen on the bench Pi, 14 December
+# 2026: EROFS, a state that stayed `preparing`). tinnox-web.service runs no command of root's.
 #
 # What this program reads, and from whom:
 #   - the supervisor's two files (uid 942), each opened without following a link and without
@@ -28,6 +37,10 @@
 # The address is a secret (section 2.3 of the design). No line this program prints holds it or
 # any part of it; root's copy is readable by root and the group tinnox-web alone, and is in RAM.
 #
+# A command that fails says so in the journal as an error (the units keep notices and above), by
+# the error's kind, its place in this file and, for a file of root's or the supervisor's, its
+# fixed path; never by its text. And it leaves no window and, where it still can, `failed`.
+#
 # "Changed" for the lease is judged by its beat counter on this program's own ticks, never by a
 # file's time: the device has no clock battery and the network moves its clock.
 
@@ -36,10 +49,12 @@ import fcntl
 import hashlib
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
 import time
+import traceback
 
 SUPERVISOR_UID = 942
 WEB_GID = 944
@@ -64,6 +79,8 @@ SETTLE_S = 3
 # preparation than root's copy: the supervisor writes the lease just before the request.
 LEASE_TICKS = {b"prepared": 25, b"shown": 5}
 MISMATCH_TICKS = 2
+# Ticks the lease waits for systemd to begin the start that brought it up.
+START_TICKS = 10
 
 REQUEST = re.compile(
     rb"tinnox-web-request 1\n"
@@ -162,12 +179,20 @@ def write_file(path, data, mode, group=0):
         pass
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
-        os.fchown(fd, 0, group)
-        os.fchmod(fd, mode)
-        os.write(fd, data)
-    finally:
-        os.close(fd)
-    os.rename(temporary, path)
+        try:
+            os.fchown(fd, 0, group)
+            os.fchmod(fd, mode)
+            os.write(fd, data)
+        finally:
+            os.close(fd)
+        os.rename(temporary, path)
+    except OSError:
+        # Never left behind: the temporary file of root's copy holds the address.
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def remove(path):
@@ -228,6 +253,27 @@ def systemctl(*arguments, wait=10):
         return False
 
 
+def unit_now():
+    """The window's unit as systemd has it: its state, and which start of it this is (systemd's
+    own number of the start; empty before the first). (None, None) when systemd did not answer."""
+    try:
+        done = subprocess.run(
+            [SYSTEMCTL, "show", "--property=ActiveState", "--property=InvocationID", WEB_UNIT],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env={"PATH": "/usr/sbin:/usr/bin"},
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None, None
+    if done.returncode != 0:
+        return None, None
+    answer = dict(line.split(b"=", 1) for line in done.stdout.splitlines() if b"=" in line)
+    return answer.get(b"ActiveState", b"").decode("ascii", "replace"), answer.get(b"InvocationID", b"")
+
+
 def locked(wait=True):
     """One of the request service and the lease at a time, for a decision and its command.
     Without `wait`: None when another holds it."""
@@ -240,17 +286,40 @@ def locked(wait=True):
     return fd
 
 
+def locked_soon():
+    """The lock when it comes free within a second; None when another still holds it."""
+    for _ in range(10):
+        lock = locked(wait=False)
+        if lock is not None:
+            return lock
+        time.sleep(0.1)
+    return None
+
+
 def end_window(state, ticket):
-    """No window is wanted any more: root's copy goes first, then the unit, at once."""
+    """No window is wanted any more: root's copy goes first, then the unit, at once. Every step is
+    tried whatever the one before it did, so a file that cannot be written never keeps a window
+    on the screen; the first failure is raised when all are done."""
     was_there = systemctl("is-active", "--quiet", WEB_UNIT) or instance() is not None
-    remove(REQUEST_COPY)
-    set_state(state, ticket)
+    failure = None
+    # The instance too: the unit's end is asked for here, so `ended` has nothing to say of it.
+    for step in (
+        lambda: remove(REQUEST_COPY),
+        lambda: remove(INSTANCE_FILE),
+        lambda: set_state(state, ticket),
+    ):
+        try:
+            step()
+        except OSError as error:
+            failure = failure or error
     if not systemctl("stop", WEB_UNIT):
         log(3, "systemctl stop %s failed" % WEB_UNIT)
     if was_there:
         # The player's window in front again, for good measure: with the web browser's processes
         # gone it is the only one. A failure changes nothing.
         systemctl("start", PLAYER_UNIT, wait=10)
+    if failure is not None:
+        raise failure
 
 
 def request():
@@ -287,13 +356,27 @@ def request():
             # browser's group): a window still running never reads the next page's address.
             write_file(REQUEST_COPY, copy, 0o600)
             set_state("preparing", ticket)
-            # A lease that is just ending (the stop before this) would take the new window with
-            # it: ended here, it starts afresh with the window.
-            systemctl("stop", LEASE_UNIT)
+            # The window before this one, ended and waited for (its stop is a kill: 2 s at most),
+            # and its end asked for here: `ended` has nothing to say of it. Its lease with it: a
+            # lease that is just ending would take the new window along, and starts afresh.
+            remove(INSTANCE_FILE)
+            systemctl("stop", LEASE_UNIT, wait=20)
+            systemctl("stop", WEB_UNIT)
+            # Known to be gone, by systemd's own word for it: no answer, or any state but these
+            # two, and root's copy stays root's alone.
+            if unit_now()[0] not in ("inactive", "failed"):
+                log(3, "%s is not known to have stopped; no new window" % WEB_UNIT)
+                end_window("failed", ticket)
+                return 0
+            # Which preparation the start below is of. And now the launcher may read the request:
+            # no window before this one is left to read the next page's address.
+            write_file(INSTANCE_FILE, b"%d\n" % ticket, 0o600)
+            os.chown(REQUEST_COPY, 0, WEB_GID)
+            os.chmod(REQUEST_COPY, 0o640)
             # Not waited for: the start asks the page's address first, which may take 10 s, and a
             # stop must never wait behind it.
-            if not systemctl("--no-block", "restart", WEB_UNIT):
-                log(3, "systemctl restart %s failed" % WEB_UNIT)
+            if not systemctl("--no-block", "start", WEB_UNIT):
+                log(3, "systemctl start %s failed" % WEB_UNIT)
                 end_window("failed", ticket)
         else:
             want = wanted()
@@ -312,49 +395,44 @@ def request():
         os.close(lock)
 
 
-def starting():
-    root_dir()
-    want = wanted()
-    if want is None:
-        log(3, "%s was started with no request; it is started by tinnox-web-request.service only" % WEB_UNIT)
-        return 1
-    write_file(INSTANCE_FILE, b"%d\n" % want["ticket"], 0o600)
-    # Now the launcher may read it: the window before this one has ended.
-    os.chown(REQUEST_COPY, 0, WEB_GID)
-    os.chmod(REQUEST_COPY, 0o640)
-    return 0
-
-
-def started():
-    time.sleep(SETTLE_S)
-    # Under the lock when it is free, so a stop that is being handled is not written over; never
-    # waited for longer than a moment (the one that holds it may be waiting for this unit).
-    lock = None
-    for _ in range(10):
-        lock = locked(wait=False)
-        if lock is not None:
-            break
-        time.sleep(0.1)
+def say_ready(ticket):
+    """Chromium has run for a moment: `ready`, when that is still the preparation wanted. Under
+    the lock when it is free, so a stop that is being handled is not written over; never waited
+    for (the one that holds it may be waiting for this unit). True when there is no more to say."""
+    lock = locked(wait=False)
+    if lock is None:
+        return False
     try:
-        want, mine = wanted(), instance()
-        if want is not None and mine == want["ticket"]:
-            set_state("ready", mine)
+        want = wanted()
+        if want is not None and want["ticket"] == ticket == instance() and read_state() == ("preparing", ticket):
+            set_state("ready", ticket)
+        return True
     finally:
-        if lock is not None:
-            os.close(lock)
-    return 0
+        os.close(lock)
 
 
 def ended():
-    want, mine = wanted(), instance()
-    remove(INSTANCE_FILE)
-    # A unit that ended while its window was still wanted (a failed start, a crash, the memory
-    # limit, the supervisor or the compositor gone). A stop and a newer prepare took root's copy
-    # away or replaced it first, and say their own state.
-    if want is not None and mine == want["ticket"]:
-        set_state("failed", mine)
-        # And the address goes with the window: root's copy is not kept for a window that is gone.
-        remove(REQUEST_COPY)
+    # The lease's unit is ending, which it does when the window's unit is gone (systemd stops a
+    # lease nothing needs) as when it is stopped. A unit that ended while its window was still
+    # wanted (a failed start, a crash, the memory limit, the supervisor or the compositor gone):
+    # `failed`, and the address goes with the window. A stop and a newer prepare took the
+    # instance away first, and say their own state.
+    if instance() is None:
+        return 0
+    # Under the lock, so a request that is being handled is not written over. Not waited for
+    # beyond a moment: the one that holds it may be waiting for this unit to stop, and then says
+    # the state itself (it took the instance away first, or looks at the unit again after).
+    lock = locked_soon()
+    if lock is None:
+        return 0
+    try:
+        want, mine = wanted(), instance()
+        if want is not None and mine == want["ticket"]:
+            end_window("failed", mine)
+        else:
+            remove(INSTANCE_FILE)
+    finally:
+        os.close(lock)
     return 0
 
 
@@ -366,6 +444,9 @@ def parse_lease(raw):
 def lease():
     root_dir()
     seen, unchanged, mismatched = None, 0, 0
+    running, told = 0, None
+    # The one start of the unit this preparation made, and the ticks waited for it.
+    start, waited = None, 0
     while True:
         want = wanted()
         if want is None:
@@ -376,18 +457,39 @@ def lease():
             finally:
                 os.close(lock)
             continue
-        held = parse_lease(read_file(SUPERVISOR_DIR + "/lease", SUPERVISOR_UID))
+        # Chromium has run this many ticks (the unit is `active` from its ExecStart= on, after the
+        # launcher's check): after SETTLE_S of them the state is `ready`, said once a preparation.
+        unit, invocation = unit_now()
+        # One preparation, one start. A unit that is gone, or that systemd started again by itself
+        # (it does after the compositor or the supervisor restarted, with the same request), is
+        # not the window that was prepared and shown: it ends, and the state is `failed`. Judged
+        # before `ready` is said, and `ready` is said of that one start only.
         reason = None
+        if unit in ("activating", "active") and invocation:
+            if start is None:
+                start = invocation
+            elif invocation != start:
+                reason = "unit_started_again"
+        elif unit is not None and start is not None:
+            reason = "unit_gone"
+        elif unit is not None:
+            waited += 1
+            if waited >= START_TICKS:
+                reason = "unit_never_started"
+        running = running + 1 if unit == "active" and invocation == start and reason is None else 0
+        if told != want["ticket"] and running >= SETTLE_S and say_ready(want["ticket"]):
+            told = want["ticket"]
+        held = parse_lease(read_file(SUPERVISOR_DIR + "/lease", SUPERVISOR_UID))
         if held is None or held[0] != want["ticket"]:
             mismatched += 1
             if mismatched >= MISMATCH_TICKS:
-                reason = "missing" if held is None else "another_ticket"
+                reason = reason or ("missing" if held is None else "another_ticket")
         else:
             mismatched = 0
             unchanged = unchanged + 1 if held == seen else 0
             seen = held
             if unchanged >= LEASE_TICKS[held[1]]:
-                reason = "lapsed_" + held[1].decode()
+                reason = reason or "lapsed_" + held[1].decode()
         if reason is not None:
             lock = locked()
             try:
@@ -395,21 +497,78 @@ def lease():
                 now = wanted()
                 if now is not None and now["ticket"] == want["ticket"]:
                     log(4, "the lease ended (%s); ending the web window" % reason)
+                    # systemd stops this unit when the window's is gone: not before this is done.
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
                     end_window("failed", want["ticket"])
                     return 0
             finally:
                 os.close(lock)
             seen, unchanged, mismatched = None, 0, 0
+            start, waited, running = None, 0, 0
         time.sleep(1)
 
 
-COMMANDS = {"request": request, "starting": starting, "started": started, "ended": ended, "lease": lease}
+def describe(error):
+    """An error by its kind, its place in this file and, for one of the fixed files, its path.
+    Never its text: an error's own words are not known to hold no address."""
+    # The last line of this file the error passed through, not a line of Python's own library.
+    here = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == __file__]
+    place = here[-1] if here else 0
+    kind = type(error).__name__
+    if isinstance(error, OSError):
+        kind = errno.errorcode.get(error.errno, kind)
+        name = error.filename if isinstance(error.filename, str) else ""
+        if name.startswith((ROOT_DIR, SUPERVISOR_DIR)):
+            kind += " at " + name
+    return "%s (web-root line %d)" % (kind, place)
+
+
+def give_up():
+    """After a command that failed: no window, and `failed` for the one that was wanted, each step
+    tried whatever the one before it did. The request counts as not handled."""
+    # Root's files under the lock only: when a request is being handled meanwhile they are its
+    # to write, and this stops the unit and no more.
+    try:
+        lock = locked_soon()
+    except OSError:
+        lock = None
+    try:
+        steps = []
+        if lock is not None:
+            try:
+                want = wanted()
+            except Exception:  # pylint: disable=broad-except
+                want = None
+            steps = [lambda: remove(HANDLED_FILE), lambda: remove(INSTANCE_FILE), lambda: remove(REQUEST_COPY)]
+            if want is not None:
+                steps.insert(0, lambda: set_state("failed", want["ticket"]))
+        for step in steps:
+            try:
+                step()
+            except Exception as error:  # pylint: disable=broad-except
+                log(3, "and then: %s" % describe(error))
+        if not systemctl("stop", WEB_UNIT):
+            log(3, "systemctl stop %s failed" % WEB_UNIT)
+    finally:
+        if lock is not None:
+            os.close(lock)
+
+
+COMMANDS = {"request": request, "ended": ended, "lease": lease}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
-        log(3, "usage: web-root request|starting|started|ended|lease")
+        log(3, "usage: web-root request|ended|lease")
         sys.exit(2)
     if os.geteuid() != 0:
         log(3, "web-root is root's")
         sys.exit(2)
-    sys.exit(COMMANDS[sys.argv[1]]())
+    try:
+        status = COMMANDS[sys.argv[1]]()
+    except Exception as failure:  # pylint: disable=broad-except
+        # Python's own traceback would go to the journal with no priority, below what the units
+        # keep, and could quote a file's text.
+        log(3, "%s failed: %s" % (sys.argv[1], describe(failure)))
+        give_up()
+        status = 1
+    sys.exit(status)

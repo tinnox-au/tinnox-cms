@@ -259,7 +259,18 @@ web: with a capability|sed -i 's/^CapabilityBoundingSet=$/CapabilityBoundingSet=
 web: restarted by itself|sed -i 's/^Restart=no$/Restart=always/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: systemd gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-web.service
 web: a command before the launcher|sed -i 's|^ExecStart=.*|ExecStartPre=/bin/true\n&|' $fs/usr/lib/systemd/system/tinnox-web.service
-web: the state not from root|sed -i 's|^ExecStopPost=+/usr/libexec/tinnox/web-root ended$|ExecStopPost=/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a command of root's in the web unit|sed -i 's|^ExecStart=.*|&\nExecStopPost=+/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the lease's end says nothing|sed -i '/^ExecStopPost=/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
+web: the directories not made at boot|rm $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+web: root's directory the web user's|sed -i 's|^d /run/tinnox-web 0755 root root|d /run/tinnox-web 0755 tinnox-web root|' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+web: another tmpfiles file on root's directory|echo 'd /run/tinnox-web 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on it by a glob|echo 'z /run/tinnox-we* 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on it through a link|echo 'd /run/tinnox-web 0777 root root -' > $fs/usr/share/zz-web && ln -s /usr/share/zz-web $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on a file inside it by a glob|echo 'z /run/tinnox-we*/request 0644 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on it, quoted and with no newline|printf 'd "/run//tinnox-web" 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: a tmpfiles file of the same name in /etc|ln -s /dev/null $fs/etc/tmpfiles.d/tinnox-web.conf
+web: a tmpfiles file that opens all of /run|echo 'Z /run 0777 - - -' > $fs/etc/tmpfiles.d/zz-run.conf
+web: a directory made by a command of the unit again|sed -i 's|^ExecStart=.*|ExecStartPre=+/usr/bin/install -d /run/tinnox-web-display\n&|' $fs/usr/lib/systemd/system/tinnox-web-display.service
 web: a drop-in in /etc that empties the packet filter|mkdir -p $fs/etc/systemd/system/tinnox-web.service.d && printf '[Service]\nIPAddressDeny=\n' > $fs/etc/systemd/system/tinnox-web.service.d/override.conf
 web: a drop-in in /usr/lib|mkdir -p $fs/usr/lib/systemd/system/tinnox-web.service.d && printf '[Service]\nPrivateDevices=no\n' > $fs/usr/lib/systemd/system/tinnox-web.service.d/50-x.conf
 web: a line systemd reads and a check by line would not|printf '  PrivateDevices = no\n' >> $fs/usr/lib/systemd/system/tinnox-web.service
@@ -314,8 +325,8 @@ root: the lease as the kiosk user|sed -i 's/^Type=exec$/&\nUser=kiosk/' $fs/usr/
 root: a drop-in for the request service|mkdir -p $fs/etc/systemd/system/tinnox-web-request.service.d && printf '[Service]\nExecStart=\nExecStart=/bin/true\n' > $fs/etc/systemd/system/tinnox-web-request.service.d/x.conf
 helpers: the show helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-show.service
 helpers: the player helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-player.service
-helpers: the socket's directory open to everyone|sed -i 's/-m 2750/-m 0777/' $fs/usr/lib/systemd/system/tinnox-web-display.service
-helpers: the socket's directory for the kiosk's group|sed -i 's/-g tinnox-web/-g kiosk/' $fs/usr/lib/systemd/system/tinnox-web-display.service
+helpers: the socket's directory open to everyone|sed -i 's|^d /run/tinnox-web-display 2750 |d /run/tinnox-web-display 0777 |' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+helpers: the socket's directory for the kiosk's group|sed -i 's|^d /run/tinnox-web-display 2750 kiosk tinnox-web|d /run/tinnox-web-display 2750 kiosk kiosk|' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
 helpers: the display helper not bound to the compositor|sed -i '/^BindsTo=tinnox-compositor.service$/d' $fs/usr/lib/systemd/system/tinnox-web-display.service
 helpers: the compositor does not pull the helper in|rm $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf
 helpers: web-display does not run|printf 'def (\n' >> $fs/usr/libexec/tinnox/web-display
@@ -407,7 +418,7 @@ features: web-window-1 listed with the switch web_window off|echo 'export IGconf
 features: web-window-1 listed without the firewall's chain for its user|sed -i -e '/meta skuid 944 jump web_out/d' -e '/^\tchain web_out {$/,/^\t}$/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 features: web-window-1 listed without the supervisor's settings|rm $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
 EXPECT-PASS: window mode alone (web_frame off: no https on the allowlist, no web-frame-1)|echo 'export IGconf_tinnox_web_frame=n' > /w/env && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["URLAllowlist"].remove("https://*"); f = open(sys.argv[1], "w"); json.dump(p, f, indent=2); f.write("\n")' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && printf 'fetcher-1\nweb-window-1\n' > $fs/opt/tinnox/image-features
-EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
+EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display $fs/usr/lib/tmpfiles.d/tinnox-web.conf && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
 # The player's page may frame https addresses and nothing else (CMS-18, design 3.1): the release's
 # own records are made to agree with the changed page, so only the guard's reading of the page's
 # policy can tell

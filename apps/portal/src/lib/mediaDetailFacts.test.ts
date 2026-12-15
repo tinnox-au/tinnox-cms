@@ -113,13 +113,33 @@ describe('media usage wording', () => {
 
   it('says before a delete what the server will do', () => {
     expect(deleteConsequence(null)).toBe(
-      'If a playlist still uses the file, the server refuses the deletion.',
+      'If a playlist still uses the file, or a web page falls back to it, the server refuses the deletion.',
     );
     expect(deleteConsequence(usage(0, 2))).toBe('No playlist uses it.');
     expect(deleteConsequence(usage(1, 0))).toMatch(/It is in 1 playlist, .* from that playlist\./);
     expect(deleteConsequence(usage(3, 0))).toMatch(
       /It is in 3 playlists, .* from those playlists\./,
     );
+  });
+
+  it('names the web pages that fall back to an image (CMS-18)', () => {
+    const fallbackOf = (n: number, playlists = 0): MediaUsageResponse => ({
+      ...usage(playlists, 0),
+      webPages: Array.from({ length: n }, (_, i) => ({ id: ID(200 + i), name: `Board ${i}` })),
+    });
+    expect(usageSummary(fallbackOf(1))).toBe('Fallback image of 1 web page');
+    expect(usageSummary({ ...fallbackOf(2, 1), displays: usage(0, 1).displays })).toBe(
+      'In 1 playlist · Fallback image of 2 web pages · Pushed to 1 screen',
+    );
+    expect(usageSummary(fallbackOf(0))).toBe('Not used yet');
+    expect(deleteConsequence(fallbackOf(1))).toBe(
+      'It is the fallback image of 1 web page, so the server will refuse the deletion until that web page has another fallback image.',
+    );
+    expect(deleteConsequence(fallbackOf(2))).toMatch(/until those web pages have another/);
+    expect(deleteConsequence(fallbackOf(1, 2))).toBe(
+      'It is in 2 playlists, so the server will refuse the deletion until it is removed from those playlists. It is also the fallback image of 1 web page, which needs another fallback image first.',
+    );
+    expect(deleteConsequence(fallbackOf(0))).toBe('No playlist uses it.');
   });
 
   it('uses the operator-facing words only', () => {

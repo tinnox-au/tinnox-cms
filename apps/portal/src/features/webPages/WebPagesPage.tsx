@@ -239,32 +239,31 @@ export function WebPagesPage() {
 
   const dialogs = (
     <>
-      {on && (
-        <>
-          <AddWebPageDialog
-            open={adding}
-            images={images}
-            onReread={reload}
-            onClose={() => {
-              setAdding(false);
-            }}
-            onAdded={() => {
-              reload();
-            }}
-          />
-          <EditWebPageDialog
-            page={editTarget}
-            images={images}
-            onReread={reload}
-            onClose={() => {
-              setEditTarget(null);
-            }}
-            onSaved={() => {
-              reload();
-            }}
-          />
-        </>
-      )}
+      {/* Always rendered, gated by their `open`: Add and Edit are offered only while the switch is
+          on, but one already open stays if a refreshed session says it went off, so its draft and
+          the server's refusal stay readable, and its close runs the focus return. */}
+      <AddWebPageDialog
+        open={adding}
+        images={images}
+        onReread={reload}
+        onClose={() => {
+          setAdding(false);
+        }}
+        onAdded={() => {
+          reload();
+        }}
+      />
+      <EditWebPageDialog
+        page={editTarget}
+        images={images}
+        onReread={reload}
+        onClose={() => {
+          setEditTarget(null);
+        }}
+        onSaved={() => {
+          reload();
+        }}
+      />
       <DeleteWebPageDialog
         page={deleteTarget}
         onClose={() => {
@@ -294,6 +293,7 @@ export function WebPagesPage() {
         <EmptyState icon={Globe} title="Web pages are not switched on">
           <span data-testid="web-pages-off">{WEB_PAGES_OFF}</span>
         </EmptyState>
+        {dialogs}
       </Page>
     );
   }

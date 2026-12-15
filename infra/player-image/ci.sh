@@ -156,9 +156,11 @@ fi
 
 rm -rf "$ci"
 mkdir -p "$release" "$metadata"
-# Check mode: the Wi-Fi backstop's decisions first, without a device (README.md 15.3).
+# Check mode: the Wi-Fi backstop's decisions first, without a device (README.md 15.3), and the web
+# window's units started under a real systemd, which no build check does (README.md 20.14).
 if [ "$mode" = check ]; then
   "$here/test-wifi-backstop.sh"
+  "$here/test-web-units.sh"
 fi
 
 # What the inspection (read by build.sh from the finished image file) must say of a variant.
@@ -368,11 +370,8 @@ for variant in $variants; do
     'tinnox-web.service: BindsTo=tinnox-supervisor.service tinnox-compositor.service tinnox-web-display.service tinnox-web-lease.service' \
     'tinnox-web.service: StartLimitIntervalSec=0' \
     'tinnox-web.service: Environment=WAYLAND_DISPLAY=/run/tinnox-web-display/wayland' \
-    'tinnox-web.service: ExecStartPre=+/usr/libexec/tinnox/web-root starting' \
     'tinnox-web.service: ExecStartPre=/usr/libexec/tinnox/web-window check' \
     'tinnox-web.service: ExecStart=/usr/libexec/tinnox/web-window run' \
-    'tinnox-web.service: ExecStartPost=+/usr/libexec/tinnox/web-root started' \
-    'tinnox-web.service: ExecStopPost=+/usr/libexec/tinnox/web-root ended' \
     'tinnox-web.service: KillMode=control-group' 'tinnox-web.service: KillSignal=SIGKILL' 'tinnox-web.service: TimeoutStopSec=2' \
     'tinnox-web.service: TemporaryFileSystem=/var/lib/tinnox-web:size=256M,mode=0700,uid=944,gid=944,nosuid,nodev,noexec' \
     'tinnox-web.service: TemporaryFileSystem=/run:ro,mode=0755,nosuid,nodev,noexec' \
@@ -387,9 +386,12 @@ for variant in $variants; do
     'tinnox-web-request.path: PathExists=/run/tinnox-web-request/trigger' 'tinnox-web-request.path: Unit=tinnox-web-request.service' \
     'tinnox-web-request.service: ExecStart=/usr/libexec/tinnox/web-root request' 'tinnox-web-request.service: StartLimitIntervalSec=0' \
     'tinnox-web-lease.service: ExecStart=/usr/libexec/tinnox/web-root lease' 'tinnox-web-lease.service: StopWhenUnneeded=yes' \
+    'tinnox-web-lease.service: ExecStopPost=/usr/libexec/tinnox/web-root ended' \
+    'present  /usr/lib/tmpfiles.d/tinnox-web.conf' \
+    'tmpfiles.d/tinnox-web.conf: d /run/tinnox-web-display 2750 kiosk tinnox-web -' \
+    'tmpfiles.d/tinnox-web.conf: d /run/tinnox-web 0755 root root -' \
     'tinnox-web-lease.service: StartLimitIntervalSec=0' \
     'tinnox-web-display.service: User=kiosk' 'tinnox-web-display.service: BindsTo=tinnox-compositor.service' \
-    'tinnox-web-display.service: ExecStartPre=+/usr/bin/install -d -m 2750 -o kiosk -g tinnox-web /run/tinnox-web-display' \
     'tinnox-web-display.service: ExecStart=/usr/libexec/tinnox/web-display serve' 'tinnox-web-display.service: StartLimitIntervalSec=0' \
     'tinnox-web-show.service: User=kiosk' 'tinnox-web-show.service: ExecStart=/usr/libexec/tinnox/web-display show' \
     'tinnox-web-show.service: StartLimitIntervalSec=0' \

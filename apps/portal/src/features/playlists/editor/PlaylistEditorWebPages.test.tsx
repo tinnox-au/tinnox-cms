@@ -1,8 +1,16 @@
-import type { AppDto, MediaListResponse, Role, WebPageDto } from '@tinnox/contracts';
+import type {
+  AppDto,
+  MediaListResponse,
+  PlaylistDto,
+  PlaylistInput,
+  Role,
+  WebPageDto,
+} from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
+import { ApiRequestError } from '../../../api/client.ts';
+import type { StoredVersion } from '../../../api/endpoints.ts';
 import { ID, webPage } from '../../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../../session/AuthenticatedSession.tsx';
 import { sessionFor } from '../../../session/session.test-support.tsx';
@@ -10,15 +18,18 @@ import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
 
-const { listMedia, listApps, listWebPages, listTags, listFolders } = vi.hoisted(() => ({
-  listMedia: vi.fn<() => Promise<MediaListResponse>>(),
-  listApps: vi.fn<() => Promise<AppDto[]>>(),
-  listWebPages: vi.fn<() => Promise<WebPageDto[]>>(),
-  listTags: vi.fn<() => Promise<[]>>(),
-  listFolders: vi.fn<() => Promise<[]>>(),
-}));
+const { listMedia, listApps, listWebPages, listTags, listFolders, replacePlaylist } = vi.hoisted(
+  () => ({
+    listMedia: vi.fn<() => Promise<MediaListResponse>>(),
+    listApps: vi.fn<() => Promise<AppDto[]>>(),
+    listWebPages: vi.fn<() => Promise<WebPageDto[]>>(),
+    listTags: vi.fn<() => Promise<[]>>(),
+    listFolders: vi.fn<() => Promise<[]>>(),
+    replacePlaylist: vi.fn<(from: StoredVersion, body: PlaylistInput) => Promise<PlaylistDto>>(),
+  }),
+);
 vi.mock('../../../api/index.ts', () => ({
-  api: { listMedia, listApps, listWebPages, listTags, listFolders },
+  api: { listMedia, listApps, listWebPages, listTags, listFolders, replacePlaylist },
 }));
 vi.mock('../../../shell/EditorPage.tsx', async () => {
   const { EditorPageFrame } = await import('../../../shell/EditorPage.test-support.tsx');
@@ -29,7 +40,7 @@ const T = '2026-12-13T03:00:00.000Z';
 const BOARD = webPage(5, { name: 'Sales board' });
 const MENU = webPage(6, { name: 'Menu board' });
 
-const PLAYLIST: PortalPlaylistDto = {
+const PLAYLIST: PlaylistDto = {
   id: ID(7),
   name: 'Foyer loop',
   description: null,
@@ -108,5 +119,46 @@ describe('PlaylistEditor: a web page item (CMS-18)', () => {
       .element(screen.getByRole('button', { name: 'Web pages', exact: true }))
       .toBeVisible();
     expect(listWebPages).toHaveBeenCalled();
+  });
+
+  // The API refuses each web item a save would add while the switch is off at `items[n]`, 400
+  // `validation_failed` (9.3). The editor places no server detail at an item, of any kind: the
+  // save notice shows the refusal's message, code and every detail with its path, the draft stays.
+  it('shows a save refused at items[n] for a web page in the save notice, and keeps the draft', async () => {
+    replacePlaylist.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        fromApi: true,
+        code: 'validation_failed',
+        message:
+          'Web pages are not switched on for this organisation, so a web page cannot be added to a playlist. Ask TINNOX to turn them on.',
+        details: [
+          {
+            path: 'items[0]',
+            message:
+              'This web page cannot be added: web pages are not switched on for this organisation.',
+          },
+        ],
+      }),
+    );
+    const screen = await renderEditor(false);
+    const duration = screen
+      .getByTestId('playlist-editor-item')
+      .getByTestId('playlist-editor-item-duration');
+    await duration.fill('120');
+    await screen.getByTestId('playlist-editor-save').click();
+    expect(replacePlaylist).toHaveBeenCalledTimes(1);
+    const notice = screen.getByRole('alert').filter({ hasText: 'The draft was not saved' });
+    await expect.element(notice).toBeVisible();
+    await expect
+      .element(notice.getByText(/a web page cannot be added to a playlist\. Ask TINNOX/))
+      .toBeVisible();
+    await expect.element(notice.getByText('validation_failed')).toBeVisible();
+    await expect.element(notice.getByText('items[0]:', { exact: false })).toBeVisible();
+    await expect
+      .element(notice.getByText(/This web page cannot be added: web pages are not switched on/))
+      .toBeVisible();
+    // The draft is kept: the time typed is still there.
+    await expect.element(duration).toHaveValue('120');
   });
 });

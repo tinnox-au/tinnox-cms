@@ -3,11 +3,10 @@
  * the three places a push issue is shown: the push dialog, the playlist editor's push card and the
  * screen page's content card. Each case fails if its place goes back to the server's sentence.
  */
-import type { DisplayDto, PushPlanResponse } from '@tinnox/contracts';
+import type { DisplayDto, PushPlanResponse, PlaylistDto } from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import type { PortalPlaylistDto } from '../../api/webPageContract.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { pushIssueText } from '../../lib/screenStatusPush.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
@@ -53,7 +52,7 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-const PLAYLIST: PortalPlaylistDto = {
+const PLAYLIST: PlaylistDto = {
   id: ID(8),
   name: 'Foyer loop',
   description: null,

@@ -7,15 +7,18 @@ Documentation=file:/usr/libexec/tinnox/web-root
 # supervisor's lease and ends the window when the lease is missing, names another preparation,
 # or has not changed for 25 s (prepared) or 5 s (shown), judged by the lease's own counter on
 # this unit's ticks. So a player page or a supervisor that crashed, hung or is restarting cannot
-# leave a web page on the screen. Never enabled, and stopped when no window needs it.
+# leave a web page on the screen. Never enabled, and stopped when no window needs it: so its
+# end is the window's end too, and the command after it says `failed` for a window that went
+# while it was still wanted. It may wait for the player's window to be put in front (8 s).
 StopWhenUnneeded=yes
 StartLimitIntervalSec=0
 
 [Service]
 Type=exec
 ExecStart=/usr/libexec/tinnox/web-root lease
+ExecStopPost=/usr/libexec/tinnox/web-root ended
 Restart=no
-TimeoutStopSec=5
+TimeoutStopSec=15
 LogLevelMax=notice
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_CHOWN
