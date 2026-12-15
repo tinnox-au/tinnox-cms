@@ -4,6 +4,7 @@
 // not the route's, and each refusal of the asset interface. The happy paths are the contract
 // suites of device-stores.contract.test.ts, against a real supervisor.
 import { createServer, type Server } from 'node:http';
+import { DEVICE_STORED_MANIFEST_VERSION } from '@tinnox/player-state';
 import { contractRegistration } from '@tinnox/player-state/testing';
 import { HeartbeatV1Schema } from '@tinnox/contracts';
 import {
@@ -23,7 +24,6 @@ import {
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { PLAYER_PHASES, type PlayerPhase } from '../core/machine.ts';
 import { AbortedError, PlayerFault } from '../core/errors.ts';
-import { PLAYER_MANIFEST_VERSION } from '../core/staging.ts';
 import { PLAYER_RELEASE } from '../release.ts';
 import type { FetchLike } from './api.ts';
 import { DeviceAssetStore, DeviceMediaStores } from './device-asset-store.ts';
@@ -345,10 +345,13 @@ describe('the device platform', () => {
     expect(platform.version).toBe(DEVICE_PLAYER_VERSION);
   });
 
-  it('takes manifest version 6 from the server, the newest the player reads: its supervisor stores it', () => {
+  it('takes from the server the manifest version its supervisor stores, version 6', () => {
     const platform = createDevicePlatform(new LocalTransport(ORIGIN, hangingFetch));
+    // The rule is the stored version, not the newest the player's code reads
+    // (PLAYER_MANIFEST_VERSION): the two differ in the first release of a new format, when the
+    // code reads a version the supervisor does not yet write and the release before cannot read.
+    expect(platform.manifestVersion).toBe(DEVICE_STORED_MANIFEST_VERSION);
     expect(platform.manifestVersion).toBe(6);
-    expect(platform.manifestVersion).toBe(PLAYER_MANIFEST_VERSION);
   });
 
   it('fails its first read when the supervisor is not running, and says to try again', async () => {
