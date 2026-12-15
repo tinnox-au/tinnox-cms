@@ -18,4 +18,8 @@ export {
   assertCheckedWayfindingMap,
   CheckedWayfindingMap,
   type DeepReadonly,
+  WAYFINDING_PLACE_SNAP_M,
+  WAYFINDING_PLACE_STAND_IN_M,
 } from './wayfinding-checked.ts';
+export * from './wayfinding-check-v2.ts';
+export { deriveWayfindingPublicMap } from './wayfinding-public.ts';

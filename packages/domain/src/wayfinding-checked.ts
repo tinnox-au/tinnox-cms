@@ -27,6 +27,23 @@ import type { WayfindingMapV2 } from '@tinnox/contracts';
 //   vehicle's height) is given to the route finder BESIDE the checked map, never by altering it
 //   or by minting another.
 
+/**
+ * How far a place may lie from the nearest path of its own level, in metres: the checker
+ * refuses a place further away (guarantee 7 below), so the route finder, which snaps a place to
+ * its nearest path, needs no limit of its own.
+ */
+export const WAYFINDING_PLACE_SNAP_M = 50;
+
+/**
+ * A place's door is the path of its level nearest to it in the whole map, whoever may use that
+ * path and whether or not it is hidden. A traveller who cannot use the door path (its modes, a
+ * step, a height, or a hidden path under the public audience) may be stood on another path only
+ * when that one is no more than this many metres further from the place; otherwise the place
+ * has no route for that traveller. One number for the route finder and for the checker's
+ * reachability, so that the checker warns of exactly the places the route finder cannot reach.
+ */
+export const WAYFINDING_PLACE_STAND_IN_M = 3;
+
 /** `T` with every member, at every depth, read-only: arrays and tuples included. */
 export type DeepReadonly<T> = T extends object
   ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
@@ -70,20 +87,40 @@ let construct: (map: DeepReadonly<WayfindingMapV2>) => CheckedWayfindingMap;
  *    a feature that is there, a connector has one point per level in rising ordinal order, two
  *    levels of one building never share an ordinal, and every coordinate is a pair within the
  *    latitude limit.
- * 2. Coordinates are rounded to `coordinateDecimals`, and a path never repeats a coordinate
- *    twice in a row.
+ * 2. Coordinates are rounded to `coordinateDecimals`, a path never repeats a coordinate twice
+ *    in a row, and the document as it is held still parses: a path has two points or more.
  * 3. The site is no more than `maxSiteSpanM` across, so local metres about its centre are good.
  * 4. On each level, paths that meet end on the identical coordinate: a junction is found by
  *    comparing coordinates of one level, and nothing has to be snapped. A coordinate on one
- *    level never joins the same coordinate on another.
- * 5. Paths of a level cross only at a shared end: no path runs over another without a junction.
- *    No path starts and ends on the same coordinate, and no two paths of a level are drawn over
- *    the same stretch, so two paths between the same two junctions are two different ways.
+ *    level never joins the same coordinate on another. Path ends of a level that are not the
+ *    same point are further apart than the level's snap distance (2 m outdoors, 0.5 m indoors).
+ * 5. The paths of a level touch nowhere but where both END on the identical coordinate. So the
+ *    junctions of guarantee 4 are every place where a route passes from one path to another:
+ *    - no path's end lies on the middle of another path, or within the snap distance of the
+ *      middle of a path that does not itself end there (a T-junction is drawn by splitting the
+ *      path that runs through, never by ending on it);
+ *    - no two paths cross, and no bend of one lies on another path or on its bend;
+ *    - no path starts and ends on the same coordinate, passes through one coordinate twice,
+ *      crosses or touches itself, or doubles back over its own line;
+ *    - no path is drawn over another, whole or in part: no segment of one lies along a segment
+ *      of another, within 5 cm of it all the way they run side by side and for longer than
+ *      5 cm. So two paths between the same two junctions are two different ways, and a copy of
+ *      a one-way path cannot undo it. (Two paths that part at a fine angle are not a copy.)
+ *    The first three are exact, decided on the stored coordinates; the last by distance.
  * 6. Each point of a connector is the end of at least one path of that point's level.
- * 7. Every place lies within the checker's distance of a path of its own level.
+ * 7. Every place lies within `WAYFINDING_PLACE_SNAP_M` of a path of its own level: of some
+ *    path, whoever may use it. That nearest path is the place's door. A traveller who cannot
+ *    use it may stand in on a path no more than `WAYFINDING_PLACE_STAND_IN_M` further away;
+ *    with none, the place is out of that traveller's reach, and the checker has warned.
  * 8. Hidden and public agree: everything on a hidden level is hidden, and so is every level of
  *    a hidden building. A public connector may list a hidden level; the public document drops
  *    that point, and the connector when fewer than two public levels remain.
+ * 9. The public part of the map (`deriveWayfindingPublicMap`) is a map the checker accepts:
+ *    it has a level, a place and a path, and guarantees 1 to 7 hold for it alone, so every
+ *    point of a public connector is the end of a public path and every public place lies
+ *    within the distance of a public path. NOT held: that a public place's door is public.
+ *    The public document alone cannot tell; the checker warns of a public place whose door is
+ *    hidden with no public path to stand in.
  *
  * What it has NOT held: that every place can be reached. A map with a place no route reaches is
  * accepted with a warning, so "no route" stays a possible answer.
