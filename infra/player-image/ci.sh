@@ -514,9 +514,10 @@ for variant in $variants; do
     'kiosk pointer: not drawn (cursor theme tinnox-none, one transparent pixel)' \
     'NetworkManager: autoconnect-retries-default=0' 'NetworkManager: connection.auth-retries=0' \
     'NetworkManager.service.d: ExecStartPre=-/usr/libexec/tinnox/nm-known-profiles'
-  # The kiosk's two units lose one process to an OOM kill, not the whole unit (README.md 20.12;
-  # Michael's decision of 15 December 2026, 20.13 item 8): OOMPolicy=continue, once in each unit.
-  expect "$variant" 'tinnox-compositor.service: OOMPolicy=continue' 'tinnox-browser.service: OOMPolicy=continue'
+  # The kiosk's two units' OOMPolicy (README.md 20.12; Michael's decisions of 15 December 2026,
+  # 20.13 item 8): stop on the browser's, held, so an OOM kill restarts the browser about 1 s
+  # later; continue on the compositor's, so one loses only that process. Once in each unit.
+  expect "$variant" 'tinnox-compositor.service: OOMPolicy=continue' 'tinnox-browser.service: OOMPolicy=stop'
   for u in tinnox-compositor tinnox-browser; do
     [ "$(grep -cE "^$u\.service: [[:space:]]*OOMPolicy[[:space:]]*=" "$here/out/$variant/inspection.txt")" = 1 ] ||
       fail "the $variant image's $u.service does not set OOMPolicy= exactly once"

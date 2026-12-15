@@ -310,8 +310,8 @@ debugfs -R "cat /usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" "$root" 2>/
   grep "^CtrlAltDelBurstAction=" | sed "s|^|system.conf.d/50-tinnox-kiosk.conf: |" || true
 debugfs -R "cat /usr/lib/systemd/system/tinnox-compositor.service" "$root" 2>/dev/null |
   grep "^ExecStartPre=" | sed "s|^|tinnox-compositor.service: |" || true
-# The kiosk's two units lose one process to an OOM kill, not the unit (README.md 20.12, 20.13
-# item 8): every OOMPolicy line of each unit file, in any form.
+# The kiosk's two units' OOMPolicy: stop on the browser's, continue on the compositor's (README.md
+# 20.12, 20.13 item 8): every OOMPolicy line of each unit file, in any form.
 for u in tinnox-compositor tinnox-browser; do
   debugfs -R "cat /usr/lib/systemd/system/$u.service" "$root" 2>/dev/null |
     grep -E "^[[:space:]]*OOMPolicy[[:space:]]*=" | sed "s|^|$u.service: |" || true

@@ -347,19 +347,22 @@ done
 compgen -G "$fs/usr/lib/*/libpcre2-8.so.0" > /dev/null ||
    fail "no libpcre2-8.so.0 in the image: journald could not apply tinnox-browser.service's LogFilterPatterns"
 
-# Both builds: an OOM kill in the kiosk's two units loses that one process, not the unit (README.md
-# 20.12; Michael's decision of 15 December 2026, 20.13 item 8). With the memory controller on
-# (cgroup_enable=memory, 16.8) systemd sees every OOM kill, and its default OOMPolicy=stop would end
-# the whole unit. Each unit file says OOMPolicy=continue once, in [Service], and no line of it
-# continues on the next. No other file systemd reads for either unit sets the key: in every folder
-# of systemd's search path that the image holds (none of which may be a link), no file of the same
-# name replaces or masks the unit, no link elsewhere gives it another name (whose drop-ins would
-# apply too), every entry of its own drop-in folder, of tinnox-.service.d/ and of service.d/ (the
-# folders included) is a plain file or folder, never a link, which this check would read on the
-# build host and not in the image, and none of those files sets the key. Every message names
-# OOMPolicy (test-guards.sh requires it of its oom: faults). Not seen: DefaultOOMPolicy= (the
-# unit's own line wins over it), and anything made at run time (a generator's output, a
-# `systemctl set-property` or a portable service attached on the device).
+# Both builds: the kiosk's two units' OOMPolicy (README.md 20.12; Michael's decisions of 15 December
+# 2026, 20.13 item 8). With the memory controller on (cgroup_enable=memory, 16.8) systemd sees every
+# OOM kill. The browser's unit says OOMPolicy=stop, held rather than left to the default: any OOM
+# kill in it ends the unit and Restart= brings the browser back about 1 s later, where continue
+# would leave Chromium's error page up for a minute or more. The compositor's says
+# OOMPolicy=continue: an OOM kill there loses that one process, where stop would end the kiosk
+# session. Each unit file says its value once, in [Service], and no line of it continues on the
+# next. No other file systemd reads for either unit sets the key: in every folder of systemd's
+# search path that the image holds (none of which may be a link), no file of the same name replaces
+# or masks the unit, no link elsewhere gives it another name (whose drop-ins would apply too), every
+# entry of its own drop-in folder, of tinnox-.service.d/ and of service.d/ (the folders included) is
+# a plain file or folder, never a link, which this check would read on the build host and not in the
+# image, and none of those files sets the key. Every message names OOMPolicy (test-guards.sh
+# requires it of its oom: faults). Not seen: DefaultOOMPolicy= (the unit's own line wins over it),
+# and anything made at run time (a generator's output, a `systemctl set-property` or a portable
+# service attached on the device).
 oom_dirs=()
 for d in /etc/systemd/system.control /run/systemd/system.control /run/systemd/transient /run/systemd/generator.early \
    /etc/systemd/system /etc/systemd/system.attached /run/systemd/system /run/systemd/system.attached /run/systemd/generator \
@@ -367,16 +370,21 @@ for d in /etc/systemd/system.control /run/systemd/system.control /run/systemd/tr
    [[ ! -L $fs$d ]] || fail "$d is a link, which the OOMPolicy check of the kiosk's units does not follow"
    [[ ! -d $fs$d ]] || oom_dirs+=("$fs$d")
 done
-for unit in tinnox-browser tinnox-compositor; do
+for unit_policy in tinnox-browser:stop tinnox-compositor:continue; do
+   unit=${unit_policy%%:*} policy=${unit_policy#*:}
+   case $policy in
+      stop) why="the value is held, and with continue a renderer killed for memory would leave Chromium's error page up for a minute or more" ;;
+      continue) why="an OOM kill of one of its processes would end the whole kiosk session" ;;
+   esac
    file=$fs/usr/lib/systemd/system/$unit.service
-   if [[ $(grep -cE '^[[:space:]]*OOMPolicy[[:space:]]*=' "$file") != 1 ]] || ! grep -qx 'OOMPolicy=continue' "$file" ||
+   if [[ $(grep -cE '^[[:space:]]*OOMPolicy[[:space:]]*=' "$file") != 1 ]] || ! grep -qx "OOMPolicy=$policy" "$file" ||
       [[ $(awk '/^\[/ { section = $0 } /^OOMPolicy=/ { print section }' "$file") != '[Service]' ]]; then
-      fail "$unit.service does not say OOMPolicy=continue once, in [Service]: an OOM kill of one of its processes would end the whole unit"
+      fail "$unit.service does not say OOMPolicy=$policy once, in [Service]: $why"
    fi
    ! grep -qE '\\$' "$file" || fail "$unit.service has a line that continues on the next (a backslash at its end), which the OOMPolicy check does not read"
    not_wanted=(! -path '*.wants/*' ! -path '*.requires/*' ! -path '*.upholds/*')
    replaced=$(find "${oom_dirs[@]}" -name "$unit.service" "${not_wanted[@]}" | grep -vxF "$file" || true)
-   [[ -z $replaced ]] || fail "another file replaces $unit.service and its OOMPolicy=continue: ${replaced//$fs/}"
+   [[ -z $replaced ]] || fail "another file replaces $unit.service and its OOMPolicy=$policy: ${replaced//$fs/}"
    alias=$(find "${oom_dirs[@]}" \( -lname "$unit.service" -o -lname "*/$unit.service" \) ! -name "$unit.service" "${not_wanted[@]}")
    [[ -z $alias ]] || fail "a link gives $unit.service another name, whose drop-ins the OOMPolicy check does not read: ${alias//$fs/}"
    read_by_systemd=(\( -name "$unit.service" -o -name "$unit.service.d" -o -path "*/$unit.service.d/*" -o -name tinnox-.service.d \
