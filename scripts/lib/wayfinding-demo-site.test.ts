@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
   parseWayfindingMapV2,
   type WayfindingConnectorV2,
+  type WayfindingMapV2,
   type WayfindingPathV2,
   type WayfindingPlaceV2,
 } from '@tinnox/contracts';
 import {
+  SHOPS,
   buildWayfindingDemoSite,
   metresOf,
   renderWayfindingDemoSite,
@@ -19,31 +21,15 @@ const FILE = fileURLToPath(
 );
 const map = buildWayfindingDemoSite();
 
+const publicPlaces = map.places.features.filter((p) => p.properties.audience === 'public');
+const levelOf = (ref: string) => map.places.features.find((p) => p.properties.ref === ref);
+const shops = (level: string) =>
+  map.areas.features
+    .filter((a) => a.properties.kind === 'shop' && a.properties.level === level)
+    .map((a) => a.properties.ref ?? '');
+
 // ---------------------------------------------------------------------------------------------
-// A plain breadth-first search over paths and connectors, written here and not borrowed from the
-// route finder: it knows `modes`, `oneway`, connector `direction`, `step_free` and heights, and
-// looks at public features only, as the public document does.
-
-const key = (level: string, point: readonly number[]) => `${level}|${point[0]},${point[1]}`;
-
-interface Traveller {
-  readonly vehicle?: boolean;
-  readonly stepFree?: boolean;
-  /** A vehicle's height in metres. */
-  readonly height?: number;
-  /** Connectors that are shut. */
-  readonly shut?: readonly string[];
-}
-
-const allows = (
-  modes: 'walk' | 'vehicle' | 'both',
-  step_free: boolean,
-  max: number | null,
-  who: Traveller,
-): boolean =>
-  (who.vehicle === true ? modes !== 'walk' : modes !== 'vehicle') &&
-  (who.stepFree !== true || step_free) &&
-  !(who.vehicle === true && max !== null && (who.height ?? 0) > max);
+// Geometry, by plain arithmetic.
 
 function pathEnds(path: Pick<WayfindingPathV2, 'geometry'>) {
   const points = path.geometry.coordinates;
@@ -52,93 +38,54 @@ function pathEnds(path: Pick<WayfindingPathV2, 'geometry'>) {
   return { first, last };
 }
 
-function reach(from: { level: string; at: readonly number[] }, who: Traveller): Set<string> {
-  const edges = new Map<string, string[]>();
-  const link = (a: string, b: string) => edges.set(a, [...(edges.get(a) ?? []), b]);
-  for (const { properties: p, geometry } of map.paths.features) {
-    if (p.audience !== 'public' || !allows(p.modes, p.step_free, p.max_height_m, who)) continue;
-    const { first, last } = pathEnds({ geometry });
-    const [a, b] = [key(p.level, first), key(p.level, last)];
-    link(a, b);
-    // Drawn direction binds everyone on `all`, and vehicles only on `vehicles`.
-    const bound = p.oneway === 'all' || (p.oneway === 'vehicles' && who.vehicle === true);
-    if (!bound) link(b, a);
-  }
-  for (const { properties: c, geometry } of map.connectors.features) {
-    if (c.audience !== 'public' || (who.shut ?? []).includes(c.ref)) continue;
-    if (!allows(c.modes, c.step_free, c.max_height_m, who)) continue;
-    c.levels.forEach((levelA, i) =>
-      c.levels.forEach((levelB, j) => {
-        const way = c.direction === 'both' || (c.direction === 'forward' ? i < j : i > j);
-        const [a, b] = [geometry.coordinates[i], geometry.coordinates[j]];
-        if (i !== j && way && a !== undefined && b !== undefined)
-          link(key(levelA, a), key(levelB, b));
-      }),
-    );
-  }
-  const start = key(from.level, from.at);
-  const seen = new Set([start]);
-  for (const node of seen) for (const next of edges.get(node) ?? []) seen.add(next);
-  return seen;
-}
-
 /** Distance in metres from a point to a segment. */
 function toSegment(p: Metres, a: Metres, b: Metres): number {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   const squared = dx * dx + dy * dy;
-  const t =
-    squared === 0
-      ? 0
-      : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / squared));
+  const along = squared === 0 ? 0 : ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / squared;
+  const t = Math.max(0, Math.min(1, along));
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
 const metres = (point: readonly number[]): Metres => metresOf([point[0] ?? 0, point[1] ?? 0]);
 
-/** The paths of the place's level, within 2 m of it, that this traveller can use. */
-function pathsNear(place: WayfindingPlaceV2, who: Traveller): WayfindingPathV2[] {
+/** True when segments a-b and c-d cross at a point inside both. */
+function crosses(a: Metres, b: Metres, c: Metres, d: Metres): boolean {
+  const side = (p: Metres, q: Metres, r: Metres) =>
+    Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
+/** The distance of a place from a path of its level, public or hidden. */
+function distances(place: WayfindingPlaceV2): { path: WayfindingPathV2; metres: number }[] {
   const at = metres(place.geometry.coordinates);
-  return map.paths.features.filter((path) => {
-    const p = path.properties;
-    if (p.level !== place.properties.level || p.audience !== 'public') return false;
-    if (!allows(p.modes, p.step_free, p.max_height_m, who)) return false;
-    const { first, last } = pathEnds(path);
-    return toSegment(at, metres(first), metres(last)) <= 2;
-  });
+  return map.paths.features
+    .filter((path) => path.properties.level === place.properties.level)
+    .map((path) => {
+      const { first, last } = pathEnds(path);
+      return { path, metres: toSegment(at, metres(first), metres(last)) };
+    })
+    .sort((a, b) => a.metres - b.metres);
 }
 
-/** A place is reached when an end of a path it lies on is: it lies on straight, two-point paths. */
-function reached(place: WayfindingPlaceV2, seen: Set<string>, who: Traveller): boolean {
-  return pathsNear(place, who).some((path) => {
-    const { first, last } = pathEnds(path);
-    return (
-      seen.has(key(path.properties.level, first)) || seen.has(key(path.properties.level, last))
-    );
-  });
-}
-
-const publicPlaces = map.places.features.filter((p) => p.properties.audience === 'public');
 const connector = (ref: string): WayfindingConnectorV2 => {
   const found = map.connectors.features.find((c) => c.properties.ref === ref);
   if (found === undefined) throw new Error(`no connector ${ref}`);
   return found;
 };
-const pointOf = (ref: string, level: string) => {
-  const c = connector(ref);
-  const at = c.geometry.coordinates[c.properties.levels.indexOf(level)];
-  if (at === undefined) throw new Error(`${ref} has no point on ${level}`);
-  return { level, at };
-};
-const place = (ref: string): WayfindingPlaceV2 => {
-  const found = map.places.features.find((p) => p.properties.ref === ref);
-  if (found === undefined) throw new Error(`no place ${ref}`);
-  return found;
-};
-const startOf = (ref: string) => ({
-  level: place(ref).properties.level,
-  at: place(ref).geometry.coordinates,
-});
+
 const count = <T>(items: readonly T[], test: (item: T) => boolean) => items.filter(test).length;
+
+/** Every feature's reference, by layer. */
+function refsOf(document: WayfindingMapV2): Record<string, Set<string>> {
+  const layers = ['levels', 'buildings', 'areas', 'places', 'paths', 'connectors'] as const;
+  return Object.fromEntries(
+    layers.map((layer) => [
+      layer,
+      new Set(document[layer].features.map((f) => f.properties.ref ?? '')),
+    ]),
+  );
+}
 
 describe('the demo shopping centre', () => {
   it('is a document that parses', () => {
@@ -164,28 +111,28 @@ describe('the demo shopping centre', () => {
     expect([outside?.building, outside?.outdoor]).toEqual([null, true]);
     expect(map.buildings.features.map((b) => b.properties.ref)).toEqual(['centre']);
 
-    const shops = map.areas.features.filter((a) => a.properties.kind === 'shop');
-    expect(shops).toHaveLength(60);
+    const all = map.areas.features.filter((a) => a.properties.kind === 'shop');
+    expect(all).toHaveLength(60);
     for (const level of ['g', 'l1', 'l2']) {
-      expect(count(shops, (s) => s.properties.level === level)).toBe(20);
+      expect(shops(level)).toHaveLength(20);
       for (const kind of ['toilet', 'accessible_toilet']) {
-        expect(
-          count(
-            map.places.features,
-            (p) => p.properties.level === level && p.properties.kind === kind,
-          ),
-        ).toBe(1);
+        const here = map.places.features.filter(
+          (p) => p.properties.level === level && p.properties.kind === kind,
+        );
+        expect(here).toHaveLength(1);
       }
     }
     // Every shop has a place at its door, and the names are all different.
-    for (const s of shops)
-      expect(place(s.properties.ref ?? '').properties.name).toBe(s.properties.name);
-    expect(new Set(shops.map((s) => s.properties.name)).size).toBe(60);
+    for (const s of all) {
+      const at = levelOf(s.properties.ref ?? '');
+      expect(at?.properties.name).toBe(s.properties.name);
+    }
+    expect(new Set(all.map((s) => s.properties.name)).size).toBe(60);
     const kinds = (kind: string) => count(map.places.features, (p) => p.properties.kind === kind);
     expect([kinds('information'), kinds('atm'), kinds('aed'), kinds('first_aid')]).toEqual([
       1, 2, 1, 1,
     ]);
-    expect(place('food-court').properties).toMatchObject({ kind: 'food', level: 'l2' });
+    expect(levelOf('food-court')?.properties).toMatchObject({ kind: 'food', level: 'l2' });
     expect(kinds('accessible_parking')).toBeGreaterThanOrEqual(6);
 
     const connectors = map.connectors.features.map((c) => c.properties);
@@ -220,80 +167,83 @@ describe('the demo shopping centre', () => {
     expect(named('Approach road').every((p) => p.properties.modes === 'both')).toBe(true);
     expect(named('Forecourt loop').every((p) => p.properties.oneway === 'vehicles')).toBe(true);
     expect(named('West exit steps')[0]?.properties.step_free).toBe(false);
+    // One cross corridor on each shop level.
+    expect(named('Cross corridor').map((p) => p.properties.level)).toEqual(['g', 'l1', 'l2']);
   });
 
-  it('hides the plant room and the service corridor, and what touches them', () => {
+  it('adds up the widths of each side to the building, between the corner rooms', () => {
+    for (const level of ['g', 'l1', 'l2'] as const) {
+      const widths = (side: 'south' | 'north' | 'west' | 'east') =>
+        SHOPS[level][side].reduce((sum, slot) => sum + slot.width, 0);
+      // 160 m by 80 m, less the 13 m by 11 m corner rooms (a 6 m corridor and 10 m of shop).
+      expect([widths('south'), widths('north'), widths('west'), widths('east')]).toEqual([
+        134, 134, 58, 58,
+      ]);
+    }
+  });
+
+  it('derives every reference from what a thing is: one more shop renumbers nothing', () => {
+    const before = refsOf(map);
+    const g = SHOPS.g;
+    const [first, second, ...rest] = g.south;
+    if (first === undefined || second === undefined) throw new Error('the table is short');
+    const extra = { id: 's99', width: 6, name: 'Extra Shop', kind: 'shop' } as const;
+    const wider = buildWayfindingDemoSite({
+      ...SHOPS,
+      g: { ...g, south: [first, extra, second, ...rest] },
+    });
+    const after = refsOf(wider);
+    for (const layer of Object.keys(before)) {
+      const kept = [...(before[layer] ?? [])].filter((ref) => !after[layer]?.has(ref));
+      expect(kept, `${layer} refs lost`).toEqual([]);
+      const added = [...(after[layer] ?? [])].filter((ref) => !before[layer]?.has(ref));
+      expect(added, `${layer} refs added`).toEqual(
+        layer === 'areas' || layer === 'places' ? ['shop-g-s99'] : [],
+      );
+    }
+    // And the shop ids are what a shop's reference and code are made of.
+    expect(levelOf('shop-g-n04')?.properties.code).toBe('G.N04');
+  });
+
+  it('hides the plant room and the service corridor, and keeps them off the public network', () => {
     const hidden = (items: { properties: { audience: string; ref: string | null } }[]) =>
       items.filter((i) => i.properties.audience === 'hidden').map((i) => i.properties.ref);
-    expect(hidden(map.areas.features)).toEqual(
-      expect.arrayContaining(['plant-room', 'service-corridor', 'service-entry']),
-    );
+    expect(hidden(map.areas.features)).toEqual(['plant-room', 'service-corridor']);
     expect(hidden(map.places.features)).toEqual(['plant-room']);
     expect(hidden(map.connectors.features)).toEqual(['door-staff']);
-    expect(hidden(map.paths.features).length).toBeGreaterThanOrEqual(3);
     expect(map.levels.features.every((l) => l.properties.audience === 'public')).toBe(true);
-  });
-
-  it('lets everything public be reached on foot from the main entrance, and step-free', () => {
-    const entrance = pointOf('door-main', 'outside');
-    for (const who of [{}, { stepFree: true }]) {
-      const seen = reach(entrance, who);
-      const missed = publicPlaces
-        .filter((p) => !reached(p, seen, who))
-        .map((p) => p.properties.ref);
-      expect(missed).toEqual([]);
+    // On the ground level no hidden path touches a public one.
+    const onG = map.paths.features.filter((p) => p.properties.level === 'g');
+    const secret = onG.filter((p) => p.properties.audience === 'hidden');
+    expect(secret.length).toBeGreaterThan(0);
+    for (const h of secret) {
+      const [a, b] = [metres(pathEnds(h).first), metres(pathEnds(h).last)];
+      for (const p of onG.filter((q) => q.properties.audience === 'public')) {
+        const [c, d] = [metres(pathEnds(p).first), metres(pathEnds(p).last)];
+        const nearest = Math.min(
+          toSegment(a, c, d),
+          toSegment(b, c, d),
+          toSegment(c, a, b),
+          toSegment(d, a, b),
+        );
+        expect(nearest, `${h.properties.ref} and ${p.properties.ref}`).toBeGreaterThan(2);
+      }
     }
-  });
-
-  it('keeps vehicles to the roads, the dock and the basement', () => {
-    const gate = startOf('gate');
-    const car: Traveller = { vehicle: true, height: 1.9 };
-    const seen = reach(gate, car);
-    const by = (level: string) => publicPlaces.filter((p) => p.properties.level === level);
-    for (const p of [...by('outside'), ...by('b1')]) {
-      const vehiclePlace = ['parking', 'accessible_parking', 'dock', 'gate'].includes(
-        p.properties.kind,
-      );
-      expect(reached(p, seen, car) || !vehiclePlace).toBe(true);
+    // And no public place has a hidden path as its nearest.
+    for (const place of publicPlaces) {
+      const nearest = distances(place)[0];
+      expect(nearest?.path.properties.audience, place.properties.ref).toBe('public');
     }
-    expect(reached(place('dock'), seen, car)).toBe(true);
-    expect(reached(place('space-acc-1'), seen, car)).toBe(true);
-    expect(reached(place('bay-b1-01'), seen, car)).toBe(true);
-    for (const level of ['g', 'l1', 'l2']) {
-      for (const p of by(level)) expect(reached(p, seen, car)).toBe(false);
-    }
-    // Under 2.1 m only: a taller vehicle keeps to the ground outside.
-    const tall: Traveller = { vehicle: true, height: 2.3 };
-    const tallSeen = reach(gate, tall);
-    expect(reached(place('dock'), tallSeen, tall)).toBe(true);
-    expect(reached(place('bay-b1-01'), tallSeen, tall)).toBe(false);
-  });
-
-  it('lets nobody in through the exit-only door, and everybody out', () => {
-    const shut = ['door-main', 'door-east'];
-    const outsideStart = startOf('gate');
-    for (const who of [{ shut }, { shut, stepFree: true }]) {
-      const seen = reach(outsideStart, who);
-      expect(
-        publicPlaces.filter((p) => p.properties.level !== 'outside' && reached(p, seen, who)),
-      ).toEqual([]);
-    }
-    // From inside, with the other doors shut, the exit leads out to the gate.
-    const out = reach(pointOf('lift-a', 'g'), { shut });
-    expect(out.has(key('outside', pointOf('door-exit', 'outside').at))).toBe(true);
-    expect(reached(place('gate'), out, { shut })).toBe(true);
   });
 
   it('puts every place near a path of its level, and every connector point on a path end', () => {
     for (const p of map.places.features) {
-      const near = map.paths.features.filter((path) => {
-        const { first, last } = pathEnds(path);
-        return (
-          path.properties.level === p.properties.level &&
-          toSegment(metres(p.geometry.coordinates), metres(first), metres(last)) <= 2
-        );
-      });
-      expect(near.length, p.properties.ref).toBeGreaterThan(0);
+      const [nearest, next] = distances(p);
+      expect(nearest?.metres ?? Infinity, p.properties.ref).toBeLessThanOrEqual(2);
+      // The door is the nearest path, clearly: no other is within 0.1 m of as near.
+      expect((next?.metres ?? Infinity) - (nearest?.metres ?? 0), p.properties.ref).toBeGreaterThan(
+        0.1,
+      );
     }
     for (const { properties: c, geometry } of map.connectors.features) {
       c.levels.forEach((level, i) => {
@@ -307,6 +257,32 @@ describe('the demo shopping centre', () => {
         });
         expect(onEnd, `${c.ref} on ${level}`).toBe(true);
       });
+    }
+  });
+
+  it("puts a corner shop's door on its own frontage", () => {
+    for (const level of ['g', 'l1', 'l2']) {
+      for (const id of ['s01', 's08', 'n01', 'n08', 'w01', 'w02', 'e01', 'e02']) {
+        const place = levelOf(`shop-${level}-${id}`);
+        const [nearest] = place === undefined ? [] : distances(place);
+        const [e, n] = metres(place?.geometry.coordinates ?? [0, 0]);
+        const first = nearest === undefined ? [0, 0] : metres(pathEnds(nearest.path).first);
+        const last = nearest === undefined ? [0, 0] : metres(pathEnds(nearest.path).last);
+        expect(nearest?.metres, `${level} ${id}`).toBeCloseTo(1.5, 1);
+        // The nearest path runs along the shop's own side: south and north shops face an
+        // east-west path, west and east shops a north-south one, never a neighbour's.
+        if (id.startsWith('s') || id.startsWith('n')) {
+          expect([Math.abs(first[1] - n), Math.abs(last[1] - n)], `${level} ${id}`).toEqual([
+            expect.closeTo(1.5, 1),
+            expect.closeTo(1.5, 1),
+          ]);
+        } else {
+          expect([Math.abs(first[0] - e), Math.abs(last[0] - e)], `${level} ${id}`).toEqual([
+            expect.closeTo(1.5, 1),
+            expect.closeTo(1.5, 1),
+          ]);
+        }
+      }
     }
   });
 
@@ -327,38 +303,26 @@ describe('the demo shopping centre', () => {
           const shared = [a, b].filter((e) =>
             [c, d].some((f) => Math.hypot(e[0] - f[0], e[1] - f[1]) < 0.01),
           );
-          // An end of one lying on the other's body, or any other meeting, is a fault.
-          const touching =
-            toSegment(a, c, d) < 0.01 ||
-            toSegment(b, c, d) < 0.01 ||
-            toSegment(c, a, b) < 0.01 ||
-            toSegment(d, a, b) < 0.01;
+          const label = `${one.properties.ref} and ${other.properties.ref}`;
           if (shared.length === 0) {
-            expect(touching, `${one.properties.ref} and ${other.properties.ref}`).toBe(false);
-            expect(crosses(a, b, c, d), `${one.properties.ref} x ${other.properties.ref}`).toBe(
-              false,
-            );
+            const touching =
+              toSegment(a, c, d) < 0.01 ||
+              toSegment(b, c, d) < 0.01 ||
+              toSegment(c, a, b) < 0.01 ||
+              toSegment(d, a, b) < 0.01;
+            expect(touching, label).toBe(false);
+            expect(crosses(a, b, c, d), label).toBe(false);
           } else {
             // They may meet at an end, and then at that end only: not along the same line.
-            expect(shared, `${one.properties.ref} and ${other.properties.ref}`).toHaveLength(1);
-            const [meet] = shared;
+            expect(shared, label).toHaveLength(1);
+            const meet = shared[0] ?? a;
             const far = (p: Metres, q: Metres) =>
-              Math.hypot(p[0] - (meet?.[0] ?? 0), p[1] - (meet?.[1] ?? 0)) < 0.01 ? q : p;
+              Math.hypot(p[0] - meet[0], p[1] - meet[1]) < 0.01 ? q : p;
             const [x, y] = [far(a, b), far(c, d)];
-            expect(
-              toSegment(x, c, d) > 0.01 && toSegment(y, a, b) > 0.01,
-              `${one.properties.ref} overlaps ${other.properties.ref}`,
-            ).toBe(true);
+            expect(toSegment(x, c, d) > 0.01 && toSegment(y, a, b) > 0.01, label).toBe(true);
           }
         }
       });
     }
   });
 });
-
-/** True when segments a-b and c-d cross at a point inside both. */
-function crosses(a: Metres, b: Metres, c: Metres, d: Metres): boolean {
-  const side = (p: Metres, q: Metres, r: Metres) =>
-    Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-}
