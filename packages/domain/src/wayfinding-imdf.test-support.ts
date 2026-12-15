@@ -18,7 +18,7 @@
 // The lift joins the two floors (an elevator relationship), and so does an escalator from the
 // ground floor's walkway up to level 1's. The comms room is a server room. The venue reaches
 // 100 m around the building; the archive has no outdoor level, so the venue becomes one.
-import type { WayfindingCoordinate } from '@tinnox/contracts';
+import type { WayfindingCoordinate, WayfindingMapV2 } from '@tinnox/contracts';
 import { at } from './wayfinding.test-support.ts';
 import type { ImdfArchiveContent } from './wayfinding-imdf.ts';
 
@@ -458,6 +458,10 @@ export interface RandomImdfArchive {
   readonly dependsOn: ReadonlyMap<string, readonly string[]>;
   /** The levels' ids: a connector may list a hidden level and stay public (format 2). */
   readonly levelIds: ReadonlySet<string>;
+  /** Where an L-shaped unit with no display point must stand as a place: its centroid. */
+  readonly ellCentroids: ReadonlyMap<string, WayfindingCoordinate>;
+  /** Each opening's level and the point the import must stand a connector at. */
+  readonly openings: ReadonlyMap<string, { level: string; point: WayfindingCoordinate }>;
 }
 
 /** A random archive of a valid shape, with the ids of every feature IMDF marks restricted. */
@@ -505,6 +509,10 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
       name: g.chance(0.7) ? `Unit ${n}` : null,
       x: g.int(30),
       y: g.int(30),
+      size: 2 + g.int(20),
+      shape: g.pick(['box', 'hole', 'multi', 'ell'] as const),
+      display: g.chance(0.3),
+      wheelchair: g.chance(0.2),
     };
     if (unit.restriction !== null || restricted.has(level.id) || BACK_OF_HOUSE.includes(category)) {
       restricted.add(unit.id);
@@ -536,10 +544,19 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
     dependsOn.set(amenity.id, amenity.units);
     return amenity;
   });
+  // Addresses whose unit is a code, a code too long, or none.
+  const addresses = Array.from({ length: g.int(3) }, () => ({
+    id: id(),
+    unit: g.pick(['G.1', 'x'.repeat(40), null]),
+  }));
   const anchors =
     units.length === 0
       ? []
-      : Array.from({ length: g.int(4) }, () => ({ id: id(), unit: g.pick(units).id }));
+      : Array.from({ length: g.int(4) }, () => ({
+          id: id(),
+          unit: g.pick(units).id,
+          address: addresses.length > 0 && g.chance(0.7) ? g.pick(addresses).id : null,
+        }));
   const occupants = anchors.map((anchor) => {
     const occupant = { id: id(), anchor: anchor.id };
     dependsOn.set(occupant.id, [anchor.unit]);
@@ -551,11 +568,18 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
     ...levels.map((level) => ({ id: level.id, feature_type: 'level' })),
     { id: uuid(999_999), feature_type: 'unit' },
   ];
+  const notOpenings = referable.filter((ref) => ref.feature_type !== 'opening');
+  const doors = referable.filter((ref) => ref.feature_type === 'opening');
   const relationships = Array.from({ length: g.int(6) }, () => {
-    const named = Array.from({ length: 2 + g.int(4) }, () => g.pick(referable));
+    const category = g.pick(RELATIONSHIP_CATEGORIES);
+    // A traversal mostly as IMDF draws one: a space, one door, a space.
+    const named =
+      category === 'traversal' && doors.length > 0 && g.chance(0.7)
+        ? [g.pick(notOpenings), g.pick(doors), g.pick(notOpenings)]
+        : Array.from({ length: 2 + g.int(4) }, () => g.pick(referable));
     const relationship = {
       id: id(),
-      category: g.pick(RELATIONSHIP_CATEGORIES),
+      category,
       direction: g.pick(['directed', 'undirected']),
       named,
       hours: g.chance(0.1) ? 'Mo-Fr 08:00-17:00' : null,
@@ -568,7 +592,44 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
     return relationship;
   });
 
-  const at = (x: number, y: number) => box(x, y, x + 8, y + 8);
+  const shapeOf = (unit: (typeof units)[number]) => {
+    const { x, y, size } = unit;
+    const outer = box(x, y, x + size, y + size);
+    if (unit.shape === 'hole') {
+      const hole = box(x + size / 4, y + size / 4, x + (3 * size) / 4, y + (3 * size) / 4);
+      return { type: 'Polygon', coordinates: [outer.coordinates[0], hole.coordinates[0]] };
+    }
+    if (unit.shape === 'ell') {
+      // A bar the full width and half the height, and a foot on its west half above it.
+      const corners: [number, number][] = [
+        [x, y],
+        [x + size, y],
+        [x + size, y + size / 2],
+        [x + size / 2, y + size / 2],
+        [x + size / 2, y + size],
+        [x, y + size],
+        [x, y],
+      ];
+      return { type: 'Polygon', coordinates: [corners.map((corner) => point(corner))] };
+    }
+    if (unit.shape === 'multi') {
+      return {
+        type: 'MultiPolygon',
+        coordinates: [outer.coordinates, box(x + 30, y + 30, x + 31, y + 31).coordinates],
+      };
+    }
+    return outer;
+  };
+  const middle = (a: WayfindingCoordinate, b: WayfindingCoordinate): WayfindingCoordinate => [
+    Math.round(((a[0] + b[0]) / 2) * 1e7) / 1e7 + 0,
+    Math.round(((a[1] + b[1]) / 2) * 1e7) / 1e7 + 0,
+  ];
+  const openingPoints = new Map(
+    openings.map((opening) => [
+      opening.id,
+      { level: opening.level, point: middle(point([opening.x, 0]), point([opening.x + 2, 0])) },
+    ]),
+  );
   const files: Record<string, Record<string, unknown>[]> = {
     venue: [
       imdfFeature('venue', id(), box(-100, -100, 140, 130), {
@@ -578,6 +639,14 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
         address_id: null,
       }),
     ],
+    address: addresses.map((address) =>
+      imdfFeature('address', address.id, null, {
+        address: '1 Made Up Street',
+        unit: address.unit,
+        locality: 'Nowhere',
+        country: 'AU',
+      }),
+    ),
     building: buildings.map((building) =>
       imdfFeature('building', building.id, null, {
         category: 'unspecified',
@@ -605,11 +674,15 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
       }),
     ),
     unit: units.map((unit) =>
-      imdfFeature('unit', unit.id, at(unit.x, unit.y), {
+      imdfFeature('unit', unit.id, shapeOf(unit), {
         category: unit.category,
         restriction: unit.restriction,
-        accessibility: g.chance(0.2) ? ['wheelchair'] : null,
+        accessibility: unit.wheelchair ? ['wheelchair'] : null,
         name: unit.name === null ? null : labels(unit.name),
+        // Inside the outer ring, and outside the hole.
+        display_point: unit.display
+          ? { type: 'Point', coordinates: point([unit.x + unit.size / 8, unit.y + unit.size / 8]) }
+          : null,
         level_id: unit.level,
       }),
     ),
@@ -645,7 +718,7 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
         'anchor',
         anchor.id,
         { type: 'Point', coordinates: point([4, 4]) },
-        { unit_id: anchor.unit, address_id: null },
+        { unit_id: anchor.unit, address_id: anchor.address },
       ),
     ),
     occupant: occupants.map((occupant) =>
@@ -681,5 +754,30 @@ export function randomImdfArchive(seed: number): RandomImdfArchive {
     restricted,
     dependsOn,
     levelIds: new Set(levels.map((level) => level.id)),
+    openings: openingPoints,
+    // The L's centroid is (5/12, 5/12) of its size from its south-west corner.
+    ellCentroids: new Map(
+      units
+        .filter((unit) => unit.shape === 'ell' && !unit.display)
+        .map((unit) => [
+          unit.id,
+          point([unit.x + (5 * unit.size) / 12, unit.y + (5 * unit.size) / 12]),
+        ]),
+    ),
+  };
+}
+
+/** The map with every hidden feature removed: what a public export may depend on (N5). */
+export function withoutHidden(map: WayfindingMapV2): WayfindingMapV2 {
+  const open = <Feature extends { properties: { audience: string } }>(features: Feature[]) =>
+    features.filter((feature) => feature.properties.audience === 'public');
+  return {
+    format: map.format,
+    levels: { type: 'FeatureCollection', features: open(map.levels.features) },
+    buildings: { type: 'FeatureCollection', features: open(map.buildings.features) },
+    areas: { type: 'FeatureCollection', features: open(map.areas.features) },
+    places: { type: 'FeatureCollection', features: open(map.places.features) },
+    paths: { type: 'FeatureCollection', features: open(map.paths.features) },
+    connectors: { type: 'FeatureCollection', features: open(map.connectors.features) },
   };
 }

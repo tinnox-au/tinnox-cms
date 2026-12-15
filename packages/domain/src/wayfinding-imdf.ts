@@ -43,7 +43,8 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // - vehicle access: every imported connector is for walking; a vehicle door is dropped;
 // - step-free access: only a lift comes in step-free; ramps and moving walkways come in not
 //   step-free and are counted for a person to confirm; no entrance is step-free;
-// - a direction: an escalator IMDF gives no direction for is dropped, not made two-way; a lift
+// - a direction: an escalator or a moving walkway IMDF gives no direction for is dropped, not
+//   made two-way; a lift
 //   IMDF gives as directed stays one-way;
 // - a join between levels of different ordinals at a door: a principal door joins the outdoor
 //   level only when the two share an ordinal.
@@ -156,19 +157,22 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     | in:  -> connector lift, stairs, escalator, ramp, travelator: ref = id; its levels are
 // |     |      those of the features it names (origin, intermediaries, destination; a unit, an
 // |     |      opening or a level), from the lowest ordinal up; one point per level: the
+// |     |      point of an opening it names on that level, whatever was named first; else the
 // |     |      relationship's MultiPoint when it has one point per level (in the order the
-// |     |      levels are first named), else the named feature's display point or centroid.
+// |     |      levels are first named); else the named unit's display point or centroid.
 // |     |      "directed" -> forward when the origin's level comes first, else backward (a
-// |     |      directed elevator stays one-way); "undirected" -> both, except an escalator, which
-// |     |      is dropped. For walking only; step-free only when it is a lift. Its name is that
+// |     |      directed elevator stays one-way); "undirected" -> both, except an escalator or a
+// |     |      moving walkway, which is dropped (no direction known). For walking only;
+// |     |      step-free only when it is a lift. Its name is that
 // |     |      of the first named unit that has one. Hidden when a unit or opening it names is,
 // |     |      when the venue is restricted, or when fewer than two of its levels are public.
 // |     |      Dropped: one with `hours` (a direction that changes with the time of day is a
 // |     |      closure's job), one whose features lie on fewer than two levels, one that names a
 // |     |      feature the archive lacks, one with no point on a level it names.
 // |     | out: the reverse, naming on each level the smallest public exported unit that holds
-// |     |      the point, else the level itself (IMDF's examples name units and openings only; a
-// |     |      level is this module's choice), with the points as its MultiPoint geometry. Two
+// |     |      the point, else (none, or none found within `IMDF_EXPORT_BUDGET`) the level
+// |     |      itself (IMDF's examples name units and openings only; a level is this module's
+// |     |      choice), with the points as its MultiPoint geometry. Two
 // |     |      ways -> undirected, except an escalator: one directed relationship per direction,
 // |     |      as IMDF asks (the second gets a made id, and comes back as a connector of its
 // |     |      own). One way -> directed, from where the way starts; for a lift IMDF's examples
@@ -176,11 +180,14 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      restrictive reading. Kept: ref, kind, levels, points, direction (a two-way
 // |     |      escalator comes back as two one-way ones).
 // | R12 | relationship traversal, traversal.path
-// |     | in:  a traversal whose features lie on exactly two levels of different buildings (or a
-// |     |      building and the ground outside) -> connector entrance, as R11; when it names an
-// |     |      opening, the connector stands at that opening's point on both levels, and R10
-// |     |      makes no second connector for that door. Every other traversal and every
-// |     |      traversal.path (IMDF's "curated path", a hint) is dropped.
+// |     | in:  a traversal through exactly ONE opening (its intermediary, as IMDF says) whose
+// |     |      features lie on exactly two levels of different buildings (or a building and the
+// |     |      ground outside) -> connector entrance, as R11, standing at that opening's point
+// |     |      on both levels; R10 makes no second connector for that door. IMDF states this
+// |     |      join, so one across two ordinals is kept, and counted in the needs for a person to
+// |     |      check (`imdfNeedsOrdinalCheck`). Dropped, each with its reason: a traversal with
+// |     |      no opening, or with more than one; every other traversal; and every
+// |     |      traversal.path (IMDF's "curated path", a hint).
 // |     | out: none: IMDF joins a door through an opening, which format 2 does not keep; an
 // |     |      entrance connector is left out (`leftOut`).
 // | R13 | fixture, section, geofence, kiosk, detail, and any type IMDF 1.0.0 does not define
@@ -197,8 +204,10 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      "restricted" on hidden levels, buildings and units. A place or a connector has
 // |     |      nothing in IMDF to say it is restricted, so a hidden place is written only in a
 // |     |      unit or on a level that is restricted (and so comes back hidden), and a hidden
-// |     |      connector is never written. A public area whose ref a hidden place shares gets a
-// |     |      made id, so the place its name makes on the way back does not carry that ref. A
+// |     |      connector is never written. In a full export, a public area whose ref a hidden
+// |     |      place shares gets a made id, so the place its name makes on the way back does
+// |     |      not carry that ref; a public export depends on nothing hidden at all: it equals
+// |     |      the export of the map with its hidden features removed, `leftOut` included. A
 // |     |      public feature can come back hidden (a public place inside a hidden room); a
 // |     |      hidden one never comes back public, by name or by ref.
 // | R15 | paths
@@ -221,14 +230,16 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      label; a business or amenity in no exported unit (IMDF places both in a unit);
 // |     |      a connector for vehicles only (IMDF's relationships are for people); an entrance
 // |     |      connector (R12); a lift that is not step-free (it would come back step-free);
-// |     |      every path. Lost on the way out: a connector's name, modes
+// |     |      a business or amenity whose unit was not settled within the export's work
+// |     |      budget (`IMDF_EXPORT_BUDGET`, threat T27); every path. Lost on the way out: a connector's name, modes
 // |     |      "both" (comes back walk), step_free (comes back true for a lift only),
 // |     |      max_height_m; a path's everything.
 //
 // HOSTILE INPUT (threat T27), as `parseWayfindingMapV2` does it:
 // - Shapes and sizes first: the archive is a Map of at most `maxFiles` entries; each file read is
 //   a FeatureCollection of at most `maxFeaturesPerFile` features, all of them together at most
-//   `maxFeatures`, the level file at most `maxLevels` (the format's 30) and the relationship
+//   `maxFeatures`, the level file at most `maxLevels` (the format's 30, counting the outdoor
+//   level the import adds for the venue when the archive has none) and the relationship
 //   file at most `maxRelationships`; all of that is looked at before any feature is read.
 // - Each feature: at most `maxFeatureValues` values beside its coordinates, counted no deeper
 //   than six levels, before anything is read from it; its coordinates counted against one budget
@@ -347,6 +358,10 @@ export const IMDF_IMPORT_NEEDS = Object.freeze([
   'Check that each entrance joins the levels it says: a principal door is joined only to an outdoor level of its own ordinal.',
   'Confirm which connectors are step-free: only lifts come in step-free.',
 ] as const);
+/** Added to the needs when a traversal joins levels of different ordinals at a door (R12). */
+export function imdfNeedsOrdinalCheck(count: number): string {
+  return `${count} entrances join levels of different ordinals at a door, as IMDF states: check each.`;
+}
 /** Added to the needs when ramps or moving walkways came in, not step-free until confirmed. */
 export function imdfNeedsStepFreeCheck(count: number): string {
   return `${count} ramps or moving walkways came in as not step-free: confirm each one a wheelchair can take.`;
@@ -618,6 +633,9 @@ export const IMDF_DROPPED = Object.freeze({
   entranceOrdinal: "an entrance on a level whose ordinal is not the outdoor level's (R10)",
   relationshipHours: 'a relationship with hours (R11)',
   escalatorUndirected: 'an escalator relationship with no direction (R11)',
+  walkwayUndirected: 'a moving walkway relationship with no direction (R11)',
+  traversalNoDoor: 'a traversal with no opening as its intermediary (R12)',
+  traversalDoors: 'a traversal with more than one opening as its intermediary (R12)',
   relationshipNoPoint: 'a relationship with no point on a level it names (R11)',
   relationshipCategory: 'a traversal.path or a relationship of an unknown category (R12)',
   relationshipOneLevel: 'a relationship whose features lie on fewer than two levels (R11, R12)',
@@ -1029,8 +1047,15 @@ function readArchive(
   if (total > IMDF_IMPORT_LIMITS.maxFeatures) {
     problem([], `the files read hold at most ${IMDF_IMPORT_LIMITS.maxFeatures} features together`);
   }
-  if ((lists.get('level')?.length ?? 0) > IMDF_IMPORT_LIMITS.maxLevels) {
+  const levelList = lists.get('level') ?? [];
+  if (levelList.length > IMDF_IMPORT_LIMITS.maxLevels) {
     problem(['level', 'features'], `a map has at most ${IMDF_IMPORT_LIMITS.maxLevels} levels`);
+  } else if (levelList.length === IMDF_IMPORT_LIMITS.maxLevels && !levelList.some(looksOutside)) {
+    // The import adds the venue as the ground outside (R02): that would be one level too many.
+    problem(
+      ['level', 'features'],
+      `a map has at most ${IMDF_IMPORT_LIMITS.maxLevels} levels, and with no outdoor level among these ${IMDF_IMPORT_LIMITS.maxLevels} the import would add one for the venue`,
+    );
   }
   if ((lists.get('relationship')?.length ?? 0) > IMDF_IMPORT_LIMITS.maxRelationships) {
     problem(
@@ -1046,6 +1071,21 @@ function readArchive(
   }
   // The shape or the size is wrong: no feature is read.
   return sound() ? readFeatures(lists, language, problem, sound, stop, drop, dropped) : null;
+}
+
+/**
+ * A glance at a level before it is read, bounded by the level limit: outdoor, and in no
+ * building. Only for counting the level the import would add (R02); the level is read later.
+ */
+function looksOutside(feature: unknown): boolean {
+  const properties = isRecord(feature) ? own(feature, 'properties') : undefined;
+  if (!isRecord(properties) || own(properties, 'outdoor') !== true) return false;
+  const buildings = own(properties, 'building_ids');
+  return (
+    buildings === null ||
+    buildings === undefined ||
+    (Array.isArray(buildings) && buildings.length === 0)
+  );
 }
 
 function readFeatures(
@@ -1880,6 +1920,7 @@ function assemble(read: Read): ImdfImported | null {
   /** Doors a traversal already joins: R10 makes no second connector for them. */
   const joinedDoors = new Set<string>();
   let notStepFree = 0;
+  let acrossOrdinals = 0;
   for (const relationship of read.relationships) {
     const kind = RELATIONSHIP_KIND.get(relationship.category);
     if (kind === undefined) {
@@ -1890,13 +1931,30 @@ function assemble(read: Read): ImdfImported | null {
       drop(IMDF_DROPPED.relationshipHours);
       continue;
     }
-    // No direction known: never imported two-way.
-    if (kind === 'escalator' && !relationship.directed) {
-      drop(IMDF_DROPPED.escalatorUndirected);
+    // No direction known: an escalator or a moving walkway is never imported two-way.
+    if ((kind === 'escalator' || kind === 'travelator') && !relationship.directed) {
+      drop(
+        kind === 'escalator' ? IMDF_DROPPED.escalatorUndirected : IMDF_DROPPED.walkwayUndirected,
+      );
+      continue;
+    }
+    // IMDF's traversal goes through ONE opening, its intermediary: none, or several, is not a
+    // door this import can stand a connector at.
+    const doors = relationship.intermediary.filter((ref) => ref.type === 'opening').length;
+    if (kind === 'entrance' && doors === 0) {
+      drop(IMDF_DROPPED.traversalNoDoor);
+      continue;
+    }
+    if (kind === 'entrance' && doors > 1) {
+      drop(IMDF_DROPPED.traversalDoors);
       continue;
     }
     const named = [relationship.origin, ...relationship.intermediary, relationship.destination];
-    const stops: { level: string; point: WayfindingCoordinate | null }[] = [];
+    const stops: {
+      level: string;
+      point: WayfindingCoordinate | null;
+      atOpening: boolean;
+    }[] = [];
     let missing = false;
     let hidden = venueHidden;
     let name: string | null = null;
@@ -1905,6 +1963,7 @@ function assemble(read: Read): ImdfImported | null {
       if (ref === null) continue;
       let level: string | undefined;
       let point: WayfindingCoordinate | null = null;
+      let atOpening = false;
       if (ref.type === 'unit') {
         const unit = unitOf.get(ref.id);
         level = unit?.levelId;
@@ -1918,6 +1977,7 @@ function assemble(read: Read): ImdfImported | null {
         level = opening?.levelId;
         if (opening !== undefined) {
           point = opening.point;
+          atOpening = true;
           hidden ||= opening.hidden;
           door ??= opening;
         }
@@ -1929,8 +1989,15 @@ function assemble(read: Read): ImdfImported | null {
         break;
       }
       const stop = stops.find((entry) => entry.level === level);
-      if (stop === undefined) stops.push({ level, point });
-      else stop.point ??= point;
+      if (stop === undefined) {
+        stops.push({ level, point, atOpening });
+      } else if (atOpening && !stop.atOpening) {
+        // An opening's point wins over a unit's, whichever was named first.
+        stop.point = point;
+        stop.atOpening = true;
+      } else {
+        stop.point ??= point;
+      }
     }
     if (missing) {
       drop(IMDF_DROPPED.relationshipMissing);
@@ -1952,16 +2019,22 @@ function assemble(read: Read): ImdfImported | null {
       const at = door.point;
       for (const stop of stops) stop.point = at;
     } else if (relationship.points !== null && relationship.points.length === stops.length) {
+      // The relationship's own points, except where an opening is named: the opening's wins.
       relationship.points.forEach((point, n) => {
         const stop = stops[n];
-        if (stop !== undefined) stop.point = point;
+        if (stop !== undefined && !stop.atOpening) stop.point = point;
       });
     }
     if (stops.some((stop) => stop.point === null)) {
       drop(IMDF_DROPPED.relationshipNoPoint);
       continue;
     }
-    if (kind === 'entrance' && door !== undefined) joinedDoors.add(door.id);
+    if (kind === 'entrance' && door !== undefined) {
+      joinedDoors.add(door.id);
+      const [one, other] = stops.map((stop) => levelOf.get(stop.level)?.ordinal);
+      // IMDF states this join, so it is kept; a person checks it.
+      if (one !== other) acrossOrdinals += 1;
+    }
     const originLevel = stops[0]?.level;
     const destinationLevel = stops[stops.length - 1]?.level;
     const sorted = stops
@@ -2051,7 +2124,10 @@ function assemble(read: Read): ImdfImported | null {
   }
 
   // -- Held to the format: everything but paths (and, when none was found, a place).
-  const needs = notStepFree > 0 ? [imdfNeedsStepFreeCheck(notStepFree)] : [];
+  const needs = [
+    ...(notStepFree > 0 ? [imdfNeedsStepFreeCheck(notStepFree)] : []),
+    ...(acrossOrdinals > 0 ? [imdfNeedsOrdinalCheck(acrossOrdinals)] : []),
+  ];
   return finish({ levels, buildings, areas, places, connectors }, problem, read.dropped, needs);
 }
 
@@ -2283,6 +2359,8 @@ export const IMDF_LEFT_OUT = Object.freeze({
   vehicle: "IMDF's relationships are for people, and this connector is for vehicles only (R17)",
   /** Says nothing of what else the map holds. */
   notInExport: 'not part of this export (R14)',
+  budget:
+    "which unit holds it was not settled within the export's work budget (IMDF_EXPORT_BUDGET)",
   entrance:
     'IMDF joins a door through an opening, and format 2 keeps no door to write as one (R12)',
   liftSteps:
@@ -2382,9 +2460,28 @@ interface Holder {
   readonly area: WayfindingAreaV2;
   readonly box: Box;
   readonly size: number;
+  /** Positions in its rings: what one test of a point against it costs. */
+  readonly vertices: number;
   readonly hidden: boolean;
   label: WayfindingPlaceV2 | null;
 }
+
+/** A holder in a finder, with its place in the finder's order kept as a number. */
+interface Entry {
+  readonly holder: Holder;
+  readonly rank: number;
+}
+
+/**
+ * The export's work on "which area holds this point" (T27: a map from outside can be made of
+ * areas whose boxes hold a point their polygons do not). Areas visited for one point, and
+ * polygon positions tested for the whole export. A point not settled within them is left out
+ * of the export (`IMDF_LEFT_OUT.budget`), never guessed.
+ */
+export const IMDF_EXPORT_BUDGET = Object.freeze({
+  visitsPerPoint: 256,
+  positionsTested: 20_000_000,
+});
 
 /** Cells per side of a level's grid; an area over more than `LARGE_CELLS` cells is kept apart. */
 const GRID_CELLS = 128;
@@ -2396,18 +2493,19 @@ const LARGE_CELLS = 64;
  * cells, so building it is linear in the areas. Areas are visited in the order given.
  */
 function holderIndex(
-  holders: readonly Holder[],
+  given: readonly Holder[],
 ): (point: WayfindingCoordinate, visit: (holder: Holder) => boolean) => void {
-  const order = new Map(holders.map((holder, n) => [holder, n]));
-  const rank = (holder: Holder) => order.get(holder) ?? 0;
+  // An area of no extent holds no point: it is never a candidate.
+  const holders = given.filter((holder) => holder.size > 0);
   const extent = unionBox(holders.map((holder) => holder.box));
   const lonCell = Math.max((extent.east - extent.west) / GRID_CELLS, 1e-9);
   const latCell = Math.max((extent.north - extent.south) / GRID_CELLS, 1e-9);
   const cellX = (lon: number) => Math.floor((lon - extent.west) / lonCell);
   const cellY = (lat: number) => Math.floor((lat - extent.south) / latCell);
-  const cells = new Map<number, Holder[]>();
-  const large: Holder[] = [];
-  for (const holder of holders) {
+  const cells = new Map<number, Entry[]>();
+  const large: Entry[] = [];
+  for (const [rank, holder] of holders.entries()) {
+    const entry = { holder, rank };
     const [x0, x1, y0, y1] = [
       cellX(holder.box.west),
       cellX(holder.box.east),
@@ -2415,7 +2513,7 @@ function holderIndex(
       cellY(holder.box.north),
     ];
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > LARGE_CELLS) {
-      large.push(holder);
+      large.push(entry);
       continue;
     }
     for (let x = x0; x <= x1; x += 1) {
@@ -2423,7 +2521,7 @@ function holderIndex(
         const key = x * (GRID_CELLS + 1) + y;
         const cell = cells.get(key) ?? [];
         cells.set(key, cell);
-        cell.push(holder);
+        cell.push(entry);
       }
     }
   }
@@ -2435,10 +2533,10 @@ function holderIndex(
     while (c < cell.length || l < large.length) {
       const [one, other] = [cell[c], large[l]];
       const next =
-        one !== undefined && (other === undefined || rank(one) < rank(other)) ? one : other;
+        one !== undefined && (other === undefined || one.rank < other.rank) ? one : other;
       if (next === one) c += 1;
       else l += 1;
-      if (next !== undefined && inBox(point, next.box) && visit(next)) return;
+      if (next !== undefined && inBox(point, next.holder.box) && visit(next.holder)) return;
     }
   };
 }
@@ -2450,11 +2548,14 @@ function holderIndex(
  * when a public export would hold nothing.
  *
  * Each place, connector point and label looks only at the areas of its level whose box holds it,
- * found through a grid (`holderIndex`), and writes ONE unit for an amenity (the smallest that
- * holds it, found by visiting the areas smallest first), so the export grows with the map.
- * 9,000 areas all overlapping and 10,000 places take about a tenth of a second (tested). The
- * worst case left is places times areas box tests (every area hidden and overlapping, every
- * place public), about a second at the format's limits.
+ * found through a grid (`holderIndex`) that leaves out areas of no extent, and writes ONE unit
+ * for an amenity (the smallest that holds it, found by visiting the areas smallest first), so
+ * the export grows with the map. The work is bounded by `IMDF_EXPORT_BUDGET`: at most 256 areas
+ * visited for a point, and 20 million polygon positions tested in all; a place not settled
+ * within it is left out (`IMDF_LEFT_OUT.budget`). Measured alone: 9,000 overlapping areas and
+ * 10,000 places, 0.05 s; 9,000 areas of no extent and 10,000 places on their point, 0.03 s;
+ * 800 C-shaped areas of 99 positions around 19,000 places they do not hold, 0.14 s; 9,000
+ * hidden overlapping areas and 10,000 public places, 0.08 s (tested at 3 s for a loaded machine).
  */
 export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): ImdfExported {
   const language = options.language;
@@ -2567,10 +2668,14 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
   // -- Areas and what holds a point (R06, R07).
   // A public area whose ref a hidden place shares gets a made id: its unit, named, comes back
   // as a public place, which must not carry the hidden place's ref (R14).
+  // Only in a full export: a public export depends on nothing hidden (T23), and holds no
+  // hidden place to come back.
   const hiddenPlaceRefs = new Set(
-    map.places.features
-      .filter((place) => place.properties.audience === 'hidden')
-      .map((place) => wayfindingRefKey(place.properties.ref)),
+    options.includeHidden
+      ? map.places.features
+          .filter((place) => place.properties.audience === 'hidden')
+          .map((place) => wayfindingRefKey(place.properties.ref))
+      : [],
   );
   const holdersOfLevel = new Map<string, Holder[]>();
   let index = 0;
@@ -2591,13 +2696,11 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
       area,
       box,
       size: (box.east - box.west) * (box.north - box.south),
+      vertices: area.geometry.coordinates.reduce((sum, points) => sum + points.length, 0),
       hidden,
       label: null,
     });
   }
-  const finders = new Map(
-    [...holdersOfLevel].map(([level, holders]) => [level, holderIndex(holders)]),
-  );
   // Only areas whose unit can take a label are searched for one, and an area of the place's
   // own ref is found by its ref, not by a search.
   const labelFinders = new Map(
@@ -2618,21 +2721,34 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
       .flat()
       .map((holder) => [wayfindingRefKey(holder.area.properties.ref), holder]),
   );
-  /** The first area of the level, in the map's order, whose box holds the point and `test` takes. */
-  const firstHolder = (
-    level: string,
+  let positionsLeft = IMDF_EXPORT_BUDGET.positionsTested;
+  const holds = (holder: Holder, point: WayfindingCoordinate) => {
+    positionsLeft -= holder.vertices;
+    return inPolygon(point, holder.area.geometry.coordinates);
+  };
+  /**
+   * The first area a finder gives, in its order, that `test` takes and whose polygon holds the
+   * point; `settled` is false when the budget ran out first (and the answer is not known).
+   */
+  const search = (
+    finder: ReturnType<typeof holderIndex> | undefined,
     point: WayfindingCoordinate,
     test: (holder: Holder) => boolean,
-  ): Holder | undefined => {
-    let found: Holder | undefined;
-    finders.get(level)?.(point, (holder) => {
-      if (test(holder)) found = holder;
-      return found !== undefined;
+  ): { holder: Holder | undefined; settled: boolean } => {
+    let holder: Holder | undefined;
+    let settled = true;
+    let visits = 0;
+    finder?.(point, (candidate) => {
+      visits += 1;
+      if (visits > IMDF_EXPORT_BUDGET.visitsPerPoint || positionsLeft <= 0) {
+        settled = false;
+        return true;
+      }
+      if (test(candidate) && holds(candidate, point)) holder = candidate;
+      return holder !== undefined;
     });
-    return found;
+    return { holder, settled };
   };
-  const holds = (holder: Holder, point: WayfindingCoordinate) =>
-    inPolygon(point, holder.area.geometry.coordinates);
 
   const places = shown(map.places.features).filter((place) => levelId.has(place.properties.level));
   const labelled = new Set<WayfindingPlaceV2>();
@@ -2653,7 +2769,9 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
     if (
       own !== undefined &&
       own.area.properties.level === place.properties.level &&
+      own.size > 0 &&
       takes(own, place) &&
+      positionsLeft > 0 &&
       holds(own, place.geometry.coordinates)
     ) {
       setLabel(place, own);
@@ -2661,14 +2779,13 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
   }
   for (const place of places) {
     if (labelled.has(place) || !labelKinds.has(place.properties.kind)) continue;
-    let found: Holder | undefined;
-    labelFinders.get(place.properties.level)?.(place.geometry.coordinates, (candidate) => {
-      if (takes(candidate, place) && holds(candidate, place.geometry.coordinates)) {
-        found = candidate;
-      }
-      return found !== undefined;
-    });
-    if (found !== undefined) setLabel(place, found);
+    // Not settled: no label, and the place is written as an amenity or left out below.
+    const { holder } = search(
+      labelFinders.get(place.properties.level),
+      place.geometry.coordinates,
+      (candidate) => takes(candidate, place),
+    );
+    if (holder !== undefined) setLabel(place, holder);
   }
   for (const list of holdersOfLevel.values()) {
     for (const holder of list) {
@@ -2715,25 +2832,26 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
     // The smallest unit that holds it: for a hidden place, a hidden one, so that it comes back
     // hidden (R14); for a public place, a public one before a hidden one.
     const hiddenPlace = properties.audience === 'hidden';
+    const finder = smallFinders.get(properties.level);
+    let unsettled = false;
     const smallestWhere = (test: (holder: Holder) => boolean): Holder | undefined => {
-      let found: Holder | undefined;
-      smallFinders.get(properties.level)?.(point, (holder) => {
-        if (test(holder) && holds(holder, point)) found = holder;
-        return found !== undefined;
-      });
-      return found;
+      const found = search(finder, point, test);
+      unsettled ||= !found.settled;
+      return found.holder;
     };
     const smallest = hiddenPlace
       ? smallestWhere((holder) => holder.hidden)
       : (smallestWhere((holder) => !holder.hidden) ?? smallestWhere(() => true));
     if (smallest === undefined) {
-      const inAny =
-        hiddenPlace &&
-        firstHolder(properties.level, point, (holder) => holds(holder, point)) !== undefined;
+      const inAny = hiddenPlace && smallestWhere(() => true) !== undefined;
       leftOut.push({
         layer: 'places',
         ref: properties.ref,
-        reason: inAny ? IMDF_LEFT_OUT.hiddenPlace : IMDF_LEFT_OUT.noUnit,
+        reason: unsettled
+          ? IMDF_LEFT_OUT.budget
+          : inAny
+            ? IMDF_LEFT_OUT.hiddenPlace
+            : IMDF_LEFT_OUT.noUnit,
       });
       continue;
     }
@@ -2830,12 +2948,13 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
       });
       continue;
     }
-    // Never a hidden unit: the connector would come back hidden (R14).
+    // The smallest public unit that holds the point, never a hidden one: the connector would
+    // come back hidden (R14). Not settled within the budget: the level is named instead.
     const refOf = (stop: { level: string; point: WayfindingCoordinate }) => {
-      const holder = firstHolder(
-        stop.level,
+      const { holder } = search(
+        smallFinders.get(stop.level),
         stop.point,
-        (candidate) => !candidate.hidden && holds(candidate, stop.point),
+        (candidate) => !candidate.hidden,
       );
       return holder === undefined
         ? { id: levelId.get(stop.level), feature_type: 'level' }
