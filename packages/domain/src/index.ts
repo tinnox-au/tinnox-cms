@@ -15,6 +15,7 @@ export * from './wayfinding-graph.ts';
 export * from './wayfinding-route.ts';
 export * from './wayfinding-convert.ts';
 export * from './wayfinding-graph-v2.ts';
+export * from './wayfinding-imdf.ts';
 export * from './wayfinding-route-v2.ts';
 export {
   assertCheckedWayfindingMap,
