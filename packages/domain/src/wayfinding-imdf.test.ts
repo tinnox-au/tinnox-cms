@@ -6,13 +6,17 @@ import {
   type WayfindingMapV2,
 } from '@tinnox/contracts';
 import {
+  IMDF_BACK_OF_HOUSE_UNITS,
   IMDF_DROPPED,
+  IMDF_EXPORT_REFUSED,
+  IMDF_IMPORT_LIMITS,
   IMDF_IMPORT_NEEDS,
   IMDF_IMPORT_NEEDS_PLACE,
   IMDF_LEFT_OUT,
   IMDF_MAPPING_ROWS,
   completeImdfImport,
   exportImdf,
+  imdfNeedsStepFreeCheck,
   importImdf,
   type ImdfArchiveContent,
   type ImdfExport,
@@ -32,6 +36,7 @@ import {
   uuid,
 } from './wayfinding-imdf.test-support.ts';
 import { pathV2, wayfindingV2Fixture } from './wayfinding-v2.test-support.ts';
+import { METRES_PER_LAT, METRES_PER_LON } from './wayfinding.test-support.ts';
 
 // Tests keyed to the rows of the mapping table in wayfinding-imdf.ts. `row` names a test by its
 // row; the last test fails when a row of the table has no test, or a test names no row.
@@ -90,6 +95,13 @@ const OPTIONS: ImdfExportOptions = {
     },
   },
 };
+
+/** An export that must not be refused. */
+function exported(map: WayfindingMapV2, options: ImdfExportOptions): ImdfExport {
+  const result = exportImdf(map, options);
+  if (!result.ok) throw new Error(`refused: ${result.reason}`);
+  return result;
+}
 
 function features(result: ImdfExport, type: string): ImdfFeature[] {
   return [...result.files].find(([name]) => name === type)?.[1].features ?? [];
@@ -168,7 +180,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
     expect(find(draft.levels.features, IMDF_ID.ground).properties.name).toBe('Ground Floor (AU)');
     expect(dropped(report, IMDF_DROPPED.extension)).toBe(1);
     // Out: the manifest IMDF asks for, with the caller's time and language.
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     expect(out.manifest).toEqual({
       version: '1.0.0',
       created: OPTIONS.created,
@@ -176,7 +188,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
       language: 'en',
       extensions: null,
     });
-    expect(() => exportImdf(wayfindingV2Fixture(), { ...OPTIONS, created: 'yesterday' })).toThrow(
+    expect(() => exported(wayfindingV2Fixture(), { ...OPTIONS, created: 'yesterday' })).toThrow(
       RangeError,
     );
   });
@@ -204,7 +216,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
       }
     }
     // Out: the venue of the caller's name and category, around every level, with its address.
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     const [made] = features(out, 'venue');
     expect(made?.properties).toMatchObject({
       category: 'businesscampus',
@@ -241,7 +253,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
         audience: 'public',
       },
     });
-    const out = exportImdf(map, OPTIONS);
+    const out = exported(map, OPTIONS);
     const anchor = features(out, 'anchor')[0];
     const address = features(out, 'address').find((a) => a.id === anchor?.properties.address_id);
     expect(address?.properties.unit).toBe('1.07');
@@ -277,7 +289,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
     const { report } = imported(imdfArchive(files));
     expect(dropped(report, IMDF_DROPPED.emptyBuilding)).toBe(1);
     // Out: a building and its ground footprint.
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     const [main] = features(out, 'building');
     expect(main?.geometry).toBeNull();
     expect(main?.properties).toMatchObject({ name: { en: 'Main Building' }, restriction: null });
@@ -312,7 +324,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
     expect(dropped(report, IMDF_DROPPED.shortName)).toBe(1);
     expect(dropped(report, IMDF_DROPPED.multiPolygonPart)).toBe(1);
     // Out.
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     const basement = features(out, 'level').find((l) => l.properties.ordinal === -1);
     expect(basement?.properties).toMatchObject({
       outdoor: false,
@@ -358,7 +370,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
       properties: { ref: `a-${k}`, level: 'g', kind: k, name: null, audience: 'public' },
     }));
     map.places.features = map.places.features.filter((p) => p.properties.level !== 'g');
-    const units = features(exportImdf(map, OPTIONS), 'unit').map((u) => u.properties.category);
+    const units = features(exported(map, OPTIONS), 'unit').map((u) => u.properties.category);
     expect(units).toEqual([
       'room',
       'room',
@@ -401,7 +413,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
       expect(draft.places.features.some((p) => p.properties.ref === IMDF_ID.shop)).toBe(false);
       expect(draft.places.features.some((p) => p.properties.ref === IMDF_ID.walkway)).toBe(false);
       // Out: the basement parking place labels the bays (same kind), the plant room its room.
-      const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+      const out = exported(wayfindingV2Fixture(), OPTIONS);
       const bays = features(out, 'unit').find(
         (u) => JSON.stringify(u.properties.name) === JSON.stringify({ en: 'Basement Parking' }),
       );
@@ -457,7 +469,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
         },
       })),
     );
-    const out = exportImdf(map, OPTIONS);
+    const out = exported(map, OPTIONS);
     expect(features(out, 'occupant').map((o) => o.properties.category)).toEqual([
       'shopping',
       'restaurant',
@@ -500,7 +512,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
       ).toBe(kind);
     }
     // Out: reception and the ground floor's toilets lie in the lobby.
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     const lobby = features(out, 'unit').find((u) => u.properties.category === 'lobby');
     expect(
       features(out, 'amenity').map((a) => [
@@ -533,14 +545,15 @@ describe('importImdf and exportImdf: the mapping table', () => {
         name: 'Main Entrance',
         levels: [IMDF_ID.venue, IMDF_ID.ground],
         modes: 'walk',
-        step_free: true,
+        // Never step-free from IMDF, whatever its accessibility says (L1).
+        step_free: false,
         direction: 'both',
         max_height_m: null,
         audience: 'public',
       });
       expect(door.geometry.coordinates).toEqual([imdfPoint([12, 0]), imdfPoint([12, 0])]);
       expect(dropped(report, IMDF_DROPPED.opening)).toBe(1);
-      // A badge reader makes it hidden; a vehicle door is a connector for vehicles only.
+      // A badge reader makes it hidden; a vehicle door is dropped (M1).
       const files = imdfFilesFixture();
       const opening = files.opening?.[0];
       if (opening === undefined) throw new Error('no opening');
@@ -552,13 +565,16 @@ describe('importImdf and exportImdf: the mapping table', () => {
       ).toBe('hidden');
       props.category = 'automobile';
       props.access_control = null;
-      const vehicle = imported(imdfArchive(files)).draft;
-      expect(find(vehicle.connectors.features, IMDF_ID.entrance).properties.modes).toBe('vehicle');
-      expect(vehicle.places.features.some((p) => p.properties.ref === IMDF_ID.entrance)).toBe(
+      const vehicle = imported(imdfArchive(files));
+      expect(
+        vehicle.draft.connectors.features.some((c) => c.properties.ref === IMDF_ID.entrance),
+      ).toBe(false);
+      expect(vehicle.draft.places.features.some((p) => p.properties.ref === IMDF_ID.entrance)).toBe(
         false,
       );
+      expect(dropped(vehicle.report, IMDF_DROPPED.vehicleOpening)).toBe(1);
       // Out: no openings.
-      expect(features(exportImdf(wayfindingV2Fixture(), OPTIONS), 'opening')).toEqual([]);
+      expect(features(exported(wayfindingV2Fixture(), OPTIONS), 'opening')).toEqual([]);
     },
   );
 
@@ -595,8 +611,18 @@ describe('importImdf and exportImdf: the mapping table', () => {
     expect(backward.properties.direction).toBe('backward');
     expect(backward.properties.levels).toEqual([IMDF_ID.ground, IMDF_ID.first]);
     // Out: an undirected elevator with a point per level, naming the lobby where it stands.
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
-    const [entrance, elevator, stairs, sideExit] = features(out, 'relationship');
+    const map = wayfindingV2Fixture();
+    const liftA = map.connectors.features[1];
+    if (liftA === undefined) throw new Error('no lift');
+    map.connectors.features.push(
+      {
+        ...liftA,
+        properties: { ...liftA.properties, ref: 'esc', kind: 'escalator', step_free: false },
+      },
+      { ...liftA, properties: { ...liftA.properties, ref: 'lift-down', direction: 'backward' } },
+    );
+    const out = exported(map, OPTIONS);
+    const [elevator, stairs, escalatorUp, escalatorDown, oneWay] = features(out, 'relationship');
     const lobby = features(out, 'unit').find((u) => u.properties.category === 'lobby');
     const level = (ordinal: number) =>
       features(out, 'level').find(
@@ -612,8 +638,26 @@ describe('importImdf and exportImdf: the mapping table', () => {
     });
     expect(elevator?.geometry?.type).toBe('MultiPoint');
     expect(stairs?.properties.category).toBe('stairs');
-    expect(entrance?.properties.category).toBe('traversal');
-    expect(sideExit?.properties.direction).toBe('directed');
+    // A two-way escalator: one directed relationship each way, as IMDF asks (L4).
+    expect(
+      [escalatorUp, escalatorDown].map((r) => [r?.properties.category, r?.properties.direction]),
+    ).toEqual([
+      ['escalator', 'directed'],
+      ['escalator', 'directed'],
+    ]);
+    expect(escalatorDown?.properties.origin).toEqual(escalatorUp?.properties.destination);
+    // A one-way lift: directed, from where the way starts (the top, here).
+    expect(oneWay?.properties).toMatchObject({
+      category: 'elevator',
+      direction: 'directed',
+      origin: { id: level(1), feature_type: 'level' },
+      destination: { id: level(-1), feature_type: 'level' },
+    });
+    // Back: the two escalator relationships are two one-way connectors.
+    const back = imported(asArchive(out)).draft.connectors.features;
+    expect(
+      back.filter((c) => c.properties.kind === 'escalator').map((c) => c.properties.direction),
+    ).toEqual(['forward', 'backward']);
   });
 
   row('R12', 'a traversal between buildings is an entrance; other traversals are dropped', () => {
@@ -643,7 +687,17 @@ describe('importImdf and exportImdf: the mapping table', () => {
     expect(dropped(result.report, IMDF_DROPPED.relationshipOneLevel)).toBe(1);
     const door = result.draft.connectors.features.find((c) => c.properties.ref === uuid(90));
     expect(door).toBeUndefined();
-    expect(dropped(result.report, IMDF_DROPPED.relationshipMissing)).toBe(1);
+    expect(dropped(result.report, IMDF_DROPPED.relationshipNoPoint)).toBe(1);
+    // Out: an entrance has no opening to go through, and is left out (L4).
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
+    expect(features(out, 'relationship').some((r) => r.properties.category === 'traversal')).toBe(
+      false,
+    );
+    expect(out.leftOut).toContainEqual({
+      layer: 'connectors',
+      ref: 'front-door',
+      reason: IMDF_LEFT_OUT.entrance,
+    });
   });
 
   row('R13', 'fixture, section, geofence, kiosk, detail and unknown types are not read', () => {
@@ -654,7 +708,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
     };
     const { report } = imported(imdfArchive(files));
     expect(dropped(report, IMDF_DROPPED.unreadType)).toBe(3);
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     for (const type of ['fixture', 'section', 'geofence', 'kiosk', 'detail', 'opening']) {
       expect(out.files.has(type as never)).toBe(false);
     }
@@ -675,7 +729,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
     expect(find(draft.places.features, IMDF_ID.office).properties.audience).toBe('hidden');
     // Out, public: nothing hidden at all.
     const map = wayfindingV2Fixture();
-    const open = exportImdf(map, { ...OPTIONS, includeHidden: false });
+    const open = exported(map, { ...OPTIONS, includeHidden: false });
     for (const [, collection] of open.files) {
       for (const feature of collection.features) {
         expect(feature.properties.restriction ?? null).toBeNull();
@@ -699,7 +753,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
         audience: 'hidden',
       },
     });
-    const full = exportImdf(map, OPTIONS);
+    const full = exported(map, OPTIONS);
     expect(full.leftOut).toContainEqual({
       layer: 'places',
       ref: 'plant-room',
@@ -738,7 +792,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
     expect(empty.draft.places.features).toEqual([]);
     expect(empty.report.needs).toContain(IMDF_IMPORT_NEEDS_PLACE);
     // Out: every path is left out.
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     expect(out.leftOut.filter((entry) => entry.layer === 'paths')).toHaveLength(14);
     expect(
       out.leftOut.every((entry) => entry.layer !== 'paths' || entry.reason === IMDF_LEFT_OUT.path),
@@ -753,9 +807,9 @@ describe('importImdf and exportImdf: the mapping table', () => {
     const { draft } = imported(imdfArchive(files));
     expect(draft.levels.features[0]?.properties.ref).toBe(IMDF_ID.ground);
     // Out: made ids are UUIDs of version 4's shape, the same each time, different per seed.
-    const one = exportImdf(wayfindingV2Fixture(), OPTIONS);
-    const two = exportImdf(wayfindingV2Fixture(), OPTIONS);
-    const other = exportImdf(wayfindingV2Fixture(), { ...OPTIONS, idSeed: 'another-site' });
+    const one = exported(wayfindingV2Fixture(), OPTIONS);
+    const two = exported(wayfindingV2Fixture(), OPTIONS);
+    const other = exported(wayfindingV2Fixture(), { ...OPTIONS, idSeed: 'another-site' });
     const ids = (out: ImdfExport) =>
       [...out.files.values()].flatMap((c) => c.features.map((f) => f.id));
     expect(ids(one)).toEqual(ids(two));
@@ -768,20 +822,22 @@ describe('importImdf and exportImdf: the mapping table', () => {
     expect(ids(other).some((id) => ids(one).includes(id))).toBe(false);
     // A ref that is a UUID is the id.
     const { map } = uuidFixture();
-    const kept = exportImdf(map, OPTIONS);
+    const kept = exported(map, OPTIONS);
     expect(features(kept, 'level').map((l) => l.id)).toEqual(
       map.levels.features.map((l) => l.properties.ref),
     );
   });
 
   row('R17', 'what IMDF has no word for is left out, and says so', () => {
-    const out = exportImdf(wayfindingV2Fixture(), OPTIONS);
+    const out = exported(wayfindingV2Fixture(), OPTIONS);
     expect(out.leftOut.filter((entry) => entry.layer !== 'paths')).toEqual([
       { layer: 'places', ref: 'main-gate', reason: IMDF_LEFT_OUT.noWord },
       { layer: 'places', ref: 'visitor-parking', reason: IMDF_LEFT_OUT.noUnit },
       { layer: 'places', ref: '1.01', reason: IMDF_LEFT_OUT.noLabel },
       { layer: 'places', ref: 'wc-1', reason: IMDF_LEFT_OUT.noUnit },
+      { layer: 'connectors', ref: 'front-door', reason: IMDF_LEFT_OUT.entrance },
       { layer: 'connectors', ref: 'car-ramp', reason: IMDF_LEFT_OUT.vehicle },
+      { layer: 'connectors', ref: 'side-exit', reason: IMDF_LEFT_OUT.entrance },
     ]);
   });
 });
@@ -789,7 +845,7 @@ describe('importImdf and exportImdf: the mapping table', () => {
 describe('the round trip: format 2 to IMDF and back', () => {
   it('keeps everything the mapping table says it keeps', () => {
     const { map, ref } = uuidFixture();
-    const out = exportImdf(map, OPTIONS);
+    const out = exported(map, OPTIONS);
     const back = imported(asArchive(out));
     const { draft } = back;
 
@@ -836,26 +892,21 @@ describe('the round trip: format 2 to IMDF and back', () => {
       });
     }
     expect(draft.places.features).toHaveLength(6);
-    // R11, R12: the connectors for people, with their levels, points and direction; names,
-    // the entrance's step-free flag and the vehicle ramp are lost.
+    // R11, R12: the connectors for people, with their levels, points and direction; names, the
+    // entrances (no opening to write) and the vehicle ramp are lost.
     const connector = (old: string) => find(map.connectors.features, ref(old));
     const lost = (old: string, changes: Partial<WayfindingConnectorV2['properties']>) => ({
       ...connector(old),
       properties: { ...connector(old).properties, name: null, ...changes },
     });
-    expect(draft.connectors.features).toEqual([
-      lost('front-door', { step_free: false }),
-      lost('lift-a', {}),
-      lost('stairs-a', {}),
-      lost('side-exit', { step_free: false }),
-    ]);
+    expect(draft.connectors.features).toEqual([lost('lift-a', {}), lost('stairs-a', {})]);
     // R15: with the paths drawn again, it is a document once more.
     expect(completeImdfImport(draft, map.paths.features).ok).toBe(true);
   });
 
   it('a public export comes back with nothing hidden', () => {
     const { map } = uuidFixture();
-    const back = imported(asArchive(exportImdf(map, { ...OPTIONS, includeHidden: false }))).draft;
+    const back = imported(asArchive(exported(map, { ...OPTIONS, includeHidden: false }))).draft;
     for (const layer of ['levels', 'buildings', 'areas', 'places', 'connectors'] as const) {
       for (const feature of back[layer].features)
         expect(feature.properties.audience).toBe('public');
@@ -872,7 +923,7 @@ describe('the round trip: format 2 to IMDF and back', () => {
       ]),
     ]);
     if (!document.ok) throw new Error('not a document');
-    const out = exportImdf(document.map, OPTIONS);
+    const out = exported(document.map, OPTIONS);
     const ids = new Set([...out.files.values()].flatMap((c) => c.features.map((f) => f.id)));
     for (const id of [
       IMDF_ID.ground,
@@ -1034,6 +1085,542 @@ describe('importImdf: hostile input', () => {
 
 type WayfindingCoordinateLike = readonly [number, number];
 
+describe('importImdf: bounded work on hostile input (review H1)', () => {
+  // Each of these took from seconds to minutes, or a gigabyte, before the limits; each must
+  // now be refused or finish well under a second. The bound asserted is 1 s: real headroom on
+  // a loaded machine, where they take tens of milliseconds.
+  const quick = (run: () => unknown) => {
+    const started = performance.now();
+    const result = run();
+    expect(performance.now() - started).toBeLessThan(1_000);
+    return result;
+  };
+  const bare = () => {
+    const files = imdfFilesFixture();
+    for (const type of ['unit', 'opening', 'relationship', 'amenity', 'anchor', 'occupant']) {
+      files[type] = [];
+    }
+    return files;
+  };
+
+  it('more levels than a map holds, each naming one building fifty times, is refused unread', () => {
+    const files = bare();
+    const base = files.level?.[0];
+    if (base === undefined) throw new Error('no level');
+    files.level = Array.from({ length: 4_000 }, (_, n) => ({
+      ...base,
+      id: uuid(100_000 + n),
+      properties: {
+        ...(base.properties as object),
+        building_ids: new Array<string>(50).fill(IMDF_ID.building),
+      },
+    }));
+    const result = quick(() => refused(imdfArchive(files)));
+    expect(result).toEqual({
+      ok: false,
+      issues: [{ path: ['level', 'features'], message: 'a map has at most 30 levels' }],
+      truncated: false,
+    });
+  });
+
+  it('a level naming its building a hundred times counts it once', () => {
+    const files = bare();
+    files.footprint = [];
+    const level = files.level?.[0];
+    if (level === undefined) throw new Error('no level');
+    (level.properties as Record<string, unknown>).building_ids = new Array<string>(100).fill(
+      IMDF_ID.building,
+    );
+    const { report, draft } = quick(() => imported(imdfArchive(files))) as ReturnType<
+      typeof imported
+    >;
+    expect(dropped(report, IMDF_DROPPED.extraBuilding)).toBe(0);
+    expect(find(draft.levels.features, IMDF_ID.ground).properties.building).toBe(IMDF_ID.building);
+    // More different ids in one list than the limit is refused.
+    (level.properties as Record<string, unknown>).building_ids = Array.from(
+      { length: IMDF_IMPORT_LIMITS.maxIdsPerList + 1 },
+      (_, n) => uuid(200_000 + n),
+    );
+    expect(refused(imdfArchive(files)).issues[0]?.message).toBe('a list holds at most 32 ids');
+  });
+
+  it('a large unit named by a thousand relationships, thirty times each, is worked out once', () => {
+    const files = imdfFilesFixture();
+    const ring: WayfindingCoordinateLike[] = [];
+    const points = 90_000;
+    for (let n = 0; n < points; n += 1) {
+      const angle = (2 * Math.PI * n) / points;
+      ring.push([135 + 0.0001 * Math.cos(angle), -30 + 0.0001 * Math.sin(angle)]);
+    }
+    ring.push(ring[0] ?? [135, -30]);
+    const walkway = files.unit?.[0];
+    if (walkway === undefined) throw new Error('no unit');
+    walkway.geometry = { type: 'Polygon', coordinates: [ring] };
+    const ref = { id: IMDF_ID.walkway, feature_type: 'unit' };
+    files.relationship = Array.from({ length: 1_000 }, (_, n) =>
+      imdfFeature('relationship', uuid(300_000 + n), null, {
+        category: 'stairs',
+        direction: 'undirected',
+        origin: ref,
+        intermediary: new Array(30).fill(ref),
+        destination: ref,
+        hours: null,
+      }),
+    );
+    quick(() => importImdf(imdfArchive(files)));
+    // More relationships than the limit is refused before any is read.
+    files.relationship = new Array<Record<string, unknown>>(
+      IMDF_IMPORT_LIMITS.maxRelationships + 1,
+    ).fill({});
+    expect(refused(imdfArchive(files)).issues[0]?.path).toEqual(['relationship', 'features']);
+  });
+
+  it('an 8 MB address unit named by a thousand anchors is looked at once, and is no code', () => {
+    const files = imdfFilesFixture();
+    const shop = files.address?.[1];
+    if (shop === undefined) throw new Error('no address');
+    (shop.properties as Record<string, unknown>).unit = 'u'.repeat(8_000_000);
+    files.anchor = Array.from({ length: 1_000 }, (_, n) =>
+      imdfFeature(
+        'anchor',
+        uuid(400_000 + n),
+        { type: 'Point', coordinates: imdfPoint([10, 20]) },
+        {
+          address_id: IMDF_ID.shopAddress,
+          unit_id: IMDF_ID.shop,
+        },
+      ),
+    );
+    files.occupant = Array.from({ length: 1_000 }, (_, n) =>
+      imdfFeature('occupant', uuid(500_000 + n), null, {
+        name: { en: 'Shop' },
+        category: 'shopping',
+        anchor_id: uuid(400_000 + n),
+      }),
+    );
+    const { draft, report } = quick(() => imported(imdfArchive(files))) as ReturnType<
+      typeof imported
+    >;
+    expect(draft.places.features.filter((p) => p.properties.code !== null)).toEqual([]);
+    expect(dropped(report, IMDF_DROPPED.code)).toBe(1_000);
+  });
+
+  it('a building boxed from a level of 390,000 points listed a hundred times', () => {
+    const files = bare();
+    files.footprint = [];
+    const ring: WayfindingCoordinateLike[] = [];
+    for (let n = 0; n < 390_000; n += 1) {
+      const angle = (2 * Math.PI * n) / 390_000;
+      ring.push([135 + 0.001 * Math.cos(angle), -30 + 0.001 * Math.sin(angle)]);
+    }
+    ring.push(ring[0] ?? [135, -30]);
+    const level = files.level?.[0];
+    if (level === undefined) throw new Error('no level');
+    level.geometry = { type: 'Polygon', coordinates: [ring] };
+    (level.properties as Record<string, unknown>).building_ids = new Array<string>(100).fill(
+      IMDF_ID.building,
+    );
+    const before = process.memoryUsage().heapUsed;
+    quick(() => importImdf(imdfArchive(files)));
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(200 * 1024 * 1024);
+  });
+});
+
+describe('importImdf: nothing a route would trust is invented (review M1 to M4, L1, L6)', () => {
+  it('M1: a vehicle door is dropped, and the needs say vehicle entrances are drawn by hand', () => {
+    const files = imdfFilesFixture();
+    files.opening?.push(
+      imdfFeature(
+        'opening',
+        uuid(600),
+        { type: 'LineString', coordinates: [imdfPoint([30, 0]), imdfPoint([36, 0])] },
+        { category: 'automobile', access_control: null, level_id: IMDF_ID.ground },
+      ),
+    );
+    const { draft, report } = imported(imdfArchive(files));
+    expect(draft.connectors.features.some((c) => c.properties.modes !== 'walk')).toBe(false);
+    expect(dropped(report, IMDF_DROPPED.vehicleOpening)).toBe(1);
+    expect(report.needs.some((need) => need.includes('vehicle entrances'))).toBe(true);
+  });
+
+  it('M2: a principal door on another ordinal than the outside is a place, not a join', () => {
+    const files = imdfFilesFixture();
+    files.opening?.push(
+      imdfFeature(
+        'opening',
+        uuid(601),
+        { type: 'LineString', coordinates: [imdfPoint([20, 12]), imdfPoint([20, 16])] },
+        {
+          category: 'pedestrian.principal',
+          access_control: null,
+          name: { en: 'Bridge Door' },
+          level_id: IMDF_ID.first,
+        },
+      ),
+    );
+    const { draft, report } = imported(imdfArchive(files));
+    expect(find(draft.places.features, uuid(601)).properties.kind).toBe('entrance');
+    expect(draft.connectors.features.some((c) => c.properties.ref === uuid(601))).toBe(false);
+    expect(dropped(report, IMDF_DROPPED.entranceOrdinal)).toBe(1);
+    expect(report.needs.some((need) => need.includes('joins the levels it says'))).toBe(true);
+  });
+
+  it('M3: a traversal through a door stands at the door, and the door is joined once', () => {
+    const files = imdfFilesFixture();
+    files.relationship?.push(
+      imdfFeature('relationship', uuid(602), null, {
+        category: 'traversal',
+        direction: 'undirected',
+        origin: { id: IMDF_ID.walkway, feature_type: 'unit' },
+        intermediary: [{ id: IMDF_ID.entrance, feature_type: 'opening' }],
+        destination: { id: IMDF_ID.venue, feature_type: 'level' },
+        hours: null,
+      }),
+    );
+    const { draft } = imported(imdfArchive(files));
+    const door = find(draft.connectors.features, uuid(602));
+    expect(door.properties.kind).toBe('entrance');
+    expect(door.geometry.coordinates).toEqual([imdfPoint([12, 0]), imdfPoint([12, 0])]);
+    expect(draft.connectors.features.some((c) => c.properties.ref === IMDF_ID.entrance)).toBe(
+      false,
+    );
+  });
+
+  it('M4: the centroid of an L-shaped unit and of a 3 m one is where it is', () => {
+    const files = imdfFilesFixture();
+    const shape = (corners: [number, number][]) => ({
+      type: 'Polygon',
+      coordinates: [[...corners, corners[0] ?? [0, 0]].map((corner) => imdfPoint(corner))],
+    });
+    files.unit?.push(
+      imdfFeature(
+        'unit',
+        uuid(603),
+        // An L of a 20 x 10 m bar and a 10 x 10 m foot: its centroid is (25/3, 25/3) m.
+        shape([
+          [0, 0],
+          [20, 0],
+          [20, 10],
+          [10, 10],
+          [10, 20],
+          [0, 20],
+        ]),
+        { category: 'room', name: { en: 'Ell' }, level_id: IMDF_ID.first },
+      ),
+      imdfFeature(
+        'unit',
+        uuid(604),
+        shape([
+          [30, 20],
+          [33, 20],
+          [33, 23],
+          [30, 23],
+        ]),
+        { category: 'room', name: { en: 'Cupboard' }, level_id: IMDF_ID.first },
+      ),
+    );
+    const { draft } = imported(imdfArchive(files));
+    const off = (ref: string, metres: [number, number]) => {
+      const got = find(draft.places.features, ref).geometry.coordinates;
+      const want = imdfPoint(metres);
+      return Math.hypot((got[0] - want[0]) * METRES_PER_LON, (got[1] - want[1]) * METRES_PER_LAT);
+    };
+    expect(off(uuid(603), [25 / 3, 25 / 3])).toBeLessThan(0.05);
+    expect(off(uuid(604), [31.5, 21.5])).toBeLessThan(0.05);
+  });
+
+  it('L1: only a lift is step-free; an undirected escalator is dropped; a directed lift one-way', () => {
+    const files = imdfFilesFixture();
+    const walk = { id: IMDF_ID.walkway, feature_type: 'unit' };
+    const walk1 = { id: IMDF_ID.walkway1, feature_type: 'unit' };
+    const lift = { id: IMDF_ID.lift, feature_type: 'unit' };
+    const lift1 = { id: IMDF_ID.lift1, feature_type: 'unit' };
+    const relation = (n: number, category: string, direction: string, a: object, b: object) =>
+      imdfFeature('relationship', uuid(n), null, {
+        category,
+        direction,
+        origin: a,
+        intermediary: null,
+        destination: b,
+        hours: null,
+      });
+    files.relationship = [
+      relation(610, 'ramp', 'undirected', walk, walk1),
+      relation(611, 'movingwalkway', 'undirected', walk, walk1),
+      relation(612, 'escalator', 'undirected', walk, walk1),
+      relation(613, 'elevator', 'directed', lift1, lift),
+    ];
+    const { draft, report } = imported(imdfArchive(files));
+    expect(find(draft.connectors.features, uuid(610)).properties.step_free).toBe(false);
+    expect(find(draft.connectors.features, uuid(611)).properties.step_free).toBe(false);
+    expect(draft.connectors.features.some((c) => c.properties.ref === uuid(612))).toBe(false);
+    expect(dropped(report, IMDF_DROPPED.escalatorUndirected)).toBe(1);
+    expect(find(draft.connectors.features, uuid(613)).properties).toMatchObject({
+      step_free: true,
+      direction: 'backward',
+    });
+    expect(report.needs).toContain(imdfNeedsStepFreeCheck(2));
+  });
+
+  it('L6: a relationship of levels alone, with no points, has its own reason', () => {
+    const files = imdfFilesFixture();
+    files.relationship = [
+      imdfFeature('relationship', uuid(620), null, {
+        category: 'stairs',
+        direction: 'undirected',
+        origin: { id: IMDF_ID.ground, feature_type: 'level' },
+        intermediary: null,
+        destination: { id: IMDF_ID.first, feature_type: 'level' },
+        hours: null,
+      }),
+    ];
+    const { report } = imported(imdfArchive(files));
+    expect(dropped(report, IMDF_DROPPED.relationshipNoPoint)).toBe(1);
+    expect(dropped(report, IMDF_DROPPED.relationshipMissing)).toBe(0);
+  });
+
+  it('L2: an empty MultiPolygon is a problem, never a silent drop or an empty refusal', () => {
+    for (const where of ['venue', 'unit', 'level'] as const) {
+      const files = imdfFilesFixture();
+      const feature = files[where]?.[0];
+      if (feature === undefined) throw new Error(`no ${where}`);
+      feature.geometry = { type: 'MultiPolygon', coordinates: [] };
+      const result = refused(imdfArchive(files));
+      expect(result.issues[0]?.path).toEqual([where, 'features', 0, 'geometry', 'coordinates']);
+    }
+  });
+});
+
+describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L5)', () => {
+  it('M5: any access control but none hides the entrance', () => {
+    for (const control of ['badgereader', { badgereader: true }, 1, true, ['guard']]) {
+      const files = imdfFilesFixture();
+      const opening = files.opening?.[0];
+      if (opening === undefined) throw new Error('no opening');
+      (opening.properties as Record<string, unknown>).access_control = control;
+      const { draft } = imported(imdfArchive(files));
+      expect(find(draft.places.features, IMDF_ID.entrance).properties.audience).toBe('hidden');
+      expect(find(draft.connectors.features, IMDF_ID.entrance).properties.audience).toBe('hidden');
+    }
+  });
+
+  it('M5: a level listing a public and a restricted building is hidden', () => {
+    const files = imdfFilesFixture();
+    files.building?.push(
+      imdfFeature('building', uuid(700), null, {
+        category: 'unspecified',
+        restriction: 'restricted',
+        name: { en: 'Secure Wing' },
+      }),
+    );
+    files.footprint?.push(
+      imdfFeature('footprint', uuid(701), imdfBox(0, 0, 40, 30), {
+        category: 'ground',
+        name: null,
+        building_ids: [uuid(700)],
+      }),
+    );
+    const level = files.level?.[1];
+    if (level === undefined) throw new Error('no level');
+    (level.properties as Record<string, unknown>).building_ids = [IMDF_ID.building, uuid(700)];
+    const { draft } = imported(imdfArchive(files));
+    expect(find(draft.levels.features, IMDF_ID.first).properties.audience).toBe('hidden');
+    expect(find(draft.places.features, IMDF_ID.office).properties.audience).toBe('hidden');
+  });
+
+  it('back of house: storage, mailroom, private lounges and kitchens come in hidden', () => {
+    for (const category of IMDF_BACK_OF_HOUSE_UNITS) {
+      const files = imdfFilesFixture();
+      const office = files.unit?.[7];
+      if (office === undefined) throw new Error('no office');
+      (office.properties as Record<string, unknown>).category = category;
+      const { draft } = imported(imdfArchive(files));
+      expect(find(draft.areas.features, IMDF_ID.office).properties.audience).toBe('hidden');
+    }
+  });
+
+  it('L3: under a restricted venue a relationship of levels is hidden, and one of one public level', () => {
+    const files = imdfFilesFixture();
+    const venue = files.venue?.[0];
+    if (venue === undefined) throw new Error('no venue');
+    (venue.properties as Record<string, unknown>).restriction = 'restricted';
+    files.relationship?.push(
+      imdfFeature(
+        'relationship',
+        uuid(710),
+        { type: 'MultiPoint', coordinates: [imdfPoint([1, 1]), imdfPoint([1, 1])] },
+        {
+          category: 'stairs',
+          direction: 'undirected',
+          origin: { id: IMDF_ID.ground, feature_type: 'level' },
+          intermediary: null,
+          destination: { id: IMDF_ID.first, feature_type: 'level' },
+          hours: null,
+        },
+      ),
+    );
+    const closed = imported(imdfArchive(files)).draft;
+    expect(find(closed.connectors.features, uuid(710)).properties.audience).toBe('hidden');
+    // An open venue, level 1 restricted: the lift joins one public level, so it is hidden.
+    (venue.properties as Record<string, unknown>).restriction = null;
+    const level = files.level?.[1];
+    if (level === undefined) throw new Error('no level');
+    (level.properties as Record<string, unknown>).restriction = 'restricted';
+    const open = imported(imdfArchive(files)).draft;
+    expect(find(open.connectors.features, IMDF_ID.liftLink).properties.audience).toBe('hidden');
+  });
+
+  it('M6: a public export boxes the public levels only, and refuses when none is public', () => {
+    const map = wayfindingV2Fixture();
+    const basement = map.levels.features[3];
+    if (basement === undefined) throw new Error('no basement');
+    basement.geometry = { type: 'Polygon', coordinates: imdfBox(-25, -900, 45, 25).coordinates };
+    basement.properties.audience = 'hidden';
+    for (const layer of [map.areas, map.places, map.paths] as const) {
+      for (const feature of layer.features) {
+        if (feature.properties.level === 'b1') feature.properties.audience = 'hidden';
+      }
+    }
+    const open = exported(map, { ...OPTIONS, includeHidden: false });
+    const [venue] = features(open, 'venue');
+    const south = Math.min(
+      ...((venue?.geometry?.coordinates as WayfindingCoordinateLike[][])[0] ?? []).map((p) => p[1]),
+    );
+    expect(south).toBeGreaterThan(imdfPoint([0, -100])[1]);
+    for (const level of map.levels.features) level.properties.audience = 'hidden';
+    for (const layer of [map.buildings, map.areas, map.places, map.paths, map.connectors]) {
+      for (const feature of layer.features) feature.properties.audience = 'hidden';
+    }
+    expect(exportImdf(map, { ...OPTIONS, includeHidden: false })).toEqual({
+      ok: false,
+      reason: IMDF_EXPORT_REFUSED.nothingPublic,
+    });
+  });
+
+  it('a public export does not say that a public connector serves a hidden level', () => {
+    const map = wayfindingV2Fixture();
+    const first = map.levels.features[2];
+    if (first === undefined) throw new Error('no level 1');
+    first.properties.audience = 'hidden';
+    for (const layer of [map.areas, map.places, map.paths] as const) {
+      for (const feature of layer.features) {
+        if (feature.properties.level === 'l1') feature.properties.audience = 'hidden';
+      }
+    }
+    const open = exported(map, { ...OPTIONS, includeHidden: false });
+    expect(open.leftOut).toContainEqual({
+      layer: 'connectors',
+      ref: 'stairs-a',
+      reason: IMDF_LEFT_OUT.notInExport,
+    });
+    expect(JSON.stringify(open.leftOut)).not.toContain('l1');
+    expect(JSON.stringify(open.leftOut)).not.toContain('hidden');
+  });
+
+  it("L5: a hidden place never comes back public by sharing a public area's ref", () => {
+    const { map, ref } = uuidFixture();
+    // A hidden place takes the lobby's ref, in the plant room (hidden), so it is written.
+    const plant = find(map.places.features, ref('plant-room'));
+    plant.properties.ref = ref('lobby');
+    const lobby = find(map.areas.features, ref('lobby'));
+    lobby.properties.name = 'Main Lobby';
+    lobby.properties.kind = 'room';
+    const back = imported(asArchive(exported(map, OPTIONS))).draft;
+    // The lobby's unit, named, comes back as a public place too: never under that ref.
+    expect(
+      back.places.features.some(
+        (p) => p.properties.ref === ref('lobby') && p.properties.audience === 'public',
+      ),
+    ).toBe(false);
+    const mainLobby = back.places.features.find((p) => p.properties.name === 'Main Lobby');
+    expect(mainLobby?.properties.audience).toBe('public');
+    expect(mainLobby?.properties.ref).not.toBe(ref('lobby'));
+  });
+
+  it("L4: no feature repeats the venue's or its address's id", () => {
+    const first = exported(wayfindingV2Fixture(), OPTIONS);
+    const venueId = features(first, 'venue')[0]?.id ?? '';
+    const addressId = features(first, 'venue')[0]?.properties.address_id as string;
+    const map = wayfindingV2Fixture();
+    const [lobby, plant] = map.areas.features;
+    if (lobby === undefined || plant === undefined) throw new Error('no areas');
+    lobby.properties.ref = venueId;
+    plant.properties.ref = addressId;
+    const out = exported(map, OPTIONS);
+    const ids = [...out.files.values()].flatMap((c) => c.features.map((f) => f.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('exportImdf: nothing comes back more open than it went out', () => {
+  it('a lift that is not step-free is left out: it would come back step-free', () => {
+    const map = wayfindingV2Fixture();
+    const lift = map.connectors.features[1];
+    if (lift === undefined) throw new Error('no lift');
+    lift.properties.step_free = false;
+    const out = exported(map, OPTIONS);
+    expect(out.leftOut).toContainEqual({
+      layer: 'connectors',
+      ref: 'lift-a',
+      reason: IMDF_LEFT_OUT.liftSteps,
+    });
+    expect(features(out, 'relationship').some((r) => r.properties.category === 'elevator')).toBe(
+      false,
+    );
+  });
+});
+
+describe("exportImdf: the cost at the format's limits (review M7)", () => {
+  it('9,000 overlapping areas and 10,000 places: one unit per amenity, in bounded time', () => {
+    const ring = imdfBox(0, 0, 100, 100);
+    const map = wayfindingV2Fixture();
+    map.levels.features = [
+      { ...(map.levels.features[0] as (typeof map.levels.features)[number]), geometry: ring },
+    ];
+    map.buildings.features = [];
+    map.connectors.features = [];
+    map.paths.features = [
+      pathV2('ground', [
+        [0, 0],
+        [1, 1],
+      ]),
+    ];
+    map.areas.features = Array.from({ length: 9_000 }, (_, n) => ({
+      type: 'Feature' as const,
+      geometry: ring,
+      properties: {
+        ref: `a${n}`,
+        level: 'ground',
+        kind: 'corridor' as const,
+        name: null,
+        audience: 'public' as const,
+      },
+    }));
+    map.places.features = Array.from({ length: 10_000 }, (_, n) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'Point' as const, coordinates: imdfPoint([50, 50]) },
+      properties: {
+        ref: `p${n}`,
+        level: 'ground',
+        kind: 'toilet' as const,
+        name: 'T',
+        code: null,
+        audience: 'public' as const,
+      },
+    }));
+    expect(parseWayfindingMapV2(map).ok).toBe(true);
+    const before = process.memoryUsage().heapUsed;
+    const started = performance.now();
+    const out = exported(map, OPTIONS);
+    // About 0.1 s alone; 6 s leaves room for a loaded machine. Before: 13.6 s and 736 MB.
+    expect(performance.now() - started).toBeLessThan(6_000);
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(200 * 1024 * 1024);
+    const amenities = features(out, 'amenity');
+    expect(amenities).toHaveLength(10_000);
+    expect(amenities.every((a) => (a.properties.unit_ids as unknown[]).length === 1)).toBe(true);
+  });
+});
+
 describe('the mapping table and its tests', () => {
   it('has a test for every row, and every test names a row', () => {
     const source = readFileSync(new URL('./wayfinding-imdf.ts', import.meta.url), 'utf8');
@@ -1044,7 +1631,7 @@ describe('the mapping table and its tests', () => {
 
   it('every export of the fixture parses back as IMDF this import reads', () => {
     for (const includeHidden of [true, false]) {
-      const out = exportImdf(wayfindingV2Fixture(), { ...OPTIONS, includeHidden });
+      const out = exported(wayfindingV2Fixture(), { ...OPTIONS, includeHidden });
       expect(importImdf(asArchive(out)).ok).toBe(true);
       expect(parseWayfindingMapV2(wayfindingV2Fixture()).ok).toBe(true);
     }

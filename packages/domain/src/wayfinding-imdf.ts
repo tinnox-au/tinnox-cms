@@ -38,6 +38,18 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // paths and runs `parseWayfindingMapV2`, so the only full document that leaves this module is
 // one that parser accepted. The checker (step 1.2) still has to pass it before anything routes.
 //
+// WHAT THE IMPORT NEVER INVENTS (threat T28: a route trusts what the map says). IMDF does not
+// say these, so they are left for a person (`IMDF_IMPORT_NEEDS`) and never guessed:
+// - vehicle access: every imported connector is for walking; a vehicle door is dropped;
+// - step-free access: only a lift comes in step-free; ramps and moving walkways come in not
+//   step-free and are counted for a person to confirm; no entrance is step-free;
+// - a direction: an escalator IMDF gives no direction for is dropped, not made two-way; a lift
+//   IMDF gives as directed stays one-way;
+// - a join between levels of different ordinals at a door: a principal door joins the outdoor
+//   level only when the two share an ordinal.
+// And it fails closed on audience (threat T23): whatever IMDF marks restricted, by any rule of
+// R14, comes in hidden.
+//
 // THE MAPPING TABLE. Each row has an id; the tests beside this file are named by it, and a test
 // there fails when a row below has no test or a test names no row. "In" is IMDF to format 2,
 // "out" is format 2 to IMDF. "Kept" is what a format 2 document exported and imported again
@@ -51,16 +63,18 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     | out: version "1.0.0", `created` as the caller gives it, `generated_by` "TINNOX CMS",
 // |     |      `language` as the caller gives it, `extensions` null.
 // | R02 | venue (exactly one; required)
-// |     | in:  `restriction` set: everything imported is hidden. Its polygon (the largest part)
-// |     |      becomes an outdoor level "Outside" (ordinal 0, no building, ref = the venue's id)
-// |     |      when no level of the archive is outdoor and outside every building, so that
-// |     |      entrances and outdoor paths have a level. Dropped: category, name, alt_name,
-// |     |      hours, phone, website, display_point, address.
+// |     | in:  `restriction` set: everything imported is hidden, connectors included. Its polygon
+// |     |      (the largest part) becomes an outdoor level "Outside" (ordinal 0, no building,
+// |     |      ref = the venue's id) when no level of the archive is outdoor and outside every
+// |     |      building, so that entrances and outdoor paths have a level. Dropped: category,
+// |     |      name, alt_name, hours, phone, website, display_point, address.
 // |     | out: made from the caller's venue name, category and address; its polygon is the box
-// |     |      around every exported level, its display point that box's centre.
+// |     |      around the EXPORTED levels, its display point that box's centre. A public export
+// |     |      of a map with no public level is refused (`IMDF_EXPORT_REFUSED`), not written.
 // | R03 | address
-// |     | in:  only `unit`, read as the `code` of a place whose anchor names the address. All
-// |     |      else is dropped: a postal address is not part of a map.
+// |     | in:  only `unit`, read once per address as the `code` of a place whose anchor names
+// |     |      it (a unit longer than four codes is not even parsed). All else is dropped: a
+// |     |      postal address is not part of a map.
 // |     | out: the caller's venue address; and for each exported business with a `code`, a copy
 // |     |      of it whose `unit` is the code. Kept: the code of a business.
 // | R04 | building, footprint
@@ -74,10 +88,10 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // | R05 | level
 // |     | in:  level -> level: ref = id, ordinal, name, short_name (made from the ordinal, "G",
 // |     |      "L2", "B1", when missing or over 8 characters), outdoor, building = the first
-// |     |      listed building that exists, `restriction` -> hidden (and so is every level of a
-// |     |      hidden building, and everything on a hidden level, as format 2 requires). A
-// |     |      MultiPolygon gives its largest part. Dropped: category, display_point, address,
-// |     |      the second and later buildings of a level shared by several.
+// |     |      listed building, `restriction` -> hidden; hidden too when ANY building it lists is
+// |     |      restricted; everything on a hidden level is hidden, as format 2 requires. A
+// |     |      MultiPolygon gives its largest part. Every building it lists must exist. Dropped:
+// |     |      category, display_point, address, the second and later buildings it lists.
 // |     | out: the same back; category unspecified. Kept: everything but a short name made here.
 // | R06 | unit, as an area
 // |     | in:  unit -> area: ref = id, level, name, kind by category (`UNIT_AREA_KIND` below:
@@ -85,9 +99,11 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      lobby, restroom* -> toilet, stairs/steps -> stairs, elevator -> lift, escalator,
 // |     |      foodservice -> shop, parking, unenclosedarea/terrace/vegetation/fieldofplay ->
 // |     |      yard, everything else -> other; a room or unspecified unit that holds a business
-// |     |      (an occupant's anchor) -> shop). `restriction`, `nonpublic` and `serverroom` ->
-// |     |      hidden. A MultiPolygon gives its largest part. Dropped: accessibility (but see
-// |     |      R07), alt_name.
+// |     |      (an occupant's anchor) -> shop). Hidden: a `restriction`, and the back-of-house
+// |     |      categories `IMDF_BACK_OF_HOUSE_UNITS` (nonpublic, serverroom, storage, mailroom,
+// |     |      privatelounge, kitchen), named or not: a person can make one public, where the
+// |     |      reverse mistake publishes a room. A MultiPolygon gives its largest part. Dropped:
+// |     |      accessibility (but see R07), alt_name.
 // |     | out: area -> unit, kind -> category: room -> room (office, library, firstaid when its
 // |     |      label place says so), shop -> room, corridor -> walkway, lobby, toilet ->
 // |     |      restroom (restroom.wheelchair), stairs, lift -> elevator, escalator, building ->
@@ -100,7 +116,7 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      that holds no business -> also a place: ref = the unit's id, its name, kind by
 // |     |      category (a wheelchair restroom or one with accessibility "wheelchair" ->
 // |     |      accessible_toilet; parking with "wheelchair" -> accessible_parking), at its
-// |     |      display point, else its centroid.
+// |     |      display point, else its centroid (worked out about its first corner).
 // |     | out: a place inside an area of its level, of a kind that area's unit category can say
 // |     |      (`LABEL_KINDS`), becomes that unit's display point (and its name, when the area
 // |     |      has none): first the place whose ref is the area's, then the first such place.
@@ -113,7 +129,7 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      when its unit is. Dropped: hours, phone, website, validity (a closed business
 // |     |      stays; nothing here knows the date), correlation_id, an anchor no occupant names.
 // |     | out: shop -> "shopping", food -> "restaurant", cafe -> "cafe", each with an anchor in
-// |     |      the first exported unit that holds it. Kept: ref, name, kind, code, position.
+// |     |      the smallest exported unit that holds it. Kept: ref, name, kind, code, position.
 // | R09 | amenity
 // |     | in:  amenity -> place on its first unit's level, kind by category (`AMENITY_PLACE_KIND`:
 // |     |      entry -> entrance, information*/guestservices/reception.desk -> information,
@@ -122,17 +138,19 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      accessible_parking, eatingdrinking/foodservice -> food); its name, or one made
 // |     |      from the kind ("Toilet"). Hidden when one of its units is. Every other category is
 // |     |      dropped, as are hours, phone, website, alt_name, address, correlation_id.
-// |     | out: the reverse (accessible kinds carry accessibility ["wheelchair"]), unit_ids =
-// |     |      every exported unit that holds it. Kept: ref, name, kind, position, audience.
+// |     | out: the reverse (accessible kinds carry accessibility ["wheelchair"]), with ONE unit:
+// |     |      the smallest exported unit that holds it (a public one before a hidden one).
+// |     |      Kept: ref, name, kind, position, audience.
 // | R10 | opening
-// |     | in:  pedestrian.principal -> a place `entrance` (name, or "Entrance") and, when the
-// |     |      archive has exactly one outdoor level outside every building and the opening's
-// |     |      level belongs to a building, a connector `entrance` joining the two at the
-// |     |      opening's display point (else the middle of its line); step-free only when its
-// |     |      accessibility says "wheelchair". automobile -> that connector for vehicles only.
-// |     |      An opening with access_control (a badge reader) is hidden. Every other category
-// |     |      is dropped (an inside door is part of the path network, which a person draws),
-// |     |      and so are door, alt_name.
+// |     | in:  pedestrian.principal -> a place `entrance` (name, or "Entrance"), and a connector
+// |     |      `entrance` joining its level to the outdoor level at the opening's display point
+// |     |      (else the middle of its line), only when: the archive has exactly one outdoor
+// |     |      level outside every building, the opening's level belongs to a building and has
+// |     |      that outdoor level's ordinal, and no traversal (R12) already joins the door. Never
+// |     |      step-free. Any `access_control` but null or an empty list (a badge reader, or a
+// |     |      value of any other shape) hides both. automobile -> dropped (vehicle entrances
+// |     |      are drawn by hand). Every other category is dropped (an inside door is part of
+// |     |      the path network, which a person draws), and so are door and alt_name.
 // |     | out: none: format 2 keeps no doors.
 // | R11 | relationship elevator, stairs, escalator, ramp, movingwalkway
 // |     | in:  -> connector lift, stairs, escalator, ramp, travelator: ref = id; its levels are
@@ -140,35 +158,49 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      opening or a level), from the lowest ordinal up; one point per level: the
 // |     |      relationship's MultiPoint when it has one point per level (in the order the
 // |     |      levels are first named), else the named feature's display point or centroid.
-// |     |      "directed" -> forward when the origin's level comes first, else backward;
-// |     |      "undirected" -> both. For walking; step-free for a lift, ramp or travelator only.
-// |     |      Its name is that of the first named unit that has one. Hidden when a unit it names
-// |     |      is. Dropped: one with `hours` (a direction that changes with the time of day is a
-// |     |      closure's job, not the map's), one whose features lie on fewer than two levels, or
-// |     |      that names a feature the archive lacks.
-// |     | out: the reverse, naming on each level the first exported unit that holds the point,
-// |     |      else the level itself (IMDF's examples name units and openings only; a level is
-// |     |      this module's choice), with the points as its MultiPoint geometry. "both" ->
-// |     |      undirected (IMDF asks for one relationship per direction of an escalator; one
-// |     |      undirected one is written instead). Kept: ref, kind, levels, points, direction.
+// |     |      "directed" -> forward when the origin's level comes first, else backward (a
+// |     |      directed elevator stays one-way); "undirected" -> both, except an escalator, which
+// |     |      is dropped. For walking only; step-free only when it is a lift. Its name is that
+// |     |      of the first named unit that has one. Hidden when a unit or opening it names is,
+// |     |      when the venue is restricted, or when fewer than two of its levels are public.
+// |     |      Dropped: one with `hours` (a direction that changes with the time of day is a
+// |     |      closure's job), one whose features lie on fewer than two levels, one that names a
+// |     |      feature the archive lacks, one with no point on a level it names.
+// |     | out: the reverse, naming on each level the smallest public exported unit that holds
+// |     |      the point, else the level itself (IMDF's examples name units and openings only; a
+// |     |      level is this module's choice), with the points as its MultiPoint geometry. Two
+// |     |      ways -> undirected, except an escalator: one directed relationship per direction,
+// |     |      as IMDF asks (the second gets a made id, and comes back as a connector of its
+// |     |      own). One way -> directed, from where the way starts; for a lift IMDF's examples
+// |     |      show undirected, and a one-way lift is written directed all the same, the
+// |     |      restrictive reading. Kept: ref, kind, levels, points, direction (a two-way
+// |     |      escalator comes back as two one-way ones).
 // | R12 | relationship traversal, traversal.path
 // |     | in:  a traversal whose features lie on exactly two levels of different buildings (or a
-// |     |      building and the ground outside) -> connector entrance, as R11. Every other
-// |     |      traversal and every traversal.path (IMDF's "curated path", a hint) is dropped.
-// |     | out: an entrance connector -> traversal, as R11. Kept as R11.
+// |     |      building and the ground outside) -> connector entrance, as R11; when it names an
+// |     |      opening, the connector stands at that opening's point on both levels, and R10
+// |     |      makes no second connector for that door. Every other traversal and every
+// |     |      traversal.path (IMDF's "curated path", a hint) is dropped.
+// |     | out: none: IMDF joins a door through an opening, which format 2 does not keep; an
+// |     |      entrance connector is left out (`leftOut`).
 // | R13 | fixture, section, geofence, kiosk, detail, and any type IMDF 1.0.0 does not define
 // |     | in:  not read at all. out: none written.
 // | R14 | audience (format 2's `hidden`; IMDF's `restriction`)
-// |     | in:  restriction on the venue, a building, a level or a unit, a unit category of
-// |     |      nonpublic or serverroom, and access control on an opening, make hidden: a
-// |     |      restricted area is hidden by default (plan 5.1). Nothing is made public that IMDF
-// |     |      marked restricted.
-// |     | out: a public export (`includeHidden: false`) holds no hidden feature. A full export
-// |     |      writes restriction "restricted" on hidden levels, buildings and units. A place or
-// |     |      a connector has nothing in IMDF to say it is restricted, so a hidden place is
-// |     |      written only inside a unit or on a level that is restricted (and so comes back
-// |     |      hidden), and a hidden connector is never written. A public feature can come back
-// |     |      hidden (a public place inside a hidden room); a hidden one never comes back public.
+// |     | in:  hidden: everything under a restricted venue; a restricted building and its
+// |     |      levels; a restricted level, or one listing ANY restricted building, and all on
+// |     |      it; a restricted unit, or one of a back-of-house category (R06); a place in a
+// |     |      hidden unit or on a hidden level; an opening with access control (R10); a
+// |     |      connector naming a hidden unit or opening, or with fewer than two public levels.
+// |     |      Nothing is made public that IMDF marked restricted.
+// |     | out: a public export (`includeHidden: false`) holds no hidden feature, and its
+// |     |      `leftOut` says nothing of hidden ones. A full export writes restriction
+// |     |      "restricted" on hidden levels, buildings and units. A place or a connector has
+// |     |      nothing in IMDF to say it is restricted, so a hidden place is written only in a
+// |     |      unit or on a level that is restricted (and so comes back hidden), and a hidden
+// |     |      connector is never written. A public area whose ref a hidden place shares gets a
+// |     |      made id, so the place its name makes on the way back does not carry that ref. A
+// |     |      public feature can come back hidden (a public place inside a hidden room); a
+// |     |      hidden one never comes back public, by name or by ref.
 // | R15 | paths
 // |     | in:  none: IMDF has no network. The draft needs paths (`IMDF_IMPORT_NEEDS`).
 // |     | out: none: IMDF's curated paths are hints, not a network; every path is left out.
@@ -178,26 +210,30 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      label (R07) or an opening (R10) shares that feature's id in another layer.
 // |     | out: a ref that is a UUID is the feature's id; any other ref gets a UUID made from the
 // |     |      caller's `idSeed`, the layer and the ref, the same on every export (IMDF asks
-// |     |      that ids stay with a feature across deliveries; these are hash-made, with version 4's
-// |     |      bits, not random). An id met twice gets a made one.
+// |     |      that ids stay with a feature across deliveries; these are hash-made, with version
+// |     |      4's bits, not random). The venue's and its address's ids are taken first; an id
+// |     |      met twice gets a made one, so no two features share an id.
 // | R17 | what format 2 has that IMDF lacks a word for
 // |     |      area kind `shop` (R06), place kinds `shop` and `food` (R08), `atm` (R08, R09),
 // |     |      `escalator` (R06, R09, R11) and `audience` (R14) are mapped above. Left out of an
 // |     |      export, and listed in its `leftOut`: places of kind gate, dock, weighbridge,
 // |     |      assembly_point and kiosk; a room or office place no area's unit can take as its
 // |     |      label; a business or amenity in no exported unit (IMDF places both in a unit);
-// |     |      a connector for vehicles only (IMDF's relationships are for people); every path.
-// |     |      Lost on the way out: a connector's name, modes "both" (comes back walk),
-// |     |      step_free (comes back by kind), max_height_m; a path's everything.
+// |     |      a connector for vehicles only (IMDF's relationships are for people); an entrance
+// |     |      connector (R12); a lift that is not step-free (it would come back step-free);
+// |     |      every path. Lost on the way out: a connector's name, modes
+// |     |      "both" (comes back walk), step_free (comes back true for a lift only),
+// |     |      max_height_m; a path's everything.
 //
 // HOSTILE INPUT (threat T27), as `parseWayfindingMapV2` does it:
 // - Shapes and sizes first: the archive is a Map of at most `maxFiles` entries; each file read is
 //   a FeatureCollection of at most `maxFeaturesPerFile` features, all of them together at most
-//   `maxFeatures`; all of that is looked at before any feature is read.
+//   `maxFeatures`, the level file at most `maxLevels` (the format's 30) and the relationship
+//   file at most `maxRelationships`; all of that is looked at before any feature is read.
 // - Each feature: at most `maxFeatureValues` values beside its coordinates, counted no deeper
 //   than six levels, before anything is read from it; its coordinates counted against one budget
 //   for the archive (`maxCoordinates`) BEFORE any is copied, so a geometry of millions of points
-//   costs a count, not a copy.
+//   costs a count, not a copy. A list of ids holds at most `maxIdsPerList`, repeats removed.
 // - Members are read only when the object owns them (`Object.hasOwn`), so nothing comes from a
 //   prototype; ids, refs and language tags live in Maps, never as keys of plain objects, and a
 //   language tag must look like one ("__proto__" and "constructor" do not).
@@ -208,7 +244,11 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 //   and a path of member names this module chose and indexes.
 // - Every name goes through the format's own name rules (`wayfindingLabelSchema`), and the
 //   finished draft through `parseWayfindingMapV2` itself.
-// The work is linear in the input: no step compares every feature with every other.
+// THE BOUND. The work is linear in the input: every feature is read once; a unit's point, an
+// address's code and a level's box are worked out once, whatever names them; a building's box
+// joins the boxes of at most 30 levels; a relationship looks at no more than 34 features. With
+// the limits above, an archive is refused or imported in well under a second (the tests hold the
+// reviewer's four inputs, each of which took seconds to minutes before these limits, to 1 s).
 
 /** The feature types of IMDF 1.0.0, as `feature_type` and as the file name before `.geojson`. */
 export const IMDF_FEATURE_TYPES = [
@@ -286,6 +326,15 @@ export const IMDF_IMPORT_LIMITS = Object.freeze({
    * names thirty units has about a hundred; a feature with more is refused unread.
    */
   maxFeatureValues: 200,
+  /** Levels in the level file: the format's own limit, applied before any feature is read. */
+  maxLevels: WAYFINDING_V2_LIMITS.maxLevels,
+  /**
+   * Relationships in their file, before any is read: five times the format's connectors,
+   * because curated paths, traversals on one level and timed ones are dropped.
+   */
+  maxRelationships: 5 * WAYFINDING_V2_LIMITS.maxConnectors,
+  /** Ids in one list (`building_ids`, `unit_ids`, `intermediary`), after repeats are removed. */
+  maxIdsPerList: 32,
   /** Problems listed before the import stops, unless the caller asks for another number. */
   maxIssues: 50,
 });
@@ -294,8 +343,14 @@ export const IMDF_IMPORT_LIMITS = Object.freeze({
 export const IMDF_IMPORT_NEEDS = Object.freeze([
   'Draw the path network on every level: IMDF has none, and a format 2 map needs at least one path.',
   'End a path at each point of every connector, so that a lift, stairs or an entrance joins the paths of its levels.',
-  'Check every connector: IMDF does not say which are step-free beyond lifts, ramps and travelators, nor which ones vehicles may use.',
+  'Draw vehicle entrances, vehicle connectors and their clearances by hand: every imported connector is for walking only.',
+  'Check that each entrance joins the levels it says: a principal door is joined only to an outdoor level of its own ordinal.',
+  'Confirm which connectors are step-free: only lifts come in step-free.',
 ] as const);
+/** Added to the needs when ramps or moving walkways came in, not step-free until confirmed. */
+export function imdfNeedsStepFreeCheck(count: number): string {
+  return `${count} ramps or moving walkways came in as not step-free: confirm each one a wheelchair can take.`;
+}
 /** Added to the needs when the import found nothing a person could ask to go to. */
 export const IMDF_IMPORT_NEEDS_PLACE =
   'Add at least one place: the archive named no destination format 2 can hold.';
@@ -391,8 +446,19 @@ const UNIT_AREA_KIND: ReadonlyMap<string, WayfindingAreaKindV2> = new Map<
   ['fieldofplay', 'yard'],
 ]);
 
-/** R14: unit categories that are hidden whatever their restriction says. */
-const HIDDEN_UNITS: ReadonlySet<string> = new Set(['nonpublic', 'serverroom']);
+/**
+ * R06, R14: back-of-house unit categories, hidden whatever their restriction says. A person can
+ * make one public afterwards; the reverse mistake would publish a room.
+ */
+export const IMDF_BACK_OF_HOUSE_UNITS: readonly string[] = Object.freeze([
+  'nonpublic',
+  'serverroom',
+  'storage',
+  'mailroom',
+  'privatelounge',
+  'kitchen',
+]);
+const HIDDEN_UNITS: ReadonlySet<string> = new Set(IMDF_BACK_OF_HOUSE_UNITS);
 
 /** R07: a named unit of these categories is also a place, of this kind. */
 const UNIT_PLACE_KIND: ReadonlyMap<string, WayfindingPlaceKindV2> = new Map<
@@ -546,9 +612,13 @@ export const IMDF_DROPPED = Object.freeze({
   anchorNoOccupant: 'an anchor no occupant names (R08)',
   occupantNoAnchor: 'an occupant whose anchor or unit is not in the archive (R08)',
   code: 'an address unit too long or not a valid code (R03)',
-  opening: 'an opening other than a principal entrance or a vehicle door (R10)',
+  opening: 'an opening other than a principal entrance (R10)',
+  vehicleOpening: 'a vehicle door: vehicle entrances are drawn by hand (R10)',
   entranceNoOutside: 'an entrance with no single outdoor level to join (R10)',
+  entranceOrdinal: "an entrance on a level whose ordinal is not the outdoor level's (R10)",
   relationshipHours: 'a relationship with hours (R11)',
+  escalatorUndirected: 'an escalator relationship with no direction (R11)',
+  relationshipNoPoint: 'a relationship with no point on a level it names (R11)',
   relationshipCategory: 'a traversal.path or a relationship of an unknown category (R12)',
   relationshipOneLevel: 'a relationship whose features lie on fewer than two levels (R11, R12)',
   relationshipMissing: 'a relationship that names a feature not in the archive (R11)',
@@ -625,10 +695,13 @@ type Path = (string | number)[];
 
 /** Twice the signed area of a ring, in square degrees. */
 function ringArea(ring: Ring): number {
+  const [x0, y0] = ring[0] ?? [0, 0];
   let sum = 0;
   for (let n = 0; n + 1 < ring.length; n += 1) {
     const [a, b] = [ring[n], ring[n + 1]];
-    if (a !== undefined && b !== undefined) sum += a[0] * b[1] - b[0] * a[1];
+    if (a !== undefined && b !== undefined) {
+      sum += (a[0] - x0) * (b[1] - y0) - (b[0] - x0) * (a[1] - y0);
+    }
   }
   return sum;
 }
@@ -698,19 +771,22 @@ function boxRings(box: Box): Rings {
 function pointIn(rings: Rings): WayfindingCoordinate {
   const outer = rings[0] ?? [];
   const first = outer[0] ?? [0, 0];
-  const area = ringArea(outer);
+  // Summed about the first corner: on raw degrees (135, -30) the products cancel to nothing
+  // and a 20 m room's centroid came out 52 m away.
+  let [area, cx, cy] = [0, 0, 0];
+  for (let n = 0; n + 1 < outer.length; n += 1) {
+    const [a, b] = [outer[n], outer[n + 1]];
+    if (a === undefined || b === undefined) continue;
+    const [ax, ay, bx, by] = [a[0] - first[0], a[1] - first[1], b[0] - first[0], b[1] - first[1]];
+    const cross = ax * by - bx * ay;
+    area += cross;
+    cx += (ax + bx) * cross;
+    cy += (ay + by) * cross;
+  }
   if (area !== 0) {
-    let [cx, cy] = [0, 0];
-    for (let n = 0; n + 1 < outer.length; n += 1) {
-      const [a, b] = [outer[n], outer[n + 1]];
-      if (a === undefined || b === undefined) continue;
-      const cross = a[0] * b[1] - b[0] * a[1];
-      cx += (a[0] + b[0]) * cross;
-      cy += (a[1] + b[1]) * cross;
-    }
     const centroid: WayfindingCoordinate = [
-      roundCoordinate(cx / (3 * area)),
-      roundCoordinate(cy / (3 * area)),
+      roundCoordinate(first[0] + cx / (3 * area)),
+      roundCoordinate(first[1] + cy / (3 * area)),
     ];
     if (inPolygon(centroid, rings)) return centroid;
   }
@@ -727,6 +803,10 @@ function pointIn(rings: Rings): WayfindingCoordinate {
 
 interface Label {
   readonly text: string;
+}
+interface Code {
+  readonly code: string | null;
+  readonly bad: boolean;
 }
 interface Ref {
   readonly id: string;
@@ -949,6 +1029,15 @@ function readArchive(
   if (total > IMDF_IMPORT_LIMITS.maxFeatures) {
     problem([], `the files read hold at most ${IMDF_IMPORT_LIMITS.maxFeatures} features together`);
   }
+  if ((lists.get('level')?.length ?? 0) > IMDF_IMPORT_LIMITS.maxLevels) {
+    problem(['level', 'features'], `a map has at most ${IMDF_IMPORT_LIMITS.maxLevels} levels`);
+  }
+  if ((lists.get('relationship')?.length ?? 0) > IMDF_IMPORT_LIMITS.maxRelationships) {
+    problem(
+      ['relationship', 'features'],
+      `an archive holds at most ${IMDF_IMPORT_LIMITS.maxRelationships} relationships`,
+    );
+  }
   if ((lists.get('venue')?.length ?? 0) !== 1) {
     problem(['venue'], 'an archive has exactly one venue');
   }
@@ -1021,6 +1110,10 @@ function readFeatures(
     }
     spend(count);
     const parts: unknown[] = type === 'Polygon' ? [raw] : raw;
+    if (parts.length === 0) {
+      problem([...at, 'coordinates'], badRing);
+      return null;
+    }
     let best: Rings | null = null;
     let bestArea = -1;
     for (const part of parts) {
@@ -1154,13 +1247,17 @@ function readFeatures(
       problem(at, 'a list of ids is an array of UUIDs');
       return undefined;
     }
-    const ids: string[] = [];
+    const ids = new Set<string>();
     for (const [n, entry] of (value as unknown[]).entries()) {
       const id = readId(entry, [...at, n]);
       if (id === undefined) return undefined;
-      ids.push(id);
+      ids.add(id);
     }
-    return ids;
+    if (ids.size > IMDF_IMPORT_LIMITS.maxIdsPerList) {
+      problem(at, `a list holds at most ${IMDF_IMPORT_LIMITS.maxIdsPerList} ids`);
+      return undefined;
+    }
+    return [...ids];
   };
   const readRestricted = (properties: Record<string, unknown>, at: Path): boolean | undefined => {
     const value = own(properties, 'restriction');
@@ -1270,14 +1367,26 @@ function readFeatures(
     const restricted = readRestricted(properties, at);
     return rings === null || restricted === undefined ? undefined : { id, rings, restricted };
   });
-  const addresses = new Map<string, string | null>();
+  /** Each address's unit, as a place's code: read once here, and `bad` when it is not one. */
+  const addresses = new Map<string, Code>();
   each('address', (_feature, properties, id, at) => {
     const unit = own(properties, 'unit');
     if (unit !== undefined && unit !== null && typeof unit !== 'string') {
       problem([...at, 'unit'], 'an address unit is text or null');
       return undefined;
     }
-    addresses.set(id, typeof unit === 'string' ? unit : null);
+    if (typeof unit !== 'string') {
+      addresses.set(id, { code: null, bad: false });
+    } else if (unit.length > 4 * WAYFINDING_V2_LIMITS.maxCodeLength) {
+      // Far too long to be a code: not even parsed.
+      addresses.set(id, { code: null, bad: true });
+    } else {
+      const parsed = codeRule.safeParse(unit);
+      addresses.set(
+        id,
+        parsed.success ? { code: parsed.data, bad: false } : { code: null, bad: true },
+      );
+    }
     return id;
   });
   const buildings = each<ImdfBuilding>('building', (_feature, properties, id, at) => {
@@ -1365,7 +1474,12 @@ function readFeatures(
     ) {
       return undefined;
     }
-    const controlled = Array.isArray(control) && control.length > 0;
+    // Fail closed (R14): anything but null or an empty list is access control.
+    const controlled = !(
+      control === undefined ||
+      control === null ||
+      (Array.isArray(control) && control.length === 0)
+    );
     return { id, line, category, name, levelId, wheelchair, controlled, displayPoint };
   });
   const amenities = each<ImdfAmenity>('amenity', (feature, properties, id, at) => {
@@ -1413,6 +1527,13 @@ function readFeatures(
     const intermediary: Ref[] = [];
     if (rawMiddle !== null && rawMiddle !== undefined && !Array.isArray(rawMiddle)) {
       problem([...at, 'intermediary'], 'intermediary is a list of feature references, or null');
+      return undefined;
+    }
+    if (Array.isArray(rawMiddle) && rawMiddle.length > IMDF_IMPORT_LIMITS.maxIdsPerList) {
+      problem(
+        [...at, 'intermediary'],
+        `a list holds at most ${IMDF_IMPORT_LIMITS.maxIdsPerList} ids`,
+      );
       return undefined;
     }
     for (const [n, entry] of ((rawMiddle ?? []) as unknown[]).entries()) {
@@ -1468,7 +1589,7 @@ function readFeatures(
 
 interface Read {
   venue: ImdfVenue | undefined;
-  addresses: ReadonlyMap<string, string | null>;
+  addresses: ReadonlyMap<string, Code>;
   buildings: ImdfBuilding[];
   footprints: ImdfFootprint[];
   levels: ImdfLevel[];
@@ -1493,17 +1614,20 @@ function polygon(rings: Rings) {
   return { type: 'Polygon' as const, coordinates: rings };
 }
 
-/** Joins what was read into the draft (the mapping table's "in"). */
+/** Joins what was read into the draft (the mapping table's "in"). Linear in what was read. */
 function assemble(read: Read): ImdfImported | null {
   const { venue, problem, drop } = read;
   if (venue === undefined) return null;
   const venueHidden = venue.restricted;
 
-  // -- Buildings and levels (R04, R05).
-  const levelsOfBuilding = new Map<string, ImdfLevel[]>();
+  // -- Buildings and levels (R04, R05). Each level's box once; ids are unique per list.
+  const levelBox = new Map(read.levels.map((level) => [level.id, boxOf(level.rings[0] ?? [])]));
+  const levelsOfBuilding = new Map<string, string[]>();
   for (const level of read.levels) {
     for (const id of level.buildingIds) {
-      levelsOfBuilding.set(id, [...(levelsOfBuilding.get(id) ?? []), level]);
+      const list = levelsOfBuilding.get(id) ?? [];
+      levelsOfBuilding.set(id, list);
+      list.push(level.id);
     }
   }
   const footprintOf = new Map<string, ImdfFootprint>();
@@ -1524,11 +1648,11 @@ function assemble(read: Read): ImdfImported | null {
   const buildings: WayfindingBuildingV2[] = [];
   const buildingHidden = new Map<string, boolean>();
   for (const building of read.buildings) {
-    const levels = levelsOfBuilding.get(building.id) ?? [];
+    const levelIds = levelsOfBuilding.get(building.id) ?? [];
     const footprint = footprintOf.get(building.id);
     const rings =
       footprint?.rings ??
-      (levels.length > 0 ? boxRings(boxOf(levels.flatMap((level) => level.rings[0] ?? []))) : null);
+      (levelIds.length > 0 ? boxRings(unionBox(levelIds.map((id) => levelBox.get(id)))) : null);
     if (rings === null) {
       drop(IMDF_DROPPED.emptyBuilding);
       continue;
@@ -1538,30 +1662,26 @@ function assemble(read: Read): ImdfImported | null {
     buildings.push({
       type: 'Feature',
       geometry: polygon(rings),
-      properties: {
-        ref: building.id,
-        name: building.name,
-        audience: hidden ? 'hidden' : 'public',
-      },
+      properties: { ref: building.id, name: building.name, audience: hidden ? 'hidden' : 'public' },
     });
   }
 
   const levels: WayfindingLevelV2[] = [];
   const levelOf = new Map<string, { building: string | null; hidden: boolean; ordinal: number }>();
-  read.levels.forEach((level) => {
-    const building = level.buildingIds.find((id) => buildingHidden.has(id)) ?? null;
-    if (level.buildingIds.length > 0 && building === null) {
-      const n = read.levels.indexOf(level);
+  read.levels.forEach((level, n) => {
+    if (level.buildingIds.some((id) => !buildingHidden.has(id))) {
       problem(['level', 'features', n, 'properties', 'building_ids'], 'no building has this id');
       return;
     }
+    const building = level.buildingIds[0] ?? null;
     if (level.buildingIds.length > 1)
       drop(IMDF_DROPPED.extraBuilding, level.buildingIds.length - 1);
     if (level.shortName === null) drop(IMDF_DROPPED.shortName);
+    // Hidden when ANY of its buildings is restricted, not only the first (R14).
     const hidden =
       venueHidden ||
       level.restricted ||
-      (building !== null && buildingHidden.get(building) === true);
+      level.buildingIds.some((id) => buildingHidden.get(id) === true);
     levelOf.set(level.id, { building, hidden, ordinal: level.ordinal });
     levels.push({
       type: 'Feature',
@@ -1599,9 +1719,13 @@ function assemble(read: Read): ImdfImported | null {
     outsides.push(venue.id);
   }
   const outside = outsides.length === 1 ? outsides[0] : undefined;
+  /** How many of these levels are public: a connector with fewer than two is hidden (R14). */
+  const publicLevels = (refs: readonly string[]) =>
+    refs.filter((ref) => levelOf.get(ref)?.hidden === false).length;
 
-  // -- Areas (R06).
-  const unitOf = new Map<string, ImdfUnit & { hidden: boolean }>();
+  // -- Areas (R06). A unit's point is worked out once, whatever names it.
+  type Unit = ImdfUnit & { hidden: boolean; point: () => WayfindingCoordinate };
+  const unitOf = new Map<string, Unit>();
   const occupied = new Set<string>();
   const anchorOf = new Map(read.anchors.map((anchor) => [anchor.id, anchor]));
   const named = new Set(read.occupants.map((occupant) => occupant.anchorId));
@@ -1620,11 +1744,16 @@ function assemble(read: Read): ImdfImported | null {
       return;
     }
     const hidden = level.hidden || unit.restricted || HIDDEN_UNITS.has(unit.category);
-    unitOf.set(unit.id, { ...unit, hidden });
+    let point: WayfindingCoordinate | null = unit.displayPoint;
+    unitOf.set(unit.id, {
+      ...unit,
+      hidden,
+      point: () => (point ??= pointIn(unit.rings)),
+    });
     const kind =
       occupied.has(unit.id) && (unit.category === 'room' || unit.category === 'unspecified')
         ? 'shop'
-        : unit.category === 'restroom' || unit.category.startsWith('restroom.')
+        : isRestroom(unit.category)
           ? 'toilet'
           : (UNIT_AREA_KIND.get(unit.category) ?? 'other');
     areas.push({
@@ -1640,7 +1769,7 @@ function assemble(read: Read): ImdfImported | null {
     });
   });
 
-  // -- Places (R07 to R10).
+  // -- Places (R07 to R09).
   const places: WayfindingPlaceV2[] = [];
   const place = (
     ref: string,
@@ -1657,8 +1786,7 @@ function assemble(read: Read): ImdfImported | null {
       properties: { ref, level, kind, name, code, audience: hidden ? 'hidden' : 'public' },
     });
   for (const unit of unitOf.values()) {
-    const restroom = unit.category === 'restroom' || unit.category.startsWith('restroom.');
-    const kind: WayfindingPlaceKindV2 | undefined = restroom
+    const kind: WayfindingPlaceKindV2 | undefined = isRestroom(unit.category)
       ? unit.category.endsWith('wheelchair') || unit.wheelchair
         ? 'accessible_toilet'
         : 'toilet'
@@ -1669,7 +1797,7 @@ function assemble(read: Read): ImdfImported | null {
       unit.levelId,
       kind === 'parking' && unit.wheelchair ? 'accessible_parking' : kind,
       unit.name,
-      unit.displayPoint ?? pointIn(unit.rings),
+      unit.point(),
       unit.hidden,
     );
   }
@@ -1685,19 +1813,23 @@ function assemble(read: Read): ImdfImported | null {
       : OCCUPANT_FOOD.has(occupant.category)
         ? 'food'
         : (OCCUPANT_PLACE_KIND.get(occupant.category) ?? 'shop');
-    const rawCode =
-      anchor.addressId === null ? null : (read.addresses.get(anchor.addressId) ?? null);
-    const parsedCode = rawCode === null ? null : codeRule.safeParse(rawCode);
-    if (parsedCode?.success === false) drop(IMDF_DROPPED.code);
-    const code = parsedCode?.success === true ? parsedCode.data : null;
-    place(occupant.id, unit.levelId, kind, occupant.name, anchor.point, unit.hidden, code);
+    const address = anchor.addressId === null ? undefined : read.addresses.get(anchor.addressId);
+    if (address?.bad === true) drop(IMDF_DROPPED.code);
+    place(
+      occupant.id,
+      unit.levelId,
+      kind,
+      occupant.name,
+      anchor.point,
+      unit.hidden,
+      address?.code ?? null,
+    );
   }
   for (const amenity of read.amenities) {
     const unit = amenity.unitIds.map((id) => unitOf.get(id)).find((found) => found !== undefined);
     const base = AMENITY_PLACE_KIND.get(amenity.category);
-    const restroom = amenity.category === 'restroom' || amenity.category.startsWith('restroom.');
     const parking = amenity.category === 'parking' || amenity.category.startsWith('parking.');
-    const kind: WayfindingPlaceKindV2 | undefined = restroom
+    const kind: WayfindingPlaceKindV2 | undefined = isRestroom(amenity.category)
       ? amenity.category.endsWith('wheelchair') || amenity.wheelchair
         ? 'accessible_toilet'
         : 'toilet'
@@ -1727,61 +1859,27 @@ function assemble(read: Read): ImdfImported | null {
     );
   }
 
-  // -- Openings: entrances (R10).
-  const connectors: WayfindingConnectorV2[] = [];
-  const openingOf = new Map<string, ImdfOpening & { hidden: boolean }>();
+  // -- Openings, read before the relationships that name them.
+  type Opening = ImdfOpening & { hidden: boolean; point: WayfindingCoordinate };
+  const openingOf = new Map<string, Opening>();
   read.openings.forEach((opening, n) => {
     const level = levelOf.get(opening.levelId);
     if (level === undefined) {
       problem(['opening', 'features', n, 'properties', 'level_id'], 'no level has this id');
       return;
     }
-    const hidden = level.hidden || opening.controlled;
-    openingOf.set(opening.id, { ...opening, hidden });
-    const principal = opening.category === 'pedestrian.principal';
-    const vehicle = opening.category === 'automobile';
-    if (!principal && !vehicle) {
-      drop(IMDF_DROPPED.opening);
-      return;
-    }
-    const point = opening.displayPoint ?? middleOf(opening.line);
-    if (principal) {
-      place(
-        opening.id,
-        opening.levelId,
-        'entrance',
-        opening.name ?? DEFAULT_PLACE_NAME.entrance,
-        point,
-        hidden,
-      );
-    }
-    const ground = outside === undefined ? undefined : levelOf.get(outside);
-    if (outside === undefined || ground === undefined || level.building === null) {
-      drop(IMDF_DROPPED.entranceNoOutside);
-      return;
-    }
-    const pair = [
-      { ref: outside, ordinal: ground.ordinal },
-      { ref: opening.levelId, ordinal: level.ordinal },
-    ].sort((a, b) => a.ordinal - b.ordinal);
-    connectors.push({
-      type: 'Feature',
-      geometry: { type: 'MultiPoint', coordinates: [point, point] },
-      properties: {
-        ref: opening.id,
-        kind: 'entrance',
-        name: opening.name,
-        levels: pair.map((entry) => entry.ref),
-        modes: vehicle ? 'vehicle' : 'walk',
-        step_free: opening.wheelchair,
-        direction: 'both',
-        max_height_m: null,
-        audience: hidden ? 'hidden' : 'public',
-      },
+    openingOf.set(opening.id, {
+      ...opening,
+      hidden: level.hidden || opening.controlled,
+      point: opening.displayPoint ?? middleOf(opening.line),
     });
   });
 
   // -- Relationships: connectors (R11, R12).
+  const connectors: WayfindingConnectorV2[] = [];
+  /** Doors a traversal already joins: R10 makes no second connector for them. */
+  const joinedDoors = new Set<string>();
+  let notStepFree = 0;
   for (const relationship of read.relationships) {
     const kind = RELATIONSHIP_KIND.get(relationship.category);
     if (kind === undefined) {
@@ -1792,11 +1890,17 @@ function assemble(read: Read): ImdfImported | null {
       drop(IMDF_DROPPED.relationshipHours);
       continue;
     }
+    // No direction known: never imported two-way.
+    if (kind === 'escalator' && !relationship.directed) {
+      drop(IMDF_DROPPED.escalatorUndirected);
+      continue;
+    }
     const named = [relationship.origin, ...relationship.intermediary, relationship.destination];
     const stops: { level: string; point: WayfindingCoordinate | null }[] = [];
     let missing = false;
-    let hidden = false;
+    let hidden = venueHidden;
     let name: string | null = null;
+    let door: Opening | undefined;
     for (const ref of named) {
       if (ref === null) continue;
       let level: string | undefined;
@@ -1805,7 +1909,7 @@ function assemble(read: Read): ImdfImported | null {
         const unit = unitOf.get(ref.id);
         level = unit?.levelId;
         if (unit !== undefined) {
-          point = unit.displayPoint ?? pointIn(unit.rings);
+          point = unit.point();
           hidden ||= unit.hidden;
           name ??= unit.name;
         }
@@ -1813,8 +1917,9 @@ function assemble(read: Read): ImdfImported | null {
         const opening = openingOf.get(ref.id);
         level = opening?.levelId;
         if (opening !== undefined) {
-          point = opening.displayPoint ?? middleOf(opening.line);
+          point = opening.point;
           hidden ||= opening.hidden;
+          door ??= opening;
         }
       } else if (ref.type === 'level') {
         level = levelOf.has(ref.id) ? ref.id : undefined;
@@ -1835,16 +1940,6 @@ function assemble(read: Read): ImdfImported | null {
       drop(IMDF_DROPPED.relationshipOneLevel);
       continue;
     }
-    if (relationship.points !== null && relationship.points.length === stops.length) {
-      relationship.points.forEach((point, n) => {
-        const stop = stops[n];
-        if (stop !== undefined) stop.point = point;
-      });
-    }
-    if (stops.some((stop) => stop.point === null)) {
-      drop(IMDF_DROPPED.relationshipMissing);
-      continue;
-    }
     if (kind === 'entrance') {
       const [one, other] = stops.map((stop) => levelOf.get(stop.level)?.building);
       if (stops.length !== 2 || one === other) {
@@ -1852,6 +1947,21 @@ function assemble(read: Read): ImdfImported | null {
         continue;
       }
     }
+    if (kind === 'entrance' && door !== undefined) {
+      // Through a door: the connector stands at the door on both levels.
+      const at = door.point;
+      for (const stop of stops) stop.point = at;
+    } else if (relationship.points !== null && relationship.points.length === stops.length) {
+      relationship.points.forEach((point, n) => {
+        const stop = stops[n];
+        if (stop !== undefined) stop.point = point;
+      });
+    }
+    if (stops.some((stop) => stop.point === null)) {
+      drop(IMDF_DROPPED.relationshipNoPoint);
+      continue;
+    }
+    if (kind === 'entrance' && door !== undefined) joinedDoors.add(door.id);
     const originLevel = stops[0]?.level;
     const destinationLevel = stops[stops.length - 1]?.level;
     const sorted = stops
@@ -1863,6 +1973,8 @@ function assemble(read: Read): ImdfImported | null {
       : at(originLevel) < at(destinationLevel)
         ? 'forward'
         : 'backward';
+    if (kind === 'ramp' || kind === 'travelator') notStepFree += 1;
+    const levelRefs = sorted.map((stop) => stop.level);
     connectors.push({
       type: 'Feature',
       geometry: {
@@ -1873,18 +1985,90 @@ function assemble(read: Read): ImdfImported | null {
         ref: relationship.id,
         kind,
         name,
-        levels: sorted.map((stop) => stop.level),
+        levels: levelRefs,
         modes: 'walk',
-        step_free: kind === 'lift' || kind === 'ramp' || kind === 'travelator',
+        // Only a lift is taken as step-free: a person confirms the rest.
+        step_free: kind === 'lift',
         direction,
         max_height_m: null,
-        audience: hidden ? 'hidden' : 'public',
+        audience: hidden || publicLevels(levelRefs) < 2 ? 'hidden' : 'public',
+      },
+    });
+  }
+
+  // -- Openings: entrances (R10).
+  for (const opening of openingOf.values()) {
+    if (opening.category === 'automobile') {
+      drop(IMDF_DROPPED.vehicleOpening);
+      continue;
+    }
+    if (opening.category !== 'pedestrian.principal') {
+      drop(IMDF_DROPPED.opening);
+      continue;
+    }
+    place(
+      opening.id,
+      opening.levelId,
+      'entrance',
+      opening.name ?? DEFAULT_PLACE_NAME.entrance,
+      opening.point,
+      opening.hidden,
+    );
+    if (joinedDoors.has(opening.id)) continue;
+    const level = levelOf.get(opening.levelId);
+    const ground = outside === undefined ? undefined : levelOf.get(outside);
+    if (
+      outside === undefined ||
+      ground === undefined ||
+      level === undefined ||
+      level.building === null
+    ) {
+      drop(IMDF_DROPPED.entranceNoOutside);
+      continue;
+    }
+    // A door joins the outside at its own ordinal only: never invented across floors.
+    if (ground.ordinal !== level.ordinal) {
+      drop(IMDF_DROPPED.entranceOrdinal);
+      continue;
+    }
+    const levelRefs = [outside, opening.levelId];
+    connectors.push({
+      type: 'Feature',
+      geometry: { type: 'MultiPoint', coordinates: [opening.point, opening.point] },
+      properties: {
+        ref: opening.id,
+        kind: 'entrance',
+        name: opening.name,
+        levels: levelRefs,
+        modes: 'walk',
+        step_free: false,
+        direction: 'both',
+        max_height_m: null,
+        audience:
+          opening.hidden || venueHidden || publicLevels(levelRefs) < 2 ? 'hidden' : 'public',
       },
     });
   }
 
   // -- Held to the format: everything but paths (and, when none was found, a place).
-  return finish({ levels, buildings, areas, places, connectors }, problem, read.dropped);
+  const needs = notStepFree > 0 ? [imdfNeedsStepFreeCheck(notStepFree)] : [];
+  return finish({ levels, buildings, areas, places, connectors }, problem, read.dropped, needs);
+}
+
+function isRestroom(category: string): boolean {
+  return category === 'restroom' || category.startsWith('restroom.');
+}
+
+function unionBox(boxes: readonly (Box | undefined)[]): Box {
+  const box = { west: Infinity, south: Infinity, east: -Infinity, north: -Infinity };
+  for (const one of boxes) {
+    if (one === undefined) continue;
+    box.west = Math.min(box.west, one.west);
+    box.south = Math.min(box.south, one.south);
+    box.east = Math.max(box.east, one.east);
+    box.north = Math.max(box.north, one.north);
+  }
+  return box;
 }
 
 function middleOf(line: readonly WayfindingCoordinate[]): WayfindingCoordinate {
@@ -1908,6 +2092,7 @@ function finish(
   },
   problem: (path: Path, message: string) => void,
   dropped: ReadonlyMap<string, number>,
+  needs: readonly string[],
 ): ImdfImported | null {
   const first = layers.levels[0];
   const corner = first?.geometry.coordinates[0]?.[0];
@@ -1974,9 +2159,7 @@ function finish(
       connectors: map.connectors,
     },
     report: {
-      needs: standInPlace
-        ? [...IMDF_IMPORT_NEEDS, IMDF_IMPORT_NEEDS_PLACE]
-        : [...IMDF_IMPORT_NEEDS],
+      needs: [...IMDF_IMPORT_NEEDS, ...needs, ...(standInPlace ? [IMDF_IMPORT_NEEDS_PLACE] : [])],
       dropped: [...dropped].map(([reason, count]) => ({ reason, count })),
     },
   };
@@ -2053,6 +2236,15 @@ export interface ImdfExport {
   readonly leftOut: readonly ImdfLeftOut[];
 }
 
+/** An export, or why there is none: a public export of a map with no public level. */
+export type ImdfExported =
+  ({ readonly ok: true } & ImdfExport) | { readonly ok: false; readonly reason: string };
+
+/** Why `exportImdf` wrote nothing. */
+export const IMDF_EXPORT_REFUSED = Object.freeze({
+  nothingPublic: 'no level of this map is public, so a public export would hold nothing (R02, R14)',
+});
+
 /** IMDF's VENUE-CATEGORY. */
 export const IMDF_VENUE_CATEGORIES = [
   'airport',
@@ -2089,7 +2281,12 @@ export const IMDF_LEFT_OUT = Object.freeze({
   hiddenPlace: 'IMDF cannot mark a place restricted outside a restricted unit or level (R14)',
   hiddenConnector: 'IMDF cannot mark a relationship restricted (R14)',
   vehicle: "IMDF's relationships are for people, and this connector is for vehicles only (R17)",
-  fewLevels: 'fewer than two of its levels are in a public export (R14)',
+  /** Says nothing of what else the map holds. */
+  notInExport: 'not part of this export (R14)',
+  entrance:
+    'IMDF joins a door through an opening, and format 2 keeps no door to write as one (R12)',
+  liftSteps:
+    'IMDF cannot say a lift is not step-free, and an imported lift is taken as step-free (R11)',
 });
 
 /** R06: an area kind as a unit category, before its label place refines it. */
@@ -2181,21 +2378,85 @@ function madeUuid(text: string): string {
 /** An area of a level, with what finds the points inside it. */
 interface Holder {
   readonly id: string;
+  readonly index: number;
   readonly area: WayfindingAreaV2;
   readonly box: Box;
+  readonly size: number;
   readonly hidden: boolean;
   label: WayfindingPlaceV2 | null;
+}
+
+/** Cells per side of a level's grid; an area over more than `LARGE_CELLS` cells is kept apart. */
+const GRID_CELLS = 128;
+const LARGE_CELLS = 64;
+
+/**
+ * The areas of one level in a grid of its extent: a point's candidates are the areas of its
+ * cell, and the few areas too large for the grid. Each area goes into at most `LARGE_CELLS`
+ * cells, so building it is linear in the areas. Areas are visited in the order given.
+ */
+function holderIndex(
+  holders: readonly Holder[],
+): (point: WayfindingCoordinate, visit: (holder: Holder) => boolean) => void {
+  const order = new Map(holders.map((holder, n) => [holder, n]));
+  const rank = (holder: Holder) => order.get(holder) ?? 0;
+  const extent = unionBox(holders.map((holder) => holder.box));
+  const lonCell = Math.max((extent.east - extent.west) / GRID_CELLS, 1e-9);
+  const latCell = Math.max((extent.north - extent.south) / GRID_CELLS, 1e-9);
+  const cellX = (lon: number) => Math.floor((lon - extent.west) / lonCell);
+  const cellY = (lat: number) => Math.floor((lat - extent.south) / latCell);
+  const cells = new Map<number, Holder[]>();
+  const large: Holder[] = [];
+  for (const holder of holders) {
+    const [x0, x1, y0, y1] = [
+      cellX(holder.box.west),
+      cellX(holder.box.east),
+      cellY(holder.box.south),
+      cellY(holder.box.north),
+    ];
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > LARGE_CELLS) {
+      large.push(holder);
+      continue;
+    }
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) {
+        const key = x * (GRID_CELLS + 1) + y;
+        const cell = cells.get(key) ?? [];
+        cells.set(key, cell);
+        cell.push(holder);
+      }
+    }
+  }
+  // Visits the areas whose box holds the point, in the order given, until `visit` says stop.
+  // Both lists are in that order: merged, not sorted, and nothing is kept.
+  return (point, visit) => {
+    const cell = cells.get(cellX(point[0]) * (GRID_CELLS + 1) + cellY(point[1])) ?? [];
+    let [c, l] = [0, 0];
+    while (c < cell.length || l < large.length) {
+      const [one, other] = [cell[c], large[l]];
+      const next =
+        one !== undefined && (other === undefined || rank(one) < rank(other)) ? one : other;
+      if (next === one) c += 1;
+      else l += 1;
+      if (next !== undefined && inBox(point, next.box) && visit(next)) return;
+    }
+  };
 }
 
 /**
  * Format 2 to IMDF (the mapping table's "out"), for the feature types the table covers. Pure:
  * the caller gives the time (`created`) and what the venue needs that the map does not hold.
- * Throws a RangeError when an option breaks IMDF's rules; never for the map.
+ * Throws a RangeError when an option breaks IMDF's rules; for the map, returns a refusal only
+ * when a public export would hold nothing.
  *
- * Finding the unit that holds a point compares it with the areas of its level whose box holds
- * it: at the format's limits (20,000 features), well under a second.
+ * Each place, connector point and label looks only at the areas of its level whose box holds it,
+ * found through a grid (`holderIndex`), and writes ONE unit for an amenity (the smallest that
+ * holds it, found by visiting the areas smallest first), so the export grows with the map.
+ * 9,000 areas all overlapping and 10,000 places take about a tenth of a second (tested). The
+ * worst case left is places times areas box tests (every area hidden and overlapping, every
+ * place public), about a second at the format's limits.
  */
-export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): ImdfExport {
+export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): ImdfExported {
   const language = options.language;
   if (!LANGUAGE_TAG.test(language)) throw new RangeError('the language is a language tag');
   if (!(IMDF_VENUE_CATEGORIES as readonly string[]).includes(options.venue.category)) {
@@ -2218,13 +2479,21 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
   ) {
     throw new RangeError('created is an ISO 8601 date-time with an offset');
   }
+  const shown = <Feature extends { properties: { audience: string } }>(features: Feature[]) =>
+    options.includeHidden ? features : features.filter((f) => f.properties.audience === 'public');
+  const exportedLevels = shown(map.levels.features);
+  if (exportedLevels.length === 0) return { ok: false, reason: IMDF_EXPORT_REFUSED.nothingPublic };
 
   const label = (name: string) => ({ [language]: name });
-  const used = new Set<string>();
-  const idOf = (layer: string, ref: string): string => {
+  // The venue's and its address's ids first, so that no feature's id can repeat them.
+  const venueId = madeUuid(`${options.idSeed}\nvenue`);
+  const venueAddressId = madeUuid(`${options.idSeed}\naddress\nvenue`);
+  const used = new Set<string>([venueId, venueAddressId]);
+  /** The ref as the id when it is a UUID and free; else a made one (`made` forces that). */
+  const idOf = (layer: string, ref: string, made = false): string => {
     const lower = ref.toLowerCase();
     let id =
-      UUID.test(ref) && !used.has(lower)
+      !made && UUID.test(ref) && !used.has(lower)
         ? lower
         : madeUuid(`${options.idSeed}\n${layer}\n${wayfindingRefKey(ref)}`);
     for (let n = 2; used.has(id); n += 1) {
@@ -2234,8 +2503,6 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
     return id;
   };
   const leftOut: ImdfLeftOut[] = [];
-  const shown = <Feature extends { properties: { audience: string } }>(features: Feature[]) =>
-    options.includeHidden ? features : features.filter((f) => f.properties.audience === 'public');
 
   // -- Levels and buildings (R04, R05).
   const files = new Map<ImdfFeatureType, ImdfFeature[]>();
@@ -2274,7 +2541,6 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
   }
   const levelId = new Map<string, string>();
   const levelHidden = new Map<string, boolean>();
-  const exportedLevels = shown(map.levels.features);
   for (const level of exportedLevels) {
     const { properties } = level;
     const id = idOf('levels', properties.ref);
@@ -2299,48 +2565,112 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
   }
 
   // -- Areas and what holds a point (R06, R07).
-  const holders = new Map<string, Holder[]>();
+  // A public area whose ref a hidden place shares gets a made id: its unit, named, comes back
+  // as a public place, which must not carry the hidden place's ref (R14).
+  const hiddenPlaceRefs = new Set(
+    map.places.features
+      .filter((place) => place.properties.audience === 'hidden')
+      .map((place) => wayfindingRefKey(place.properties.ref)),
+  );
+  const holdersOfLevel = new Map<string, Holder[]>();
+  let index = 0;
   for (const area of shown(map.areas.features)) {
-    if (!levelId.has(area.properties.level)) continue;
-    const list = holders.get(area.properties.level) ?? [];
+    const { properties } = area;
+    if (!levelId.has(properties.level)) continue;
+    const hidden = properties.audience === 'hidden' || levelHidden.get(properties.level) === true;
+    const box = boxOf(area.geometry.coordinates[0] ?? []);
+    const list = holdersOfLevel.get(properties.level) ?? [];
+    holdersOfLevel.set(properties.level, list);
     list.push({
-      id: idOf('areas', area.properties.ref),
+      id: idOf(
+        'areas',
+        properties.ref,
+        !hidden && hiddenPlaceRefs.has(wayfindingRefKey(properties.ref)),
+      ),
+      index: (index += 1),
       area,
-      box: boxOf(area.geometry.coordinates[0] ?? []),
-      hidden:
-        area.properties.audience === 'hidden' || levelHidden.get(area.properties.level) === true,
+      box,
+      size: (box.east - box.west) * (box.north - box.south),
+      hidden,
       label: null,
     });
-    holders.set(area.properties.level, list);
   }
-  const holdersOf = (level: string, point: WayfindingCoordinate): Holder[] =>
-    (holders.get(level) ?? []).filter(
-      (holder) => inBox(point, holder.box) && inPolygon(point, holder.area.geometry.coordinates),
-    );
+  const finders = new Map(
+    [...holdersOfLevel].map(([level, holders]) => [level, holderIndex(holders)]),
+  );
+  // Only areas whose unit can take a label are searched for one, and an area of the place's
+  // own ref is found by its ref, not by a search.
+  const labelFinders = new Map(
+    [...holdersOfLevel].map(([level, holders]) => [
+      level,
+      holderIndex(holders.filter((holder) => LABEL_KINDS[holder.area.properties.kind])),
+    ]),
+  );
+  // For an amenity's or a business's unit: the smallest first, so the first that holds it wins.
+  const smallFinders = new Map(
+    [...holdersOfLevel].map(([level, holders]) => [
+      level,
+      holderIndex([...holders].sort((a, b) => a.size - b.size || a.index - b.index)),
+    ]),
+  );
+  const holderByRef = new Map(
+    [...holdersOfLevel.values()]
+      .flat()
+      .map((holder) => [wayfindingRefKey(holder.area.properties.ref), holder]),
+  );
+  /** The first area of the level, in the map's order, whose box holds the point and `test` takes. */
+  const firstHolder = (
+    level: string,
+    point: WayfindingCoordinate,
+    test: (holder: Holder) => boolean,
+  ): Holder | undefined => {
+    let found: Holder | undefined;
+    finders.get(level)?.(point, (holder) => {
+      if (test(holder)) found = holder;
+      return found !== undefined;
+    });
+    return found;
+  };
+  const holds = (holder: Holder, point: WayfindingCoordinate) =>
+    inPolygon(point, holder.area.geometry.coordinates);
 
   const places = shown(map.places.features).filter((place) => levelId.has(place.properties.level));
   const labelled = new Set<WayfindingPlaceV2>();
+  const labelKinds = new Set(
+    Object.values(LABEL_KINDS).flatMap((kinds) => Object.keys(kinds ?? {})),
+  );
   const takes = (holder: Holder, place: WayfindingPlaceV2) =>
     holder.label === null &&
     LABEL_KINDS[holder.area.properties.kind]?.[place.properties.kind] !== undefined &&
     (place.properties.audience === 'public' || holder.hidden);
   // A place whose ref is its area's first, then the rest in order.
-  for (const pass of [true, false]) {
-    for (const place of places) {
-      if (labelled.has(place)) continue;
-      const holder = holdersOf(place.properties.level, place.geometry.coordinates).find(
-        (candidate) =>
-          takes(candidate, place) &&
-          (wayfindingRefKey(candidate.area.properties.ref) ===
-            wayfindingRefKey(place.properties.ref)) ===
-            pass,
-      );
-      if (holder === undefined) continue;
-      holder.label = place;
-      labelled.add(place);
+  const setLabel = (place: WayfindingPlaceV2, holder: Holder) => {
+    holder.label = place;
+    labelled.add(place);
+  };
+  for (const place of places) {
+    const own = holderByRef.get(wayfindingRefKey(place.properties.ref));
+    if (
+      own !== undefined &&
+      own.area.properties.level === place.properties.level &&
+      takes(own, place) &&
+      holds(own, place.geometry.coordinates)
+    ) {
+      setLabel(place, own);
     }
   }
-  for (const list of holders.values()) {
+  for (const place of places) {
+    if (labelled.has(place) || !labelKinds.has(place.properties.kind)) continue;
+    let found: Holder | undefined;
+    labelFinders.get(place.properties.level)?.(place.geometry.coordinates, (candidate) => {
+      if (takes(candidate, place) && holds(candidate, place.geometry.coordinates)) {
+        found = candidate;
+      }
+      return found !== undefined;
+    });
+    if (found !== undefined) setLabel(place, found);
+  }
+  for (const list of holdersOfLevel.values()) {
     for (const holder of list) {
       const { properties } = holder.area;
       const placed = holder.label;
@@ -2382,17 +2712,31 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
       leftOut.push({ layer: 'places', ref: properties.ref, reason });
       continue;
     }
-    const held = holdersOf(properties.level, point);
-    if (held.length === 0) {
-      leftOut.push({ layer: 'places', ref: properties.ref, reason: IMDF_LEFT_OUT.noUnit });
+    // The smallest unit that holds it: for a hidden place, a hidden one, so that it comes back
+    // hidden (R14); for a public place, a public one before a hidden one.
+    const hiddenPlace = properties.audience === 'hidden';
+    const smallestWhere = (test: (holder: Holder) => boolean): Holder | undefined => {
+      let found: Holder | undefined;
+      smallFinders.get(properties.level)?.(point, (holder) => {
+        if (test(holder) && holds(holder, point)) found = holder;
+        return found !== undefined;
+      });
+      return found;
+    };
+    const smallest = hiddenPlace
+      ? smallestWhere((holder) => holder.hidden)
+      : (smallestWhere((holder) => !holder.hidden) ?? smallestWhere(() => true));
+    if (smallest === undefined) {
+      const inAny =
+        hiddenPlace &&
+        firstHolder(properties.level, point, (holder) => holds(holder, point)) !== undefined;
+      leftOut.push({
+        layer: 'places',
+        ref: properties.ref,
+        reason: inAny ? IMDF_LEFT_OUT.hiddenPlace : IMDF_LEFT_OUT.noUnit,
+      });
       continue;
     }
-    // A hidden place comes back hidden only through a hidden unit or level (R14).
-    if (properties.audience === 'hidden' && !held.some((holder) => holder.hidden)) {
-      leftOut.push({ layer: 'places', ref: properties.ref, reason: IMDF_LEFT_OUT.hiddenPlace });
-      continue;
-    }
-    const units = properties.audience === 'hidden' ? held.filter((h) => h.hidden) : held;
     if (occupant !== undefined) {
       const anchor = idOf('anchors', properties.ref);
       let addressId: string | null = null;
@@ -2407,7 +2751,7 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
       add('anchor', {
         id: anchor,
         geometry: { type: 'Point', coordinates: point },
-        properties: { address_id: addressId, unit_id: units[0]?.id },
+        properties: { address_id: addressId, unit_id: smallest.id },
       });
       add('occupant', {
         id: idOf('places', properties.ref),
@@ -2439,7 +2783,7 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
         hours: null,
         phone: null,
         website: null,
-        unit_ids: units.map((holder) => holder.id),
+        unit_ids: [smallest.id],
         address_id: null,
         correlation_id: null,
       },
@@ -2463,6 +2807,15 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
       leftOut.push({ layer: 'connectors', ref: properties.ref, reason: IMDF_LEFT_OUT.vehicle });
       continue;
     }
+    if (properties.kind === 'entrance') {
+      leftOut.push({ layer: 'connectors', ref: properties.ref, reason: IMDF_LEFT_OUT.entrance });
+      continue;
+    }
+    // A lift comes back step-free (R11): one that is not would come back as one that is.
+    if (properties.kind === 'lift' && !properties.step_free) {
+      leftOut.push({ layer: 'connectors', ref: properties.ref, reason: IMDF_LEFT_OUT.liftSteps });
+      continue;
+    }
     const stops = properties.levels
       .map((level, n) => ({ level, point: connector.geometry.coordinates[n] }))
       .filter(
@@ -2470,30 +2823,54 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
           stop.point !== undefined && levelId.has(stop.level),
       );
     if (stops.length < 2) {
-      leftOut.push({ layer: 'connectors', ref: properties.ref, reason: IMDF_LEFT_OUT.fewLevels });
+      leftOut.push({
+        layer: 'connectors',
+        ref: properties.ref,
+        reason: IMDF_LEFT_OUT.notInExport,
+      });
       continue;
     }
-    // The origin is where the way starts: the last level listed when only backward is allowed.
-    if (properties.direction === 'backward') stops.reverse();
-    const refs = stops.map((stop) => {
-      // Never a hidden unit: the connector would come back hidden (R14).
-      const holder = holdersOf(stop.level, stop.point).find((candidate) => !candidate.hidden);
+    // Never a hidden unit: the connector would come back hidden (R14).
+    const refOf = (stop: { level: string; point: WayfindingCoordinate }) => {
+      const holder = firstHolder(
+        stop.level,
+        stop.point,
+        (candidate) => !candidate.hidden && holds(candidate, stop.point),
+      );
       return holder === undefined
         ? { id: levelId.get(stop.level), feature_type: 'level' }
         : { id: holder.id, feature_type: 'unit' };
-    });
-    add('relationship', {
-      id: idOf('connectors', properties.ref),
-      geometry: { type: 'MultiPoint', coordinates: stops.map((stop) => stop.point) },
-      properties: {
-        category: CONNECTOR_RELATIONSHIP[properties.kind],
-        direction: properties.direction === 'both' ? 'undirected' : 'directed',
-        origin: refs[0],
-        intermediary: refs.length > 2 ? refs.slice(1, -1) : null,
-        destination: refs[refs.length - 1],
-        hours: null,
-      },
-    });
+    };
+    const write = (id: string, order: typeof stops, directed: boolean) => {
+      const refs = order.map(refOf);
+      add('relationship', {
+        id,
+        geometry: { type: 'MultiPoint', coordinates: order.map((stop) => stop.point) },
+        properties: {
+          category: CONNECTOR_RELATIONSHIP[properties.kind],
+          direction: directed ? 'directed' : 'undirected',
+          origin: refs[0],
+          intermediary: refs.length > 2 ? refs.slice(1, -1) : null,
+          destination: refs[refs.length - 1],
+          hours: null,
+        },
+      });
+    };
+    const reversed = [...stops].reverse();
+    if (properties.kind === 'escalator' && properties.direction === 'both') {
+      // IMDF: one directed relationship per direction of an escalator.
+      write(idOf('connectors', properties.ref), stops, true);
+      write(idOf('connectors-down', properties.ref, true), reversed, true);
+    } else if (properties.direction === 'both') {
+      write(idOf('connectors', properties.ref), stops, false);
+    } else {
+      // One way: the origin is where the way starts (the restrictive reading of a one-way lift).
+      write(
+        idOf('connectors', properties.ref),
+        properties.direction === 'forward' ? stops : reversed,
+        true,
+      );
+    }
   }
   for (const path of map.paths.features) {
     if (options.includeHidden || path.properties.audience === 'public') {
@@ -2501,17 +2878,15 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
     }
   }
 
-  // -- The venue and its address (R02, R03).
-  // Around every level, hidden ones too, so that a public export of hidden levels still has one.
-  const box = boxOf(map.levels.features.flatMap((level) => level.geometry.coordinates[0] ?? []));
-  const venueAddress = madeUuid(`${options.idSeed}\naddress\nvenue`);
+  // -- The venue and its address (R02, R03): around the exported levels only.
+  const box = boxOf(exportedLevels.flatMap((level) => level.geometry.coordinates[0] ?? []));
   add('address', {
-    id: venueAddress,
+    id: venueAddressId,
     geometry: null,
     properties: addressProperties(address, null),
   });
   add('venue', {
-    id: madeUuid(`${options.idSeed}\nvenue`),
+    id: venueId,
     geometry: { type: 'Polygon', coordinates: boxRings(box) },
     properties: {
       category: options.venue.category,
@@ -2528,11 +2903,12 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
           roundCoordinate((box.south + box.north) / 2),
         ],
       },
-      address_id: venueAddress,
+      address_id: venueAddressId,
     },
   });
 
   return {
+    ok: true,
     manifest: {
       version: '1.0.0',
       created: options.created,

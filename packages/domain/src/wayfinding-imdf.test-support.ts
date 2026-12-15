@@ -384,3 +384,302 @@ export function imdfArchive(
 }
 
 export { point as imdfPoint, box as imdfBox };
+
+// ---------------------------------------------------------------------------------------------
+// Random archives of a valid shape, for the fuzz: every feature reads, but references,
+// categories, restrictions, directions and repeated ids are drawn at random, so the import's
+// joining work is what gets exercised, not only its first shape check.
+
+/** A small seeded generator (mulberry32): the same seed, the same archive. */
+function generator(seed: number) {
+  let state = seed | 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const int = (below: number) => Math.floor(next() * below);
+  const pick = <T>(list: readonly T[]): T => {
+    const value = list[int(list.length)];
+    if (value === undefined) throw new Error('pick from an empty list');
+    return value;
+  };
+  return { chance: (p: number) => next() < p, int, pick };
+}
+
+const UNIT_CATEGORIES = [
+  'room',
+  'unspecified',
+  'walkway',
+  'lobby',
+  'restroom.female',
+  'restroom.wheelchair',
+  'elevator',
+  'stairs',
+  'escalator',
+  'parking',
+  'office',
+  'nonpublic',
+  'serverroom',
+  'storage',
+  'mailroom',
+  'privatelounge',
+  'kitchen',
+  'opentobelow',
+] as const;
+const BACK_OF_HOUSE = [
+  'nonpublic',
+  'serverroom',
+  'storage',
+  'mailroom',
+  'privatelounge',
+  'kitchen',
+];
+const RELATIONSHIP_CATEGORIES = [
+  'elevator',
+  'stairs',
+  'escalator',
+  'ramp',
+  'movingwalkway',
+  'traversal',
+  'traversal.path',
+] as const;
+const CONTROLS: readonly unknown[] = [null, [], ['badgereader'], 'badgereader', 1, true, {}];
+
+/** What `randomImdfArchive` drew, and what the audience oracle needs to judge the import. */
+export interface RandomImdfArchive {
+  readonly files: Record<string, Record<string, unknown>[]>;
+  /** True when the venue itself is restricted: everything must come in hidden. */
+  readonly venueRestricted: boolean;
+  /** Ids of buildings, levels, units and openings restricted by any rule of R14. */
+  readonly restricted: ReadonlySet<string>;
+  /** The features each amenity, occupant and relationship hangs on. */
+  readonly dependsOn: ReadonlyMap<string, readonly string[]>;
+  /** The levels' ids: a connector may list a hidden level and stay public (format 2). */
+  readonly levelIds: ReadonlySet<string>;
+}
+
+/** A random archive of a valid shape, with the ids of every feature IMDF marks restricted. */
+export function randomImdfArchive(seed: number): RandomImdfArchive {
+  const g = generator(seed);
+  let n = 0;
+  const id = () => uuid(900_000 + (n += 1));
+  const restricted = new Set<string>();
+  const dependsOn = new Map<string, string[]>();
+  const restriction = () => (g.chance(0.25) ? g.pick(['restricted', 'employeesonly']) : null);
+  const venueRestricted = g.chance(0.1);
+  const buildings = Array.from({ length: g.int(3) }, () => ({
+    id: id(),
+    restriction: restriction(),
+  }));
+  for (const building of buildings) {
+    if (building.restriction !== null) restricted.add(building.id);
+  }
+  const levels = Array.from({ length: 1 + g.int(4) }, (_, k) => {
+    // Repeats in the list are drawn on purpose.
+    const listed =
+      buildings.length > 0 && g.chance(0.8)
+        ? Array.from({ length: 1 + g.int(3) }, () => g.pick(buildings).id)
+        : [];
+    const level = {
+      id: id(),
+      ordinal: g.chance(0.8) ? k : g.int(3),
+      outdoor: listed.length === 0,
+      buildings: listed,
+      restriction: restriction(),
+    };
+    if (level.restriction !== null || listed.some((b) => restricted.has(b))) {
+      restricted.add(level.id);
+    }
+    return level;
+  });
+  const units = Array.from({ length: g.int(9) }, () => {
+    const level = g.pick(levels);
+    const category = g.pick(UNIT_CATEGORIES);
+    const unit = {
+      id: id(),
+      level: level.id,
+      category,
+      restriction: restriction(),
+      name: g.chance(0.7) ? `Unit ${n}` : null,
+      x: g.int(30),
+      y: g.int(30),
+    };
+    if (unit.restriction !== null || restricted.has(level.id) || BACK_OF_HOUSE.includes(category)) {
+      restricted.add(unit.id);
+    }
+    return unit;
+  });
+  const openings = Array.from({ length: g.int(4) }, () => {
+    const level = g.pick(levels);
+    const control = g.pick(CONTROLS);
+    const opening = {
+      id: id(),
+      level: level.id,
+      category: g.pick(['pedestrian', 'pedestrian.principal', 'automobile', 'service']),
+      control,
+      x: g.int(40),
+    };
+    const open = control === null || (Array.isArray(control) && control.length === 0);
+    if (!open || restricted.has(level.id)) restricted.add(opening.id);
+    return opening;
+  });
+  const someUnits = () =>
+    units.length === 0 ? [] : Array.from({ length: 1 + g.int(3) }, () => g.pick(units).id);
+  const amenities = Array.from({ length: g.int(5) }, () => {
+    const amenity = {
+      id: id(),
+      units: someUnits(),
+      category: g.pick(['atm', 'restroom', 'entry', 'babychanging', 'parking']),
+    };
+    dependsOn.set(amenity.id, amenity.units);
+    return amenity;
+  });
+  const anchors =
+    units.length === 0
+      ? []
+      : Array.from({ length: g.int(4) }, () => ({ id: id(), unit: g.pick(units).id }));
+  const occupants = anchors.map((anchor) => {
+    const occupant = { id: id(), anchor: anchor.id };
+    dependsOn.set(occupant.id, [anchor.unit]);
+    return occupant;
+  });
+  const referable = [
+    ...units.map((unit) => ({ id: unit.id, feature_type: 'unit' })),
+    ...openings.map((opening) => ({ id: opening.id, feature_type: 'opening' })),
+    ...levels.map((level) => ({ id: level.id, feature_type: 'level' })),
+    { id: uuid(999_999), feature_type: 'unit' },
+  ];
+  const relationships = Array.from({ length: g.int(6) }, () => {
+    const named = Array.from({ length: 2 + g.int(4) }, () => g.pick(referable));
+    const relationship = {
+      id: id(),
+      category: g.pick(RELATIONSHIP_CATEGORIES),
+      direction: g.pick(['directed', 'undirected']),
+      named,
+      hours: g.chance(0.1) ? 'Mo-Fr 08:00-17:00' : null,
+      points: g.chance(0.3),
+    };
+    dependsOn.set(
+      relationship.id,
+      named.map((ref) => ref.id),
+    );
+    return relationship;
+  });
+
+  const at = (x: number, y: number) => box(x, y, x + 8, y + 8);
+  const files: Record<string, Record<string, unknown>[]> = {
+    venue: [
+      imdfFeature('venue', id(), box(-100, -100, 140, 130), {
+        category: 'shoppingcenter',
+        restriction: venueRestricted ? 'restricted' : null,
+        name: labels('Random Venue'),
+        address_id: null,
+      }),
+    ],
+    building: buildings.map((building) =>
+      imdfFeature('building', building.id, null, {
+        category: 'unspecified',
+        restriction: building.restriction,
+        name: g.chance(0.5) ? labels('A Building') : null,
+      }),
+    ),
+    footprint: buildings
+      .filter(() => g.chance(0.7))
+      .map((building) =>
+        imdfFeature('footprint', id(), box(0, 0, 40, 40), {
+          category: 'ground',
+          name: null,
+          building_ids: [building.id],
+        }),
+      ),
+    level: levels.map((level) =>
+      imdfFeature('level', level.id, box(0, 0, 40, 40), {
+        restriction: level.restriction,
+        outdoor: level.outdoor,
+        ordinal: level.ordinal,
+        name: labels(`Level ${level.ordinal}`),
+        short_name: labels(`${level.ordinal}`),
+        building_ids: level.buildings.length === 0 ? null : level.buildings,
+      }),
+    ),
+    unit: units.map((unit) =>
+      imdfFeature('unit', unit.id, at(unit.x, unit.y), {
+        category: unit.category,
+        restriction: unit.restriction,
+        accessibility: g.chance(0.2) ? ['wheelchair'] : null,
+        name: unit.name === null ? null : labels(unit.name),
+        level_id: unit.level,
+      }),
+    ),
+    opening: openings.map((opening) =>
+      imdfFeature(
+        'opening',
+        opening.id,
+        { type: 'LineString', coordinates: [point([opening.x, 0]), point([opening.x + 2, 0])] },
+        {
+          category: opening.category,
+          access_control: opening.control,
+          accessibility: g.chance(0.5) ? ['wheelchair'] : null,
+          name: g.chance(0.5) ? labels('Door') : null,
+          level_id: opening.level,
+        },
+      ),
+    ),
+    amenity: amenities.map((amenity) =>
+      imdfFeature(
+        'amenity',
+        amenity.id,
+        { type: 'Point', coordinates: point([4, 4]) },
+        {
+          category: amenity.category,
+          name: null,
+          unit_ids: amenity.units,
+          accessibility: g.chance(0.3) ? ['wheelchair'] : null,
+        },
+      ),
+    ),
+    anchor: anchors.map((anchor) =>
+      imdfFeature(
+        'anchor',
+        anchor.id,
+        { type: 'Point', coordinates: point([4, 4]) },
+        { unit_id: anchor.unit, address_id: null },
+      ),
+    ),
+    occupant: occupants.map((occupant) =>
+      imdfFeature('occupant', occupant.id, null, {
+        name: labels('Shop'),
+        category: g.pick(['shopping', 'cafe', 'restaurant', 'thai']),
+        anchor_id: occupant.anchor,
+      }),
+    ),
+    relationship: relationships.map((relationship) => {
+      const [origin, ...rest] = relationship.named;
+      const destination = rest.pop();
+      return imdfFeature(
+        'relationship',
+        relationship.id,
+        relationship.points
+          ? { type: 'MultiPoint', coordinates: relationship.named.map((_, k) => point([k, k])) }
+          : null,
+        {
+          category: relationship.category,
+          direction: relationship.direction,
+          origin: origin ?? null,
+          intermediary: rest.length === 0 ? null : rest,
+          destination: destination ?? null,
+          hours: relationship.hours,
+        },
+      );
+    }),
+  };
+  return {
+    files,
+    venueRestricted,
+    restricted,
+    dependsOn,
+    levelIds: new Set(levels.map((level) => level.id)),
+  };
+}

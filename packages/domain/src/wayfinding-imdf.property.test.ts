@@ -6,6 +6,7 @@ import {
   imdfArchive,
   imdfFilesFixture,
   imdfManifestFixture,
+  randomImdfArchive,
 } from './wayfinding-imdf.test-support.ts';
 import { pathV2 } from './wayfinding-v2.test-support.ts';
 
@@ -20,8 +21,13 @@ import { pathV2 } from './wayfinding-v2.test-support.ts';
 //   path at most 12 entries, so a refusal is at most about 20 KB whatever the input's size;
 // - an accepted draft, with one path on its first level, is a document `parseWayfindingMapV2`
 //   accepts (or needs a place, which the report says);
-// - each run takes under 250 ms (the fixture is small; the bound for large input is the
-//   separate test below), and no member of Object.prototype appears.
+// - each run takes under 2 s, real headroom on a loaded machine for what takes milliseconds
+//   alone (the bound for large input is the separate test below), and no member of
+//   Object.prototype appears.
+//
+// Most damaged archives are refused before a feature is read, so a second fuzz draws archives
+// of a valid shape (`randomImdfArchive`) with random references, categories, restrictions,
+// directions and repeated ids, and judges the result with an audience oracle.
 
 type Tree = Record<string, unknown>;
 
@@ -76,7 +82,7 @@ describe('importImdf: a fuzz of damaged archives', () => {
             : { manifest: tree.manifest, files: files as never };
         const started = performance.now();
         const result = importImdf(content);
-        expect(performance.now() - started).toBeLessThan(250);
+        expect(performance.now() - started).toBeLessThan(2_000);
         expect(({} as Tree).polluted).toBeUndefined();
         if (!result.ok) {
           expect(result.issues.length).toBeGreaterThan(0);
@@ -103,6 +109,57 @@ describe('importImdf: a fuzz of damaged archives', () => {
     );
   });
 });
+
+describe('importImdf: a fuzz of valid-shaped archives, with an audience oracle', () => {
+  it('never throws, never invents, and nothing IMDF marked restricted comes in public', () => {
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        const drawn = randomImdfArchive(seed);
+        const started = performance.now();
+        const result = importImdf(imdfArchive(drawn.files));
+        expect(performance.now() - started).toBeLessThan(2_000);
+        if (!result.ok) {
+          expect(result.issues.length).toBeGreaterThan(0);
+          return;
+        }
+        const { draft } = result;
+        const restricted = (id: string | null) => id !== null && drawn.restricted.has(id);
+        const hangsOnRestricted = (id: string | null) =>
+          (drawn.dependsOn.get(id ?? '') ?? []).some(
+            (on) => drawn.restricted.has(on) && !drawn.levelIds.has(on),
+          );
+        for (const layer of ['levels', 'buildings', 'areas', 'places', 'connectors'] as const) {
+          for (const feature of draft[layer].features) {
+            const { ref, audience } = feature.properties;
+            if (drawn.venueRestricted || restricted(ref) || hangsOnRestricted(ref)) {
+              expect({ layer, ref, audience }).toEqual({ layer, ref, audience: 'hidden' });
+            }
+          }
+        }
+        for (const connector of draft.connectors.features) {
+          const { kind, step_free: stepFree, modes, direction } = connector.properties;
+          expect(modes).toBe('walk');
+          expect(stepFree).toBe(kind === 'lift');
+          if (kind === 'escalator') expect(direction).not.toBe('both');
+          if (connector.properties.audience === 'public') {
+            const publicLevels = connector.properties.levels.filter(
+              (level) => find(draft.levels.features, level)?.properties.audience === 'public',
+            );
+            expect(publicLevels.length).toBeGreaterThanOrEqual(2);
+          }
+        }
+      }),
+      { numRuns: 500 },
+    );
+  });
+});
+
+function find<Feature extends { properties: { ref: string | null } }>(
+  features: readonly Feature[],
+  ref: string,
+): Feature | undefined {
+  return features.find((feature) => feature.properties.ref === ref);
+}
 
 describe('importImdf: the bounds on large hostile input', () => {
   // Time: each of these under 2 s on a developer's machine (they take tens of milliseconds).
