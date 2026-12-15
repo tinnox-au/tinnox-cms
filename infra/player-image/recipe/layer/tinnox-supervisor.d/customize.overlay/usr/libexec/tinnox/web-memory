@@ -1,0 +1,56 @@
+#!/bin/sh
+# The web window's memory limit, looked at before a page is opened (CMS-18;
+# infra/player-image/README.md 20.2). Run by tinnox-web.service as its first ExecStartPre=, as the
+# user tinnox-web (uid 944) and inside the unit's own control group, before the launcher reads the
+# request: a failure here fails the unit, and root's service says `failed`, as for a page that
+# does not answer.
+#
+# Why: the unit's MemoryMax=1536M is the kernel's memory controller's to enforce, and Raspberry
+# Pi's kernel keeps that controller off unless the command line says cgroup_enable=memory (its
+# device tree says cgroup_disable=memory first). Without the controller systemd starts the unit
+# all the same, with no limit and no word in the journal: on the bench Pi, 15 December 2026, a
+# window ran so, with no memory.max in its control group. A page could then take all the
+# device's memory and the player with it. So the window is refused unless the kernel itself says
+# the limit is in force for this unit: memory.max of the control group this process is in holds
+# the unit's figure.
+#
+# It reads three files of the kernel's and nothing else: no request, no address, nothing a page
+# or another user wrote. The unit's ProtectControlGroups=yes leaves /sys/fs/cgroup readable.
+set -eu
+LC_ALL=C
+export LC_ALL
+
+# The unit's own control group, and its MemoryMax=1536M in bytes, as the kernel shows it. The
+# build guard holds the two figures together (postbuild20-check-supervisor).
+group=/system.slice/tinnox-web.service
+limit=1610612736
+
+refuse() { # to the journal through stderr, as an error
+  printf '<3>web-memory: %s; no web window\n' "$1" >&2
+  exit 78
+}
+
+[ "$#" -eq 0 ] || refuse "usage: web-memory"
+
+# The control group this process is in (the one line of the unified hierarchy): the unit's, or
+# this says nothing about the window.
+mine=
+while IFS= read -r line; do
+  case $line in 0::*) mine=${line#0::} ;; esac
+done < /proc/self/cgroup || refuse "the process's control group cannot be read"
+[ "$mine" = "$group" ] || refuse "not run in tinnox-web.service's control group"
+
+file=/sys/fs/cgroup$group/memory.max
+if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+  # The file is there only when the memory controller is on for the unit.
+  on=
+  if [ -r /sys/fs/cgroup/cgroup.controllers ]; then
+    read -r controllers < /sys/fs/cgroup/cgroup.controllers || controllers=
+    case " $controllers " in *' memory '*) on=y ;; esac
+  fi
+  [ -n "$on" ] || refuse "the kernel's memory controller is off (no cgroup_enable=memory in force), so the unit's memory limit is not either"
+  refuse "the memory controller is not on for the unit's control group, so its memory limit is not in force"
+fi
+read -r now < "$file" || now=
+[ "$now" = "$limit" ] || refuse "the unit's memory limit in force is not its MemoryMax (memory.max does not hold $limit)"
+exit 0

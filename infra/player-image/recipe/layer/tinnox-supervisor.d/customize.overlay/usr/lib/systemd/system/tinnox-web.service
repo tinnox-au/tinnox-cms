@@ -23,7 +23,10 @@ User=tinnox-web
 Group=tinnox-web
 # The restricted compositor socket, and no other (web-display serve).
 Environment=WAYLAND_DISPLAY=/run/tinnox-web-display/wayland
-# As uid 944: the request judged again, and the address asked once (10 s at most).
+# As uid 944, in order. First the memory limit below: no window unless the kernel says it is in
+# force for this unit (web-memory; it needs cgroup_enable=memory on the kernel command line,
+# README.md 20.2). Then the request judged again, and the address asked once (10 s at most).
+ExecStartPre=/usr/libexec/tinnox/web-memory
 ExecStartPre=/usr/libexec/tinnox/web-window check
 ExecStart=/usr/libexec/tinnox/web-window run
 Restart=no
@@ -57,7 +60,10 @@ SocketBindDeny=any
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
 # Bounded (first figures, for the bench: README.md 20.9), and the first to go when memory runs
-# out: above the kiosk browser's own processes (0, its renderers 300).
+# out: above the kiosk browser's own processes (0, its renderers 300). The two memory lines are
+# in force only with the kernel's memory controller on, which Raspberry Pi's kernel leaves off
+# without cgroup_enable=memory; systemd starts the unit without them and says nothing, so
+# web-memory above refuses the window then.
 MemoryMax=1536M
 MemorySwapMax=0
 CPUQuota=200%

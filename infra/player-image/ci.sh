@@ -363,6 +363,7 @@ for variant in $variants; do
     'present  /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf' \
     'present  /usr/libexec/tinnox/web-window' 'present  /usr/libexec/tinnox/web-output-width' \
     'present  /usr/libexec/tinnox/web-root' 'present  /usr/libexec/tinnox/web-display' \
+    'present  /usr/libexec/tinnox/web-memory' \
     'present  /usr/share/tinnox/web/policy/tinnox-web.json' 'present  /var/lib/tinnox-web' \
     'absent   /etc/systemd/system/multi-user.target.wants/tinnox-web.service' \
     'user tinnox-web: uid 944, gid 944, home /nonexistent, shell /usr/sbin/nologin' \
@@ -370,6 +371,7 @@ for variant in $variants; do
     'tinnox-web.service: BindsTo=tinnox-supervisor.service tinnox-compositor.service tinnox-web-display.service tinnox-web-lease.service' \
     'tinnox-web.service: StartLimitIntervalSec=0' \
     'tinnox-web.service: Environment=WAYLAND_DISPLAY=/run/tinnox-web-display/wayland' \
+    'tinnox-web.service: ExecStartPre=/usr/libexec/tinnox/web-memory' \
     'tinnox-web.service: ExecStartPre=/usr/libexec/tinnox/web-window check' \
     'tinnox-web.service: ExecStart=/usr/libexec/tinnox/web-window run' \
     'tinnox-web.service: KillMode=control-group' 'tinnox-web.service: KillSignal=SIGKILL' 'tinnox-web.service: TimeoutStopSec=2' \
@@ -466,6 +468,9 @@ for variant in $variants; do
   # A failure before systemd runs restarts the board (panic=10 on the kernel command line).
   awk '/^== cmdline.txt/ { getline; found = 1; ok = (" " $0 " " ~ / panic=10 /) } END { exit !(found && ok) }' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's kernel command line lacks panic=10"
+  # The kernel's memory controller is asked for, once, and nothing turns it off again: without it
+  # the web window's MemoryMax= is not in force on the Pi (README.md 20.2).
+  expect "$variant" 'kernel memory controller: asked for (cgroup_enable=memory)'
   if [ "$variant" = test ]; then
     expect test '  add rule inet tinnox input tcp dport 22 accept' '  add rule inet tinnox input udp dport 5353 accept'
   else

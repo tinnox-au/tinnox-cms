@@ -40,6 +40,14 @@ if mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -qx "brcm
 else
   echo "Wi-Fi WPA3 (SAE): driver default"
 fi
+# The kernel's memory controller, which Raspberry Pi's kernel leaves off unless asked: the web
+# window's memory limit needs it (README.md 20.2).
+if [ "$(mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -c "^cgroup_")" = 1 ] &&
+  mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -qx "cgroup_enable=memory"; then
+  echo "kernel memory controller: asked for (cgroup_enable=memory)"
+else
+  echo "kernel memory controller: not asked for, or a second cgroup_ word"
+fi
 echo
 echo "== file systems"
 for p in root data; do
@@ -433,7 +441,7 @@ for f in /usr/lib/systemd/system/tinnox-firewall-sets.service /etc/systemd/syste
          /usr/lib/systemd/system/tinnox-web-lease.service /etc/systemd/system/paths.target.wants/tinnox-web-request.path \
          /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf \
          /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf \
-         /usr/libexec/tinnox/web-window /usr/libexec/tinnox/web-output-width /usr/libexec/tinnox/web-root /usr/libexec/tinnox/web-display \
+         /usr/libexec/tinnox/web-window /usr/libexec/tinnox/web-output-width /usr/libexec/tinnox/web-root /usr/libexec/tinnox/web-display /usr/libexec/tinnox/web-memory \
          /usr/share/tinnox/web/policy/tinnox-web.json /var/lib/tinnox-web /usr/lib/tmpfiles.d/tinnox-web.conf \
          /etc/systemd/system/multi-user.target.wants/tinnox-web.service; do
   if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi

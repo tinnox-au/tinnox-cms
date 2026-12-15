@@ -14,6 +14,7 @@ tinnox-web.service: [Service] Type=exec
 tinnox-web.service: [Service] User=tinnox-web
 tinnox-web.service: [Service] Group=tinnox-web
 tinnox-web.service: [Service] Environment=WAYLAND_DISPLAY=/run/tinnox-web-display/wayland
+tinnox-web.service: [Service] ExecStartPre=/usr/libexec/tinnox/web-memory
 tinnox-web.service: [Service] ExecStartPre=/usr/libexec/tinnox/web-window check
 tinnox-web.service: [Service] ExecStart=/usr/libexec/tinnox/web-window run
 tinnox-web.service: [Service] Restart=no

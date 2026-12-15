@@ -8,7 +8,7 @@
 #
 # A debian:trixie container (the image's release, so its systemd 257) boots systemd as process 1
 # with, from this checkout and unchanged: every tinnox-web* unit, the two drop-ins, the tmpfiles
-# file and root's helper web-root. Stand-ins, because the container has no compositor, no
+# file, root's helper web-root and the unit's memory check web-memory. Stand-ins, because the container has no compositor, no
 # Chromium and no network: the compositor and the supervisor (a sleep each, the supervisor's as
 # its user with the real drop-in), web-display (serve makes a listening socket where the real one
 # does; show and player do nothing) and web-window (check wants root's copy readable and the
@@ -21,10 +21,17 @@
 # a show `showing`, a stop `none`; a failed check, a killed browser, a lapsed lease and a
 # compositor that went each leave `failed`; a newer prepare replaces a window; the web user finds
 # root's directories read-only and its copy of the request readable; a helper that fails says so
-# in the journal at the units' LogLevelMax; and no unit ever failed to set up its sandbox.
+# in the journal at the units' LogLevelMax; and no unit ever failed to set up its sandbox. And the
+# memory limit (README.md 20.2): web-memory, as uid 944 under the unit's sandbox, finds the
+# unit's limit in the kernel's own file and lets the window start; with the limit lifted by a
+# drop-in, and with the memory controller kept from the unit's control group (what the bench Pi
+# had on 15 December 2026, there for want of cgroup_enable=memory), no window starts, the state
+# is `failed` and the journal says why in one line.
 #
 # Not covered: the real compositor, Chromium, the launcher's own checks, the firewall, the cgroup
-# network filters' effect, the Pi's kernel. Those are the bench's (README.md 20.11).
+# network filters' effect, the Pi's kernel: whether cgroup_enable=memory turns its memory
+# controller on, and web-memory's words for a kernel without one (this container's kernel has
+# it, and the test fails without it). Those are the bench's (README.md 20.11).
 # ci.sh check runs it. Needs Docker, and a daemon that lets a privileged container run systemd.
 set -euo pipefail
 
@@ -72,6 +79,7 @@ sed 's/@TINNOX_OWN_DOMAIN@/tinnox.invalid/' "$overlay$units/tinnox-supervisor.se
 cp "$overlay$units/tinnox-compositor.service.d/50-tinnox-web.conf" "$units/tinnox-compositor.service.d/"
 if [ -d "$overlay/usr/lib/tmpfiles.d" ]; then cp "$overlay"/usr/lib/tmpfiles.d/* /usr/lib/tmpfiles.d/; fi
 install -m 0755 "$overlay/usr/libexec/tinnox/web-root" /usr/libexec/tinnox/web-root
+install -m 0755 "$overlay/usr/libexec/tinnox/web-memory" /usr/libexec/tinnox/web-memory
 mkdir -p /etc/systemd/system/paths.target.wants /etc/systemd/system/multi-user.target.wants
 ln -s "$units/tinnox-web-request.path" /etc/systemd/system/paths.target.wants/
 
@@ -228,9 +236,13 @@ wait_for 5 test -S /run/tinnox-web-display/wayland
 check "the restricted socket is there, group tinnox-web" test "$(stat -c '%G' /run/tinnox-web-display/wayland)" = tinnox-web
 check "the supervisor's directory is 700 tinnox-supervisor" test "$(stat -c '%a %U' /run/tinnox-web-request)" = "700 tinnox-supervisor"
 
-# 2. A window: prepare, ready, show, stop.
+# 2. A window: prepare, ready, show, stop. The memory check let it start, as uid 944 under the
+# unit's sandbox, because the kernel holds the unit's limit.
+check "this container's kernel has the memory controller (the rest needs it)" grep -qw memory /sys/fs/cgroup/cgroup.controllers
 prepare 1
 expect_state "ready 1" 20 "a prepare"
+check "the window's memory limit is in force: memory.max is 1610612736" test "$(cat /sys/fs/cgroup/system.slice/tinnox-web.service/memory.max)" = 1610612736
+check "the unit ran the memory check first" test "$(systemctl show -p ExecStartPre tinnox-web.service | grep -o 'path=[^ ]*' | head -n 1)" = "path=/usr/libexec/tinnox/web-memory"
 check "tinnox-web.service is running as tinnox-web" test "$(stat -c %U "/proc/$(systemctl show -p MainPID --value tinnox-web.service)")" = tinnox-web
 check "root's copy is 640 root:tinnox-web" test "$(stat -c '%a %U %G' /run/tinnox-web/request)" = "640 root tinnox-web"
 wait_for 5 sh -c "journalctl -b -o cat -u tinnox-web.service | grep -q 'sees in /run'"
@@ -254,6 +266,35 @@ prepare 2 https://fails.example.org/
 expect_state "failed 2" 20 "a failed check"
 check "root's copy is gone after a failure" test ! -e /run/tinnox-web/request
 stop_beating
+
+# 3b. No memory limit in force, no window (README.md 20.2). First the limit lifted by a drop-in:
+# the kernel's file says max. Then the memory controller kept from the unit's control group: no
+# memory.max there at all, which is what a kernel without the controller leaves too.
+memory_said() { journalctl -b -o cat -p err -u tinnox-web.service | grep -qxF -- "$1"; }
+no_window_without_limit() { # ticket, name, the journal's line
+  local before
+  before=$(journalctl -b -o cat -p err -u tinnox-web.service | grep -c 'web-memory: ')
+  prepare "$1"
+  expect_state "failed $1" 20 "$2"
+  stop_beating
+  check "$2: no window" sh -c '! systemctl is-active --quiet tinnox-web.service'
+  check "$2: root's copy is gone" test ! -e /run/tinnox-web/request
+  check "$2: the journal says why" memory_said "web-memory: $3; no web window"
+  check "$2: in one line" test "$(journalctl -b -o cat -p err -u tinnox-web.service | grep -c 'web-memory: ')" = "$((before + 1))"
+  check "$2: the launcher never ran" sh -c "! journalctl -b -o cat _SYSTEMD_INVOCATION_ID=\$(systemctl show -p InvocationID --value tinnox-web.service) | grep -q 'web-window stand-in'"
+}
+mkdir -p /run/systemd/system/tinnox-web.service.d
+printf '[Service]\nMemoryMax=infinity\n' > /run/systemd/system/tinnox-web.service.d/zz-test.conf
+systemctl daemon-reload
+no_window_without_limit 20 "a unit with its memory limit lifted" "the unit's memory limit in force is not its MemoryMax (memory.max does not hold 1610612736)"
+rm -r /run/systemd/system/tinnox-web.service.d
+mkdir -p /run/systemd/system/system.slice.d
+printf '[Slice]\nDisableControllers=memory\n' > /run/systemd/system/system.slice.d/zz-test.conf
+systemctl daemon-reload
+no_window_without_limit 21 "a unit without the memory controller" "the memory controller is not on for the unit's control group, so its memory limit is not in force"
+check "it had no memory.max, as on the bench Pi" test ! -e /sys/fs/cgroup/system.slice/tinnox-web.service/memory.max
+rm -r /run/systemd/system/system.slice.d
+systemctl daemon-reload
 
 # 4. A browser that dies.
 prepare 3

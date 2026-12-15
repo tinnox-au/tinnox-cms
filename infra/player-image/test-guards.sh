@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests the image build's own checks, by hand (README.md section 19.7): the build guards
-# (postbuild10-check-variant, postbuild20-check-supervisor, postbuild30-check-setup) are the image's
-# only check, so a guard that was loosened by an edit would pass unnoticed. This plants one fault
+# (postbuild10-check-variant, postbuild20-check-supervisor, postbuild30-check-setup, and
+# late/preimage90-check-cmdline for the kernel command line) are the image's only check, so a guard that was loosened by an edit would pass unnoticed. This plants one fault
 # at a time and requires the checks to refuse each.
 #
 #   infra/player-image/ci.sh check          first: it builds the field image this needs
@@ -16,7 +16,8 @@
 #      only fails, so a refusal that is gone cannot start a build.
 #   2. The planted faults (the list at the end of this file), in the builder container on a copy of
 #      the field image in out/field/: the image's root and data partitions are read out of the
-#      image file once, and for each fault an overlay over them gets the fault, then the three
+#      image file once (the boot partition's files with them, at /boot/firmware, for the kernel
+#      command line), and for each fault an overlay over them gets the fault, then the four
 #      guards run on it as the build runs them (with the values of out/field/config.yaml). The
 #      copy without a fault must pass, each fault must make a guard fail, and each line named
 #      EXPECT-PASS must pass. A fault whose plant no longer applies shows as MISSED.
@@ -258,6 +259,9 @@ web: with new privileges|sed -i '/^NoNewPrivileges=yes$/d' $fs/usr/lib/systemd/s
 web: with a capability|sed -i 's/^CapabilityBoundingSet=$/CapabilityBoundingSet=CAP_NET_RAW/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: restarted by itself|sed -i 's/^Restart=no$/Restart=always/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: systemd gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: no memory check before the launcher|sed -i '/^ExecStartPre=\/usr\/libexec\/tinnox\/web-memory$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the memory check after the launcher's|sed -i -e '/^ExecStartPre=\/usr\/libexec\/tinnox\/web-memory$/d' -e 's|^ExecStartPre=/usr/libexec/tinnox/web-window check$|&\nExecStartPre=/usr/libexec/tinnox/web-memory|' $fs/usr/lib/systemd/system/tinnox-web.service && [ "$(grep -c '^ExecStartPre=' $fs/usr/lib/systemd/system/tinnox-web.service)" = 2 ]
+web: the memory check may fail|sed -i 's|^ExecStartPre=/usr/libexec/tinnox/web-memory$|ExecStartPre=-/usr/libexec/tinnox/web-memory|' $fs/usr/lib/systemd/system/tinnox-web.service
 web: a command before the launcher|sed -i 's|^ExecStart=.*|ExecStartPre=/bin/true\n&|' $fs/usr/lib/systemd/system/tinnox-web.service
 web: a command of root's in the web unit|sed -i 's|^ExecStart=.*|&\nExecStopPost=+/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
 web: the lease's end says nothing|sed -i '/^ExecStopPost=/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
@@ -311,6 +315,19 @@ launcher: the profile on /data|sed -i 's|^  --user-data-dir="\$home/profile" \\$
 launcher: writable by the web browser's user|chown 944 $fs/usr/libexec/tinnox/web-window
 launcher: writable by its group|chmod 0775 $fs/usr/libexec/tinnox/web-window
 launcher: does not parse|printf 'case x in\n' >> $fs/usr/libexec/tinnox/web-window
+# The memory check (README.md 20.2): no window unless the kernel holds the unit's limit
+memory check: missing|rm $fs/usr/libexec/tinnox/web-memory
+memory check: another figure than the unit's MemoryMax|sed -i 's/^limit=1610612736$/limit=16106127360/' $fs/usr/libexec/tinnox/web-memory
+memory check: no limit is a limit|sed -i 's/^limit=1610612736$/limit=max/' $fs/usr/libexec/tinnox/web-memory
+memory check: any control group will do|sed -i '/refuse "not run in tinnox-web.service/d' $fs/usr/libexec/tinnox/web-memory
+memory check: another control group's file|sed -i 's|^group=/system.slice/tinnox-web.service$|group=/system.slice|' $fs/usr/libexec/tinnox/web-memory
+memory check: passes with no memory.max|sed -i 's/^if \[ ! -f "\$file" \] || \[ ! -r "\$file" \]; then$/if false; then/' $fs/usr/libexec/tinnox/web-memory && grep -qx 'if false; then' $fs/usr/libexec/tinnox/web-memory
+memory check: any figure in memory.max passes|sed -i '/memory.max does not hold/d' $fs/usr/libexec/tinnox/web-memory
+memory check: a refusal that goes on|sed -i 's/^  exit 78$/  return 0/' $fs/usr/libexec/tinnox/web-memory
+memory check: passes before it looks|sed -i 's/^set -eu$/&\nexit 0/' $fs/usr/libexec/tinnox/web-memory
+memory check: writable by the web browser's user|chown 944 $fs/usr/libexec/tinnox/web-memory
+memory check: writable by its group|chmod 0775 $fs/usr/libexec/tinnox/web-memory
+memory check: does not parse|printf 'case x in\n' >> $fs/usr/libexec/tinnox/web-memory
 # Root's request service, its lease and the kiosk session's helpers
 root: web-root the supervisor's|chown 942 $fs/usr/libexec/tinnox/web-root
 root: web-root does not run|printf 'def (\n' >> $fs/usr/libexec/tinnox/web-root
@@ -418,12 +435,33 @@ features: web-window-1 listed with the switch web_window off|echo 'export IGconf
 features: web-window-1 listed without the firewall's chain for its user|sed -i -e '/meta skuid 944 jump web_out/d' -e '/^\tchain web_out {$/,/^\t}$/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 features: web-window-1 listed without the supervisor's settings|rm $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
 EXPECT-PASS: window mode alone (web_frame off: no https on the allowlist, no web-frame-1)|echo 'export IGconf_tinnox_web_frame=n' > /w/env && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["URLAllowlist"].remove("https://*"); f = open(sys.argv[1], "w"); json.dump(p, f, indent=2); f.write("\n")' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && printf 'fetcher-1\nweb-window-1\n' > $fs/opt/tinnox/image-features
-EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display $fs/usr/lib/tmpfiles.d/tinnox-web.conf && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
+EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display $fs/usr/libexec/tinnox/web-memory $fs/usr/lib/tmpfiles.d/tinnox-web.conf && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
 # The player's page may frame https addresses and nothing else (CMS-18, design 3.1): the release's
 # own records are made to agree with the changed page, so only the guard's reading of the page's
 # policy can tell
 factory: the player's page may frame its own origin|reframe_factory "'self'"
 factory: the player's page may frame data: addresses|reframe_factory 'data: '
+# The kernel command line (late/preimage90-check-cmdline; README.md 16.8 and 20.2): exactly its
+# words, each once. Without cgroup_enable=memory the Pi's kernel keeps its memory controller off
+# and the web window's MemoryMax= is not in force
+cmdline: no cgroup_enable=memory|sed -i 's/ cgroup_enable=memory//' $fs/boot/firmware/cmdline.txt && ! grep -q cgroup_enable $fs/boot/firmware/cmdline.txt
+cmdline: cgroup_enable=memory twice|sed -i '1s/$/ cgroup_enable=memory/' $fs/boot/firmware/cmdline.txt
+cmdline: cgroup_disable=memory after it|sed -i '1s/$/ cgroup_disable=memory/' $fs/boot/firmware/cmdline.txt
+cmdline: cgroup_disable=memory in its place|sed -i 's/ cgroup_enable=memory/ cgroup_disable=memory/' $fs/boot/firmware/cmdline.txt && grep -q cgroup_disable=memory $fs/boot/firmware/cmdline.txt
+cmdline: another controller's name with it|sed -i 's/ cgroup_enable=memory/ cgroup_enable=memory,cpuset/' $fs/boot/firmware/cmdline.txt && grep -q 'memory,cpuset' $fs/boot/firmware/cmdline.txt
+cmdline: the old spelling cgroup_memory=1|sed -i '1s/$/ cgroup_memory=1/' $fs/boot/firmware/cmdline.txt
+cmdline: no command line|rm $fs/boot/firmware/cmdline.txt
+cmdline: overlayroot without recurse=0|sed -i 's/ overlayroot=tmpfs:recurse=0/ overlayroot=tmpfs/' $fs/boot/firmware/cmdline.txt && grep -q 'overlayroot=tmpfs\( \|$\)' $fs/boot/firmware/cmdline.txt
+cmdline: no overlayroot|sed -i 's/ overlayroot=tmpfs:recurse=0//' $fs/boot/firmware/cmdline.txt && ! grep -q overlayroot $fs/boot/firmware/cmdline.txt
+cmdline: overlayroot twice|sed -i '1s/$/ overlayroot=disabled/' $fs/boot/firmware/cmdline.txt
+cmdline: no panic=10|sed -i 's/ panic=10//' $fs/boot/firmware/cmdline.txt && ! grep -q panic= $fs/boot/firmware/cmdline.txt
+cmdline: a unit masked|sed -i '1s/$/ systemd.mask=nftables.service/' $fs/boot/firmware/cmdline.txt
+cmdline: the watchdog off|sed -i '1s/$/ systemd.watchdog_sec=off/' $fs/boot/firmware/cmdline.txt
+cmdline: a writable root|sed -i '1s/$/ rw/' $fs/boot/firmware/cmdline.txt
+cmdline: a debug shell|sed -i '1s/$/ systemd.debug_shell/' $fs/boot/firmware/cmdline.txt
+cmdline: another init|sed -i '1s/$/ init=\/bin\/sh/' $fs/boot/firmware/cmdline.txt
+cmdline: the root by another name|sed -i 's/ root=PARTUUID=[0-9a-f]*-02/ root=\/dev\/mmcblk0p2/' $fs/boot/firmware/cmdline.txt && grep -q 'root=/dev/mmcblk0p2' $fs/boot/firmware/cmdline.txt
+cmdline: WPA3 turned off on the field build|sed -i '1s/$/ brcmfmac.feature_disable=0x2282000/' $fs/boot/firmware/cmdline.txt
 # The directories on /data
 data: /data/player readable by others|chmod 0755 $fs/data/player
 data: /data/update root's|chown 0:0 $fs/data/update
@@ -580,7 +618,8 @@ EOF
       if [[ -f $w/env ]]; then source $w/env; fi
       LAYER_DOTD=$recipe/layer/tinnox-base.d bash $recipe/layer/tinnox-base.d/hooks/postbuild10-check-variant $w/m 2>&1 &&
         LAYER_DOTD=$recipe/layer/tinnox-supervisor.d bash $recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor $w/m 2>&1 &&
-        LAYER_DOTD=$recipe/layer/tinnox-setup.d bash $recipe/layer/tinnox-setup.d/hooks/postbuild30-check-setup $w/m 2>&1
+        LAYER_DOTD=$recipe/layer/tinnox-setup.d bash $recipe/layer/tinnox-setup.d/hooks/postbuild30-check-setup $w/m 2>&1 &&
+        LAYER_DOTD=$recipe/layer/tinnox-base.d bash $recipe/layer/tinnox-base.d/hooks/late/preimage90-check-cmdline $w/m 2>&1
     ) || rc=$?
     unmount
     if [[ $name == baseline || $name == EXPECT-PASS* ]]; then
