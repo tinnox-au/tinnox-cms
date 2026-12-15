@@ -44,7 +44,7 @@ import { at, METRES_PER_LAT, METRES_PER_LON } from './wayfinding.test-support.ts
 // on a circle of radius 100 m (duplicate geometry that must never join two levels), and one to
 // six paths between them, each of three or four segments: out from a junction, along a line
 // pushed aside by an amount of its own (path k of a level by 4 m times k - 4), and back, so two
-// paths between the same junctions keep apart. Each path has its own modes, step_free, oneway
+// paths between the same junctions keep apart and never cross. Each path has its own modes, step_free, oneway
 // (of the kinds its modes allow), clearance and audience. Connectors (lifts over two or three
 // levels, stairs, escalators, ramps for walking, vehicles or both, travelators, and entrances
 // between two buildings or a building and the ground) join path ends of different levels, with
@@ -55,9 +55,11 @@ import { at, METRES_PER_LAT, METRES_PER_LON } from './wayfinding.test-support.ts
 // for the start a heading and a path it was on); or, now and then, a reference that is not
 // there.
 //
-// Chords of a circle cross, so some drawn maps have paths crossing without a junction, which
-// the checker refuses (wayfinding-checked.ts, item 5). Neither the route finder nor the
-// reference joins paths there, so those maps only make the test harder.
+// Chords of a circle cross, so some drawn maps have paths between different junctions crossing
+// without a junction, which the checker refuses (wayfinding-checked.ts, item 5). Neither the
+// route finder nor the reference joins paths there. An end that lies on such a crossing is as
+// near two paths, which the route finder decides by their keys; the reference does not compare
+// that case.
 //
 // The reference is written for this test alone: the rules of whom a path or connector admits
 // are read from the contract and plan 5.4 again; ends are put on paths by its own search over
@@ -274,10 +276,14 @@ function pathXy(c: Case, path: GenPath, k: number): Metres[] {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const [nx, ny] = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
   const aside = 4 * (k - 4);
-  const inner = Array.from({ length: path.bends }, (_, i): Metres => {
-    const f = (i + 1) / (path.bends + 1);
-    return [a[0] + f * (b[0] - a[0]) + nx * aside, a[1] + f * (b[1] - a[1]) + ny * aside];
-  });
+  // Bends at a quarter and three quarters of the way, and with three, also half way: every path
+  // between the same two junctions has the same shape, pushed aside its own amount, so two of
+  // them never cross (the checker refuses that: wayfinding-checked.ts, item 5).
+  const fractions = path.bends === 2 ? [0.25, 0.75] : [0.25, 0.5, 0.75];
+  const inner = fractions.map((f): Metres => [
+    a[0] + f * (b[0] - a[0]) + nx * aside,
+    a[1] + f * (b[1] - a[1]) + ny * aside,
+  ]);
   const points = [a, ...inner, b];
   return path.from === low ? points : points.reverse();
 }
@@ -556,15 +562,26 @@ const AMBIGUOUS = 'ambiguous';
 type Snapped = { readonly path: number; readonly alongM: number } | 'ambiguous';
 type EndAnswer = Snapped | { readonly reason: string; readonly end: 'from' | 'to' };
 
-/** The nearest of `hits`; ambiguous when another, elsewhere on the paths, is as near to a centimetre. */
+/** True when a hit lies within `NODE_SNAP_M` of an end of its path: the end is a junction. */
+function atJunction(hit: ReferenceHit): boolean {
+  return hit.alongM <= NODE_SNAP_M || hit.lengthM - hit.alongM <= NODE_SNAP_M;
+}
+
+/**
+ * The nearest of `hits`; ambiguous when another is as near to a centimetre and is not the same
+ * place: elsewhere on the paths, or the same point on another path (where two paths cross
+ * without a junction). Two paths that end on the same junction are the same place there.
+ */
 function nearestOf(hits: readonly ReferenceHit[]): ReferenceHit | null | 'ambiguous' {
   const sorted = [...hits].sort((a, b) => a.distance - b.distance);
   const [best] = sorted;
   if (best === undefined) return null;
-  const rival = sorted.find(
-    (hit) =>
-      hit.distance - best.distance < 0.01 && Math.hypot(hit.x - best.x, hit.y - best.y) > 0.01,
-  );
+  const rival = sorted.find((hit) => {
+    if (hit === best || hit.distance - best.distance >= 0.01) return false;
+    const apart = Math.hypot(hit.x - best.x, hit.y - best.y) > 0.01;
+    if (apart) return true;
+    return hit.path !== best.path && !(atJunction(hit) && atJunction(best));
+  });
   return rival === undefined ? best : AMBIGUOUS;
 }
 
@@ -939,35 +956,3 @@ describe('findWayfindingRouteV2: properties', () => {
     );
   });
 });
-
-export function debugStats(): void {
-  const counts = new Map<string, number>();
-  for (const c of fc.sample(caseArb, 4000)) {
-    const map = mapFor(c);
-    const expected = referenceSeconds(c, map);
-    const result = run(c, map);
-    const exp =
-      typeof expected === 'number'
-        ? 'route'
-        : expected === AMBIGUOUS
-          ? 'ambiguous'
-          : `${expected.reason}/${expected.end}`;
-    const got =
-      result.kind === 'route' ? `route changes=${Math.min(result.changes.length, 2)}` : 'none';
-    const key = `${exp} -> ${got}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-    const heading = !c.start.asPlace && (c.start.headingDeg !== null || c.start.onPath !== null);
-    if (heading && result.kind === 'route')
-      counts.set('heading/onPath route', (counts.get('heading/onPath route') ?? 0) + 1);
-    if (result.kind === 'route' && result.changes.some((ch) => ch.kind === 'entrance'))
-      counts.set('entrance used', (counts.get('entrance used') ?? 0) + 1);
-    if (result.kind === 'route' && result.changes.some((ch) => ch.ordinalChange === 0))
-      counts.set('same-ordinal change', (counts.get('same-ordinal change') ?? 0) + 1);
-  }
-  console.log(
-    [...counts.entries()]
-      .sort()
-      .map((e) => e.join(': '))
-      .join('\n'),
-  );
-}
