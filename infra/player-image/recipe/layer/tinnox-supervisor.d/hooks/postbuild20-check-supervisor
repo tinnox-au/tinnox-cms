@@ -736,7 +736,7 @@ if on tinnox_web_window; then
    chroot "$fs" /bin/sh -n /usr/libexec/tinnox/web-window || fail "web-window does not parse on the image's shell"
    [[ $(chroot "$fs" /usr/libexec/tinnox/web-root 2>&1 || true) == '<3>web-root: usage: web-root request|ended|lease' ]] ||
       fail "web-root does not run on the image's Python"
-   [[ $(chroot "$fs" /usr/libexec/tinnox/web-display 2>&1 || true) == 'web-display: usage: web-display serve|show|player' ]] ||
+   [[ $(chroot "$fs" /usr/libexec/tinnox/web-display 2>&1 || true) == '<3>web-display: usage: web-display serve|show|player' ]] ||
       fail "web-display does not run on the image's Python"
    if chroot "$fs" env -i /usr/libexec/tinnox/web-output-width > /dev/null 2>&1; then
       fail "web-output-width answered with no compositor"
@@ -767,6 +767,11 @@ if on tinnox_web_window; then
    ! grep -qE '(^|[^[:alnum:]_])(eval|source|sh -c|bash|xargs)([^[:alnum:]_]|$)|^[[:space:]]*\. ' <(grep -v '^[[:space:]]*#' "$launcher") ||
       fail "web-window runs something through a shell (eval, source, sh -c)"
    [[ $(grep -c '^exec /' "$launcher") == 1 ]] || fail "web-window has more than one exec of a program"
+   # The memory check again, from the launcher's own process, as the last command before Chromium
+   # (README.md 20.16): a killed ExecStartPre= counts as passed under SuccessExitStatus=SIGKILL.
+   [[ $(grep -v '^[[:space:]]*#' "$launcher" | grep -B 1 -xF 'exec 2> /dev/null' | head -n 1) == \
+      '/usr/libexec/tinnox/web-memory || refuse "the memory check did not pass just before the browser" 78' ]] ||
+      fail "web-window does not run the memory check, with a refusal, just before Chromium"
    # The memory check, which the unit runs before the launcher (its reviewed lines hold that): the
    # limit it requires of the kernel is the unit's own MemoryMax= in bytes, for the unit's own
    # control group, and each refusal ends it. On a device without the kernel's memory controller

@@ -25,7 +25,9 @@
 # memory limit (the unit `failed` with the result `oom-kill`), a lapsed lease and a compositor
 # that went each leave `failed`; a newer prepare replaces a window; the web user finds
 # root's directories read-only and its copy of the request readable; a helper that fails says so
-# in the journal at the units' LogLevelMax; and no unit ever failed to set up its sandbox. And the
+# in the journal at the units' LogLevelMax (web-root, and `web-display serve` when no compositor
+# comes); a browser that died while wanted is in web-root's lines; and no unit ever failed to set
+# up its sandbox. And the
 # memory limit (README.md 20.2): web-memory, as uid 944 under the unit's sandbox, finds the
 # unit's limit in the kernel's own file and lets the window start; with the limit lifted by a
 # drop-in, and with the memory controller kept from the unit's control group (what the bench Pi
@@ -293,6 +295,10 @@ check "the socket's helper waited for the compositor: no failure" sh -c "! journ
 wait_for 5 test -S /run/tinnox-web-display/wayland
 check "the restricted socket is there, group tinnox-web" test "$(stat -c '%G' /run/tinnox-web-display/wayland)" = tinnox-web
 check "the supervisor's directory is 700 tinnox-supervisor" test "$(stat -c '%a %U' /run/tinnox-web-request)" = "700 tinnox-supervisor"
+# A failure of `serve`, at the units' LogLevelMax: as a user with no compositor it waits its 15 s
+# and fails. Looked at in section 9, so the wait costs nothing.
+systemd-run --quiet --unit=web-display-fails -p User=tinnox-supervisor -p LogLevelMax=notice \
+  /usr/libexec/tinnox/web-display.checkout serve
 
 # 2. A window: prepare, ready, show, stop. The memory check let it start, as uid 944 under the
 # unit's sandbox, because the kernel holds the unit's limit.
@@ -364,12 +370,20 @@ systemctl daemon-reload
 # decided by whether the window was still wanted (web-root ended), not by the unit's result.
 # SIGTERM to the main process is a clean end to systemd, before SuccessExitStatus=SIGKILL too;
 # SIGKILL is one now; a crash by another signal is not.
+# And web-root says so in the journal, whatever the unit's result: after a SIGKILL its own line
+# is all there is, since systemd logs a clean end below the unit's LogLevelMax.
+root_warnings() { journalctl -b -o cat -p warning -u tinnox-web-lease.service | grep -c '^web-root: '; }
+root_warnings_above() { [ "$(root_warnings)" -gt "$1" ]; }
 browser_dies() { # ticket, signal, systemd's word for the end, name
+  local before
   prepare "$1"
   expect_state "ready $1" 20 "a prepare"
+  before=$(root_warnings)
   systemctl kill --signal="$2" tinnox-web.service
   expect_state "failed $1" 10 "$4"
   check "$4: the unit is $3" test "$(unit_end)" = "$3"
+  wait_for 5 root_warnings_above "$before"
+  check "$4: web-root says the window ended, at notice or above" root_warnings_above "$before"
   stop_beating
 }
 browser_dies 3 SIGTERM "inactive success" "a browser killed by SIGTERM"
@@ -451,7 +465,12 @@ expect_state "ready 9" 20 "a prepare after the fault is gone"
 stop
 expect_state "none 0" 10 "its stop"
 
-# 9. Nothing failed to set up its sandbox, and no line holds an address.
+# 9. The failure of `serve` started in section 1 is in the journal as an error.
+fails_said() { journalctl -b -o cat -p err -u web-display-fails.service | grep -qxF 'web-display: no compositor at /run/user/942/wayland-0: No such file or directory'; }
+wait_for 20 fails_said
+check "a failure of web-display serve reaches the journal as an error, at the units' LogLevelMax" fails_said
+
+# 10. Nothing failed to set up its sandbox, and no line holds an address.
 check "no unit failed at its sandbox (226/NAMESPACE)" sh -c "! journalctl -b -o cat | grep -E 'status=226|NAMESPACE|Failed to set up mount namespacing'"
 check "no journal line holds an address" sh -c "! journalctl -b -o cat | grep -F 'example.org'"
 

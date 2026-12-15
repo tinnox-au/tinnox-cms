@@ -3,7 +3,8 @@
 # infra/player-image/README.md 20.2). Run by tinnox-web.service as its first ExecStartPre=, as the
 # user tinnox-web (uid 944) and inside the unit's own control group, before the launcher reads the
 # request: a failure here fails the unit, and root's service says `failed`, as for a page that
-# does not answer.
+# does not answer. The launcher runs it once more just before Chromium (`web-window run`), since
+# the unit counts a command killed by SIGKILL as passed (README.md 20.16).
 #
 # Why: the unit's MemoryMax=1536M is the kernel's memory controller's to enforce, and Raspberry
 # Pi's kernel keeps that controller off unless the command line says cgroup_enable=memory (its

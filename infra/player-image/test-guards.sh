@@ -317,6 +317,9 @@ launcher: the profile on /data|sed -i 's|^  --user-data-dir="\$home/profile" \\$
 launcher: writable by the web browser's user|chown 944 $fs/usr/libexec/tinnox/web-window
 launcher: writable by its group|chmod 0775 $fs/usr/libexec/tinnox/web-window
 launcher: does not parse|printf 'case x in\n' >> $fs/usr/libexec/tinnox/web-window
+launcher: no memory check just before Chromium|sed -i '/^\/usr\/libexec\/tinnox\/web-memory || refuse /d' $fs/usr/libexec/tinnox/web-window
+launcher: the memory check before Chromium may fail|sed -i 's/^\(\/usr\/libexec\/tinnox\/web-memory\) || refuse .*$/\1 || true/' $fs/usr/libexec/tinnox/web-window && grep -qx '/usr/libexec/tinnox/web-memory || true' $fs/usr/libexec/tinnox/web-window
+launcher: the memory check, then a command before Chromium|sed -i 's/^exec 2> \/dev\/null$/rm -f \/tmp\/x\n&/' $fs/usr/libexec/tinnox/web-window && grep -qx 'rm -f /tmp/x' $fs/usr/libexec/tinnox/web-window
 # The memory check (README.md 20.2): no window unless the kernel holds the unit's limit
 memory check: missing|rm $fs/usr/libexec/tinnox/web-memory
 memory check: another figure than the unit's MemoryMax|sed -i 's/^limit=1610612736$/limit=16106127360/' $fs/usr/libexec/tinnox/web-memory
@@ -342,6 +345,7 @@ root: the lease gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d
 root: the lease outlives the window|sed -i '/^StopWhenUnneeded=yes$/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
 root: the lease as the kiosk user|sed -i 's/^Type=exec$/&\nUser=kiosk/' $fs/usr/lib/systemd/system/tinnox-web-lease.service
 root: a drop-in for the request service|mkdir -p $fs/etc/systemd/system/tinnox-web-request.service.d && printf '[Service]\nExecStart=\nExecStart=/bin/true\n' > $fs/etc/systemd/system/tinnox-web-request.service.d/x.conf
+helpers: web-display's failures below the units' LogLevelMax|sed -i 's/print("<3>web-display: " + message/print("web-display: " + message/' $fs/usr/libexec/tinnox/web-display && grep -q 'print("web-display: " + message' $fs/usr/libexec/tinnox/web-display
 helpers: the show helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-show.service
 helpers: the player helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-player.service
 helpers: the socket's directory open to everyone|sed -i 's|^d /run/tinnox-web-display 2750 |d /run/tinnox-web-display 0777 |' $fs/usr/lib/tmpfiles.d/tinnox-web.conf

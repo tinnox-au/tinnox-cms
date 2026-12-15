@@ -51,7 +51,9 @@ SERVER_IDS = 0xFF000000
 
 
 def fail(message, status=1):
-    print("web-display: " + message, file=sys.stderr)
+    # As an error (<3>), or the units' LogLevelMax=notice drops it: the journal takes a line with
+    # no priority as info.
+    print("<3>web-display: " + message, file=sys.stderr)
     sys.exit(status)
 
 

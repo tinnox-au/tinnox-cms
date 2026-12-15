@@ -428,6 +428,10 @@ def ended():
     try:
         want, mine = wanted(), instance()
         if want is not None and mine == want["ticket"]:
+            # Said here whatever systemd made of the end: a browser killed by SIGKILL is a clean
+            # end to the unit (SuccessExitStatus=), and a process of the unit's own user may send
+            # one, so this line may be the journal's only trace of it.
+            log(4, "the web window ended while it was still wanted (ticket %s); the state is failed" % mine)
             end_window("failed", mine)
         else:
             remove(INSTANCE_FILE)
