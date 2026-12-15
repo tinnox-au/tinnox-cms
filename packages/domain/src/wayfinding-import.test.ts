@@ -113,13 +113,34 @@ describe('what the checker normalises without a word', () => {
     expect(map).toEqual(wayfindingFixture());
   });
 
-  it('drops a third coordinate', () => {
-    const map = normalised((m) => {
+  it('refuses a third coordinate, once for each file, and still checks the rest', () => {
+    const withHeights = damaged((m) => {
       for (const file of [m.roads, m.places, m.areas]) {
         changeCoordinates(file.features, ([lon, lat]) => [lon, lat, 12.5]);
       }
+      // A second fault, which is found only if the coordinates are still read.
+      propertiesOf(m.places, PLACE.dock).name = 'Main Gate';
     });
-    expect(map).toEqual(wayfindingFixture());
+    const result = checkWayfindingImport(withHeights);
+    expect(result.map).toBeNull();
+    expect(result.faults.map((fault) => fault.code)).toEqual([
+      'third_coordinate',
+      // A feature's own faults come before the fault of its file as a whole.
+      'duplicate_place_name',
+      'third_coordinate',
+      'third_coordinate',
+    ]);
+  });
+
+  it('refuses a height of 0 and a fourth number as it refuses any other', () => {
+    const flat = damaged((m) => {
+      changeCoordinates(m.areas.features, ([lon, lat]) => [lon, lat, 0]);
+    });
+    expect(codesOf(flat)).toEqual(['third_coordinate']);
+    const measured = damaged((m) => {
+      changeCoordinates(m.places.features, ([lon, lat]) => [lon, lat, 0, 7]);
+    });
+    expect(codesOf(measured)).toEqual(['third_coordinate']);
   });
 
   it('rounds coordinates to 7 decimals', () => {
@@ -319,6 +340,46 @@ const FAULTS: Record<WayfindingFaultCode, FaultCase> = {
     featureName: 'Gate Road',
     at: null,
     says: /not pairs of numbers/,
+  },
+  third_coordinate: {
+    input: () =>
+      damaged((m) => {
+        changeCoordinates(m.roads.features, ([lon, lat]) => [lon, lat, 12.5]);
+      }),
+    file: 'roads',
+    featureIndex: ROAD.gate,
+    featureName: 'Gate Road',
+    at: at(-150, 0),
+    says: /23 coordinates in the roads file carry a third number, a height.*Include z-dimension/,
+  },
+  latitude_too_far: {
+    input: () =>
+      damaged((m) => {
+        // The places 116 degrees further north: latitude 86.
+        changeCoordinates(m.places.features, ([lon, lat]) => [lon, lat + 116]);
+      }),
+    file: 'places',
+    featureIndex: PLACE.gate,
+    featureName: 'Main Gate',
+    at: null,
+    says: /6 coordinates in the places file are further than 85 degrees from the equator.*EPSG:4326/,
+  },
+  crosses_antimeridian: {
+    input: () =>
+      damaged((m) => {
+        // The same yard 45 degrees further east: around longitude 180, half of it past the line.
+        for (const file of [m.roads, m.places, m.areas]) {
+          changeCoordinates(file.features, ([lon, lat]) => {
+            const moved = lon + 45;
+            return [moved > 180 ? moved - 360 : moved, lat];
+          });
+        }
+      }),
+    file: null,
+    featureIndex: null,
+    featureName: null,
+    at: null,
+    says: /lies across longitude 180.*from longitude 179\.998 east to 180 and from -180 east to -179\.998/,
   },
   coordinates_not_degrees: {
     input: () =>
@@ -659,6 +720,31 @@ describe('faults: each refuses the import', () => {
       if (fault.at === null) throw new Error('the fault points nowhere');
       expect(metresBetween([fault.at.lon, fault.at.lat], expected.at)).toBeLessThan(0.02);
     }
+  });
+});
+
+describe('a map on the wrong side of the Earth', () => {
+  it('calls a single stray point half the globe away too large, not across longitude 180', () => {
+    const stray = damaged((m) => {
+      geometryOf(m.places, PLACE.office).coordinates = [-100, -30];
+    });
+    expect(codesOf(stray)).toEqual(['site_too_large']);
+  });
+
+  it('refuses a site at latitude 85.5 in every file, and one at 85 not at all', () => {
+    const shifted = (north: number) =>
+      damaged((m) => {
+        for (const file of [m.roads, m.places, m.areas]) {
+          changeCoordinates(file.features, ([lon, lat]) => [lon, lat + north]);
+        }
+      });
+    expect(codesOf(shifted(115.5))).toEqual([
+      'latitude_too_far',
+      'latitude_too_far',
+      'latitude_too_far',
+    ]);
+    // The yard reaches 145 m north of its origin: at 84.99 it is wholly inside the limit.
+    expect(codesOf(shifted(114.99)).filter((code) => code === 'latitude_too_far')).toEqual([]);
   });
 });
 

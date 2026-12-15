@@ -72,8 +72,10 @@ export const WAYFINDING_FAULT_CODES = [
   'wrong_geometry_type',
   'multi_part_geometry',
   'bad_coordinates',
+  'third_coordinate',
   'coordinates_not_degrees',
   'swapped_axes',
+  'latitude_too_far',
   'road_too_few_points',
   'road_is_loop',
   'ring_not_closed',
@@ -89,6 +91,7 @@ export const WAYFINDING_FAULT_CODES = [
   'no_roads',
   'no_places',
   'too_many_vertices',
+  'crosses_antimeridian',
   'site_too_large',
   'unsnapped_endpoints',
   'unsplit_junction',
@@ -291,6 +294,12 @@ interface CoordinateTally {
   firstOutOfRange: { ref: Ref; lon: number; lat: number } | null;
   swapped: number;
   firstSwapped: { ref: Ref; lon: number; lat: number } | null;
+  /** In range, but further from the equator than a map may lie. */
+  polar: number;
+  firstPolar: { ref: Ref; lon: number; lat: number } | null;
+  /** Coordinates that carry more than two numbers: a height, a measure. */
+  extra: number;
+  firstExtra: { ref: Ref; lon: number; lat: number } | null;
 }
 
 /** The reading of one feature's geometry. */
@@ -303,7 +312,11 @@ interface Reading {
   outside: boolean;
 }
 
-/** One `[lon, lat]` rounded to 7 decimals, a third number dropped; null when it is unusable. */
+/**
+ * One `[lon, lat]` rounded to 7 decimals; null when it is unusable. A third number is counted,
+ * for the fault that refuses the file: dropped without a word, it would join two points drawn
+ * one above the other on different floors. The pair is still read, so the other checks run.
+ */
 function readPosition(raw: unknown, reading: Reading): WayfindingCoordinate | null {
   if (!isList(raw) || raw.length < 2) {
     reading.malformed = true;
@@ -331,6 +344,16 @@ function readPosition(raw: unknown, reading: Reading): WayfindingCoordinate | nu
       tally.firstOutOfRange ??= { ref: reading.ref, lon, lat };
     }
     return null;
+  }
+  if (Math.abs(lat) > WAYFINDING_LIMITS.maxLatitude) {
+    reading.outside = true;
+    reading.tally.polar += 1;
+    reading.tally.firstPolar ??= { ref: reading.ref, lon, lat };
+    return null;
+  }
+  if (raw.length > 2) {
+    reading.tally.extra += 1;
+    reading.tally.firstExtra ??= { ref: reading.ref, lon, lat };
   }
   return [roundCoordinate(lon), roundCoordinate(lat)];
 }
@@ -556,6 +579,10 @@ function readFeatures<Feature, Shape>(
     firstOutOfRange: null,
     swapped: 0,
     firstSwapped: null,
+    polar: 0,
+    firstPolar: null,
+    extra: 0,
+    firstExtra: null,
   };
   const features: Read<Feature, Shape>[] = [];
   entries.forEach((entry, index) => {
@@ -596,6 +623,16 @@ function readFeatures<Feature, Shape>(
       feature: broken ? null : read.feature,
     });
   });
+  if (tally.firstExtra !== null) {
+    const { ref, lon, lat } = tally.firstExtra;
+    addFault(
+      out,
+      'third_coordinate',
+      ref,
+      { lon, lat },
+      `${tally.extra} coordinates in the ${file} file carry a third number, a height (${label(ref)} is the first). A map keeps no heights, and two points drawn one above the other would be joined into one. Export the layer again without them: in QGIS's "Save Vector Layer as" dialog, under Geometry, untick "Include z-dimension".`,
+    );
+  }
   if (tally.firstSwapped !== null) {
     const { ref, lon, lat } = tally.firstSwapped;
     addFault(
@@ -616,9 +653,20 @@ function readFeatures<Feature, Shape>(
       `${tally.outOfRange} coordinates in the ${file} file are not longitude and latitude in degrees (${label(ref)} has ${shown(lon)}, ${shown(lat)}). These look like metres in a projected coordinate system. ${EXPORT_AGAIN}`,
     );
   }
+  if (tally.firstPolar !== null) {
+    const { ref, lon, lat } = tally.firstPolar;
+    addFault(
+      out,
+      'latitude_too_far',
+      ref,
+      null,
+      `${tally.polar} coordinates in the ${file} file are further than ${WAYFINDING_LIMITS.maxLatitude} degrees from the equator (${label(ref)} has ${shown(lon)}, ${shown(lat)}). A map cannot be measured or drawn that close to a pole. If the site is not there, the numbers are latitude then longitude, or in another coordinate system. ${EXPORT_AGAIN}`,
+    );
+  }
   return {
     read: true,
-    inDegrees: tally.firstSwapped === null && tally.firstOutOfRange === null,
+    inDegrees:
+      tally.firstSwapped === null && tally.firstOutOfRange === null && tally.firstPolar === null,
     features,
   };
 }
@@ -1560,6 +1608,28 @@ function siteFrame(located: readonly Located[], out: Findings): LocalFrame | nul
   const height = (north - south) * frame.metresPerLat;
   if (Math.max(width, height) <= WAYFINDING_LIMITS.maxSiteSpanM) return frame;
 
+  // One site drawn across longitude 180 has points near +180 and near -180: half the globe
+  // apart by their numbers, and a site's width apart once the western ones are counted on from
+  // 180. Its middle by the numbers is on the far side of the Earth, so nothing is measured.
+  if (east - west > 180) {
+    const wrap = (lon: number) => (lon < 0 ? lon + 360 : lon);
+    let [wrappedWest, wrappedEast] = [Infinity, -Infinity];
+    for (const { point } of located) {
+      wrappedWest = Math.min(wrappedWest, wrap(point[0]));
+      wrappedEast = Math.max(wrappedEast, wrap(point[0]));
+    }
+    if ((wrappedEast - wrappedWest) * frame.metresPerLon <= WAYFINDING_LIMITS.maxSiteSpanM) {
+      addFault(
+        out,
+        'crosses_antimeridian',
+        null,
+        null,
+        `The map lies across longitude 180, the line where east meets west: it has points from longitude ${shown(wrappedWest)} east to 180 and from -180 east to ${shown(wrappedEast - 360)}. A site across that line cannot be measured or drawn. The road network was not checked.`,
+      );
+      return null;
+    }
+  }
+
   const middle = localFrame({
     lon: median(located.map(({ point }) => point[0])),
     lat: median(located.map(({ point }) => point[1])),
@@ -1589,11 +1659,13 @@ function siteFrame(located: readonly Located[], out: Findings): LocalFrame | nul
 /**
  * Checks a wayfinding import and normalises it.
  *
- * Normalised without a word: unknown properties and feature ids are dropped, a third coordinate
- * is dropped, coordinates are rounded to 7 decimals (about 1 cm), a coordinate that repeats the
- * one before it is dropped, a one-part MultiLineString, MultiPoint or MultiPolygon is unwrapped,
- * a missing or null `oneway` becomes false, a missing `max_height_m` becomes null, names are
- * trimmed and a blank optional name becomes null.
+ * Normalised without a word: unknown properties and feature ids are dropped, coordinates are
+ * rounded to 7 decimals (about 1 cm), a coordinate that repeats the one before it is dropped, a
+ * one-part MultiLineString, MultiPoint or MultiPolygon is unwrapped, a missing or null `oneway`
+ * becomes false, a missing `max_height_m` becomes null, names are trimmed, and a road's or an
+ * area's name that is blank or shows nothing (only invisible characters) becomes null.
+ *
+ * Refused, not normalised: a coordinate with a third number (`third_coordinate`).
  *
  * All distances are in local metres about the centre of the map (wayfinding-metres.ts), never
  * in degrees. Nothing can be measured until every coordinate is in degrees and the map is within

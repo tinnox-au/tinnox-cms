@@ -28,6 +28,12 @@ export const WAYFINDING_LIMITS = Object.freeze({
   maxHeightM: 10,
   /** Decimals kept in a coordinate: 7 is about 1 cm. */
   coordinateDecimals: 7,
+  /**
+   * The furthest a coordinate may be from the equator, in degrees. Past it the map library's
+   * projection ends (Web Mercator stops near 85.05) and a degree of longitude is too short to
+   * measure in: a site there is refused, never drawn or measured wrongly.
+   */
+  maxLatitude: 85,
 });
 
 /** The three files of a map, in the order the checker reads them. */
@@ -51,10 +57,14 @@ export const WAYFINDING_AREA_KINDS = ['building', 'yard', 'parking', 'other'] as
 export const WayfindingAreaKindSchema = z.enum(WAYFINDING_AREA_KINDS);
 export type WayfindingAreaKind = z.infer<typeof WayfindingAreaKindSchema>;
 
-/** `[longitude, latitude]` in degrees (EPSG:4326, the GeoJSON order). Never a third number. */
+/**
+ * `[longitude, latitude]` in degrees (EPSG:4326, the GeoJSON order), no further than
+ * `maxLatitude` from the equator. Never a third number: a height is not kept, so a file that
+ * carries one is refused by the checker instead of having two points on different floors joined.
+ */
 export const WayfindingCoordinateSchema = z.tuple([
   z.number().min(-180).max(180),
-  z.number().min(-90).max(90),
+  z.number().min(-WAYFINDING_LIMITS.maxLatitude).max(WAYFINDING_LIMITS.maxLatitude),
 ]);
 export type WayfindingCoordinate = z.infer<typeof WayfindingCoordinateSchema>;
 
@@ -87,26 +97,42 @@ export function wayfindingPlaceNameKey(name: string): string {
     .trim();
 }
 
-/** True when a place name would show as something: its key holds a character that draws. */
+/** True when a name would show as something: its key holds a character that draws. */
 function hasVisibleCharacter(name: string): boolean {
   return wayfindingPlaceNameKey(name) !== '';
 }
 
 /**
- * A place's name: required, single-line, the text rules of every other name (text.ts), and at
- * least one character a driver can see. Those rules alone take a name made only of invisible
+ * A required label of a map: single-line, the text rules of every other name (text.ts), and at
+ * least one character a person can see. Those rules alone take a name made only of invisible
  * characters (a zero-width space, a Hangul filler, a braille blank, tag characters, half a
  * surrogate pair), which would be a blank button in the destination list. An empty name is
- * left to the rule before this one, so it is reported once.
+ * left to the rule before this one, so it is reported once. `what` starts the messages.
  */
-export const WayfindingPlaceNameSchema = labelSchema(
+export function wayfindingLabelSchema(max: number, what: string) {
+  return labelSchema(max, what).refine((name) => name === '' || hasVisibleCharacter(name), {
+    message: `${what} must contain a visible character`,
+  });
+}
+
+/**
+ * An optional label of a map: the same text rules, and null for no name. A blank name is stored
+ * as null, and so is one that shows nothing (only invisible characters): it would otherwise be
+ * kept as a name and drawn as an empty label.
+ */
+export function wayfindingOptionalLabelSchema(max: number, what: string) {
+  return clearableLabelSchema(max, what).transform((name) =>
+    name !== null && hasVisibleCharacter(name) ? name : null,
+  );
+}
+
+/** A place's name: required, with at least one character a driver can see. */
+export const WayfindingPlaceNameSchema = wayfindingLabelSchema(
   WAYFINDING_LIMITS.maxNameLength,
   'place name',
-).refine((name) => name === '' || hasVisibleCharacter(name), {
-  message: 'place name must contain a visible character',
-});
-/** A road's or an area's name: as a place's, but optional. Blank is stored as null. */
-export const WayfindingOptionalNameSchema = clearableLabelSchema(
+);
+/** A road's or an area's name: optional. Blank, or showing nothing, is stored as null. */
+export const WayfindingOptionalNameSchema = wayfindingOptionalLabelSchema(
   WAYFINDING_LIMITS.maxNameLength,
   'name',
 );

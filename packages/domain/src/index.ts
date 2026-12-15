@@ -13,3 +13,9 @@ export * from './viewer-wording.ts';
 export * from './wayfinding-import.ts';
 export * from './wayfinding-graph.ts';
 export * from './wayfinding-route.ts';
+export * from './wayfinding-convert.ts';
+export {
+  assertCheckedWayfindingMap,
+  CheckedWayfindingMap,
+  type DeepReadonly,
+} from './wayfinding-checked.ts';
