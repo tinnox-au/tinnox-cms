@@ -17,7 +17,6 @@ import {
 } from './wayfinding-route-v2.ts';
 import {
   describeWayfindingRouteV2,
-  WAYFINDING_V2_DIRECTIONS,
   WAYFINDING_V2_STEP_KINDS,
   type WayfindingStepV2,
 } from './wayfinding-directions-v2.ts';
@@ -381,6 +380,9 @@ const said = (step: WayfindingStepV2) => ({
   change: step.change,
   offPathSaid: step.offPathM !== null,
   clearanceM: step.clearanceM,
+  exit: step.exit,
+  needsMap: step.needsMap,
+  parts: step.parts,
 });
 
 /**
@@ -473,16 +475,23 @@ describe('describeWayfindingRouteV2: properties', () => {
     );
   });
 
-  it('mirroring the map left to right swaps every left and right, and nothing else', () => {
+  it('mirroring the map left to right swaps every left and right, and nothing else, at 35 S, 0 and 60 N', () => {
     fc.assert(
-      fc.property(caseArb, (c) => {
-        const map = mapFor(c);
+      fc.property(caseArb, fc.constantFrom(-35, 0, 60), (c, latitude) => {
+        // A move north or south is exact in degrees: the map keeps its 7 decimals.
+        const there: Move = ([lon, lat]) => [lon, round7(lat + latitude)];
+        const map = moveMap(mapFor(c), there);
         const request = requestFor(c);
-        const before = directions(map, request);
-        const after = directions(moveMap(map, mirror), {
+        const moved = {
           ...request,
-          from: moveEnd(request.from, mirror),
-          to: moveEnd(request.to, mirror),
+          from: moveEnd(request.from, there),
+          to: moveEnd(request.to, there),
+        };
+        const before = directions(map, moved);
+        const after = directions(moveMap(map, mirror), {
+          ...moved,
+          from: moveEnd(moved.from, mirror),
+          to: moveEnd(moved.to, mirror),
         });
         expect(after === null).toBe(before === null);
         if (before === null || after === null) return;
@@ -492,6 +501,9 @@ describe('describeWayfindingRouteV2: properties', () => {
             text: swapSides(step.text),
             turn: swapTurn(step.turn),
             side: swapSide(step.side),
+            parts: step.parts.map((part) =>
+              part.kind === 'text' ? { ...part, text: swapSides(part.text) } : part,
+            ),
           })),
         );
         expectSameGeometry(before.steps, after.steps, mirror);
@@ -538,105 +550,277 @@ describe('describeWayfindingRouteV2: properties', () => {
     );
   });
 
-  // One junction, drawn at any angle: a straight way in, a straight way out, up to three straight
-  // side ways. Its turn is worked out here again, from the angles alone, by the rules
-  // wayfinding-directions-v2.ts states, and must be the one said; mirrored, the sides swap.
-  // Angles within a degree of a threshold are not compared: the map keeps coordinates to the
-  // centimetre, which moves an angle over 30 m by up to a few hundredths of a degree.
-  it('says the turn at a junction that its angles give, and its mirror image mirrored', () => {
-    const d = WAYFINDING_V2_DIRECTIONS;
-    const norm = (angle: number) => {
-      let a = angle % 360;
-      if (a > 180) a -= 360;
-      if (a <= -180) a += 360;
-      return a;
-    };
-    const near = (value: number, thresholds: readonly number[]) =>
-      thresholds.some((threshold) => Math.abs(Math.abs(value) - threshold) < 1);
+  // Junctions against a reference written here from the angles alone. The maps are drawn in
+  // metres and put at 35 S, the equator or 60 N straight from those metres (one rounding to the
+  // 7 decimals the format keeps), so left and right are tried where a degree of longitude is far
+  // shorter than one of latitude. A case within a degree or two of a threshold is not compared:
+  // that rounding moves an angle over a short segment by up to about half a degree.
+
+  const LATITUDES = [-35, 0, 60] as const;
+  const METRES_PER_DEGREE = (6_371_008.8 * Math.PI) / 180;
+  const norm = (angle: number) => {
+    let a = angle % 360;
+    if (a > 180) a -= 360;
+    if (a <= -180) a += 360;
+    return a;
+  };
+  const toward = (from: Metres, angle: number, length: number): Metres => [
+    from[0] + length * Math.cos((angle * Math.PI) / 180),
+    from[1] + length * Math.sin((angle * Math.PI) / 180),
+  ];
+
+  /** A one-level map drawn in metres, at `latitude`, longitude 135. */
+  function drawnAt(
+    latitude: number,
+    paths: readonly { readonly ref: string; readonly points: readonly Metres[] }[],
+    places: readonly { readonly ref: string; readonly at: Metres }[],
+  ): WayfindingMapV2 {
+    const scale = METRES_PER_DEGREE * Math.cos((latitude * Math.PI) / 180);
+    const pt = ([east, north]: Metres): WayfindingCoordinate => [
+      round7(135 + east / scale),
+      round7(latitude + north / METRES_PER_DEGREE),
+    ];
+    const corners = box(-120, -120, 120, 120);
+    const map = mapV2({
+      levels: [levelV2('f', 0, corners)],
+      places: places.map((p) => placeV2(p.ref, 'f', 'room', p.ref === 'b' ? 'End' : 'Start', p.at)),
+      paths: paths.map((p) => pathV2('f', p.points, { ref: p.ref })),
+    });
+    const level = map.levels.features[0];
+    if (level !== undefined)
+      level.geometry.coordinates = [[...corners, corners[0] ?? [0, 0]].map(pt)];
+    map.places.features.forEach((feature, n) => {
+      feature.geometry.coordinates = pt(places[n]?.at ?? [0, 0]);
+    });
+    map.paths.features.forEach((feature, n) => {
+      feature.geometry.coordinates = (paths[n]?.points ?? []).map(pt);
+    });
+    return map;
+  }
+
+  const AB_WALK = {
+    from: { kind: 'place', ref: 'a' },
+    to: { kind: 'place', ref: 'b' },
+    profile: { kind: 'walk' },
+  } as const;
+  const turnsSaid = (steps: readonly WayfindingStepV2[]) =>
+    steps.filter((step) => step.kind === 'turn').map((step) => [step.turn, step.exit] as const);
+
+  /** The word for a turn of `angle` degrees, positive left, as the plan's thresholds give it. */
+  function wordFor(angle: number): string | null {
+    const size = Math.abs(angle);
+    if (size < 20) return null;
+    if (size >= 165) return 'around';
+    const side = angle > 0 ? 'left' : 'right';
+    return size < 50 ? `slight_${side}` : size >= 130 ? `sharp_${side}` : side;
+  }
+
+  /**
+   * What a junction says, from the route's angle off straight on and the other ways' (positive
+   * left). Near straight, a way about as straight or close beside makes it "keep"; a full turn
+   * with another way on its side of the same word, or close beside, counts from the way in.
+   */
+  function reference(
+    route: number,
+    others: readonly number[],
+  ): readonly [string, number | null] | null {
+    // With no other way there is no choice: only a corner of 50 degrees or more is said.
+    if (others.length === 0) {
+      const word = Math.abs(route) < 50 ? null : wordFor(route);
+      return word === null ? null : [word, null];
+    }
+    if (Math.abs(route) < 50) {
+      const near = others.filter(
+        (other) => Math.abs(norm(other - route)) < 30 || Math.abs(other) <= Math.abs(route) + 15,
+      );
+      if (near.length === 0) {
+        const word = wordFor(route);
+        return word === null ? null : [word, null];
+      }
+      if (near.every((other) => other < route)) return ['keep_left', null];
+      if (near.every((other) => other > route)) return ['keep_right', null];
+      return ['keep_middle', null];
+    }
+    const word = wordFor(route);
+    if (word === null || word === 'around') return word === null ? null : [word, null];
+    const mine = others.filter(
+      (other) =>
+        Math.sign(other) === Math.sign(route) && Math.abs(other) >= 20 && Math.abs(other) < 165,
+    );
+    if (!mine.some((other) => wordFor(other) === word || Math.abs(norm(other - route)) < 30)) {
+      return [word, null];
+    }
+    return [word, 1 + mine.filter((other) => Math.abs(other) > Math.abs(route)).length];
+  }
+
+  /** Whether an angle lies within `margin` degrees of one of `thresholds`, by size. */
+  const nearAny = (value: number, thresholds: readonly number[], margin: number) =>
+    thresholds.some((threshold) => Math.abs(Math.abs(value) - threshold) < margin);
+  const WORD_EDGES = [20, 50, 130, 165];
+
+  it('says at one junction, at any latitude, what a reference from its angles alone says; mirrored, mirrored', () => {
     const starArb = fc.record({
+      latitude: fc.constantFrom(...LATITUDES),
       inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
-      turnDeg: fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10),
-      branchDeg: fc.array(
+      route: fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10),
+      others: fc.array(
         fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10),
         { maxLength: 3 },
       ),
     });
+    let keeps = 0;
+    let counted = 0;
     fc.assert(
-      fc.property(starArb, ({ inDeg, turnDeg, branchDeg }) => {
-        const turn = norm(turnDeg);
-        // Side ways relative to the way out, and never along the way in or another side way.
-        const branches = branchDeg.filter(
-          (b, n) =>
-            Math.abs(norm(b - 180)) > 5 &&
-            Math.abs(b) > 1 &&
-            branchDeg.slice(0, n).every((other) => Math.abs(norm(b - other)) > 5),
-        );
-        if (near(turn, [d.straightBelowDeg, d.slightBelowDeg, d.sharpFromDeg, d.aroundFromDeg]))
+      fc.property(starArb, ({ latitude, inDeg, route, others }) => {
+        // Ways never along the way back, the route's way or each other.
+        if (Math.abs(norm(route - 180)) < 8) return;
+        if (
+          others.some(
+            (o, n) =>
+              Math.abs(norm(o - 180)) < 8 ||
+              Math.abs(norm(o - route)) < 3 ||
+              others.slice(0, n).some((p) => Math.abs(norm(o - p)) < 3),
+          )
+        ) {
           return;
-        if (Math.abs(norm(turn - 180)) < 5) return;
-        if (branches.some((b) => near(b, [d.forkDeg]) || Math.abs(norm(turn + b - 180)) < 5))
+        }
+        const margin = 1.5;
+        if (nearAny(route, WORD_EDGES, margin)) return;
+        if (
+          others.some(
+            (o) =>
+              nearAny(o, WORD_EDGES, margin) ||
+              Math.abs(Math.abs(norm(o - route)) - 30) < margin ||
+              Math.abs(Math.abs(o) - (Math.abs(route) + 15)) < margin ||
+              Math.abs(Math.abs(o) - Math.abs(route)) < margin,
+          )
+        ) {
           return;
+        }
         const J: Metres = [0, 0];
-        const unit = (deg: number, length: number): Metres => {
-          const r = (deg * Math.PI) / 180;
-          return [
-            Math.round(length * Math.cos(r) * 100) / 100,
-            Math.round(length * Math.sin(r) * 100) / 100,
-          ];
-        };
-        const A = unit(inDeg + 180, 40);
-        const outDeg = inDeg + turn;
-        const B = unit(outDeg, 40);
-        // At the fixture's latitude, where its builders draw metres true both ways.
-        const map = mapV2({
-          levels: [levelV2('f', 0, box(-60, -60, 60, 60))],
-          places: [
-            placeV2('a', 'f', 'room', 'Start', A),
-            placeV2('b', 'f', 'room', 'End', unit(outDeg, 42)),
+        const map = drawnAt(
+          latitude,
+          [
+            { ref: 'in', points: [toward(J, inDeg + 180, 40), J] },
+            { ref: 'out', points: [J, toward(J, inDeg + route, 40)] },
+            ...others.map((o, n) => ({
+              ref: `side${String(n)}`,
+              points: [J, toward(J, inDeg + o, 30)],
+            })),
           ],
-          paths: [
-            pathV2('f', [A, J], { ref: 'in' }),
-            pathV2('f', [J, B], { ref: 'out' }),
-            ...branches.map((b, n) =>
-              pathV2('f', [J, unit(outDeg + b, 30)], { ref: `side${String(n)}` }),
-            ),
+          [
+            { ref: 'a', at: toward(J, inDeg + 180, 40.4) },
+            { ref: 'b', at: toward(J, inDeg + route, 42) },
           ],
-        });
-        // The reference. `b` is how far a side way is from the way out, to its left.
-        const close = branches.filter((b) => Math.abs(b) < d.forkDeg);
-        const size = Math.abs(turn);
-        const classOf = (a: number) =>
-          Math.abs(a) < d.straightBelowDeg
-            ? null
-            : Math.abs(a) >= d.aroundFromDeg
-              ? 'around'
-              : `${Math.abs(a) < d.slightBelowDeg ? 'slight_' : Math.abs(a) >= d.sharpFromDeg ? 'sharp_' : ''}${a > 0 ? 'left' : 'right'}`;
-        const expected =
-          branches.length === 0
-            ? size >= d.slightBelowDeg
-              ? classOf(turn)
-              : null
-            : close.length > 0 && size < d.slightBelowDeg
-              ? close.every((b) => b < 0)
-                ? 'keep_left'
-                : close.every((b) => b > 0)
-                  ? 'keep_right'
-                  : 'keep_middle'
-              : classOf(turn);
-        const request = {
-          from: { kind: 'place', ref: 'a' },
-          to: { kind: 'place', ref: 'b' },
-          profile: { kind: 'walk' },
-        } as const;
-        const before = directions(map, request);
-        const after = directions(moveMap(map, mirror), request);
+        );
+        const expected = reference(route, others);
+        if (expected?.[0].startsWith('keep') === true) keeps += 1;
+        if (expected?.[1] !== null && expected !== null) counted += 1;
+        const before = directions(map, AB_WALK);
+        const after = directions(moveMap(map, mirror), AB_WALK);
         if (before === null || after === null) throw new Error('a star always routes');
-        const turnsOf = (steps: readonly WayfindingStepV2[]) =>
-          steps.filter((step) => step.kind === 'turn').map((step) => step.turn);
-        expect(turnsOf(before.steps)).toEqual(expected === null ? [] : [expected]);
-        expect(turnsOf(after.steps)).toEqual(expected === null ? [] : [swapTurn(expected)]);
+        expect(turnsSaid(before.steps)).toEqual(expected === null ? [] : [expected]);
+        expect(turnsSaid(after.steps)).toEqual(
+          expected === null ? [] : [[swapTurn(expected[0]), expected[1]]],
+        );
+      }),
+      { numRuns: 800 },
+    );
+    expect(keeps).toBeGreaterThan(20);
+    expect(counted).toBeGreaterThan(20);
+  });
+
+  it('says both of two junctions closer together than the fold, each measured alone', () => {
+    const angle = fc.integer({ min: -1600, max: 1600 }).map((n) => n / 10);
+    const twoArb = fc.record({
+      latitude: fc.constantFrom(...LATITUDES),
+      inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
+      first: angle,
+      second: angle,
+      gap: fc.integer({ min: 15, max: 50 }).map((n) => n / 10),
+      sides: fc.tuple(fc.integer({ min: 0, max: 900 }), fc.integer({ min: 0, max: 900 })),
+    });
+    fc.assert(
+      fc.property(twoArb, ({ latitude, inDeg, first, second, gap, sides }) => {
+        if (nearAny(first, WORD_EDGES, 2) || nearAny(second, WORD_EDGES, 2)) return;
+        // Each junction has one side way, on the other side of its turn and well off it, so the
+        // turn is told by its word alone.
+        const sideOf = (turn: number, pick: number) => {
+          const size = Math.max(Math.abs(turn) + 30, 60) + (pick / 900) * 20;
+          if (size > 165) return null;
+          return (turn >= 0 ? -1 : 1) * size;
+        };
+        const side1 = sideOf(first, sides[0]);
+        const side2 = sideOf(second, sides[1]);
+        if (side1 === null || side2 === null) return;
+        const J1: Metres = [0, 0];
+        const heading2 = inDeg + first;
+        const J2 = toward(J1, heading2, gap);
+        const out = heading2 + second;
+        const map = drawnAt(
+          latitude,
+          [
+            { ref: 'in', points: [toward(J1, inDeg + 180, 30), J1] },
+            { ref: 'link', points: [J1, J2] },
+            { ref: 'out', points: [J2, toward(J2, out, 30)] },
+            { ref: 'side1', points: [J1, toward(J1, inDeg + side1, 20)] },
+            { ref: 'side2', points: [J2, toward(J2, heading2 + side2, 20)] },
+          ],
+          [
+            { ref: 'a', at: toward(J1, inDeg + 180, 30.4) },
+            { ref: 'b', at: toward(J2, out, 32) },
+          ],
+        );
+        const found = directions(map, AB_WALK);
+        if (found === null) throw new Error('two junctions always route');
+        if (found.route.legs[0]?.pieces.map((piece) => piece.ref).join() !== 'in,link,out') return;
+        const expected = [wordFor(first), wordFor(second)]
+          .filter((word) => word !== null)
+          .map((word) => [word, null] as const);
+        expect(turnsSaid(found.steps)).toEqual(expected);
       }),
       { numRuns: 500 },
     );
+  });
+
+  it("says the destination's side right when it lies within a few metres after a turn", () => {
+    const arriveArb = fc.record({
+      latitude: fc.constantFrom(...LATITUDES),
+      inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
+      turn: fc.integer({ min: 500, max: 1600 }).map((n) => n / 10),
+      leftTurn: fc.boolean(),
+      along: fc.integer({ min: 10, max: 45 }).map((n) => n / 10),
+      off: fc.integer({ min: 6, max: 15 }).map((n) => n / 10),
+      leftSide: fc.boolean(),
+    });
+    let compared = 0;
+    fc.assert(
+      fc.property(arriveArb, ({ latitude, inDeg, turn, leftTurn, along, off, leftSide }) => {
+        const J: Metres = [0, 0];
+        const out = inDeg + (leftTurn ? turn : -turn);
+        const end = toward(toward(J, out, along), out + (leftSide ? 90 : -90), off);
+        const map = drawnAt(
+          latitude,
+          [
+            { ref: 'in', points: [toward(J, inDeg + 180, 30), J] },
+            { ref: 'out', points: [J, toward(J, out, 6)] },
+            { ref: 'on', points: [J, toward(J, inDeg, 30)] },
+          ],
+          [
+            { ref: 'a', at: toward(J, inDeg + 180, 30.4) },
+            { ref: 'b', at: end },
+          ],
+        );
+        const found = directions(map, AB_WALK);
+        if (found === null) throw new Error('a turn always routes');
+        // Only where the destination's door is on the way out, after the turn.
+        const pieces = found.route.legs[0]?.pieces ?? [];
+        if (pieces.at(-1)?.ref !== 'out' || pieces.length !== 2) return;
+        compared += 1;
+        expect(found.steps.at(-1)?.side).toBe(leftSide ? 'left' : 'right');
+      }),
+      { numRuns: 500 },
+    );
+    expect(compared).toBeGreaterThan(200);
   });
 });

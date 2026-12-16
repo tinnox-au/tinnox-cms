@@ -1,17 +1,27 @@
 import {
+  WAYFINDING_CONNECTOR_KINDS,
   wayfindingRefKey,
   type WayfindingConnectorKind,
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
 import { WayfindingGraphV2, type WayfindingEdgeV2 } from './wayfinding-graph-v2.ts';
-import { distanceM, item, localFrame, toMetres, type Xy } from './wayfinding-metres.ts';
-import type {
-  WayfindingRouteChangeV2,
-  WayfindingRouteLegV2,
-  WayfindingRouteLevelV2,
-  WayfindingRoutePieceV2,
-  WayfindingRouteV2,
+import {
+  createMetreGrid,
+  distanceM,
+  item,
+  localFrame,
+  toMetres,
+  type MetreGrid,
+  type Xy,
+} from './wayfinding-metres.ts';
+import {
+  WAYFINDING_V2_PROFILES,
+  type WayfindingRouteChangeV2,
+  type WayfindingRouteLegV2,
+  type WayfindingRouteLevelV2,
+  type WayfindingRoutePieceV2,
+  type WayfindingRouteV2,
 } from './wayfinding-route-v2.ts';
 
 // Directions as text (plan 5.4, step 1.4): a route of the format 2 route finder as an ordered
@@ -20,58 +30,78 @@ import type {
 //
 // A wrong turn is a wrong route (threat T28), and these sentences are what a person using a
 // screen reader gets instead of the map. So:
-// - every turn comes from the geometry the route travels, measured over `lookM` either side of a
-//   bend so that a wobble in the drawing is not a turn, and bends closer together than `foldM`
-//   are one turn (a jog of a metre or two gives no "turn left, then turn right in 1 m");
-// - a turn is said where it is a decision: at a junction from `straightBelowDeg`, where the path
-//   only bends from `slightBelowDeg`; a straight way across a junction is no step, unless another
-//   way out leaves within `forkDeg` of it, when it is "keep left" or "keep right";
-// - nothing says a compass direction ("head north"): a person indoors cannot use one, and a step
+// - Every turn comes from the geometry the route travels. A junction (a point where a path the
+//   audience can see leaves besides the ways in and out) is always judged alone: its way in and
+//   way out are measured over `lookM`, or up to the neighbouring junction or said bend when that
+//   is nearer, so two junctions a few metres apart are two turns. Between junctions, the bends of
+//   a path (with no other way to take) chain into one bend while they are within `foldM` of each
+//   other and the chain spans no more than `chainMaxM`: a wobble or a jog in the drawing gives
+//   no "turn left, then turn right in 1 m".
+// - A junction is said from `straightBelowDeg`; a bend, where there is no choice, from
+//   `slightBelowDeg`. Going on near straight at a junction is said as "keep left" or "keep right"
+//   when another way out is about as close to straight on (`keepMarginDeg`) or close to the
+//   route's own way (`forkDeg`). Where another way out would fit the same word ("turn left" for
+//   two exits on the left), the step counts the exits on that side from the way in ("take the
+//   second left"). "Turn around" is only a reversal at one point, never two corners added up.
+// - Nothing says a compass direction ("head north"): a person indoors cannot use one, and a step
 //   must not change when the map is turned. Mirroring the map swaps left and right and nothing
-//   else (the property tests hold this);
-// - the steps' distances add up to the route's length, and every step's point is on the route.
+//   else (the property tests hold this). The way to set off is said only where the route gives
+//   it: from a start off the path ("go to the path, then turn left"), or as what the stretch
+//   heads to; a step that cannot say it has `needsMap`.
+// - The steps' distances add up to the route's length, and every step's point is on the route.
 //
 // Names. Under the public audience (the route's own, never a choice here), a hidden place,
 // level, building, path or connector is never named: the route finder already keeps them out of
-// a public route, and this module checks that again against the graph and picks landmarks only
-// among what the public may see. A route that names something the graph says is hidden, or that
-// does not match the graph, is refused with a TypeError rather than described.
+// a public route, `checkRoute` checks that again against the graph, and landmarks are picked
+// only among what the public may see. A route that does not match the graph (see `checkRoute`
+// for exactly what is compared) is refused with a TypeError rather than described.
 //
 // Text. Names are text from outside the CMS (an imported map). A sentence is built by
 // concatenation from a closed set of phrases below, with each name inserted exactly as it is:
 // nothing here interprets a name (no template syntax, no `String.replace` patterns, no markup),
 // and nothing here builds HTML. The caller must put `text` in a text node (`textContent`), never
-// in `innerHTML` or a MapLibre HTML popup. Each step also carries the names it used, in the order
-// the sentence uses them (`names`), so a page can style or speak them apart.
+// in `innerHTML` or a MapLibre HTML popup. A name can still read like an instruction ("Lift. Then
+// turn right"), so each step also gives its sentence as `parts`, fixed text and names apart, for
+// a page to render or speak names distinctly.
 //
-// English only. Names are inserted without an article ("Take Lift A", "near Toilets"): whether a
-// name wants "the" is not something the map says. Unnamed connectors get one ("the lift").
+// English only, written to be read aloud: units in words ("about 40 metres"). Names are inserted
+// without an article ("Take Lift A", "near Toilets"): whether a name wants "the" is not something
+// the map says. A place is never the subject of "is" ("Your destination, Toilets, is on your
+// left"), so a plural name needs no agreement.
 
 /** The thresholds directions decide by, in metres and degrees. */
 export const WAYFINDING_V2_DIRECTIONS = Object.freeze({
-  /** A bend's angle is measured between the line this far before it and this far after it. */
+  /** A turn's way in and way out are measured over this, or less where a neighbour is nearer. */
   lookM: 5,
-  /** Bends whose points are no further apart than this, along the route, are one turn. */
+  /** Bends of a path (no junction between) no further apart than this are one bend. */
   foldM: 5,
+  /** A chain of bends spans no more than this; past it, a new bend starts. */
+  chainMaxM: 10,
   /** A change of direction below this is straight on. */
   straightBelowDeg: 20,
   /** From `straightBelowDeg` to below this is a slight turn; a bend with no junction is said from here. */
   slightBelowDeg: 50,
   /** From this, a turn is sharp. */
   sharpFromDeg: 130,
-  /** From this, the turn is a turn around. */
+  /** From this, a turn at one point is a turn around. */
   aroundFromDeg: 165,
-  /** At a junction, another way out within this angle of the route's way makes it "keep left" or "keep right". */
+  /** Another way out within this of the route's own way makes going on "keep left" or "keep right"... */
   forkDeg: 30,
-  /** A place no further than this from a turn or the arrival, on the same level, may be named beside it. */
-  landmarkM: 10,
+  /** ...and so does one no further from straight on than the route's way plus this. */
+  keepMarginDeg: 15,
+  /** A landmark is a place no further than this from the turn or the arrival, on the same level. */
+  landmarkM: 5,
+  /** Within this, a turn is "at" the landmark; further, "near" it. */
+  landmarkAtM: 3,
+  /** A landmark more than this past the turn, along the way in, is not named for it. */
+  landmarkPastM: 2,
   /** The destination within this angle of straight on is ahead; within it of straight back, behind. */
   aheadDeg: 30,
   /** A destination point no further than this from the path is where the route ends: no side is said. */
   atPlaceM: 0.5,
   /** An end further than this from its path has that distance said. */
   sayOffPathM: 5,
-  /** A stretch shorter than this has no "walk about" of its own. */
+  /** A stretch shorter than this has no "walk about" of its own; a start this far off the path says which way to turn on it. */
   minStretchM: 1,
 });
 
@@ -100,12 +130,12 @@ export const WAYFINDING_V2_TURNS = [
   'slight_right',
   'right',
   'sharp_right',
-  /** At a fork: the route is the leftmost of the ways out close to straight on. */
+  /** Going on near straight where another way is about as straight: the route is left of it. */
   'keep_left',
   'keep_right',
-  /** At a fork of three or more close ways: the route is between them. */
+  /** Between two or more such ways. */
   'keep_middle',
-  /** Back the way the route came, near enough. */
+  /** Back the way the route came, at one point. */
   'around',
 ] as const;
 export type WayfindingTurnV2 = (typeof WAYFINDING_V2_TURNS)[number];
@@ -136,14 +166,21 @@ export interface WayfindingStepNameV2 {
   readonly name: string;
 }
 
+/** A piece of a sentence: our own words, or a name from the map. */
+export type WayfindingStepPartV2 =
+  | { readonly kind: 'text'; readonly text: string }
+  | ({ readonly kind: 'name' } & WayfindingStepNameV2);
+
 /** One step of the directions. */
 export interface WayfindingStepV2 {
   readonly kind: WayfindingStepKindV2;
-  /** The sentence (one or two), plain English text. Put it in a text node: it is not HTML. */
+  /** The sentence (one or two), plain English text: `parts` joined. Put it in a text node: it is not HTML. */
   readonly text: string;
+  /** The sentence in order, our words and the map's names apart. */
+  readonly parts: readonly WayfindingStepPartV2[];
   /** The route length this step covers, in metres: the stretch after its point, or a connector's. */
   readonly distanceM: number;
-  /** The distance the sentence says ("about 40 m" is 40), or null when it says none. */
+  /** The distance the sentence says ("about 40 metres" is 40), or null when it says none. */
   readonly saidM: number | null;
   /** The level the step happens on: for a change of level or a door, the level it leaves. */
   readonly level: WayfindingRouteLevelV2;
@@ -157,19 +194,30 @@ export interface WayfindingStepV2 {
   readonly point: WayfindingCoordinate;
   /** The part of the route the step covers, from `point`; one point when it covers none. */
   readonly line: readonly WayfindingCoordinate[];
-  /** For a turn, which way; otherwise null. */
+  /**
+   * For a turn, which way. For a start off the path, which way to turn on reaching it (`left`,
+   * `right` or `around`; null for straight on). Otherwise null.
+   */
   readonly turn: WayfindingTurnV2 | null;
+  /** For a turn told apart by counting ("the second left"), its number on that side from the way in; otherwise null. */
+  readonly exit: number | null;
   /** For the arrival, the destination's side, or null when the route gives no direction to say it from. */
   readonly side: WayfindingSideV2 | null;
   /** For the start and the arrival, the distance off the path when the sentence says it; otherwise null. */
   readonly offPathM: number | null;
   /** On the start of a vehicle's route, the lowest clearance it passes under, as said; otherwise null. */
   readonly clearanceM: number | null;
+  /**
+   * True when the step sets off on a level (the start, or after a change of level or a door)
+   * and its sentence cannot say which way: it names nothing to head for or along, and no turn.
+   * A page should show the map for it.
+   */
+  readonly needsMap: boolean;
   /** The names the sentence uses, in its order. */
   readonly names: readonly WayfindingStepNameV2[];
 }
 
-/** A distance as a person says it: the number and the words ("about 40 m"). */
+/** A distance as a person says it: the number and the words ("about 40 metres"). */
 export interface WayfindingSpokenDistanceV2 {
   /** The rounded distance in metres. */
   readonly metres: number;
@@ -178,47 +226,60 @@ export interface WayfindingSpokenDistanceV2 {
 
 /**
  * A distance rounded as a person says it: to the metre under 10 m (never 0), to 5 m under 100 m,
- * to 10 m under a kilometre, then to a tenth of a kilometre.
+ * to 10 m under a kilometre, then to a tenth of a kilometre; in words, for reading aloud.
  */
 export function wayfindingSpokenDistanceV2(metres: number): WayfindingSpokenDistanceV2 {
-  if (!Number.isFinite(metres) || metres < 0)
+  if (!Number.isFinite(metres) || metres < 0) {
     throw new RangeError('a distance is a finite number of metres');
+  }
   const step = metres < 10 ? 1 : metres < 100 ? 5 : metres < 1000 ? 10 : 100;
   const rounded = Math.max(1, Math.round(metres / step) * step);
   if (rounded >= 1000) {
     const km = Math.round(rounded / 100) / 10;
-    return { metres: km * 1000, text: `about ${String(km)} km` };
+    return {
+      metres: km * 1000,
+      text: `about ${String(km)} ${km === 1 ? 'kilometre' : 'kilometres'}`,
+    };
   }
-  return { metres: rounded, text: `about ${String(rounded)} m` };
+  return {
+    metres: rounded,
+    text: `about ${String(rounded)} ${rounded === 1 ? 'metre' : 'metres'}`,
+  };
 }
 
 /** A clearance as said: down to the centimetre, so it is never more than the map says. */
 function clearanceText(metres: number): { metres: number; text: string } {
   const cm = Math.floor(metres * 100 + 1e-6);
-  return { metres: cm / 100, text: `${String(cm / 100)} m` };
+  return { metres: cm / 100, text: `${String(cm / 100)} metres` };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Sentences. Only these phrases make a sentence; a name goes in through `name` alone.
 
 class Sentence {
-  readonly #parts: string[] = [];
-  readonly names: WayfindingStepNameV2[] = [];
+  readonly parts: WayfindingStepPartV2[] = [];
   say(text: string): this {
-    this.#parts.push(text);
+    const last = this.parts[this.parts.length - 1];
+    if (last?.kind === 'text')
+      this.parts[this.parts.length - 1] = { kind: 'text', text: last.text + text };
+    else if (text !== '') this.parts.push({ kind: 'text', text });
     return this;
   }
   name(role: WayfindingNameRoleV2, ref: string | null, name: string): this {
-    this.#parts.push(name);
-    this.names.push({ role, ref, name });
+    this.parts.push({ kind: 'name', role, ref, name });
     return this;
   }
   /** A name, or the words for it when it has none. */
   nameOr(role: WayfindingNameRoleV2, ref: string | null, name: string | null, words: string): this {
     return name === null ? this.say(words) : this.name(role, ref, name);
   }
+  get names(): WayfindingStepNameV2[] {
+    return this.parts.flatMap((part) =>
+      part.kind === 'name' ? [{ role: part.role, ref: part.ref, name: part.name }] : [],
+    );
+  }
   get text(): string {
-    return this.#parts.join('');
+    return this.parts.map((part) => (part.kind === 'text' ? part.text : part.name)).join('');
   }
 }
 
@@ -228,21 +289,33 @@ const CONNECTOR_WORDS: Readonly<Record<WayfindingConnectorKind, string>> = {
   escalator: 'the escalator',
   ramp: 'the ramp',
   travelator: 'the travelator',
-  entrance: 'the door',
+  entrance: 'the entrance',
 };
 
 const TURN_WORDS: Readonly<Record<WayfindingTurnV2, string>> = {
-  slight_left: 'Turn slightly left',
-  left: 'Turn left',
-  sharp_left: 'Turn sharp left',
-  slight_right: 'Turn slightly right',
-  right: 'Turn right',
-  sharp_right: 'Turn sharp right',
-  keep_left: 'Keep left',
-  keep_right: 'Keep right',
-  keep_middle: 'Take the middle way',
-  around: 'Turn around',
+  slight_left: 'turn slightly left',
+  left: 'turn left',
+  sharp_left: 'turn sharp left',
+  slight_right: 'turn slightly right',
+  right: 'turn right',
+  sharp_right: 'turn sharp right',
+  keep_left: 'keep left',
+  keep_right: 'keep right',
+  keep_middle: 'take the middle way',
+  around: 'turn around',
 };
+
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+
+/** "turn left", "take the second left", capitalised or not. */
+function turnWords(turn: WayfindingTurnV2, exit: number | null, capital: boolean): string {
+  const side = turn.endsWith('left') ? 'left' : 'right';
+  const words =
+    exit === null
+      ? TURN_WORDS[turn]
+      : `take the ${ORDINALS[exit - 1] ?? `number ${String(exit)}`} ${side}`;
+  return capital ? capitalised(words) : words;
+}
 
 const SIDE_WORDS: Readonly<Record<WayfindingSideV2, string>> = {
   left: 'on your left',
@@ -275,6 +348,10 @@ const LANDMARK_KINDS: ReadonlySet<WayfindingPlaceKindV2> = new Set<WayfindingPla
   'dock',
   'weighbridge',
 ]);
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Geometry, in the graph's local metres.
@@ -311,9 +388,8 @@ function pointAt(line: Line, s: number): Xy {
     if (item(line.along, middle) < s) low = middle + 1;
     else high = middle;
   }
-  const n = low;
-  const [a, b] = [item(line.xy, n - 1), item(line.xy, n)];
-  const [sa, sb] = [item(line.along, n - 1), item(line.along, n)];
+  const [a, b] = [item(line.xy, low - 1), item(line.xy, low)];
+  const [sa, sb] = [item(line.along, low - 1), item(line.along, low)];
   const t = sb === sa ? 0 : (s - sa) / (sb - sa);
   return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
 }
@@ -323,7 +399,12 @@ function pointAlongEdge(edge: WayfindingEdgeV2, forward: boolean, s: number): Xy
   const total = edge.lengthM;
   const target = forward ? Math.min(s, total) : Math.max(0, total - s);
   let n = 1;
-  while (n < edge.alongM.length - 1 && item(edge.alongM, n) < target) n += 1;
+  if (forward) {
+    while (n < edge.alongM.length - 1 && item(edge.alongM, n) < target) n += 1;
+  } else {
+    n = edge.alongM.length - 1;
+    while (n > 1 && item(edge.alongM, n - 1) > target) n -= 1;
+  }
   const [a, b] = [item(edge.xy, n - 1), item(edge.xy, n)];
   const [sa, sb] = [item(edge.alongM, n - 1), item(edge.alongM, n)];
   const t = sb === sa ? 0 : Math.min(1, Math.max(0, (target - sa) / (sb - sa)));
@@ -331,7 +412,101 @@ function pointAlongEdge(edge: WayfindingEdgeV2, forward: boolean, s: number): Xy
 }
 
 // ---------------------------------------------------------------------------------------------
-// Reading the route against the graph.
+// The route's shape, then the route against the graph.
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+const isIndex = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 0;
+const isStringOrNull = (value: unknown) => value === null || typeof value === 'string';
+const isCoordinate = (value: unknown) =>
+  Array.isArray(value) && value.length === 2 && value.every(isFiniteNumber);
+const isLine = (value: unknown, min: number) =>
+  Array.isArray(value) && value.length >= min && value.every(isCoordinate);
+
+function isLevel(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isIndex(value.index) &&
+    typeof value.ref === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.shortName === 'string' &&
+    isFiniteNumber(value.ordinal) &&
+    isStringOrNull(value.building) &&
+    isStringOrNull(value.buildingName) &&
+    typeof value.outdoor === 'boolean'
+  );
+}
+
+function isEnd(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const { place } = value;
+  return (
+    isLevel(value.level) &&
+    isCoordinate(value.asked) &&
+    isCoordinate(value.point) &&
+    isFiniteNumber(value.offPathM) &&
+    value.offPathM >= 0 &&
+    (place === null ||
+      (isObject(place) &&
+        typeof place.ref === 'string' &&
+        typeof place.name === 'string' &&
+        typeof place.kind === 'string' &&
+        isStringOrNull(place.code)))
+  );
+}
+
+/** Whether `value` has the shape of a route of `findWayfindingRouteV2`, every field this module reads. */
+function isRouteShape(value: unknown): value is WayfindingRouteV2 {
+  if (!isObject(value) || value.kind !== 'route') return false;
+  const { legs, changes } = value;
+  return (
+    (WAYFINDING_V2_PROFILES as readonly unknown[]).includes(value.profile) &&
+    (value.vehicleHeightM === null || isFiniteNumber(value.vehicleHeightM)) &&
+    (value.audience === 'public' || value.audience === 'all') &&
+    isEnd(value.start) &&
+    isEnd(value.end) &&
+    isFiniteNumber(value.lengthM) &&
+    (value.lowestClearanceM === null || isFiniteNumber(value.lowestClearanceM)) &&
+    Array.isArray(legs) &&
+    legs.length >= 1 &&
+    legs.every(
+      (leg) =>
+        isObject(leg) &&
+        isLevel(leg.level) &&
+        isLine(leg.coordinates, 2) &&
+        isFiniteNumber(leg.lengthM) &&
+        Array.isArray(leg.pieces) &&
+        leg.pieces.every(
+          (piece) =>
+            isObject(piece) &&
+            isIndex(piece.path) &&
+            isStringOrNull(piece.ref) &&
+            isStringOrNull(piece.name) &&
+            typeof piece.forward === 'boolean' &&
+            isFiniteNumber(piece.lengthM) &&
+            isLine(piece.coordinates, 2),
+        ),
+    ) &&
+    Array.isArray(changes) &&
+    changes.every(
+      (change) =>
+        isObject(change) &&
+        isIndex(change.connector) &&
+        typeof change.ref === 'string' &&
+        (WAYFINDING_CONNECTOR_KINDS as readonly unknown[]).includes(change.kind) &&
+        isStringOrNull(change.name) &&
+        isLevel(change.from) &&
+        isLevel(change.to) &&
+        isCoordinate(change.fromPoint) &&
+        isCoordinate(change.toPoint) &&
+        isFiniteNumber(change.ordinalChange) &&
+        isFiniteNumber(change.lengthM),
+    )
+  );
+}
 
 /** Thrown for a route that does not match the graph it is said to come from. */
 function mismatch(what: string): TypeError {
@@ -348,9 +523,19 @@ interface Context {
   readonly verb: string;
   /** path, or road for a vehicle. */
   readonly pathWord: string;
+  /** The references (by key) of the route's own start and end places: never a turn's landmark. */
+  readonly endPlaces: ReadonlySet<string>;
+  /** Per level, the places worth naming, in a grid; made when first asked for. */
+  readonly landmarkGrids: Map<number, MetreGrid>;
+  /** Per level, the junctions (nodes with three or more ways the audience sees), in a grid. */
+  readonly junctionGrids: Map<number, MetreGrid>;
 }
 
-/** Checks a level of the route against the graph: its reference, names and audience. */
+const sameCoordinate = (a: Readonly<WayfindingCoordinate>, b: Readonly<WayfindingCoordinate>) =>
+  a[0] === b[0] && a[1] === b[1];
+const CLOSE_M = 1e-3;
+
+/** Checks a level of the route against the graph: its index, reference, names, ordinal, building and audience. */
 function checkLevel(ctx: Context, level: WayfindingRouteLevelV2): void {
   const known = ctx.graph.levels[level.index];
   if (
@@ -358,25 +543,62 @@ function checkLevel(ctx: Context, level: WayfindingRouteLevelV2): void {
     known.ref !== level.ref ||
     known.name !== level.name ||
     known.shortName !== level.shortName ||
+    known.ordinal !== level.ordinal ||
     known.outdoor !== level.outdoor ||
     known.building !== level.building
   ) {
     throw mismatch(`level ${String(level.index)}`);
   }
-  if (ctx.publicOnly && known.audience === 'hidden')
+  if (ctx.publicOnly && known.audience === 'hidden') {
     throw mismatch('a hidden level on a public route');
+  }
   const building =
     ctx.publicOnly && known.buildingAudience === 'hidden' ? null : known.buildingName;
   if (level.buildingName !== building) throw mismatch(`the building of level ${level.ref}`);
 }
 
+/** Whether a path or connector of these modes admits the route's profile. */
+function modesAdmit(ctx: Context, modes: string): boolean {
+  return ctx.vehicle ? modes !== 'walk' : modes !== 'vehicle';
+}
+
+/**
+ * Checks the route against the graph before anything is said from it, and throws a TypeError at
+ * the first difference. Compared, for every leg, change and end:
+ * - each level: as `checkLevel` (index, reference, name, short name, ordinal, outdoor, building,
+ *   building name as the audience may see it), and never hidden on a public route;
+ * - each piece: its path's reference and name, its level is the leg's, its profile may use it
+ *   (modes; step-free), never hidden on a public route; its ends meet the next piece at the
+ *   graph's node (`readLeg`), and the leg's line and length are its pieces' (`readLeg`);
+ * - each change: its connector's reference, name and kind, its profile may use it (modes;
+ *   step-free, never stairs or an escalator), never hidden on a public route; its two levels are
+ *   levels the connector serves, its two points are the connector's points there, and its
+ *   ordinal change and length follow from them; the legs either side are on its two levels and
+ *   end and start at its two points;
+ * - the profile and the vehicle's height; for a vehicle, the lowest clearance of the paths and
+ *   connectors used (null for walking);
+ * - each end: its level is the first or last leg's, its point is the leg's first or last
+ *   coordinate, its distance off the path is the distance from what was asked; a place end is
+ *   the graph's place by reference, with its name, level and point, never hidden on a public
+ *   route; and the route's length is its legs' and changes'.
+ */
 function checkRoute(ctx: Context): void {
   const { route, graph, publicOnly } = ctx;
+  const metres = (point: Readonly<WayfindingCoordinate>) => toMetres(ctx.frame, point[0], point[1]);
   if (route.legs.length !== route.changes.length + 1) throw mismatch('legs and changes');
-  checkLevel(ctx, route.start.level);
-  checkLevel(ctx, route.end.level);
-  for (const leg of route.legs) {
+  if ((route.profile === 'vehicle') !== (route.vehicleHeightM !== null)) {
+    throw mismatch('the profile and the vehicle height');
+  }
+  if (route.vehicleHeightM !== null && !(route.vehicleHeightM > 0))
+    throw mismatch('the vehicle height');
+  let lowest: number | null = null;
+  const clearance = (height: number | null) => {
+    if (height !== null && (lowest === null || height < lowest)) lowest = height;
+  };
+  let total = 0;
+  route.legs.forEach((leg, n) => {
     checkLevel(ctx, leg.level);
+    total += leg.lengthM;
     for (const piece of leg.pieces) {
       const edge = graph.edges[piece.path];
       if (edge === undefined || edge.ref !== piece.ref || edge.name !== piece.name) {
@@ -386,9 +608,14 @@ function checkRoute(ctx: Context): void {
         throw mismatch(`path ${String(piece.path)} on another level`);
       if (publicOnly && edge.audience === 'hidden')
         throw mismatch('a hidden path on a public route');
+      if (!modesAdmit(ctx, edge.modes) || (route.profile === 'step_free' && !edge.stepFree)) {
+        throw mismatch(`path ${String(piece.path)} for this profile`);
+      }
+      clearance(edge.maxHeightM);
     }
-  }
-  for (const change of route.changes) {
+    const change = route.changes[n];
+    if (change === undefined) return;
+    total += change.lengthM;
     const connector = graph.connectors[change.connector];
     if (
       connector === undefined ||
@@ -401,14 +628,73 @@ function checkRoute(ctx: Context): void {
     if (publicOnly && connector.audience === 'hidden') {
       throw mismatch('a hidden connector on a public route');
     }
+    if (
+      !modesAdmit(ctx, connector.modes) ||
+      (route.profile === 'step_free' &&
+        (!connector.stepFree || connector.kind === 'stairs' || connector.kind === 'escalator'))
+    ) {
+      throw mismatch(`connector ${connector.ref} for this profile`);
+    }
+    clearance(connector.maxHeightM);
     checkLevel(ctx, change.from);
     checkLevel(ctx, change.to);
+    const pointOn = (level: number) => {
+      const at = connector.points.find((p) => p.level === level);
+      if (at === undefined)
+        throw mismatch(`connector ${connector.ref} does not serve level ${String(level)}`);
+      const node = item(graph.nodes, at.node);
+      return [node.lon, node.lat] as const;
+    };
+    const next = item(route.legs, n + 1);
+    if (
+      change.from.index === change.to.index ||
+      !sameCoordinate(pointOn(change.from.index), change.fromPoint) ||
+      !sameCoordinate(pointOn(change.to.index), change.toPoint) ||
+      change.ordinalChange !== change.to.ordinal - change.from.ordinal ||
+      Math.abs(distanceM(metres(change.fromPoint), metres(change.toPoint)) - change.lengthM) >
+        CLOSE_M ||
+      leg.level.index !== change.from.index ||
+      next.level.index !== change.to.index ||
+      !sameCoordinate(item(leg.coordinates, leg.coordinates.length - 1), change.fromPoint) ||
+      !sameCoordinate(item(next.coordinates, 0), change.toPoint)
+    ) {
+      throw mismatch(`change ${String(n)}`);
+    }
+  });
+  if (
+    route.profile === 'vehicle'
+      ? route.lowestClearanceM !== lowest
+      : route.lowestClearanceM !== null
+  ) {
+    throw mismatch('the lowest clearance');
   }
-  for (const end of [route.start, route.end]) {
+  if (Math.abs(total - route.lengthM) > CLOSE_M) throw mismatch("the route's length");
+  const first = item(route.legs, 0);
+  const last = item(route.legs, route.legs.length - 1);
+  for (const [end, leg, point] of [
+    [route.start, first, item(first.coordinates, 0)],
+    [route.end, last, item(last.coordinates, last.coordinates.length - 1)],
+  ] as const) {
+    checkLevel(ctx, end.level);
+    if (end.level.index !== leg.level.index || !sameCoordinate(end.point, point)) {
+      throw mismatch('an end of the route');
+    }
+    if (Math.abs(distanceM(metres(end.asked), metres(end.point)) - end.offPathM) > CLOSE_M) {
+      throw mismatch('the distance of an end off the path');
+    }
     if (end.place === null) continue;
     const index = graph.placeIndex(end.place.ref);
     const place = index === undefined ? undefined : graph.places[index];
-    if (place === undefined || place.name !== end.place.name || place.level !== end.level.index) {
+    if (
+      place === undefined ||
+      place.ref !== end.place.ref ||
+      place.name !== end.place.name ||
+      place.kind !== end.place.kind ||
+      place.code !== end.place.code ||
+      place.level !== end.level.index ||
+      place.lon !== end.asked[0] ||
+      place.lat !== end.asked[1]
+    ) {
       throw mismatch(`place ${end.place.ref}`);
     }
     if (publicOnly && place.audience === 'hidden')
@@ -432,18 +718,23 @@ interface ReadLeg {
   readonly spans: readonly (readonly [number, number])[];
 }
 
-/** The leg's line in metres, its joints and its pieces' spans, checked against the leg's own line. */
+/** The leg's line in metres, its joints and its pieces' spans, checked against the leg's own line and length. */
 function readLeg(ctx: Context, leg: WayfindingRouteLegV2): ReadLeg {
   const coordinates: WayfindingCoordinate[] = [];
   const joints = new Map<number, Joint>();
   const spans: [number, number][] = [];
-  const same = (a: Readonly<WayfindingCoordinate>, b: Readonly<WayfindingCoordinate>) =>
-    a[0] === b[0] && a[1] === b[1];
   leg.pieces.forEach((piece, k) => {
     const startsAt = Math.max(0, coordinates.length - 1);
+    if (
+      k > 0 &&
+      !sameCoordinate(item(coordinates, coordinates.length - 1), item(piece.coordinates, 0))
+    ) {
+      throw mismatch('pieces that do not meet');
+    }
     for (const point of piece.coordinates) {
       const last = coordinates[coordinates.length - 1];
-      if (last === undefined || !same(last, point)) coordinates.push([point[0], point[1]]);
+      if (last === undefined || !sameCoordinate(last, point))
+        coordinates.push([point[0], point[1]]);
     }
     spans.push([startsAt, coordinates.length - 1]);
     const next = leg.pieces[k + 1];
@@ -452,37 +743,39 @@ function readLeg(ctx: Context, leg: WayfindingRouteLegV2): ReadLeg {
       const node = piece.forward ? edge.to : edge.from;
       const at = item(ctx.graph.nodes, node);
       const end = item(piece.coordinates, piece.coordinates.length - 1);
-      if (at.lon !== end[0] || at.lat !== end[1])
+      if (at.lon !== end[0] || at.lat !== end[1]) {
         throw mismatch('a piece that ends off a junction');
+      }
       joints.set(coordinates.length - 1, { node, arrived: piece, leaving: next });
     }
   });
   if (coordinates.length === 0) coordinates.push([...item(leg.coordinates, 0)]);
   const matches =
     leg.pieces.length === 0
-      ? leg.coordinates.every((point) => same(point, item(coordinates, 0)))
+      ? leg.coordinates.every((point) => sameCoordinate(point, item(coordinates, 0)))
       : coordinates.length === leg.coordinates.length &&
-        coordinates.every((point, n) => same(point, item(leg.coordinates, n)));
+        coordinates.every((point, n) => sameCoordinate(point, item(leg.coordinates, n)));
   if (!matches) throw mismatch("a leg's line");
   const xy = coordinates.map((point) => toMetres(ctx.frame, point[0], point[1]));
   const along = [0];
   for (let n = 1; n < xy.length; n += 1) {
     along.push(item(along, n - 1) + distanceM(item(xy, n - 1), item(xy, n)));
   }
-  return {
-    line: { coordinates, xy, along, length: item(along, along.length - 1) },
-    joints,
-    spans,
-  };
+  const length = item(along, along.length - 1);
+  if (Math.abs(length - leg.lengthM) > CLOSE_M) throw mismatch("a leg's length");
+  return { line: { coordinates, xy, along, length }, joints, spans };
 }
 
-/** Whether the profile counts a path as a way out of a junction it can see. */
-function wayCounts(ctx: Context, edge: WayfindingEdgeV2): boolean {
-  if (ctx.publicOnly && edge.audience === 'hidden') return false;
-  return ctx.vehicle ? edge.modes !== 'walk' : edge.modes !== 'vehicle';
+/** Whether the audience can see a path: any path for the organisation, a public one for the public. */
+function pathSeen(ctx: Context, edge: WayfindingEdgeV2): boolean {
+  return !(ctx.publicOnly && edge.audience === 'hidden');
 }
 
-/** The directions of the other ways out of a joint, from the node, `lookM` along each. */
+/**
+ * The directions of the other ways out of a joint, from the node, `lookM` along each (or the
+ * whole path when shorter). Every path the audience can see counts, whatever its modes: a
+ * walker at a road that goes straight on must still be told to keep left.
+ */
 function otherWays(ctx: Context, joint: Joint, at: Xy): number[] {
   const ways: number[] = [];
   for (const link of item(ctx.graph.links, joint.node)) {
@@ -491,7 +784,7 @@ function otherWays(ctx: Context, joint: Joint, at: Xy): number[] {
     const out = link.edge === joint.leaving.path && link.forward === joint.leaving.forward;
     if (back || out) continue;
     const edge = item(ctx.graph.edges, link.edge);
-    if (!wayCounts(ctx, edge)) continue;
+    if (!pathSeen(ctx, edge)) continue;
     ways.push(bearing(at, pointAlongEdge(edge, link.forward, WAYFINDING_V2_DIRECTIONS.lookM)));
   }
   return ways;
@@ -509,125 +802,288 @@ function turnOf(angle: number): WayfindingTurnV2 | null {
   return left ? 'sharp_left' : 'sharp_right';
 }
 
+/** A leg's line with its turns and the raw angle at each vertex. */
+interface LegShape {
+  readonly line: Line;
+  readonly turns: LegTurn[];
+  readonly raw: number[];
+}
+
 /** A turn found on a leg, at vertex `vertex` of its line. */
-interface Turn {
+interface LegTurn {
   readonly vertex: number;
   readonly turn: WayfindingTurnV2;
+  readonly exit: number | null;
+  /** The direction of the way in, for the landmark's "past the turn". */
+  readonly inBearing: number;
+  /** The junction's node, or null for a bend. */
+  readonly node: number | null;
 }
 
 /**
- * The turns of a leg, in order. Each interior vertex's angle is measured between the line
- * `lookM` before it and `lookM` after it. Vertices whose angle is not straight on chain into one
- * bend while they are no more than `foldM` apart; the bend's angle is measured from `lookM`
- * before its first vertex to `lookM` after its last, and it happens at its junction with the
- * largest angle, or at its vertex with the largest angle when it has no junction. A junction
- * straight on, on no bend, is looked at alone, for a fork.
+ * How a junction is said. `route` is the way out's angle from straight on (positive left),
+ * `others` the other ways'. Null when it is not said: straight on with no way as straight.
  */
-function turnsOf(ctx: Context, line: Line, joints: ReadonlyMap<number, Joint>): Turn[] {
+function junctionTurn(
+  route: number,
+  others: readonly number[],
+): { turn: WayfindingTurnV2; exit: number | null } | null {
   const d = WAYFINDING_V2_DIRECTIONS;
-  const count = line.xy.length;
-  const angles: number[] = [];
-  for (let n = 1; n < count - 1; n += 1) {
-    const s = item(line.along, n);
-    const at = item(line.xy, n);
-    angles[n] = turnBetween(
-      bearing(pointAt(line, s - d.lookM), at),
-      bearing(at, pointAt(line, s + d.lookM)),
+  const size = Math.abs(route);
+  if (size < d.slightBelowDeg) {
+    // Going on near straight: is another way about as straight, or close beside it?
+    const rivals = others.filter(
+      (other) =>
+        Math.abs(turnBetween(other, route)) < d.forkDeg ||
+        Math.abs(other) <= size + d.keepMarginDeg,
     );
-  }
-  const angle = (n: number) => angles[n] ?? 0;
-  const groups: number[][] = [];
-  let current: number[] = [];
-  for (let n = 1; n < count - 1; n += 1) {
-    if (Math.abs(angle(n)) < d.straightBelowDeg) continue;
-    const previous = current[current.length - 1];
-    if (previous !== undefined && item(line.along, n) - item(line.along, previous) > d.foldM) {
-      groups.push(current);
-      current = [];
+    if (rivals.length > 0) {
+      if (rivals.every((other) => route > other)) return { turn: 'keep_left', exit: null };
+      if (rivals.every((other) => route < other)) return { turn: 'keep_right', exit: null };
+      return { turn: 'keep_middle', exit: null };
     }
-    current.push(n);
+    const turn = turnOf(route);
+    return turn === null ? null : { turn, exit: null };
   }
-  if (current.length > 0) groups.push(current);
-  const inGroup = new Set(groups.flat());
-  for (const vertex of joints.keys()) {
-    if (!inGroup.has(vertex)) groups.push([vertex]);
-  }
-  groups.sort((a, b) => item(a, 0) - item(b, 0));
-
-  const turns: Turn[] = [];
-  for (const group of groups) {
-    const first = item(group, 0);
-    const last = item(group, group.length - 1);
-    const net = turnBetween(
-      bearing(pointAt(line, item(line.along, first) - d.lookM), item(line.xy, first)),
-      bearing(item(line.xy, last), pointAt(line, item(line.along, last) + d.lookM)),
-    );
-    const biggest = (candidates: number[]) =>
-      candidates.reduce((best, n) => (Math.abs(angle(n)) > Math.abs(angle(best)) ? n : best));
-    const atJoints = group.filter((n) => joints.has(n));
-    const vertex = atJoints.length > 0 ? biggest(atJoints) : biggest(group);
-    const joint = joints.get(vertex);
-    const turn = turnOf(net);
-    if (joint === undefined) {
-      // A bend of one path: there is no choice, so only a real corner is said.
-      if (turn !== null && Math.abs(net) >= d.slightBelowDeg) turns.push({ vertex, turn });
-      continue;
-    }
-    const at = item(line.xy, vertex);
-    const ways = otherWays(ctx, joint, at);
-    if (ways.length === 0) {
-      // Two paths end to end: no choice either.
-      if (turn !== null && Math.abs(net) >= d.slightBelowDeg) turns.push({ vertex, turn });
-      continue;
-    }
-    const out = bearing(at, pointAt(line, item(line.along, vertex) + d.lookM));
-    const close = ways.map((way) => turnBetween(way, out)).filter((a) => Math.abs(a) < d.forkDeg);
-    if (close.length > 0 && Math.abs(net) < d.slightBelowDeg) {
-      const keep = close.every((a) => a > 0)
-        ? 'keep_left'
-        : close.every((a) => a < 0)
-          ? 'keep_right'
-          : 'keep_middle';
-      turns.push({ vertex, turn: keep });
-    } else if (turn !== null) {
-      turns.push({ vertex, turn });
-    }
-  }
-  return turns;
+  const turn = turnOf(route);
+  if (turn === null) return null;
+  if (turn === 'around') return { turn, exit: null };
+  // A full turn: does another way on the same side fit the same word, or lie close beside it?
+  const sameSide = others.filter(
+    (other) =>
+      Math.sign(other) === Math.sign(route) &&
+      Math.abs(other) >= d.straightBelowDeg &&
+      Math.abs(other) < d.aroundFromDeg,
+  );
+  const alike = sameSide.some(
+    (other) => turnOf(other) === turn || Math.abs(turnBetween(other, route)) < d.forkDeg,
+  );
+  if (!alike) return { turn, exit: null };
+  // Counted from the way in: the way nearest to it on that side is the first.
+  const exit = 1 + sameSide.filter((other) => Math.abs(other) > size).length;
+  return { turn, exit };
 }
 
-/** The place of a level worth naming nearest to a point, within `landmarkM`; ties on the reference. */
+/**
+ * The turns of a leg, in order, and the raw angle at each vertex (between its two segments).
+ *
+ * Junctions are judged alone: the way in is measured from `lookM` back, or from the previous
+ * junction or said bend if nearer; the way out likewise forward. Between junctions, vertices
+ * whose angle (measured the same way, up to the junctions either side) is not straight on chain
+ * into one bend while each is within `foldM` of the last and the chain spans no more than
+ * `chainMaxM`; a bend is said from `slightBelowDeg`, at its sharpest vertex. A chain whose
+ * corners add up to a turn around is said corner by corner instead, each measured up to its
+ * neighbours: "turn around" is only ever one point.
+ */
+function turnsOf(
+  ctx: Context,
+  line: Line,
+  joints: ReadonlyMap<number, Joint>,
+): { turns: LegTurn[]; raw: number[] } {
+  const d = WAYFINDING_V2_DIRECTIONS;
+  const count = line.xy.length;
+  const s = (n: number) => item(line.along, n);
+  const xy = (n: number) => item(line.xy, n);
+  const raw: number[] = new Array<number>(count).fill(0);
+  for (let n = 1; n < count - 1; n += 1) {
+    raw[n] = turnBetween(bearing(xy(n - 1), xy(n)), bearing(xy(n), xy(n + 1)));
+  }
+  const ways = new Map<number, number[]>();
+  for (const [vertex, joint] of joints) {
+    const others = otherWays(ctx, joint, xy(vertex));
+    if (others.length > 0) ways.set(vertex, others);
+  }
+  // For every vertex, where the previous and the next junction are along the line.
+  const previousJunction: number[] = new Array<number>(count).fill(0);
+  const nextJunction: number[] = new Array<number>(count).fill(line.length);
+  for (let n = 1, last = 0; n < count; n += 1) {
+    previousJunction[n] = last;
+    if (ways.has(n)) last = s(n);
+  }
+  for (let n = count - 2, next = line.length; n >= 0; n -= 1) {
+    nextJunction[n] = next;
+    if (ways.has(n)) next = s(n);
+  }
+  const wayIn = (n: number, back: number) =>
+    bearing(pointAt(line, Math.max(s(n) - d.lookM, back)), xy(n));
+  const wayOut = (n: number, ahead: number) =>
+    bearing(xy(n), pointAt(line, Math.min(s(n) + d.lookM, ahead)));
+  const at = <T>(list: readonly T[], n: number) => item(list, n);
+
+  // Bends, between junctions.
+  const bends: LegTurn[] = [];
+  const angle: number[] = new Array<number>(count).fill(0);
+  const say = (chain: readonly number[]) => {
+    const first = item(chain, 0);
+    const last = item(chain, chain.length - 1);
+    const inBearing = wayIn(first, at(previousJunction, first));
+    const net = turnBetween(inBearing, wayOut(last, at(nextJunction, last)));
+    if (Math.abs(net) >= d.aroundFromDeg && chain.length > 1) {
+      chain.forEach((vertex, k) => {
+        const back = k === 0 ? at(previousJunction, vertex) : s(item(chain, k - 1));
+        const ahead = k === chain.length - 1 ? at(nextJunction, vertex) : s(item(chain, k + 1));
+        const corner = turnBetween(wayIn(vertex, back), wayOut(vertex, ahead));
+        const turn = turnOf(corner);
+        if (turn !== null && Math.abs(corner) >= d.slightBelowDeg) {
+          bends.push({ vertex, turn, exit: null, inBearing: wayIn(vertex, back), node: null });
+        }
+      });
+      return;
+    }
+    const turn = turnOf(net);
+    if (turn === null || Math.abs(net) < d.slightBelowDeg) return;
+    const vertex = chain.reduce((best, n) =>
+      Math.abs(at(angle, n)) > Math.abs(at(angle, best)) ? n : best,
+    );
+    bends.push({ vertex, turn, exit: null, inBearing, node: null });
+  };
+  let chain: number[] = [];
+  for (let n = 1; n < count - 1; n += 1) {
+    if (ways.has(n)) {
+      if (chain.length > 0) say(chain);
+      chain = [];
+      continue;
+    }
+    angle[n] = turnBetween(wayIn(n, at(previousJunction, n)), wayOut(n, at(nextJunction, n)));
+    if (Math.abs(at(angle, n)) < d.straightBelowDeg) continue;
+    const previous = chain[chain.length - 1];
+    if (
+      previous !== undefined &&
+      (s(n) - s(previous) > d.foldM || s(n) - s(item(chain, 0)) > d.chainMaxM)
+    ) {
+      say(chain);
+      chain = [];
+    }
+    chain.push(n);
+  }
+  if (chain.length > 0) say(chain);
+
+  // Junctions, each alone, measured up to the junctions and said bends either side.
+  const marks = [...bends.map((bend) => bend.vertex), ...ways.keys()].sort((a, b) => a - b);
+  const turns: LegTurn[] = [...bends];
+  marks.forEach((vertex, k) => {
+    const others = ways.get(vertex);
+    if (others === undefined) return;
+    const back = k > 0 ? s(item(marks, k - 1)) : 0;
+    const ahead = k + 1 < marks.length ? s(item(marks, k + 1)) : line.length;
+    const inBearing = wayIn(vertex, back);
+    const said = junctionTurn(
+      turnBetween(inBearing, wayOut(vertex, ahead)),
+      others.map((other) => turnBetween(inBearing, other)),
+    );
+    const joint = joints.get(vertex);
+    if (said !== null && joint !== undefined) {
+      turns.push({ vertex, ...said, inBearing, node: joint.node });
+    }
+  });
+  turns.sort((a, b) => a.vertex - b.vertex);
+  return { turns, raw };
+}
+
+/** The grid of a level's places worth naming, or of its junctions, made once per level. */
+function gridOf(
+  ctx: Context,
+  grids: Map<number, MetreGrid>,
+  level: number,
+  fill: (grid: MetreGrid) => void,
+): MetreGrid {
+  let grid = grids.get(level);
+  if (grid === undefined) {
+    grid = createMetreGrid(WAYFINDING_V2_DIRECTIONS.landmarkM);
+    fill(grid);
+    grids.set(level, grid);
+  }
+  return grid;
+}
+
+function landmarkGrid(ctx: Context, level: number): MetreGrid {
+  return gridOf(ctx, ctx.landmarkGrids, level, (grid) => {
+    ctx.graph.places.forEach((place, index) => {
+      if (place.level !== level || !LANDMARK_KINDS.has(place.kind)) return;
+      if (ctx.publicOnly && place.audience === 'hidden') return;
+      grid.addPoint(place.xy, index);
+    });
+  });
+}
+
+function junctionGrid(ctx: Context, level: number): MetreGrid {
+  return gridOf(ctx, ctx.junctionGrids, level, (grid) => {
+    ctx.graph.nodes.forEach((node, index) => {
+      if (node.level !== level) return;
+      let seen = 0;
+      for (const link of item(ctx.graph.links, index)) {
+        if (link.kind === 'path' && pathSeen(ctx, item(ctx.graph.edges, link.edge))) seen += 1;
+      }
+      if (seen >= 3) grid.addPoint(node.xy, index);
+    });
+  });
+}
+
+/** A place being weighed as a landmark. */
+interface Candidate {
+  readonly index: number;
+  readonly distance: number;
+  readonly key: string;
+}
+
+/** A landmark as said: "at" it within `landmarkAtM`, "near" it further. */
+interface Landmark {
+  readonly ref: string;
+  readonly name: string;
+  readonly at: boolean;
+}
+
+/**
+ * The place to name beside a point of a level: of a kind worth naming, that the audience may
+ * see, no further than `landmarkM`; not the route's own start or end place, nor one named as the
+ * destination; not more than `landmarkPastM` past the point along the way in (`inBearing`), and
+ * not nearer to another junction than to this point (it would mark that junction instead). The
+ * nearest; of two as near, the first by reference.
+ */
 function landmarkNear(
   ctx: Context,
   level: number,
   at: Xy,
-  exclude: { ref: string; name: string } | null,
-): { ref: string; name: string } | null {
+  inBearing: number | null,
+  node: number | null,
+): Landmark | null {
+  const d = WAYFINDING_V2_DIRECTIONS;
   const levelInfo = item(ctx.graph.levels, level);
   if (ctx.publicOnly && levelInfo.audience === 'hidden') return null;
-  let best: { ref: string; name: string; distance: number; key: string } | null = null;
-  for (const place of ctx.graph.places) {
-    if (place.level !== level || !LANDMARK_KINDS.has(place.kind)) continue;
-    if (ctx.publicOnly && place.audience === 'hidden') continue;
-    if (
-      exclude !== null &&
-      (wayfindingRefKey(place.ref) === wayfindingRefKey(exclude.ref) ||
-        place.name.trim().toLowerCase() === exclude.name.trim().toLowerCase())
-    ) {
-      continue;
-    }
-    const distance = distanceM(place.xy, at);
-    if (distance > WAYFINDING_V2_DIRECTIONS.landmarkM) continue;
+  const destination = ctx.route.end.place?.name.trim().toLowerCase() ?? null;
+  const junctions = junctionGrid(ctx, level);
+  let best: Candidate | null = null;
+  landmarkGrid(ctx, level).near(at, 1, (index) => {
+    const place = item(ctx.graph.places, index);
     const key = wayfindingRefKey(place.ref);
+    if (ctx.endPlaces.has(key) || place.name.trim().toLowerCase() === destination) return;
+    const distance = distanceM(place.xy, at);
+    if (distance > d.landmarkM) return;
     if (
-      best === null ||
-      distance < best.distance ||
-      (distance === best.distance && key < best.key)
+      best !== null &&
+      (distance > best.distance || (distance === best.distance && key >= best.key))
     ) {
-      best = { ref: place.ref, name: place.name, distance, key };
+      return;
     }
-  }
-  return best === null ? null : { ref: best.ref, name: best.name };
+    if (inBearing !== null) {
+      const radians = (inBearing * Math.PI) / 180;
+      const past =
+        (place.xy.x - at.x) * Math.cos(radians) + (place.xy.y - at.y) * Math.sin(radians);
+      if (past > d.landmarkPastM) return;
+    }
+    let nearerJunction = false;
+    junctions.near(place.xy, 1, (other) => {
+      if (other !== node && distanceM(item(ctx.graph.nodes, other).xy, place.xy) < distance) {
+        nearerJunction = true;
+      }
+    });
+    if (nearerJunction) return;
+    best = { index, distance, key };
+  });
+  const found = best as Candidate | null;
+  if (found === null) return null;
+  const place = item(ctx.graph.places, found.index);
+  return { ref: place.ref, name: place.name, at: found.distance <= d.landmarkAtM };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -635,7 +1091,8 @@ function landmarkNear(
 
 /** What a stretch of walking or driving goes to: what its sentence ends with. */
 type Target =
-  | { readonly kind: 'landmark' | 'place'; readonly ref: string; readonly name: string }
+  | { readonly kind: 'landmark'; readonly landmark: Landmark }
+  | { readonly kind: 'place'; readonly ref: string; readonly name: string }
   | { readonly kind: 'connector'; readonly change: WayfindingRouteChangeV2 }
   | null;
 
@@ -646,26 +1103,36 @@ interface Stretch {
   /** The path the whole stretch is on, when it is on one named path. */
   readonly path: { readonly ref: string | null; readonly name: string } | null;
   readonly target: Target;
+  /** The turn the stretch ends at, when it ends at one. */
+  readonly then: LegTurn | null;
 }
 
 const saysStretch = (stretch: Stretch) => stretch.distanceM >= WAYFINDING_V2_DIRECTIONS.minStretchM;
 
-function capitalised(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /**
- * "walk about 40 m along Main Street to Lift A"; nothing for a stretch too short to say.
- * Returns the distance said.
+ * "walk about 40 metres along Main Street to Lift A"; nothing for a stretch too short to say.
+ * With `then`, a stretch that heads for nothing named ends with the turn it reaches ("walk about
+ * 20 metres, then turn left"). Returns the distance said, and whether the clause says which way
+ * the stretch goes (a name, a connector, or the turn at its end).
  */
-function sayStretch(ctx: Context, s: Sentence, stretch: Stretch, capital: boolean): number | null {
-  if (!saysStretch(stretch)) return null;
+function sayStretch(
+  ctx: Context,
+  s: Sentence,
+  stretch: Stretch,
+  capital: boolean,
+  then: boolean,
+): { said: number | null; heads: boolean } {
+  if (!saysStretch(stretch)) return { said: null, heads: false };
   const spoken = wayfindingSpokenDistanceV2(stretch.distanceM);
   s.say(`${capital ? capitalised(ctx.verb) : ctx.verb} ${spoken.text}`);
-  if (stretch.path !== null) s.say(' along ').name('path', stretch.path.ref, stretch.path.name);
+  let heads = false;
+  if (stretch.path !== null) {
+    s.say(' along ').name('path', stretch.path.ref, stretch.path.name);
+    heads = true;
+  }
   const { target } = stretch;
   if (target !== null) {
-    s.say(' to ');
+    heads = true;
     if (target.kind === 'connector') {
       const { change } = target;
       const words =
@@ -674,12 +1141,18 @@ function sayStretch(ctx: Context, s: Sentence, stretch: Stretch, capital: boolea
           : change.to.outdoor
             ? 'the exit'
             : 'the entrance';
-      s.nameOr('connector', change.ref, change.name, words);
+      s.say(' to ').nameOr('connector', change.ref, change.name, words);
+    } else if (target.kind === 'landmark') {
+      s.say(target.landmark.at ? ' to ' : ' towards ');
+      s.name('landmark', target.landmark.ref, target.landmark.name);
     } else {
-      s.name(target.kind, target.ref, target.name);
+      s.say(' to ').name('place', target.ref, target.name);
     }
+  } else if (then && stretch.then !== null) {
+    s.say(`, then ${turnWords(stretch.then.turn, stretch.then.exit, false)}`);
+    heads = true;
   }
-  return spoken.metres;
+  return { said: spoken.metres, heads };
 }
 
 /** " on Level 1 of Main Building". */
@@ -703,29 +1176,35 @@ interface Draft {
   point: WayfindingCoordinate;
   line: WayfindingCoordinate[];
   turn: WayfindingTurnV2 | null;
+  exit: number | null;
   side: WayfindingSideV2 | null;
   offPathM: number | null;
   clearanceM: number | null;
+  needsMap: boolean;
 }
 
 /** "Take Lift A up to Level 1.", "Drive down Car Park Ramp to Basement 1.", "Go outside through Side Exit." */
 function sayChange(ctx: Context, s: Sentence, change: WayfindingRouteChangeV2): void {
   const { from, to } = change;
-  const words = CONNECTOR_WORDS[change.kind];
   const go = ctx.vehicle ? 'Drive' : 'Go';
   if (change.kind === 'entrance') {
     // An entrance joins two buildings' levels, or a building's and the ground outside (the
     // contract refuses any other), so it leads either outside or into another building.
     if (to.outdoor) {
-      s.say(`${go} outside through `).nameOr('connector', change.ref, change.name, words);
+      s.say(`${go} outside through `).nameOr('connector', change.ref, change.name, 'the exit');
     } else {
-      s.say(`${go} through `).nameOr('connector', change.ref, change.name, words);
-      s.say(' into ').nameOr('building', to.building, to.buildingName, 'the building');
-      s.say(', on ').name('level', to.ref, to.name);
+      s.say(`${go} through `).nameOr('connector', change.ref, change.name, 'the entrance');
+      if (to.buildingName !== null) {
+        s.say(' into ').name('building', to.building, to.buildingName);
+        s.say(', on ').name('level', to.ref, to.name);
+      } else {
+        s.say(' to ').name('level', to.ref, to.name);
+      }
     }
     s.say('.');
     return;
   }
+  const words = CONNECTOR_WORDS[change.kind];
   const way = change.ordinalChange > 0 ? 'up' : change.ordinalChange < 0 ? 'down' : null;
   if (ctx.vehicle) {
     s.say(way === null ? 'Drive ' : `Drive ${way} `);
@@ -742,43 +1221,71 @@ function sayChange(ctx: Context, s: Sentence, change: WayfindingRouteChangeV2): 
   s.say('.');
 }
 
-/** The first step: where the route starts, how to reach the path, and the first stretch. */
+/** Which way to turn on reaching the path from off it: null for straight on. */
+function sideOnReaching(angle: number): WayfindingTurnV2 | null {
+  const d = WAYFINDING_V2_DIRECTIONS;
+  const size = Math.abs(angle);
+  if (size < d.aheadDeg) return null;
+  if (size > 180 - d.aheadDeg) return 'around';
+  return angle > 0 ? 'left' : 'right';
+}
+
+/**
+ * The first step: where the route starts, how to reach the path and which way to turn there
+ * (`onReaching`, when the start is at least `minStretchM` off it), and the first stretch.
+ */
 function startStep(
   ctx: Context,
   stretch: Stretch,
-  draft: Omit<Draft, 'kind' | 'sentence' | 'saidM'>,
+  onReaching: { turn: WayfindingTurnV2 | null } | null,
+  draft: Omit<Draft, 'kind' | 'sentence' | 'saidM' | 'needsMap'>,
 ): Draft {
   const { start } = ctx.route;
   const d = WAYFINDING_V2_DIRECTIONS;
   const s = new Sentence();
   const far = start.offPathM > d.sayOffPathM;
   const off = wayfindingSpokenDistanceV2(start.offPathM).text;
-  let said: number | null = null;
+  const walk = saysStretch(stretch);
+  /** ", then turn left and walk about …", or ", then walk about …" when straight on. */
+  const thenOnPath = () => {
+    if (onReaching === null) return sayStretch(ctx, s, stretch, false, true);
+    if (onReaching.turn !== null) {
+      s.say(`, then ${TURN_WORDS[onReaching.turn]}`);
+      if (walk) s.say(' and ');
+    } else if (walk) {
+      s.say(', then ');
+    }
+    return sayStretch(ctx, s, stretch, false, false);
+  };
+  let result = { said: null as number | null, heads: false };
   if (start.place === null) {
     s.say('You are');
     if (start.level.outdoor) s.say(' outside');
     else sayLevel(s, start.level);
     if (far) {
       s.say(`, ${off} from the nearest ${ctx.pathWord}. Go to it`);
-      if (saysStretch(stretch)) s.say(', then ');
-      said = sayStretch(ctx, s, stretch, false);
-      s.say('.');
-    } else {
-      s.say('.');
-      if (saysStretch(stretch)) s.say(' ');
-      said = sayStretch(ctx, s, stretch, true);
-      if (said !== null) s.say('.');
+      result = thenOnPath();
+    } else if (onReaching !== null) {
+      s.say(`. Go to the ${ctx.pathWord}`);
+      result = thenOnPath();
+    } else if (walk) {
+      s.say('. ');
+      result = sayStretch(ctx, s, stretch, true, true);
     }
-  } else if (far || saysStretch(stretch)) {
+    s.say('.');
+  } else if (far || onReaching !== null || walk) {
     s.say('From ').name('place', start.place.ref, start.place.name);
     if (!start.level.outdoor) sayLevel(s, start.level);
     if (far) {
       s.say(`, go to the ${ctx.pathWord} ${off} away`);
-      if (saysStretch(stretch)) s.say(', then ');
+      result = thenOnPath();
+    } else if (onReaching !== null) {
+      s.say(`, go to the ${ctx.pathWord}`);
+      result = thenOnPath();
     } else {
       s.say(', ');
+      result = sayStretch(ctx, s, stretch, false, true);
     }
-    said = sayStretch(ctx, s, stretch, false);
     s.say('.');
   } else {
     s.say('Start at ').name('place', start.place.ref, start.place.name);
@@ -795,15 +1302,18 @@ function startStep(
     ...draft,
     kind: 'start',
     sentence: s,
-    saidM: said,
+    saidM: result.said,
+    turn: onReaching?.turn ?? null,
     offPathM: far ? start.offPathM : null,
     clearanceM,
+    needsMap: walk && onReaching === null && !result.heads,
   };
 }
 
 /**
- * "Room 1.01 is on your left", "…, about 8 m from the path", "You have arrived at Room 1.01",
- * "Room 1.01 is about 8 m from the path here". Returns the distance off the path when said.
+ * "Your destination, Room 1.01, is on your left", "…, about 8 metres from the path", "You have
+ * arrived at Room 1.01", "Your destination is about 8 metres from the path here". Returns the
+ * distance off the path when said.
  */
 function sayArrival(
   ctx: Context,
@@ -815,8 +1325,8 @@ function sayArrival(
   const far = end.offPathM > WAYFINDING_V2_DIRECTIONS.sayOffPathM;
   const off = wayfindingSpokenDistanceV2(end.offPathM).text;
   const destination = () => {
-    if (end.place === null) s.say('Your destination');
-    else s.name('place', end.place.ref, end.place.name);
+    s.say('Your destination');
+    if (end.place !== null) s.say(', ').name('place', end.place.ref, end.place.name).say(',');
   };
   if (side === null) {
     if (!far && here === 'here') {
@@ -833,6 +1343,18 @@ function sayArrival(
   if (far) s.say(`, ${off} from the ${ctx.pathWord}`);
   return far ? end.offPathM : null;
 }
+
+const draftDefaults = {
+  saidM: null,
+  toLevel: null,
+  change: null,
+  turn: null,
+  exit: null,
+  side: null,
+  offPathM: null,
+  clearanceM: null,
+  needsMap: false,
+} as const;
 
 /** The one step of a route of no length. */
 function aloneStep(ctx: Context): Draft {
@@ -856,21 +1378,21 @@ function aloneStep(ctx: Context): Draft {
   }
   s.say('.');
   return {
+    ...draftDefaults,
     kind: 'arrive',
     sentence: s,
     distanceM: 0,
-    saidM: null,
     level: end.level,
-    toLevel: null,
     leg: 0,
-    change: null,
     point: [end.point[0], end.point[1]],
     line: [[end.point[0], end.point[1]]],
-    turn: null,
-    side: null,
     offPathM,
-    clearanceM: null,
   };
+}
+
+function freezeLevel(level: WayfindingRouteLevelV2): WayfindingRouteLevelV2 {
+  const { index, ref, name, shortName, ordinal, building, buildingName, outdoor } = level;
+  return Object.freeze({ index, ref, name, shortName, ordinal, building, buildingName, outdoor });
 }
 
 function freeze(draft: Draft): WayfindingStepV2 {
@@ -879,39 +1401,46 @@ function freeze(draft: Draft): WayfindingStepV2 {
   return Object.freeze({
     kind: draft.kind,
     text: draft.sentence.text,
+    parts: Object.freeze(draft.sentence.parts.map((part) => Object.freeze({ ...part }))),
     distanceM: draft.distanceM,
     saidM: draft.saidM,
-    level: draft.level,
-    toLevel: draft.toLevel,
+    level: freezeLevel(draft.level),
+    toLevel: draft.toLevel === null ? null : freezeLevel(draft.toLevel),
     leg: draft.leg,
     change: draft.change,
     point: coordinate(draft.point),
     line: Object.freeze(draft.line.map(coordinate)),
     turn: draft.turn,
+    exit: draft.exit,
     side: draft.side,
     offPathM: draft.offPathM,
     clearanceM: draft.clearanceM,
-    names: Object.freeze(draft.sentence.names.map((name) => Object.freeze({ ...name }))),
+    needsMap: draft.needsMap,
+    names: Object.freeze(draft.sentence.names.map((name) => Object.freeze(name))),
   });
 }
 
 /**
  * The directions for a route of `findWayfindingRouteV2`, given the graph it was found on (for
  * junctions and landmarks): an ordered, frozen list of steps. The route's audience decides what
- * may be named. Throws a TypeError for anything that is not a route or a graph, and for a route
- * that does not match the graph.
+ * may be named. Throws a TypeError for anything that is not a graph or not shaped as a route,
+ * and for a route that does not match the graph (`checkRoute`).
  *
  * Each step's `text` is plain text built from fixed phrases and the map's names as they are. The
- * caller must show it as text (a text node, `textContent`), never as HTML.
+ * caller must show it as text (a text node, `textContent`), never as HTML; `parts` gives the
+ * same sentence with the names apart.
  */
 export function describeWayfindingRouteV2(
   route: WayfindingRouteV2,
   graph: WayfindingGraphV2,
 ): readonly WayfindingStepV2[] {
   if (!WayfindingGraphV2.is(graph)) throw new TypeError('Directions need a wayfinding graph.');
-  const value: unknown = route;
-  if (typeof value !== 'object' || value === null || !('kind' in value) || value.kind !== 'route') {
-    throw new TypeError('Directions need a route.');
+  if (!isRouteShape(route)) {
+    throw new TypeError('Directions need a route of findWayfindingRouteV2, whole and unchanged.');
+  }
+  const endPlaces = new Set<string>();
+  for (const end of [route.start, route.end]) {
+    if (end.place !== null) endPlaces.add(wayfindingRefKey(end.place.ref));
   }
   const ctx: Context = {
     route,
@@ -921,6 +1450,9 @@ export function describeWayfindingRouteV2(
     frame: localFrame(graph.origin),
     verb: route.profile === 'vehicle' ? 'drive' : route.profile === 'step_free' ? 'go' : 'walk',
     pathWord: route.profile === 'vehicle' ? 'road' : 'path',
+    endPlaces,
+    landmarkGrids: new Map(),
+    junctionGrids: new Map(),
   };
   checkRoute(ctx);
   const d = WAYFINDING_V2_DIRECTIONS;
@@ -932,13 +1464,13 @@ export function describeWayfindingRouteV2(
   }
 
   const drafts: Draft[] = [];
-  const lines: Line[] = [];
+  let lastLeg: LegShape | null = null;
   route.legs.forEach((leg, legIndex) => {
     const { line, joints, spans } = readLeg(ctx, leg);
-    lines.push(line);
-    const turns = turnsOf(ctx, line, joints);
+    const { turns, raw } = turnsOf(ctx, line, joints);
+    lastLeg = { line, turns, raw };
     const landmarks = turns.map((turn) =>
-      landmarkNear(ctx, leg.level.index, item(line.xy, turn.vertex), null),
+      landmarkNear(ctx, leg.level.index, item(line.xy, turn.vertex), turn.inBearing, turn.node),
     );
     const change = route.changes[legIndex];
     const legTarget: Target =
@@ -948,9 +1480,11 @@ export function describeWayfindingRouteV2(
           ? null
           : { kind: 'place', ref: endPlace.ref, name: endPlace.name };
 
-    // The stretches between the leg's start, its turns and its end.
+    // The stretches between the leg's start, its turns and its end; the pieces of each found by
+    // walking the pieces once.
     const marks = [0, ...turns.map((turn) => turn.vertex), line.xy.length - 1];
     const stretches: Stretch[] = [];
+    let piece = 0;
     for (let k = 0; k + 1 < marks.length; k += 1) {
       const from = item(marks, k);
       const to = item(marks, k + 1);
@@ -960,37 +1494,52 @@ export function describeWayfindingRouteV2(
         ? legTarget
         : landmark === null
           ? null
-          : { kind: 'landmark', ref: landmark.ref, name: landmark.name };
+          : { kind: 'landmark', landmark };
       // The last stretch takes the leg's own length less the rest, so the lengths add up.
       const distance = (isLast ? leg.lengthM : item(line.along, to)) - item(line.along, from);
-      const pieces = leg.pieces.filter((_, n) => {
-        const [a, b] = item(spans, n);
-        return a < to && b > from;
-      });
-      const name = pieces[0]?.name ?? null;
-      const onePath = name !== null && pieces.every((piece) => piece.name === name);
+      while (piece < spans.length && item(item(spans, piece), 1) <= from) piece += 1;
+      let name: string | null | undefined;
+      let ref: string | null = null;
+      for (let q = piece; q < spans.length && item(item(spans, q), 0) < to; q += 1) {
+        const current = item(leg.pieces, q);
+        if (name === undefined) {
+          name = current.name;
+          ref = current.ref;
+        } else if (current.name !== name) {
+          name = null;
+        }
+      }
       stretches.push({
         distanceM: Math.max(0, distance),
         line: line.coordinates.slice(from, to + 1).map((point) => [point[0], point[1]]),
-        path: onePath ? { ref: pieces[0]?.ref ?? null, name } : null,
+        path: name === undefined || name === null ? null : { ref, name },
         target,
+        then: isLast ? null : (turns[k] ?? null),
       });
     }
     const first = item(stretches, 0);
-    const base = {
-      level: leg.level,
-      toLevel: null,
-      leg: legIndex,
-      change: null,
-      turn: null,
-      side: null,
-      offPathM: null,
-      clearanceM: null,
-    };
+    const base = { ...draftDefaults, level: leg.level, leg: legIndex };
 
     if (legIndex === 0) {
+      // Which way to turn on reaching the path: from the way the start comes to it, and the way
+      // the route sets off (up to its first turn or bend).
+      let onReaching: { turn: WayfindingTurnV2 | null } | null = null;
+      if (route.start.offPathM >= d.minStretchM && line.length > 0) {
+        let firstMark = line.length;
+        for (let n = 1; n < line.xy.length - 1; n += 1) {
+          if (Math.abs(item(raw, n)) >= d.straightBelowDeg) {
+            firstMark = item(line.along, n);
+            break;
+          }
+        }
+        const head = turns[0];
+        if (head !== undefined) firstMark = Math.min(firstMark, item(line.along, head.vertex));
+        const setOff = bearing(item(line.xy, 0), pointAt(line, Math.min(d.lookM, firstMark)));
+        const approach = bearing(metres(route.start.asked), item(line.xy, 0));
+        onReaching = { turn: sideOnReaching(turnBetween(approach, setOff)) };
+      }
       drafts.push(
-        startStep(ctx, first, {
+        startStep(ctx, first, onReaching, {
           ...base,
           distanceM: first.distanceM,
           point: [route.start.point[0], route.start.point[1]],
@@ -1000,7 +1549,7 @@ export function describeWayfindingRouteV2(
     } else if (leg.pieces.length > 0) {
       if (saysStretch(first)) {
         const s = new Sentence();
-        const said = sayStretch(ctx, s, first, true);
+        const { said, heads } = sayStretch(ctx, s, first, true, true);
         s.say('.');
         drafts.push({
           ...base,
@@ -1010,6 +1559,7 @@ export function describeWayfindingRouteV2(
           saidM: said,
           point: item(first.line, 0),
           line: first.line,
+          needsMap: !heads,
         });
       } else {
         // Too short to say: the change of level before it carries it.
@@ -1020,11 +1570,13 @@ export function describeWayfindingRouteV2(
     }
     turns.forEach((turn, k) => {
       const stretch = item(stretches, k + 1);
-      const s = new Sentence().say(TURN_WORDS[turn.turn]);
+      const s = new Sentence().say(turnWords(turn.turn, turn.exit, true));
       const landmark = landmarks[k] ?? null;
-      if (landmark !== null) s.say(' at ').name('landmark', landmark.ref, landmark.name);
+      if (landmark !== null) {
+        s.say(landmark.at ? ' at ' : ' near ').name('landmark', landmark.ref, landmark.name);
+      }
       if (saysStretch(stretch)) s.say(' and ');
-      const said = sayStretch(ctx, s, stretch, false);
+      const { said } = sayStretch(ctx, s, stretch, false, false);
       s.say('.');
       drafts.push({
         ...base,
@@ -1035,6 +1587,7 @@ export function describeWayfindingRouteV2(
         point: item(stretch.line, 0),
         line: stretch.line,
         turn: turn.turn,
+        exit: turn.exit,
       });
     });
     if (change !== undefined) {
@@ -1045,7 +1598,6 @@ export function describeWayfindingRouteV2(
         kind: change.kind === 'entrance' ? 'door' : 'change_level',
         sentence: s,
         distanceM: change.lengthM,
-        saidM: null,
         level: change.from,
         toLevel: change.to,
         change: legIndex,
@@ -1058,49 +1610,54 @@ export function describeWayfindingRouteV2(
     }
   });
 
-  // The arrival: its side from the direction of the last `lookM` of the last leg, when that has
-  // any length; after a change of level straight to the end, there is no direction to say it from.
-  const line = item(lines, lines.length - 1);
+  // The arrival. Its side is taken against the way the route comes in: measured back from the
+  // end over `lookM`, but never further back than the last turn or the last vertex where the
+  // line bends by `straightBelowDeg` or more, so a turn just before the end is not cut across.
+  // After a change of level straight to the end, there is no direction to say it from.
+  const final = lastLeg as LegShape | null;
   let side: WayfindingSideV2 | null = null;
-  if (line.length > 0 && route.end.offPathM >= d.atPlaceM) {
+  if (final !== null && final.line.length > 0) {
+    const { line, turns, raw } = final;
+    let lastMark = 0;
+    for (let n = line.xy.length - 2; n >= 1; n -= 1) {
+      if (Math.abs(item(raw, n)) >= d.straightBelowDeg) {
+        lastMark = item(line.along, n);
+        break;
+      }
+    }
+    const tail = turns[turns.length - 1];
+    if (tail !== undefined) lastMark = Math.max(lastMark, item(line.along, tail.vertex));
     const end = item(line.xy, line.xy.length - 1);
-    const heading = bearing(pointAt(line, line.length - d.lookM), end);
-    const angle = turnBetween(heading, bearing(end, metres(route.end.asked)));
-    const size = Math.abs(angle);
-    side =
-      size <= d.aheadDeg
-        ? 'ahead'
-        : size >= 180 - d.aheadDeg
-          ? 'behind'
-          : angle > 0
-            ? 'left'
-            : 'right';
+    const arrivalBearing = bearing(pointAt(line, Math.max(line.length - d.lookM, lastMark)), end);
+    if (route.end.offPathM >= d.atPlaceM) {
+      const angle = turnBetween(arrivalBearing, bearing(end, metres(route.end.asked)));
+      const size = Math.abs(angle);
+      side =
+        size <= d.aheadDeg
+          ? 'ahead'
+          : size >= 180 - d.aheadDeg
+            ? 'behind'
+            : angle > 0
+              ? 'left'
+              : 'right';
+    }
   }
   const s = new Sentence();
   const offPathM = sayArrival(ctx, s, side, 'here');
-  const landmark = landmarkNear(
-    ctx,
-    route.end.level.index,
-    metres(route.end.point),
-    endPlace === null ? null : { ref: endPlace.ref, name: endPlace.name },
-  );
+  const landmark = landmarkNear(ctx, route.end.level.index, metres(route.end.point), null, null);
   if (landmark !== null) s.say(', near ').name('landmark', landmark.ref, landmark.name);
   s.say('.');
   drafts.push({
+    ...draftDefaults,
     kind: 'arrive',
     sentence: s,
     distanceM: 0,
-    saidM: null,
     level: route.end.level,
-    toLevel: null,
     leg: route.legs.length - 1,
-    change: null,
     point: [route.end.point[0], route.end.point[1]],
     line: [[route.end.point[0], route.end.point[1]]],
-    turn: null,
     side,
     offPathM,
-    clearanceM: null,
   });
   return Object.freeze(drafts.map(freeze));
 }
