@@ -583,6 +583,7 @@ from: CMS-20
 
 **Notes**
 - 16 Dec: Build started on branch claude/licence-key-pathway-ee917f as the staff-approved licence pathway. Spec: docs/licence-phase-1-build-spec.md there (PROPOSED). The holding-screen code moves to the e-mail phase. The database slice waits for Michael's yes (spec section 10).
+- 16 Dec: Michael, 16 Dec: "Yes to all" to the recommended choices of spec section 10: the licence table, the app's read right, the counting function, the read-only rule, staff commands in the provisioning tool, and the limits accepted for this phase.
 
 ### CMS-106
 from: CMS-20
