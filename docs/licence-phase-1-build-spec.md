@@ -1,6 +1,6 @@
 # Staff-approved licences, phase 1: build spec
 
-Date: 2026-12-16. Branch: `claude/licence-key-pathway-ee917f`. Board: CMS-20, and the work of card CMS-105 as this pathway shapes it. Status: **PROPOSED**. Michael asked for the build to start on this branch ("Let's start the first phase in this branch"). The items in section 10 need his yes before the slice that uses them is built.
+Date: 2026-12-16. Branch: `claude/licence-key-pathway-ee917f`. Board: CMS-20, and the work of card CMS-105 as this pathway shapes it. Status: **the choices of section 10 are APPROVED by Michael, 2026-12-16 ("Yes to all")**; the rest of this note is the design that follows from them. Michael asked for the build to start on this branch ("Let's start the first phase in this branch").
 
 **How to read this.** Section 0 is the whole thing in plain words. Sections 1 to 3 say what was decided and why. Sections 4 to 9 are for the engineers and the reviewer. Section 10 lists what Michael must approve. Section 11 is the build order.
 
@@ -295,6 +295,8 @@ The list is capped at the 50 newest. The staff id, the request reference and the
 ## 10. What needs Michael's yes
 
 The repository's rule: a migration, a grant to a database role, a `sec.*` function, an allow-list or register entry and a decision-register row are the owner's to approve. Each item has a recommendation.
+
+**APPROVED by Michael, 2026-12-16.** Asked "Do you approve the recommended choices in section 10: yes to all, or do you have changes?", he answered: "Yes to all". So every "Recommended" column below is what is built. Two things his answer could not supply and are still his to give: the names for item 19, and his reading of the drafted decision-register row of item 14 before the enforcement slices merge.
 
 **A. The database (needed before slice S2).**
 
