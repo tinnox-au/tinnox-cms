@@ -1,6 +1,6 @@
 # Wayfinding: indoor and outdoor maps on TINNOX CMS (milestone plan)
 
-Date: 2026-12-10, revised three times on 2026-12-15. Status: **PROPOSED**, except W12 (Michael, 14 December 2026: "start phase 0") W5 (Michael, 15 December 2026: wayfinding screens are touch screens) W14 (the same day: "ok keep touch first") and W16 (the same day: wayfinding is switched on per customer). Phase 1 was started on 15 December 2026 (Michael: "okay, start phase 1"; section 9). Phase 0 steps 0.1 to 0.3 are done on branch `claude/wayfinding-stage-1a` (two local commits, not yet a pull request; section 14.3); the walk on a phone, step 0.4, is left. No board card exists yet (section 12 proposes them; the board changes only on Michael's word). Every claim about this repository was read at `origin/main` `bc580ec` on 10 December and again at `45bde6a` on 15 December 2026; the prototype was read in its own worktree; no figure is measured. Written by Opus 5.5 from the repository, the two earlier wayfinding sessions (27 and 28 November 2026), TINNOX's bid requirements report and web research done on 10 December 2026. Revised by Fable 5.2 on 15 December after a second study of signage products that have wayfinding (section 3.8) and a second read of the code, and again the same day when Michael decided that wayfinding screens are touch screens (section 14.4). The reviews are recorded in section 14; sources are in section 13.
+Date: 2026-12-10, revised three times on 2026-12-15. Status: **PROPOSED**, except W12 (Michael, 14 December 2026: "start phase 0") W5 (Michael, 15 December 2026: wayfinding screens are touch screens) W14 (the same day: "ok keep touch first") and W16 (the same day: wayfinding is switched on per customer). Phase 1 was started on 15 December 2026 (Michael: "okay, start phase 1"; section 9). Phase 0 steps 0.1 to 0.3 are done on branch `claude/wayfinding-stage-1a` (section 14.3), and phase 1 steps 1.1 to 1.6 on branch `claude/wayfinding-phase-1`, cut from it (section 14.7); both are local, not yet pull requests. Left: the walk on a phone (step 0.4) and the measurements on a phone and the Pi 5 (step 1.7). No board card exists yet (section 12 proposes them; the board changes only on Michael's word). Every claim about this repository was read at `origin/main` `bc580ec` on 10 December and again at `45bde6a` on 15 December 2026; the prototype was read in its own worktree; no figure is measured. Written by Opus 5.5 from the repository, the two earlier wayfinding sessions (27 and 28 November 2026), TINNOX's bid requirements report and web research done on 10 December 2026. Revised by Fable 5.2 on 15 December after a second study of signage products that have wayfinding (section 3.8) and a second read of the code, and again the same day when Michael decided that wayfinding screens are touch screens (section 14.4). The reviews are recorded in section 14; sources are in section 13.
 
 Sources in the repository: `docs/decisions-2026-11.md` (DEC-13, DEC-17, DEC-23, DEC-33, DEC-35, DEC-36, DEC-40); `docs/security/threat-model.md`; `docs/security/control-matrix.md`; `docs/tinnox-mvp-spec.md` section 9 (interactive kiosks and touch out of release 1); `docs/yodeck-gap-analysis-2026-11-28.md` (the wayfinding row); `docs/deployment-plan-2026-11-24.md` section 8.1 (hostnames); `docs/sso-design.md`; `docs/implementation-backlog.md` (H1, Epic J). Outside it: TINNOX's bid requirements report and matrix (rows TR-50 to TR-62 and TR-126), and Part E1 of the Monash wayfinding tender, both in Michael's bid folder.
 
@@ -465,7 +465,7 @@ Gate: the synthetic site routes on foot, step-free and by vehicle across levels;
 | 2.3 | The public route `/map/v1/open`: lookup, same 404, Origin refusal, failure guard, limits, counts | Fable | Opus | M |
 | 2.4 | Portal: Apps › Wayfinding, import with the checker's list, publish with the public preview and the confirmation, links with QR codes and print sheets | Opus | Opus | L |
 | 2.5 | The page loads through the link; the deep-link contract written down; the page's "About this map" text and the privacy statement's paragraph, for a lawyer's read before the first external customer | Sonnet | Opus | S |
-| 2.6 | Edge, Dockerfile and test-site deploy of `map.test.tinnox-one.com.au`. From the phase 0 review, before the page is public: no source maps served; the page's bundle no longer carries the portal's route and role tables (it imports the whole contracts package today); MapLibre's BSD-3 notice ships with the build; `img-src` narrowed if MapLibre draws without `data:` and `blob:`; lint for the HTML MapLibre makes of a source's attribution | Opus | Fable: a new public host | S |
+| 2.6 | Edge, Dockerfile and test-site deploy of `map.test.tinnox-one.com.au`. From the phase 0 review, before the page is public: no source maps served; the page's bundle no longer carries the portal's route and role tables (it imports the whole contracts package today); MapLibre's BSD-3 notice ships with the build; `img-src` narrowed if MapLibre draws without `data:` and `blob:`; lint for the HTML MapLibre makes of a source's attribution. From the phase 1 page review: visitors see no checker text, neither faults nor warnings, only a fixed sentence when a map cannot be shown; the finding lists stay behind a development-only switch, with a build check that the public build holds none | Opus | Fable: a new public host | S |
 | 2.7 | Threat model T23 to T29, controls, residuals; cross-organisation, roles and audit tests; an end-to-end journey from import to a route on an emulated phone | Opus | Fable | M |
 | 2.8 | Review of the whole phase, security first | | Fable | M |
 
@@ -737,3 +737,37 @@ Branch `claude/wayfinding-phase-1`, commit `245bca1`, local. Built by Fable 5.2,
 **Added beyond the plan's lists:** the kinds shop, food, ATM and escalator; `audience` on levels and buildings; names on paths and connectors. Place names need not be unique in format 2; a place is found by its reference.
 
 **Then:** steps 1.2, 1.3, 1.5 and the map of 1.6 run side by side, each in its own worktree. They run as subagents, not as sessions: the app starts a session only on Michael's own message, and step 1.1 finished on a background notice.
+
+### 14.7 Phase 1, steps 1.1 to 1.6 (2026-12-15 to 2026-12-17)
+
+Branch `claude/wayfinding-phase-1`, cut from `claude/wayfinding-stage-1a`, local. Every step was built in its own worktree, reviewed on another model until its findings were closed, and merged by the director (this session, on Fable 5.2 and, from 17 December, on Opus 5.5 after the Fable limit). Step 1.7 is Michael's, with the phone and the Pi 5.
+
+| Step | Built by | Reviewed by | Rounds | Findings fixed |
+|---|---|---|---|---|
+| 1.1 Format 2 | Fable 5.2 | Opus 5.5 | 2 | 1 High, 6 Medium, 8 Low |
+| 1.2 Checker and public map | Fable 5.2 (last round finished on Opus 5.5) | Opus 5.5 | 3 | 2 Medium, 10 Low |
+| 1.3 Graph and route finder | Opus 5.5 | Fable 5.2 | 3 | 1 High, 4 Medium, 13 Low; a failing test seed was the test's error |
+| 1.4 Directions as text | Opus 5.5 | Fable 5.2, then the director's own sweeps | 5 | 4 High, 8 Medium, several Low |
+| 1.5 IMDF in and out | Opus 5.5 | Fable 5.2 | 3 | 1 High, 9 Medium, 13 Low |
+| 1.6 Shopping centre test site | Sonnet 5.5 | Opus 5.5 | 2 | 2 Medium, several Low |
+| 1.6 Phone page on levels | Sonnet 5.5 | Opus 5.5 | 3 | 4 Medium, several Low |
+
+The step 1.2 round that Fable could not finish was completed by Opus, so that round was built and checked on one model; the director confirmed its main fix with the reviewer's own probe. A hook keeps a session out of other worktrees, so the director applied that round to this branch as a patch instead.
+
+**What phase 1 delivers:** format 2 with levels, connectors, one-way rules for vehicles and for everyone, clearances and audiences; a bounded parser for anything from outside; a checker that is the only way to a checked map and that a property test holds to the route finder's answers (about 85,000 questions a run, none disagreeing); the public part of a map; routes on foot, step-free and by vehicle across levels, with closures; directions as text with landmarks; IMDF in and out; a made-up shopping centre on five levels; the phone page on levels, routing only on the public map.
+
+**Decisions taken by the director on the reviews, for Michael to confirm or reverse:**
+
+1. A place's door is the nearest path of its level; a traveller who cannot use it stands on another path only within 3 m more, or has no route. So vehicle destinations sit beside a road.
+2. A public place whose nearest path is hidden is a fault (the phone, holding only the public map, would otherwise route to another door). Two paths within 0.5 m of each other for more than 2 m are a fault (a copy could undo a one-way path).
+3. Indoors a place warns at 5 m from a path and is refused at 15 m; outdoors 20 m and 50 m. A clearance under 1.5 m on a vehicle way is warned as a likely slip.
+4. Step-free never takes stairs or escalators, whatever their flag; a vehicle needs a clearance strictly above its height, and the page refuses heights under 1.5 m.
+5. Everything that routes for the public routes on the derived public map, never on the whole map with the public audience.
+6. Directions: junctions closer than the checker's indoor snap distance (0.5 m) are one junction; on a checked map every junction is said on its own. Each order is given once: a stretch says where it ends ("to a left turn") and the next step says what to do. Two exits on one side are "the gentler" and "the sharper"; three or more are counted from straight ahead.
+7. For the public, a junction whose only other ways are hidden is no junction, and a hidden exit is not counted.
+8. The import from IMDF never invents vehicle access, a direction, step-free (except lifts) or a door between levels of different ordinals; back-of-house rooms come in hidden.
+9. GPS: the position's level is fixed when GPS is chosen (the outdoor level of ordinal 0); a fix whose centre is inside a public building is indoors and is not routed from.
+
+**Moved to later steps:** the public page shows visitors no checker text (step 2.6). A faster closed-form calculation of the side-by-side test is prepared but not applied; step 1.7 shows whether a phone needs it.
+
+**Checked on the combined branch:** lint, typecheck, format, the docs, controls, shortcuts and migrations checks, the page build, and the unit project (11,264 tests) passed. In five full runs, one run had two failures that did not repeat; they match the known timing tests under load but were not identified. Not done: integration and browser suites (no API, database or portal change), a phone, Safari, a screen reader, the Pi 5.
