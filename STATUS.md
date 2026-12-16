@@ -541,6 +541,14 @@ from: CMS-20
 ### CMS-100
 from: CMS-20
 
+Stripe keeps billing data outside Australia: business name, ABN, billing contact, address and card details. DEC-13 says customer data stays in Australia and names no payment provider. Design: docs/self-serve-signup-and-billing-design.md section 7.11 and decision 12.
+
+**Options**
+- a) Yes: a named exception to DEC-13 for billing data held by Stripe, stated in the privacy statement; a customer who cannot accept it pays by invoice
+- b) No Stripe: invoices only
+
+**Recommend** a)
+
 ### CMS-101
 from: CMS-20
 
