@@ -537,6 +537,9 @@ Deploy run 16 Dec succeeded; test's portal stylesheet serves the phone-narrow ru
 ### CMS-98
 from: CMS-20
 
+**Notes**
+- 16 Dec: Draft PR 199 is open and must not be merged yet (Michael, 16 Dec: "don't merge this pull request yet"): he is choosing between this open-subscription pathway and licence keys granted by TINNOX
+
 ### CMS-99
 from: CMS-20
 
