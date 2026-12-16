@@ -487,8 +487,10 @@ function itemOf(cache: ItemCache, mediaId: string | null, appId: string | null):
 }
 
 /**
- * The item's name as the files write it: "Deleted app" or "Unknown item" when it has none (a web
- * page whose row is gone is an unknown item, as the portal names it).
+ * The item's name as the files write it: "Deleted app" or "Unknown item" when it has none. A web
+ * page whose row is gone is still "Unknown item" here, while the portal's page has named it
+ * "Deleted web page" since CMS-18 step 8; aligning the files is an open follow-up
+ * (docs/portal-v2/stage-c-web-pages.md 9.7).
  */
 function itemNameCell(item: Item): string {
   if (item.ref.name !== null) return item.ref.name;

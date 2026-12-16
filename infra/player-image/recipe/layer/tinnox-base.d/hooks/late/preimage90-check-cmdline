@@ -3,7 +3,8 @@
 # Fails the build when the kernel command line does not match its variant (README.md section
 # 15): the test build turns off the Wi-Fi driver's WPA3 (SAE) feature with
 # brcmfmac.feature_disable=0x2282000, the field build must not. And, on both, exactly the words
-# step 4 allows (section 16.8), the read-only root as its switch says. A late preimage hook, because
+# step 4 allows (section 16.8), the read-only root as its switch says, and cgroup_enable=memory
+# (the kernel's memory controller, which the web window's limit needs: section 20.2). A late preimage hook, because
 # linux-base assembles the command line from every layer's cmdline.d fragments in its own late
 # preimage hook, after postbuild10-check-variant has run, and the Raspberry Pi device layer's
 # late hook then installs it as /boot/firmware/cmdline.txt.
@@ -46,8 +47,14 @@ esac
 # like) could open a shell or undo a piece of the hardening; those are for a person at a test
 # device, never in an image. panic=10 makes a failure in the initramfs, or an early kernel panic,
 # restart the board instead of opening a root shell or halting. Without recurse=0, overlayroot
-# would put /data under a RAM overlay too.
-want=('console=serial0,115200' console=tty1 fsck.repair=yes rootwait 'root=PARTUUID=*-02' panic=10)
+# would put /data under a RAM overlay too. cgroup_enable=memory turns the kernel's memory
+# controller on: Raspberry Pi's device tree puts cgroup_disable=memory on the command line before
+# these words, and without the controller no unit's MemoryMax= is in force, the web window's
+# above all (README.md 20.2; the bench Pi, 15 December 2026). It is required on both builds and
+# with any switch; cgroup_disable= and any second cgroup_enable= are refused as every unlisted
+# word is.
+want=('console=serial0,115200' console=tty1 fsck.repair=yes rootwait 'root=PARTUUID=*-02' panic=10
+   cgroup_enable=memory)
 if igconf isy tinnox_hardening_overlay; then
    want+=(overlayroot=tmpfs:recurse=0)
 fi

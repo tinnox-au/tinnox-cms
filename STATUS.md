@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 97
+next_id: 109
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -15,7 +15,10 @@ reviewed: never
 
 ## You decide
 
-None.
+| Id | Decision | With | Since |
+|---|---|---|---|
+| CMS-100 | Open sign-up: decide whether Stripe may hold billing data outside Australia (a named exception to DEC-13); needed before any Stripe code | - | 16 Dec |
+| CMS-101 | Open sign-up: decide how a self-serve customer orders a TINNOX player; it gates the day the product opens | - | 16 Dec |
 
 ## Waiting on others
 
@@ -39,6 +42,13 @@ None.
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
 | CMS-95 | Linux device: browser (Chromium) updates without a visit; gates switching web pages on at sites nobody visits (DEC-49 E, RES-128), with the fix for RES-105 | proposed | - | 13 Dec |
+| CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
+| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
+| CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | proposed | - | 16 Dec |
+| CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
+| CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | proposed | - | 16 Dec |
+| CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
+| CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 
 ## To do
 
@@ -57,6 +67,7 @@ None.
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
+| CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | Michael 16 Dec | - | 16 Dec |
 
 ## In review
 
@@ -64,11 +75,13 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
+| CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-97 | 16 Dec | Screens table scrolls sideways by 12 px at 390 px phone width | #197 |
 | CMS-96 | 14 Dec | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | #188 |
 | CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
 | CMS-93 | 13 Dec | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | #173 |
@@ -106,10 +119,6 @@ None.
 | CMS-51 | 3 Dec | Linux player: clock survives a restart with no network; watchdog ladder in the supervisor (plan steps 16, 12) | #74 |
 | CMS-50 | 3 Dec | Linux image recipe with a separate /data partition; booted and checked on the Pi 5 on 2 Dec (plan step 2) | #73 |
 | CMS-49 | 3 Dec | Linux player: supervisor, state file, media files, device player build and the API's device origin (plan steps 1, 5 to 10) | #72 |
-| CMS-47 | 1 Dec | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | #70 |
-| CMS-46 | 1 Dec | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | #70 |
-| CMS-34 | 1 Dec | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | #69 |
-| CMS-33 | 1 Dec | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | #68 |
 
 ## Parked
 
@@ -186,6 +195,7 @@ from: CMS-3
 - 13 Dec: Step 1 contracts in PR 180, stacked on PR 177: address validator, manifest v6, webPages capability, publish codes, pending org.feature_set, supervisor web route schemas. Player reads v1-5 until step 4; step 2 must widen publication_manifest_shape to 6.
 - 13 Dec: Step 2 migration 0024 in PR 181, stacked on PR 180: web_pages_enabled flag (tinnox_app read-only), app type web, fallback image key, manifest v6; one grant. Awaiting Fable review.
 - 13 Dec: 13 Dec: step 7 portal PR 182 open (stacks on PR 180): Web pages page, add/edit/delete dialogs, switched-off state, playlist item, layout notices, push reasons; endpoints assumed of step 3 in apps/portal/src/api/webPageContract.ts and design note 9.2. Awaiting review.
+- 16 Dec: Pi bench runs recorded in PR 196 (docs only); RES-133's condition met.
 
 ### CMS-20
 from: CMS-13
@@ -193,6 +203,7 @@ from: CMS-13
 **Notes**
 - 19 Nov: Needs the production sign-in service (A3), an e-mail service and a payment provider. Reverses DEC-27 (no self-serve sign-up in release 1) for a later release. See DEC-35.
 - 19 Nov: Placeholder only (Michael, 19 Nov: no clear info yet). Unknown: pricing and plans, payment provider, trial or not, what a new sign-up gets.
+- 16 Dec: Design written: docs/self-serve-signup-and-billing-design.md (on its way to main under CMS-98). Stripe is the only payment provider; the free trial is deferred. The work is split into the Open sign-up cards CMS-98 to CMS-108
 
 ### CMS-25
 from: CMS-23
@@ -213,25 +224,6 @@ from: CMS-28
 
 **Evidence**
 PR 107 merged after PR 102; all CI green including the full quality job and End-to-end; migration 0019 with its upgrade test
-
-### CMS-33
-from: CMS-30
-
-**Notes**
-- 24 Nov: Steps: 38 session wake and layoutBoxes (LYX-01, LYX-02); 39 reads through useLoad; 40 raw-dialog ban; 41 to 41c draft saving, write errors, patchOf, version check on PUTs; 42 and 42a truncation, URL markers, announcements; 43 fetch ban; 44 and 44a.
-- 24 Nov: The live-region lint of step 42a waits for the screen-reader listening pass (CMS-6).
-
-**Evidence**
-Steps 38 to 44a merged in pull requests 63 to 67 (42a first half only; the second half waits for CMS-6); whole-group review fixed and the adoption plan's section 6.6 merged in pull request 68, with all checks green including End-to-end
-
-### CMS-34
-from: CMS-30
-
-**Notes**
-- 24 Nov: Steps: 45 controls register and check:controls; 46 control ids in test titles; 47 AGENTS.md in its final form; 48 shortcut ledger. Step 47 also removes the AGENTS.md sentences earlier steps left in place.
-
-**Evidence**
-Pull request 69 merged on 1 December 2026 with every CI check green, End-to-end included; adoption plan section 6.7 records steps 45 to 48, the review and its fixes
 
 ### CMS-35
 from: CMS-27
@@ -302,18 +294,6 @@ from: CMS-32
 
 **Notes**
 - 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
-
-### CMS-46
-from: CMS-33
-
-**Evidence**
-Pull request 70 merged with every CI check green, End-to-end included; the rendering spec's generator calls the player's layoutBoxes and the copy is deleted
-
-### CMS-47
-from: CMS-33
-
-**Evidence**
-Pull request 70 merged with every CI check green, End-to-end included; the new scans run in the component suite and what stays unscanned is in RES-93
 
 ### CMS-48
 from: CMS-42
@@ -548,3 +528,68 @@ from: CMS-18
 
 **Evidence**
 Deploy run 14 Dec succeeded; test's portal files carry all five changes (Screens add button and Content width, Alerts address wrap, report end padding, editor library order). Signed-in pages on a phone not viewed on test.
+
+### CMS-97
+
+**Evidence**
+Deploy run 16 Dec succeeded; test's portal stylesheet serves the phone-narrow rule that lets the report age wrap. Measured in the component tests on Mac and on Linux Chromium; the signed-in page on test not re-measured after the deploy.
+
+### CMS-98
+from: CMS-20
+
+**Notes**
+- 16 Dec: Draft PR 199 is open and must not be merged yet (Michael, 16 Dec: "don't merge this pull request yet"): he is choosing between this open-subscription pathway and licence keys granted by TINNOX
+
+### CMS-99
+from: CMS-20
+
+### CMS-100
+from: CMS-20
+
+Stripe keeps billing data outside Australia: business name, ABN, billing contact, address and card details. DEC-13 says customer data stays in Australia and names no payment provider. Design: docs/self-serve-signup-and-billing-design.md section 7.11 and decision 12.
+
+**Options**
+- a) Yes: a named exception to DEC-13 for billing data held by Stripe, stated in the privacy statement; a customer who cannot accept it pays by invoice
+- b) No Stripe: invoices only
+
+**Recommend** a)
+
+**Notes**
+- 16 Dec: Michael, 16 Dec: "I accept other decisions for now" covered the design's recommendation (a); marked accepted for now, not final
+
+### CMS-101
+from: CMS-20
+
+A self-serve customer needs a TINNOX player for each screen, and there is no way for a stranger to order one today. Design: docs/self-serve-signup-and-billing-design.md decision 27.
+
+**Options**
+- a) Order TINNOX players through the selling site; the browser preview player is for trying out only
+- b) A player as a line in Stripe Checkout
+- c) Open sign-up only to customers who already hold TINNOX hardware
+
+**Recommend** a) at opening, b) later
+
+### CMS-102
+from: CMS-20
+
+### CMS-103
+from: CMS-20
+
+### CMS-104
+from: CMS-20
+
+### CMS-105
+from: CMS-20
+
+**Notes**
+- 16 Dec: Build started on branch claude/licence-key-pathway-ee917f as the staff-approved licence pathway. Spec: docs/licence-phase-1-build-spec.md there (PROPOSED). The holding-screen code moves to the e-mail phase. The database slice waits for Michael's yes (spec section 10).
+- 16 Dec: Michael, 16 Dec: "Yes to all" to the recommended choices of spec section 10: the licence table, the app's read right, the counting function, the read-only rule, staff commands in the provisioning tool, and the limits accepted for this phase.
+
+### CMS-106
+from: CMS-20
+
+### CMS-107
+from: CMS-20
+
+### CMS-108
+from: CMS-20

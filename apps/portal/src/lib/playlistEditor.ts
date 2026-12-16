@@ -23,8 +23,8 @@ import {
   type PushPlanRow,
   type Transition,
   type WebPageDto,
+  type PlaylistDto,
 } from '@tinnox/contracts';
-import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { planRowContent } from './assignedContent.ts';
 import { SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
@@ -79,7 +79,7 @@ function descriptionToSave(text: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-export function editorDraftFromPlaylist(playlist: PortalPlaylistDto): EditorDraft {
+export function editorDraftFromPlaylist(playlist: PlaylistDto): EditorDraft {
   return {
     ...draftFromPlaylist(playlist),
     description: playlist.description ?? '',
@@ -115,7 +115,7 @@ export function carryItemKeys(next: EditorDraft, previous: PlaylistDraft): Edito
  * True when saving would change the stored playlist: name, description, playback options,
  * order, durations or fit.
  */
-export function editorIsDirty(draft: EditorDraft, saved: PortalPlaylistDto): boolean {
+export function editorIsDirty(draft: EditorDraft, saved: PlaylistDto): boolean {
   return (
     isDirty(draft, saved) ||
     descriptionToSave(draft.description) !== saved.description ||

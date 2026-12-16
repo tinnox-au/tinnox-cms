@@ -1,6 +1,6 @@
 /**
- * Phone-width layout of three pages (CMS-96), which the page scans (pages.a11y.test.tsx) open
- * but do not measure:
+ * Phone-width layout of four pages (CMS-96, CMS-97), which the page scans (pages.a11y.test.tsx)
+ * open but do not measure:
  *
  * - Settings → Alerts: on a phone an address is broken over lines and shown whole, not drawn
  *   over Status; on a wider table a long one is cut on one line.
@@ -8,6 +8,8 @@
  *   total, as its first column starts on it.
  * - Playlist editor: stacked, the library follows the sequence it adds to; from 1100 px the
  *   side column is beside them.
+ * - Screens: while the table is phone-narrow, from a 375 px window, it fits its card with its
+ *   checkbox column and the longest report ages; the age wraps under its status.
  *
  * Each page is opened in the real application frame, as in listFilterRow.phone.test.tsx.
  */
@@ -17,7 +19,7 @@ import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { api, apiClient } from '../api/index.ts';
 import { routes } from '../App.tsx';
-import { ALERT_RECIPIENT } from '../dialogScans.test-support.tsx';
+import { ALERT_RECIPIENT, T } from '../dialogScans.test-support.tsx';
 import { ID } from '../lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from '../pageScans.test-support.tsx';
 import { AuthenticatedProvider } from '../session/AuthenticatedSession.tsx';
@@ -203,5 +205,41 @@ describe('phone-width layout', () => {
       24,
       0,
     );
+  });
+
+  it('Screens: a phone-narrow table fits its card from 375 px, the age wrapping under its status', async () => {
+    // For an owner, who has the checkbox column: the longest ages the list writes, each far from
+    // where its wording changes. The statuses stay as served; the age is what this is about.
+    const served = await api.listDisplayStatuses();
+    const ago = (seconds: number) => new Date(Date.parse(T) - seconds * 1000).toISOString();
+    const ages = [2 * 60 + 30, 59 * 60 + 30];
+    vi.mocked(api.listDisplayStatuses).mockResolvedValue(
+      served.map((view, index) => {
+        const age = ages[index];
+        return age === undefined ? view : { ...view, asOf: T, lastHeartbeatAt: ago(age) };
+      }),
+    );
+    await page.viewport(390, 900);
+    const screen = await open('/screens');
+    await expect.element(screen.getByText('Last report 2 minutes ago')).toBeInTheDocument();
+    await expect.element(screen.getByText('Last report 59 minutes ago')).toBeInTheDocument();
+    const scroller = one('.tx-screens .tx-table-scroll');
+
+    // Page widths, as on a phone, whose scrollbar takes no room. The test browser on Linux keeps
+    // a gutter for the page's scrollbar (base.css: scrollbar-gutter: stable), so the window is
+    // made that much wider (the root's clientWidth leaves the unused gutter in; the body's width
+    // does not). Up to the widest page whose table is phone-narrow (a 479 px card at 511 px);
+    // narrower than 375 px the table scrolls sideways in its card (design-system.md, 7.9).
+    const pageWidth = () => document.body.getBoundingClientRect().width;
+    const gutter = window.innerWidth - pageWidth();
+    for (const width of [375, 390, 412, 430, 479, 511]) {
+      await page.viewport(width + gutter, 900);
+      expect(pageWidth(), `the page width (gutter ${String(gutter)} px)`).toBe(width);
+      await expect
+        .poll(() => scroller.scrollWidth - scroller.clientWidth, {
+          message: `how far the table reaches past its card at ${String(width)} px`,
+        })
+        .toBeLessThanOrEqual(0);
+    }
   });
 });

@@ -9,8 +9,8 @@ import {
   type PlaylistItemInput,
   type PlaylistInput,
   type WebPageDto,
+  type PlaylistDto,
 } from '@tinnox/contracts';
-import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { mediaDisplayName } from './mediaName.ts';
 
@@ -89,7 +89,7 @@ export const DEFAULT_IMAGE_SECONDS = '10';
  */
 export const DEFAULT_WEB_PAGE_SECONDS = '60';
 
-export function draftFromPlaylist(playlist: PortalPlaylistDto): PlaylistDraft {
+export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
   const ordered = [...playlist.items].sort((a, b) => a.position - b.position);
   return {
     name: playlist.name,
@@ -251,7 +251,7 @@ export function draftSignature(draft: PlaylistDraft): string {
   ]);
 }
 
-export function isDirty(draft: PlaylistDraft, saved: PortalPlaylistDto): boolean {
+export function isDirty(draft: PlaylistDraft, saved: PlaylistDto): boolean {
   return draftSignature(draft) !== draftSignature(draftFromPlaylist(saved));
 }
 

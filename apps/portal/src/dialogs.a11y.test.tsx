@@ -199,10 +199,18 @@ describe('every dialog that writes is scanned in the states of a failed write (F
     ).toEqual([]);
   });
 
-  it('shows a refused, a lost, a held, a bulk and an in-use state', () => {
+  it('shows a refused, a lost, a held, a bulk, an in-use and a switched-off state', () => {
     const states = new Set(DIALOG_STATE_SCANS.map((scan) => scan.state));
     expect([...states].sort()).toEqual(
-      ['bulk failures', 'bulk unconfirmed', 'held', 'in use', 'refused', 'unconfirmed'].sort(),
+      [
+        'bulk failures',
+        'bulk unconfirmed',
+        'held',
+        'in use',
+        'refused',
+        'switched off',
+        'unconfirmed',
+      ].sort(),
     );
   });
 });

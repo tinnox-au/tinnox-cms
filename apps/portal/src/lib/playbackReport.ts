@@ -418,12 +418,22 @@ export function screenLabel(screen: PlaybackScreenRef): string {
 }
 
 /**
- * An item's name: "Deleted app" for an app whose row is gone, "Unknown item" for a media id that
- * names no media item of the organisation, "(deleted)" after a deleted media item.
+ * What the page names a web page whose row is gone (CMS-18): it is an app row, so it is named as
+ * a gone app is ("Deleted app"), by its kind. The report's files still write "Unknown item" for
+ * it (`apps/api/src/routes/reports.ts`, `itemNameCell`).
+ */
+export const PLAYBACK_DELETED_WEB_PAGE_NAME = 'Deleted web page';
+
+/**
+ * An item's name: "Deleted app" for an app whose row is gone, "Deleted web page" for a web page
+ * whose row is gone, "Unknown item" for a media id that names no media item of the organisation,
+ * "(deleted)" after a deleted media item.
  */
 export function itemLabel(item: PlaybackItemRef): string {
   if (item.name === null) {
-    return item.type === 'app' ? PLAYBACK_DELETED_APP_NAME : PLAYBACK_UNKNOWN_ITEM_NAME;
+    if (item.type === 'app') return PLAYBACK_DELETED_APP_NAME;
+    if (item.type === 'web') return PLAYBACK_DELETED_WEB_PAGE_NAME;
+    return PLAYBACK_UNKNOWN_ITEM_NAME;
   }
   return item.deleted ? `${item.name} (deleted)` : item.name;
 }

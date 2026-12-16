@@ -142,6 +142,12 @@ GOOGLE_API_KEY=no
 GOOGLE_DEFAULT_CLIENT_ID=no
 GOOGLE_DEFAULT_CLIENT_SECRET=no
 export GOOGLE_API_KEY GOOGLE_DEFAULT_CLIENT_ID GOOGLE_DEFAULT_CLIENT_SECRET
+# The memory limit once more, just before Chromium, from this process (README.md 20.16). The
+# unit's SuccessExitStatus=SIGKILL makes its first ExecStartPre= pass when it is killed by
+# SIGKILL, and on a device without the memory controller the kernel's OOM killer could do that
+# unseen. Here a kill of the check, or any refusal, is this process's refusal, and a kill of this
+# process ends the unit before any window.
+/usr/libexec/tinnox/web-memory || refuse "the memory check did not pass just before the browser" 78
 # Chromium's own lines go nowhere: a browser that a page has taken over must not be able to write
 # the journal, which is on the card (a line there could hold the address, too).
 exec 2> /dev/null

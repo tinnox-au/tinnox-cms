@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { removeSavedStates, savedStateFiles } from './support/contexts.ts';
 import { API_URL, PORTAL_URL, stopApi } from './support/stack.ts';
+import { removeWebFixtureCertificate, stopWebFixtures } from './support/web-fixtures.ts';
 
 interface SavedState {
   cookies: { name: string; value: string; domain: string }[];
@@ -65,7 +66,8 @@ async function signOutSavedSessions(): Promise<string[]> {
 }
 
 /**
- * Signs out the saved sessions, deletes their files and stops the API, then fails the run if
+ * Signs out the saved sessions, deletes their files, stops the API and the web page fixtures (and removes their key),
+ * then fails the run if
  * a session could not be signed out: a live session left in the shared Keycloak and E2E
  * database is a finding, not a warning (adoption plan section 4.1). Playwright reports the
  * error in the run's result file, which npm run check:test-results reads.
@@ -77,6 +79,8 @@ export default async function globalTeardown(): Promise<void> {
   } finally {
     removeSavedStates();
     await stopApi();
+    await stopWebFixtures();
+    removeWebFixtureCertificate();
   }
   if (failures.length > 0) {
     throw new Error(

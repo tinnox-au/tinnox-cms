@@ -2,7 +2,7 @@
  * The modals of dialogScans.test-support.tsx in the states their first scan does not reach (card
  * CMS-47, FE-10 of the review of 2026-11-29): the write refused, the write whose answer was lost
  * ("could not be confirmed"), the write held while it is on its way (`busy`), a bulk delete with a
- * failure list, and an in-use refusal. Each scan opens the dialog of an existing entry of
+ * failure list, an in-use refusal, and a web page dialog's refusal after the switch went off. Each scan opens the dialog of an existing entry of
  * DIALOG_SCANS (its `element`, `serve` and `act`), does what a person does to send the write, and
  * makes the endpoint fail as the state says, so the notice is the real one of the real dialog.
  * dialogs.a11y.test.tsx makes the scans, with the rule set and frame of the first state.
@@ -24,7 +24,13 @@ type Step = (screen: Screen) => Promise<void>;
 
 /** The state a scan shows. */
 export type WriteState =
-  'refused' | 'unconfirmed' | 'held' | 'in use' | 'bulk failures' | 'bulk unconfirmed';
+  | 'refused'
+  | 'unconfirmed'
+  | 'held'
+  | 'in use'
+  | 'switched off'
+  | 'bulk failures'
+  | 'bulk unconfirmed';
 
 /** One scan of a dialog in a state. */
 export interface DialogStateScan {
@@ -93,6 +99,18 @@ const inOrder =
     for (const step of steps) await step(screen);
   };
 
+/**
+ * 409 `conflict` of `POST` and `PATCH /api/web-pages` once the organisation's switch is off
+ * (CMS-18 9.3): the add and edit dialogs show it in a form of their own.
+ */
+const WEB_PAGES_SWITCHED_OFF = new ApiRequestError({
+  status: 409,
+  code: 'conflict',
+  message: 'Web pages are not switched on for this organisation. Ask TINNOX to turn them on.',
+  requestId: 'req_switched_off_0004',
+  fromApi: true,
+});
+
 /** What a dialog says when the write may or may not have gone through. */
 const UNCONFIRMED = /could not be confirmed|may or may not/i;
 
@@ -128,6 +146,8 @@ interface Write {
   readonly send: Step;
   /** A refusal the dialog shows in a form of its own, for the in-use state. */
   readonly inUse?: ApiRequestError;
+  /** The refusal of a web page dialog after the switch went off, shown in a form of its own. */
+  readonly switchedOff?: ApiRequestError;
 }
 
 const ofScan = (name: string): DialogScan => {
@@ -157,11 +177,13 @@ const WRITES: readonly Write[] = [
       fill(/^Address/, 'https://board.example.org/'),
       click('Add web page'),
     ),
+    switchedOff: WEB_PAGES_SWITCHED_OFF,
   },
   {
     scan: 'edit web page dialog',
     endpoint: 'patchWebPage',
     send: inOrder(fill(NAME, 'Sales board'), click('Save web page')),
+    switchedOff: WEB_PAGES_SWITCHED_OFF,
   },
   {
     scan: 'add alert address dialog',
@@ -302,7 +324,13 @@ const single = (write: Write, state: WriteState): DialogStateScan => {
       ? held(write.endpoint)
       : failing(
           write.endpoint,
-          state === 'in use' ? (write.inUse ?? REFUSAL) : state === 'refused' ? REFUSAL : LOST,
+          state === 'in use'
+            ? (write.inUse ?? REFUSAL)
+            : state === 'switched off'
+              ? (write.switchedOff ?? REFUSAL)
+              : state === 'refused'
+                ? REFUSAL
+                : LOST,
         );
   return {
     name: `${write.scan}, ${state}`,
@@ -376,8 +404,8 @@ const bulk = (write: Bulk, state: 'bulk failures' | 'bulk unconfirmed'): DialogS
 };
 
 /**
- * Every state scan: for each single write the refused, unconfirmed and held states (and in use
- * where the dialog has a form of its own for it), for each bulk delete the failure list and the
+ * Every state scan: for each single write the refused, unconfirmed and held states (and in use,
+ * or switched off, where the dialog has a form of its own for it), for each bulk delete the failure list and the
  * list with an answer lost.
  */
 export const DIALOG_STATE_SCANS: readonly DialogStateScan[] = [
@@ -386,6 +414,7 @@ export const DIALOG_STATE_SCANS: readonly DialogStateScan[] = [
     single(write, 'unconfirmed'),
     single(write, 'held'),
     ...(write.inUse === undefined ? [] : [single(write, 'in use')]),
+    ...(write.switchedOff === undefined ? [] : [single(write, 'switched off')]),
   ]),
   ...BULKS.flatMap((write) => [bulk(write, 'bulk failures'), bulk(write, 'bulk unconfirmed')]),
 ];
