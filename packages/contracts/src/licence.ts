@@ -70,6 +70,56 @@ export const LicenceSummaryItemSchema = z
   .strict();
 export type LicenceSummaryItem = z.infer<typeof LicenceSummaryItemSchema>;
 
+/**
+ * How staff set a licence's end (`licence-end`, spec section 5): to the end of a Sydney day
+ * (`--until`), to the moment of the command (`--now`), or to its start, so it never counted
+ * (`--void`).
+ */
+export const LICENCE_END_HOWS = ['until', 'now', 'void'] as const;
+export const LicenceEndHowSchema = z.enum(LICENCE_END_HOWS);
+export type LicenceEndHow = z.infer<typeof LicenceEndHowSchema>;
+
+// The references a staff command records: the shapes of --request-ref and --executed-by in
+// scripts/lib/provision.ts (REFERENCE, STAFF_ID), which take no "@" and no space, so no e-mail
+// address or name reaches an audit row.
+const RequestRef = z.string().regex(/^[A-Za-z0-9._:/-]{1,64}$/);
+const StaffId = z.string().regex(/^[a-z][a-z0-9._-]{1,39}$/);
+
+/**
+ * The detail of `org.licence_grant` (packages/contracts/src/audit.ts): the licence as written,
+ * its instants in UTC, the reason code and the references of the run. Closed: no free text, no
+ * organisation or customer name.
+ */
+export const LicenceGrantAuditDetailSchema = z
+  .object({
+    licenceNumber: LicenceNumberSchema,
+    plan: LicencePlanSchema,
+    screens: z.number().int().min(1).max(LICENCE_SCREENS_MAX),
+    startsAt: UtcTimestampSchema,
+    endsAt: UtcTimestampSchema,
+    reason: LicenceReasonSchema,
+    requestRef: RequestRef,
+    executedBy: StaffId,
+  })
+  .strict();
+export type LicenceGrantAuditDetail = Readonly<z.infer<typeof LicenceGrantAuditDetailSchema>>;
+
+/**
+ * The detail of `org.licence_end`: which licence, its end before and after (UTC), how staff set
+ * it, and the references of the run. Closed, as the grant's.
+ */
+export const LicenceEndAuditDetailSchema = z
+  .object({
+    licenceNumber: LicenceNumberSchema,
+    previousEndsAt: UtcTimestampSchema,
+    endsAt: UtcTimestampSchema,
+    how: LicenceEndHowSchema,
+    requestRef: RequestRef,
+    executedBy: StaffId,
+  })
+  .strict();
+export type LicenceEndAuditDetail = Readonly<z.infer<typeof LicenceEndAuditDetailSchema>>;
+
 /** The `licence` field of `GET /api/session` (spec 6.4), for every role. */
 export const LicenceSummarySchema = z
   .object({

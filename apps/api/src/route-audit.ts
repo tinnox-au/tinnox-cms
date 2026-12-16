@@ -182,6 +182,10 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
   'player_update.unpin': 'player-update display-unpin (scripts/lib/player-update.ts)',
   'org.feature_set':
     'org-feature set (scripts/lib/org-feature.ts), in the transaction that sets the flag of the organisation',
+  'org.licence_grant':
+    'provision-member org-create with the licence options and licence-grant (scripts/lib/provision.ts), in the transaction that inserts the licence',
+  'org.licence_end':
+    'provision-member licence-end (scripts/lib/provision.ts), in the transaction that sets the end of the licence',
   'media.validate':
     "the media pipeline, when the worker's verdict arrives or a job times out (apps/api/src/media/pipeline.ts)",
   'membership.create':

@@ -1,6 +1,6 @@
 // TINNOX's membership provisioning: new customers, invites, names, sign-in resets and lost Owners
-// (docs/portal-v2/stage-c.md section 8.2). TINNOX staff run it from a controlled host, never
-// from the API's host or container:
+// (docs/portal-v2/stage-c.md section 8.2), and licences (docs/licence-phase-1-build-spec.md
+// section 5). TINNOX staff run it from a controlled host, never from the API's host or container:
 //   npm run provision -- <command> [options]      (npm run provision -- --help for the list)
 // Environment (controlled host only): DATABASE_MIGRATOR_URL and PROVISION_IDP_ISSUER (default
 // OIDC_ISSUER). For Keycloak also PROVISION_IDP_CLIENT_ID and PROVISION_IDP_CLIENT_SECRET, the

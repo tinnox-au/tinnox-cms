@@ -9,6 +9,9 @@ import {
   LICENCE_SCREENS_MAX,
   LICENCE_SUMMARY_MAX,
   LICENCE_TERM_MAX_DAYS,
+  LICENCE_END_HOWS,
+  LicenceEndAuditDetailSchema,
+  LicenceGrantAuditDetailSchema,
   LicenceNumberSchema,
   LicenceReasonSchema,
   LicenceSummarySchema,
@@ -221,5 +224,58 @@ describe('licence error codes', () => {
   it('answers both with 409, never 403', () => {
     expect(STATUS_OF.licence_required).toBe(409);
     expect(STATUS_OF.licence_limit_reached).toBe(409);
+  });
+});
+
+describe('the audit details of the licence actions', () => {
+  const GRANT = {
+    licenceNumber: 'TNX-7K3M-9QWZ',
+    plan: 'professional',
+    screens: 120,
+    startsAt: '2027-06-30T14:00:00.000Z',
+    endsAt: '2028-06-30T14:00:00.000Z',
+    reason: 'contract',
+    requestRef: 'Q-2027-001',
+    executedBy: 'sam.staff',
+  } as const;
+  const END = {
+    licenceNumber: 'TNX-7K3M-9QWZ',
+    previousEndsAt: '2028-06-30T14:00:00.000Z',
+    endsAt: '2029-06-30T14:00:00.000Z',
+    how: 'until',
+    requestRef: 'Q-2027-002',
+    executedBy: 'sam.staff',
+  } as const;
+
+  it('takes exactly the closed shape of each', () => {
+    expect(ok(LicenceGrantAuditDetailSchema, GRANT)).toBe(true);
+    expect(ok(LicenceEndAuditDetailSchema, END)).toBe(true);
+    expect(LICENCE_END_HOWS).toEqual(['until', 'now', 'void']);
+    for (const how of LICENCE_END_HOWS) {
+      expect(ok(LicenceEndAuditDetailSchema, { ...END, how })).toBe(true);
+    }
+  });
+
+  it('refuses any other field: no name, no free text', () => {
+    for (const extra of [{ orgName: 'Example' }, { note: 'renewal' }, { customer: 'x' }]) {
+      expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, ...extra })).toBe(false);
+      expect(ok(LicenceEndAuditDetailSchema, { ...END, ...extra })).toBe(false);
+    }
+  });
+
+  it('refuses a missing field, a reference with "@" or a space, and a value off its list', () => {
+    for (const key of Object.keys(GRANT)) {
+      const { [key as keyof typeof GRANT]: _dropped, ...rest } = GRANT;
+      expect(ok(LicenceGrantAuditDetailSchema, rest), key).toBe(false);
+    }
+    expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, requestRef: 'sam@example.com' })).toBe(
+      false,
+    );
+    expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, requestRef: 'Q 1' })).toBe(false);
+    expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, executedBy: 'Sam Staff' })).toBe(false);
+    expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, plan: 'enterprise' })).toBe(false);
+    expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, screens: 0 })).toBe(false);
+    expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, startsAt: '2027-07-01' })).toBe(false);
+    expect(ok(LicenceEndAuditDetailSchema, { ...END, how: 'extend' })).toBe(false);
   });
 });
