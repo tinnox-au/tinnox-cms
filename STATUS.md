@@ -46,7 +46,6 @@ None.
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
-| CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | proposed | - | 16 Dec |
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | proposed | - | 16 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
@@ -68,6 +67,7 @@ None.
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
+| CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | Michael 16 Dec | - | 16 Dec |
 
 ## In review
 
