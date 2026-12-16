@@ -556,6 +556,15 @@ Stripe keeps billing data outside Australia: business name, ABN, billing contact
 ### CMS-101
 from: CMS-20
 
+A self-serve customer needs a TINNOX player for each screen, and there is no way for a stranger to order one today. Design: docs/self-serve-signup-and-billing-design.md decision 27.
+
+**Options**
+- a) Order TINNOX players through the selling site; the browser preview player is for trying out only
+- b) A player as a line in Stripe Checkout
+- c) Open sign-up only to customers who already hold TINNOX hardware
+
+**Recommend** a) at opening, b) later
+
 ### CMS-102
 from: CMS-20
 
