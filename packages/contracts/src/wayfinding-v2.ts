@@ -766,9 +766,15 @@ function countValues(value: unknown, budget: number): number {
   return count;
 }
 
-/** A member name as a message may show it: short, and quoted so that none of it reads as text. */
+/**
+ * A member name as a message may show it: without control characters, text-direction and other
+ * invisible format characters, line separators and halves of a surrogate pair (a name with a
+ * right-to-left override would otherwise turn the rest of the message round), cut short, and
+ * quoted so that none of it reads as text.
+ */
 function shownKey(key: string): string {
-  return JSON.stringify(key.length > 40 ? `${key.slice(0, 40)}...` : key);
+  const shown = [...key.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, '')];
+  return JSON.stringify(shown.length > 40 ? `${shown.slice(0, 40).join('')}...` : shown.join(''));
 }
 
 /**

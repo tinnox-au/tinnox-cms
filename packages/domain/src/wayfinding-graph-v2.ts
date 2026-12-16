@@ -8,7 +8,11 @@ import type {
   WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
 import { wayfindingRefKey } from '@tinnox/contracts';
-import { assertCheckedWayfindingMap, type CheckedWayfindingMap } from './wayfinding-checked.ts';
+import {
+  assertCheckedWayfindingMap,
+  wayfindingMapCentre,
+  type CheckedWayfindingMap,
+} from './wayfinding-checked.ts';
 import {
   coordinateKey,
   distanceM,
@@ -252,24 +256,6 @@ export class WayfindingGraphV2 implements WayfindingGraphV2Parts {
   }
 }
 
-/** The centre of the bounding box of every coordinate of the map's levels, paths and places. */
-function centreOf(map: CheckedWayfindingMap['map']): WayfindingLonLat {
-  let [west, east, south, north] = [Infinity, -Infinity, Infinity, -Infinity];
-  const take = (point: Readonly<WayfindingCoordinate>) => {
-    if (point[0] < west) west = point[0];
-    if (point[0] > east) east = point[0];
-    if (point[1] < south) south = point[1];
-    if (point[1] > north) north = point[1];
-  };
-  for (const level of map.levels.features) {
-    for (const ring of level.geometry.coordinates) ring.forEach(take);
-  }
-  for (const path of map.paths.features) path.geometry.coordinates.forEach(take);
-  for (const place of map.places.features) take(place.geometry.coordinates);
-  for (const connector of map.connectors.features) connector.geometry.coordinates.forEach(take);
-  return west > east ? { lon: 0, lat: 0 } : { lon: (west + east) / 2, lat: (south + north) / 2 };
-}
-
 /** -1, 0 or 1, as `a` sorts before, with or after `b`. */
 function compare(a: string | number, b: string | number): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -282,7 +268,8 @@ function compare(a: string | number, b: string | number): number {
 export function buildWayfindingGraphV2(checked: CheckedWayfindingMap): WayfindingGraphV2 {
   assertCheckedWayfindingMap(checked);
   const { map } = checked;
-  const origin = centreOf(map);
+  // The checker's own centre (wayfinding-checked.ts): every distance here is the one it measured.
+  const origin: WayfindingLonLat = wayfindingMapCentre(map);
   const frame = localFrame(origin);
   const metres = (point: Readonly<WayfindingCoordinate>) => toMetres(frame, point[0], point[1]);
 

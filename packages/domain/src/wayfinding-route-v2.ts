@@ -3,6 +3,7 @@ import {
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
+import { WAYFINDING_PLACE_STAND_IN_M } from './wayfinding-checked.ts';
 import {
   WayfindingGraphV2,
   type WayfindingEdgeV2,
@@ -79,7 +80,7 @@ export const WAYFINDING_V2_ROUTING = Object.freeze({
    * How much further than the path at a place's door another path may be and still stand in
    * for it, when the profile may not use the one at the door (steps, a low roof, a closure).
    */
-  standInM: 3,
+  standInM: WAYFINDING_PLACE_STAND_IN_M,
   /**
    * A heading or the path a position was on may choose a path no further than the nearest one
    * it may use plus this much, or the fix's accuracy if that is more (up to
