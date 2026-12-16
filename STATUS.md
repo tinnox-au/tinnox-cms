@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 106
+next_id: 107
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -46,6 +46,7 @@ None.
 | CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
 | CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | proposed | - | 16 Dec |
+| CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | proposed | - | 16 Dec |
 
 ## To do
 
@@ -551,4 +552,7 @@ from: CMS-20
 from: CMS-20
 
 ### CMS-105
+from: CMS-20
+
+### CMS-106
 from: CMS-20
