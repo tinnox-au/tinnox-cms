@@ -1,4 +1,5 @@
-import type { WayfindingCoordinate, WayfindingMap } from '@tinnox/contracts';
+import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
+import type { CheckedWayfindingMap } from '@tinnox/domain';
 
 // Small sums for drawing: the box a map or a route fits in, and the accuracy circle as a polygon.
 // Distances near a site a few kilometres across, so a flat earth about the point is exact enough.
@@ -10,7 +11,7 @@ const METRES_PER_DEGREE = (6_371_008.8 * Math.PI) / 180;
 export type Bounds = readonly [WayfindingCoordinate, WayfindingCoordinate];
 
 /** The box around `points`, or null when there are none. */
-export function boundsOf(points: Iterable<WayfindingCoordinate>): Bounds | null {
+export function boundsOf(points: Iterable<Readonly<WayfindingCoordinate>>): Bounds | null {
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [lon, lat] of points) {
     west = Math.min(west, lon);
@@ -26,17 +27,50 @@ export function boundsOf(points: Iterable<WayfindingCoordinate>): Bounds | null 
       ];
 }
 
-function* mapPoints(map: WayfindingMap): Generator<WayfindingCoordinate> {
-  for (const road of map.roads.features) yield* road.geometry.coordinates;
-  for (const place of map.places.features) yield place.geometry.coordinates;
+/** Straight-line metres between two coordinates near each other, on a flat earth about the pair. */
+export function distanceBetweenM(
+  a: Readonly<WayfindingCoordinate>,
+  b: Readonly<WayfindingCoordinate>,
+): number {
+  const latitude = (((a[1] + b[1]) / 2) * Math.PI) / 180;
+  return Math.hypot(
+    (a[0] - b[0]) * METRES_PER_DEGREE * Math.cos(latitude),
+    (a[1] - b[1]) * METRES_PER_DEGREE,
+  );
+}
+
+type PublicMap = CheckedWayfindingMap['map'];
+
+function* levelPoints(map: PublicMap, level: string): Generator<Readonly<WayfindingCoordinate>> {
+  const key = wayfindingRefKey(level);
+  for (const path of map.paths.features) {
+    if (wayfindingRefKey(path.properties.level) === key) yield* path.geometry.coordinates;
+  }
+  for (const place of map.places.features) {
+    if (wayfindingRefKey(place.properties.level) === key) yield place.geometry.coordinates;
+  }
   for (const area of map.areas.features) {
+    if (wayfindingRefKey(area.properties.level) !== key) continue;
     for (const ring of area.geometry.coordinates) yield* ring;
   }
 }
 
-/** The box around everything in the map. A checked map has roads, so it is never empty. */
-export function mapBounds(map: WayfindingMap): Bounds | null {
-  return boundsOf(mapPoints(map));
+/**
+ * The box around what one level holds (its paths, places and areas, not its outline, which may
+ * reach far past them). Null for a level with nothing on it.
+ */
+export function levelBounds(map: PublicMap, level: string): Bounds | null {
+  return boundsOf(levelPoints(map, level));
+}
+
+/** The box around every path and place of the map, on every level. */
+export function mapBounds(map: PublicMap): Bounds | null {
+  return boundsOf(
+    (function* () {
+      for (const path of map.paths.features) yield* path.geometry.coordinates;
+      for (const place of map.places.features) yield place.geometry.coordinates;
+    })(),
+  );
 }
 
 /**
@@ -44,8 +78,8 @@ export function mapBounds(map: WayfindingMap): Bounds | null {
  * either, so that the dot comes into view off the map too. Null when there is nothing to fit.
  */
 export function recentreBounds(
-  route: readonly WayfindingCoordinate[] | null,
-  dot: WayfindingCoordinate | null,
+  route: readonly Readonly<WayfindingCoordinate>[] | null,
+  dot: Readonly<WayfindingCoordinate> | null,
   whole: Bounds | null,
 ): Bounds | null {
   const base = route === null ? whole : (boundsOf(route) ?? whole);

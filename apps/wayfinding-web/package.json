@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "dev:shopping-centre": "WAYFINDING_DEV_SITE_FILE=\"$PWD/dev-map-v2/shopping-centre.json\" vite",
+    "preview:shopping-centre": "WAYFINDING_DEV_SITE_FILE=\"$PWD/dev-map-v2/shopping-centre.json\" vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

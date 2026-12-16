@@ -1,6 +1,10 @@
-import { checkWayfindingImport, type WayfindingFault } from '@tinnox/domain';
+import {
+  checkWayfindingImport,
+  type WayfindingFault,
+  type WayfindingFindingV2,
+} from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
-import { findingParts, findingText, loadProblemText } from './findings.ts';
+import { findingParts, findingText, findingTextV2, loadProblemText } from './findings.ts';
 import { devMapText } from './site.test-support.ts';
 
 const fault: WayfindingFault = {
@@ -69,5 +73,40 @@ describe('findings as plain text', () => {
     expect(
       loadProblemText({ file: 'roads.geojson', message: 'could not be fetched (HTTP 404)' }),
     ).toBe('roads.geojson: could not be fetched (HTTP 404)');
+  });
+});
+
+describe('findings of the format 2 checker as plain text', () => {
+  const finding: WayfindingFindingV2<string> = {
+    code: 'place_too_far',
+    scope: 'map',
+    layer: 'places',
+    featureIndex: 7,
+    featureRef: 'shop-g-s01',
+    at: { lon: 135.0004, lat: -30 },
+    profile: null,
+    message: 'This place is too far from a path. Move it, or draw a path to it.',
+  };
+
+  it('names the code, the layer, the feature, the point and the advice', () => {
+    expect(findingTextV2(finding)).toBe(
+      'place_too_far · places · feature 7 "shop-g-s01" (counted from 0) · 135.0004000, -30.0000000: This place is too far from a path. Move it, or draw a path to it.',
+    );
+  });
+
+  it('says when it is about the public part, or a profile, and leaves out what it lacks', () => {
+    expect(
+      findingTextV2({
+        ...finding,
+        scope: 'public',
+        layer: null,
+        featureIndex: null,
+        featureRef: null,
+        at: null,
+        profile: 'step_free',
+      }),
+    ).toBe(
+      'place_too_far · public part of the map · for step_free: This place is too far from a path. Move it, or draw a path to it.',
+    );
   });
 });

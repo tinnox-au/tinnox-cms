@@ -36,6 +36,8 @@ export function browserPositionWatch(clock: () => number = Date.now): PositionWa
             lat: position.coords.latitude,
             accuracyM: position.coords.accuracy,
             at,
+            // Null when the phone is still, or does not know: then no lane is guessed.
+            headingDeg: Number.isFinite(position.coords.heading) ? position.coords.heading : null,
           });
         },
         (error) => {

@@ -11,6 +11,19 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * A sentence from its parts: our own words as text nodes, each name from the map in an element
+ * of its own (`<span class="name">`, shown in bold between quotation marks by the stylesheet), so
+ * a name never reads as part of an instruction. Text only; never HTML.
+ */
+export function partNodes(parts: readonly { kind: 'text' | 'name'; text: string }[]): Node[] {
+  return parts.map((part) =>
+    part.kind === 'text'
+      ? document.createTextNode(part.text)
+      : el('span', { className: 'name', text: part.text }),
+  );
+}
+
 export function requireElement<T extends HTMLElement>(
   id: string,
   type: { new (): T; prototype: T },

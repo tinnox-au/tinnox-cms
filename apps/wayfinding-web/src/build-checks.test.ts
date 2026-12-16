@@ -12,6 +12,7 @@ import {
   mapFileFor,
   POLICY,
   resolveDevMapDir,
+  resolveDevSiteFile,
   SECURITY_HEADERS,
   wayfindingPlugin,
 } from '../build/wayfinding-plugin.mjs';
@@ -142,7 +143,7 @@ describe('wayfinding build checks', () => {
     expect(live).toContain('id="status"');
     expect(live).not.toContain('route-length');
     expect(INDEX).toMatch(/<p id="route-length"[^>]*>/);
-    const order = ['status-panel', 'map-panel', 'destinations'].map((id) =>
+    const order = ['status-panel', 'map-panel', 'steps-panel', 'choose-panel'].map((id) =>
       INDEX.indexOf(`id="${id}"`),
     );
     expect(order.every((at) => at > 0)).toBe(true);
@@ -178,7 +179,8 @@ describe('wayfinding build checks', () => {
 });
 
 describe('the dev and preview map files', () => {
-  it('serves exactly the three file names under /map/', () => {
+  it('serves exactly the three file names, and the one format 2 name, under /map/', () => {
+    expect(mapFileFor('/map/site.json?x=1')).toEqual({ status: 200, name: 'site.json' });
     expect(mapFileFor('/map/roads.geojson')).toEqual({ status: 200, name: 'roads.geojson' });
     expect(mapFileFor('/map/places.geojson?x=1')).toEqual({ status: 200, name: 'places.geojson' });
     expect(mapFileFor('/map/areas.geojson')).toEqual({ status: 200, name: 'areas.geojson' });
@@ -195,6 +197,13 @@ describe('the dev and preview map files', () => {
     '/map/sub/roads.geojson',
     '/map/ROADS.geojson',
     '/map/roads.json',
+    '/map/Site.json',
+    '/map/site.JSON',
+    '/map/site.json/',
+    '/map/site%2ejson',
+    '/map/sub/site.json',
+    '/map/shopping-centre.json',
+    '/map/site.geojson',
     '/map/roads%2egeojson',
     '/map/roads.geojson%00',
   ])('refuses %s', (path) => {
@@ -220,10 +229,42 @@ describe('the dev and preview map files', () => {
   });
 });
 
+describe('the format 2 map file of the dev and preview servers', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wayfinding-site-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('takes WAYFINDING_DEV_SITE_FILE only as an absolute path to a regular file, else none', () => {
+    const file = join(dir, 'anything-at-all.json');
+    writeFileSync(file, '{}');
+    expect(resolveDevSiteFile(undefined)).toBeNull();
+    expect(resolveDevSiteFile('')).toBeNull();
+    expect(resolveDevSiteFile(file)).toBe(file);
+    expect(() => resolveDevSiteFile('site.json')).toThrow(/absolute/);
+    // A directory, and a missing file; the message does not repeat the path.
+    expect(() => resolveDevSiteFile(dir)).toThrow(/not a file/);
+    expect(() => resolveDevSiteFile(join(dir, 'missing.json'))).toThrow(/not a file/);
+    let message = '';
+    try {
+      resolveDevSiteFile(dir);
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message).not.toContain(dir);
+  });
+});
+
 describe('the map file middleware', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wayfinding-map-'));
   writeFileSync(join(dir, 'roads.geojson'), '{"roads":true}');
   writeFileSync(join(dir, 'secret.txt'), 'not for the page');
+  // The format 2 map is one file, wherever it is, and served only under its pinned name; a link
+  // is refused like the others.
+  const siteDir = mkdtempSync(join(tmpdir(), 'wayfinding-site-file-'));
+  const siteFile = join(siteDir, 'shopping-centre.json');
+  writeFileSync(siteFile, '{"format":2}');
+  writeFileSync(join(siteDir, 'other.json'), '{"other":true}');
+  symlinkSync(join(siteDir, 'other.json'), join(siteDir, 'linked.json'));
+  afterAll(() => rmSync(siteDir, { recursive: true, force: true }));
   // A link under a map file's name, to a file outside the three.
   symlinkSync(join(dir, 'secret.txt'), join(dir, 'areas.geojson'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -249,9 +290,9 @@ describe('the map file middleware', () => {
   }
 
   /** The middleware the plugin adds to `vite dev`. */
-  function middleware(): Middleware {
+  function middleware(site: string | null = siteFile): Middleware {
     const added: Middleware[] = [];
-    const plugin = wayfindingPlugin({ mapDir: dir }) as unknown as ServerHook;
+    const plugin = wayfindingPlugin({ mapDir: dir, siteFile: site }) as unknown as ServerHook;
     plugin.configureServer({ middlewares: { use: (m) => added.push(m) } });
     const [first] = added;
     if (first === undefined) throw new Error('the plugin added no middleware');
@@ -259,10 +300,14 @@ describe('the map file middleware', () => {
   }
 
   /** The answer of the middleware, or the headers it had set when it passed the request on. */
-  function request(url: string, method = 'GET'): Promise<Reply | { next: Reply['headers'] }> {
+  function request(
+    url: string,
+    method = 'GET',
+    site: string | null = siteFile,
+  ): Promise<Reply | { next: Reply['headers'] }> {
     return new Promise((resolve) => {
       const reply: Reply = { status: 0, headers: {}, body: '' };
-      middleware()(
+      middleware(site)(
         { url, method },
         {
           statusCode: 0,
@@ -291,6 +336,29 @@ describe('the map file middleware', () => {
     expect(reply.headers['permissions-policy']).toBe(
       'geolocation=(self), camera=(), microphone=()',
     );
+  });
+
+  it('serves the format 2 file as /map/site.json, whatever it is called, with the same headers', async () => {
+    const reply = await request('/map/site.json');
+    expect(reply).toMatchObject({ status: 200, body: '{"format":2}' });
+    if ('next' in reply) throw new Error('expected an answer');
+    expect(reply.headers['content-type']).toBe('application/json');
+    expect(reply.headers['cache-control']).toBe('no-store');
+    expect(reply.headers['content-security-policy']).toBe(HEADER_POLICY);
+    expect(await request('/map/site.json', 'HEAD')).toMatchObject({ status: 200, body: '' });
+    // Not by the file's own name, nor any other file beside it.
+    expect(await request('/map/shopping-centre.json')).toMatchObject({ status: 404 });
+    expect(await request('/map/other.json')).toMatchObject({ status: 404 });
+  });
+
+  it('answers 404 for /map/site.json when no file is named, or the file is a link or missing', async () => {
+    expect(await request('/map/site.json', 'GET', null)).toMatchObject({ status: 404 });
+    expect(await request('/map/site.json', 'GET', join(siteDir, 'linked.json'))).toMatchObject({
+      status: 404,
+    });
+    expect(await request('/map/site.json', 'GET', join(siteDir, 'gone.json'))).toMatchObject({
+      status: 404,
+    });
   });
 
   it('sets the security headers on what the server answers itself: the page, the worker', async () => {

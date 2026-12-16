@@ -9,12 +9,19 @@ const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** The synthetic site the page loads in `vite dev` and `vite preview` when nothing else is named. */
 export const DEFAULT_DEV_MAP_DIR = join(APP_DIR, 'dev-map');
 
-/** The only files served under /map/: the three files of a map, by their fixed names. */
+/** The three files of a format 1 map, by their fixed names. */
 export const MAP_FILE_NAMES = Object.freeze(['roads.geojson', 'places.geojson', 'areas.geojson']);
+
+/**
+ * The one more name served under /map/: a format 2 map, one file. It is served from the single
+ * file WAYFINDING_DEV_SITE_FILE names (resolveDevSiteFile), never from a path in a request, and
+ * is a 404 when that is not set.
+ */
+export const SITE_FILE_NAME = 'site.json';
 
 // Matched against the raw request path, before any decoding, so `%2e%2e` or `%2f` cannot name
 // another file: anything that is not exactly one of these three paths is refused.
-const MAP_PATH = /^\/map\/(roads|places|areas)\.geojson$/;
+const MAP_PATH = /^\/map\/(?:(roads|places|areas)\.geojson|(site)\.json)$/;
 
 /**
  * The page's Content-Security-Policy, word for word. index.html carries it in a <meta> element
@@ -65,6 +72,27 @@ export function resolveDevMapDir(value) {
 }
 
 /**
+ * The format 2 map file the dev and preview servers serve as /map/site.json: WAYFINDING_DEV_SITE_FILE
+ * when it is set, which must be an absolute path to a regular file, and otherwise none (then
+ * /map/site.json is a 404 and the page falls back to the three format 1 files). The message does
+ * not repeat the path.
+ */
+export function resolveDevSiteFile(value) {
+  if (value === undefined || value === '') return null;
+  if (!isAbsolute(value)) {
+    throw new Error('WAYFINDING_DEV_SITE_FILE must be an absolute path');
+  }
+  let isFile;
+  try {
+    isFile = statSync(value).isFile();
+  } catch {
+    isFile = false;
+  }
+  if (!isFile) throw new Error('WAYFINDING_DEV_SITE_FILE is not a file');
+  return value;
+}
+
+/**
  * What the /map/* handler answers for a raw request path, or null when the path is not under
  * /map/ (the server then goes on as usual). The file name comes from MAP_FILE_NAMES, never from
  * the request.
@@ -74,6 +102,7 @@ export function mapFileFor(rawUrl) {
   if (path !== '/map' && !path.startsWith('/map/')) return null;
   const match = MAP_PATH.exec(path);
   if (match === null) return { status: 404 };
+  if (match[2] !== undefined) return { status: 200, name: SITE_FILE_NAME };
   const name = MAP_FILE_NAMES.find((file) => file === `${match[1]}.geojson`);
   return name === undefined ? { status: 404 } : { status: 200, name };
 }
@@ -96,9 +125,9 @@ async function readMapFile(path) {
 /**
  * A connect middleware that sets SECURITY_HEADERS on every response of the server, the ones the
  * server answers itself included (the page, its scripts, MapLibre's worker, a 404), and serves
- * the three map files of `dir` with Cache-Control: no-store.
+ * the three map files of `dir`, and `siteFile` as /map/site.json, with Cache-Control: no-store.
  */
-function wayfindingMiddleware(dir) {
+function wayfindingMiddleware(dir, siteFile) {
   return (req, res, next) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     const answer = mapFileFor(req.url);
@@ -120,9 +149,21 @@ function wayfindingMiddleware(dir) {
       send(404, 'text/plain; charset=utf-8', 'Not found\n');
       return;
     }
-    void readMapFile(join(dir, answer.name)).then((bytes) => {
+    const isSite = answer.name === SITE_FILE_NAME;
+    const path = isSite ? siteFile : join(dir, answer.name);
+    if (path === null) {
+      send(404, 'text/plain; charset=utf-8', 'Not found\n');
+      return;
+    }
+    void readMapFile(path).then((bytes) => {
       if (bytes === null) send(404, 'text/plain; charset=utf-8', 'Not found\n');
-      else send(200, 'application/geo+json', req.method === 'HEAD' ? '' : bytes);
+      else {
+        send(
+          200,
+          isSite ? 'application/json' : 'application/geo+json',
+          req.method === 'HEAD' ? '' : bytes,
+        );
+      }
     });
   };
 }
@@ -249,7 +290,7 @@ function listFiles(dir, root = dir) {
   return out;
 }
 
-export function wayfindingPlugin({ mapDir }) {
+export function wayfindingPlugin({ mapDir, siteFile = null }) {
   let outDir = join(APP_DIR, 'dist');
   let isBuild = false;
   return {
@@ -261,10 +302,10 @@ export function wayfindingPlugin({ mapDir }) {
     // Added before Vite's own middlewares, so the headers are on every response and /map/* never
     // reaches Vite's static file serving.
     configureServer(server) {
-      server.middlewares.use(wayfindingMiddleware(mapDir));
+      server.middlewares.use(wayfindingMiddleware(mapDir, siteFile));
     },
     configurePreviewServer(server) {
-      server.middlewares.use(wayfindingMiddleware(mapDir));
+      server.middlewares.use(wayfindingMiddleware(mapDir, siteFile));
     },
     transformIndexHtml: {
       // Before Vite's own changes: in `vite dev` it puts its client script first in <head>, so
