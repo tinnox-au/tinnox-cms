@@ -22,6 +22,8 @@ export interface LevelEntry {
   readonly outdoor: boolean;
   /** The building's name, when the level is in a named building. */
   readonly buildingName: string | null;
+  /** The reference of the building the level belongs to, or null for the ground of the site. */
+  readonly buildingRef: string | null;
   /** What the page calls it: the name, with its building when another level has the same name. */
   readonly label: string;
 }
@@ -37,6 +39,7 @@ export function levelEntries(map: PublicMap): readonly LevelEntry[] {
     shortName: properties.short_name,
     ordinal: properties.ordinal,
     outdoor: properties.outdoor,
+    buildingRef: properties.building,
     buildingName:
       properties.building === null ? null : (buildings.get(properties.building) ?? null),
   }));

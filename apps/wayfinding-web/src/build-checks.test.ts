@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -404,6 +405,13 @@ describe('the map file middleware', () => {
     expect(await request('/map/site.json', 'GET', join(siteDir, 'gone'))).toMatchObject({
       status: 404,
     });
+  });
+
+  it('answers 404 at once for a named pipe under a map name, and never waits on it', async () => {
+    const pipes = mkdtempSync(join(tmpdir(), 'wayfinding-site-pipe-'));
+    afterAll(() => rmSync(pipes, { recursive: true, force: true }));
+    execFileSync('mkfifo', [join(pipes, 'site.json')]);
+    expect(await request('/map/site.json', 'GET', pipes)).toMatchObject({ status: 404 });
   });
 
   it('answers 404 for a map file over the size the page reads', async () => {

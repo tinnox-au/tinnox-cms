@@ -129,7 +129,7 @@ export const MAX_SERVED_BYTES = 8 * 1024 * 1024;
 
 /**
  * The bytes of a map file, or null when it is missing, is not a regular file, or is larger than
- * MAX_SERVED_BYTES. The file is opened without following a link (O_NOFOLLOW), and what is checked
+ * MAX_SERVED_BYTES. The file is opened without following a link (O_NOFOLLOW) and without blocking (O_NONBLOCK, so a named pipe under a map name cannot hang a request, and is refused as not a regular file), and what is checked
  * (`fstat`) and read is that open file, so nothing can be put in its place between the check and
  * the read: a symbolic link, which could point at any file this user can read, is refused.
  * Only the file itself is looked at: a map directory that is a link, or is under one, is
@@ -138,7 +138,7 @@ export const MAX_SERVED_BYTES = 8 * 1024 * 1024;
 async function readMapFile(path) {
   let handle;
   try {
-    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = await handle.stat();
     if (!info.isFile() || info.size > MAX_SERVED_BYTES) return null;
     return await handle.readFile();

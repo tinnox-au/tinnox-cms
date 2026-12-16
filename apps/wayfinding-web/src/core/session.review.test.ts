@@ -195,20 +195,57 @@ describe('the geometry of a building', () => {
 describe('a position inside a building is not used', () => {
   const SITE = siteOf(CENTRE);
 
-  it('is indoors when the fix is inside a public building, or its circle touches one', () => {
+  it("is indoors only when the fix's centre is inside a public building: no margin", () => {
     const [lon, lat] = place('Information Desk');
     expect(isIndoors(SITE, { lon, lat, accuracyM: 8, at: 0 })).toBe(true);
     const [lonGate, latGate] = place('Main Gate');
     expect(isIndoors(SITE, { lon: lonGate, lat: latGate, accuracyM: 5, at: 0 })).toBe(false);
-    // Just outside the footprint: indoors for a wide circle, not for a narrow one.
+    // Against the wall, outside it: outdoors, whatever the accuracy (a truck at a dock).
     const footprint = CENTRE.map.buildings.features[0]?.geometry.coordinates;
     const bounds = boundsOf((footprint ?? []).flat());
     if (bounds === null) throw new Error('no building');
-    const west: [number, number] = [bounds[0][0] - 0.00006, (bounds[0][1] + bounds[1][1]) / 2];
-    const gap = distanceToEdgeM(west, footprint ?? []);
-    expect(gap).toBeGreaterThan(3);
-    expect(isIndoors(SITE, { lon: west[0], lat: west[1], accuracyM: gap - 1, at: 0 })).toBe(false);
-    expect(isIndoors(SITE, { lon: west[0], lat: west[1], accuracyM: gap + 1, at: 0 })).toBe(true);
+    const west: [number, number] = [bounds[0][0] - 0.00001, (bounds[0][1] + bounds[1][1]) / 2];
+    expect(pointInPolygon(west, footprint ?? [])).toBe(false);
+    for (const accuracyM of [3, 8, 30]) {
+      expect(isIndoors(SITE, { lon: west[0], lat: west[1], accuracyM, at: 0 })).toBe(false);
+    }
+    const state = run([
+      { type: 'map_loaded', checked: CENTRE },
+      GPS,
+      to('Delphine Dresses'),
+      track,
+      { type: 'fix_received', fix: { lon: west[0], lat: west[1], accuracyM: 8, at: 0 } },
+    ]);
+    expect(state.plan.kind).not.toBe('indoors');
+    expect(state.plan).not.toMatchObject({ indoors: true });
+  });
+
+  it('works on an open roof deck that is the only outdoor level (the building is left out)', () => {
+    const doc = document();
+    for (const { properties } of doc['levels']?.features ?? []) {
+      properties['outdoor'] = properties['ref'] === 'l2';
+    }
+    const deck = checkedOf(doc);
+    const site = siteOf(deck);
+    expect(gpsLevel(site)?.ref).toBe('l2');
+    const [lon, lat] = deck.map.places.features.find(
+      ({ properties }) => properties.name === 'Delphine Dresses',
+    )?.geometry.coordinates ?? [0, 0];
+    const fix = { lon, lat, accuracyM: 5, at: 1000 };
+    // On a level of no building the same point is inside the building; on the deck, which belongs to it, it is not.
+    expect(isIndoors(site, fix, 'l2')).toBe(false);
+    expect(isIndoors(site, fix, 'outside')).toBe(true);
+    expect(isIndoors(site, fix)).toBe(true);
+    const state = run([
+      { type: 'map_loaded', checked: deck },
+      GPS,
+      { type: 'destination_chosen', ref: refOf(deck, 'Kite Hobby Shop') },
+      track,
+      { type: 'fix_received', fix },
+    ]);
+    // Used, not set aside as indoors: a route from the position, or arrived (the shop is near).
+    expect(['route', 'arrived']).toContain(state.plan.kind);
+    expect(state.plan).not.toMatchObject({ indoors: true });
   });
 
   it('greys the dot, routes from the start place instead, and says to follow the steps', () => {

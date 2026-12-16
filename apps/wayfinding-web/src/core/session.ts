@@ -17,7 +17,7 @@ import {
   type WayfindingRouteV2,
   type WayfindingStepV2,
 } from '@tinnox/domain';
-import { circleTouchesPolygon, distanceBetweenM, pointInPolygon, type Rings } from './geometry.ts';
+import { distanceBetweenM, pointInPolygon, type Rings } from './geometry.ts';
 import {
   categoryGroups,
   destinationEntries,
@@ -136,7 +136,7 @@ export interface Site {
   /** True when any path is for walking: a map of roads alone (format 1) has none. */
   readonly walkable: boolean;
   /** The footprints of the public buildings: a position inside one, or touching one, is indoors. */
-  readonly buildings: readonly Rings[];
+  readonly buildings: readonly { readonly ref: string; readonly rings: Rings }[];
   /** The outlines of the outdoor levels, with the level each belongs to. */
   readonly outdoorOutlines: readonly { readonly ref: string; readonly rings: Rings }[];
   readonly placeByKey: ReadonlyMap<string, PlaceEntry>;
@@ -270,7 +270,10 @@ export function siteOf(checked: CheckedWayfindingMap): Site {
     kiosk: kiosks.length === 1 ? (kiosks[0] ?? null) : null,
     opening: openingLevel(levels),
     walkable: checked.map.paths.features.some(({ properties }) => properties.modes !== 'vehicle'),
-    buildings: checked.map.buildings.features.map(({ geometry }) => geometry.coordinates),
+    buildings: checked.map.buildings.features.map(({ geometry, properties }) => ({
+      ref: properties.ref,
+      rings: geometry.coordinates,
+    })),
     outdoorOutlines: checked.map.levels.features.flatMap(({ geometry, properties }) =>
       properties.outdoor ? [{ ref: properties.ref, rings: geometry.coordinates }] : [],
     ),
@@ -301,10 +304,21 @@ export function gpsLevel(site: Site): LevelEntry | null {
   );
 }
 
-/** True when the fix is inside a public building, or its accuracy circle touches one. */
-export function isIndoors(site: Site, fix: Fix): boolean {
+/**
+ * True when the fix's centre lies inside the footprint of a public building (plan 6.4): no
+ * margin, so a truck against a wall is still outdoors; accuracy is for the weak and rough rules
+ * and the arrival test. The building the position's own level belongs to (an open roof deck that
+ * is the only outdoor level) is left out, so GPS works on the deck. A hidden building is not in
+ * the public map, so a fix inside one counts as outdoors, by design.
+ */
+export function isIndoors(site: Site, fix: Fix, levelRef: string | null = null): boolean {
+  const own = levelOf(site, levelRef)?.buildingRef ?? null;
   const here: [number, number] = [fix.lon, fix.lat];
-  return site.buildings.some((rings) => circleTouchesPolygon(here, fix.accuracyM, rings));
+  return site.buildings.some(
+    (building) =>
+      (own === null || wayfindingRefKey(building.ref) !== wayfindingRefKey(own)) &&
+      pointInPolygon(here, building.rings),
+  );
 }
 
 /** How many outdoor levels lie over this point (a roof deck over a yard makes two). */
@@ -482,7 +496,7 @@ export function planRoute(
     return fromFallback(false, false) ?? { kind: 'needs_position' };
   }
   // GPS is no use inside a building: the route is shown from the start place, to follow by steps.
-  if (isIndoors(site, fix)) return fromFallback(true, true) ?? { kind: 'indoors' };
+  if (isIndoors(site, fix, level.ref)) return fromFallback(true, true) ?? { kind: 'indoors' };
   const position: WayfindingEndV2 = {
     kind: 'position',
     level: level.ref,
@@ -1114,7 +1128,8 @@ export function viewSession(state: SessionState, now: number): SessionView {
     wayfindingRefKey(shown.ref) === wayfindingRefKey(positionLevel)
       ? state.fix
       : null;
-  const indoors = site !== null && state.fix !== null && isIndoors(site, state.fix);
+  const indoors =
+    site !== null && state.fix !== null && isIndoors(site, state.fix, positionLevel ?? null);
   const route = plan.kind === 'route' ? plan : null;
   return {
     status: partsText(status),
@@ -1156,7 +1171,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
             lat: fix.lat,
             accuracyM: fix.accuracyM,
             stale: isStale(fix, now),
-            indoors: site !== null && isIndoors(site, fix),
+            indoors: site !== null && isIndoors(site, fix, positionLevel ?? null),
           },
     trail:
       fix === null || state.trail.length < 2
