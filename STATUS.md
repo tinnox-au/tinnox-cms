@@ -581,6 +581,9 @@ from: CMS-20
 ### CMS-105
 from: CMS-20
 
+**Notes**
+- 16 Dec: Build started on branch claude/licence-key-pathway-ee917f as the staff-approved licence pathway. Spec: docs/licence-phase-1-build-spec.md there (PROPOSED). The holding-screen code moves to the e-mail phase. The database slice waits for Michael's yes (spec section 10).
+
 ### CMS-106
 from: CMS-20
 
