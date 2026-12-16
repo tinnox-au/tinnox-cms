@@ -9,6 +9,7 @@ import {
   type WayfindingPathV2,
   type WayfindingPlaceV2,
 } from '@tinnox/contracts';
+import { WAYFINDING_V2_CHECKS } from './wayfinding-check-v2.ts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   findWayfindingRouteV2,
@@ -1607,84 +1608,86 @@ describe('describeWayfindingRouteV2: the second review (N1 to N9)', () => {
     expect(turnsOf(bendsThenJunction([60, -60, -150], [5, 1]))).toEqual(['sharp_right']);
   });
 
-  it('takes junctions a few centimetres apart as one, measured in before the first and out after the last (N3)', () => {
-    for (const gap of [0.03, 0.2, 0.6]) {
-      const paths = [
-        pathV2('f', [
-          [0, 0],
-          [20, 0],
-        ]),
-        pathV2('f', [
-          [20, 0],
-          [20 + gap, gap],
-        ]),
-        pathV2('f', [
-          [20 + gap, gap],
-          [50, gap],
-        ]),
-        pathV2('f', [
-          [20, 0],
-          [20, -20],
-        ]),
-        pathV2('f', [
-          [20 + gap, gap],
-          [20 + gap, 20],
-        ]),
-      ];
-      const start = room('start', 'Start', [-0.5, 0]);
-      expect(
-        turnsOf(onMap(paths, [start, room('end', 'End', [40, gap + 1])])),
-        String(gap),
-      ).toEqual([]);
-      expect(
-        turnsOf(onMap(paths, [start, room('end', 'End', [20 + gap - 1, 15])])),
-        String(gap),
-      ).toEqual(['left']);
+  /**
+   * A crossroads drawn as two points: east 20 m to J1 (a way south), a link of `length` m at
+   * `angle` degrees to J2 (ways north and east). The route goes on east, or turns north at J2.
+   */
+  function twoPoints(length: number, angle: number) {
+    const J1: Metres = [20, 0];
+    const J2 = toward(J1, angle, length);
+    const paths = [
+      pathV2('f', [[0, 0], J1]),
+      pathV2('f', [J1, J2]),
+      pathV2('f', [J1, [20, -20]]),
+      pathV2('f', [J2, [J2[0], 20]]),
+      pathV2('f', [J2, [J2[0] + 30, J2[1]]]),
+    ];
+    const start = room('start', 'Start', [-0.5, 0]);
+    return {
+      J2,
+      east: onMap(paths, [start, room('end', 'End', [J2[0] + 25, J2[1] + 1])]),
+      north: onMap(paths, [start, room('end', 'End', [J2[0] - 1, 15])]),
+    };
+  }
+  const sideOf = (turn: string | null) =>
+    turn === null ? 0 : turn.endsWith('left') ? 1 : turn.endsWith('right') ? -1 : 0;
+  const norm = (angle: number) => {
+    const a = (((angle % 360) + 540) % 360) - 180;
+    return a === -180 ? 180 : a;
+  };
+
+  it('takes junctions nearer than the checker allows (an unchecked drawing) as one (N3)', () => {
+    // The checker refuses two junctions under `snapM` (0.5 m indoors) apart, so this is only a
+    // defence for a drawing that was not checked.
+    expect(WAYFINDING_V2_CHECKS.indoor.snapM).toBe(0.5);
+    for (const length of [0.03, 0.2, 0.45]) {
+      for (const angle of [45, -90]) {
+        const { east, north } = twoPoints(length, angle);
+        const label = `${String(length)} m at ${String(angle)}`;
+        expect(turnsOf(east), label).toEqual([]);
+        expect(turnsOf(north), label).toEqual(['left']);
+        expect(textsOf(north)[0], label).toBe(
+          'From Start on Level 0, walk about 20 metres to a left turn.',
+        );
+      }
+    }
+    // A link pointing back makes two corners that add up past 180 degrees: not merged, and each
+    // is said by its own corner, never to the side opposite their sum (here both are right).
+    for (const length of [0.03, 0.2]) {
+      const { north } = twoPoints(length, 225);
+      expect(turnsOf(north).length).toBeGreaterThan(0);
+      for (const turn of turnsOf(north)) expect(turn, String(length)).toMatch(/right$/);
     }
   });
 
-  it('turns once through a crossroads drawn as two points, whichever way the stub between them points (N3)', () => {
-    const J1: Metres = [20, 0];
-    for (const length of [0.03, 0.6, 0.95]) {
-      for (const [name, angle] of [
-        ['back', 225],
-        ['forward', 45],
-        ['sideways', -90],
-      ] as const) {
-        const J2 = toward(J1, angle, length);
-        const paths = [
-          pathV2('f', [[0, 0], J1]),
-          pathV2('f', [J1, J2]),
-          pathV2('f', [J1, [20, -20]]),
-          pathV2('f', [J2, [J2[0], 20]]),
-          pathV2('f', [J2, [J2[0] + 30, J2[1]]]),
-        ];
-        const start = room('start', 'Start', [-0.5, 0]);
-        const label = `${name} ${String(length)} m`;
-        const left = onMap(paths, [start, room('end', 'End', [J2[0] - 1, 15])]);
-        expect(
-          turnsOf(onMap(paths, [start, room('end', 'End', [J2[0] + 25, J2[1] + 1])])),
-          label,
-        ).toEqual([]);
-        if (name === 'back') {
-          // A stub pointing back makes two right corners of 135 degrees, which add up to -270:
-          // the cluster is not merged, and each junction is said by its own corner. The checker
-          // refuses this map anyway (the way out crosses the incoming path); what is held here
-          // is that no step says the side opposite to the corners' sum.
-          expect(turnsOf(left).length, label).toBeGreaterThan(0);
-          for (const turn of turnsOf(left)) expect(turn, label).toMatch(/right$/);
-          continue;
+  it('on a checked map, says each of two junctions half a metre or more apart, each to its own side', () => {
+    // 0.55 m, not 0.5: drawn to the centimetre, a link of 0.5 m can measure a hair under it.
+    for (const length of [0.55, 0.6, 0.95]) {
+      for (const angle of [225, 45, -90, 135]) {
+        const { east, north } = twoPoints(length, angle);
+        for (const [steps, out] of [
+          [east, 0],
+          [north, 90],
+        ] as const) {
+          const corners = [norm(angle), norm(out - angle)];
+          // A way out straight back over the link (south, then north) is drawn over it: the
+          // checker refuses that, and it has no side to hold.
+          if (corners.some((corner) => Math.abs(corner) > 170)) continue;
+          const label = `${String(length)} m at ${String(angle)}, out ${String(out)}`;
+          const said = turnsOf(steps);
+          expect(said.length, label).toBe(2);
+          said.forEach((turn, k) => {
+            expect(sideOf(turn), `${label}: junction ${String(k + 1)}`).toBe(
+              Math.sign(corners[k] ?? 0),
+            );
+          });
         }
-        expect(turnsOf(left), label).toEqual(['left']);
-        expect(textsOf(left)[0], label).toBe(
-          'From Start on Level 0, walk about 20 metres to a left turn.',
-        );
       }
     }
   });
 
   /** East 20 m to J1, turn `first` there, `gap` m on to J2, turn `second` there; a way straight on at each. */
-  function twoJunctions(first: number, second: number, gap: number) {
+  function twoJunctions(first: number, second: number, gap: number, endSide = -90) {
     const J1: Metres = [20, 0];
     const J2 = toward(J1, first, gap);
     const out = first + second;
@@ -1698,24 +1701,31 @@ describe('describeWayfindingRouteV2: the second review (N1 to N9)', () => {
       ],
       [
         room('start', 'Start', [-0.5, 0]),
-        room('end', 'End', toward(toward(J2, out, 20), out - 90, 1)),
+        room('end', 'End', toward(toward(J2, out, 20), out + endSide, 1)),
       ],
     );
   }
 
-  it('merges junctions under 1 m apart only while their corners add up to less than 180 degrees', () => {
-    // Two real sharp lefts 0.98 m apart (the checker accepts links down to 0.5 m indoors): never
-    // "turn right", which their wrapped net turn of 300 degrees would be.
+  it('says two real junctions a metre or less apart one by one, on their own sides', () => {
     expect(turnsOf(twoJunctions(150, 150, 0.98))).toEqual(['sharp_left', 'sharp_left']);
-    expect(turnsOf(twoJunctions(100, 100, 0.6))).toEqual(['left', 'left']);
     expect(turnsOf(twoJunctions(-150, -150, 0.98))).toEqual(['sharp_right', 'sharp_right']);
-    // Under 180 they are one: a crossroads drawn as two points 0.6 m apart, 90 left in all.
-    expect(turnsOf(twoJunctions(45, 45, 0.6))).toEqual(['left']);
+    expect(turnsOf(twoJunctions(100, 100, 0.6))).toEqual(['left', 'left']);
+    // The reviewer's: -60 then -120, 1 m apart; -90 then +120; never "turn around" or one word.
+    // (Its destination 1 m to the south: the way out runs back beside the way in.)
+    expect(turnsOf(twoJunctions(-60, -120, 1, 90))).toEqual(['right', 'right']);
+    expect(turnsOf(twoJunctions(-90, 120, 1))).toEqual(['right', 'left']);
+    expect(turnsOf(twoJunctions(-90, 120, 0.55))).toEqual(['right', 'left']);
   });
 
-  it('says a sharp turn through a cluster once, and a way out beside the route as the middle way', () => {
+  it('merges an unchecked cluster only while its corners add up to less than 180 degrees', () => {
+    expect(turnsOf(twoJunctions(45, 45, 0.3))).toEqual(['left']);
+    expect(turnsOf(twoJunctions(150, 150, 0.3))).toEqual(['sharp_left', 'sharp_left']);
+    expect(turnsOf(twoJunctions(100, 100, 0.3))).toEqual(['left', 'left']);
+  });
+
+  it('says a sharp turn through an unchecked cluster once, and a way out beside the route as the middle way', () => {
     const J1: Metres = [20, 0];
-    const J2 = toward(J1, 90, 0.5);
+    const J2 = toward(J1, 90, 0.3);
     const sharp = onMap(
       [
         pathV2('f', [[0, 0], J1]),
@@ -1729,9 +1739,9 @@ describe('describeWayfindingRouteV2: the second review (N1 to N9)', () => {
     expect(textsOf(sharp).filter((text) => text.startsWith('Turn'))).toEqual([
       'Turn sharp left and walk about 20 metres to End.',
     ]);
-    // 60 left, 0.8 m, 60 right, with a way straight on at each: the route leaves beside the
+    // 60 left, 0.4 m, 60 right, with a way straight on at each: the route leaves beside the
     // first junction's way straight on, between it and the second's way on to the left.
-    const K2 = toward(J1, 60, 0.8);
+    const K2 = toward(J1, 60, 0.4);
     const middle = onMap(
       [
         pathV2('f', [[0, 0], J1]),

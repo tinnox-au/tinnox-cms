@@ -5,6 +5,7 @@ import {
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
+import { WAYFINDING_V2_CHECKS } from './wayfinding-check-v2.ts';
 import { WayfindingGraphV2, type WayfindingEdgeV2 } from './wayfinding-graph-v2.ts';
 import {
   createMetreGrid,
@@ -34,8 +35,9 @@ import {
 //   audience can see leaves besides the ways in and out) is always judged alone: its way in and
 //   way out are measured over `lookM`, but no further than the neighbouring junction, said bend
 //   or vertex that turns by `straightBelowDeg`, with a floor of `lookFloorM`. Two junctions a few
-//   metres apart are two turns; two nearer than `minStretchM` (a crossroads drawn as two nodes
-//   and a stub) are one. Between junctions, the bends of a path (with no other way to take)
+//   metres apart are two turns, and so are two half a metre apart: only two nearer than the
+//   checker's smallest snap distance, which no checked map has (a crossroads drawn as two
+//   nodes and a stub), are one. Between junctions, the bends of a path (with no other way to take)
 //   chain into one bend while they are within `foldM` of each other and the chain spans no more
 //   than `chainMaxM`: a wobble or a jog in the drawing gives no "turn left, then turn right in
 //   1 m". A chain turns by its corners' own angles added up, never wrapped past 180 degrees.
@@ -113,7 +115,7 @@ export const WAYFINDING_V2_DIRECTIONS = Object.freeze({
   sayOffPathM: 5,
   /**
    * A stretch shorter than this has no "walk about" of its own; a start this far off the path
-   * says which way to turn on it; junctions nearer each other than this are one junction.
+   * says which way to turn on it.
    */
   minStretchM: 1,
 });
@@ -569,8 +571,8 @@ interface Context {
 const sameCoordinate = (a: Readonly<WayfindingCoordinate>, b: Readonly<WayfindingCoordinate>) =>
   a[0] === b[0] && a[1] === b[1];
 const CLOSE_M = 1e-3;
-/** The precision the format keeps coordinates to, near enough: 7 decimals of a degree. */
-const CENTIMETRE_M = 0.01;
+/** Junctions nearer each other than this are one: the checker's smallest snap distance. */
+const MERGE_BELOW_M = WAYFINDING_V2_CHECKS.indoor.snapM;
 
 /** Checks a level of the route against the graph: its index, reference, names, ordinal, building and audience. */
 function checkLevel(ctx: Context, level: WayfindingRouteLevelV2): void {
@@ -931,9 +933,10 @@ function junctionTurn(route: number, others: readonly number[], cluster: boolean
  * The turns of a leg, in order, and the raw angle at each vertex (between its two segments).
  *
  * Junctions: joints where a way the audience sees leaves besides the ways in and out. Junctions
- * nearer each other than `minStretchM` (a crossroads drawn as two nodes and a stub) are one,
- * measured in before the first and out after the last: the angle between those two ways, never
- * the stub's corners one by one, whichever way the stub points. Each is judged alone: its way
+ * nearer each other than `MERGE_BELOW_M` (the checker's smallest snap distance, so never on a
+ * checked map: a crossroads drawn as two nodes and a stub) are one, measured in before the
+ * first and out after the last, while their corners add up to less than 180 degrees either
+ * way; never the stub's corners one by one. Each is judged alone: its way
  * in is measured from `lookM` back, but no further than the previous junction, said bend or
  * vertex that turns by `straightBelowDeg` or more, with a floor of `lookFloorM`; its way out
  * likewise.
@@ -964,40 +967,32 @@ function turnsOf(
     const others = otherWays(ctx, joint, xy(vertex));
     if (others.length > 0) ways.set(vertex, others);
   }
-  // Junctions nearer each other than `minStretchM` are one. A gap drawn as exactly that may
-  // measure a hair under it once coordinates are kept to the centimetre: it is not merged.
+  // Junctions nearer each other than the checker's smallest snap distance are one. A checked map
+  // never has two that close (the checker refuses them as ends that nearly meet), so on every
+  // checked map each junction is judged on its own; merging is only a defence for a drawing
+  // that was not checked (a crossroads drawn as two points and a stub).
   const groups: number[][] = [];
   for (const vertex of [...ways.keys()].sort((a, b) => a - b)) {
     const group = groups[groups.length - 1];
     const last = group?.[group.length - 1];
-    if (
-      group !== undefined &&
-      last !== undefined &&
-      s(vertex) - s(last) < d.minStretchM - CENTIMETRE_M
-    ) {
+    if (group !== undefined && last !== undefined && s(vertex) - s(last) < MERGE_BELOW_M) {
       group.push(vertex);
     } else {
       groups.push([vertex]);
     }
   }
-  // Junctions of a cluster that is not merged: each is bounded at its sibling with no floor,
-  // so each reads its own corner, which has the side of the cluster's sum.
-  const siblings = new Set<number>();
   // A cluster is merged only while its corners, added up without wrapping, lie strictly between
   // -180 and 180 degrees: then its wrapped net turn (in before the first, out after the last)
   // has the same side as that sum, and a merge can never swap left and right. Otherwise (two
   // real sharp turns under 1 m apart, which the checker accepts indoors down to 0.5 m) its
-  // junctions are judged one by one, each bounded as any junction is.
+  // junctions are judged one by one, each bounded as any junction is (at its neighbour, so each
+  // reads its own corner).
   for (let k = groups.length - 1; k >= 0; k -= 1) {
     const group = item(groups, k);
     let sum = 0;
     for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) sum += item(raw, n);
     if (group.length > 1 && Math.abs(sum) >= 180) {
       groups.splice(k, 1, ...group.map((vertex) => [vertex]));
-      for (let n = 1; n < group.length; n += 1) {
-        siblings.add(item(group, n - 1));
-        siblings.add(item(group, n));
-      }
     }
   }
   const inJunction = new Set<number>();
@@ -1106,14 +1101,16 @@ function turnsOf(
     if (group === undefined) return;
     const before = marks[k - 1];
     const after = marks[k + 1];
-    const backLimit = Math.max(before === undefined ? 0 : s(before[1]), at(previousSharp, first));
-    const aheadLimit = Math.min(
-      after === undefined ? line.length : s(after[0]),
-      at(nextSharp, last),
+    // Never past the neighbouring junction or said bend; no further than the nearest vertex that
+    // turns by `straightBelowDeg` or more, but over at least `lookFloorM` past such a vertex.
+    const back = Math.max(
+      before === undefined ? 0 : s(before[1]),
+      Math.min(at(previousSharp, first), s(first) - d.lookFloorM),
     );
-    const sibling = siblings.has(first);
-    const back = sibling ? backLimit : Math.min(backLimit, s(first) - d.lookFloorM);
-    const ahead = sibling ? aheadLimit : Math.max(aheadLimit, s(last) + d.lookFloorM);
+    const ahead = Math.min(
+      after === undefined ? line.length : s(after[0]),
+      Math.max(at(nextSharp, last), s(last) + d.lookFloorM),
+    );
     const inBearing = wayIn(first, back);
     const others = group.flatMap((vertex) => ways.get(vertex) ?? []);
     const said = junctionTurn(

@@ -908,15 +908,16 @@ describe('describeWayfindingRouteV2: properties', () => {
     expect(turnedBack).toBeGreaterThan(50);
   });
 
-  // Junctions under 1 m apart are merged only while their corners add up to less than 180
-  // degrees either way; then the turn said for them is to the side of that sum.
+  // Junctions nearer than the checker's snap distance (0.5 m; only in a drawing that was not
+  // checked) are merged only while their corners add up to less than 180 degrees either way;
+  // then the turn said for them is to the side of that sum.
   it('says a merged cluster of junctions to the side its corners add up to', () => {
     const clusterArb = fc.record({
       latitude: fc.constantFrom(...LATITUDES),
       inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
       first: fc.integer({ min: -1700, max: 1700 }).map((n) => n / 10),
       second: fc.integer({ min: -1700, max: 1700 }).map((n) => n / 10),
-      gap: fc.integer({ min: 50, max: 95 }).map((cm) => cm / 100),
+      gap: fc.integer({ min: 5, max: 45 }).map((cm) => cm / 100),
     });
     let merged = 0;
     fc.assert(
@@ -952,6 +953,59 @@ describe('describeWayfindingRouteV2: properties', () => {
           if (turn === null || turn === 'keep_middle' || turn === 'around') continue;
           expect(turn.endsWith('left') ? 1 : -1).toBe(Math.sign(sum));
         }
+      }),
+      { numRuns: 600 },
+    );
+    expect(merged).toBeGreaterThan(200);
+  });
+
+  // On a checked map, junctions are at least 0.5 m apart, and each is said on its own: two steps,
+  // each to the side of its own corner.
+  it('says each of two junctions half a metre to a metre apart, each to the side of its own corner', () => {
+    const clusterArb = fc.record({
+      latitude: fc.constantFrom(...LATITUDES),
+      inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
+      first: fc.integer({ min: -1700, max: 1700 }).map((n) => n / 10),
+      second: fc.integer({ min: -1700, max: 1700 }).map((n) => n / 10),
+      gap: fc.integer({ min: 55, max: 100 }).map((cm) => cm / 100),
+    });
+    let merged = 0;
+    fc.assert(
+      fc.property(clusterArb, ({ latitude, inDeg, first, second, gap }) => {
+        const sum = first + second;
+        // Each junction's way straight on must not lie along the route's own ways.
+        if (Math.abs(first) < 8 || Math.abs(second) < 8) return;
+        // Corners within a few degrees of a threshold of the turn words, or of a turn back.
+        if (nearAny(first, WORD_EDGES, 2) || nearAny(second, WORD_EDGES, 2)) return;
+        if (Math.abs(first) > 160 || Math.abs(second) > 160) return;
+        const J1: Metres = [0, 0];
+        const J2 = toward(J1, inDeg + first, gap);
+        const out = inDeg + sum;
+        const map = drawnAt(
+          latitude,
+          [
+            { ref: 'in', points: [toward(J1, inDeg + 180, 30), J1] },
+            { ref: 'link', points: [J1, J2] },
+            { ref: 'out', points: [J2, toward(J2, out, 30)] },
+            { ref: 'on1', points: [J1, toward(J1, inDeg, 20)] },
+            { ref: 'on2', points: [J2, toward(J2, inDeg + first, 20)] },
+          ],
+          [
+            { ref: 'a', at: toward(J1, inDeg + 180, 30.4) },
+            { ref: 'b', at: toward(J2, out, 32) },
+          ],
+        );
+        const found = directions(map, AB_WALK);
+        if (found === null) throw new Error('a cluster always routes');
+        if (found.route.legs[0]?.pieces.map((piece) => piece.ref).join() !== 'in,link,out') return;
+        merged += 1;
+        const said = turnsSaid(found.steps).map(([turn]) => turn);
+        expect(said.length).toBe(2);
+        said.forEach((turn, k) => {
+          expect(turn?.endsWith('left') === true ? 1 : -1).toBe(
+            Math.sign(k === 0 ? first : second),
+          );
+        });
       }),
       { numRuns: 600 },
     );
