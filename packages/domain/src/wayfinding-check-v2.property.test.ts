@@ -690,26 +690,32 @@ function expectReachabilityAgrees(
 describe('the route finder', () => {
   // The review compared the two by hand and found 350 disagreements in 3,690 public cases,
   // every one a public place whose door was hidden; such a map is now refused.
-  it('answers as the checker reports: per profile, on the whole map and on its public part', () => {
-    const tally: Tally = { asked: 0, routes: 0 };
-    let accepted = 0;
-    const hold = (drawn: MapCase) => {
-      const result = checkWayfindingMapV2(buildMap(drawn));
-      if (!result.ok) return;
-      accepted += 1;
-      expectReachabilityAgrees(result.checked, result.reachability, tally);
-    };
-    fc.assert(fc.property(wildArb, hold), { numRuns: 3_000 });
-    fc.assert(fc.property(tidyArb, hold), { numRuns: 1_500 });
-    // A run checks about 1,740 accepted maps and asks the route finder about 85,000 questions,
-    // nearly half of them answered with a route: enough of both for the comparison to mean
-    // something. Three errors planted in the checker each fail it in every run: escalators
-    // taken step-free, connector directions swapped, the stand-in limit doubled.
-    expect(accepted).toBeGreaterThan(1_200);
-    expect(tally.asked).toBeGreaterThan(50_000);
-    expect(tally.routes).toBeGreaterThan(20_000);
-    expect(tally.asked - tally.routes).toBeGreaterThan(20_000);
-  });
+  // About 4,500 drawn maps and 85,000 route questions: 2 s alone on a laptop, several times
+  // that in a full parallel run or on a slower CI runner, so it has its own bound.
+  it(
+    'answers as the checker reports: per profile, on the whole map and on its public part',
+    { timeout: 30_000 },
+    () => {
+      const tally: Tally = { asked: 0, routes: 0 };
+      let accepted = 0;
+      const hold = (drawn: MapCase) => {
+        const result = checkWayfindingMapV2(buildMap(drawn));
+        if (!result.ok) return;
+        accepted += 1;
+        expectReachabilityAgrees(result.checked, result.reachability, tally);
+      };
+      fc.assert(fc.property(wildArb, hold), { numRuns: 3_000 });
+      fc.assert(fc.property(tidyArb, hold), { numRuns: 1_500 });
+      // A run checks about 1,740 accepted maps and asks the route finder about 85,000 questions,
+      // nearly half of them answered with a route: enough of both for the comparison to mean
+      // something. Three errors planted in the checker each fail it in every run: escalators
+      // taken step-free, connector directions swapped, the stand-in limit doubled.
+      expect(accepted).toBeGreaterThan(1_200);
+      expect(tally.asked).toBeGreaterThan(50_000);
+      expect(tally.routes).toBeGreaterThan(20_000);
+      expect(tally.asked - tally.routes).toBeGreaterThan(20_000);
+    },
+  );
 });
 
 // A map drawn by the rules: streets between neighbouring junctions only, each drawn once, so
