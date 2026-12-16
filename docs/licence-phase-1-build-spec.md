@@ -257,7 +257,7 @@ The list is capped at the 50 newest. The summary carries no staff id, request re
 
 ### 6.5 Error codes
 
-`licence_required` and `licence_limit_reached`, both 409, in the closed list of `packages/contracts/src/errors.ts`. The API's message is what the customer reads, so it names the state and what to do: "This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on." and "All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen."
+`licence_required` and `licence_limit_reached`, both 409, in the closed list of `packages/contracts/src/errors.ts`. The API's message is what the customer reads, so it names the state and what to do: "This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on." and "All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen." When more screens are connected than licensed (an organisation over its limit, section 9), the refusal names both numbers: "3 screens are connected and this organisation has 1 screen licence. Ask TINNOX for more, or disconnect screens." Michael chose this on 2026-12-17: "Yes, name both".
 
 ## 7. The portal
 
@@ -296,7 +296,7 @@ The list is capped at the 50 newest. The summary carries no staff id, request re
 
 The repository's rule: a migration, a grant to a database role, a `sec.*` function, an allow-list or register entry and a decision-register row are the owner's to approve. Each item has a recommendation.
 
-**APPROVED by Michael, 2026-12-16.** Asked "Do you approve the recommended choices in section 10: yes to all, or do you have changes?", he answered: "Yes to all". So every "Recommended" column below is what is built. Two things his answer could not supply and are still his to give: the names for item 19, and his reading of the drafted decision-register row of item 14 before the enforcement slices merge. On 2026-12-17 he also decided that a customer's Owners and Admins see the request reference, staff id and reason in the licence audit rows (section 6.4). Asked whether they should, he answered: "Yes, show them". The same day he decided that an organisation over its screen limit may still replace a broken player on a screen that already uses a licence (section 6.2). Asked whether it may, he answered: "Yes, allow it".
+**APPROVED by Michael, 2026-12-16.** Asked "Do you approve the recommended choices in section 10: yes to all, or do you have changes?", he answered: "Yes to all". So every "Recommended" column below is what is built. Two things his answer could not supply and are still his to give: the names for item 19, and his reading of the drafted decision-register row of item 14 before the enforcement slices merge. On 2026-12-17 he also decided that a customer's Owners and Admins see the request reference, staff id and reason in the licence audit rows (section 6.4). Asked whether they should, he answered: "Yes, show them". The same day he decided that an organisation over its screen limit may still replace a broken player on a screen that already uses a licence (section 6.2). Asked whether it may, he answered: "Yes, allow it". He also decided that, over the limit, the refusal names both the screens connected and the licences owned (section 6.5): "Yes, name both".
 
 **A. The database (needed before slice S2).**
 
