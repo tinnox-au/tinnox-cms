@@ -161,7 +161,7 @@ describe('the way of travelling', () => {
 describe('the start', () => {
   it('may be the position, only where a level is outdoors', () => {
     const gps = reduceSession(run([load]), { type: 'start_chosen', start: { kind: 'gps' } });
-    expect(gps.start).toEqual({ kind: 'gps' });
+    expect(gps.start).toEqual({ kind: 'gps', levelRef: 'outside' });
   });
 
   it('starts a GPS route on the outdoor level shown, and keeps it there', () => {

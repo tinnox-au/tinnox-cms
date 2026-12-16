@@ -23,7 +23,9 @@ export type SiteFiles =
 export type SiteCheck =
   /**
    * `checked` is the public map, checked: the one thing the page draws and routes on. The whole
-   * map is dropped here, so a hidden feature is never in the page's state.
+   * map is dropped here, so a hidden feature is never in the page's state, and `warnings` are the
+   * findings of the public part alone, so none names one either. (The faults of a map the checker
+   * refuses are shown whole: there is no page to show it on.)
    */
   | {
       readonly ok: true;
@@ -69,7 +71,11 @@ export function checkSite(files: SiteFiles): SiteCheck {
     document = files.document;
   }
   const whole = checkWayfindingMapV2(document);
-  warnings.push(...whole.warnings.map(findingTextV2));
+  // Findings about the whole map are for the person preparing it: one about a hidden feature
+  // names its reference and place. Only those found in the public part reach the page.
+  warnings.push(
+    ...whole.warnings.filter((warning) => warning.scope === 'public').map(findingTextV2),
+  );
   if (!whole.ok) {
     return { ok: false, faults: faultLines(whole.faults.map(findingTextV2)), warnings };
   }

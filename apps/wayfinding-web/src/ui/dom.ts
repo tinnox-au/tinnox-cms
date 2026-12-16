@@ -24,6 +24,25 @@ export function partNodes(parts: readonly { kind: 'text' | 'name'; text: string 
   );
 }
 
+const shownParts = new WeakMap<HTMLElement, string>();
+
+/**
+ * Sets an element to a sentence of parts (our words as text, each name in an element of its own),
+ * and hides it when there is none. Unchanged parts are not written again, so a live region
+ * announces a line only when it really changes.
+ */
+export function setParts(
+  node: HTMLElement,
+  parts: readonly { kind: 'text' | 'name'; text: string }[] | null,
+): void {
+  const signature = parts === null ? '' : JSON.stringify(parts);
+  if (shownParts.get(node) !== signature) {
+    shownParts.set(node, signature);
+    node.replaceChildren(...(parts === null ? [] : partNodes(parts)));
+  }
+  node.hidden = parts === null;
+}
+
 export function requireElement<T extends HTMLElement>(
   id: string,
   type: { new (): T; prototype: T },

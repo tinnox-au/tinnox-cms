@@ -42,16 +42,18 @@ vehicles). Any other failure of `site.json` (not JSON, too large, server error, 
 as it is; the page does not fall back then. In `vite dev` and `vite preview` the plugin
 (`build/wayfinding-plugin.mjs`) serves:
 
-- `/map/site.json` from the one file `WAYFINDING_DEV_SITE_FILE` names (an **absolute** path to a
-  regular file, whatever it is called), and a 404 when that is not set. `npm run
-  dev:shopping-centre` sets it to `dev-map-v2/shopping-centre.json`, the invented shopping centre
-  (five levels, sixty shops, lifts, escalators, a car park ramp; `npm run wayfinding:demo-site`
-  writes it).
+- `/map/site.json` from the file `site.json` inside the directory `WAYFINDING_DEV_SITE_DIR` names
+  (an **absolute** path to a directory; the file must be a regular file, and a symbolic link
+  there is refused at start-up with an error), and a 404 when that is not set. `npm run
+  dev:shopping-centre` and `preview:shopping-centre` copy `dev-map-v2/shopping-centre.json`, the
+  invented shopping centre (five levels, sixty shops, lifts, escalators, a car park ramp; `npm
+  run wayfinding:demo-site` writes it), into a temporary directory as `site.json`, point the
+  variable at it, and remove it when the server stops.
 - the three format 1 files from `WAYFINDING_DEV_MAP_DIR`, when set: an **absolute** path to a
   directory holding them (process environment or `apps/wayfinding-web/.env.local`); or from
   `apps/wayfinding-web/dev-map/`, an invented site around longitude 135, latitude -30. **This is
   still how a site walk on a real phone is done with a private map: keep it outside the
-  repository, and leave `WAYFINDING_DEV_SITE_FILE` unset.**
+  repository, and leave `WAYFINDING_DEV_SITE_DIR` unset.**
 
 ```sh
 WAYFINDING_DEV_MAP_DIR="$HOME/maps/my-yard" npm run dev -w @tinnox/wayfinding-web
@@ -63,11 +65,13 @@ was sent, before any decoding, so `..`, `%2e%2e`, `ROADS.geojson` or `roads%2ege
 nothing, and no request names a file: the plugin picks it from its own list. The Caddy edge below
 is looser about spelling and no looser about files: Caddy's `path` matcher decodes the path and
 ignores case, so there `/map/ROADS.geojson` and `/map/roads%2egeojson` are served, as the same
-three files and nothing else. **Caddy serves format 1 only** (its `/map/site.json` is a 404, so
-the page falls back); the shopping centre runs under Vite only, on a computer.
+three files and nothing else. The Caddy edge also serves `/map/site.json`, from the file
+`site.json` inside `WAYFINDING_DEV_SITE_DIR`, the same variable the same way (a 404 when it is
+unset or empty), with the same headers and `no-store`; see "Try it on an iPhone".
 
 A map file that is a symbolic link (the format 2 file included) is a 404 in `vite dev` and `vite
-preview` (the plugin asks `lstat`, so a link cannot hand out another file). The Caddy edge
+preview` (the plugin opens it without following a link and reads that open file, so a link cannot hand
+out another file). The Caddy edge
 **does** follow a link: keep none in a map directory it serves. Keep real maps outside the
 repository: every map in it is synthetic.
 
@@ -114,7 +118,9 @@ keyboard, or a screen reader.
   one level at a time: its areas, paths and places, the route on that level, and where the route
   changes level. A line under the picker says which level is shown, and where the route
   continues ("Your route continues on Level 2 by the lift, Lift A", "comes from Ground"; "not on
-  this level" with where it starts). North is always up; names appear on the map when zoomed in,
+  this level" with where it starts). The map stays on the level the person chose while fixes
+  come and go; it goes to the first step's level only when the start, the destination or the
+  way of travelling changes. North is always up; names appear on the map when zoomed in,
   and a start and destination always.
 - **Directions**: the route's steps as an ordered list, each rendered from the directions'
   `parts` (our words as text, each name from the map in its own bold, quoted element, so a name
@@ -124,7 +130,7 @@ keyboard, or a screen reader.
 - **Choose your route**: "Where are you?" (search by name or code, browse by type, and "Use my
   position (GPS)" when a level is outdoors) and "Where are you going?" (the same, without the
   kiosks); then "How are you travelling?": Walking, Avoid steps (step-free), or Vehicle, which
-  asks for the height once, in metres. A map of roads alone (format 1) opens on Vehicle. The page
+  asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone (format 1) opens on Vehicle. The page
   never routes a vehicle of unknown height. With exactly one kiosk it is the start until another
   is chosen. The driving safety notice stays at the top of the page.
 - Buttons are at least 3.5 rem tall; page zoom is on; with reduced motion the map does not
@@ -132,16 +138,22 @@ keyboard, or a screen reader.
 - **Show my position** starts `watchPosition` with high accuracy, from the tap (Safari asks for
   permission only in a user gesture), and asks for a screen wake lock. The dot (shown on an
   outdoor level) has an accuracy circle and a short trail of the last fixes. When the start is
-  "Use my position", each fix recomputes the route from it, on the outdoor level shown (or the
-  lowest outdoor level). A fix dated earlier than the newest one is dropped. The status says
+  "Use my position", each fix recomputes the route from it. The position is taken to be on one
+  outdoor level, fixed when it is chosen as the start (the outdoor level of ordinal 0, else the
+  lowest), never the level being looked at; the dot is drawn on that level only. A fix inside a
+  public building, or whose accuracy circle touches one, is indoors: the dot greys, the fix is
+  not routed from or arrived by, and the route is shown from the last start place chosen (or the
+  one kiosk) with "You are indoors: follow the steps". Nor does it say "arrived" where two
+  outdoor levels lie over the destination. A fix dated earlier than the newest one is dropped. The status says
   "GPS is weak" above 30 m accuracy, and the dot greys with "No recent position" after 10 s
   without a fix. A fix worse than 50 m is not routed from: the page says the position is too
   rough and how to turn Precise Location on, and the route stays at the kiosk (if one). A fix in
   a worse band than the one the page decides by replaces it only once it comes more than 5 s
   after it, so one borderline fix does not flip the alert, the route or "arrived"; the dot always
   shows the newest fix.
-- Off every path (further than 30 m, or than the fix's own accuracy): "You are not on a mapped
-  path", with the route from the kiosk when there is exactly one. No route: "No route to
+- Nothing to route from near the fix (further than 30 m, or than the fix's own accuracy, from a
+  road or path this way of travelling may use): "No road or path you can use is near you.", with
+  the route from the start place or the one kiosk. No route: "No route to
   _place_" with a reason in plain words (not on a step-free path, no way for a vehicle of that
   height, and what to try); never a guess. "You have arrived: _place_" on a fix of 30 m accuracy
   or better within 20 m of the place or its door, on its level, and within 20 m by the route. It
@@ -261,13 +273,38 @@ certificate from Caddy's own local authority, and proxies nothing.
 
 1. Install Caddy on the Mac: `brew install caddy`.
 2. Build the page: `npm run build -w @tinnox/wayfinding-web`.
-3. From the repository root, start Caddy with the Mac's local name and the map directory:
+3. From the repository root, start Caddy with the Mac's local name and **one** map:
 
-   ```sh
-   WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
-   WAYFINDING_DEV_MAP_DIR="$PWD/apps/wayfinding-web/dev-map" \
-     caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
-   ```
+   - **The private format 1 map** (the site walk), exactly as before: the directory holding
+     `roads.geojson`, `places.geojson` and `areas.geojson`, kept outside the repository. Leave
+     `WAYFINDING_DEV_SITE_DIR` unset.
+
+     ```sh
+     WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
+     WAYFINDING_DEV_MAP_DIR="$HOME/maps/my-yard" \
+       caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
+     ```
+
+     (`WAYFINDING_DEV_MAP_DIR="$PWD/apps/wayfinding-web/dev-map"` serves the invented format 1
+     site instead.)
+   - **The shopping centre** (format 2, the invented test site): a directory holding it as
+     `site.json`. `WAYFINDING_DEV_MAP_DIR` is still read for the three format 1 files, so name
+     the invented one (or any directory), never a private one.
+
+     ```sh
+     SITE_DIR="$(mktemp -d)" && cp apps/wayfinding-web/dev-map-v2/shopping-centre.json "$SITE_DIR/site.json"
+     WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
+     WAYFINDING_DEV_MAP_DIR="$PWD/apps/wayfinding-web/dev-map" \
+     WAYFINDING_DEV_SITE_DIR="$SITE_DIR" \
+       caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
+     ```
+
+     Remove `$SITE_DIR` afterwards. The page asks for `site.json` first, so with the variable set
+     it shows the shopping centre; without it, the three files.
+
+   In both, the request never names a file: Caddy serves the fixed names only, from the
+   directories the two variables name. Keep no symbolic link in either (`file_server` follows
+   one).
 
    Allow incoming connections if the macOS firewall asks. If the phone cannot open the `.local`
    name, use the Mac's LAN address instead: `WAYFINDING_DEV_HOST="$(ipconfig getifaddr en0)"`
@@ -280,10 +317,11 @@ certificate from Caddy's own local authority, and proxies nothing.
    Certificate Trust Settings and turn on full trust for the Caddy root.
 6. On the iPhone: Settings > Privacy & Security > Location Services on; in the same list, Safari
    Websites set to "While Using the App" (or "Ask Next Time"), with Precise Location on.
-7. Open `https://<the host>:8443/` in Safari, choose a destination, then tap **Show my
-   position**.
+7. Open `https://<the host>:8443/` in Safari, choose where you are and where you are going,
+   then tap **Use my position (GPS)** or **Show my position**. The shopping centre has one
+   outdoor level (the car park and the street); GPS is not used inside its building.
 
-**While Caddy runs, any device on the same network can download the three map files** (there is
+**While Caddy runs, any device on the same network can download the map files it serves** (there is
 no login, and the `.local` name is announced on the network). Run it only on a trusted network
 and stop it (Ctrl-C) right after the test. It listens on port 8443 only, and does not serve the
 build's source maps.

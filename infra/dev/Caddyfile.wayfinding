@@ -56,6 +56,24 @@ https://{$WAYFINDING_DEV_HOST}:8443 {
 	# and without regard to case, so /map/ROADS.geojson and /map/roads%2egeojson are the same three
 	# files here (the Vite plugin answers 404 for both). file_server follows a symbolic link: a
 	# link under one of the three names is served, so keep none in the map directory.
+	# One more name, a format 2 map: /map/site.json is the file site.json inside the directory
+	# WAYFINDING_DEV_SITE_DIR names (the Vite servers take the same variable the same way), never
+	# a path from the request. With the variable unset or empty the matcher does not match, so it
+	# is a 404 (the handle /map/* below) and the page falls back to the three files above. Same
+	# headers and no-store as the files above; file_server follows a link, so keep none in that
+	# directory.
+	@sitefile {
+		path /map/site.json
+		expression `"{$WAYFINDING_DEV_SITE_DIR}" != ""`
+	}
+	handle @sitefile {
+		root * "{$WAYFINDING_DEV_SITE_DIR}"
+		uri strip_prefix /map
+		header Cache-Control "no-store"
+		header Content-Type "application/json"
+		file_server
+	}
+
 	@mapfile path /map/roads.geojson /map/places.geojson /map/areas.geojson
 	handle @mapfile {
 		# Quoted: Caddy puts the value into the text before it splits it into words, so a path

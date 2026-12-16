@@ -86,6 +86,53 @@ export function recentreBounds(
   return boundsOf([...(base ?? []), ...(dot === null ? [] : [dot])]);
 }
 
+/** A polygon as GeoJSON gives it: the outer ring, then any holes, each `[lon, lat]`. */
+export type Rings = readonly (readonly Readonly<WayfindingCoordinate>[])[];
+
+/** True when `point` is inside the polygon (a point in a hole is outside), by crossings of a ray. */
+export function pointInPolygon(point: Readonly<WayfindingCoordinate>, rings: Rings): boolean {
+  const [x, y] = point;
+  let inside = false;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [xi, yi] = ring[i] ?? point;
+      const [xj, yj] = ring[j] ?? point;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** The distance from `point` to the nearest edge of the polygon, in metres (flat earth about it). */
+export function distanceToEdgeM(point: Readonly<WayfindingCoordinate>, rings: Rings): number {
+  const perLon = METRES_PER_DEGREE * Math.cos((point[1] * Math.PI) / 180);
+  const xy = (p: Readonly<WayfindingCoordinate>): [number, number] => [
+    (p[0] - point[0]) * perLon,
+    (p[1] - point[1]) * METRES_PER_DEGREE,
+  ];
+  let best = Number.POSITIVE_INFINITY;
+  for (const ring of rings) {
+    for (let i = 1; i < ring.length; i += 1) {
+      const [ax, ay] = xy(ring[i - 1] ?? point);
+      const [bx, by] = xy(ring[i] ?? point);
+      const [dx, dy] = [bx - ax, by - ay];
+      const length2 = dx * dx + dy * dy;
+      const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length2));
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  return best;
+}
+
+/** True when the circle of `radiusM` about `point` touches the polygon: inside it, or reaching an edge. */
+export function circleTouchesPolygon(
+  point: Readonly<WayfindingCoordinate>,
+  radiusM: number,
+  rings: Rings,
+): boolean {
+  return pointInPolygon(point, rings) || distanceToEdgeM(point, rings) <= radiusM;
+}
+
 /**
  * A closed ring of `steps` points (plus the first again) `radiusM` metres around a point, for
  * the accuracy circle. A radius that is not a positive number gives a ring of one repeated point.

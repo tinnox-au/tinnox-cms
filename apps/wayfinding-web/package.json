@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "dev:shopping-centre": "WAYFINDING_DEV_SITE_FILE=\"$PWD/dev-map-v2/shopping-centre.json\" vite",
-    "preview:shopping-centre": "WAYFINDING_DEV_SITE_FILE=\"$PWD/dev-map-v2/shopping-centre.json\" vite preview",
+    "dev:shopping-centre": "D=$(mktemp -d); trap 'rm -rf \"$D\"' EXIT; cp dev-map-v2/shopping-centre.json \"$D/site.json\"; WAYFINDING_DEV_SITE_DIR=\"$D\" vite",
+    "preview:shopping-centre": "D=$(mktemp -d); trap 'rm -rf \"$D\"' EXIT; cp dev-map-v2/shopping-centre.json \"$D/site.json\"; WAYFINDING_DEV_SITE_DIR=\"$D\" vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

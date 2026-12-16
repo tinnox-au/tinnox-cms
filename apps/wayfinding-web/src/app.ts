@@ -15,7 +15,7 @@ import { stepsSignature } from './core/steps.ts';
 import type { PositionWatch } from './platform/geolocation.ts';
 import type { MapLoad } from './platform/map-source.ts';
 import type { ScreenWakeLock } from './platform/wake-lock.ts';
-import { el, partNodes, requireElement, setLine } from './ui/dom.ts';
+import { el, partNodes, requireElement, setLine, setParts } from './ui/dom.ts';
 import type { MapView } from './ui/map-view.ts';
 import { placePicker, type PlacePicker } from './ui/place-picker.ts';
 
@@ -120,7 +120,9 @@ export function startApp(deps: AppDependencies): void {
         levelShown.replaceChildren(
           document.createTextNode('Showing: '),
           el('span', { className: 'name', text: level.label }),
-          document.createTextNode(` (${level.shortName})`),
+          document.createTextNode(' ('),
+          el('span', { className: 'name', text: level.shortName }),
+          document.createTextNode(')'),
         );
         levelShown.hidden = false;
       }
@@ -190,8 +192,8 @@ export function startApp(deps: AppDependencies): void {
 
   const render = () => {
     const view: SessionView = viewSession(state, deps.clock());
-    setLine(status, view.status);
-    setLine(statusDetail, view.statusDetail);
+    setParts(status, view.statusParts);
+    setParts(statusDetail, view.statusDetailParts);
     setLine(routeLength, view.routeLength);
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);

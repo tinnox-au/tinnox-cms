@@ -14,8 +14,13 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>>;
 /** WAYFINDING_DEV_MAP_DIR (absolute, a directory), or the synthetic dev-map/ when it is unset. */
 export function resolveDevMapDir(value: string | undefined): string;
 
-/** WAYFINDING_DEV_SITE_FILE (absolute, a regular file), or null when it is unset. */
-export function resolveDevSiteFile(value: string | undefined): string | null;
+/**
+ * WAYFINDING_DEV_SITE_DIR (absolute, a directory holding a regular file `site.json` that is not a
+ * symbolic link; refused here otherwise), or null when it is unset.
+ */
+export function resolveDevSiteDir(value: string | undefined): string | null;
+/** The most a served map file may be, in bytes. */
+export const MAX_SERVED_BYTES: number;
 
 /** null: not under /map/. Otherwise 404, or 200 with one of MAP_FILE_NAMES or SITE_FILE_NAME. */
 export function mapFileFor(
@@ -35,8 +40,8 @@ export function assertNoMapFile(files: readonly string[]): void;
  * - Sets SECURITY_HEADERS on every response of `vite dev` and `vite preview`.
  * - Serves /map/roads.geojson, /map/places.geojson and /map/areas.geojson from `mapDir` there,
  *   with Cache-Control: no-store; every other /map/ path, and a map file that is a symbolic
- *   link, is 404. /map/site.json is `siteFile` when it is set, and 404 otherwise.
+ *   link, is 404. /map/site.json is `site.json` of `siteDir` when it is set, and 404 otherwise.
  * - Fails the build when index.html, as written or as built, fails assertPolicyMeta or
  *   assertNoInlineScript, or when the output holds a map file.
  */
-export function wayfindingPlugin(options: { mapDir: string; siteFile?: string | null }): Plugin;
+export function wayfindingPlugin(options: { mapDir: string; siteDir?: string | null }): Plugin;

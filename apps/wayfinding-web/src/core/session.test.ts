@@ -213,6 +213,8 @@ describe('a route from a place, with no position', () => {
     expect(parseHeightText('4.2')).toBe(4.2);
     expect(parseHeightText(' 4,25 ')).toBe(4.25);
     expect(parseHeightText('.5')).toBe(0.5);
+    // Whether it is a height a vehicle has is for the reducer: 0.42 is read, then refused.
+    expect(parseHeightText('0.42')).toBe(0.42);
     for (const text of ['', ' ', 'abc', '4.2m', '1e1', '-3', '0', '4.2.1', '100', '4,2,1']) {
       expect(parseHeightText(text), text).toBeNull();
     }
@@ -285,7 +287,7 @@ describe('following the position', () => {
     const state = run([DEV.load, HEIGHT, GPS, DEV.to('Dock 1'), track, fix(0, 500)]);
     expect(state.plan).toMatchObject({ kind: 'route', from: 'kiosk', offMap: true });
     const view = viewSession(state, 0);
-    expect(view.status).toBe('You are not on a mapped path');
+    expect(view.status).toBe('No road or path you can use is near you.');
     expect(view.statusDetail).toMatch(/^Showing the route from Driver Kiosk to Dock 1: \d+ m\.$/);
     expect(view.routeLength).toBeNull();
     expect(view.drawing.routeLines.length).toBeGreaterThan(0);
@@ -297,7 +299,7 @@ describe('following the position', () => {
     const state = run([map.load, HEIGHT, GPS, map.to('East Dock'), track, fix(100, 100)]);
     expect(state.plan).toEqual({ kind: 'off_map' });
     expect(viewSession(state, 0)).toMatchObject({
-      status: 'You are not on a mapped path',
+      status: 'No road or path you can use is near you.',
       statusDetail: 'No route to East Dock from here.',
       steps: [],
     });

@@ -206,7 +206,7 @@ export function createMapView(
       positionShown = false;
       return;
     }
-    dot.classList.toggle('is-stale', marker.stale);
+    dot.classList.toggle('is-stale', marker.stale || marker.indoors);
     position.setLngLat([marker.lon, marker.lat]);
     if (!positionShown) position.addTo(view);
     positionShown = true;
