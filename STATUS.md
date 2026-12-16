@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 100
+next_id: 101
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -40,6 +40,7 @@ None.
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
 | CMS-95 | Linux device: browser (Chromium) updates without a visit; gates switching web pages on at sites nobody visits (DEC-49 E, RES-128), with the fix for RES-105 | proposed | - | 13 Dec |
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
+| CMS-100 | Open sign-up: decide whether Stripe may hold billing data outside Australia (a named exception to DEC-13); needed before any Stripe code | proposed | - | 16 Dec |
 
 ## To do
 
@@ -527,4 +528,7 @@ Deploy run 16 Dec succeeded; test's portal stylesheet serves the phone-narrow ru
 from: CMS-20
 
 ### CMS-99
+from: CMS-20
+
+### CMS-100
 from: CMS-20
