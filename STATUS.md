@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 98
+next_id: 99
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -57,6 +57,7 @@ None.
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
+| CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | - | 16 Dec |
 
 ## In review
 
@@ -520,3 +521,6 @@ Deploy run 14 Dec succeeded; test's portal files carry all five changes (Screens
 
 **Evidence**
 Deploy run 16 Dec succeeded; test's portal stylesheet serves the phone-narrow rule that lets the report age wrap. Measured in the component tests on Mac and on Linux Chromium; the signed-in page on test not re-measured after the deploy.
+
+### CMS-98
+from: CMS-20
