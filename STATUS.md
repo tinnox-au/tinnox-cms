@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 102
+next_id: 103
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -42,6 +42,7 @@ None.
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
 | CMS-100 | Open sign-up: decide whether Stripe may hold billing data outside Australia (a named exception to DEC-13); needed before any Stripe code | proposed | - | 16 Dec |
 | CMS-101 | Open sign-up: decide how a self-serve customer orders a TINNOX player; it gates the day the product opens | proposed | - | 16 Dec |
+| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 
 ## To do
 
@@ -535,4 +536,7 @@ from: CMS-20
 from: CMS-20
 
 ### CMS-101
+from: CMS-20
+
+### CMS-102
 from: CMS-20
