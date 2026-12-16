@@ -2118,6 +2118,25 @@
       "digest": "701cc86c9cd287a73efec60152a820fa6e21d74b3f4545dbe8600d7453635146"
     },
     {
+      "id": "backup-web-fallback-unchecked",
+      "change": "The backup check does not read a web item's fallback image as a file of the publication",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": " UNION ALL SELECT a->'fallback' WHERE a->>'kind' = 'web' AND jsonb_typeof(a->'fallback') = 'object'",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: a web page’s fallback image (CMS-18)"
+        }
+      ],
+      "failedOn": "2026-12-15",
+      "digest": "c81ed70748a7375b8956584aec5ffd9e433ce4c2ccda6d05a2221dfbd053986e"
+    },
+    {
       "id": "runner-history-unchecked",
       "change": "The migration runner does not refuse a database that has a migration its directory lacks",
       "edits": [

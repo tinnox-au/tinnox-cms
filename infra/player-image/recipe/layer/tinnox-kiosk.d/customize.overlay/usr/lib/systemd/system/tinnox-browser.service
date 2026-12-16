@@ -32,6 +32,24 @@ ExecStart=/usr/libexec/tinnox/kiosk-browser
 Restart=always
 RestartSec=1
 TimeoutStopSec=10
+# An OOM kill of any process of this unit ends the whole unit (result `oom-kill`), and Restart=
+# starts it again 1 s after the unit has stopped. Held here, not left to systemd's default (the same stop, once the
+# memory controller is on: cgroup_enable=memory, README.md 16.8 and 20.12); the build guard
+# (postbuild10-check-variant) requires this line, once. Why stop: under continue, a renderer of the
+# supervisor's player page killed for memory would leave Chromium's error page on the screen until
+# the supervisor's watchdog restarted the browser, 50 to 61 s after the kill (README.md 17.4, 17.7),
+# or, when the watchdog cannot act (its browser action off, a page that sends no alive reports),
+# until the browser's next restart (the nightly one at 03:30, when it is on). With stop the browser
+# starts again about 1 s after the unit has stopped, and the screen is back as soon as Chromium is.
+# What stop also means: an OOM kill of any other process of the unit (a GPU or utility process, a
+# framed page's renderer) restarts the whole browser the same way. Each such restart is systemd's,
+# not the watchdog's, so it does not count on the supervisor's restart ladder
+# (apps/player-supervisor/README.md, "The watchdog"); kiosk-browser's own slowdown of a crash loop
+# applies to it. In such a loop its 30 s wait can leave the page silent for more than 60 s; the
+# watchdog then restarts the browser itself, and that restart does count (README.md 20.12). Expected, not yet seen on a Pi (README.md 20.11, check 14). Michael's decision of
+# 15 December 2026, changed the same day from continue ("Yes, browser to stop"; README.md 20.13,
+# item 8); the compositor keeps continue.
+OOMPolicy=stop
 # Two of Chromium's lines are not kept in the journal. The kiosk has no D-Bus session bus, by
 # design, and Chromium says so about thirty times at each start and twice at each play of a
 # video, when it asks the session to keep the screen on (36 lines in ten minutes on the bench

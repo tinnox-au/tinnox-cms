@@ -635,7 +635,7 @@ fi
 web_files=(tinnox-web.service tinnox-web-display.service tinnox-web-show.service tinnox-web-player.service
    tinnox-web-request.path tinnox-web-request.service tinnox-web-lease.service
    tinnox-supervisor.service.d/50-tinnox-web.conf tinnox-compositor.service.d/50-tinnox-web.conf)
-web_scripts=(web-window web-output-width web-root web-display)
+web_scripts=(web-window web-output-width web-root web-display web-memory)
 web_policy=$fs/usr/share/tinnox/web/policy
 labwc_rc=$fs/usr/share/tinnox/labwc/rc.xml
 web_found=$(find "${unit_dirs[@]}" \( -name 'tinnox-web*' -o -path '*/tinnox-web*.d/*' -o -name '50-tinnox-web.conf' \) |
@@ -673,11 +673,55 @@ if on tinnox_web_window; then
    [[ $web_found == "$(LC_ALL=C sort <<< "$expected" | tr '\n' ' ')" ]] ||
       fail "the web window's units, drop-ins and links are not the reviewed ones: $web_found"
    [[ -L $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path ]] || fail "tinnox-web-request.path is not enabled"
+   # The two directories in /run, made at boot and by nothing else (README.md 20.14): a unit's
+   # sandbox names them, and systemd sets that up before the unit's first command, so no command
+   # of a unit can make them. And tinnox-web.service runs no command of root's: its read-only /run
+   # holds for a `+` command too, so root's writes are made from root's own units.
+   web_tmpfiles=$fs/usr/lib/tmpfiles.d/tinnox-web.conf
+   [[ -f $web_tmpfiles && ! -L $web_tmpfiles && $(stat -c '%u %g %a' "$web_tmpfiles") == '0 0 644' ]] ||
+      fail "no /usr/lib/tmpfiles.d/tinnox-web.conf of root's with mode 0644"
+   [[ $(grep -v '^#' "$web_tmpfiles") == $'d /run/tinnox-web-display 2750 kiosk tinnox-web -\nd /run/tinnox-web 0755 root root -' ]] ||
+      fail "tmpfiles.d/tinnox-web.conf's lines are not the two reviewed ones"
+   # No other tmpfiles file names them in any spelling (a glob, %t, /var/run), none of the same
+   # name stands in a directory systemd reads first (it would replace the reviewed one), and none
+   # changes modes or owners under /run as a whole. Each file is read inside the image's root, so
+   # a link to a file elsewhere in the image is read too. A line's path, without quotes or doubled
+   # slashes, is refused when it is one of the three directories or under one, when it is a glob
+   # that matches one, and when it is any glob under /run at all (one could match files inside
+   # them; no file of Debian's or of this image has such a line).
+   others=''
+   while IFS= read -r file; do
+      [[ $file != "$web_tmpfiles" ]] || continue
+      # `|| [[ -n $type ]]`: a last line with no newline at its end is a line too.
+      while read -r type path _ || [[ -n $type ]]; do
+         [[ -n $type && $type != \#* && -n $path ]] || { type=''; continue; }
+         path=${path//[\"\']/}
+         path=${path//%t//run}
+         path=${path/#\/var\/run//run}
+         while [[ $path == *//* ]]; do path=${path//\/\//\/}; done
+         hit=''
+         for dir in /run/tinnox-web /run/tinnox-web-display /run/tinnox-web-request; do
+            # shellcheck disable=SC2053  # the right side is a glob on purpose
+            if [[ $dir == $path || $path == "$dir"/* ]]; then hit=y; fi
+         done
+         if [[ $path == /run/* && $path == *[*?[]* ]]; then hit=y; fi
+         [[ -z $hit ]] || others+="${file#"$fs"} "
+         type=''
+      done < <(chroot "$fs" /bin/cat "${file#"$fs"}" 2> /dev/null || true)
+   done < <(find "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" -mindepth 1 -maxdepth 1 \( -type f -o -type l \) 2> /dev/null)
+   [[ -z $others ]] || fail "another tmpfiles file touches the web window's directories: $others"
+   for masking in "$fs/etc/tmpfiles.d/tinnox-web.conf" "$fs/usr/local/lib/tmpfiles.d/tinnox-web.conf"; do
+      [[ ! -e $masking && ! -L $masking ]] || fail "${masking#"$fs"} would replace the reviewed tmpfiles file"
+   done
+   sweeping=$(grep -RlsE '^[[:space:]]*[zZ][^[:space:]]*[[:space:]]+["'\'']?(/var)?/+run(/+\*?)?["'\'']?([[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" || true)
+   [[ -z $sweeping ]] || fail "a tmpfiles file changes modes or owners under /run as a whole: ${sweeping//$fs/}"
+   rooted=$(grep -nE '^Exec[A-Za-z]*=[-@:!|]*\+' "$units/tinnox-web.service" "$units/tinnox-web-display.service" || true)
+   [[ -z $rooted ]] || fail "a web window unit with a sandbox of its own runs a command as root (+): ${rooted//$fs/}"
    # Nothing else runs as the web browser's user or joins its group.
    joined=$(grep -rlsE "^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=(.*[[:space:]])?(tinnox-web|944)([[:space:]]|\$)" "$fs/etc/systemd" "$units" "$fs/usr/local/lib/systemd" 2> /dev/null |
       grep -vxF "$units/tinnox-web.service" || true)
    [[ -z $joined ]] || fail "another unit runs as the web browser's user or joins its group: ${joined//$fs/}"
-   # The four programs: root's, nobody else may write them, and each runs on the image's own shell
+   # The five programs: root's, nobody else may write them, and each runs on the image's own shell
    # or Python and refuses what is not its one use.
    for script in "${web_scripts[@]}"; do
       [[ -f $fs/usr/libexec/tinnox/$script && ! -L $fs/usr/libexec/tinnox/$script ]] || fail "no /usr/libexec/tinnox/$script"
@@ -690,9 +734,9 @@ if on tinnox_web_window; then
    # socket (labwc starts Xwayland on demand, as the kiosk user, for whoever connects).
    [[ ! -e $fs/usr/bin/Xwayland ]] || fail "Xwayland is installed: a client of it is not held by the restricted compositor socket"
    chroot "$fs" /bin/sh -n /usr/libexec/tinnox/web-window || fail "web-window does not parse on the image's shell"
-   [[ $(chroot "$fs" /usr/libexec/tinnox/web-root 2>&1 || true) == '<3>web-root: usage: web-root request|starting|started|ended|lease' ]] ||
+   [[ $(chroot "$fs" /usr/libexec/tinnox/web-root 2>&1 || true) == '<3>web-root: usage: web-root request|ended|lease' ]] ||
       fail "web-root does not run on the image's Python"
-   [[ $(chroot "$fs" /usr/libexec/tinnox/web-display 2>&1 || true) == 'web-display: usage: web-display serve|show|player' ]] ||
+   [[ $(chroot "$fs" /usr/libexec/tinnox/web-display 2>&1 || true) == '<3>web-display: usage: web-display serve|show|player' ]] ||
       fail "web-display does not run on the image's Python"
    if chroot "$fs" env -i /usr/libexec/tinnox/web-output-width > /dev/null 2>&1; then
       fail "web-output-width answered with no compositor"
@@ -723,6 +767,41 @@ if on tinnox_web_window; then
    ! grep -qE '(^|[^[:alnum:]_])(eval|source|sh -c|bash|xargs)([^[:alnum:]_]|$)|^[[:space:]]*\. ' <(grep -v '^[[:space:]]*#' "$launcher") ||
       fail "web-window runs something through a shell (eval, source, sh -c)"
    [[ $(grep -c '^exec /' "$launcher") == 1 ]] || fail "web-window has more than one exec of a program"
+   # The memory check again, from the launcher's own process, as the last command before Chromium
+   # (README.md 20.16): a killed ExecStartPre= counts as passed under SuccessExitStatus=SIGKILL.
+   [[ $(grep -v '^[[:space:]]*#' "$launcher" | grep -B 1 -xF 'exec 2> /dev/null' | head -n 1) == \
+      '/usr/libexec/tinnox/web-memory || refuse "the memory check did not pass just before the browser" 78' ]] ||
+      fail "web-window does not run the memory check, with a refusal, just before Chromium"
+   # The memory check, which the unit runs before the launcher (its reviewed lines hold that): the
+   # limit it requires of the kernel is the unit's own MemoryMax= in bytes, for the unit's own
+   # control group, and each refusal ends it. On a device without the kernel's memory controller
+   # it is all that keeps a page from a window with no limit (README.md 20.2).
+   memory_check=$fs/usr/libexec/tinnox/web-memory
+   # The reviewed lines are compared sorted, so the order is held here: the memory check first.
+   [[ $(grep -m 1 '^ExecStartPre=' "$units/tinnox-web.service") == 'ExecStartPre=/usr/libexec/tinnox/web-memory' ]] ||
+      fail "tinnox-web.service's first ExecStartPre= is not the memory check"
+   chroot "$fs" /bin/sh -n /usr/libexec/tinnox/web-memory || fail "web-memory does not parse on the image's shell"
+   memory_max=$(sed -n 's/^MemoryMax=//p' "$units/tinnox-web.service")
+   [[ $memory_max =~ ^[1-9][0-9]*M$ ]] || fail "tinnox-web.service's MemoryMax= is not one figure in M: $memory_max"
+   # shellcheck disable=SC2016 # the lines as web-memory has them
+   for line in 'set -eu' 'group=/system.slice/tinnox-web.service' "limit=$((${memory_max%M} * 1048576))" \
+      '  exit 78' \
+      '[ "$mine" = "$group" ] || refuse "not run in tinnox-web.service'"'"'s control group"' \
+      'file=/sys/fs/cgroup$group/memory.max' \
+      'if [ ! -f "$file" ] || [ ! -r "$file" ]; then' \
+      'read -r now < "$file" || now=' \
+      '[ "$now" = "$limit" ] || refuse "the unit'"'"'s memory limit in force is not its MemoryMax (memory.max does not hold $limit)"' \
+      'exit 0'; do
+      grep -qxF -- "$line" "$memory_check" || fail "web-memory lacks the line: $line"
+   done
+   [[ $(grep -c '^limit=\|^group=\|^file=' "$memory_check") == 3 ]] || fail "web-memory sets its limit, its control group or its file more than once"
+   [[ $(grep -cx 'exit 0' "$memory_check") == 1 && $(tail -n 1 "$memory_check") == 'exit 0' ]] || fail "web-memory has another way to pass than its last line"
+   ! grep -qE '(^|[^[:alnum:]_])(eval|source|sh -c|bash|xargs|exec)([^[:alnum:]_]|$)|^[[:space:]]*\. ' <(grep -v '^[[:space:]]*#' "$memory_check") ||
+      fail "web-memory runs something (eval, source, sh -c, exec)"
+   # Outside the unit it refuses: the build's own process is in no control group of that name.
+   status=0
+   chroot "$fs" setpriv --reuid=944 --regid=944 --clear-groups env -i PATH=/usr/sbin:/usr/bin /usr/libexec/tinnox/web-memory > /dev/null 2>&1 || status=$?
+   [[ $status == 78 ]] || fail "web-memory exited $status outside the unit's control group, not 78"
    # The web browser's own managed policy, alone in the directory its unit binds over the kiosk's:
    # everything the kiosk's refuses, every address blocked but https, and no capture or device.
    [[ $(find "$web_policy" -mindepth 1 | sed "s|^$fs||") == /usr/share/tinnox/web/policy/tinnox-web.json ]] ||
@@ -798,6 +877,7 @@ else
    ! grep -q 'tinnox-web\|sandboxEngine' "$labwc_rc" || fail "web_window is n but labwc's rc.xml still has the web window's rule"
    ! grep -q '^tinnox-web:' "$fs/etc/passwd" "$fs/etc/group" || fail "web_window is n but the user tinnox-web exists"
    [[ ! -e $fs/var/lib/tinnox-web ]] || fail "web_window is n but /var/lib/tinnox-web exists"
+   [[ ! -e $fs/usr/lib/tmpfiles.d/tinnox-web.conf ]] || fail "web_window is n but /usr/lib/tmpfiles.d/tinnox-web.conf is installed"
 fi
 
 # The image's features (README.md 19.12, docs/linux-player-update-design.md 17.3 and 17.4, board

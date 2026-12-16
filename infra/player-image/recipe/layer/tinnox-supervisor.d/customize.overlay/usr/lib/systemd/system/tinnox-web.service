@@ -5,7 +5,9 @@ Documentation=file:/usr/libexec/tinnox/web-window
 # docs/portal-v2/stage-c-web-pages.md 3.2): a second Chromium, for one web item at a time, as the
 # user tinnox-web (uid 944), which owns nothing. Never enabled: root's request service
 # (tinnox-web-request.service, /usr/libexec/tinnox/web-root) starts it for a `prepare` and stops
-# it for a `stop`, and nothing else does.
+# it for a `stop`, and nothing else does. No command here is root's: what root writes about a
+# window (which preparation it is of, `ready`, `failed`) it writes from its own two units, since
+# this unit's read-only /run holds for its `+` commands too (systemd 257, the bench Pi).
 #
 # It cannot outlive what it depends on: the supervisor (which holds its lease), the compositor,
 # the restricted socket it draws through, and root's own lease on it (tinnox-web-lease.service,
@@ -21,15 +23,12 @@ User=tinnox-web
 Group=tinnox-web
 # The restricted compositor socket, and no other (web-display serve).
 Environment=WAYLAND_DISPLAY=/run/tinnox-web-display/wayland
-# Root, with no input but its own files (+): which preparation this start is of.
-ExecStartPre=+/usr/libexec/tinnox/web-root starting
-# As uid 944: the request judged again, and the address asked once (10 s at most).
+# As uid 944, in order. First the memory limit below: no window unless the kernel says it is in
+# force for this unit (web-memory; it needs cgroup_enable=memory on the kernel command line,
+# README.md 20.2). Then the request judged again, and the address asked once (10 s at most).
+ExecStartPre=/usr/libexec/tinnox/web-memory
 ExecStartPre=/usr/libexec/tinnox/web-window check
 ExecStart=/usr/libexec/tinnox/web-window run
-# Root again: Chromium is running; the state becomes `ready` a moment later. And when the unit
-# is gone, however it went: `failed`, unless a stop or a newer request said otherwise first.
-ExecStartPost=+/usr/libexec/tinnox/web-root started
-ExecStopPost=+/usr/libexec/tinnox/web-root ended
 Restart=no
 TimeoutStartSec=25
 # Ended at once and for certain. Nothing it holds is worth a clean exit (its profile is gone
@@ -38,6 +37,18 @@ TimeoutStartSec=25
 KillMode=control-group
 KillSignal=SIGKILL
 TimeoutStopSec=2
+# That kill is the unit's own stop, so systemd counts it a clean end: after a hide the unit is
+# `inactive`, not `failed` (it was `failed (Result: signal)` after every hide on the bench Pi,
+# 15 December 2026). Nobody read that result: root's state says `failed` when a window that was
+# still wanted is gone, however it went (web-root ended, which logs it). It also makes any other
+# SIGKILL a clean end, of a command before the browser too: root can send one, and so can a
+# process of this unit's own user, which runs nowhere else. So the launcher runs the memory check
+# again just before Chromium, where a kill is a failure (README.md 20.16). The kernel's OOM
+# killer is told apart by systemd from memory.events, not by the signal: OOMPolicy=stop (systemd's
+# default, held here) ends the whole unit with the result `oom-kill`, which stays `failed`, for the
+# browser's own process and for any of its others (test-web-units.sh shows both).
+SuccessExitStatus=SIGKILL
+OOMPolicy=stop
 # One web item's turn logs nothing unless something fails: Chromium's own lines and systemd's
 # "Started" are below this level (the journal is on the card: README.md 17.10).
 LogLevelMax=notice
@@ -61,7 +72,10 @@ SocketBindDeny=any
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
 # Bounded (first figures, for the bench: README.md 20.9), and the first to go when memory runs
-# out: above the kiosk browser's own processes (0, its renderers 300).
+# out: above the kiosk browser's own processes (0, its renderers 300). The two memory lines are
+# in force only with the kernel's memory controller on, which Raspberry Pi's kernel leaves off
+# without cgroup_enable=memory; systemd starts the unit without them and says nothing, so
+# web-memory above refuses the window then.
 MemoryMax=1536M
 MemorySwapMax=0
 CPUQuota=200%

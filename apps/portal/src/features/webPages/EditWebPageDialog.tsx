@@ -18,7 +18,7 @@ import {
   type WebPagePatchBody,
 } from '../../lib/webPages.ts';
 import { Button, Dialog, useToast, WriteErrorNotice } from '../../ui/index.ts';
-import { WebPageFields } from './WebPageFields.tsx';
+import { WebPageFields, webPagesOffRefusal } from './WebPageFields.tsx';
 import './webPages.css';
 
 export interface EditWebPageDialogProps {
@@ -164,6 +164,7 @@ export function EditWebPageDialog({
           unconfirmed="The save could not be confirmed"
           reread="The list of web pages is read again: check whether your change shows there before you save it again."
           onDismiss={form.dismissFailure}
+          renderRefusal={webPagesOffRefusal(NOT_SAVED)}
         />
         <WebPageFields
           key={subject}

@@ -14,8 +14,8 @@ import {
   type PushPlanResponse,
   type PushPlanRow,
   type WorkingHours,
+  type PlaylistDto,
 } from '@tinnox/contracts';
-import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { documentItemLengthMs } from './documentItem.ts';
 import { playlistSummaryLabel } from './mediaName.ts';
 import { patchOf } from './patchOf.ts';
@@ -494,7 +494,7 @@ export interface AssignedContent {
 }
 
 /** What the screen page shows of the assigned playlist, from the playlist itself. */
-export function assignedContent(playlist: PortalPlaylistDto, defaultFit: FitMode): AssignedContent {
+export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): AssignedContent {
   const items = [...playlist.items].sort((a, b) => a.position - b.position);
   const kindById = new Map<string, MediaKind>();
   const previewMediaIds: string[] = [];
@@ -547,7 +547,7 @@ export function assignedContent(playlist: PortalPlaylistDto, defaultFit: FitMode
 /** One successful read of the assigned playlist, tagged with the id it was read for. */
 export interface AssignedRead {
   readonly playlistId: string;
-  readonly playlist: PortalPlaylistDto;
+  readonly playlist: PlaylistDto;
 }
 
 /**
@@ -580,7 +580,7 @@ export type AssignedPlaylistState =
   | { readonly status: 'error'; readonly error: unknown }
   | {
       readonly status: 'ready';
-      readonly playlist: PortalPlaylistDto;
+      readonly playlist: PlaylistDto;
       readonly content: AssignedContent;
       /** Set when a later read failed; `playlist` is then the last good answer. */
       readonly refreshError: unknown;

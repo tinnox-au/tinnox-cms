@@ -57,6 +57,7 @@ import {
 import { apiErrorCode, apiErrorMessage } from './errors.ts';
 import type { AssignedPlaylistState } from './useAssignedPlaylist.ts';
 import type { ContentForm } from './useScreenDrafts.ts';
+import { WebPageOnScreenNote } from './WebPageOnScreenNote.tsx';
 
 export interface ContentCardProps {
   readonly display: DisplayDto;
@@ -324,6 +325,8 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
             </div>
           )}
         </div>
+
+        <WebPageOnScreenNote display={display} assigned={assigned} />
 
         <WriteErrorNotice failure={removeFailure} {...REMOVE_WORDS} onDismiss={closePicker} />
 

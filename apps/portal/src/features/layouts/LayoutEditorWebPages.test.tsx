@@ -2,7 +2,7 @@ import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import type { PortalPlaylistSummary } from '../../api/webPageContract.ts';
+import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { WEB_PAGE_IN_ZONE_NOTE, WEB_PAGES_IN_TWO_ZONES } from '../../lib/webPages.ts';
 import { WithSession } from '../../session/session.test-support.tsx';

@@ -8,7 +8,7 @@ Card CMS-18: a customer enters a public https address and the screen shows that 
 - **Container**: the field image's own root and Chromium, in a privileged `debian:trixie` container on the Mac, the method of `infra/player-image/README.md` 17.8. Field image of `main` at `522876483719` (built 10 December 2026), Chromium `156.0.8078.129-1~deb13u1+rpt1` (arm64, the Pi's build), Node 24.23.0, labwc 0.20.2. Chromium runs headless and without its sandbox (the container gives no user namespaces), except in the window test (probe 2), where it runs on the image's labwc with wlroots' headless backend and software rendering.
 - **Mac Chrome**: Google Chrome 158.0.8127.108 on the Mac (Apple silicon), headless, driven by Playwright 1.65.1. A newer Chrome than the Pi's 156 and another platform: where the two can differ it says so.
 
-The demo pages are `tests/fixtures/web-pages/` (its `README.md`), served from the Mac by `node tests/fixtures/web-pages/serve.mjs --host 0.0.0.0` on ports 8090 (harness) and 8091 (framed pages). Section 9 is the runbook for the Pi; section 10 holds the scripts used here.
+The demo pages are `tests/fixtures/web-pages/` (its `README.md`), served from the Mac by `node tests/fixtures/web-pages/serve.mjs --host 0.0.0.0` on ports 8090 (harness) and 8091 (framed pages). Section 9 is the runbook for the Pi; section 10 holds the scripts used here. **Two more Pi runs, on 15 and 16 December 2026, with the images of `main` and of PR 194, are recorded in the section "On the Pi (15 and 16 December)" below**; this record's first part is the runbook of 13 and 14 December, on the bench image of `bc580ec7ea2c`.
 
 In the container every change (policy, firewall, users) was made in the overlay of a throwaway container and went with it. On the Pi every change was made in its RAM overlay or runtime directory and was put back, then the Pi was rebooted; two writes reached the card and were removed (section **On the Pi**, "What was changed and put back").
 
@@ -24,7 +24,7 @@ In the container every change (policy, firewall, users) was made in the overlay 
 | 6 | Sound | **Autoplay with sound is refused** without a user gesture, framed or top-level, in a frame and in the separate window (`NotAllowedError`; WebAudio `suspended`); the player's Chromium has no autoplay flag either. Nobody listened, so whether anything reached HDMI was not heard. | Pi |
 | 7 | Real pages | 7 of 10 refuse framing (Adelaide Metro, Queensland Rail, BoM, ABC News, Google Slides `/pub`, City of Adelaide, Monash). Framed: Power BI publish-to-web, Google Slides `/embed`, GitHub Status. In the kiosk's headed window on the Pi, **all 10 rendered top-level with no bot check**; Monash put a cookie-consent dialog over the page, BoM and ABC a notice bar. | Mac Chrome (framing), Pi (top-level) |
 
-**Still unmeasured:** whether sound is heard on HDMI (nobody listened); the `load` event with the Pi's cable pulled; whether `tinnox-web` can also list, raise or close the player's window (no foreign-toplevel client on the image; screen reading is confirmed); a framed page inside the **player's own** renderer, which needs the product. Section 8 has the list.
+**Still unmeasured:** whether sound is heard on HDMI (nobody listened); the `load` event with the Pi's cable pulled; whether `tinnox-web` can also list, raise or close the player's window (no foreign-toplevel client on the image; screen reading is confirmed); a framed page inside the **player's own** renderer, which needs the product. Section 8 has the list. **Update, 16 December 2026:** the restricted socket (15 December) answers the question about the window, and the memory controller, the window's limit and the OOM kills were measured; see "On the Pi (15 and 16 December)" and the notes added to section 8.
 
 ## On the Pi (13 to 14 December)
 
@@ -69,6 +69,57 @@ RAM profile: the fill page (section 10.3) from `http://192.168.1.10:8095` stored
 
   `/data/kiosk` holds `.cache` and `.local` (10 December) as before. The only other card writes in that hour were the device's own: clock, journals and player state.
 - `tinnox-browser` was restarted three times on purpose (P5 twice, to bring the profile back to RAM, then the reboot). The Pi was rebooted at 00:12. Afterwards both services were active, `tinnox-web` did not exist, no `web_out` rule was loaded, the policy had its two original `"*"` entries, and the screen showed the player playing.
+
+## On the Pi (15 and 16 December)
+
+The checklist of `infra/player-image/README.md` section 20.11 (checks 1 to 15; the letters A to D below are the coordinating session's grouping of them) run over SSH on the bench Pi (Raspberry Pi 5, 8 GB, **test image**, Chromium 156) by a coordinating session with Michael. The window was driven by hand as the supervisor's user (request, lease and trigger files), because a web page cannot yet be published to a device: the device player refuses manifest version 6 until a release that stores it (shortcuts SH-74 and SH-77). The window refuses `http`, IP addresses and ports, so the Mac's demo pages could not be shown in it. Two images:
+
+- **Run 1, 15 December 2026**: built from `main` at `047134c`.
+- **Run 2, 16 December 2026**: built from PR 194's head `a6b548e` (merged since). PR 194 fixed what run 1 found (below).
+
+Nothing in the repository's code, migrations, grants, residuals or allow-lists changed because of these runs; the design note records the same results in its sections 5.6, 5.7 and 9.8.
+
+### Run 1, image `047134c`, 15 December
+
+- **A1, A2** (README checks 1 and 2): pass. The kiosk starts with the lock-down; the player works behind the firewall chain, and the sets follow the network.
+- **B1 to B3, the restricted socket (check 3, RES-133): pass.**
+  - `/run/tinnox-web-display/wayland` is `srw-rw---- kiosk tinnox-web`.
+  - Run as the web user, `grim` and `wlr-randr` are refused, and the plain socket gives "failed to create display".
+  - The web user's socket offers **35** globals against the kiosk's **56** (the checklist expected about 33).
+  - Offered to the web user and **left for a later decision**, not changed: `wl_data_device_manager`, the primary selection, `xdg_activation_v1`, `text_input`.
+- **C1, a window by hand** (check 4): ready in about **3.4 s** with the player still on screen; shown full screen **0.4 to 0.5 s** after `show`; CPU about 0. A missing CJK font shows one line of a page as boxes.
+- **C2, the hide** (check 6): hide **0.14 s**; supervisor stop **0.12 s**; a lapsed lease ends the window after **5.85 s**.
+- **C3, the unit's own filters** (check 7), probes run inside the unit's own control group:
+  - With nftables up: loopback and the router refused, `example.com` reached.
+  - With nftables flushed: loopback refused, the router **reached**. That is RES-132 as written.
+  - `systemd-analyze security` gives **3.6 OK**.
+- **D2, sound** (check 5, and 8): no `/dev/snd` in the unit, `--mute-audio` on both browsers, seccomp mode 2 on the renderers. Nobody listened.
+- **Two findings.** (1) There was **no memory limit**: the firmware's `cgroup_disable=memory` won (README 20.15). (2) `tinnox-web-display` **failed once at boot**. Both are fixed by PR 194, with the `OOMPolicy` on the kiosk's units.
+
+### Run 2, image `a6b548e`, 16 December
+
+- **The memory controller on**: the kernel command line has `cgroup_disable=memory` and then `cgroup_enable=memory`. While a page shows: `memory.max` **1610612736**, `memory.swap.max` **0**, use about **270 MB**, **124** tasks.
+- **C1**: ready **3.9 s**, show **0.39 s**.
+- **C2**: hide **0.20 s**, and the unit now ends `inactive`/success, not `failed`. Supervisor stop **0.44 s**: the window is gone and root's helper logs "ended while it was still wanted".
+- **C3** and `systemd-analyze security` (3.6 OK): the same as in run 1.
+- **D5, pages that fail** (check 11), each failing within **2 s** with no window and the state `failed`: an unresolvable `.com` host; `self-signed.badssl.com`; a 404 (the launcher's GET check, wget status 8). A `.example` host is refused earlier, as `site_name`, by the validator.
+- **D6, the journal** (check 10): no address in it.
+- **The web window's limit** (check 14):
+  - Memory was grown by a process placed in the unit's own control group (the Mac's `heavy` page cannot be shown in the window).
+  - The kernel killed it: `CONSTRAINT_MEMCG`, `oom_memcg=/system.slice/tinnox-web.service`. The unit's result is `oom-kill`, peak 1.5G, state `failed`, listed by `systemctl --failed`.
+  - The player played on, and the browser's and compositor's `NRestarts` did not change.
+- **The refusal**: with `cgroup_enable=memory` taken out of the command line and the Pi restarted, a request gave `failed`, no Chromium, exit 78 and one line, "web-memory: the kernel's memory controller is off…". The word was put back.
+- **Kernel OOM kills of the kiosk's processes** (check 14, a to c):
+  - **(a)** A sysrq OOM kill of the top kiosk renderer (`oom_score_adj` 300): result `oom-kill`; the unit restarts about **1.2 s** after it stopped and Chromium starts about **3 s** after the kill; the player reported `playing` at its next 10 s report. From the **fourth** quick kill, `kiosk-browser` waits 30 s ("ran less than a minute 3 times in a row"), so about **43 s** to playing. The compositor was untouched. The supervisor's watchdog is **not armed** on a fresh flash (`notArmedReason: absent`), so the watchdog ladder was not exercised.
+  - **(b)** The browser's main process: "Main process exited, code=killed, status=9/KILL", result `oom-kill`, back in about **1.2 s**.
+  - **(c)** labwc: it runs in the PAM session's scope (`session-1.scope`), **not in `tinnox-compositor.service`'s control group**, so the OOM kill is the scope's and the compositor unit's `OOMPolicy=continue` has no effect on it. The compositor unit's result was `signal`, and it restarted 2 s later with the browser. `tinnox-web-display` exited when labwc closed and came back; a page showed fine afterwards.
+
+### Not done, still open
+
+- **Everything that needs a device player release that stores manifest version 6** (SH-74, SH-77): both modes from a published item; the hostile page on the device (against the supervisor, private addresses and the screen); the memory soak beside a video zone; a frame renderer killed for lack of memory (check 14 d); the covered page's timers (check 9).
+- **D7, the power cut** (check 15).
+- **Whether the screen is black during the browser's 30 s back-off.** The player was `playing` again about 43 s after the fourth kill; nobody reported what the screen showed in between.
+- **Not recorded in these runs**: D1 (a judgement of software rendering at the screen's resolution, and with it whether the GPU choice of README 20.13 returns to Michael), D3 (the cable pulled), D4 (frame mode's allowlist on the Pi), check 2's IPv6 case and the kiosk user's chain, a pop-up's identifier and the window rule, that anyone listened to the sound, the launcher's cases other than D5's three (a link that refuses `HEAD`, a redirect, a slow body, a certificate the browser accepts and `wget` does not), and an emergency message covering a window (the hide was tried by request and lease; a real message needs the product).
 
 ## 1. Does `URLBlocklist '*'` block an iframe's address?
 
@@ -250,9 +301,9 @@ So most organisations' home pages refuse framing; the published-to-web products 
 
 | What | Why | How |
 | --- | --- | --- |
-| Whether sound reaches HDMI | nobody listened during the Pi run | P6 with someone at the screen |
-| `load` with the Pi's cable pulled | needs someone at the Pi | P4 |
-| Whether `tinnox-web` can list, raise or close the player's window | the image has no foreign-toplevel client to try it with; screen reading is confirmed | a `wlrctl` binary run as `tinnox-web` |
+| Whether sound reaches HDMI | nobody listened during the Pi runs (13 to 16 December); 15 December showed no `/dev/snd` in the unit and `--mute-audio` on both browsers | P6 with someone at the screen |
+| `load` with the Pi's cable pulled | needs someone at the Pi; not recorded on 15 or 16 December either | P4 |
+| Whether `tinnox-web` can list, raise or close the player's window | the image has no foreign-toplevel client to try it with; screen reading is confirmed. **Update, 15 December:** on the restricted socket the web user gets neither screen capture nor output control, and its 35 protocols are listed in "On the Pi (15 and 16 December)"; a `wlrctl` run as that user was not made | a `wlrctl` binary run as `tinnox-web` |
 | An ACL on the runtime directory instead of the group | the image has no `setfacl` | a design choice, not a probe |
 | A framed page inside the player's own renderer (memory, CPU, the player's frame rate) | the probes use a second Chromium; the player's page frames nothing yet | needs the product |
 | Whether the video dropped frames while `heavy` ran | the second window covered the player | a screen recording, or `heavy` in a small window |
