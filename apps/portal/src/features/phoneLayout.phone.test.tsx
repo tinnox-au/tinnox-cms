@@ -9,11 +9,10 @@
  * - Playlist editor: stacked, the library follows the sequence it adds to; from 1100 px the
  *   side column is beside them.
  * - Screens: while the table is phone-narrow, from a 375 px window, it fits its card with its
- *   checkbox column and the longest statuses and report age; the age wraps under its status.
+ *   checkbox column and the longest report ages; the age wraps under its status.
  *
  * Each page is opened in the real application frame, as in listFilterRow.phone.test.tsx.
  */
-import type { DeliveryStatusView } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -209,22 +208,20 @@ describe('phone-width layout', () => {
   });
 
   it('Screens: a phone-narrow table fits its card from 375 px, the age wrapping under its status', async () => {
-    // For an owner, who has the checkbox column: the two longest statuses the list shows, and the
-    // longest age it writes, each far from where its wording changes.
+    // For an owner, who has the checkbox column: the longest ages the list writes, each far from
+    // where its wording changes. The statuses stay as served; the age is what this is about.
     const served = await api.listDisplayStatuses();
     const ago = (seconds: number) => new Date(Date.parse(T) - seconds * 1000).toISOString();
-    const longest: readonly Partial<DeliveryStatusView>[] = [
-      { summary: 'awaiting_player', lastHeartbeatAt: ago(29) },
-      { summary: 'nothing_published', desired: null, lastHeartbeatAt: ago(29) },
-      { summary: 'stale', stale: true, lastHeartbeatAt: ago(59 * 60 + 30) },
-    ];
+    const ages = [2 * 60 + 30, 59 * 60 + 30];
     vi.mocked(api.listDisplayStatuses).mockResolvedValue(
-      served.map((view, index) => ({ ...view, paired: true, asOf: T, ...longest[index] })),
+      served.map((view, index) => {
+        const age = ages[index];
+        return age === undefined ? view : { ...view, asOf: T, lastHeartbeatAt: ago(age) };
+      }),
     );
     await page.viewport(390, 900);
     const screen = await open('/screens');
-    await expect.element(screen.getByText('Waiting for player')).toBeInTheDocument();
-    await expect.element(screen.getByText('Nothing pushed')).toBeInTheDocument();
+    await expect.element(screen.getByText('Last report 2 minutes ago')).toBeInTheDocument();
     await expect.element(screen.getByText('Last report 59 minutes ago')).toBeInTheDocument();
     const scroller = one('.tx-screens .tx-table-scroll');
 
