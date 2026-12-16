@@ -36,6 +36,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { IdpAccount, IdpDirectory } from '../../scripts/lib/idp.ts';
 import {
+  LicenceDiffersError,
   PROVISION_COMMANDS,
   READ_ONLY_PROVISION_COMMANDS,
   RefusedError,
@@ -1618,9 +1619,10 @@ describe('provision-member licences', () => {
     ...extra,
   ];
 
+  /** A try-out organisation: these cases count and judge the licences the commands write. */
   async function newOrg(label: string): Promise<{ org: TestOrg; name: string }> {
     const name = `${label} ${randomUUID().slice(0, 8)}`;
-    return { org: await createOrg(name), name };
+    return { org: await createOrg(name, { tryOut: true }), name };
   }
 
   it('org-create with the licence options writes the organisation, its Owner, its first licence and both audit rows', async () => {
@@ -1769,6 +1771,32 @@ describe('provision-member licences', () => {
     expect((await cli(grantLine(org, name, ['--from', sydneyDay(2)]))).code).toBe(1);
     expect(await everywhere()).toEqual(before);
     expect(await licences(org.orgId)).toEqual([written]);
+
+    // The refusal is typed: endOnly when the licence differs in its end alone, the one thing
+    // licence-end changes (the development seed leaves such a licence as it is).
+    const lineArgs: LicenceGrantArgs = {
+      ...licenceArgs(org, name),
+      plan: 'professional',
+      screens: 120,
+      until: sydneyDay(400),
+      reason: 'contract',
+      requestRef: 'Q-2027-001',
+    };
+    for (const [differs, endOnly] of [
+      [{ screens: 121 }, false],
+      [{ plan: 'essential' }, false],
+      [{ reason: 'pilot' }, false],
+      [{ from: sydneyDay(2) }, false],
+      [{ until: sydneyDay(401) }, true],
+    ] as const) {
+      const refused = await licenceGrant(pool, directory(), { ...lineArgs, ...differs }).catch(
+        (error: unknown) => error,
+      );
+      expect(refused, JSON.stringify(differs)).toBeInstanceOf(LicenceDiffersError);
+      expect(refused).toBeInstanceOf(RefusedError);
+      expect(refused).toMatchObject({ licenceNumber: written?.licence_number, endOnly });
+    }
+    expect(await everywhere()).toEqual(before);
 
     // A repeat with the same --from is the same licence: exit 0, nothing written.
     const fromLine = grantLine(org, name, ['--from', sydneyDay(3)]);
@@ -2174,21 +2202,34 @@ describe('provision-member licences', () => {
   });
 
   it('warns when more screens are connected than the limit', async () => {
-    const { org, name } = await newOrg('Licence over');
+    // Its screens are paired under a two-screen licence, as pairing is a licensed write; then the
+    // licence is voided and a smaller one granted, so more screens are connected than the limit.
+    const name = `Licence over ${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name, { licenceScreens: 2 });
+    const [fixture] = await licences(org.orgId);
     const owner = await signIn(t, org);
     const first = await createDisplay(owner, org, 'Over limit one');
     await pairPlayer(t, owner, first.id);
-    // A try-out's limit is 0.
-    const tryOut = await cli(['licence-list', '--org', org.orgId]);
-    expect(tryOut.out.slice(-2)).toEqual([
-      'Screens connected: 1.',
-      'WARNING: 1 screen connected, more than the limit of 0.',
-    ]);
-    await licenceGrant(pool, directory(), { ...licenceArgs(org, name), screens: 1 });
-    const within = await cli(['licence-list', '--org', org.orgId]);
-    expect(within.out.at(-1)).toBe('Screens connected: 1.');
     const second = await createDisplay(owner, org, 'Over limit two');
     await pairPlayer(t, owner, second.id);
+    const within = await cli(['licence-list', '--org', org.orgId]);
+    expect(within.out.at(-1)).toBe('Screens connected: 2.');
+    // A void licence never counted: a try-out again, whose limit is 0.
+    await licenceEnd(pool, directory(), {
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber: fixture?.licence_number ?? '',
+      end: { how: 'void' },
+      requestRef: 'REQ-L50',
+      executedBy: STAFF,
+    });
+    const tryOut = await cli(['licence-list', '--org', org.orgId]);
+    expect(tryOut.out.slice(-3)).toEqual([
+      'State: try-out (no licence has counted yet), limit 0 screens.',
+      'Screens connected: 2.',
+      'WARNING: 2 screens connected, more than the limit of 0.',
+    ]);
+    await licenceGrant(pool, directory(), { ...licenceArgs(org, name), screens: 1 });
     const over = await cli(['licence-list', '--org', org.orgId]);
     expect(over.out.slice(-2)).toEqual([
       'Screens connected: 2.',

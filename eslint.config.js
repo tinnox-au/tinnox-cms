@@ -1844,7 +1844,7 @@ export const PRE_ORG_CHANGE_FILES = {
   'apps/api/src/routes/alert-recipients.ts':
     'the confirmation link of an alert address: its token is resolved to the organisation and recipient inside the transaction that confirms it, with no session',
   'scripts/lib/provision.ts':
-    'the provisioning commands, run by TINNOX from a controlled host: each reads its member or invite, or (the licence commands) its organization row, as tinnox_definer and enters that organisation; there is no operator',
+    'the provisioning commands, run by TINNOX from a controlled host: each reads its member or invite, or (the licence commands) its organization row, as tinnox_definer and enters that organisation; there is no operator. licence-grant is also run, through grantLicence, by the development seed (scripts/seed.ts) on a development or test database',
   'scripts/lib/player-update.ts':
     "the player-update commands, run by TINNOX from a controlled host: a display command reads the display's organisation as tinnox_definer and enters it, and a release or channel command changes tables with no organisation and enters none; there is no operator",
   'scripts/lib/org-feature.ts':

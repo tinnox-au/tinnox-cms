@@ -26,7 +26,7 @@ npm ci                              # exact dependency versions from package-loc
 npm run setup                       # generates .env and the development identities (gitignored)
 npm run infra:up                    # PostgreSQL, Keycloak and the media worker container; waits until healthy
 npm run db:migrate                  # applies db/migrations as the migration role
-npm run db:seed -- --second-org     # "TINNOX Internal" + site "Melbourne Workshop" + one member per role, and a second test organisation
+npm run db:seed -- --second-org     # "TINNOX Internal" + site "Melbourne Workshop" + one member per role, a licence for each, and a second test organisation
 npm run verify:oidc                 # optional: proves the Keycloak sign-in (PKCE, password, one-time code)
 ```
 

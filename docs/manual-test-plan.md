@@ -79,7 +79,7 @@ Expected:
 
 - [ ] Every command ends without an error message. `npm run infra:up` ends with the three containers (postgres, keycloak, media-worker) reported healthy.
 - [ ] `npm run db:migrate` lists the applied migrations and ends at `0013`.
-- [ ] `npm run db:seed` prints two organisations: "TINNOX Internal" with the site "Melbourne Workshop" and "Isolation Test Organisation" with the site "Isolation Test Site".
+- [ ] `npm run db:seed` prints two organisations: "TINNOX Internal" with the site "Melbourne Workshop" and "Isolation Test Organisation" with the site "Isolation Test Site", each followed by one licence ("written" the first time, "already written" after) and its state, active.
 - [ ] `npm run fixtures` writes sample files into `apps/api/test-fixtures/out/` (you will see `landscape.jpg`, `portrait.png`, `h264.mp4`, `hevc.mp4` and others there).
 
 ### T1.2 Start the servers

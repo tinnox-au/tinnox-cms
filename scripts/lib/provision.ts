@@ -1182,6 +1182,23 @@ export async function orgCreate(
   });
 }
 
+/**
+ * licence-grant's refusal of a repeat whose request reference already holds a licence that
+ * differs from the command: a RefusedError, so the CLI answers it as any other. `endOnly` when
+ * the two differ in the end alone, the one thing licence-end changes: the command's own licence,
+ * ended, voided or extended since. The development seed leaves such a licence as it is.
+ */
+export class LicenceDiffersError extends RefusedError {
+  readonly licenceNumber: string;
+  readonly endOnly: boolean;
+
+  constructor(message: string, licenceNumber: string, endOnly: boolean) {
+    super(message);
+    this.licenceNumber = licenceNumber;
+    this.endOnly = endOnly;
+  }
+}
+
 export interface LicenceResult extends Result {
   readonly licenceNumber: string;
   /** False when the run found its change already made and wrote nothing. */
@@ -1190,11 +1207,23 @@ export interface LicenceResult extends Result {
 
 /**
  * Gives an organisation one more licence (spec section 5). Safe to run again: a licence already
- * recorded under the request reference is answered, not written twice.
+ * recorded under the request reference is answered, not written twice. It reads no identity
+ * provider: the command's table lists it with the others, and `grantLicence` is what the
+ * development seed calls (scripts/seed.ts), so the seed's licences are written, audited and
+ * repeated exactly as staff's are.
  */
 export async function licenceGrant(
   pool: MigratorPool,
   _idp: IdpDirectory,
+  args: LicenceGrantArgs,
+  draw: LicenceNumberDraw = drawLicenceNumber,
+): Promise<LicenceResult> {
+  return grantLicence(pool, args, draw);
+}
+
+/** licence-grant without the identity-provider directory it never reads. */
+export async function grantLicence(
+  pool: MigratorPool,
   args: LicenceGrantArgs,
   draw: LicenceNumberDraw = drawLicenceNumber,
 ): Promise<LicenceResult> {
@@ -1212,15 +1241,16 @@ export async function licenceGrant(
       // this command names is what was written; with no --from the start was the earlier run's now.
       const repeat = async (earlier: LicenceRow) => {
         const asked = periodNamed(args, now);
-        const same =
+        const sameButEnd =
           earlier.plan === args.plan &&
           earlier.screens === args.screens &&
           earlier.reason === args.reason &&
-          earlier.ends_at.getTime() === asked.endsAt &&
           (args.from === null || earlier.starts_at.getTime() === asked.startsAt);
-        if (!same) {
-          throw new RefusedError(
+        if (!sameButEnd || earlier.ends_at.getTime() !== asked.endsAt) {
+          throw new LicenceDiffersError(
             `request reference ${args.requestRef} already has licence ${describeLicence(earlier)}, which differs from this command; nothing was written. A new licence needs its own request reference; licence-end changes an end`,
+            earlier.licence_number,
+            sameButEnd,
           );
         }
         return {

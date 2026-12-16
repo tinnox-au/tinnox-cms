@@ -463,14 +463,67 @@ export interface TestOrg {
 }
 
 /**
+ * The screen limit of an organisation's fixture licence: far above any count a test makes (the
+ * most any file pairs is a few dozen), so no existing test reaches it when pairing counts
+ * screens against the licence. A test of the limit itself says its own with `licenceScreens`.
+ */
+export const FIXTURE_LICENCE_SCREENS = 1000;
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/**
+ * A licence number, TNX-XXXX-XXXX in Crockford Base32, from node:crypto. licence_grant_number_key
+ * is unique across the whole database and every test creates organisations, so the number is
+ * drawn, never counted or reused. (The staff tool's own draw is scripts/lib/provision.ts, which
+ * the API's tests may not import.)
+ */
+function fixtureLicenceNumber(): string {
+  const characters = Array.from(randomBytes(8), (byte) => CROCKFORD.charAt(byte & 31)).join('');
+  return `TNX-${characters.slice(0, 4)}-${characters.slice(4)}`;
+}
+
+/**
+ * Writes one licence for the organisation `client` is inside (app.org_id set, in a transaction):
+ * a "custom" plan with `screens` screens that counts from a day before the database's now() to
+ * 3,000 days after it, inside licence_grant_term_max (3,660 days of 24 hours). Every instant is
+ * the database's own. Written as tinnox_migrator, like the organisation beside it, with no audit
+ * row: a fixture is arranged data, and the audit-debt guard judges tinnox_app sessions only.
+ * Arrange-only: staff's own path, with its audit row, is scripts/lib/provision.ts.
+ */
+export async function insertFixtureLicence(
+  client: pg.Client,
+  orgId: string,
+  screens: number,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO licence_grant
+       (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
+     VALUES ($1, $2, 'custom', $3, now() - interval '1 day', now() + interval '3000 days',
+             'staff_exception', 'api-test-fixture', 'api-test')`,
+    [orgId, fixtureLicenceNumber(), screens],
+  );
+}
+
+/**
  * Creates an organisation with one site and one member, as the migrator (arranging data only).
  * The member is an Owner unless `role` says otherwise, and has no display name unless one is
- * given.
+ * given. The organisation is licensed, in the same transaction, with one licence that counts for
+ * the whole of any test run (insertFixtureLicence) and gives FIXTURE_LICENCE_SCREENS screens,
+ * or `licenceScreens`. `tryOut: true` leaves it with no licence, as a new customer is before
+ * staff license it.
  */
 export async function createOrg(
   name: string,
-  options: { readonly role?: Role; readonly displayName?: string | null } = {},
+  options: {
+    readonly role?: Role;
+    readonly displayName?: string | null;
+    readonly tryOut?: boolean;
+    readonly licenceScreens?: number;
+  } = {},
 ): Promise<TestOrg> {
+  if (options.tryOut === true && options.licenceScreens !== undefined) {
+    throw new Error('createOrg: a try-out organisation has no licence, so no screen limit');
+  }
   const org: TestOrg = {
     orgId: testOrgId(randomUUID()),
     siteId: randomUUID(),
@@ -499,6 +552,13 @@ export async function createOrg(
         options.displayName ?? null,
       ],
     );
+    if (options.tryOut !== true) {
+      await insertFixtureLicence(
+        client,
+        org.orgId,
+        options.licenceScreens ?? FIXTURE_LICENCE_SCREENS,
+      );
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
