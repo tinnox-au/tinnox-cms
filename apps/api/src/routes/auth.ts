@@ -59,6 +59,7 @@ import {
 } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { HttpError, parseInput } from '../errors.ts';
+import { readLicenceSummary } from '../licence.ts';
 import { routeStatement } from '../route-audit.ts';
 import { randomToken } from '../security.ts';
 import { webPagesSwitchedOn } from '../web-page-rows.ts';
@@ -461,7 +462,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       request.log.error('session with an unknown role');
       return { authenticated: false };
     }
-    const { name, webPages } = await readOrg(ctx.db, session.orgId, async (tx) => ({
+    const now = ctx.now();
+    const { name, webPages, licence } = await readOrg(ctx.db, session.orgId, async (tx) => ({
       name: await tx.query<{ display_name: string | null }>(
         'SELECT display_name FROM membership WHERE id = $1 AND org_id = app_org_id()',
         [session.membershipId],
@@ -469,6 +471,9 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       // Both switches, read on every request (CMS-18 section 4.2): the environment's, and the
       // organisation's flag, which TINNOX staff set with no deploy.
       webPages: await webPagesSwitchedOn(ctx, tx),
+      // The organisation's licence now, by the API's clock, for every role
+      // (docs/licence-phase-1-build-spec.md section 6.4).
+      licence: await readLicenceSummary(tx, now),
     }));
     return {
       authenticated: true,
@@ -485,6 +490,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       expiresAt: session.expiresAt,
       limits: ctx.config.limits,
       features: { webPages },
+      licence,
     };
   });
 

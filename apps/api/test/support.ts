@@ -477,7 +477,7 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
  * drawn, never counted or reused. (The staff tool's own draw is scripts/lib/provision.ts, which
  * the API's tests may not import.)
  */
-function fixtureLicenceNumber(): string {
+export function fixtureLicenceNumber(): string {
   const characters = Array.from(randomBytes(8), (byte) => CROCKFORD.charAt(byte & 31)).join('');
   return `TNX-${characters.slice(0, 4)}-${characters.slice(4)}`;
 }

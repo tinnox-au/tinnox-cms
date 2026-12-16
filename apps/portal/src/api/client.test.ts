@@ -33,6 +33,22 @@ function sessionBody(csrfToken: string, as: { member?: string; org?: string } = 
     expiresAt: '2026-11-14T10:00:00.000Z',
     limits: DEFAULT_LIMITS,
     features: { webPages: false },
+    licence: {
+      state: 'active',
+      screens: { limit: 10, inUse: 0 },
+      activeUntil: '2027-06-30T14:00:00.000Z',
+      lockedSince: null,
+      licences: [
+        {
+          number: 'TNX-7K3M-9QWZ',
+          plan: 'essential',
+          screens: 10,
+          startsAt: '2026-06-30T14:00:00.000Z',
+          endsAt: '2027-06-30T14:00:00.000Z',
+          status: 'current',
+        },
+      ],
+    },
   };
 }
 

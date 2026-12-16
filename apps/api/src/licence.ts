@@ -1,0 +1,167 @@
+/**
+ * What the organisation's licence is now (docs/licence-phase-1-build-spec.md sections 4.2 and
+ * 6.4): its state, for the session summary and for the read-only gate that decides each write
+ * inside its own transaction (S6), and the summary `GET /api/session` carries for every role.
+ * Outside routes/ because the session route and the write permit's re-check share it.
+ *
+ * Every rule is packages/domain's (licenceStateOf, licenceStatusOf); this file only reads the
+ * rows and maps them. It reads on the handle it is given, an `OrgReadTx`, which the handle of a
+ * change also is, so the gate reads inside the write's own transaction and the session inside its
+ * readOrg. The rows are the organisation's by row-level security and `app_org_id()`, never by an
+ * id a caller chose. Only columns tinnox_app is granted are read (0026): the reason, the request
+ * reference and the staff id stay in the row and the audit log.
+ *
+ * The clock is a parameter: the API's clock, `ctx.now()`, as every time decision of a route, so
+ * the session and the gate judge by one clock and a test moves both with advanceClock.
+ */
+import {
+  LICENCE_SUMMARY_MAX,
+  LicencePlanSchema,
+  type LicencePlan,
+  type LicenceSummary,
+  type LicenceSummaryItem,
+} from '@tinnox/contracts';
+import {
+  licenceStateOf,
+  licenceStatusOf,
+  type LicenceGrant,
+  type LicenceStateResult,
+} from '@tinnox/domain';
+import { screensInUse, type OrgReadTx } from '@tinnox/db';
+
+/** One row of licence_grant, as far as tinnox_app may read it and the summary needs it. */
+export interface LicenceRow {
+  readonly licence_number: string;
+  readonly plan: string;
+  readonly screens: number;
+  readonly starts_at: Date;
+  readonly ends_at: Date;
+  readonly created_at: Date;
+}
+
+/**
+ * Every licence of the transaction's organisation. Unbounded on purpose: the state is worked out
+ * over every row (a cap could drop the one that counts now), and only TINNOX staff write rows,
+ * one per staff command with a request reference unique in the organisation, so an organisation
+ * has a handful. The order is decided by `newestFirst`, not here.
+ */
+async function licenceRows(tx: OrgReadTx): Promise<LicenceRow[]> {
+  const { rows } = await tx.query<LicenceRow>(
+    `SELECT licence_number, plan, screens, starts_at, ends_at, created_at
+     FROM licence_grant WHERE org_id = app_org_id()`,
+  );
+  return rows;
+}
+
+function epochOf(value: Date, column: string): number {
+  const ms = value instanceof Date ? value.getTime() : Number.NaN;
+  if (!Number.isFinite(ms)) throw new Error(`licence_grant.${column} is not a timestamp`);
+  return ms;
+}
+
+/**
+ * The row as the domain's LicenceGrant, in epoch milliseconds. The database keeps microseconds;
+ * a JavaScript Date keeps milliseconds, so an instant is cut to the millisecond below, as every
+ * instant the API answers with is.
+ */
+export function licenceGrantOf(row: LicenceRow): LicenceGrant {
+  return {
+    screens: row.screens,
+    startsAt: epochOf(row.starts_at, 'starts_at'),
+    endsAt: epochOf(row.ends_at, 'ends_at'),
+  };
+}
+
+function planOf(row: LicenceRow): LicencePlan {
+  const plan = LicencePlanSchema.safeParse(row.plan);
+  // licence_grant_plan_known holds the twin list; a plan this build does not know is a fault.
+  if (!plan.success)
+    throw new Error(`licence ${row.licence_number} has a plan the API does not know`);
+  return plan.data;
+}
+
+/**
+ * The order of the summary's list, newest first: the licence whose period starts latest, then,
+ * for the same start, the one written later, then the licence number, which is unique across the
+ * database, so the order is total and the same on every read. "Newest" is by the start because
+ * the list is the organisation's periods as the paperwork names them: a renewal written ahead of
+ * time is on top, and a licence written late with an earlier --from sits where its period does.
+ */
+export function newestFirst(a: LicenceRow, b: LicenceRow): number {
+  return (
+    epochOf(b.starts_at, 'starts_at') - epochOf(a.starts_at, 'starts_at') ||
+    epochOf(b.created_at, 'created_at') - epochOf(a.created_at, 'created_at') ||
+    (a.licence_number < b.licence_number ? -1 : a.licence_number > b.licence_number ? 1 : 0)
+  );
+}
+
+function nowOf(now: Date): number {
+  const ms = now.getTime();
+  if (!Number.isFinite(ms)) throw new RangeError('the clock gave no instant');
+  return ms;
+}
+
+/** The state at `now` over every row given (licenceStateOf), in any order. */
+export function licenceStateOfRows(rows: readonly LicenceRow[], now: Date): LicenceStateResult {
+  return licenceStateOf(rows.map(licenceGrantOf), nowOf(now));
+}
+
+const isoOf = (epochMs: number): string => new Date(epochMs).toISOString();
+const isoOrNullOf = (epochMs: number | null): string | null =>
+  epochMs === null ? null : isoOf(epochMs);
+
+/**
+ * The session's `licence` at `now` (spec 6.4): the state, limit, `activeUntil` and
+ * `lockedSince` over every row, and the LICENCE_SUMMARY_MAX newest rows (newestFirst), each with
+ * its status. `inUse` is the count of screens in use, which the caller reads. No staff id,
+ * request reference or reason: the row type has none.
+ */
+export function licenceSummaryOfRows(
+  rows: readonly LicenceRow[],
+  now: Date,
+  inUse: number,
+): LicenceSummary {
+  const at = nowOf(now);
+  const result = licenceStateOf(rows.map(licenceGrantOf), at);
+  const licences = [...rows]
+    .sort(newestFirst)
+    .slice(0, LICENCE_SUMMARY_MAX)
+    .map((row): LicenceSummaryItem => {
+      const grant = licenceGrantOf(row);
+      return {
+        number: row.licence_number,
+        plan: planOf(row),
+        screens: row.screens,
+        startsAt: isoOf(grant.startsAt),
+        endsAt: isoOf(grant.endsAt),
+        status: licenceStatusOf(grant, at),
+      };
+    });
+  return {
+    state: result.state,
+    screens: { limit: result.limit, inUse },
+    activeUntil: isoOrNullOf(result.activeUntil),
+    lockedSince: isoOrNullOf(result.lockedSince),
+    licences,
+  };
+}
+
+/**
+ * The organisation's licence state at `now`, read on `tx`: what the read-only gate asks inside
+ * a write's own transaction (pass its `OrgTx`), and the same state the session's summary gives.
+ * One statement, with no lock: tinnox_app holds SELECT only, so a write that reads "active" just
+ * before a staff licence-end commits may itself commit just after it.
+ */
+export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<LicenceStateResult> {
+  return licenceStateOfRows(await licenceRows(tx), now);
+}
+
+/**
+ * The `licence` field of `GET /api/session` at `now`, read on `tx`: the rows, and the screens in
+ * use from sec.screens_in_use (0026) with none left out. That count judges a claim's expiry by
+ * the database's clock, which owns the claim; the state is judged by `now`.
+ */
+export async function readLicenceSummary(tx: OrgReadTx, now: Date): Promise<LicenceSummary> {
+  const rows = await licenceRows(tx);
+  return licenceSummaryOfRows(rows, now, await screensInUse(tx, null));
+}
