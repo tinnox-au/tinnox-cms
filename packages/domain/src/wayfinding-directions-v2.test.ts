@@ -136,13 +136,13 @@ describe('describeWayfindingRouteV2 on the building fixture', () => {
   it('walks from the car park into the building and up the stairs to a room', () => {
     const steps = onFixture(PLACE_V2.parking, PLACE_V2.room);
     expect(textsOf(steps)).toEqual([
-      'From Visitor Parking, go to the path about 6 metres away, then turn right and walk about 3 metres.',
+      'From Visitor Parking, go to the path about 6 metres away, then turn right and walk about 3 metres to a sharp left turn.',
       'Turn sharp left and walk about 20 metres to Front Door.',
       'Go through Front Door into Main Building, on Ground Floor.',
-      'Walk about 20 metres, then turn left.',
+      'Walk about 20 metres to a left turn.',
       'Turn left and walk about 20 metres to the stairs.',
       'Take the stairs up to Level 1.',
-      'Walk about 20 metres, then turn right.',
+      'Walk about 20 metres to a right turn.',
       'Turn right and walk about 20 metres to Room 1.01.',
       'Your destination, Room 1.01, is on your right.',
     ]);
@@ -181,7 +181,7 @@ describe('describeWayfindingRouteV2 on the building fixture', () => {
 
   it('goes out by the one-way side exit, and says "outside"', () => {
     expect(textsOf(onFixture(PLACE_V2.room, PLACE_V2.parking))).toEqual([
-      'From Room 1.01 on Level 1 of Main Building, go to the path, then turn left and walk about 20 metres.',
+      'From Room 1.01 on Level 1 of Main Building, go to the path, then turn left and walk about 20 metres to a left turn.',
       'Turn left and walk about 20 metres to the stairs.',
       'Take the stairs down to Ground Floor.',
       'Walk about 20 metres to Side Exit.',
@@ -194,7 +194,7 @@ describe('describeWayfindingRouteV2 on the building fixture', () => {
   it('drives, never walks, names the ramp and the roads, and says the lowest clearance', () => {
     const steps = onFixture(PLACE_V2.gate, PLACE_V2.basementParking, car(1.8));
     expect(textsOf(steps)).toEqual([
-      'From Main Gate, go to the road about 5 metres away, then turn left and drive about 80 metres along Entry Road. The lowest clearance on this route is 2.1 metres.',
+      'From Main Gate, go to the road about 5 metres away, then turn left and drive about 80 metres along Entry Road to a right turn. The lowest clearance on this route is 2.1 metres.',
       'Turn right and drive about 30 metres along Ramp Road to Car Park Ramp.',
       'Drive down Car Park Ramp to Basement 1 in Main Building.',
       'Drive about 55 metres to Basement Parking.',
@@ -294,7 +294,7 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
 
   it('on foot from the main entrance to a shop on Level 2', () => {
     expect(trip('entrance-main', 'shop-l2-s01', WALK)).toEqual([
-      'From Main Entrance on Ground of Demo Shopping Centre, walk about 10 metres along Main entrance, then turn left.',
+      'From Main Entrance on Ground of Demo Shopping Centre, walk about 10 metres along Main entrance to a left turn.',
       'Turn left and walk about 45 metres to Lift A.',
       'Take Lift A up to Level 2.',
       'Walk about 15 metres to Delphine Dresses.',
@@ -304,7 +304,7 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
 
   it('step-free for the same trip', () => {
     expect(trip('entrance-main', 'shop-l2-s01', STEP_FREE)).toEqual([
-      'From Main Entrance on Ground of Demo Shopping Centre, go about 10 metres along Main entrance, then turn left.',
+      'From Main Entrance on Ground of Demo Shopping Centre, go about 10 metres along Main entrance to a left turn.',
       'Turn left and go about 45 metres to Lift A.',
       'Take Lift A up to Level 2.',
       'Go about 15 metres to Delphine Dresses.',
@@ -314,27 +314,35 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
 
   it('a 1.8 m car from the gate to a basement bay', () => {
     expect(trip('gate', 'bay-b1-330a', car(1.8))).toEqual([
-      'From Main Gate, drive about 230 metres, then turn left. The lowest clearance on this route is 2.1 metres.',
+      'From Main Gate, drive about 230 metres to a left turn. The lowest clearance on this route is 2.1 metres.',
       'Turn left and drive about 65 metres along Car park ramp road to Car park ramp.',
       'Drive down Car park ramp to Car park in Demo Shopping Centre.',
-      'Drive about 15 metres along Ramp aisle, then turn right.',
-      'Turn right and drive about 15 metres.',
+      'Drive about 15 metres along Ramp aisle to a right turn.',
+      'Turn right and drive about 15 metres to a left turn.',
       'Turn left and drive about 110 metres to Bay B1-01.',
       'Your destination, Bay B1-01, is on your left.',
     ]);
   });
 
+  it('never walks from Stairs B to Stairs B, and names an escalator once (N9)', () => {
+    expect(trip('stairs-b-b1', 'shop-l1-n04', WALK).slice(0, 2)).toEqual([
+      'From Stairs B on Car park of Demo Shopping Centre, go to the path, then turn right and walk about 1 metre.',
+      'Take Stairs B up to Level 1.',
+    ]);
+    expect(trip('shop-l1-n08', 'gate', WALK)).toContain('Take Escalator B down to Ground.');
+  });
+
   it('from a shop on Level 1 out through the exit-only door', () => {
     const closed = { connectors: ['door-main', 'door-east'] };
     expect(trip('shop-l1-s01', 'gate', WALK, { closed })).toEqual([
-      'From Alder Outfitters on Level 1 of Demo Shopping Centre, go to the path, then turn left and walk about 5 metres.',
+      'From Alder Outfitters on Level 1 of Demo Shopping Centre, go to the path, then turn left and walk about 5 metres to a right turn.',
       'Turn right and walk about 10 metres to Stairs A.',
       'Take Stairs A down to Ground.',
-      'Walk about 15 metres, then turn left.',
+      'Walk about 15 metres to a left turn.',
       'Turn left and walk about 15 metres along West exit to West exit (exit only).',
       'Go outside through West exit (exit only).',
-      'Walk about 20 metres along West exit steps, then turn left.',
-      'Turn left and walk about 80 metres along West exit path.',
+      'Walk about 20 metres along West exit steps to a left turn.',
+      'Turn left and walk about 80 metres along West exit path to a right turn.',
       'Turn right and walk about 40 metres along Approach road to Main Gate.',
       'You have arrived at Main Gate.',
     ]);
@@ -375,7 +383,7 @@ describe('describeWayfindingRouteV2: turns', () => {
   it('writes a turn with its stretch, and the start says the turn it walks to', () => {
     const steps = turnSteps(90, [-90]);
     expect(textsOf(steps)).toEqual([
-      'From Start Room on Level 0, walk about 50 metres, then turn left.',
+      'From Start Room on Level 0, walk about 50 metres to a left turn.',
       'Turn left and walk about 30 metres to End Room.',
       'Your destination, End Room, is on your left.',
     ]);
@@ -448,7 +456,7 @@ describe('describeWayfindingRouteV2: turns', () => {
       [room('start', 'Start Room', [-0.5, 0]), room('end', 'End Room', [-20, 12])],
     );
     expect(turnsOf(steps)).toEqual(['left', 'left']);
-    expect(textsOf(steps)[1]).toBe('Turn left and walk about 10 metres.');
+    expect(textsOf(steps)[1]).toBe('Turn left and walk about 10 metres to a left turn.');
     const arc: Metres[] = [[0, 0]];
     for (let k = 0; k <= 18; k += 1) {
       const t = (k / 18) * (Math.PI / 2);
@@ -507,7 +515,7 @@ describe('describeWayfindingRouteV2: junctions close together (H1)', () => {
       [35, jog + 1],
     );
     expect(turnsOf(steps)).toEqual(['left', 'right']);
-    expect(steps[1]?.text).toBe(`Turn left and walk about ${String(jog)} metres.`);
+    expect(steps[1]?.text).toBe(`Turn left and walk about ${String(jog)} metres to a right turn.`);
   });
 
   it('says two lefts 3 m apart as two lefts, not "turn around"', () => {
@@ -582,25 +590,44 @@ describe('describeWayfindingRouteV2: forks and exits (H3, M2, L1)', () => {
     expect(turnsOf(turnSteps(5, [-45]))).toEqual([]);
   });
 
-  it('counts exits on the same side from the way in when two would fit the same word', () => {
-    const second = turnSteps(60, [85, 0, -90]);
-    expect(second[1]).toMatchObject({
+  it('tells two ways on one side that fit the same word by their shape, and three or more by counting from straight ahead (N5)', () => {
+    const gentler = turnSteps(60, [85, 0, -90]);
+    expect(gentler[1]).toMatchObject({
       turn: 'left',
-      exit: 2,
-      text: 'Take the second left and walk about 30 metres to End Room.',
-    });
-    expect(turnSteps(85, [60, 0, -90])[1]).toMatchObject({
       exit: 1,
-      text: 'Take the first left and walk about 30 metres to End Room.',
+      among: 2,
+      text: 'Take the gentler left and walk about 30 metres to End Room.',
     });
-    expect(turnSteps(60, [85, 150])[1]?.text).toBe(
-      'Take the third left and walk about 30 metres to End Room.',
+    // The stretch before it says where it ends, not what to do there (N4).
+    expect(gentler[0]?.text).toBe(
+      'From Start Room on Level 0, walk about 50 metres to two left turns.',
+    );
+    expect(turnSteps(85, [60, 0, -90])[1]).toMatchObject({
+      exit: 2,
+      among: 2,
+      text: 'Take the sharper left and walk about 30 metres to End Room.',
+    });
+    expect(turnSteps(60, [85, 110])[1]).toMatchObject({
+      exit: 1,
+      among: 3,
+      text: 'Take the first left, counting from straight ahead, and walk about 30 metres to End Room.',
+    });
+    expect(turnSteps(100, [30, 95, -60, -100])[1]?.text).toBe(
+      'Take the third left, counting from straight ahead, and walk about 30 metres to End Room.',
     );
     expect(turnSteps(-60, [-88, 0, 90])[1]?.text).toBe(
-      'Take the second right and walk about 30 metres to End Room.',
+      'Take the gentler right and walk about 30 metres to End Room.',
     );
-    expect(turnSteps(140, [115, 0])[1]).toMatchObject({ turn: 'sharp_left', exit: 1 });
+    expect(turnSteps(140, [115, 0])[1]).toMatchObject({ turn: 'sharp_left', exit: 2, among: 2 });
     expect(turnSteps(140, [105, 0])[1]).toMatchObject({ turn: 'sharp_left', exit: null });
+    // With a landmark at the turn, it is named too.
+    expect(
+      turnSteps(
+        60,
+        [85, 0],
+        [placeV2('desk', 'f', 'information', 'Information Desk', [50, -2.5])],
+      )[1]?.text,
+    ).toBe('Take the gentler left at Information Desk and walk about 30 metres to End Room.');
     // A way on the other side, or of another word and far apart, needs no counting.
     expect(turnSteps(90, [-90, 150])[1]).toMatchObject({ turn: 'left', exit: null });
   });
@@ -631,7 +658,8 @@ describe('describeWayfindingRouteV2: forks and exits (H3, M2, L1)', () => {
         room('end', 'End', toward(toward([30, 0], 25, 20), 115, 1)),
       ],
     );
-    expect(turnsOf(steps)).toEqual(['keep_left']);
+    // The road goes on straight, so the footpath is a branch off it: a slight turn (N7).
+    expect(turnsOf(steps)).toEqual(['slight_left']);
   });
 
   it('does not count a hidden way for the public (L2, accepted), but does for the organisation', () => {
@@ -655,7 +683,7 @@ describe('describeWayfindingRouteV2: forks and exits (H3, M2, L1)', () => {
       room('end', 'End', toward(toward([30, 0], 35, 20), 125, 1)),
     ];
     expect(turnsOf(onMap(paths, places))).toEqual([]);
-    expect(turnsOf(onMap(paths, places, { audience: 'all' }))).toEqual(['keep_left']);
+    expect(turnsOf(onMap(paths, places, { audience: 'all' }))).toEqual(['slight_left']);
   });
 });
 
@@ -761,7 +789,7 @@ describe('describeWayfindingRouteV2: landmarks (M1)', () => {
       ],
     );
     expect(textsOf(steps)).toEqual([
-      'From Reception on Level 0, go to the path, then turn right and walk about 2 metres.',
+      'From Reception on Level 0, go to the path, then turn right and walk about 2 metres to a left turn.',
       'Turn left and walk about 25 metres to Toilets.',
       'Your destination, Toilets, is on your right.',
     ]);
@@ -1242,9 +1270,10 @@ describe('describeWayfindingRouteV2: changes of level and doors', () => {
     const after = stepsOn(graphOf(map), { from: place('from'), to: place('to'), profile: WALK });
     expect(after[2]).toMatchObject({
       kind: 'continue',
-      text: 'Walk about 20 metres, then turn right.',
+      text: 'Walk about 20 metres to a right turn.',
       needsMap: false,
     });
+    // The lift opens on a dead end here: there is one way to go, so the map is not needed.
     const bare = stepsOn(graphOf(map), {
       from: place('from'),
       to: position('b', [30, 0]),
@@ -1253,6 +1282,27 @@ describe('describeWayfindingRouteV2: changes of level and doors', () => {
     expect(bare[2]).toMatchObject({
       kind: 'continue',
       text: 'Walk about 10 metres.',
+      needsMap: false,
+    });
+    // On a crossroads, which way to set off is not known (N6), even towards a turn.
+    map.paths.features.push(
+      pathV2('b', [
+        [20, 0],
+        [20, 30],
+      ]),
+      pathV2('b', [
+        [20, 0],
+        [0, 0],
+      ]),
+    );
+    const crossroads = stepsOn(graphOf(map), {
+      from: place('from'),
+      to: place('to'),
+      profile: WALK,
+    });
+    expect(crossroads[2]).toMatchObject({
+      kind: 'continue',
+      text: 'Walk about 20 metres to a right turn.',
       needsMap: true,
     });
   });
@@ -1472,6 +1522,212 @@ describe('describeWayfindingRouteV2: the public never reads a hidden name', () =
     });
     expect(() => describeWayfindingRouteV2({ ...result, audience: 'public' }, graph)).toThrow(
       TypeError,
+    );
+  });
+});
+
+describe('describeWayfindingRouteV2: the second review (N1 to N9)', () => {
+  /** One path from (0, 0) east 20 m, then corner by corner, `gaps` apart, then 20 m on. */
+  function bends(corners: readonly number[], gaps: readonly number[]) {
+    let heading = 0;
+    let here: Metres = [20, 0];
+    const points: Metres[] = [[0, 0], here];
+    corners.forEach((corner, k) => {
+      heading += corner;
+      here = toward(here, heading, gaps[k] ?? 20);
+      points.push(here);
+    });
+    return onMap(
+      [pathV2('f', points)],
+      [room('start', 'Start', [-0.5, 0]), room('end', 'End', toward(here, heading, 1))],
+    );
+  }
+
+  it('says bends that add up past a turn back by each corner, never to the other side (N1)', () => {
+    // Two right corners of 120 degrees 5 m apart: drawn (0,0) (20,0) (17.5,-4.33) (7.5,12.99).
+    expect(turnsOf(bends([-120, -120], [5]))).toEqual(['right', 'right']);
+    expect(turnsOf(bends([90, 90, 90], [3, 3]))).toEqual(['left', 'left', 'left']);
+    expect(turnsOf(bends([150, 120, 120], [1.5, 1]))).toEqual(['sharp_left', 'left', 'left']);
+    // Below a turn back, folded corners are said once, to the side they add up to.
+    expect(turnsOf(bends([-120, 100], [2]))).toEqual([]);
+    expect(turnsOf(bends([45, -150, -45], [5, 1]))).toEqual(['sharp_right']);
+  });
+
+  it('says a tight curve back on itself as following the path (N8)', () => {
+    const curve: Metres[] = [[0, 0]];
+    for (let k = 0; k <= 12; k += 1) {
+      const t = (k / 12) * Math.PI;
+      curve.push([
+        Math.round((20 + 2.5 * Math.sin(t)) * 100) / 100,
+        Math.round((2.5 - 2.5 * Math.cos(t)) * 100) / 100,
+      ]);
+    }
+    curve.push([0, 5]);
+    const steps = onMap(
+      [pathV2('f', curve)],
+      [room('start', 'Start', [-0.5, 0]), room('end', 'End', [-1, 5])],
+    );
+    expect(textsOf(steps)).toEqual([
+      'From Start on Level 0, walk about 25 metres to where the way turns back.',
+      'Follow the path as it turns back and walk about 25 metres to End.',
+      'Your destination, End, is ahead.',
+    ]);
+    expect(steps[1]?.turn).toBe('follow_back');
+  });
+
+  /** A path with bends drawn in it and a junction at its last bend: the route takes `route`, another way goes straight on. */
+  function bendsThenJunction(corners: readonly number[], gaps: readonly number[]) {
+    let heading = 0;
+    let here: Metres = [20, 0];
+    const points: Metres[] = [[0, 0], here];
+    corners.slice(0, -1).forEach((corner, k) => {
+      heading += corner;
+      here = toward(here, heading, gaps[k] ?? 1);
+      points.push(here);
+    });
+    const junction = here;
+    const out = heading + (corners[corners.length - 1] ?? 0);
+    return onMap(
+      [
+        pathV2('f', points),
+        pathV2('f', [junction, toward(junction, out, 20)]),
+        pathV2('f', [junction, toward(junction, heading, 9)]),
+      ],
+      [
+        room('start', 'Start', [-0.5, 0]),
+        room('end', 'End', toward(toward(junction, out, 15), out - 90, 1)),
+      ],
+    );
+  }
+
+  it('measures a junction from the last bend before it, not across it (N2)', () => {
+    // A fork 1 m after a 45 degree right bend: the route goes 35 left, the other way straight on.
+    expect(turnsOf(bendsThenJunction([-45, 35], [1]))).toEqual(['slight_left']);
+    // 150 right after two opposite 60s: never "sharp left".
+    expect(turnsOf(bendsThenJunction([60, -60, -150], [5, 1]))).toEqual(['sharp_right']);
+  });
+
+  it('takes junctions a few centimetres apart as one, measured in before the first and out after the last (N3)', () => {
+    for (const gap of [0.03, 0.2, 0.6]) {
+      const paths = [
+        pathV2('f', [
+          [0, 0],
+          [20, 0],
+        ]),
+        pathV2('f', [
+          [20, 0],
+          [20 + gap, gap],
+        ]),
+        pathV2('f', [
+          [20 + gap, gap],
+          [50, gap],
+        ]),
+        pathV2('f', [
+          [20, 0],
+          [20, -20],
+        ]),
+        pathV2('f', [
+          [20 + gap, gap],
+          [20 + gap, 20],
+        ]),
+      ];
+      const start = room('start', 'Start', [-0.5, 0]);
+      expect(
+        turnsOf(onMap(paths, [start, room('end', 'End', [40, gap + 1])])),
+        String(gap),
+      ).toEqual([]);
+      expect(
+        turnsOf(onMap(paths, [start, room('end', 'End', [20 + gap - 1, 15])])),
+        String(gap),
+      ).toEqual(['left']);
+    }
+  });
+
+  it('says a branch off a way that goes on straight as a slight turn, and keeps "keep" for true forks (N7)', () => {
+    expect(turnsOf(turnSteps(25, [0]))).toEqual(['slight_left']);
+    expect(turnsOf(turnSteps(40, [-3]))).toEqual(['slight_left']);
+    expect(turnsOf(turnSteps(-45, [0]))).toEqual(['slight_right']);
+    expect(turnsOf(turnSteps(25, [-25]))).toEqual(['keep_left']);
+    expect(turnSteps(25, [-25])[0]?.text).toBe(
+      'From Start Room on Level 0, walk about 50 metres to a fork.',
+    );
+  });
+
+  it("never walks to a target with the start's or the connector's own name (N9)", () => {
+    const map = mapV2({
+      levels: [levelV2('a', 0, box(-10, -10, 50, 10)), levelV2('b', 1, box(-10, -10, 50, 10))],
+      places: [
+        placeV2('stairs-here', 'a', 'stairs', 'Stairs B', [19, 1]),
+        placeV2('lift-sign', 'b', 'lift', 'Escalator A up', [21, 1]),
+        placeV2('to', 'b', 'room', 'To', [40, 2]),
+      ],
+      paths: [
+        pathV2('a', [
+          [0, 0],
+          [20, 0],
+        ]),
+        pathV2('b', [
+          [20, 0],
+          [40, 0],
+        ]),
+      ],
+      connectors: [
+        connectorV2(
+          'stairs',
+          'escalator',
+          [
+            ['a', [20, 0]],
+            ['b', [20, 0]],
+          ],
+          { name: 'Stairs B' },
+        ),
+      ],
+    });
+    expect(
+      textsOf(
+        stepsOn(graphOf(map), { from: place('stairs-here'), to: place('to'), profile: WALK }),
+      ),
+    ).toEqual([
+      'From Stairs B on Level 0, go to the path, then turn left and walk about 1 metre.',
+      'Take Stairs B up to Level 1.',
+      'Walk about 20 metres to To.',
+      'Your destination, To, is on your left.',
+    ]);
+  });
+
+  it('does not repeat the way after a name that ends with it: "Take Escalator A up to Level 1"', () => {
+    const graph = graphOf(
+      mapV2({
+        levels: [levelV2('a', 0, box(-10, -10, 50, 10)), levelV2('b', 1, box(-10, -10, 50, 10))],
+        places: [
+          placeV2('from', 'a', 'room', 'From', [-0.5, 0]),
+          placeV2('to', 'b', 'room', 'To', [40, 2]),
+        ],
+        paths: [
+          pathV2('a', [
+            [0, 0],
+            [20, 0],
+          ]),
+          pathV2('b', [
+            [20, 0],
+            [40, 0],
+          ]),
+        ],
+        connectors: [
+          connectorV2(
+            'esc',
+            'escalator',
+            [
+              ['a', [20, 0]],
+              ['b', [20, 0]],
+            ],
+            { name: 'Escalator A up', direction: 'forward' },
+          ),
+        ],
+      }),
+    );
+    expect(stepsOn(graph, { from: place('from'), to: place('to'), profile: WALK })[1]?.text).toBe(
+      'Take Escalator A up to Level 1.',
     );
   });
 });

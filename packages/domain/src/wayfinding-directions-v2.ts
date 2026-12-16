@@ -32,22 +32,28 @@ import {
 // screen reader gets instead of the map. So:
 // - Every turn comes from the geometry the route travels. A junction (a point where a path the
 //   audience can see leaves besides the ways in and out) is always judged alone: its way in and
-//   way out are measured over `lookM`, or up to the neighbouring junction or said bend when that
-//   is nearer, so two junctions a few metres apart are two turns. Between junctions, the bends of
-//   a path (with no other way to take) chain into one bend while they are within `foldM` of each
-//   other and the chain spans no more than `chainMaxM`: a wobble or a jog in the drawing gives
-//   no "turn left, then turn right in 1 m".
+//   way out are measured over `lookM`, but no further than the neighbouring junction, said bend
+//   or vertex that turns by `straightBelowDeg`, with a floor of `lookFloorM`. Two junctions a few
+//   metres apart are two turns; two nearer than `minStretchM` (a crossroads drawn as two nodes
+//   and a stub) are one. Between junctions, the bends of a path (with no other way to take)
+//   chain into one bend while they are within `foldM` of each other and the chain spans no more
+//   than `chainMaxM`: a wobble or a jog in the drawing gives no "turn left, then turn right in
+//   1 m". A chain turns by its corners' own angles added up, never wrapped past 180 degrees.
 // - A junction is said from `straightBelowDeg`; a bend, where there is no choice, from
-//   `slightBelowDeg`. Going on near straight at a junction is said as "keep left" or "keep right"
-//   when another way out is about as close to straight on (`keepMarginDeg`) or close to the
-//   route's own way (`forkDeg`). Where another way out would fit the same word ("turn left" for
-//   two exits on the left), the step counts the exits on that side from the way in ("take the
-//   second left"). "Turn around" is only a reversal at one point, never two corners added up.
+//   `slightBelowDeg`. A turn off a way that goes on straight is a slight turn; going on near
+//   straight is "keep left" or "keep right" when another way out is about as close to straight
+//   on (`keepMarginDeg`) or close to the route's own way (`forkDeg`). Where another way on the
+//   same side would fit the same word, two are told by shape ("take the sharper left") and three
+//   or more counted from straight ahead ("take the second left, counting from straight ahead").
+//   "Turn around" is only a reversal at one point; corners of one path that add up to a turn
+//   back are said one by one, or "follow the path as it turns back" for a tight curve.
+// - A stretch ends where it ends ("walk about 90 metres to a left turn", "to a fork"); the next
+//   step gives the order, so an order is never given twice.
 // - Nothing says a compass direction ("head north"): a person indoors cannot use one, and a step
 //   must not change when the map is turned. Mirroring the map swaps left and right and nothing
 //   else (the property tests hold this). The way to set off is said only where the route gives
-//   it: from a start off the path ("go to the path, then turn left"), or as what the stretch
-//   heads to; a step that cannot say it has `needsMap`.
+//   it: from a start off the path ("go to the path, then turn left"), from a dead end, or towards
+//   something named straight ahead; a step that cannot say it has `needsMap`.
 // - The steps' distances add up to the route's length, and every step's point is on the route.
 //
 // Names. Under the public audience (the route's own, never a choice here), a hidden place,
@@ -73,6 +79,8 @@ import {
 export const WAYFINDING_V2_DIRECTIONS = Object.freeze({
   /** A turn's way in and way out are measured over this, or less where a neighbour is nearer. */
   lookM: 5,
+  /** ...but a junction's over no less than this, whatever lies nearer. */
+  lookFloorM: 1,
   /** Bends of a path (no junction between) no further apart than this are one bend. */
   foldM: 5,
   /** A chain of bends spans no more than this; past it, a new bend starts. */
@@ -101,7 +109,10 @@ export const WAYFINDING_V2_DIRECTIONS = Object.freeze({
   atPlaceM: 0.5,
   /** An end further than this from its path has that distance said. */
   sayOffPathM: 5,
-  /** A stretch shorter than this has no "walk about" of its own; a start this far off the path says which way to turn on it. */
+  /**
+   * A stretch shorter than this has no "walk about" of its own; a start this far off the path
+   * says which way to turn on it; junctions nearer each other than this are one junction.
+   */
   minStretchM: 1,
 });
 
@@ -137,6 +148,8 @@ export const WAYFINDING_V2_TURNS = [
   'keep_middle',
   /** Back the way the route came, at one point. */
   'around',
+  /** A path with no junction that curves back on itself: "follow the path as it turns back". */
+  'follow_back',
 ] as const;
 export type WayfindingTurnV2 = (typeof WAYFINDING_V2_TURNS)[number];
 
@@ -199,8 +212,14 @@ export interface WayfindingStepV2 {
    * `right` or `around`; null for straight on). Otherwise null.
    */
   readonly turn: WayfindingTurnV2 | null;
-  /** For a turn told apart by counting ("the second left"), its number on that side from the way in; otherwise null. */
+  /**
+   * For a turn told apart from other ways on its side that fit the same word, its number among
+   * them from straight ahead outwards (with two, 1 is "the gentler", 2 "the sharper"); otherwise
+   * null.
+   */
   readonly exit: number | null;
+  /** How many ways on its side `exit` counts among, the route's own included; otherwise null. */
+  readonly among: number | null;
   /** For the arrival, the destination's side, or null when the route gives no direction to say it from. */
   readonly side: WayfindingSideV2 | null;
   /** For the start and the arrival, the distance off the path when the sentence says it; otherwise null. */
@@ -209,8 +228,10 @@ export interface WayfindingStepV2 {
   readonly clearanceM: number | null;
   /**
    * True when the step sets off on a level (the start, or after a change of level or a door)
-   * and its sentence cannot say which way: it names nothing to head for or along, and no turn.
-   * A page should show the map for it.
+   * and the way to set off is not known: the start is not off the path (where the step says
+   * which way to turn on reaching it), its first point is not a dead end (a node with one way
+   * out), and the stretch does not head straight for something it names. A page should show
+   * the map for it.
    */
   readonly needsMap: boolean;
   /** The names the sentence uses, in its order. */
@@ -303,18 +324,30 @@ const TURN_WORDS: Readonly<Record<WayfindingTurnV2, string>> = {
   keep_right: 'keep right',
   keep_middle: 'take the middle way',
   around: 'turn around',
+  follow_back: 'follow the way as it turns back',
 };
 
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 
-/** "turn left", "take the second left", capitalised or not. */
-function turnWords(turn: WayfindingTurnV2, exit: number | null, capital: boolean): string {
-  const side = turn.endsWith('left') ? 'left' : 'right';
-  const words =
-    exit === null
-      ? TURN_WORDS[turn]
-      : `take the ${ORDINALS[exit - 1] ?? `number ${String(exit)}`} ${side}`;
-  return capital ? capitalised(words) : words;
+/**
+ * "Turn left"; of two ways on one side "Take the sharper left" or "Take the gentler left"; of
+ * three or more "Take the second left, counting from straight ahead"; "Follow the path as it
+ * turns back".
+ */
+function turnWords(
+  turn: {
+    readonly turn: WayfindingTurnV2;
+    readonly exit: number | null;
+    readonly among: number | null;
+  },
+  pathWord: string,
+): string {
+  const side = turn.turn.endsWith('left') ? 'left' : 'right';
+  if (turn.turn === 'follow_back') return `Follow the ${pathWord} as it turns back`;
+  if (turn.exit === null || turn.among === null) return capitalised(TURN_WORDS[turn.turn]);
+  if (turn.among === 2) return `Take the ${turn.exit === 2 ? 'sharper' : 'gentler'} ${side}`;
+  const ordinal = ORDINALS[turn.exit - 1] ?? `number ${String(turn.exit)}`;
+  return `Take the ${ordinal} ${side}, counting from straight ahead`;
 }
 
 const SIDE_WORDS: Readonly<Record<WayfindingSideV2, string>> = {
@@ -534,6 +567,8 @@ interface Context {
 const sameCoordinate = (a: Readonly<WayfindingCoordinate>, b: Readonly<WayfindingCoordinate>) =>
   a[0] === b[0] && a[1] === b[1];
 const CLOSE_M = 1e-3;
+/** The precision the format keeps coordinates to, near enough: 7 decimals of a degree. */
+const CENTIMETRE_M = 0.01;
 
 /** Checks a level of the route against the graph: its index, reference, names, ordinal, building and audience. */
 function checkLevel(ctx: Context, level: WayfindingRouteLevelV2): void {
@@ -809,46 +844,31 @@ interface LegShape {
   readonly raw: number[];
 }
 
-/** A turn found on a leg, at vertex `vertex` of its line. */
-interface LegTurn {
-  readonly vertex: number;
+/** How a turn is told: its word, and where other ways on its side fit the same word, how. */
+interface Told {
   readonly turn: WayfindingTurnV2;
+  /** Its number among the ways on its side, from straight ahead outwards; null when not counted. */
   readonly exit: number | null;
+  /** How many ways on its side it is counted among, itself included; null when not counted. */
+  readonly among: number | null;
+}
+
+/** A turn found on a leg, at vertex `vertex` of its line. */
+interface LegTurn extends Told {
+  readonly vertex: number;
   /** The direction of the way in, for the landmark's "past the turn". */
   readonly inBearing: number;
-  /** The junction's node, or null for a bend. */
-  readonly node: number | null;
+  /** The junction's nodes (more than one where junctions within `minStretchM` are one); none for a bend. */
+  readonly nodes: readonly number[];
 }
 
 /**
- * How a junction is said. `route` is the way out's angle from straight on (positive left),
- * `others` the other ways'. Null when it is not said: straight on with no way as straight.
+ * A turn word, counted among the other ways on its side when one of them fits the same word or
+ * lies within `forkDeg` of it: counted from straight ahead outwards, so the gentlest is first.
  */
-function junctionTurn(
-  route: number,
-  others: readonly number[],
-): { turn: WayfindingTurnV2; exit: number | null } | null {
+function told(turn: WayfindingTurnV2, route: number, others: readonly number[]): Told {
   const d = WAYFINDING_V2_DIRECTIONS;
   const size = Math.abs(route);
-  if (size < d.slightBelowDeg) {
-    // Going on near straight: is another way about as straight, or close beside it?
-    const rivals = others.filter(
-      (other) =>
-        Math.abs(turnBetween(other, route)) < d.forkDeg ||
-        Math.abs(other) <= size + d.keepMarginDeg,
-    );
-    if (rivals.length > 0) {
-      if (rivals.every((other) => route > other)) return { turn: 'keep_left', exit: null };
-      if (rivals.every((other) => route < other)) return { turn: 'keep_right', exit: null };
-      return { turn: 'keep_middle', exit: null };
-    }
-    const turn = turnOf(route);
-    return turn === null ? null : { turn, exit: null };
-  }
-  const turn = turnOf(route);
-  if (turn === null) return null;
-  if (turn === 'around') return { turn, exit: null };
-  // A full turn: does another way on the same side fit the same word, or lie close beside it?
   const sameSide = others.filter(
     (other) =>
       Math.sign(other) === Math.sign(route) &&
@@ -858,22 +878,63 @@ function junctionTurn(
   const alike = sameSide.some(
     (other) => turnOf(other) === turn || Math.abs(turnBetween(other, route)) < d.forkDeg,
   );
-  if (!alike) return { turn, exit: null };
-  // Counted from the way in: the way nearest to it on that side is the first.
-  const exit = 1 + sameSide.filter((other) => Math.abs(other) > size).length;
-  return { turn, exit };
+  if (!alike) return { turn, exit: null, among: null };
+  return {
+    turn,
+    exit: 1 + sameSide.filter((other) => Math.abs(other) < size).length,
+    among: sameSide.length + 1,
+  };
+}
+
+/**
+ * How a junction is said. `route` is the way out's angle from straight on (positive left),
+ * `others` the other ways'. Null when it is not said: straight on with no way as straight.
+ */
+function junctionTurn(route: number, others: readonly number[]): Told | null {
+  const d = WAYFINDING_V2_DIRECTIONS;
+  const size = Math.abs(route);
+  const turn = turnOf(route);
+  if (size < d.slightBelowDeg) {
+    // A branch off a way that goes on straight is a slight turn, not a fork.
+    const straightOn = others.some((other) => Math.abs(other) < d.straightBelowDeg);
+    if (turn !== null && straightOn) return told(turn, route, others);
+    // Going on near straight: is another way about as straight, or close beside it?
+    const rivals = others.filter(
+      (other) =>
+        Math.abs(turnBetween(other, route)) < d.forkDeg ||
+        Math.abs(other) <= size + d.keepMarginDeg,
+    );
+    if (rivals.length > 0) {
+      const keep: WayfindingTurnV2 = rivals.every((other) => route > other)
+        ? 'keep_left'
+        : rivals.every((other) => route < other)
+          ? 'keep_right'
+          : 'keep_middle';
+      return { turn: keep, exit: null, among: null };
+    }
+    return turn === null ? null : told(turn, route, others);
+  }
+  if (turn === null) return null;
+  if (turn === 'around') return { turn, exit: null, among: null };
+  return told(turn, route, others);
 }
 
 /**
  * The turns of a leg, in order, and the raw angle at each vertex (between its two segments).
  *
- * Junctions are judged alone: the way in is measured from `lookM` back, or from the previous
- * junction or said bend if nearer; the way out likewise forward. Between junctions, vertices
- * whose angle (measured the same way, up to the junctions either side) is not straight on chain
- * into one bend while each is within `foldM` of the last and the chain spans no more than
- * `chainMaxM`; a bend is said from `slightBelowDeg`, at its sharpest vertex. A chain whose
- * corners add up to a turn around is said corner by corner instead, each measured up to its
- * neighbours: "turn around" is only ever one point.
+ * Junctions: joints where a way the audience sees leaves besides the ways in and out. Junctions
+ * nearer each other than `minStretchM` (a crossroads drawn as two nodes and a stub) are one,
+ * measured in before the first and out after the last. Each is judged alone: its way in is
+ * measured from `lookM` back, but no further than the previous junction, said bend or vertex
+ * that turns by `straightBelowDeg` or more, with a floor of `lookFloorM`; its way out likewise.
+ *
+ * Bends, between junctions: vertices whose angle (measured over `lookM`, up to the junctions
+ * either side) is not straight on chain while each is within `foldM` of the last and the chain
+ * spans no more than `chainMaxM`. A chain's turn is the sum of its corners' own angles (never
+ * the difference of its end bearings, which wraps past 180 degrees), said from `slightBelowDeg`
+ * at its sharpest vertex. A chain whose corners add up to `aroundFromDeg` or more is said corner
+ * by corner, each measured up to its neighbours; if no corner is a turn of its own (a tight
+ * curve), it is one step: "follow the path as it turns back".
  */
 function turnsOf(
   ctx: Context,
@@ -893,59 +954,113 @@ function turnsOf(
     const others = otherWays(ctx, joint, xy(vertex));
     if (others.length > 0) ways.set(vertex, others);
   }
-  // For every vertex, where the previous and the next junction are along the line.
+  // Junctions nearer each other than `minStretchM` are one. A gap drawn as exactly that may
+  // measure a hair under it once coordinates are kept to the centimetre: it is not merged.
+  const groups: number[][] = [];
+  for (const vertex of [...ways.keys()].sort((a, b) => a - b)) {
+    const group = groups[groups.length - 1];
+    const last = group?.[group.length - 1];
+    if (
+      group !== undefined &&
+      last !== undefined &&
+      s(vertex) - s(last) < d.minStretchM - CENTIMETRE_M
+    ) {
+      group.push(vertex);
+    } else {
+      groups.push([vertex]);
+    }
+  }
+  // ...unless their corners add up to a turn back: then they are two real junctions, close.
+  for (let k = groups.length - 1; k >= 0; k -= 1) {
+    const group = item(groups, k);
+    let sum = 0;
+    for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) sum += item(raw, n);
+    if (group.length > 1 && Math.abs(sum) >= d.aroundFromDeg) {
+      groups.splice(k, 1, ...group.map((vertex) => [vertex]));
+    }
+  }
+  const inJunction = new Set<number>();
+  for (const group of groups) {
+    for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) inJunction.add(n);
+  }
+  // For every vertex, where the previous and the next junction, and sharp vertex, are.
   const previousJunction: number[] = new Array<number>(count).fill(0);
   const nextJunction: number[] = new Array<number>(count).fill(line.length);
-  for (let n = 1, last = 0; n < count; n += 1) {
-    previousJunction[n] = last;
-    if (ways.has(n)) last = s(n);
+  const previousSharp: number[] = new Array<number>(count).fill(0);
+  const nextSharp: number[] = new Array<number>(count).fill(line.length);
+  const sharp = (n: number) => Math.abs(item(raw, n)) >= d.straightBelowDeg;
+  for (let n = 1, junction = 0, corner = 0; n < count; n += 1) {
+    previousJunction[n] = junction;
+    previousSharp[n] = corner;
+    if (inJunction.has(n)) junction = s(n);
+    if (sharp(n)) corner = s(n);
   }
-  for (let n = count - 2, next = line.length; n >= 0; n -= 1) {
-    nextJunction[n] = next;
-    if (ways.has(n)) next = s(n);
+  for (let n = count - 2, junction = line.length, corner = line.length; n >= 0; n -= 1) {
+    nextJunction[n] = junction;
+    nextSharp[n] = corner;
+    if (inJunction.has(n)) junction = s(n);
+    if (sharp(n)) corner = s(n);
   }
+  const at = (list: readonly number[], n: number) => item(list, n);
   const wayIn = (n: number, back: number) =>
     bearing(pointAt(line, Math.max(s(n) - d.lookM, back)), xy(n));
   const wayOut = (n: number, ahead: number) =>
     bearing(xy(n), pointAt(line, Math.min(s(n) + d.lookM, ahead)));
-  const at = <T>(list: readonly T[], n: number) => item(list, n);
 
   // Bends, between junctions.
   const bends: LegTurn[] = [];
   const angle: number[] = new Array<number>(count).fill(0);
+  const bend = (vertex: number, turn: WayfindingTurnV2, inBearing: number): LegTurn => ({
+    vertex,
+    turn,
+    exit: null,
+    among: null,
+    inBearing,
+    nodes: [],
+  });
   const say = (chain: readonly number[]) => {
     const first = item(chain, 0);
     const last = item(chain, chain.length - 1);
     const inBearing = wayIn(first, at(previousJunction, first));
-    const net = turnBetween(inBearing, wayOut(last, at(nextJunction, last)));
-    if (Math.abs(net) >= d.aroundFromDeg && chain.length > 1) {
-      chain.forEach((vertex, k) => {
-        const back = k === 0 ? at(previousJunction, vertex) : s(item(chain, k - 1));
-        const ahead = k === chain.length - 1 ? at(nextJunction, vertex) : s(item(chain, k + 1));
-        const corner = turnBetween(wayIn(vertex, back), wayOut(vertex, ahead));
+    // The chain's turn is its corners' own angles added up: every vertex from its first to its
+    // last, so nothing between is left out and nothing wraps past 180 degrees.
+    let sum = 0;
+    for (let n = first; n <= last; n += 1) sum += item(raw, n);
+    if (Math.abs(sum) >= d.aroundFromDeg && chain.length > 1) {
+      // Corners that add up to a turn back are said one by one, each by its own angle.
+      let said = false;
+      for (let n = first; n <= last; n += 1) {
+        const corner = item(raw, n);
         const turn = turnOf(corner);
         if (turn !== null && Math.abs(corner) >= d.slightBelowDeg) {
-          bends.push({ vertex, turn, exit: null, inBearing: wayIn(vertex, back), node: null });
+          bends.push(bend(n, turn, bearing(xy(n - 1), xy(n))));
+          said = true;
         }
-      });
+      }
+      if (!said) bends.push(bend(first + ((last - first) >> 1), 'follow_back', inBearing));
       return;
     }
-    const turn = turnOf(net);
-    if (turn === null || Math.abs(net) < d.slightBelowDeg) return;
+    const turn = turnOf(sum);
+    if (turn === null || Math.abs(sum) < d.slightBelowDeg) return;
+    // Said at the vertex whose own corner turns furthest the chain's way.
     const vertex = chain.reduce((best, n) =>
-      Math.abs(at(angle, n)) > Math.abs(at(angle, best)) ? n : best,
+      Math.sign(sum) * item(raw, n) > Math.sign(sum) * item(raw, best) ? n : best,
     );
-    bends.push({ vertex, turn, exit: null, inBearing, node: null });
+    bends.push(bend(vertex, turn, inBearing));
   };
   let chain: number[] = [];
   for (let n = 1; n < count - 1; n += 1) {
-    if (ways.has(n)) {
+    if (inJunction.has(n)) {
       if (chain.length > 0) say(chain);
       chain = [];
       continue;
     }
     angle[n] = turnBetween(wayIn(n, at(previousJunction, n)), wayOut(n, at(nextJunction, n)));
-    if (Math.abs(at(angle, n)) < d.straightBelowDeg) continue;
+    // A member of a chain: a vertex whose angle over `lookM` is not straight on, or a real
+    // corner of its own (`slightBelowDeg`), which a look across its neighbours may hide.
+    const member =
+      Math.abs(item(angle, n)) >= d.straightBelowDeg || Math.abs(item(raw, n)) >= d.slightBelowDeg;
+    if (!member) continue;
     const previous = chain[chain.length - 1];
     if (
       previous !== undefined &&
@@ -958,23 +1073,38 @@ function turnsOf(
   }
   if (chain.length > 0) say(chain);
 
-  // Junctions, each alone, measured up to the junctions and said bends either side.
-  const marks = [...bends.map((bend) => bend.vertex), ...ways.keys()].sort((a, b) => a - b);
+  // Junctions, each alone, measured up to the junctions, said bends and sharp vertices either
+  // side, but over no less than `lookFloorM`.
+  const marks = [
+    ...bends.map((b) => [b.vertex, b.vertex] as const),
+    ...groups.map((group) => [item(group, 0), item(group, group.length - 1)] as const),
+  ].sort((a, b) => a[0] - b[0]);
   const turns: LegTurn[] = [...bends];
-  marks.forEach((vertex, k) => {
-    const others = ways.get(vertex);
-    if (others === undefined) return;
-    const back = k > 0 ? s(item(marks, k - 1)) : 0;
-    const ahead = k + 1 < marks.length ? s(item(marks, k + 1)) : line.length;
-    const inBearing = wayIn(vertex, back);
+  marks.forEach(([first, last], k) => {
+    const group = groups.find((g) => item(g, 0) === first);
+    if (group === undefined) return;
+    const before = marks[k - 1];
+    const after = marks[k + 1];
+    const back = Math.min(
+      Math.max(before === undefined ? 0 : s(before[1]), at(previousSharp, first)),
+      s(first) - d.lookFloorM,
+    );
+    const ahead = Math.max(
+      Math.min(after === undefined ? line.length : s(after[0]), at(nextSharp, last)),
+      s(last) + d.lookFloorM,
+    );
+    const inBearing = wayIn(first, back);
+    const others = group.flatMap((vertex) => ways.get(vertex) ?? []);
     const said = junctionTurn(
-      turnBetween(inBearing, wayOut(vertex, ahead)),
+      turnBetween(inBearing, wayOut(last, ahead)),
       others.map((other) => turnBetween(inBearing, other)),
     );
-    const joint = joints.get(vertex);
-    if (said !== null && joint !== undefined) {
-      turns.push({ vertex, ...said, inBearing, node: joint.node });
-    }
+    if (said === null) return;
+    const nodes = group.flatMap((vertex) => {
+      const joint = joints.get(vertex);
+      return joint === undefined ? [] : [joint.node];
+    });
+    turns.push({ vertex: first, ...said, inBearing, nodes });
   });
   turns.sort((a, b) => a.vertex - b.vertex);
   return { turns, raw };
@@ -1010,13 +1140,18 @@ function junctionGrid(ctx: Context, level: number): MetreGrid {
   return gridOf(ctx, ctx.junctionGrids, level, (grid) => {
     ctx.graph.nodes.forEach((node, index) => {
       if (node.level !== level) return;
-      let seen = 0;
-      for (const link of item(ctx.graph.links, index)) {
-        if (link.kind === 'path' && pathSeen(ctx, item(ctx.graph.edges, link.edge))) seen += 1;
-      }
-      if (seen >= 3) grid.addPoint(node.xy, index);
+      if (pathsSeenAt(ctx, index) >= 3) grid.addPoint(node.xy, index);
     });
   });
+}
+
+/** How many paths the audience can see meet at a node. */
+function pathsSeenAt(ctx: Context, node: number): number {
+  let seen = 0;
+  for (const link of item(ctx.graph.links, node)) {
+    if (link.kind === 'path' && pathSeen(ctx, item(ctx.graph.edges, link.edge))) seen += 1;
+  }
+  return seen;
 }
 
 /** A place being weighed as a landmark. */
@@ -1033,30 +1168,36 @@ interface Landmark {
   readonly at: boolean;
 }
 
+/** A name compared as a person hears it: trimmed, in lower case. */
+const heard = (name: string) => name.trim().toLowerCase();
+
 /**
  * The place to name beside a point of a level: of a kind worth naming, that the audience may
  * see, no further than `landmarkM`; not the route's own start or end place, nor one named as the
- * destination; not more than `landmarkPastM` past the point along the way in (`inBearing`), and
- * not nearer to another junction than to this point (it would mark that junction instead). The
- * nearest; of two as near, the first by reference.
+ * destination or as anything in `avoid` (heard names); not more than `landmarkPastM` past the
+ * point along the way in (`inBearing`), and not nearer to another junction than to this point's
+ * own (`nodes`; it would mark that junction instead). The nearest; of two as near, the first by
+ * reference.
  */
 function landmarkNear(
   ctx: Context,
   level: number,
   at: Xy,
   inBearing: number | null,
-  node: number | null,
+  nodes: readonly number[],
+  avoid: ReadonlySet<string>,
 ): Landmark | null {
   const d = WAYFINDING_V2_DIRECTIONS;
   const levelInfo = item(ctx.graph.levels, level);
   if (ctx.publicOnly && levelInfo.audience === 'hidden') return null;
-  const destination = ctx.route.end.place?.name.trim().toLowerCase() ?? null;
+  const destination = ctx.route.end.place === null ? null : heard(ctx.route.end.place.name);
   const junctions = junctionGrid(ctx, level);
   let best: Candidate | null = null;
   landmarkGrid(ctx, level).near(at, 1, (index) => {
     const place = item(ctx.graph.places, index);
     const key = wayfindingRefKey(place.ref);
-    if (ctx.endPlaces.has(key) || place.name.trim().toLowerCase() === destination) return;
+    const name = heard(place.name);
+    if (ctx.endPlaces.has(key) || name === destination || avoid.has(name)) return;
     const distance = distanceM(place.xy, at);
     if (distance > d.landmarkM) return;
     if (
@@ -1073,7 +1214,10 @@ function landmarkNear(
     }
     let nearerJunction = false;
     junctions.near(place.xy, 1, (other) => {
-      if (other !== node && distanceM(item(ctx.graph.nodes, other).xy, place.xy) < distance) {
+      if (
+        !nodes.includes(other) &&
+        distanceM(item(ctx.graph.nodes, other).xy, place.xy) < distance
+      ) {
         nearerJunction = true;
       }
     });
@@ -1105,34 +1249,40 @@ interface Stretch {
   readonly target: Target;
   /** The turn the stretch ends at, when it ends at one. */
   readonly then: LegTurn | null;
+  /** No vertex of the stretch turns by `straightBelowDeg` or more: its end can be seen from its start. */
+  readonly straight: boolean;
 }
 
 const saysStretch = (stretch: Stretch) => stretch.distanceM >= WAYFINDING_V2_DIRECTIONS.minStretchM;
 
+const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+
+/** Where a stretch that heads for nothing named ends: "a left turn", "a fork", "two left turns". */
+function turnAhead(turn: LegTurn): string {
+  if (turn.turn.startsWith('keep')) return 'a fork';
+  if (turn.turn === 'around' || turn.turn === 'follow_back') return 'where the way turns back';
+  const side = turn.turn.endsWith('left') ? 'left' : 'right';
+  if (turn.among !== null) return `${NUMBER_WORDS[turn.among] ?? String(turn.among)} ${side} turns`;
+  const shape = turn.turn.startsWith('slight')
+    ? 'slight '
+    : turn.turn.startsWith('sharp')
+      ? 'sharp '
+      : '';
+  return `a ${shape}${side} turn`;
+}
+
 /**
- * "walk about 40 metres along Main Street to Lift A"; nothing for a stretch too short to say.
- * With `then`, a stretch that heads for nothing named ends with the turn it reaches ("walk about
- * 20 metres, then turn left"). Returns the distance said, and whether the clause says which way
- * the stretch goes (a name, a connector, or the turn at its end).
+ * "walk about 40 metres along Main Street to Lift A"; nothing for a stretch too short to say. A
+ * stretch that heads for nothing named ends where it ends, not with an order ("walk about 20
+ * metres to a left turn"): the next step gives the order. Returns the distance said.
  */
-function sayStretch(
-  ctx: Context,
-  s: Sentence,
-  stretch: Stretch,
-  capital: boolean,
-  then: boolean,
-): { said: number | null; heads: boolean } {
-  if (!saysStretch(stretch)) return { said: null, heads: false };
+function sayStretch(ctx: Context, s: Sentence, stretch: Stretch, capital: boolean): number | null {
+  if (!saysStretch(stretch)) return null;
   const spoken = wayfindingSpokenDistanceV2(stretch.distanceM);
   s.say(`${capital ? capitalised(ctx.verb) : ctx.verb} ${spoken.text}`);
-  let heads = false;
-  if (stretch.path !== null) {
-    s.say(' along ').name('path', stretch.path.ref, stretch.path.name);
-    heads = true;
-  }
+  if (stretch.path !== null) s.say(' along ').name('path', stretch.path.ref, stretch.path.name);
   const { target } = stretch;
   if (target !== null) {
-    heads = true;
     if (target.kind === 'connector') {
       const { change } = target;
       const words =
@@ -1148,11 +1298,10 @@ function sayStretch(
     } else {
       s.say(' to ').name('place', target.ref, target.name);
     }
-  } else if (then && stretch.then !== null) {
-    s.say(`, then ${turnWords(stretch.then.turn, stretch.then.exit, false)}`);
-    heads = true;
+  } else if (stretch.then !== null) {
+    s.say(` to ${turnAhead(stretch.then)}`);
   }
-  return { said: spoken.metres, heads };
+  return spoken.metres;
 }
 
 /** " on Level 1 of Main Building". */
@@ -1177,6 +1326,7 @@ interface Draft {
   line: WayfindingCoordinate[];
   turn: WayfindingTurnV2 | null;
   exit: number | null;
+  among: number | null;
   side: WayfindingSideV2 | null;
   offPathM: number | null;
   clearanceM: number | null;
@@ -1205,7 +1355,14 @@ function sayChange(ctx: Context, s: Sentence, change: WayfindingRouteChangeV2): 
     return;
   }
   const words = CONNECTOR_WORDS[change.kind];
-  const way = change.ordinalChange > 0 ? 'up' : change.ordinalChange < 0 ? 'down' : null;
+  // A name that already ends with its way ("Escalator A up") is not followed by it again.
+  const ends = change.name === null ? '' : (heard(change.name).split(/\s+/).pop() ?? '');
+  const way =
+    change.ordinalChange > 0 && ends !== 'up'
+      ? 'up'
+      : change.ordinalChange < 0 && ends !== 'down'
+        ? 'down'
+        : null;
   if (ctx.vehicle) {
     s.say(way === null ? 'Drive ' : `Drive ${way} `);
     s.nameOr('connector', change.ref, change.name, words);
@@ -1221,6 +1378,16 @@ function sayChange(ctx: Context, s: Sentence, change: WayfindingRouteChangeV2): 
   s.say('.');
 }
 
+/** Whether a leg starts at a node with one way out that the audience can see: a dead end. */
+function deadEndAt(ctx: Context, leg: WayfindingRouteLegV2): boolean {
+  const piece = leg.pieces[0];
+  if (piece === undefined) return false;
+  const edge = item(ctx.graph.edges, piece.path);
+  const node = item(ctx.graph.nodes, piece.forward ? edge.from : edge.to);
+  const startsThere = sameCoordinate([node.lon, node.lat], item(piece.coordinates, 0));
+  return startsThere && pathsSeenAt(ctx, piece.forward ? edge.from : edge.to) === 1;
+}
+
 /** Which way to turn on reaching the path from off it: null for straight on. */
 function sideOnReaching(angle: number): WayfindingTurnV2 | null {
   const d = WAYFINDING_V2_DIRECTIONS;
@@ -1233,11 +1400,13 @@ function sideOnReaching(angle: number): WayfindingTurnV2 | null {
 /**
  * The first step: where the route starts, how to reach the path and which way to turn there
  * (`onReaching`, when the start is at least `minStretchM` off it), and the first stretch.
+ * `known`: whether the way to set off is known without `onReaching` (see `needsMap`).
  */
 function startStep(
   ctx: Context,
   stretch: Stretch,
   onReaching: { turn: WayfindingTurnV2 | null } | null,
+  known: boolean,
   draft: Omit<Draft, 'kind' | 'sentence' | 'saidM' | 'needsMap'>,
 ): Draft {
   const { start } = ctx.route;
@@ -1248,29 +1417,29 @@ function startStep(
   const walk = saysStretch(stretch);
   /** ", then turn left and walk about …", or ", then walk about …" when straight on. */
   const thenOnPath = () => {
-    if (onReaching === null) return sayStretch(ctx, s, stretch, false, true);
+    if (onReaching === null) return sayStretch(ctx, s, stretch, false);
     if (onReaching.turn !== null) {
       s.say(`, then ${TURN_WORDS[onReaching.turn]}`);
       if (walk) s.say(' and ');
     } else if (walk) {
       s.say(', then ');
     }
-    return sayStretch(ctx, s, stretch, false, false);
+    return sayStretch(ctx, s, stretch, false);
   };
-  let result = { said: null as number | null, heads: false };
+  let said: number | null = null;
   if (start.place === null) {
     s.say('You are');
     if (start.level.outdoor) s.say(' outside');
     else sayLevel(s, start.level);
     if (far) {
       s.say(`, ${off} from the nearest ${ctx.pathWord}. Go to it`);
-      result = thenOnPath();
+      said = thenOnPath();
     } else if (onReaching !== null) {
       s.say(`. Go to the ${ctx.pathWord}`);
-      result = thenOnPath();
+      said = thenOnPath();
     } else if (walk) {
       s.say('. ');
-      result = sayStretch(ctx, s, stretch, true, true);
+      said = sayStretch(ctx, s, stretch, true);
     }
     s.say('.');
   } else if (far || onReaching !== null || walk) {
@@ -1278,13 +1447,13 @@ function startStep(
     if (!start.level.outdoor) sayLevel(s, start.level);
     if (far) {
       s.say(`, go to the ${ctx.pathWord} ${off} away`);
-      result = thenOnPath();
+      said = thenOnPath();
     } else if (onReaching !== null) {
       s.say(`, go to the ${ctx.pathWord}`);
-      result = thenOnPath();
+      said = thenOnPath();
     } else {
       s.say(', ');
-      result = sayStretch(ctx, s, stretch, false, true);
+      said = sayStretch(ctx, s, stretch, false);
     }
     s.say('.');
   } else {
@@ -1302,11 +1471,11 @@ function startStep(
     ...draft,
     kind: 'start',
     sentence: s,
-    saidM: result.said,
+    saidM: said,
     turn: onReaching?.turn ?? null,
     offPathM: far ? start.offPathM : null,
     clearanceM,
-    needsMap: walk && onReaching === null && !result.heads,
+    needsMap: walk && onReaching === null && !known,
   };
 }
 
@@ -1350,6 +1519,7 @@ const draftDefaults = {
   change: null,
   turn: null,
   exit: null,
+  among: null,
   side: null,
   offPathM: null,
   clearanceM: null,
@@ -1412,6 +1582,7 @@ function freeze(draft: Draft): WayfindingStepV2 {
     line: Object.freeze(draft.line.map(coordinate)),
     turn: draft.turn,
     exit: draft.exit,
+    among: draft.among,
     side: draft.side,
     offPathM: draft.offPathM,
     clearanceM: draft.clearanceM,
@@ -1469,14 +1640,31 @@ export function describeWayfindingRouteV2(
     const { line, joints, spans } = readLeg(ctx, leg);
     const { turns, raw } = turnsOf(ctx, line, joints);
     lastLeg = { line, turns, raw };
-    const landmarks = turns.map((turn) =>
-      landmarkNear(ctx, leg.level.index, item(line.xy, turn.vertex), turn.inBearing, turn.node),
-    );
     const change = route.changes[legIndex];
+    // Names a stretch never walks to and a turn is never "at": the start's own (it is where the
+    // route set off) and the connectors either side (taken just now, or named as the target).
+    const avoid = new Set<string>();
+    const startName = route.start.place === null ? null : heard(route.start.place.name);
+    if (startName !== null) avoid.add(startName);
+    for (const near of [route.changes[legIndex - 1], change]) {
+      if (near?.name !== null && near?.name !== undefined) avoid.add(heard(near.name));
+    }
+    const landmarks = turns.map((turn) =>
+      landmarkNear(
+        ctx,
+        leg.level.index,
+        item(line.xy, turn.vertex),
+        turn.inBearing,
+        turn.nodes,
+        avoid,
+      ),
+    );
     const legTarget: Target =
       change !== undefined
-        ? { kind: 'connector', change }
-        : endPlace === null
+        ? change.name !== null && heard(change.name) === startName
+          ? null
+          : { kind: 'connector', change }
+        : endPlace === null || avoid.has(heard(endPlace.name))
           ? null
           : { kind: 'place', ref: endPlace.ref, name: endPlace.name };
 
@@ -1509,16 +1697,24 @@ export function describeWayfindingRouteV2(
           name = null;
         }
       }
+      let straight = true;
+      for (let n = from + 1; n < to; n += 1) {
+        if (Math.abs(item(raw, n)) >= d.straightBelowDeg) straight = false;
+      }
       stretches.push({
         distanceM: Math.max(0, distance),
         line: line.coordinates.slice(from, to + 1).map((point) => [point[0], point[1]]),
         path: name === undefined || name === null ? null : { ref, name },
         target,
         then: isLast ? null : (turns[k] ?? null),
+        straight,
       });
     }
     const first = item(stretches, 0);
     const base = { ...draftDefaults, level: leg.level, leg: legIndex };
+    // The way to set off is known from a dead end (one way out), or when the first stretch heads
+    // straight for something it names.
+    const known = deadEndAt(ctx, leg) || (first.target !== null && first.straight);
 
     if (legIndex === 0) {
       // Which way to turn on reaching the path: from the way the start comes to it, and the way
@@ -1539,7 +1735,7 @@ export function describeWayfindingRouteV2(
         onReaching = { turn: sideOnReaching(turnBetween(approach, setOff)) };
       }
       drafts.push(
-        startStep(ctx, first, onReaching, {
+        startStep(ctx, first, onReaching, known, {
           ...base,
           distanceM: first.distanceM,
           point: [route.start.point[0], route.start.point[1]],
@@ -1549,7 +1745,7 @@ export function describeWayfindingRouteV2(
     } else if (leg.pieces.length > 0) {
       if (saysStretch(first)) {
         const s = new Sentence();
-        const { said, heads } = sayStretch(ctx, s, first, true, true);
+        const said = sayStretch(ctx, s, first, true);
         s.say('.');
         drafts.push({
           ...base,
@@ -1559,7 +1755,7 @@ export function describeWayfindingRouteV2(
           saidM: said,
           point: item(first.line, 0),
           line: first.line,
-          needsMap: !heads,
+          needsMap: !known,
         });
       } else {
         // Too short to say: the change of level before it carries it.
@@ -1570,13 +1766,17 @@ export function describeWayfindingRouteV2(
     }
     turns.forEach((turn, k) => {
       const stretch = item(stretches, k + 1);
-      const s = new Sentence().say(turnWords(turn.turn, turn.exit, true));
+      const s = new Sentence().say(turnWords(turn, ctx.pathWord));
       const landmark = landmarks[k] ?? null;
+      // "Take the third left, counting from straight ahead, and walk …": the clause is closed.
+      if (turn.among !== null && turn.among >= 3 && (landmark !== null || saysStretch(stretch))) {
+        s.say(',');
+      }
       if (landmark !== null) {
         s.say(landmark.at ? ' at ' : ' near ').name('landmark', landmark.ref, landmark.name);
       }
       if (saysStretch(stretch)) s.say(' and ');
-      const { said } = sayStretch(ctx, s, stretch, false, false);
+      const said = sayStretch(ctx, s, stretch, false);
       s.say('.');
       drafts.push({
         ...base,
@@ -1588,6 +1788,7 @@ export function describeWayfindingRouteV2(
         line: stretch.line,
         turn: turn.turn,
         exit: turn.exit,
+        among: turn.among,
       });
     });
     if (change !== undefined) {
@@ -1644,7 +1845,14 @@ export function describeWayfindingRouteV2(
   }
   const s = new Sentence();
   const offPathM = sayArrival(ctx, s, side, 'here');
-  const landmark = landmarkNear(ctx, route.end.level.index, metres(route.end.point), null, null);
+  const landmark = landmarkNear(
+    ctx,
+    route.end.level.index,
+    metres(route.end.point),
+    null,
+    [],
+    new Set(),
+  );
   if (landmark !== null) s.say(', near ').name('landmark', landmark.ref, landmark.name);
   s.say('.');
   drafts.push({

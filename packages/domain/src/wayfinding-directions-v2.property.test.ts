@@ -629,28 +629,33 @@ describe('describeWayfindingRouteV2: properties', () => {
       const word = Math.abs(route) < 50 ? null : wordFor(route);
       return word === null ? null : [word, null];
     }
+    // Where another way on the same side fits the same word or lies within 30 degrees, the
+    // ways on that side are counted from straight ahead outwards.
+    const counted = (word: string): readonly [string, number | null] => {
+      const mine = others.filter(
+        (other) =>
+          Math.sign(other) === Math.sign(route) && Math.abs(other) >= 20 && Math.abs(other) < 165,
+      );
+      if (!mine.some((other) => wordFor(other) === word || Math.abs(norm(other - route)) < 30)) {
+        return [word, null];
+      }
+      return [word, 1 + mine.filter((other) => Math.abs(other) < Math.abs(route)).length];
+    };
     if (Math.abs(route) < 50) {
+      const word = wordFor(route);
+      // A slight turn off a way that goes on straight is a turn, not a fork.
+      if (word !== null && others.some((other) => Math.abs(other) < 20)) return counted(word);
       const near = others.filter(
         (other) => Math.abs(norm(other - route)) < 30 || Math.abs(other) <= Math.abs(route) + 15,
       );
-      if (near.length === 0) {
-        const word = wordFor(route);
-        return word === null ? null : [word, null];
-      }
+      if (near.length === 0) return word === null ? null : counted(word);
       if (near.every((other) => other < route)) return ['keep_left', null];
       if (near.every((other) => other > route)) return ['keep_right', null];
       return ['keep_middle', null];
     }
     const word = wordFor(route);
     if (word === null || word === 'around') return word === null ? null : [word, null];
-    const mine = others.filter(
-      (other) =>
-        Math.sign(other) === Math.sign(route) && Math.abs(other) >= 20 && Math.abs(other) < 165,
-    );
-    if (!mine.some((other) => wordFor(other) === word || Math.abs(norm(other - route)) < 30)) {
-      return [word, null];
-    }
-    return [word, 1 + mine.filter((other) => Math.abs(other) > Math.abs(route)).length];
+    return counted(word);
   }
 
   /** Whether an angle lies within `margin` degrees of one of `thresholds`, by size. */
@@ -822,5 +827,84 @@ describe('describeWayfindingRouteV2: properties', () => {
       { numRuns: 500 },
     );
     expect(compared).toBeGreaterThan(200);
+  });
+
+  // Bends of one path (no junction): the side said is the sign of the corners added up (N1).
+  // The path runs east 20 m to its first corner, then corner by corner (each `gaps` apart, all
+  // within one chain), then 20 m on to the destination. Corners of one sign may be as gentle as
+  // 25 degrees; of mixed signs, each is 50 or more, so each is a corner of its own.
+  it('says a chain of bends to the side its corners add up to, or each corner when they add up to a turn back', () => {
+    const chainArb = fc
+      .record({
+        latitude: fc.constantFrom(...LATITUDES),
+        count: fc.integer({ min: 2, max: 4 }),
+        mixed: fc.boolean(),
+      })
+      .chain(({ latitude, count, mixed }) =>
+        fc.record({
+          latitude: fc.constant(latitude),
+          corners: fc.array(
+            fc
+              .tuple(fc.integer({ min: mixed ? 500 : 250, max: 1500 }), fc.boolean())
+              .map(([size, left]) => ((left || !mixed ? 1 : -1) * size) / 10),
+            { minLength: count, maxLength: count },
+          ),
+          negative: fc.boolean(),
+          gaps: fc.array(
+            fc
+              // Clear of `foldM` (5 m) and, all together, of `chainMaxM` (10 m).
+              .integer({ min: 10, max: Math.min(45, Math.floor(95 / (count - 1))) })
+              .map((dm) => dm / 10),
+            { minLength: count - 1, maxLength: count - 1 },
+          ),
+        }),
+      );
+    let turnedBack = 0;
+    fc.assert(
+      fc.property(chainArb, ({ latitude, corners: drawn, negative, gaps }) => {
+        const corners = negative ? drawn.map((c) => -c) : drawn;
+        const sum = corners.reduce((total, c) => total + c, 0);
+        if (nearAny(sum, WORD_EDGES, 2) || corners.some((c) => nearAny(c, WORD_EDGES, 2))) return;
+        let heading = 0;
+        let at: Metres = [20, 0];
+        const points: Metres[] = [[0, 0], at];
+        corners.forEach((corner, k) => {
+          heading += corner;
+          at = toward(at, heading, gaps[k] ?? 20);
+          points.push(at);
+        });
+        const end = toward(at, heading, 1);
+        const map = drawnAt(
+          latitude,
+          [{ ref: 'one', points }],
+          [
+            { ref: 'a', at: [-0.4, 0] },
+            { ref: 'b', at: end },
+          ],
+        );
+        const found = directions(map, AB_WALK);
+        if (found === null) throw new Error('one path always routes');
+        // Only where the destination's door is the path's end (a path that crosses itself may
+        // put it on an earlier segment).
+        const last = map.paths.features[0]?.geometry.coordinates.at(-1);
+        const reached = found.route.end.point;
+        if (last === undefined || last[0] !== reached[0] || last[1] !== reached[1]) return;
+        // ...and the route travels the whole path (its start is not beside the end instead).
+        const pathLength = 40 + gaps.reduce((total, gap) => total + gap, 0);
+        if (Math.abs(found.route.lengthM - pathLength) > 0.1) return;
+        const said = turnsSaid(found.steps).map(([turn]) => turn);
+        let expected: string[];
+        if (Math.abs(sum) >= 165) {
+          turnedBack += 1;
+          const own = corners.filter((c) => Math.abs(c) >= 50).map((c) => wordFor(c) ?? '');
+          expected = own.length > 0 ? own : ['follow_back'];
+        } else {
+          expected = Math.abs(sum) >= 50 ? [wordFor(sum) ?? ''] : [];
+        }
+        expect(said).toEqual(expected);
+      }),
+      { numRuns: 600 },
+    );
+    expect(turnedBack).toBeGreaterThan(50);
   });
 });

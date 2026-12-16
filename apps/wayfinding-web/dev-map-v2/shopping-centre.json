@@ -2348,7 +2348,7 @@
           "ref": "esc-bg-up-b1",
           "level": "b1",
           "kind": "escalator",
-          "name": "Escalator up to Ground",
+          "name": "Escalator A up",
           "audience": "public"
         }
       },
@@ -2370,7 +2370,7 @@
           "ref": "esc-bg-down-b1",
           "level": "b1",
           "kind": "escalator",
-          "name": "Escalator down to Car park",
+          "name": "Escalator A down",
           "audience": "public"
         }
       },
@@ -2480,7 +2480,7 @@
           "ref": "esc-bg-up-g",
           "level": "g",
           "kind": "escalator",
-          "name": "Escalator up to Ground",
+          "name": "Escalator A up",
           "audience": "public"
         }
       },
@@ -2502,7 +2502,7 @@
           "ref": "esc-bg-down-g",
           "level": "g",
           "kind": "escalator",
-          "name": "Escalator down to Car park",
+          "name": "Escalator A down",
           "audience": "public"
         }
       },
@@ -2524,7 +2524,7 @@
           "ref": "esc-gl1-up-g",
           "level": "g",
           "kind": "escalator",
-          "name": "Escalator up to Level 1",
+          "name": "Escalator B up",
           "audience": "public"
         }
       },
@@ -2546,7 +2546,7 @@
           "ref": "esc-gl1-down-g",
           "level": "g",
           "kind": "escalator",
-          "name": "Escalator down to Ground",
+          "name": "Escalator B down",
           "audience": "public"
         }
       },
@@ -2656,7 +2656,7 @@
           "ref": "esc-gl1-up-l1",
           "level": "l1",
           "kind": "escalator",
-          "name": "Escalator up to Level 1",
+          "name": "Escalator B up",
           "audience": "public"
         }
       },
@@ -2678,7 +2678,7 @@
           "ref": "esc-gl1-down-l1",
           "level": "l1",
           "kind": "escalator",
-          "name": "Escalator down to Ground",
+          "name": "Escalator B down",
           "audience": "public"
         }
       },
@@ -2700,7 +2700,7 @@
           "ref": "esc-l1l2-up-l1",
           "level": "l1",
           "kind": "escalator",
-          "name": "Escalator up to Level 2",
+          "name": "Escalator C up",
           "audience": "public"
         }
       },
@@ -2722,7 +2722,7 @@
           "ref": "esc-l1l2-down-l1",
           "level": "l1",
           "kind": "escalator",
-          "name": "Escalator down to Level 1",
+          "name": "Escalator C down",
           "audience": "public"
         }
       },
@@ -2832,7 +2832,7 @@
           "ref": "esc-l1l2-up-l2",
           "level": "l2",
           "kind": "escalator",
-          "name": "Escalator up to Level 2",
+          "name": "Escalator C up",
           "audience": "public"
         }
       },
@@ -2854,7 +2854,7 @@
           "ref": "esc-l1l2-down-l2",
           "level": "l2",
           "kind": "escalator",
-          "name": "Escalator down to Level 1",
+          "name": "Escalator C down",
           "audience": "public"
         }
       }
@@ -6917,7 +6917,7 @@
         "properties": {
           "ref": "esc-bg-up",
           "kind": "escalator",
-          "name": "Escalator up to Ground",
+          "name": "Escalator A up",
           "levels": ["b1", "g"],
           "modes": "walk",
           "step_free": false,
@@ -6938,7 +6938,7 @@
         "properties": {
           "ref": "esc-bg-down",
           "kind": "escalator",
-          "name": "Escalator down to Car park",
+          "name": "Escalator A down",
           "levels": ["b1", "g"],
           "modes": "walk",
           "step_free": false,
@@ -6959,7 +6959,7 @@
         "properties": {
           "ref": "esc-gl1-up",
           "kind": "escalator",
-          "name": "Escalator up to Level 1",
+          "name": "Escalator B up",
           "levels": ["g", "l1"],
           "modes": "walk",
           "step_free": false,
@@ -6980,7 +6980,7 @@
         "properties": {
           "ref": "esc-gl1-down",
           "kind": "escalator",
-          "name": "Escalator down to Ground",
+          "name": "Escalator B down",
           "levels": ["g", "l1"],
           "modes": "walk",
           "step_free": false,
@@ -7001,7 +7001,7 @@
         "properties": {
           "ref": "esc-l1l2-up",
           "kind": "escalator",
-          "name": "Escalator up to Level 2",
+          "name": "Escalator C up",
           "levels": ["l1", "l2"],
           "modes": "walk",
           "step_free": false,
@@ -7022,7 +7022,7 @@
         "properties": {
           "ref": "esc-l1l2-down",
           "kind": "escalator",
-          "name": "Escalator down to Level 1",
+          "name": "Escalator C down",
           "levels": ["l1", "l2"],
           "modes": "walk",
           "step_free": false,
