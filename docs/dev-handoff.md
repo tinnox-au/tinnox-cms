@@ -152,7 +152,7 @@ An audit `event` is an `AuditInput`: its `action` is a member of `AUDIT_ACTIONS`
 Pairing sequence the API should implement:
 
 1. `POST /player/pairing`: generate a code (8 symbols from `PAIRING_CODE_ALPHABET`, CSPRNG) and a polling token (32 random bytes, base64url); call `pairingCreate` with `clientKey` = HMAC of the client address under `PAIRING_CLIENT_KEY_SECRET`. On `code_collision` generate a new code and retry.
-2. `POST /api/displays/:id/claim`: inside `changeAsOperator`, call `pairingClaim` with the session's `membershipId`. It also revokes the display's current registration and returns its id for the audit record.
+2. `POST /api/displays/:id/claim`: inside `changeAsOperator`, call `pairingClaim` with the session's `membershipId`. It also revokes the display's current registration and returns its id for the audit record. Before it, the route finds the display (404), then refuses an organisation that is not active (`409 licence_required`) or whose screens in use, this display left out, fill its licences (`409 licence_limit_reached`, under the `screen_licence` lock of `withCountedLimit`), each with a `pairing.claim` denied row and no wrong-code attempt (`docs/licence-phase-1-build-spec.md` section 6.2).
 3. `GET /player/pairing/:id` (polling token as `Authorization: Bearer`): call `pairingPoll`. On `claimed`, generate the device token, call `pairingComplete` with its hash and return the token in a `claimed` response. Map `completed` to the contract's `consumed`; map `expired` to `expired`; answer `locked`, `not_found` and `wrong_token` with the same 404 so they cannot be told apart.
 
 The device token is delivered in exactly one response. If that response is lost, the player starts a new pairing.

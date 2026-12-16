@@ -5,11 +5,13 @@
  * Outside routes/ because the session route and the write permit's re-check share it.
  *
  * Every rule is packages/domain's (licenceStateOf, licenceStatusOf); this file only reads the
- * rows and maps them. It reads on the handle it is given, an `OrgReadTx`, which the handle of a
- * change also is, so the gate reads inside the write's own transaction and the session inside its
- * readOrg. The rows are the organisation's by row-level security and `app_org_id()`, never by an
- * id a caller chose. Only columns tinnox_app is granted are read (0026): the reason, the request
- * reference and the staff id stay in the row and the audit log.
+ * rows and maps them, and states the screen limit of a pairing claim and its refusal (S7), which
+ * the claim decides itself (routes/displays.ts). It reads on the handle it is given, an
+ * `OrgReadTx`, which the handle of a change also is, so the gate reads inside the write's own
+ * transaction and the session inside its readOrg. The rows are the organisation's by row-level
+ * security and `app_org_id()`, never by an id a caller chose. Only columns tinnox_app is granted
+ * are read (0026): the reason, the request reference and the staff id stay in the row and the
+ * audit log.
  *
  * The clock is a parameter: the API's clock, `ctx.now()`, as every time decision of a route, so
  * the session and the gate judge by one clock and a test moves both with advanceClock.
@@ -27,7 +29,8 @@ import {
   type LicenceGrant,
   type LicenceStateResult,
 } from '@tinnox/domain';
-import { screensInUse, type OrgReadTx } from '@tinnox/db';
+import { screensInUse, type CountedLimit, type OrgReadTx } from '@tinnox/db';
+import { HttpError } from './errors.ts';
 
 /** One row of licence_grant, as far as tinnox_app may read it and the summary needs it. */
 export interface LicenceRow {
@@ -154,6 +157,47 @@ export function licenceSummaryOfRows(
  */
 export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<LicenceStateResult> {
   return licenceStateOfRows(await licenceRows(tx), now);
+}
+
+/**
+ * What the customer reads when a pairing claim would connect more screens than the
+ * organisation's licences give (docs/licence-phase-1-build-spec.md section 6.5): the limit, that
+ * every licence is in use, and what to do. `limit` is the state's, a whole number of at least 1
+ * whenever the organisation is active (licenceStateOf).
+ */
+export function screenLimitMessage(limit: number): string {
+  const used =
+    limit === 1
+      ? "This organisation's 1 screen licence is in use."
+      : `All ${String(limit)} screen licences are in use.`;
+  return `${used} Ask TINNOX for more, or disconnect a screen.`;
+}
+
+/** The refusal of a pairing claim at the screen limit: 409 licence_limit_reached (STATUS_OF). */
+export const licenceLimitReached = (limit: number): HttpError =>
+  new HttpError('licence_limit_reached', screenLimitMessage(limit));
+
+/**
+ * The screen limit of a pairing claim of `displayId` (spec 6.2), for withCountedLimit of
+ * @tinnox/db: under the organisation's 'screen_licence' lock, the screens in use with that
+ * display left out (screensInUse: live players, and claims no player has collected yet), plus
+ * the one the claim adds, must stay within `limit`, the screens of the licences that count now.
+ * Leaving the display out means a screen that already uses a licence (its player is being
+ * replaced, or it was claimed and not collected yet) is not counted against itself: at the limit
+ * it still fits, and over the limit the other screens alone fill it. `whenFull`
+ * is the refusal, which the claim returns with its audit row.
+ */
+export function screenLimitOfClaim<T>(
+  displayId: string,
+  limit: number,
+  whenFull: () => T,
+): CountedLimit<T> {
+  return {
+    lock: 'screen_licence',
+    count: (tx) => screensInUse(tx, displayId),
+    max: limit,
+    whenFull,
+  };
 }
 
 /**

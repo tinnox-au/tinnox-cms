@@ -196,6 +196,28 @@ describe('describeActivity', () => {
     );
   });
 
+  it('words every refused pairing claim alike, the code, a member locked out or the licences, and shows why by its reason', () => {
+    for (const reason of [
+      'invalid_code',
+      'rate_limited',
+      'licence_required',
+      'licence_limit_reached',
+    ] as const) {
+      const refused = describeActivity(
+        event({
+          action: 'pairing.claim',
+          objectType: 'display',
+          objectId: SCREEN,
+          result: 'denied',
+          detail: { reason },
+        }),
+      );
+      expect(refused.text, reason).toBe('Pairing code for screen refused');
+      expect(refused.subject, reason).toEqual({ kind: 'display', id: SCREEN });
+      expect(refused.reasonCodes, reason).toEqual([reason]);
+    }
+  });
+
   it('names the object of a plain event', () => {
     const description = describeActivity(event());
     expect(description).toMatchObject({

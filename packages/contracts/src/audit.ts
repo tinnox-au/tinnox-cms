@@ -329,12 +329,25 @@ export interface AuditEventShapes {
     readonly objectType: 'pairing_session';
     readonly detail: null;
   };
+  /**
+   * A refusal names its reason only, never the code. `licence_required` and
+   * `licence_limit_reached` are the screen limit of the organisation's licences, decided before
+   * the code is checked (docs/licence-phase-1-build-spec.md section 6.2), so neither uses a
+   * wrong-code attempt.
+   */
   'pairing.claim': {
     readonly actorType: 'operator';
     readonly objectType: 'display';
     readonly detail:
       | { readonly pairingId: string; readonly cancelledPairingIds: readonly string[] }
-      | { readonly reason: 'invalid_code' | 'display_not_found' | 'rate_limited' };
+      | {
+          readonly reason:
+            | 'invalid_code'
+            | 'display_not_found'
+            | 'rate_limited'
+            | 'licence_required'
+            | 'licence_limit_reached';
+        };
   };
   'pairing.complete': {
     readonly actorType: 'anonymous' | 'player';

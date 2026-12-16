@@ -2,20 +2,26 @@
  * The pure part of the licence service (./licence.ts): rows mapped to the domain's grants, the
  * order and cap of the session's list, the state over every row, and instants as UTC strings.
  * The rules themselves are packages/domain's and tested there; the reads on a real database are
- * apps/api/test/licence-session.integration.test.ts.
+ * apps/api/test/licence-session.integration.test.ts. Also the screen limit of a pairing claim
+ * (spec 6.2 and 6.5): its rule, lock and count on a fake connection, and its words; the claim
+ * through the API is tests/integration/licence-claim.test.ts.
  */
 import { LICENCE_SUMMARY_MAX, LicenceSummarySchema, UtcTimestampSchema } from '@tinnox/contracts';
 import { licenceStateOf, licenceStatusOf } from '@tinnox/domain';
-import { readOrg, type OrgReadTx, type OrgTx } from '@tinnox/db';
-import { databaseOn, testOrgId, type Pool } from '@tinnox/db/testing';
+import { readOrg, withCountedLimit, type OrgReadTx, type OrgTx } from '@tinnox/db';
+import { databaseOn, testOrgId, withOrg, type Pool } from '@tinnox/db/testing';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { HttpError } from './errors.ts';
 import {
   licenceGrantOf,
+  licenceLimitReached,
   licenceStateOfRows,
   licenceSummaryOfRows,
   newestFirst,
   readLicenceState,
   readLicenceSummary,
+  screenLimitMessage,
+  screenLimitOfClaim,
   type LicenceRow,
 } from './licence.ts';
 
@@ -323,5 +329,83 @@ describe('the reads on a connection', () => {
     expect(sent.some((text) => text.includes('sec.screens_in_use'))).toBe(true);
     const lockedLater = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, later));
     expect(lockedLater).toMatchObject({ state: 'locked', lockedSince: at(3).toISOString() });
+  });
+});
+
+describe('the screen limit of a pairing claim (spec 6.2)', () => {
+  const ORG = testOrgId('00000000-0000-4000-8000-000000000002');
+  const DISPLAY = '00000000-0000-4000-8000-0000000000d1';
+
+  /**
+   * A claim of DISPLAY under `limit` on a fake connection whose count of screens in use is
+   * `inUse`: what it decided, and the statements it sent besides the transaction's own.
+   */
+  async function claimAt(
+    inUse: number,
+    limit: number,
+  ): Promise<{ decided: string; sent: { text: string; values: unknown }[] }> {
+    const sent: { text: string; values: unknown }[] = [];
+    const pool = {
+      connect: () =>
+        Promise.resolve({
+          on: () => undefined,
+          removeListener: () => undefined,
+          release: () => undefined,
+          query: (text: string, values?: unknown) => {
+            if (!/^(BEGIN|COMMIT|ROLLBACK)$|set_config/.test(text)) sent.push({ text, values });
+            if (text.includes('AS in_org')) return Promise.resolve({ rows: [{ in_org: true }] });
+            if (text.includes('sec.screens_in_use'))
+              return Promise.resolve({ rows: [{ in_use: inUse }] });
+            return Promise.resolve({ rows: [] });
+          },
+        }),
+    } as unknown as Pool;
+    const decided = await withOrg(pool, ORG, (tx) =>
+      withCountedLimit(
+        tx,
+        screenLimitOfClaim(DISPLAY, limit, () => `refused at ${String(limit)}`),
+        () => Promise.resolve('claimed'),
+      ),
+    );
+    return { decided, sent };
+  }
+
+  it('claims while one more screen fits under the limit, and refuses once the screens in use fill it', async () => {
+    expect((await claimAt(0, 1)).decided).toBe('claimed');
+    expect((await claimAt(1, 1)).decided).toBe('refused at 1');
+    expect((await claimAt(119, 120)).decided).toBe('claimed');
+    expect((await claimAt(120, 120)).decided).toBe('refused at 120');
+    // Over the limit: a licence ended while more screens were connected (spec section 9).
+    expect((await claimAt(37, 20)).decided).toBe('refused at 20');
+  });
+
+  it("takes the 'screen_licence' lock, then counts with the claimed screen left out, then claims", async () => {
+    const { sent } = await claimAt(0, 1);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.text).toContain('pg_advisory_xact_lock');
+    expect(sent[0]?.values).toEqual(['screen_licence']);
+    expect(sent[1]).toEqual({ text: 'SELECT sec.screens_in_use($1) AS in_use', values: [DISPLAY] });
+  });
+
+  it('names the limit in what the customer reads, one licence in the singular (spec 6.5)', () => {
+    expect(screenLimitMessage(120)).toBe(
+      'All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
+    );
+    expect(screenLimitMessage(2)).toBe(
+      'All 2 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
+    );
+    expect(screenLimitMessage(1)).toBe(
+      "This organisation's 1 screen licence is in use. Ask TINNOX for more, or disconnect a screen.",
+    );
+  });
+
+  it('refuses with 409 licence_limit_reached and those words', () => {
+    const refusal = licenceLimitReached(120);
+    expect(refusal).toBeInstanceOf(HttpError);
+    expect(refusal).toMatchObject({
+      statusCode: 409,
+      code: 'licence_limit_reached',
+      message: 'All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
+    });
   });
 });

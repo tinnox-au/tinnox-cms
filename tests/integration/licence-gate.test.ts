@@ -5,7 +5,8 @@
  * `active` write answers 409 licence_required with the state's sentence, decided before any
  * lookup and with no audit row; every `always` write still works; every read answers as an active
  * organisation's; the four `route` writes are left to their routes, which slices S7 and S8 give
- * their own refusal with an audit row. Inside the write, the role is checked before the licence.
+ * their own refusal with an audit row (the claim's, S7, is here; its screen limit is
+ * licence-claim.test.ts). Inside the write, the role is checked before the licence.
  *
  * The answers come from the oracle of routes.ts (`licenceRule`, written from the spec), not from
  * the API's table, and the rows from the routes the application registers: an operator write
@@ -595,14 +596,29 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     }
   });
 
-  it('leaves the claim, the upload, publish and push to their routes (slices S7 and S8 refuse them)', async () => {
+  it('leaves the claim, the upload, publish and push to their routes: the claim refuses with its own audit row (S7), slice S8 refuses the others', async () => {
     for (const { owner, state, world } of filled) {
-      // Each reaches its route's own work, which the generic rule would have refused first.
+      // The claim's route decides (spec 6.2): the same 409 and sentence as the generic rule, but
+      // after the screen was found, and with a pairing.claim denied row, which the rule never
+      // writes. The other three reach their route's own work, which the rule would have refused.
       const claim = await owner.fetch(`/api/displays/${world.spareDisplayId}/claim`, {
         method: 'POST',
         json: { code: (await newPairing(t)).code },
       });
-      expect(claim.status, `${state} claim`).toBe(200);
+      expect(await refusalOf(claim), `${state} claim`).toEqual({
+        status: 409,
+        error: { code: 'licence_required', message: SAYS[state], requestId: null },
+      });
+      const claims = (await auditEvents(owner)).filter(
+        (row) => row.action === 'pairing.claim' && row.objectId === world.spareDisplayId,
+      );
+      expect(claims, `${state} claim`).toEqual([
+        expect.objectContaining({
+          result: 'denied',
+          objectType: 'display',
+          detail: { reason: 'licence_required' },
+        }),
+      ]);
       // readyImage throws unless the upload answers 201.
       const uploaded = await readyImage(t, owner);
       expect(uploaded.id, `${state} upload`).toMatch(/^[0-9a-f-]{36}$/);

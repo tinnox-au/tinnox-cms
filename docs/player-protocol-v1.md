@@ -83,6 +83,8 @@ A poll that waits longer than the server's lock timeout (5 s) for a lock, in the
 
 Five wrong polling tokens lock a session permanently. Five wrong codes by one operator within 10 minutes block that operator's claims (`429 pairing_locked` on the portal side).
 
+Before the code is checked, the claim needs the organisation's licences (`docs/licence-phase-1-build-spec.md` section 6.2): an organisation in try-out or whose licences have ended gets `409 licence_required`, and one whose screens in use (live players, and claims no player has collected yet) already fill its licences gets `409 licence_limit_reached`. Neither uses a wrong-code attempt, so the code stays claimable and the player keeps polling `pending`. The display being claimed is not counted against itself, so at its limit an organisation can still replace a broken player on a screen it already uses. An organisation over its limit (a licence ended while more screens were connected) cannot connect a player to any screen, a replacement included, until its other screens in use leave room for one more. Each refusal is audited as `pairing.claim` with result `denied` and its reason; an unknown display, or another organisation's, still answers `404` first.
+
 Claiming a display that already has a player revokes the previous registration (reason `replaced`). It also cancels every earlier claim of that display that no player has collected yet, and so does revoking the display's player: only the newest claim can complete, and completing never replaces an active registration.
 
 ## 4. Registration lifecycle

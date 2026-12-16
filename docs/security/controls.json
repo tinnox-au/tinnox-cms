@@ -1906,7 +1906,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
-      "source": "apps/api/src/routes/displays.ts:311",
+      "source": "apps/api/src/routes/displays.ts:315",
       "controls": [
         "B11"
       ],
