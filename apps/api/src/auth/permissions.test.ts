@@ -4,6 +4,7 @@ import {
   checkRouteTable,
   DISPLAY_PATCH_KEYS,
   displayPatchKeys,
+  LICENCE_RULES,
   meets,
   meetsKeys,
   parseRole,
@@ -13,6 +14,7 @@ import {
   ROUTE_PERMISSIONS,
   routeKey,
   tagScopeKey,
+  type LicenceRule,
   type RouteRule,
 } from './permissions.ts';
 
@@ -164,6 +166,87 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
   });
 });
 
+/**
+ * The read-only rule (docs/licence-phase-1-build-spec.md section 6.1, approvals 6 and 7): every
+ * write row says what it asks of the organisation's licence. The rows the rule never refuses and
+ * the rows that decide for themselves are written out, so a change to either shows in review.
+ */
+describe('the licence rule of every write (licence spec 6.1)', () => {
+  /** Look and remove: every removal, and sending or clearing an emergency message. */
+  const ALWAYS = [
+    'POST /api/displays/:id/revoke-player',
+    'DELETE /api/displays/:id',
+    'DELETE /api/media/:id',
+    'DELETE /api/apps/:id',
+    'DELETE /api/web-pages/:id',
+    'DELETE /api/schedules/:id',
+    'DELETE /api/layouts/:id',
+    'DELETE /api/tags/:id',
+    'DELETE /api/folders/:id',
+    'DELETE /api/playlists/:id',
+    'POST /api/members/:id/remove',
+    'POST /api/members/:id/sign-out',
+    'POST /api/invites/:id/cancel',
+    'DELETE /api/alert-recipients/:id',
+    'POST /api/emergency-messages/:id/clear',
+    'POST /api/emergency-messages',
+  ];
+  /** The routes whose refusal commits an audit row, so they decide it themselves. */
+  const ROUTE = [
+    'POST /api/displays/:id/claim',
+    'POST /api/media',
+    'POST /api/playlists/:id/publish',
+    'POST /api/push',
+  ];
+  const rows = Object.entries(ROUTE_PERMISSIONS);
+  const withRule = (licence: LicenceRule): string[] =>
+    rows
+      .filter(([, rule]) => rule.licence === licence)
+      .map(([key]) => key)
+      .sort();
+
+  it('gives every write one of the three rules, and no read any', () => {
+    expect(LICENCE_RULES).toEqual(['active', 'always', 'route']);
+    for (const [key, rule] of rows) {
+      if (key.startsWith('GET ')) expect(rule.licence, key).toBeUndefined();
+      else expect(LICENCE_RULES, key).toContain(rule.licence);
+    }
+    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(41);
+  });
+
+  it('never refuses exactly the removals and the emergency message routes', () => {
+    expect(withRule('always')).toEqual([...ALWAYS].sort());
+    // Every DELETE is a removal.
+    for (const [key] of rows.filter(([key]) => key.startsWith('DELETE '))) {
+      expect(ALWAYS, key).toContain(key);
+    }
+  });
+
+  it('leaves exactly the claim, the upload, publish and push to their routes', () => {
+    expect(withRule('route')).toEqual([...ROUTE].sort());
+  });
+
+  it('refuses every other write unless the organisation is active', () => {
+    const named = new Set([...ALWAYS, ...ROUTE]);
+    const active = rows
+      .filter(([key]) => !key.startsWith('GET ') && !named.has(key))
+      .map(([key]) => key)
+      .sort();
+    expect(withRule('active')).toEqual(active);
+    expect(active).toHaveLength(21);
+  });
+
+  it('cannot leave a write without its rule, nor give a read one', () => {
+    const writes = { actions: ['folder.create'] } as const;
+    const reads = { none: 'read_only' } as const;
+    // @ts-expect-error a write says what it asks of the licence (write(keys, licence, ...actions))
+    const unruled: RouteRule = { all: ['content.write'], audit: writes };
+    // @ts-expect-error a read states no licence rule: the gate never sees it
+    const reading: RouteRule = { all: ['org.read'], audit: reads, licence: 'active' };
+    expect([unruled, reading]).toHaveLength(2);
+  });
+});
+
 describe('routeKey', () => {
   it('reads HEAD as GET and upper-cases the method', () => {
     expect(routeKey('HEAD', ROUTES.media)).toBe('GET /api/media');
@@ -179,6 +262,7 @@ describe('checkRouteTable', () => {
       any: ['content.write', 'screen.setup'],
       refine: 'tagScopeFromBody',
       audit: { actions: ['tag.create'] },
+      licence: 'active',
     },
   };
 
@@ -208,10 +292,33 @@ describe('checkRouteTable', () => {
         any: ['content.write'],
         refine: 'guess',
         audit: { actions: ['tag.create'] },
+        licence: 'active',
       },
     } as unknown as Record<string, RouteRule>;
     expect(checkRouteTable(new Set(['POST /api/tags']), broken)).toEqual([
       'permission entry POST /api/tags names an unknown refine guess',
+    ]);
+  });
+
+  it('reports a write with no licence rule and a read with one', () => {
+    const broken = {
+      'GET /api/media': { all: ['org.read'], audit: { none: 'read_only' }, licence: 'active' },
+      'POST /api/folders': { all: ['content.write'], audit: { actions: ['folder.create'] } },
+      'DELETE /api/folders/:id': {
+        all: ['content.delete'],
+        audit: { actions: ['folder.delete'] },
+        licence: 'sometimes',
+      },
+    } as unknown as Record<string, RouteRule>;
+    expect(
+      checkRouteTable(
+        new Set(['GET /api/media', 'POST /api/folders', 'DELETE /api/folders/:id']),
+        broken,
+      ),
+    ).toEqual([
+      'permission entry GET /api/media only reads, and names a licence rule',
+      'permission entry POST /api/folders changes state, and names no licence rule',
+      'permission entry DELETE /api/folders/:id changes state, and names no licence rule',
     ]);
   });
 

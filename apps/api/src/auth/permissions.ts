@@ -15,6 +15,11 @@
  *   permit of ./refusal.ts, which changes nothing. `changePreOrg` enters an organisation with
  *   no permit, so lint keeps it to the files of PRE_ORG_CHANGE_FILES (eslint.config.js), whose
  *   transactions start before the organisation is known.
+ * - The read-only rule (docs/licence-phase-1-build-spec.md section 6.1): every write row also
+ *   states what it asks of the organisation's licence (`LicenceRule`), and the permit's re-check,
+ *   after the role, refuses a write of an `active` row with 409 licence_required unless the
+ *   organisation is active (`assertLicenceAllows`). Decided before the route looks anything up,
+ *   so it is the same for every id, and a business refusal, so it writes no audit row (D3).
  *
  * Who holds which key: ROLE_PERMISSIONS in packages/domain/src/permissions.ts.
  */
@@ -24,6 +29,7 @@ import {
   ROUTES,
   type AuditAction,
   type DisplayPatch,
+  type LicenceState,
   type PermissionKey,
   type Role,
   type TagScope,
@@ -38,6 +44,7 @@ import {
   settle,
   type Change,
   type ConstraintName,
+  type OrgReadTx,
   type OrgTx,
   type TxEnd,
   type WritePermit,
@@ -46,7 +53,8 @@ import { permissionsOf } from '@tinnox/domain';
 import type { FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import type { AppContext } from '../context.ts';
 import { HttpError } from '../errors.ts';
-import { audits, noAudit, type RouteAudit } from '../route-audit.ts';
+import { readLicenceState } from '../licence.ts';
+import { audits, noAudit, type ActionsAudit, type RouteAudit } from '../route-audit.ts';
 import {
   recordPermissionDenied,
   type DenialReason,
@@ -59,8 +67,38 @@ export type RefineName = 'displayPatchFields' | 'tagScopeFromBody';
 export type KeyRule =
   | { readonly all: readonly PermissionKey[] }
   | { readonly any: readonly PermissionKey[]; readonly refine: RefineName };
-/** A row of the table: the keys, and what the route's own work audits (D3). */
-export type RouteRule = KeyRule & { readonly audit: RouteAudit };
+/**
+ * What a write asks of the organisation's licence (docs/licence-phase-1-build-spec.md section
+ * 6.1). Read-only means "look and remove", the same for a try-out and a locked organisation
+ * (approval 6 of its section 10), and a locked organisation may still send an emergency message
+ * (approval 7).
+ * - `active`: refused with 409 licence_required unless the organisation is active, in the
+ *   permit's re-check (`assertLicenceAllows`), before the route looks anything up.
+ * - `always`: never refused for a licence: a removal, and sending or clearing an emergency
+ *   message.
+ * - `route`: the gate lets it through, because the route decides for itself: its refusal must
+ *   commit an audit row (the pairing claim, upload, publish and push; spec 6.2 and 6.3, which
+ *   slices S7 and S8 of its section 11 build).
+ */
+export type LicenceRule = 'active' | 'always' | 'route';
+export const LICENCE_RULES: readonly LicenceRule[] = Object.freeze(['active', 'always', 'route']);
+/**
+ * A row of a route that only reads (read()): its statement is `read_only` and it can state no
+ * licence rule. The read-only gate runs only in a write's permit, and issueWritePermit
+ * (@tinnox/db) issues none for a `read_only` statement (AUD-6), so a read is never refused for a
+ * licence.
+ */
+export type ReadRule = KeyRule & {
+  readonly audit: { readonly none: 'read_only' };
+  readonly licence?: never;
+};
+/**
+ * A row of a route that changes state (write()): the actions it audits (D3), and its licence
+ * rule. A row with actions and no rule is neither this nor a ReadRule, so it does not compile.
+ */
+export type WriteRule = KeyRule & { readonly audit: ActionsAudit; readonly licence: LicenceRule };
+/** A row of the table: the keys, what the route's own work audits, and a write's licence rule. */
+export type RouteRule = ReadRule | WriteRule;
 export type Requirement =
   { readonly all: readonly PermissionKey[] } | { readonly any: readonly PermissionKey[] };
 
@@ -79,26 +117,31 @@ declare module 'fastify' {
 const all = (...keys: PermissionKey[]): KeyRule => Object.freeze({ all: Object.freeze(keys) });
 const any = (refine: RefineName, ...keys: PermissionKey[]): KeyRule =>
   Object.freeze({ any: Object.freeze(keys), refine });
-/** A route that only reads: it writes no audit row. */
-const read = (keys: KeyRule): RouteRule => Object.freeze({ ...keys, audit: noAudit('read_only') });
+/** A route that only reads: it writes no audit row, and no licence rule applies to it. */
+const read = (keys: KeyRule): ReadRule => Object.freeze({ ...keys, audit: noAudit('read_only') });
 /**
- * A route that changes state, and every audit action its handler writes for it, on the
- * transaction of the change. A refusal by its guards is recorded on its own
- * (OPERATOR_GUARD_AUDIT in ../route-audit.ts).
+ * A route that changes state, what it asks of the organisation's licence (`LicenceRule`), and
+ * every audit action its handler writes for it, on the transaction of the change. A refusal by
+ * its guards is recorded on its own (OPERATOR_GUARD_AUDIT in ../route-audit.ts).
  */
-const write = (keys: KeyRule, ...actions: [AuditAction, ...AuditAction[]]): RouteRule =>
-  Object.freeze({ ...keys, audit: audits(...actions) });
+const write = (
+  keys: KeyRule,
+  licence: LicenceRule,
+  ...actions: [AuditAction, ...AuditAction[]]
+): WriteRule => Object.freeze({ ...keys, audit: audits(...actions), licence });
 
 /**
- * Every operator route, the keys it needs (section 6.1) and what it audits (D3): 76 entries, 35
+ * Every operator route, the keys it needs (section 6.1), what it audits (D3) and, for a write,
+ * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1): 76 entries, 35
  * GET and 41 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
  * path breaks the build. HEAD is read as GET (`routeKey`). A row is made with read() or
- * write(), so a route cannot be added without saying what it audits.
+ * write(), so a route cannot be added without saying what it audits, nor a write without its
+ * licence rule. Every write not marked `always` or `route` is `active`.
  */
 export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.freeze({
   [`GET ${ROUTES.sites}`]: read(all('org.read')),
   [`GET ${ROUTES.displays}`]: read(all('org.read')),
-  [`POST ${ROUTES.displays}`]: write(all('screen.setup'), 'display.create'),
+  [`POST ${ROUTES.displays}`]: write(all('screen.setup'), 'active', 'display.create'),
   [`GET ${ROUTES.displaysStatus}`]: read(all('org.read')),
   [`GET ${ROUTES.displayPattern}`]: read(all('org.read')),
   [`PATCH ${ROUTES.displayPattern}`]: write(
@@ -110,22 +153,28 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
       'screen.hours',
       'screen.setup',
     ),
+    'active',
     'display.update',
   ),
-  [`DELETE ${ROUTES.displayPattern}`]: write(all('screen.setup'), 'display.delete'),
+  [`DELETE ${ROUTES.displayPattern}`]: write(all('screen.setup'), 'always', 'display.delete'),
   [`POST ${ROUTES.displayClaimPattern}`]: write(
     all('screen.pair'),
+    'route',
     'pairing.claim',
     'player.revoke',
   ),
-  [`POST ${ROUTES.displayRevokePlayerPattern}`]: write(all('screen.pair'), 'player.revoke'),
+  [`POST ${ROUTES.displayRevokePlayerPattern}`]: write(
+    all('screen.pair'),
+    'always',
+    'player.revoke',
+  ),
   [`GET ${ROUTES.displayStatusPattern}`]: read(all('org.read')),
 
   [`GET ${ROUTES.media}`]: read(all('org.read')),
-  [`POST ${ROUTES.media}`]: write(all('content.write'), 'media.upload'),
+  [`POST ${ROUTES.media}`]: write(all('content.write'), 'route', 'media.upload'),
   [`GET ${ROUTES.mediaItemPattern}`]: read(all('org.read')),
-  [`PATCH ${ROUTES.mediaItemPattern}`]: write(all('content.write'), 'media.update'),
-  [`DELETE ${ROUTES.mediaItemPattern}`]: write(all('media.delete'), 'media.delete'),
+  [`PATCH ${ROUTES.mediaItemPattern}`]: write(all('content.write'), 'active', 'media.update'),
+  [`DELETE ${ROUTES.mediaItemPattern}`]: write(all('media.delete'), 'always', 'media.delete'),
   [`GET ${ROUTES.mediaPreviewPattern}`]: read(all('org.read')),
   [`GET ${ROUTES.mediaThumbnailPattern}`]: read(all('org.read')),
   [`GET ${ROUTES.mediaUsagePattern}`]: read(all('org.read')),
@@ -133,31 +182,31 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   [`GET ${ROUTES.mediaPageThumbnailPattern}`]: read(all('org.read')),
 
   [`GET ${ROUTES.apps}`]: read(all('org.read')),
-  [`POST ${ROUTES.apps}`]: write(all('content.write'), 'app.create'),
+  [`POST ${ROUTES.apps}`]: write(all('content.write'), 'active', 'app.create'),
   [`GET ${ROUTES.appPattern}`]: read(all('org.read')),
-  [`PATCH ${ROUTES.appPattern}`]: write(all('content.write'), 'app.update'),
-  [`DELETE ${ROUTES.appPattern}`]: write(all('content.delete'), 'app.delete'),
+  [`PATCH ${ROUTES.appPattern}`]: write(all('content.write'), 'active', 'app.update'),
+  [`DELETE ${ROUTES.appPattern}`]: write(all('content.delete'), 'always', 'app.delete'),
 
   // Web pages (CMS-18): app rows of the type `web`, audited through the app actions with
   // `{ type: 'web' }` and field names, never the address. The list, the read and the delete
   // answer while the organisation's switch is off; POST and PATCH are refused then (409).
   [`GET ${ROUTES.webPages}`]: read(all('org.read')),
-  [`POST ${ROUTES.webPages}`]: write(all('content.write'), 'app.create'),
+  [`POST ${ROUTES.webPages}`]: write(all('content.write'), 'active', 'app.create'),
   [`GET ${ROUTES.webPagePattern}`]: read(all('org.read')),
-  [`PATCH ${ROUTES.webPagePattern}`]: write(all('content.write'), 'app.update'),
-  [`DELETE ${ROUTES.webPagePattern}`]: write(all('content.delete'), 'app.delete'),
+  [`PATCH ${ROUTES.webPagePattern}`]: write(all('content.write'), 'active', 'app.update'),
+  [`DELETE ${ROUTES.webPagePattern}`]: write(all('content.delete'), 'always', 'app.delete'),
 
   [`GET ${ROUTES.schedules}`]: read(all('org.read')),
-  [`POST ${ROUTES.schedules}`]: write(all('content.write'), 'schedule.create'),
+  [`POST ${ROUTES.schedules}`]: write(all('content.write'), 'active', 'schedule.create'),
   [`GET ${ROUTES.schedulePattern}`]: read(all('org.read')),
-  [`PUT ${ROUTES.schedulePattern}`]: write(all('content.write'), 'schedule.update'),
-  [`DELETE ${ROUTES.schedulePattern}`]: write(all('content.delete'), 'schedule.delete'),
+  [`PUT ${ROUTES.schedulePattern}`]: write(all('content.write'), 'active', 'schedule.update'),
+  [`DELETE ${ROUTES.schedulePattern}`]: write(all('content.delete'), 'always', 'schedule.delete'),
 
   [`GET ${ROUTES.layouts}`]: read(all('org.read')),
-  [`POST ${ROUTES.layouts}`]: write(all('content.write'), 'layout.create'),
+  [`POST ${ROUTES.layouts}`]: write(all('content.write'), 'active', 'layout.create'),
   [`GET ${ROUTES.layoutPattern}`]: read(all('org.read')),
-  [`PUT ${ROUTES.layoutPattern}`]: write(all('content.write'), 'layout.update'),
-  [`DELETE ${ROUTES.layoutPattern}`]: write(all('content.delete'), 'layout.delete'),
+  [`PUT ${ROUTES.layoutPattern}`]: write(all('content.write'), 'active', 'layout.update'),
+  [`DELETE ${ROUTES.layoutPattern}`]: write(all('content.delete'), 'always', 'layout.delete'),
 
   [`GET ${ROUTES.tags}`]: read(all('org.read')),
   // A new tag needs its scope's key: the body names the scope, so the guard decides it before
@@ -168,63 +217,95 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   // per scope while PATCH and DELETE need both is recorded in D20.
   [`POST ${ROUTES.tags}`]: write(
     any('tagScopeFromBody', 'content.write', 'screen.setup'),
+    'active',
     'tag.create',
   ),
-  [`PATCH ${ROUTES.tagPattern}`]: write(all('content.write', 'screen.setup'), 'tag.update'),
-  [`DELETE ${ROUTES.tagPattern}`]: write(all('content.delete', 'screen.setup'), 'tag.delete'),
+  [`PATCH ${ROUTES.tagPattern}`]: write(
+    all('content.write', 'screen.setup'),
+    'active',
+    'tag.update',
+  ),
+  [`DELETE ${ROUTES.tagPattern}`]: write(
+    all('content.delete', 'screen.setup'),
+    'always',
+    'tag.delete',
+  ),
 
   [`GET ${ROUTES.folders}`]: read(all('org.read')),
-  [`POST ${ROUTES.folders}`]: write(all('content.write'), 'folder.create'),
-  [`PATCH ${ROUTES.folderPattern}`]: write(all('content.write'), 'folder.update'),
-  [`DELETE ${ROUTES.folderPattern}`]: write(all('content.delete'), 'folder.delete'),
+  [`POST ${ROUTES.folders}`]: write(all('content.write'), 'active', 'folder.create'),
+  [`PATCH ${ROUTES.folderPattern}`]: write(all('content.write'), 'active', 'folder.update'),
+  [`DELETE ${ROUTES.folderPattern}`]: write(all('content.delete'), 'always', 'folder.delete'),
 
   [`GET ${ROUTES.playlists}`]: read(all('org.read')),
-  [`POST ${ROUTES.playlists}`]: write(all('content.write'), 'playlist.create'),
+  [`POST ${ROUTES.playlists}`]: write(all('content.write'), 'active', 'playlist.create'),
   [`GET ${ROUTES.playlistPattern}`]: read(all('org.read')),
-  [`PUT ${ROUTES.playlistPattern}`]: write(all('content.write'), 'playlist.update'),
-  [`DELETE ${ROUTES.playlistPattern}`]: write(all('content.delete'), 'playlist.delete'),
-  [`POST ${ROUTES.playlistDuplicatePattern}`]: write(all('content.write'), 'playlist.create'),
+  [`PUT ${ROUTES.playlistPattern}`]: write(all('content.write'), 'active', 'playlist.update'),
+  [`DELETE ${ROUTES.playlistPattern}`]: write(all('content.delete'), 'always', 'playlist.delete'),
+  [`POST ${ROUTES.playlistDuplicatePattern}`]: write(
+    all('content.write'),
+    'active',
+    'playlist.create',
+  ),
   // Kept for scripts and tests; no portal caller. A cleanup card retires it.
   [`POST ${ROUTES.playlistPublishPattern}`]: write(
     all('push.publish', 'screen.assign'),
+    'route',
     'publication.create',
   ),
 
   [`GET ${ROUTES.push}`]: read(all('org.read')),
-  [`POST ${ROUTES.push}`]: write(all('push.publish'), 'publication.create'),
+  [`POST ${ROUTES.push}`]: write(all('push.publish'), 'route', 'publication.create'),
   [`GET ${ROUTES.overview}`]: read(all('org.read')),
   // The handler narrows the log to the activity categories without audit.read; it never refuses.
   [`GET ${ROUTES.audit}`]: read(all('activity.read')),
 
   [`GET ${ROUTES.members}`]: read(all('member.read')),
   [`GET ${ROUTES.memberNames}`]: read(all('activity.read')),
-  // The people routes then apply the rank rule (routes/members.ts).
+  // The people routes then apply the rank rule (routes/members.ts). A change of role or name is
+  // a change, so `active`, though a lowered role also cancels that member's invites; a removal
+  // cancels them too, and is `always`.
   [`PATCH ${ROUTES.memberPattern}`]: write(
     all('member.manage'),
+    'active',
     'membership.role_change',
     'membership.update',
     'invite.cancel',
   ),
   [`POST ${ROUTES.memberRemovePattern}`]: write(
     all('member.manage'),
+    'always',
     'membership.remove',
     'invite.cancel',
   ),
-  [`POST ${ROUTES.memberSignOutPattern}`]: write(all('member.manage'), 'membership.sessions_end'),
+  [`POST ${ROUTES.memberSignOutPattern}`]: write(
+    all('member.manage'),
+    'always',
+    'membership.sessions_end',
+  ),
   [`GET ${ROUTES.invites}`]: read(all('member.read')),
-  [`POST ${ROUTES.invites}`]: write(all('member.manage'), 'invite.create'),
-  [`POST ${ROUTES.inviteCancelPattern}`]: write(all('member.manage'), 'invite.cancel'),
+  [`POST ${ROUTES.invites}`]: write(all('member.manage'), 'active', 'invite.create'),
+  [`POST ${ROUTES.inviteCancelPattern}`]: write(all('member.manage'), 'always', 'invite.cancel'),
 
   [`GET ${ROUTES.alertRecipients}`]: read(all('alerts.manage')),
-  [`POST ${ROUTES.alertRecipients}`]: write(all('alerts.manage'), 'alert_recipient.add'),
-  [`DELETE ${ROUTES.alertRecipientPattern}`]: write(all('alerts.manage'), 'alert_recipient.remove'),
+  [`POST ${ROUTES.alertRecipients}`]: write(all('alerts.manage'), 'active', 'alert_recipient.add'),
+  [`DELETE ${ROUTES.alertRecipientPattern}`]: write(
+    all('alerts.manage'),
+    'always',
+    'alert_recipient.remove',
+  ),
 
   // Emergency messages (CMS-14, DEC-40): every member reads them; Admin and Owner send and clear.
+  // A locked or try-out organisation may still send and clear one (licence spec, approval 7).
   [`GET ${ROUTES.emergencyMessages}`]: read(all('org.read')),
-  [`POST ${ROUTES.emergencyMessages}`]: write(all('emergency.trigger'), 'emergency.trigger'),
+  [`POST ${ROUTES.emergencyMessages}`]: write(
+    all('emergency.trigger'),
+    'always',
+    'emergency.trigger',
+  ),
   [`GET ${ROUTES.emergencyMessagePattern}`]: read(all('org.read')),
   [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(
     all('emergency.trigger'),
+    'always',
     'emergency.clear',
   ),
 
@@ -349,6 +430,14 @@ export function checkRouteTable(
     if (!seen.has(key)) problems.push(`permission entry ${key} matches no registered route`);
     if ('refine' in rule && !Object.hasOwn(REFINES, rule.refine)) {
       problems.push(`permission entry ${key} names an unknown refine ${String(rule.refine)}`);
+    }
+    // The types hold both (ReadRule, WriteRule); this holds a table they were not shown.
+    const reads = key.startsWith('GET ');
+    if (reads && rule.licence !== undefined) {
+      problems.push(`permission entry ${key} only reads, and names a licence rule`);
+    }
+    if (!reads && !LICENCE_RULES.some((known) => known === rule.licence)) {
+      problems.push(`permission entry ${key} changes state, and names no licence rule`);
     }
   }
   return problems;
@@ -504,6 +593,42 @@ export async function assertStillAllowed(
   return role;
 }
 
+/**
+ * What the customer reads when the read-only rule refuses a write: the organisation's state,
+ * that it is read-only, and what to do (docs/licence-phase-1-build-spec.md section 6.5).
+ */
+export const LICENCE_REQUIRED_MESSAGES: Readonly<Record<Exclude<LicenceState, 'active'>, string>> =
+  Object.freeze({
+    tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
+    locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
+  });
+
+/** The refusal of a write by the read-only rule: 409 licence_required (STATUS_OF). */
+export const licenceRequired = (state: Exclude<LicenceState, 'active'>): HttpError =>
+  new HttpError('licence_required', LICENCE_REQUIRED_MESSAGES[state]);
+
+/**
+ * The read-only rule (docs/licence-phase-1-build-spec.md section 6.1), in the permit's re-check
+ * of a write, after the role: unless the row's rule is `always` or `route`, the write goes on
+ * only while the organisation is active at `now`, and is refused with licenceRequired otherwise.
+ * A rule that is neither is read as `active`, so a row that lost its rule fails closed. It reads
+ * the organisation's own licences on the write's own transaction, by `app_org_id()`, and nothing
+ * of the request, so the answer is the same for an own, an unknown and another organisation's id.
+ * A business refusal: it writes no audit row (D3), and changeAsOperator records none for it.
+ */
+export async function assertLicenceAllows(
+  tx: OrgReadTx,
+  licence: LicenceRule | undefined,
+  now: Date,
+): Promise<void> {
+  if (licence === 'always' || licence === 'route') return;
+  // No lock: tinnox_app holds SELECT alone on licence_grant (0026), so a write that reads
+  // "active" just before a staff licence-end commits may itself commit just after it. The web
+  // pages switch is read the same way (webPagesSwitchedOn, ../web-page-rows.ts).
+  const { state } = await readLicenceState(tx, now);
+  if (state !== 'active') throw licenceRequired(state);
+}
+
 // SEC-5: the re-check is always the requirement the guard resolved. A handler could once name its
 // own, which could only loosen the one check the permit exists to run.
 function requirementOf(request: FastifyRequest): Requirement {
@@ -583,10 +708,12 @@ export interface WriteOptions {
 /**
  * The permit of this request's write, from what `permissionGuard` resolved for it: the one place
  * a `WritePermit` is issued (SCR-34). Its re-check is [lockOrgMembership when lockMembership] →
- * assertStillAllowed, and hands the change the role it read. It also carries what the route's
- * row says it audits, which `changeOrg` holds the change to.
+ * assertStillAllowed → assertLicenceAllows by the API's clock, and hands the change the role it
+ * read. It also carries what the route's row says it audits, which `changeOrg` holds the change
+ * to.
  */
 function writePermit(
+  ctx: AppContext,
   request: FastifyRequest,
   session: OperatorSession,
   options: WriteOptions | undefined,
@@ -602,7 +729,13 @@ function writePermit(
   return issueWritePermit({
     recheck: async (tx) => {
       if (options?.lockMembership === true) await lockOrgMembership(tx);
-      return assertStillAllowed(tx, session, required);
+      const role = await assertStillAllowed(tx, session, required);
+      // After the role, before the route's own work: a role refusal keeps its answer and its
+      // audit row (D3 audits authorisation refusals; this refusal writes none), as the guard's
+      // 403 already comes before the handler, and both are decided before any lookup. The
+      // clock is the API's, as the session's licence summary reads it (../routes/auth.ts).
+      await assertLicenceAllows(tx, rule.licence, ctx.now());
+      return role;
     },
     stated: rule.audit,
     statedIn: `the row of ${key} in ROUTE_PERMISSIONS (apps/api/src/auth/permissions.ts)`,
@@ -611,10 +744,11 @@ function writePermit(
 
 /**
  * A change by the signed-in operator, on `changeOrg`: [lockOrgMembership when lockMembership] →
- * assertStillAllowed → fn(tx, role) → the audit rows `fn` returned → COMMIT. `fn` returns
- * `{ value, audit }` and writes no audit row itself.
+ * assertStillAllowed → assertLicenceAllows → fn(tx, role) → the audit rows `fn` returned →
+ * COMMIT. `fn` returns `{ value, audit }` and writes no audit row itself.
  * A PermissionDeniedError thrown anywhere inside rolls back, is recorded with
- * recordPermissionDenied in its own transaction, and is rethrown. A violation of a registered
+ * recordPermissionDenied in its own transaction, and is rethrown. The read-only rule's 409
+ * rolls back and is rethrown with nothing recorded (D3). A violation of a registered
  * constraint that `options.constraints` maps is thrown as the route's answer instead (step 26).
  * A lock timeout (55P03) raised anywhere inside (membership lock, actor row, target row, any
  * other lock) becomes 503 service_unavailable with retry-after 2.
@@ -629,7 +763,7 @@ export async function changeAsOperator<T>(
   options?: WriteOptions,
 ): Promise<T> {
   const session = operatorOf(request);
-  const permit = writePermit(request, session, options);
+  const permit = writePermit(ctx, request, session, options);
   const ended = await settle(changeOrg(ctx.db, session.orgId, permit, fn));
   switch (ended.end) {
     case 'committed':

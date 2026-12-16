@@ -9,6 +9,7 @@ import { databaseOn, testOrgId, type Pool } from '@tinnox/db/testing';
 import type { FastifyRequest } from 'fastify';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
+import { COUNTING_LICENCE, readsLicences } from '../change.test-support.ts';
 import type { AppContext } from '../context.ts';
 import { HttpError } from '../errors.ts';
 import { changeAsOperator, type ConstraintAnswers } from './permissions.ts';
@@ -28,6 +29,7 @@ function failingWrite(failure: Error): AppContext {
           if (text.includes('FROM membership WHERE id = $1')) {
             return Promise.resolve({ rows: [{ role: 'owner', removed_at: null, cut_off: false }] });
           }
+          if (readsLicences(text)) return Promise.resolve({ rows: [COUNTING_LICENCE] });
           return text === 'WRITE' ? Promise.reject(failure) : Promise.resolve({ rows: [] });
         },
       }),

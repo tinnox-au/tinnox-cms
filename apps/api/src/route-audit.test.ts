@@ -39,6 +39,7 @@ const OPERATOR: Record<string, RouteRule> = {
     any: ['content.write', 'screen.setup'],
     refine: 'tagScopeFromBody',
     audit: audits('tag.create'),
+    licence: 'active',
   },
 };
 const OTHERS: Record<string, OtherRouteAudit> = {

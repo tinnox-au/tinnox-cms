@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "59c05a0e7a006d3bf2401f06cd74453c5f6dd55d77a2ed55e5f037aef809ce96"
+      "failedOn": "2026-12-17",
+      "digest": "e2ba165da143f3c8c88596efef187d8d18d289f587aa96253445a13b5ce91d2b"
     },
     {
       "id": "member-isolation-off",
@@ -1340,8 +1340,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "write(all('screen.setup'), 'display.delete')",
-          "replace": "write(all('org.read'), 'display.delete')"
+          "find": "write(all('screen.setup'), 'always', 'display.delete')",
+          "replace": "write(all('org.read'), 'always', 'display.delete')"
         }
       ],
       "tests": [
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "f16bf4c95dabbb26813ce2bacdaf0d6edf4e9990d8584fa8c5a8780b4313e9f9"
+      "failedOn": "2026-12-17",
+      "digest": "20b504c271af20ecba80d32dfc2209a2f87d8a572353d62f050d70f2b347d297"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "788da8849b90063d7b49a22438e7b573abd1d7660c7659ceeb48a8ef7dba6f2f"
+      "failedOn": "2026-12-17",
+      "digest": "3052fce5ae98a6d17ef8e489624b993291066b844fe82a82aac377042913e637"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -3288,13 +3288,13 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('emergency.trigger'), 'emergency.trigger'),",
-          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'emergency.trigger'),"
+          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'always',\n    'emergency.trigger',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'always', 'emergency.trigger'),"
         },
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(\n    all('emergency.trigger'),\n    'emergency.clear',\n  ),",
-          "replace": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(all('org.read'), 'emergency.clear'),"
+          "find": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(\n    all('emergency.trigger'),\n    'always',\n    'emergency.clear',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(all('org.read'), 'always', 'emergency.clear'),"
         }
       ],
       "tests": [
@@ -3303,8 +3303,8 @@
           "title": "[B20] refuses an Editor and a Viewer before any lookup, the same for every id, and records it"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "c408403cc613ce0f38d6609f69c63a52155b9e0a057ff9252ec5e4f295e0567c"
+      "failedOn": "2026-12-17",
+      "digest": "de280d0b4baaab32288cb310a86f234884fce6a2110458d596626b564a3e2971"
     },
     {
       "id": "emergency-screens-unchecked",
