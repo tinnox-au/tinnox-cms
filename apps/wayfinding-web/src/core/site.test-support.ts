@@ -11,8 +11,9 @@ import type {
   WayfindingPlaceKind,
   WayfindingRoad,
 } from '@tinnox/contracts';
-import { checkWayfindingImport } from '@tinnox/domain';
+import { checkWayfindingImport, type CheckedWayfindingMap } from '@tinnox/domain';
 import type { Fix } from './session.ts';
+import { checkSite } from './site.ts';
 
 const DEV_MAP = new URL('../../dev-map/', import.meta.url);
 
@@ -98,4 +99,37 @@ export function lineSite(options: { oneway?: boolean; places?: WayfindingPlace[]
       ...(options.places ?? []),
     ],
   );
+}
+
+/** The public, checked map of a format 1 map (converted, checked, derived, checked again). */
+export function checkedOf(map: WayfindingMap): CheckedWayfindingMap {
+  const checked = checkSite({ kind: 'v1', roads: map.roads, places: map.places, areas: map.areas });
+  if (!checked.ok) throw new Error(`the test map has faults: ${checked.faults.join('; ')}`);
+  return checked.checked;
+}
+
+/** The development map, checked as the page checks it. */
+export function devChecked(): CheckedWayfindingMap {
+  return checkedOf(devMap());
+}
+
+const SHOPPING_CENTRE = new URL('../../dev-map-v2/shopping-centre.json', import.meta.url);
+
+/** The raw format 2 document of the shopping centre test site. */
+export function shoppingCentreDocument(): unknown {
+  return JSON.parse(readFileSync(SHOPPING_CENTRE, 'utf8'));
+}
+
+/** The shopping centre test site, checked as the page checks it (its public part). */
+export function shoppingCentre(): CheckedWayfindingMap {
+  const checked = checkSite({ kind: 'v2', document: shoppingCentreDocument() });
+  if (!checked.ok) throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
+  return checked.checked;
+}
+
+/** The reference of the place called `name` (the first, in the map's order). */
+export function refOf(map: CheckedWayfindingMap, name: string): string {
+  const found = map.map.places.features.find(({ properties }) => properties.name === name);
+  if (found === undefined) throw new Error(`the test map has no place called ${name}`);
+  return found.properties.ref;
 }

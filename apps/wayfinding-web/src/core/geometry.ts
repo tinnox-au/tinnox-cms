@@ -1,4 +1,5 @@
-import type { WayfindingCoordinate, WayfindingMap } from '@tinnox/contracts';
+import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
+import type { CheckedWayfindingMap } from '@tinnox/domain';
 
 // Small sums for drawing: the box a map or a route fits in, and the accuracy circle as a polygon.
 // Distances near a site a few kilometres across, so a flat earth about the point is exact enough.
@@ -10,7 +11,7 @@ const METRES_PER_DEGREE = (6_371_008.8 * Math.PI) / 180;
 export type Bounds = readonly [WayfindingCoordinate, WayfindingCoordinate];
 
 /** The box around `points`, or null when there are none. */
-export function boundsOf(points: Iterable<WayfindingCoordinate>): Bounds | null {
+export function boundsOf(points: Iterable<Readonly<WayfindingCoordinate>>): Bounds | null {
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [lon, lat] of points) {
     west = Math.min(west, lon);
@@ -26,17 +27,50 @@ export function boundsOf(points: Iterable<WayfindingCoordinate>): Bounds | null 
       ];
 }
 
-function* mapPoints(map: WayfindingMap): Generator<WayfindingCoordinate> {
-  for (const road of map.roads.features) yield* road.geometry.coordinates;
-  for (const place of map.places.features) yield place.geometry.coordinates;
+/** Straight-line metres between two coordinates near each other, on a flat earth about the pair. */
+export function distanceBetweenM(
+  a: Readonly<WayfindingCoordinate>,
+  b: Readonly<WayfindingCoordinate>,
+): number {
+  const latitude = (((a[1] + b[1]) / 2) * Math.PI) / 180;
+  return Math.hypot(
+    (a[0] - b[0]) * METRES_PER_DEGREE * Math.cos(latitude),
+    (a[1] - b[1]) * METRES_PER_DEGREE,
+  );
+}
+
+type PublicMap = CheckedWayfindingMap['map'];
+
+function* levelPoints(map: PublicMap, level: string): Generator<Readonly<WayfindingCoordinate>> {
+  const key = wayfindingRefKey(level);
+  for (const path of map.paths.features) {
+    if (wayfindingRefKey(path.properties.level) === key) yield* path.geometry.coordinates;
+  }
+  for (const place of map.places.features) {
+    if (wayfindingRefKey(place.properties.level) === key) yield place.geometry.coordinates;
+  }
   for (const area of map.areas.features) {
+    if (wayfindingRefKey(area.properties.level) !== key) continue;
     for (const ring of area.geometry.coordinates) yield* ring;
   }
 }
 
-/** The box around everything in the map. A checked map has roads, so it is never empty. */
-export function mapBounds(map: WayfindingMap): Bounds | null {
-  return boundsOf(mapPoints(map));
+/**
+ * The box around what one level holds (its paths, places and areas, not its outline, which may
+ * reach far past them). Null for a level with nothing on it.
+ */
+export function levelBounds(map: PublicMap, level: string): Bounds | null {
+  return boundsOf(levelPoints(map, level));
+}
+
+/** The box around every path and place of the map, on every level. */
+export function mapBounds(map: PublicMap): Bounds | null {
+  return boundsOf(
+    (function* () {
+      for (const path of map.paths.features) yield* path.geometry.coordinates;
+      for (const place of map.places.features) yield place.geometry.coordinates;
+    })(),
+  );
 }
 
 /**
@@ -44,12 +78,59 @@ export function mapBounds(map: WayfindingMap): Bounds | null {
  * either, so that the dot comes into view off the map too. Null when there is nothing to fit.
  */
 export function recentreBounds(
-  route: readonly WayfindingCoordinate[] | null,
-  dot: WayfindingCoordinate | null,
+  route: readonly Readonly<WayfindingCoordinate>[] | null,
+  dot: Readonly<WayfindingCoordinate> | null,
   whole: Bounds | null,
 ): Bounds | null {
   const base = route === null ? whole : (boundsOf(route) ?? whole);
   return boundsOf([...(base ?? []), ...(dot === null ? [] : [dot])]);
+}
+
+/** A polygon as GeoJSON gives it: the outer ring, then any holes, each `[lon, lat]`. */
+export type Rings = readonly (readonly Readonly<WayfindingCoordinate>[])[];
+
+/** True when `point` is inside the polygon (a point in a hole is outside), by crossings of a ray. */
+export function pointInPolygon(point: Readonly<WayfindingCoordinate>, rings: Rings): boolean {
+  const [x, y] = point;
+  let inside = false;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [xi, yi] = ring[i] ?? point;
+      const [xj, yj] = ring[j] ?? point;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** The distance from `point` to the nearest edge of the polygon, in metres (flat earth about it). */
+export function distanceToEdgeM(point: Readonly<WayfindingCoordinate>, rings: Rings): number {
+  const perLon = METRES_PER_DEGREE * Math.cos((point[1] * Math.PI) / 180);
+  const xy = (p: Readonly<WayfindingCoordinate>): [number, number] => [
+    (p[0] - point[0]) * perLon,
+    (p[1] - point[1]) * METRES_PER_DEGREE,
+  ];
+  let best = Number.POSITIVE_INFINITY;
+  for (const ring of rings) {
+    for (let i = 1; i < ring.length; i += 1) {
+      const [ax, ay] = xy(ring[i - 1] ?? point);
+      const [bx, by] = xy(ring[i] ?? point);
+      const [dx, dy] = [bx - ax, by - ay];
+      const length2 = dx * dx + dy * dy;
+      const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length2));
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  return best;
+}
+
+/** True when the circle of `radiusM` about `point` touches the polygon: inside it, or reaching an edge. */
+export function circleTouchesPolygon(
+  point: Readonly<WayfindingCoordinate>,
+  radiusM: number,
+  rings: Rings,
+): boolean {
+  return pointInPolygon(point, rings) || distanceToEdgeM(point, rings) <= radiusM;
 }
 
 /**

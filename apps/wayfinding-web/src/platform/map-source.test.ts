@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { devMapText } from '../core/site.test-support.ts';
-import { loadMap, MAP_FILE_DEADLINE_MS, MAX_MAP_FILE_BYTES } from './map-source.ts';
+import { devMapText, shoppingCentreDocument } from '../core/site.test-support.ts';
+import { checkSite } from '../core/site.ts';
+import {
+  loadMap,
+  MAP_FILE_DEADLINE_MS,
+  MAX_MAP_FILE_BYTES,
+  MAX_SITE_FILE_BYTES,
+  type MapLoad,
+} from './map-source.ts';
 
 type Answer = Response | Error;
 interface Asked {
@@ -61,16 +68,52 @@ interface Seen {
   cancelled: boolean;
 }
 
-describe('loadMap (stage 1A: three files next to the page)', () => {
-  it('asks for the three files only, by relative path, with a deadline, and checks them', async () => {
+/** What a load read, checked as the page checks it: the map's place names, or the faults. */
+function checked(load: MapLoad): { places: string[]; faults: string[] } {
+  if (load.kind !== 'files') throw new Error('expected files');
+  const result = checkSite(load.files);
+  return result.ok
+    ? {
+        places: result.checked.map.places.features.map((place) => place.properties.name),
+        faults: [],
+      }
+    : { places: [], faults: [...result.faults] };
+}
+
+const SITE_PATH = 'map/site.json';
+const SHOPPING_CENTRE = JSON.stringify(shoppingCentreDocument());
+
+describe('loadMap: one format 2 file, or else the three format 1 files', () => {
+  it('asks for the one format 2 file first, and takes it when it is there', async () => {
+    const asked = serve({ [SITE_PATH]: ok(SHOPPING_CENTRE) });
+    const load = await loadMap();
+    expect(asked.map((ask) => ask.url)).toEqual([SITE_PATH]);
+    expect(load.kind).toBe('files');
+    if (load.kind !== 'files') return;
+    expect(load.files.kind).toBe('v2');
+    expect(checked(load).places).toContain('Information Desk');
+  });
+
+  it('falls back to the three files of format 1 when there is no format 2 file (404)', async () => {
     const asked = serve(DEV);
     const load = await loadMap();
     expect(asked.map((ask) => ask.url).sort()).toEqual([
       'map/areas.geojson',
       'map/places.geojson',
       'map/roads.geojson',
+      SITE_PATH,
     ]);
-    for (const { init } of asked) {
+    if (load.kind !== 'files') throw new Error('expected files');
+    expect(load.files.kind).toBe('v1');
+    expect(checked(load).faults).toEqual([]);
+    expect(checked(load).places).toHaveLength(6);
+  });
+
+  it('asks only for those four addresses, relative to the page, with a deadline', async () => {
+    const asked = serve(DEV);
+    await loadMap();
+    for (const { url, init } of asked) {
+      expect(url).toMatch(/^map\/(site\.json|(roads|places|areas)\.geojson)$/);
       expect(init).toMatchObject({
         cache: 'no-store',
         credentials: 'omit',
@@ -80,11 +123,46 @@ describe('loadMap (stage 1A: three files next to the page)', () => {
       expect(init?.signal).toBeInstanceOf(AbortSignal);
       expect(init?.signal?.aborted).toBe(false);
     }
-    if (load.kind !== 'checked') throw new Error('expected a checked map');
-    expect(load.result.faults).toEqual([]);
-    expect(load.result.map?.places.features).toHaveLength(6);
   });
 
+  it('does not fall back for a format 2 file that is there but wrong: it says what is wrong', async () => {
+    const asked = serve({ ...DEV, [SITE_PATH]: ok('{"format": 2, "levels"') });
+    expect(await loadMap()).toEqual({
+      kind: 'unreadable',
+      problems: [{ file: 'site.json', message: 'is not valid JSON. Export it again.' }],
+    });
+    expect(asked.map((ask) => ask.url)).toEqual([SITE_PATH]);
+    serve({ ...DEV, [SITE_PATH]: () => new Response('', { status: 500 }) });
+    expect(await loadMap()).toEqual({
+      kind: 'unreadable',
+      problems: [{ file: 'site.json', message: 'could not be fetched (HTTP 500)' }],
+    });
+    serve({ ...DEV, [SITE_PATH]: () => new Error('network down') });
+    expect((await loadMap()).kind).toBe('unreadable');
+  });
+
+  it('gives a format 2 file the size the format allows, and no more', async () => {
+    expect(MAX_SITE_FILE_BYTES).toBe(8 * 1024 * 1024);
+    const { body, seen } = pieces(100, 10);
+    serve({
+      [SITE_PATH]: () =>
+        new Response(body, { headers: { 'Content-Length': String(MAX_SITE_FILE_BYTES + 1) } }),
+    });
+    const load = await loadMap();
+    if (load.kind !== 'unreadable') throw new Error('expected an unreadable file');
+    expect(load.problems[0]).toEqual({
+      file: 'site.json',
+      message: 'is larger than 8 MB, the most a map can be',
+    });
+    expect(seen).toEqual({ bytes: 0, cancelled: true });
+    // A format 2 file over the format 1 limit is read.
+    const padded = SHOPPING_CENTRE + ' '.repeat(MAX_MAP_FILE_BYTES);
+    serve({ [SITE_PATH]: ok(padded) });
+    expect((await loadMap()).kind).toBe('files');
+  });
+});
+
+describe('loadMap: the three files of format 1', () => {
   it('reads a body that arrives in small pieces', async () => {
     const roads = new TextEncoder().encode(devMapText('roads'));
     const inPieces = new ReadableStream<Uint8Array>({
@@ -96,17 +174,14 @@ describe('loadMap (stage 1A: three files next to the page)', () => {
       },
     });
     serve({ ...DEV, 'map/roads.geojson': () => new Response(inPieces) });
-    const load = await loadMap();
-    if (load.kind !== 'checked') throw new Error('expected a checked map');
-    expect(load.result.faults).toEqual([]);
+    expect(checked(await loadMap()).faults).toEqual([]);
   });
 
-  it('passes the checker faults through, with no map', async () => {
+  it('reads the files and leaves the checker faults to the checker', async () => {
     serve({ ...DEV, 'map/roads.geojson': ok('{"type":"FeatureCollection","features":[]}') });
-    const load = await loadMap();
-    if (load.kind !== 'checked') throw new Error('expected a checked map');
-    expect(load.result.map).toBeNull();
-    expect(load.result.faults.map((fault) => fault.code)).toContain('no_roads');
+    const faults = checked(await loadMap()).faults;
+    expect(faults.length).toBeGreaterThan(0);
+    expect(faults.join('\n')).toContain('no_roads');
   });
 
   it('reports each file that is unreachable, not JSON or too slow, in fixed words', async () => {
@@ -172,6 +247,6 @@ describe('loadMap (stage 1A: three files next to the page)', () => {
     const areas = devMapText('areas');
     const padded = areas + ' '.repeat(MAX_MAP_FILE_BYTES - new TextEncoder().encode(areas).length);
     serve({ ...DEV, 'map/areas.geojson': ok(padded) });
-    expect((await loadMap()).kind).toBe('checked');
+    expect((await loadMap()).kind).toBe('files');
   });
 });
