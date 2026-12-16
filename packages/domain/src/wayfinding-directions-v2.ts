@@ -97,6 +97,8 @@ export const WAYFINDING_V2_DIRECTIONS = Object.freeze({
   forkDeg: 30,
   /** ...and so does one no further from straight on than the route's way plus this. */
   keepMarginDeg: 15,
+  /** In a cluster of junctions, a way within this of the route's own is beside it: "take the middle way". */
+  keepSameDeg: 5,
   /** A landmark is a place no further than this from the turn or the arrival, on the same level. */
   landmarkM: 5,
   /** Within this, a turn is "at" the landmark; further, "near" it. */
@@ -890,7 +892,7 @@ function told(turn: WayfindingTurnV2, route: number, others: readonly number[]):
  * How a junction is said. `route` is the way out's angle from straight on (positive left),
  * `others` the other ways'. Null when it is not said: straight on with no way as straight.
  */
-function junctionTurn(route: number, others: readonly number[]): Told | null {
+function junctionTurn(route: number, others: readonly number[], cluster: boolean): Told | null {
   const d = WAYFINDING_V2_DIRECTIONS;
   const size = Math.abs(route);
   const turn = turnOf(route);
@@ -905,11 +907,17 @@ function junctionTurn(route: number, others: readonly number[]): Told | null {
         Math.abs(other) <= size + d.keepMarginDeg,
     );
     if (rivals.length > 0) {
-      const keep: WayfindingTurnV2 = rivals.every((other) => route > other)
-        ? 'keep_left'
-        : rivals.every((other) => route < other)
-          ? 'keep_right'
-          : 'keep_middle';
+      // In junctions drawn as two close points, two ways can leave side by side: one within
+      // `keepSameDeg` of the route's own is on neither side, and the route is the middle way.
+      const beside =
+        cluster && rivals.some((other) => Math.abs(turnBetween(other, route)) < d.keepSameDeg);
+      const keep: WayfindingTurnV2 = beside
+        ? 'keep_middle'
+        : rivals.every((other) => route > other)
+          ? 'keep_left'
+          : rivals.every((other) => route < other)
+            ? 'keep_right'
+            : 'keep_middle';
       return { turn: keep, exit: null, among: null };
     }
     return turn === null ? null : told(turn, route, others);
@@ -924,9 +932,11 @@ function junctionTurn(route: number, others: readonly number[]): Told | null {
  *
  * Junctions: joints where a way the audience sees leaves besides the ways in and out. Junctions
  * nearer each other than `minStretchM` (a crossroads drawn as two nodes and a stub) are one,
- * measured in before the first and out after the last. Each is judged alone: its way in is
- * measured from `lookM` back, but no further than the previous junction, said bend or vertex
- * that turns by `straightBelowDeg` or more, with a floor of `lookFloorM`; its way out likewise.
+ * measured in before the first and out after the last: the angle between those two ways, never
+ * the stub's corners one by one, whichever way the stub points. Each is judged alone: its way
+ * in is measured from `lookM` back, but no further than the previous junction, said bend or
+ * vertex that turns by `straightBelowDeg` or more, with a floor of `lookFloorM`; its way out
+ * likewise.
  *
  * Bends, between junctions: vertices whose angle (measured over `lookM`, up to the junctions
  * either side) is not straight on chain while each is within `foldM` of the last and the chain
@@ -968,15 +978,6 @@ function turnsOf(
       group.push(vertex);
     } else {
       groups.push([vertex]);
-    }
-  }
-  // ...unless their corners add up to a turn back: then they are two real junctions, close.
-  for (let k = groups.length - 1; k >= 0; k -= 1) {
-    const group = item(groups, k);
-    let sum = 0;
-    for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) sum += item(raw, n);
-    if (group.length > 1 && Math.abs(sum) >= d.aroundFromDeg) {
-      groups.splice(k, 1, ...group.map((vertex) => [vertex]));
     }
   }
   const inJunction = new Set<number>();
@@ -1098,6 +1099,7 @@ function turnsOf(
     const said = junctionTurn(
       turnBetween(inBearing, wayOut(last, ahead)),
       others.map((other) => turnBetween(inBearing, other)),
+      group.length > 1,
     );
     if (said === null) return;
     const nodes = group.flatMap((vertex) => {

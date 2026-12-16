@@ -1643,6 +1643,69 @@ describe('describeWayfindingRouteV2: the second review (N1 to N9)', () => {
     }
   });
 
+  it('turns once through a crossroads drawn as two points, whichever way the stub between them points (N3)', () => {
+    const J1: Metres = [20, 0];
+    for (const length of [0.03, 0.6, 0.95]) {
+      for (const [name, angle] of [
+        ['back', 225],
+        ['forward', 45],
+        ['sideways', -90],
+      ] as const) {
+        const J2 = toward(J1, angle, length);
+        const paths = [
+          pathV2('f', [[0, 0], J1]),
+          pathV2('f', [J1, J2]),
+          pathV2('f', [J1, [20, -20]]),
+          pathV2('f', [J2, [J2[0], 20]]),
+          pathV2('f', [J2, [J2[0] + 30, J2[1]]]),
+        ];
+        const start = room('start', 'Start', [-0.5, 0]);
+        const label = `${name} ${String(length)} m`;
+        const left = onMap(paths, [start, room('end', 'End', [J2[0] - 1, 15])]);
+        expect(turnsOf(left), label).toEqual(['left']);
+        expect(textsOf(left)[0], label).toBe(
+          'From Start on Level 0, walk about 20 metres to a left turn.',
+        );
+        expect(
+          turnsOf(onMap(paths, [start, room('end', 'End', [J2[0] + 25, J2[1] + 1])])),
+          label,
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it('says a sharp turn through a cluster once, and a way out beside the route as the middle way', () => {
+    const J1: Metres = [20, 0];
+    const J2 = toward(J1, 90, 0.5);
+    const sharp = onMap(
+      [
+        pathV2('f', [[0, 0], J1]),
+        pathV2('f', [J1, J2]),
+        pathV2('f', [J1, [40, 0]]),
+        pathV2('f', [J2, toward(J2, 150, 30)]),
+        pathV2('f', [J2, [J2[0], 20]]),
+      ],
+      [room('start', 'Start', [-0.5, 0]), room('end', 'End', toward(toward(J2, 150, 20), 240, 1))],
+    );
+    expect(textsOf(sharp).filter((text) => text.startsWith('Turn'))).toEqual([
+      'Turn sharp left and walk about 20 metres to End.',
+    ]);
+    // 60 left, 0.8 m, 60 right, with a way straight on at each: the route leaves beside the
+    // first junction's way straight on, between it and the second's way on to the left.
+    const K2 = toward(J1, 60, 0.8);
+    const middle = onMap(
+      [
+        pathV2('f', [[0, 0], J1]),
+        pathV2('f', [J1, K2]),
+        pathV2('f', [J1, [40, 0]]),
+        pathV2('f', [K2, [K2[0] + 30, K2[1]]]),
+        pathV2('f', [K2, toward(K2, 60, 20)]),
+      ],
+      [room('start', 'Start', [-0.5, 0]), room('end', 'End', [K2[0] + 25, K2[1] + 1])],
+    );
+    expect(textsOf(middle)[1]).toBe('Take the middle way and walk about 25 metres to End.');
+  });
+
   it('says a branch off a way that goes on straight as a slight turn, and keeps "keep" for true forks (N7)', () => {
     expect(turnsOf(turnSteps(25, [0]))).toEqual(['slight_left']);
     expect(turnsOf(turnSteps(40, [-3]))).toEqual(['slight_left']);
