@@ -550,6 +550,9 @@ Stripe keeps billing data outside Australia: business name, ABN, billing contact
 
 **Recommend** a)
 
+**Notes**
+- 16 Dec: Michael, 16 Dec: "I accept other decisions for now" covered the design's recommendation (a); marked accepted for now, not final
+
 ### CMS-101
 from: CMS-20
 
