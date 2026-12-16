@@ -48,6 +48,8 @@ const RANDOM =
   'A hash of random bytes, or a key built from a random UUID by the server (media_storage_key_in_own_org): a collision is a bug or an attack, a 500.';
 const STAFF_ONLY =
   "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
+const LICENCE_STAFF_ONLY =
+  "No route can trip it: only TINNOX's staff licence commands write licence_grant (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5), and tinnox_app holds SELECT on eight of its columns and no other right (grants.json). Those commands are a later slice, so nothing writes the table yet: their licence-grant is to answer a repeated request reference as already written, and to draw another number when one is taken. When the tool answers a violation by name, the name moves to CONSTRAINTS.";
 const EMERGENCY_MESSAGE =
   'Points at an emergency message with the organisation in the key. The trigger (apps/api/src/routes/emergency.ts) inserts targets only for the message it has just inserted in the same transaction, and the heartbeat (apps/api/src/player-emergency.ts) names only a message it has just read under row-level security. Messages are never deleted: tinnox_app holds no DELETE on emergency_message (grants.json).';
 const EMERGENCY_TRIGGER =
@@ -207,6 +209,13 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   player_channel_pkey: STAFF_ONLY,
   player_channel_release_fk: STAFF_ONLY,
   player_release_pkey: STAFF_ONLY,
+
+  // Licences (0026), which no route writes.
+  licence_grant_id_org_id_key: COMPOSITE_TARGET,
+  licence_grant_number_key: LICENCE_STAFF_ONLY,
+  licence_grant_org_id_fkey: LICENCE_STAFF_ONLY,
+  licence_grant_org_request_ref_key: LICENCE_STAFF_ONLY,
+  licence_grant_pkey: GENERATED_ID,
 
   // Emergency messages (0020).
   display_delivery_reported_emergency_fk: EMERGENCY_HEARTBEAT,

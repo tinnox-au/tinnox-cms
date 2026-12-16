@@ -46,6 +46,12 @@ export type LicenceNumber = z.infer<typeof LicenceNumberSchema>;
 /** Most screens one licence gives; a licence gives 1 to this many. Twin of `licence_grant.screens`. */
 export const LICENCE_SCREENS_MAX = 10000;
 
+/**
+ * The longest term of one licence, from its start to its end, in days of 24 hours: ten years
+ * with a little room (spec 3.5, item 11). Twin of `licence_grant_term_max` (0026).
+ */
+export const LICENCE_TERM_MAX_DAYS = 3660;
+
 /** Most licences the session summary lists: the newest (spec 6.4). */
 export const LICENCE_SUMMARY_MAX = 50;
 

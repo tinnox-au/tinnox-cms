@@ -8,6 +8,7 @@ import {
   LICENCE_STATUSES,
   LICENCE_SCREENS_MAX,
   LICENCE_SUMMARY_MAX,
+  LICENCE_TERM_MAX_DAYS,
   LicenceNumberSchema,
   LicenceReasonSchema,
   LicenceSummarySchema,
@@ -59,6 +60,17 @@ describe('licence lists and limits', () => {
   it('pins the limits the design sets', () => {
     expect(LICENCE_SCREENS_MAX).toBe(10_000);
     expect(LICENCE_SUMMARY_MAX).toBe(50);
+  });
+
+  // The CHECKs of licence_grant (db/migrations/0026_licence_grant.sql) hold the same values,
+  // and packages/db/test/migration-0026.integration.test.ts restates them: packages/db takes
+  // only types from this package (D19), so each side is pinned where it is written.
+  it('pins what the database holds too: the number pattern and the longest term', () => {
+    expect(LICENCE_NUMBER_PATTERN.source).toBe('^TNX-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$');
+    expect(LICENCE_NUMBER_PATTERN.flags).toBe('');
+    expect(LICENCE_TERM_MAX_DAYS).toBe(3660);
+    // Ten years hold two or three leap days: the term is never shorter than ten years.
+    expect(LICENCE_TERM_MAX_DAYS).toBeGreaterThanOrEqual(10 * 365 + 3);
   });
 });
 

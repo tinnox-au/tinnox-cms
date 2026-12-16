@@ -593,6 +593,8 @@ describe('forced row-level security after migration 0005', () => {
         // 0021, applied with the rest.
         'play_batch',
         'play_record',
+        // 0026, applied with the rest.
+        'licence_grant',
         'session',
         'site',
         'tag',

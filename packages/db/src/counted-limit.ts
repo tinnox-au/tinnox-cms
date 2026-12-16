@@ -15,6 +15,8 @@ import type { OrgTx } from './tx.ts';
  * previous release, still serving during a deploy, waits on the same locks. 'membership' is the
  * member-management lock of lockOrgMembership, which the 0013 trigger also takes.
  * 'emergency_trigger_count' is the hourly limit of emergency messages (CMS-14).
+ * 'screen_licence' is the screen limit of an organisation's licences, for the pairing claim
+ * (docs/licence-phase-1-build-spec.md section 6.2): no older release took it.
  */
 export type CountedLock =
   | 'folder_count'
@@ -22,7 +24,8 @@ export type CountedLock =
   | 'alert_recipient_count'
   | 'media_quota'
   | 'membership'
-  | 'emergency_trigger_count';
+  | 'emergency_trigger_count'
+  | 'screen_licence';
 
 export interface CountedLimit<T> {
   readonly lock: CountedLock;

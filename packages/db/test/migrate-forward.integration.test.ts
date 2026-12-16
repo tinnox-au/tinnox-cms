@@ -52,6 +52,7 @@ import { RECIPIENTS } from './levels/seed-0014.ts';
 import { DELETED_DISPLAY } from './levels/seed-0017.ts';
 import { DOCUMENT } from './levels/seed-0022.ts';
 import { WEB_PAGE } from './levels/seed-0024.ts';
+import { CREATED_BY, LICENCES } from './levels/seed-0026.ts';
 import { appPool } from './support.ts';
 
 /**
@@ -189,6 +190,7 @@ describe('the chain from 0004 to the newest migration', () => {
       heartbeat_log: 1,
       layout: 1,
       layout_zone: 2,
+      licence_grant: 4,
       login_state: 0,
       media: 4,
       media_tag: 1,
@@ -640,6 +642,29 @@ describe('what each migration did to the seeded rows', () => {
           fallback_media_is_page: false,
         },
       ].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+  });
+
+  it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted', async () => {
+    expect(
+      await rows(
+        `SELECT id, org_id, licence_number, plan, screens, reason, request_ref, created_by,
+                ends_at = starts_at AS void, starts_at <= now() AND now() < ends_at AS counts_now
+         FROM licence_grant ORDER BY id`,
+      ),
+    ).toEqual(
+      Object.values(LICENCES).map((licence) => ({
+        id: licence.id,
+        org_id: licence.org,
+        licence_number: licence.number,
+        plan: licence.plan,
+        screens: licence.screens,
+        reason: licence.reason,
+        request_ref: licence.requestRef,
+        created_by: CREATED_BY,
+        void: licence.id === LICENCES.void.id,
+        counts_now: licence.id === LICENCES.current.id,
+      })),
     );
   });
 });

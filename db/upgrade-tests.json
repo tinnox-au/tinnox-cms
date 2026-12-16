@@ -108,6 +108,11 @@
       "file": "0025_publication_asset_web_fallback.sql",
       "test": "packages/db/test/migration-0025.integration.test.ts",
       "reason": "It changes no row, column, constraint or grant: it replaces the insert guard of publication_asset, which judges only rows inserted after it, and every row the old guard took the new one takes too. The test upgrades a database at 0024 seeded by every level (published version 1 manifests with their asset rows, a web page with a fallback image), checks that no publication or publication_asset row changed, and then judges the new guard's rows."
+    },
+    {
+      "file": "0026_licence_grant.sql",
+      "test": "packages/db/test/migration-0026.integration.test.ts",
+      "reason": "It changes no existing row, column, constraint or grant: it adds one empty tenant table, licence_grant, with a column-limited SELECT for tinnox_app, and one read-only function, sec.screens_in_use. The test upgrades a database at 0025 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation gains a licence and that the new function counts the players and claims those levels left, and then judges the table's grants, isolation and constraints."
     }
   ]
 }

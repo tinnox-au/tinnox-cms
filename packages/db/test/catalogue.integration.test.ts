@@ -45,6 +45,7 @@ import {
   appPool,
   asDefiner,
   createOrg,
+  licenceNumber,
   migratorClient,
   migratorUrl,
   superuserUrl,
@@ -1206,6 +1207,15 @@ describe('[B4] tenant tables', () => {
             duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
          VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 10000, 1, 'completed', 'none', 'server', false, 'logged')`,
         [org.orgId, org.displayId, batch.rows[0]?.id, org.publicationId, org.mediaId],
+      );
+      // A licence, as TINNOX's staff tool writes one: as the migrator inside the organisation.
+      await arrange.query(
+        `INSERT INTO licence_grant
+           (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
+            created_by)
+         VALUES ($1, $2, 'essential', 1, now(), now() + interval '1 year', 'pilot',
+                 'CATALOGUE-1', 'catalogue.test')`,
+        [org.orgId, licenceNumber()],
       );
       await arrange.query('COMMIT');
     } catch (error) {

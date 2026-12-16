@@ -91,6 +91,8 @@ const PLAY_RECORD =
   'Twin of a bound or closed list of packages/contracts/src/playback.ts (PlayRecordSchema: the item index, zone, duration and plays bounds, PLAY_RECORD_ENDS, PLAY_RECORD_OBSCURED, PLAY_RECORD_CLOCKS; PLAYBACK_EVIDENCE_TYPES), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will check for each record before it writes, dropping and counting a record that fails. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side, restated there and pinned in packages/contracts/src/playback.test.ts.';
 const PLAY_BATCH =
   'Holds the counts the server writes for a stored play batch (records stored, records dropped, whether the display was over its daily limit), or the bound of the batch contract of packages/contracts/src/playback.ts (PLAY_BATCH_MAX_RECORDS; `lost` from zero), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side.';
+const LICENCE =
+  "Holds what TINNOX's staff licence commands write (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; a later slice, so nothing writes the table yet), never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); the two lengths are those of --request-ref and --executed-by in scripts/lib/provision.ts; an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
 
@@ -170,6 +172,15 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.layout.layout_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_in_bounds': { pair: 'layout zones' },
   'public.layout_zone.layout_zone_position_range': { pair: 'layout zones' },
+
+  'public.licence_grant.licence_grant_created_by_length': { reason: LICENCE },
+  'public.licence_grant.licence_grant_number_shape': { reason: LICENCE },
+  'public.licence_grant.licence_grant_period_order': { reason: LICENCE },
+  'public.licence_grant.licence_grant_plan_known': { reason: LICENCE },
+  'public.licence_grant.licence_grant_reason_known': { reason: LICENCE },
+  'public.licence_grant.licence_grant_request_ref_length': { reason: LICENCE },
+  'public.licence_grant.licence_grant_screens_range': { reason: LICENCE },
+  'public.licence_grant.licence_grant_term_max': { reason: LICENCE },
 
   'public.login_state.login_state_code_verifier_check': { reason: SERVER_VALUE },
   'public.login_state.login_state_nonce_check': { reason: SERVER_VALUE },

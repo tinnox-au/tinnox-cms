@@ -115,6 +115,11 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     crossOrg: true,
     why: "player_release and player_channel are TINNOX's own rollout state, the same for every organisation: they have no organisation column and no policy, so tinnox_app has no rights on them. Reads no organisation's rows: it takes the product, channel and pin the pointer route read from the display's own display_update row and returns the one release that channel or pin names and a key set version. A caller that invents the pin can read the manifest hash and key set version of every recorded release of a product that has a channel: nothing of an organisation, and what the public file host shows once the release's files are there, so staff record a release only after they are.",
   },
+  'sec.screens_in_use(uuid)': {
+    returns: 'integer',
+    crossOrg: false,
+    why: 'Refuses to run without an organisation context and counts only displays of that organisation: those with a player registration that is not revoked, or with a claimed pairing session that has not been past its expiry for a minute (a collection that began before the expiry may still commit), each once, leaving out the one display its caller names. It takes no organisation from its caller and returns one integer. A sec function because tinnox_app has no rights on pairing_session, where a claim whose player has not collected its credential is: without that half, claims would pass on the last licence while the players are held off the network (0026; docs/licence-phase-1-build-spec.md section 6.2).',
+  },
   'sec.session_by_id_hash(bytea,integer)': {
     returns:
       'TABLE(membership_id uuid, org_id uuid, oidc_sub text, role text, org_name text, csrf_token text, created_at timestamp with time zone, expires_at timestamp with time zone)',

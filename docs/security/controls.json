@@ -1161,7 +1161,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:542",
+      "source": "packages/db/src/sec.ts:574",
       "threats": [
         "T1"
       ],
@@ -1195,7 +1195,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:22",
+      "source": "packages/db/src/sec.ts:29",
       "controls": [
         "B4"
       ],
@@ -1549,7 +1549,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/test/catalogue.integration.test.ts:835",
+      "source": "packages/db/test/catalogue.integration.test.ts:836",
       "guard": {
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "fails closed: a body it may have misread is a problem, not fewer guards (U-9, RES-31)"

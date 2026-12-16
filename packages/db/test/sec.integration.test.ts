@@ -1,7 +1,8 @@
 /**
  * The SECURITY DEFINER functions in schema `sec`, called as the runtime role
  * tinnox_app through the typed wrappers: sessions, login state, pairing
- * (expiry, single use, concurrent claims, attempt limits) and device tokens.
+ * (expiry, single use, concurrent claims, attempt limits), the count of screens
+ * that use a licence, and device tokens.
  */
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
@@ -24,17 +25,24 @@ import {
   pairingCreate,
   pairingPoll,
   poolAsTx,
+  readOrg,
+  revokeDisplayPlayer,
+  screensInUse,
   sessionByIdHash,
   sessionCreate,
   sessionPurgeExpired,
   sessionRevoke,
   sessionRevokeUnaudited,
   sha256,
+  softDeleteDisplay,
+  withCountedLimit,
   type Autocommit,
+  type OrgTx,
 } from '../src/index.ts';
 import {
   auditScoped,
   auditUnscoped,
+  heldTransactions,
   withOrg,
   withoutOrg,
   type Pool,
@@ -955,6 +963,375 @@ describe('[B5] pairing', () => {
     // The throttled attempt did not use up the code.
     const other = await createOrg(migrator, 'Not throttled either');
     expect((await claim(other, real.code)).outcome).toBe('claimed');
+  });
+});
+
+// sec.screens_in_use (0026; docs/licence-phase-1-build-spec.md section 6.2): what the screen
+// limit of an organisation's licences is counted from. It is called through screensInUse, as
+// the pairing claim and the session summary will call it.
+describe('screens in use', () => {
+  /** How many screens of `org` use a licence now, leaving out `except`. */
+  const inUse = (org: TestOrg, except: string | null = null) =>
+    withOrg(pool, org.orgId, (tx) => screensInUse(tx, except));
+
+  /** Adds a display to an organisation; returns its id. */
+  async function addDisplay(org: TestOrg): Promise<string> {
+    const id = randomUUID();
+    await migrator.query('BEGIN');
+    await migrator.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
+    await migrator.query(
+      'INSERT INTO display (id, org_id, site_id, name, canvas_width, canvas_height) VALUES ($1, $2, $3, $4, 640, 1344)',
+      [id, org.orgId, org.siteId, `Display ${id}`],
+    );
+    await migrator.query('COMMIT');
+    return id;
+  }
+
+  /** A code claimed for the display, which no player has collected. */
+  async function claimed(org: TestOrg, displayId = org.displayId) {
+    const p = await newPairing();
+    expect((await claim(org, p.code, displayId)).outcome).toBe('claimed');
+    return p;
+  }
+
+  /** The player collects its credential: the claim becomes a registration. */
+  const collect = (p: { pairingId: string; pollingTokenHash: Buffer }) =>
+    inTx(pool, (tx) =>
+      pairingComplete(tx, {
+        pairingId: p.pairingId,
+        pollingTokenHash: p.pollingTokenHash,
+        deviceTokenHash: hash(),
+      }),
+    );
+
+  /** A player paired with the display: claimed and collected. */
+  async function paired(org: TestOrg, displayId = org.displayId): Promise<void> {
+    expect((await collect(await claimed(org, displayId))).outcome).toBe('completed');
+  }
+
+  /** The registrations and pairing sessions of an organisation, by state, as tinnox_definer. */
+  const stateOf = (org: TestOrg) =>
+    asDefiner<{ kind: string; n: number }>(
+      migrator,
+      `SELECT kind, count(*)::int AS n FROM (
+         SELECT CASE WHEN revoked_at IS NULL THEN 'registration live' ELSE 'registration revoked' END AS kind
+         FROM public.player_registration WHERE org_id = $1
+         UNION ALL
+         SELECT 'session ' || status || CASE WHEN expires_at > now() THEN '' ELSE ', past its expiry' END
+         FROM public.pairing_session WHERE org_id = $1
+       ) AS found GROUP BY kind ORDER BY kind`,
+      [org.orgId],
+    );
+
+  it('counts a display with a live player, until the player is ended', async () => {
+    const org = await createOrg(migrator, 'In use: player');
+    expect(await inUse(org)).toBe(0);
+    await paired(org);
+    expect(await inUse(org)).toBe(1);
+    expect(
+      await withOrg(pool, org.orgId, (tx) => revokeDisplayPlayer(tx, org.displayId)),
+    ).toMatchObject({ cancelledPairingIds: [] });
+    expect(await stateOf(org)).toEqual([
+      { kind: 'registration revoked', n: 1 },
+      { kind: 'session completed', n: 1 },
+    ]);
+    expect(await inUse(org)).toBe(0);
+  });
+
+  it('counts a display that was claimed before its player has collected, and still once it has', async () => {
+    const org = await createOrg(migrator, 'In use: claim');
+    const p = await claimed(org);
+    // No registration exists yet: the claim alone holds the licence.
+    expect(await stateOf(org)).toEqual([{ kind: 'session claimed', n: 1 }]);
+    expect(await inUse(org)).toBe(1);
+    expect((await collect(p)).outcome).toBe('completed');
+    expect(await stateOf(org)).toEqual([
+      { kind: 'registration live', n: 1 },
+      { kind: 'session completed', n: 1 },
+    ]);
+    expect(await inUse(org)).toBe(1);
+  });
+
+  it('counts every claim no player collects: holding players off the network frees no licence', async () => {
+    const org = await createOrg(migrator, 'In use: held off');
+    const displays = [org.displayId, await addDisplay(org), await addDisplay(org)];
+    for (const [claims, displayId] of displays.entries()) {
+      expect(await inUse(org)).toBe(claims);
+      await claimed(org, displayId);
+    }
+    expect(await inUse(org)).toBe(3);
+  });
+
+  it('stops counting a claim that a newer one replaced, that lapsed uncollected over a minute ago or that was cancelled', async () => {
+    const org = await createOrg(migrator, 'In use: ended claims');
+    await claimed(org);
+    const newer = await claimed(org);
+    // The newer claim of the same display cancelled the older one: one display, counted once.
+    expect(await stateOf(org)).toEqual([
+      { kind: 'session claimed', n: 1 },
+      { kind: 'session expired', n: 1 },
+    ]);
+    expect(await inUse(org)).toBe(1);
+
+    // Past its expiry a claim can no longer be collected. Its status stays 'claimed'. It is
+    // still counted for a minute (a collection that began before the expiry may still commit,
+    // the next test), and then no longer.
+    const expiredFor = (age: string) =>
+      asDefiner(
+        migrator,
+        'UPDATE public.pairing_session SET expires_at = now() - $2::interval WHERE id = $1',
+        [newer.pairingId, age],
+      );
+    await expiredFor('1 second');
+    expect(await stateOf(org)).toEqual([
+      { kind: 'session claimed, past its expiry', n: 1 },
+      { kind: 'session expired', n: 1 },
+    ]);
+    expect((await collect(newer)).outcome).toBe('not_claimable');
+    expect(await inUse(org)).toBe(1);
+    await expiredFor('55 seconds');
+    expect(await inUse(org)).toBe(1);
+    await expiredFor('65 seconds');
+    expect(await stateOf(org)).toEqual([
+      { kind: 'session claimed, past its expiry', n: 1 },
+      { kind: 'session expired', n: 1 },
+    ]);
+    expect(await inUse(org)).toBe(0);
+
+    const third = await claimed(org);
+    expect(await inUse(org)).toBe(1);
+    expect(await withOrg(pool, org.orgId, (tx) => pairingCancelClaims(tx, org.displayId))).toEqual([
+      third.pairingId,
+    ]);
+    expect(await inUse(org)).toBe(0);
+  });
+
+  it('counts a claim that expires while its collection is in flight, so no count sees neither half', async () => {
+    const org = await createOrg(migrator, 'In use: collect at expiry');
+    const p = await claimed(org);
+    let begun: () => void = () => undefined;
+    const collectionBegun = new Promise<void>((resolve) => {
+      begun = resolve;
+    });
+    let proceed: () => void = () => undefined;
+    const counted = new Promise<void>((resolve) => {
+      proceed = resolve;
+    });
+    // The collection, held open on a path of its own (the count opens its own transaction).
+    const collection = inTx(pool, async (collecting) => {
+      await withNoOrgSet(collecting).query('SELECT now()');
+      begun();
+      await counted;
+      return (
+        await pairingComplete(collecting, {
+          pairingId: p.pairingId,
+          pollingTokenHash: p.pollingTokenHash,
+          deviceTokenHash: hash(),
+        })
+      ).outcome;
+    });
+    try {
+      await Promise.race([
+        collectionBegun,
+        collection.then(() => Promise.reject(new Error('the collection ended before it began'))),
+      ]);
+      // The collection's transaction has begun: sec.pairing_complete judges the expiry by its
+      // start. The claim now expires, after that start and before the count's.
+      await asDefiner(
+        migrator,
+        'UPDATE public.pairing_session SET expires_at = clock_timestamp() WHERE id = $1',
+        [p.pairingId],
+      );
+      expect(await stateOf(org)).toEqual([{ kind: 'session claimed, past its expiry', n: 1 }]);
+      // The registration has not committed, and the claim is past its expiry: still counted.
+      expect(await inUse(org)).toBe(1);
+    } finally {
+      proceed();
+    }
+    expect(await collection).toBe('completed');
+    expect(await inUse(org)).toBe(1);
+  });
+
+  it('counts a display once when it has a live player and an uncollected claim at the same time', async () => {
+    const org = await createOrg(migrator, 'In use: both');
+    await paired(org);
+    // A claim always ends the display's player first, so the two meet only in rows written
+    // another way: a claimed session next to the live registration, as before migration 0010.
+    const stray = await newPairing();
+    await asDefiner(
+      migrator,
+      `UPDATE public.pairing_session
+       SET status = 'claimed', org_id = $2, display_id = $3, claimed_at = now(),
+           claimed_by_membership = $4, expires_at = now() + interval '5 minutes'
+       WHERE id = $1`,
+      [stray.pairingId, org.orgId, org.displayId, org.membershipId],
+    );
+    expect(await stateOf(org)).toEqual([
+      { kind: 'registration live', n: 1 },
+      { kind: 'session claimed', n: 1 },
+      { kind: 'session completed', n: 1 },
+    ]);
+    expect(await inUse(org)).toBe(1);
+    // A second display with a claim of its own makes two.
+    await claimed(org, await addDisplay(org));
+    expect(await inUse(org)).toBe(2);
+  });
+
+  it('keeps a display counted once while its player is replaced', async () => {
+    const org = await createOrg(migrator, 'In use: replacement');
+    await paired(org);
+    expect(await inUse(org)).toBe(1);
+    // The claim revokes the old registration in its own transaction: never two, never none.
+    const replacement = await claimed(org);
+    expect(await stateOf(org)).toEqual([
+      { kind: 'registration revoked', n: 1 },
+      { kind: 'session claimed', n: 1 },
+      { kind: 'session completed', n: 1 },
+    ]);
+    expect(await inUse(org)).toBe(1);
+    expect((await collect(replacement)).outcome).toBe('completed');
+    expect(await inUse(org)).toBe(1);
+  });
+
+  it('ignores sessions that are pending, locked or completed, and registrations that are revoked', async () => {
+    const org = await createOrg(migrator, 'In use: ignored');
+    const second = await addDisplay(org);
+    // A pending code belongs to no organisation yet.
+    await newPairing();
+    // A claimed session that wrong polling tokens locked cannot be collected.
+    const locked = await claimed(org);
+    await asDefiner(migrator, "UPDATE public.pairing_session SET status = 'locked' WHERE id = $1", [
+      locked.pairingId,
+    ]);
+    // A completed session whose registration an operator then revoked.
+    await paired(org, second);
+    await withOrg(pool, org.orgId, (tx) => revokeDisplayPlayer(tx, second));
+    expect(await stateOf(org)).toEqual([
+      { kind: 'registration revoked', n: 1 },
+      { kind: 'session completed', n: 1 },
+      { kind: 'session locked', n: 1 },
+    ]);
+    expect(await inUse(org)).toBe(0);
+  });
+
+  it('counts no deleted screen: the delete ends its player and its claims', async () => {
+    const org = await createOrg(migrator, 'In use: deleted');
+    const second = await addDisplay(org);
+    await paired(org);
+    await claimed(org, second);
+    expect(await inUse(org)).toBe(2);
+    expect(
+      await withOrg(pool, org.orgId, (tx) => softDeleteDisplay(tx, org.displayId)),
+    ).not.toBeNull();
+    expect(await inUse(org)).toBe(1);
+    expect(await withOrg(pool, org.orgId, (tx) => softDeleteDisplay(tx, second))).not.toBeNull();
+    expect(await inUse(org)).toBe(0);
+  });
+
+  it("counts each organisation by itself, and leaves out the one display it is given: NULL, an id never issued and another organisation's display leave out nothing", async () => {
+    const org = await createOrg(migrator, 'In use: mine');
+    const other = await createOrg(migrator, 'In use: theirs');
+    const withClaim = await addDisplay(org);
+    await paired(org);
+    await claimed(org, withClaim);
+    await paired(other);
+
+    expect(await inUse(org)).toBe(2);
+    expect(await inUse(other)).toBe(1);
+    // The display a claim is for is not counted against itself, whichever half holds it.
+    expect(await inUse(org, org.displayId)).toBe(1);
+    expect(await inUse(org, withClaim)).toBe(1);
+    expect(await inUse(other, other.displayId)).toBe(0);
+    // A display that uses no licence, an id never issued and another organisation's display.
+    expect(await inUse(org, await addDisplay(org))).toBe(2);
+    expect(await inUse(org, randomUUID())).toBe(2);
+    expect(await inUse(org, other.displayId)).toBe(2);
+    expect(await inUse(other, org.displayId)).toBe(1);
+    expect(await inUse(other, withClaim)).toBe(1);
+  });
+
+  it('refuses to run without an organisation context', async () => {
+    const refusal = {
+      code: PG.insufficientPrivilege,
+      message: 'screens_in_use requires an organisation context',
+    };
+    // screensInUse takes the handle of an organisation, so the call with none is sent raw.
+    await expect(
+      withoutOrg(pool, (tx) =>
+        withNoOrgSet(tx).query('SELECT sec.screens_in_use($1)', [a.displayId]),
+      ),
+    ).rejects.toMatchObject(refusal);
+    await expect(db.query('SELECT sec.screens_in_use(NULL)')).rejects.toMatchObject(refusal);
+  });
+
+  it('only reads: it answers in a read-only transaction, and beside an open claim without waiting for it', async () => {
+    const org = await createOrg(migrator, 'In use: read only');
+    await paired(org);
+    expect(await readOrg(databaseOn(pool), org.orgId, (tx) => screensInUse(tx, null))).toBe(1);
+
+    const second = await addDisplay(org);
+    const p = await newPairing();
+    await heldTransactions(pool, org.orgId, async (claiming, counting) => {
+      expect(
+        (
+          await pairingClaim(claiming.tx, {
+            code: p.code,
+            displayId: second,
+            membershipId: org.membershipId,
+            ...claimLimits,
+          })
+        ).outcome,
+      ).toBe('claimed');
+      // The claim holds its locks and has not committed. The count takes no lock, so it does
+      // not wait, and it does not see the claim: two claims are put in order by the lock a
+      // claim takes before it counts ('screen_licence', the next test), not by the count.
+      await counting.tx.query("SET LOCAL lock_timeout = '2s'");
+      expect(await screensInUse(counting.tx, null)).toBe(1);
+      await claiming.commit();
+      expect(await screensInUse(counting.tx, null)).toBe(2);
+    });
+  });
+
+  it("under the 'screen_licence' lock, a second claim for the last licence waits for the first and is then refused", async () => {
+    const org = await createOrg(migrator, 'In use: last licence');
+    // Another member and another display: the two claims share neither of the locks
+    // sec.pairing_claim takes (per member, per display), so only 'screen_licence' can hold one up.
+    const colleague = await addMember(org);
+    const second = await addDisplay(org);
+    const [mine, theirs] = [await newPairing(), await newPairing()];
+    // One licence: a claim counts the screens in use but its own, under the lock, and claims
+    // only when the count is still under the limit.
+    const claimUnderLimit = (tx: OrgTx, displayId: string, code: string, membershipId: string) =>
+      withCountedLimit(
+        tx,
+        {
+          lock: 'screen_licence',
+          count: (counting) => screensInUse(counting, displayId),
+          max: 1,
+          whenFull: () => 'limit reached' as const,
+        },
+        async () =>
+          (await pairingClaim(tx, { code, displayId, membershipId, ...claimLimits })).outcome,
+      );
+    await heldTransactions(pool, org.orgId, async (first, late) => {
+      expect(await claimUnderLimit(first.tx, org.displayId, mine.code, org.membershipId)).toBe(
+        'claimed',
+      );
+      const waiting = claimUnderLimit(late.tx, second, theirs.code, colleague);
+      await waitForLockWaiters(
+        pool,
+        first.pid,
+        1,
+        "the second claim never waited for the first one's screen_licence lock",
+        { locktype: 'advisory', waiter: waiting },
+      );
+      await first.commit();
+      // It counted after the first claim committed, and its code was not used.
+      expect(await waiting).toBe('limit reached');
+      await late.commit();
+    });
+    expect(await inUse(org)).toBe(1);
+    expect(await pollOutcome(theirs)).toBe('pending');
   });
 });
 

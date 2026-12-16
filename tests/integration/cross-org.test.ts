@@ -3,7 +3,7 @@
  * (and its own paired player) gets nothing from the first organisation, through direct
  * API requests with known ids and, underneath, through the database policies.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
@@ -41,6 +41,13 @@ import {
   type TestOrg,
 } from './support.ts';
 import { allowed, OPERATOR_ROUTE_PATTERNS } from './routes.ts';
+
+/** A random licence number in the shape licence_grant takes (0026): TNX-XXXX-XXXX, Crockford Base32. */
+function licenceNumber(): string {
+  const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const eight = Array.from(randomBytes(8), (byte) => alphabet[byte % alphabet.length]).join('');
+  return `TNX-${eight.slice(0, 4)}-${eight.slice(4)}`;
+}
 
 describe('organisation isolation through the API', () => {
   let t: TestApp;
@@ -1848,6 +1855,21 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
+    // No route writes licence_grant: TINNOX's staff tool grants a licence (0026). One in each
+    // organisation, written as that tool writes them: as the migrator inside the organisation.
+    for (const org of [orgA, orgB]) {
+      await asMigratorIn(org.orgId, (migrator) =>
+        migrator.query(
+          `INSERT INTO licence_grant
+             (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
+              created_by)
+           VALUES ($1, $2, 'essential', 1, now(), now() + interval '1 year', 'pilot',
+                   'CROSS-ORG-1', 'cross.org')
+           ON CONFLICT (org_id, request_ref) DO NOTHING`,
+          [org.orgId, licenceNumber()],
+        ),
+      );
+    }
     // Each organisation's player has stored a batch with one record of its own publication
     // (POST /player/plays, CMS-16), so both play record tables hold rows of both.
     for (const world of [a, b]) {
@@ -1865,19 +1887,33 @@ describe('organisation isolation through the API', () => {
       // Every table the runtime role can read, asked of the database: a typed list once left
       // `app` out. packages/db/test/catalogue.integration.test.ts holds that these are exactly
       // the tenant tables.
-      const readable = await client.query<{ name: string }>(
-        `SELECT c.oid::regclass::text AS name
+      const readable = await client.query<{ name: string; whole: boolean }>(
+        `SELECT c.oid::regclass::text AS name, has_table_privilege(c.oid, 'SELECT') AS whole
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
            AND (has_table_privilege(c.oid, 'SELECT') OR has_any_column_privilege(c.oid, 'SELECT'))
          ORDER BY 1`,
       );
       const tables = readable.rows.map((row) => row.name);
-      expect(tables).toEqual(expect.arrayContaining(['organization', 'app', 'audit_event']));
+      expect(tables).toEqual(
+        expect.arrayContaining(['organization', 'app', 'audit_event', 'licence_grant']),
+      );
+      // The one table the runtime role reads by column, not whole (0026): its staff columns
+      // are not the API's to read.
+      expect(readable.rows.filter((row) => !row.whole).map((row) => row.name)).toEqual([
+        'licence_grant',
+      ]);
 
       // No WHERE clause anywhere below: only the policies decide what comes back.
-      for (const table of tables) {
-        const none = await client.query(`SELECT * FROM ${table}`);
+      for (const { name: table, whole } of readable.rows) {
+        if (!whole) {
+          // SELECT * names columns the role may not read, so the database refuses it before
+          // any policy is asked; the organisation column, which it may read, shows no row.
+          await expect(client.query(`SELECT * FROM ${table}`)).rejects.toMatchObject({
+            code: '42501',
+          });
+        }
+        const none = await client.query(`SELECT ${whole ? '*' : 'org_id'} FROM ${table}`);
         expect(none.rowCount, `${table} without context`).toBe(0);
       }
       for (const [mine, theirs] of [

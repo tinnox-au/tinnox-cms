@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "95554323c21ec385d6f442171d4958716eb1d813f921c1a5a06cdb2d41435ce0"
+      "failedOn": "2026-12-17",
+      "digest": "c5c511839944742df8c9cab9c64c61bb196bb847a516f9c056ca58fb6dbdcd60"
     },
     {
       "id": "screen-isolation-off",
@@ -2188,8 +2188,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "dd9a95f7787e9c7618bb9999eaec996a2240c9a46fb586d84dd22ec61b131b9c"
+      "failedOn": "2026-12-17",
+      "digest": "83832de1283458de6a8f4a6c172997f7470cb1ab74ce05e5151196626e4aa082"
     },
     {
       "id": "schedule-playlist-key-without-org",
