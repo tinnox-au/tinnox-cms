@@ -1,0 +1,826 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import type {
+  WayfindingCoordinate,
+  WayfindingMapV2,
+  WayfindingModes,
+  WayfindingPathV2,
+  WayfindingPlaceKindV2,
+} from '@tinnox/contracts';
+import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
+import {
+  findWayfindingRouteV2,
+  type WayfindingEndV2,
+  type WayfindingProfileV2,
+  type WayfindingRouteRequestV2,
+  type WayfindingRouteV2,
+} from './wayfinding-route-v2.ts';
+import {
+  describeWayfindingRouteV2,
+  WAYFINDING_V2_STEP_KINDS,
+  type WayfindingStepV2,
+} from './wayfinding-directions-v2.ts';
+import {
+  box,
+  buildingV2,
+  checkedForTest,
+  connectorV2,
+  levelV2,
+  mapV2,
+  pathV2,
+  placeV2,
+  type Metres,
+} from './wayfinding-v2.test-support.ts';
+import { at } from './wayfinding.test-support.ts';
+
+// Properties that hold the geometry of directions honest. Every run draws a fresh seed (D11); a
+// failure prints the seed and the shrunk map, which is then committed as a plain example test
+// with its fix in wayfinding-directions-v2.test.ts, never as a seed.
+//
+// The maps are moved to the equator before anything is compared. There a degree of longitude
+// is as long as a degree of latitude, so a quarter turn of the map is exact in degrees
+// ((lon, lat) about (135, 0) to (135 - lat, lon - 135)) and the turned map keeps the 7 decimals
+// the format holds: no coordinate is rounded differently, so no case moves across a threshold by
+// rounding. A mirror (lon to 270 - lon) and a half turn are exact anywhere. An arbitrary angle
+// is not tried: it would round every coordinate to the centimetre the format keeps, and a case
+// within that of a threshold could fairly change.
+//
+// The generator draws one or two levels of an invented building. Each level has three to six
+// junctions (anywhere in 160 m by 160 m, to the decimetre), paths from each to the next with
+// up to two bends, and up to four more paths between any two with one to three bends, now and
+// then a wobble of a few centimetres or a jog of a metre, and now and then leaving its junction
+// within 40 degrees of the way to another junction (a fork); paths for walking or for both, some
+// hidden. Places of kinds worth naming and not, some hidden, some within a few metres of a
+// junction (landmarks), and a lift between the levels. The route is between two places or
+// positions, on foot, step-free or by car, for the public or the organisation.
+
+const ROUND = 1e7;
+const round7 = (value: number) => Math.round(value * ROUND) / ROUND + 0;
+
+type Move = (point: Readonly<WayfindingCoordinate>) => WayfindingCoordinate;
+/** From the fixture's latitude, -30, to the equator. */
+const toEquator: Move = ([lon, lat]) => [lon, round7(lat + 30)];
+const mirror: Move = ([lon, lat]) => [round7(270 - lon), lat];
+const quarterTurn: Move = ([lon, lat]) => [round7(135 - lat), round7(lon - 135)];
+const turns =
+  (count: number): Move =>
+  (point) => {
+    let moved: WayfindingCoordinate = [point[0], point[1]];
+    for (let n = 0; n < count; n += 1) moved = quarterTurn(moved);
+    return moved;
+  };
+
+/** Every coordinate of a geometry's nested arrays moved. */
+function moveCoordinates(value: unknown, move: Move): unknown {
+  if (!Array.isArray(value)) return value;
+  if (typeof value[0] === 'number') return move(value as unknown as WayfindingCoordinate);
+  return value.map((inner) => moveCoordinates(inner, move));
+}
+
+function moveMap(map: WayfindingMapV2, move: Move): WayfindingMapV2 {
+  const copy = structuredClone(map);
+  for (const layer of [
+    copy.levels,
+    copy.buildings,
+    copy.areas,
+    copy.places,
+    copy.paths,
+    copy.connectors,
+  ]) {
+    for (const feature of layer.features) {
+      const geometry = feature.geometry as { coordinates: unknown };
+      geometry.coordinates = moveCoordinates(geometry.coordinates, move);
+    }
+  }
+  return copy;
+}
+
+function moveEnd(end: WayfindingEndV2, move: Move): WayfindingEndV2 {
+  if (end.kind === 'place') return end;
+  const [lon, lat] = move([end.lon, end.lat]);
+  return { ...end, lon, lat };
+}
+
+const metres = fc.integer({ min: -800, max: 800 }).map((dm) => dm / 10);
+const point: fc.Arbitrary<Metres> = fc.tuple(metres, metres);
+
+interface GenPath {
+  readonly from: number;
+  readonly to: number;
+  readonly bends: readonly Metres[];
+  readonly modes: WayfindingModes;
+  readonly hidden: boolean;
+  /** 0: none; 1: a wobble of a few centimetres in the middle of the first segment; 2: a jog of a metre. */
+  readonly noise: 0 | 1 | 2;
+  /**
+   * A fork: the path leaves its junction 10 m toward junction `toward`, turned by `angleDeg`,
+   * so that it leaves close to a path that goes there.
+   */
+  readonly fork: { readonly toward: number; readonly angleDeg: number } | null;
+}
+
+interface GenPlace {
+  /** Where it is: from junction `near` when that is not null, else from the map's centre. */
+  readonly at: Metres;
+  readonly near: number | null;
+  readonly kind: WayfindingPlaceKindV2;
+  readonly hidden: boolean;
+}
+
+interface GenLevel {
+  readonly junctions: readonly Metres[];
+  readonly paths: readonly GenPath[];
+  readonly places: readonly GenPlace[];
+}
+
+interface GenEnd {
+  readonly level: number;
+  readonly place: number | null;
+  readonly at: Metres;
+}
+
+interface Case {
+  readonly levels: readonly GenLevel[];
+  readonly lift: readonly [number, number];
+  readonly from: GenEnd;
+  readonly to: GenEnd;
+  readonly profile: WayfindingProfileV2;
+  readonly audience: 'public' | 'all';
+}
+
+const genPath = (junctions: number, from: number, to: number, minBends: number) =>
+  fc.record({
+    from: fc.constant(from),
+    to: fc.constant(to),
+    bends: fc.array(point, { minLength: minBends, maxLength: minBends + 2 }),
+    modes: fc.constantFrom<WayfindingModes>('walk', 'both'),
+    hidden: fc.integer({ min: 0, max: 5 }).map((n) => n === 0 && junctions > 0 && minBends > 0),
+    noise: fc.constantFrom<0 | 1 | 2>(0, 0, 1, 2),
+    fork:
+      minBends > 0
+        ? fc.option(
+            fc.record({
+              toward: fc.nat({ max: Math.max(0, junctions - 1) }),
+              angleDeg: fc.integer({ min: -40, max: 40 }),
+            }),
+            { freq: 2 },
+          )
+        : fc.constant(null),
+  });
+
+const genLevel: fc.Arbitrary<GenLevel> = fc
+  .uniqueArray(point, {
+    minLength: 3,
+    maxLength: 6,
+    selector: ([e, n]) => `${String(e)},${String(n)}`,
+  })
+  .chain((junctions) => {
+    const count = junctions.length;
+    const chain = junctions.slice(1).map((_, n) => genPath(0, n, n + 1, 0));
+    const extra = fc.array(
+      fc
+        .tuple(fc.nat({ max: count - 1 }), fc.nat({ max: count - 2 }))
+        .chain(([a, b]) => genPath(count, a, b >= a ? b + 1 : b, 1)),
+      { maxLength: 4 },
+    );
+    const places = fc.array(
+      fc.record({
+        at: fc.oneof(
+          point,
+          fc
+            .tuple(fc.integer({ min: -80, max: 80 }), fc.integer({ min: -80, max: 80 }))
+            .map(([e, n]): Metres => [e / 10, n / 10]),
+        ),
+        near: fc.option(fc.nat({ max: count - 1 })),
+        kind: fc.constantFrom<WayfindingPlaceKindV2>(
+          'room',
+          'information',
+          'toilet',
+          'shop',
+          'cafe',
+          'office',
+        ),
+        hidden: fc.integer({ min: 0, max: 3 }).map((n) => n === 0),
+      }),
+      { minLength: 2, maxLength: 6 },
+    );
+    return fc.record({
+      junctions: fc.constant(junctions),
+      paths: fc.tuple(fc.tuple(...chain), extra).map(([a, b]) => [...a, ...b]),
+      places,
+    });
+  });
+
+const genEnd = (levels: number): fc.Arbitrary<GenEnd> =>
+  fc.record({
+    level: fc.nat({ max: levels - 1 }),
+    place: fc.option(fc.nat({ max: 5 }), { freq: 3 }),
+    at: point,
+  });
+
+const caseArb: fc.Arbitrary<Case> = fc
+  .array(genLevel, { minLength: 1, maxLength: 2 })
+  .chain((levels) =>
+    fc.record({
+      levels: fc.constant(levels),
+      lift: fc.tuple(fc.nat({ max: 5 }), fc.nat({ max: 5 })),
+      from: genEnd(levels.length),
+      to: genEnd(levels.length),
+      profile: fc.constantFrom<WayfindingProfileV2>(
+        { kind: 'walk' },
+        { kind: 'step_free' },
+        { kind: 'vehicle', heightM: 2 },
+      ),
+      audience: fc.constantFrom<'public' | 'all'>('public', 'public', 'all'),
+    }),
+  );
+
+const levelRef = (level: number) => `l${String(level)}`;
+
+/** The points of a path: its junctions, its bends, and its noise in the first segment. */
+function pathPoints(level: GenLevel, path: GenPath): Metres[] {
+  const start = level.junctions[path.from] ?? [0, 0];
+  const end = level.junctions[path.to] ?? [0, 0];
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const toward = path.fork === null ? undefined : level.junctions[path.fork.toward];
+  const forked: Metres | null =
+    path.fork === null || toward === undefined || (toward[0] === start[0] && toward[1] === start[1])
+      ? null
+      : (() => {
+          const angle =
+            Math.atan2(toward[1] - start[1], toward[0] - start[0]) +
+            (path.fork.angleDeg * Math.PI) / 180;
+          return [round(start[0] + 10 * Math.cos(angle)), round(start[1] + 10 * Math.sin(angle))];
+        })();
+  const next = forked ?? path.bends[0] ?? end;
+  const points: Metres[] = [start];
+  const along = (t: number, side: number): Metres => {
+    const [dx, dy] = [next[0] - start[0], next[1] - start[1]];
+    const length = Math.hypot(dx, dy) || 1;
+    return [
+      round(start[0] + t * dx - (side * dy) / length),
+      round(start[1] + t * dy + (side * dx) / length),
+    ];
+  };
+  if (path.noise === 1) points.push(along(0.5, 0.05));
+  if (path.noise === 2) points.push(along(0.4, 0), along(0.4, 1), along(0.42, 1), along(0.42, 0));
+  if (forked !== null) points.push(forked);
+  points.push(...path.bends, end);
+  // No two points in a row the same, and none of no length: the drawing must stay a path.
+  return points.filter(
+    (p, n) => n === 0 || p[0] !== points[n - 1]?.[0] || p[1] !== points[n - 1]?.[1],
+  );
+}
+
+function placeAt(level: GenLevel, place: GenPlace): Metres {
+  const junction = place.near === null ? undefined : level.junctions[place.near];
+  if (junction === undefined) return place.at;
+  const round = (value: number) => Math.round(value * 10) / 10;
+  return [round(junction[0] + place.at[0] / 10), round(junction[1] + place.at[1] / 10)];
+}
+
+function mapFor(c: Case): WayfindingMapV2 {
+  const area = box(-120, -120, 120, 120);
+  const places = c.levels.flatMap((level, l) =>
+    level.places.map((p, n) =>
+      placeV2(
+        `p${String(l)}-${String(n)}`,
+        levelRef(l),
+        p.kind,
+        p.hidden ? `Hidden ${String(l)}.${String(n)}` : `Place ${String(l)}.${String(n)}`,
+        placeAt(level, p),
+        { audience: p.hidden ? 'hidden' : 'public' },
+      ),
+    ),
+  );
+  const paths: WayfindingPathV2[] = c.levels.flatMap((level, l) =>
+    level.paths.map((path, n) =>
+      pathV2(levelRef(l), pathPoints(level, path), {
+        ref: `w${String(l)}-${String(n)}`,
+        name: n % 3 === 0 ? `Way ${String(l)}.${String(n)}` : null,
+        modes: path.modes,
+        audience: path.hidden ? 'hidden' : 'public',
+      }),
+    ),
+  );
+  const lift = (l: number) => {
+    const level = c.levels[l];
+    const junction = level?.junctions[(c.lift[l] ?? 0) % level.junctions.length];
+    return junction ?? [0, 0];
+  };
+  const map = mapV2({
+    levels: c.levels.map((_, l) =>
+      levelV2(levelRef(l), l, area, { building: 'b', name: `Floor ${String(l)}` }),
+    ),
+    buildings: [buildingV2('b', area, 'Test Building')],
+    places,
+    paths,
+    connectors:
+      c.levels.length === 2
+        ? [
+            connectorV2(
+              'lift',
+              'lift',
+              [
+                [levelRef(0), lift(0)],
+                [levelRef(1), lift(1)],
+              ],
+              { name: 'The Lift' },
+            ),
+          ]
+        : [],
+  });
+  return moveMap(map, toEquator);
+}
+
+function endFor(c: Case, end: GenEnd): WayfindingEndV2 {
+  const level = c.levels[end.level];
+  if (end.place !== null && level !== undefined && level.places.length > 0) {
+    return {
+      kind: 'place',
+      ref: `p${String(end.level)}-${String(end.place % level.places.length)}`,
+    };
+  }
+  const [lon, lat] = toEquator(at(...end.at));
+  return { kind: 'position', level: levelRef(end.level), lon, lat, accuracyM: 25 };
+}
+
+function requestFor(c: Case): WayfindingRouteRequestV2 {
+  return { from: endFor(c, c.from), to: endFor(c, c.to), profile: c.profile, audience: c.audience };
+}
+
+const graphOf = (map: WayfindingMapV2): WayfindingGraphV2 =>
+  buildWayfindingGraphV2(checkedForTest(map));
+
+function directions(
+  map: WayfindingMapV2,
+  request: WayfindingRouteRequestV2,
+): {
+  graph: WayfindingGraphV2;
+  route: WayfindingRouteV2;
+  steps: readonly WayfindingStepV2[];
+} | null {
+  const graph = graphOf(map);
+  const route = findWayfindingRouteV2(graph, request);
+  if (route.kind !== 'route') return null;
+  return { graph, route, steps: describeWayfindingRouteV2(route, graph) };
+}
+
+/** What a step says, without where it is. */
+const said = (step: WayfindingStepV2) => ({
+  kind: step.kind,
+  text: step.text,
+  turn: step.turn,
+  side: step.side,
+  saidM: step.saidM,
+  names: step.names,
+  level: step.level.ref,
+  toLevel: step.toLevel?.ref ?? null,
+  leg: step.leg,
+  change: step.change,
+  offPathSaid: step.offPathM !== null,
+  clearanceM: step.clearanceM,
+  exit: step.exit,
+  needsMap: step.needsMap,
+  parts: step.parts,
+});
+
+/**
+ * Where a step is and how far it goes may differ by float noise between a map and its moved
+ * copy, and by up to a centimetre where the route finder puts an end on a junction within its
+ * `nodeSnapM` in one and not the other; what a step says may not differ at all.
+ */
+const CENTIMETRE_M = 0.01;
+const CENTIMETRE_DEG = 1e-7;
+
+function expectSameGeometry(
+  a: readonly WayfindingStepV2[],
+  b: readonly WayfindingStepV2[],
+  move: Move,
+): void {
+  a.forEach((step, n) => {
+    const other = b[n];
+    expect(Math.abs((other?.distanceM ?? Infinity) - step.distanceM)).toBeLessThan(CENTIMETRE_M);
+    const [lon, lat] = move(step.point);
+    expect(Math.abs((other?.point[0] ?? Infinity) - lon)).toBeLessThan(CENTIMETRE_DEG);
+    expect(Math.abs((other?.point[1] ?? Infinity) - lat)).toBeLessThan(CENTIMETRE_DEG);
+  });
+}
+
+const swapSides = (text: string) =>
+  text.replace(/\b(left|right)\b/g, (word) => (word === 'left' ? 'right' : 'left'));
+const SWAPPED: Record<string, string> = {
+  slight_left: 'slight_right',
+  left: 'right',
+  sharp_left: 'sharp_right',
+  keep_left: 'keep_right',
+};
+for (const [a, b] of Object.entries(SWAPPED)) SWAPPED[b] = a;
+const swapTurn = (turn: string | null) => (turn === null ? null : (SWAPPED[turn] ?? turn));
+const swapSide = (side: string | null) =>
+  side === 'left' ? 'right' : side === 'right' ? 'left' : side;
+
+describe('describeWayfindingRouteV2: properties', () => {
+  it('self-check: the generator draws maps the route finder routes on, with turns and changes', () => {
+    let routes = 0;
+    let turnSteps = 0;
+    let changes = 0;
+    fc.assert(
+      fc.property(caseArb, (c) => {
+        const found = directions(mapFor(c), requestFor(c));
+        if (found === null) return;
+        routes += 1;
+        turnSteps += found.steps.filter((step) => step.kind === 'turn').length;
+        changes += found.route.changes.length;
+      }),
+      { numRuns: 300 },
+    );
+    expect(routes).toBeGreaterThan(100);
+    expect(turnSteps).toBeGreaterThan(100);
+    expect(changes).toBeGreaterThan(10);
+  });
+
+  it('covers the route: distances add up, every point is on it, the same route gives the same steps', () => {
+    fc.assert(
+      fc.property(caseArb, (c) => {
+        const found = directions(mapFor(c), requestFor(c));
+        if (found === null) return;
+        const { route, steps, graph } = found;
+        const total = steps.reduce((sum, step) => sum + step.distanceM, 0);
+        expect(total).toBeCloseTo(route.lengthM, 6);
+        const onRoute = new Set(
+          route.legs.flatMap((leg) => leg.coordinates.map((p) => p.join(','))),
+        );
+        for (const step of steps) {
+          expect(onRoute.has(step.point.join(','))).toBe(true);
+          expect(step.line[0]).toEqual(step.point);
+          expect(step.distanceM).toBeGreaterThanOrEqual(0);
+          expect(WAYFINDING_V2_STEP_KINDS).toContain(step.kind);
+          // Every name is in the sentence, in order; what is left is our own words.
+          let rest = step.text;
+          for (const name of step.names) {
+            const index = rest.indexOf(name.name);
+            expect(index).toBeGreaterThanOrEqual(0);
+            rest = rest.slice(0, index) + rest.slice(index + name.name.length);
+          }
+          expect(rest).toMatch(/^[A-Za-z0-9 .,-]*$/);
+          if (route.audience === 'public') expect(step.text).not.toMatch(/Hidden/);
+          if (route.profile === 'vehicle') expect(step.text).not.toMatch(/\bwalk/i);
+        }
+        expect(steps.at(-1)?.kind).toBe('arrive');
+        expect(steps[0]?.kind).toBe(steps.length === 1 ? 'arrive' : 'start');
+        expect(describeWayfindingRouteV2(route, graph)).toEqual(steps);
+        expect(describeWayfindingRouteV2(structuredClone(route), graph)).toEqual(steps);
+      }),
+    );
+  });
+
+  it('mirroring the map left to right swaps every left and right, and nothing else, at 35 S, 0 and 60 N', () => {
+    fc.assert(
+      fc.property(caseArb, fc.constantFrom(-35, 0, 60), (c, latitude) => {
+        // A move north or south is exact in degrees: the map keeps its 7 decimals.
+        const there: Move = ([lon, lat]) => [lon, round7(lat + latitude)];
+        const map = moveMap(mapFor(c), there);
+        const request = requestFor(c);
+        const moved = {
+          ...request,
+          from: moveEnd(request.from, there),
+          to: moveEnd(request.to, there),
+        };
+        const before = directions(map, moved);
+        const after = directions(moveMap(map, mirror), {
+          ...moved,
+          from: moveEnd(moved.from, mirror),
+          to: moveEnd(moved.to, mirror),
+        });
+        expect(after === null).toBe(before === null);
+        if (before === null || after === null) return;
+        expect(after.steps.map(said)).toEqual(
+          before.steps.map((step) => ({
+            ...said(step),
+            text: swapSides(step.text),
+            turn: swapTurn(step.turn),
+            side: swapSide(step.side),
+            parts: step.parts.map((part) =>
+              part.kind === 'text' ? { ...part, text: swapSides(part.text) } : part,
+            ),
+          })),
+        );
+        expectSameGeometry(before.steps, after.steps, mirror);
+      }),
+    );
+  });
+
+  it('turning the map changes no step', () => {
+    fc.assert(
+      fc.property(caseArb, fc.integer({ min: 1, max: 3 }), (c, quarters) => {
+        const map = mapFor(c);
+        const request = requestFor(c);
+        const move = turns(quarters);
+        const before = directions(map, request);
+        const after = directions(moveMap(map, move), {
+          ...request,
+          from: moveEnd(request.from, move),
+          to: moveEnd(request.to, move),
+        });
+        expect(after === null).toBe(before === null);
+        if (before === null || after === null) return;
+        expect(after.steps.map(said)).toEqual(before.steps.map(said));
+        expectSameGeometry(before.steps, after.steps, move);
+      }),
+    );
+  });
+
+  it('reversing the direction a path is drawn in changes no step', () => {
+    fc.assert(
+      fc.property(caseArb, fc.array(fc.boolean(), { minLength: 20, maxLength: 20 }), (c, flips) => {
+        const map = mapFor(c);
+        const request = requestFor(c);
+        const reversed = structuredClone(map);
+        reversed.paths.features.forEach((path, n) => {
+          if (flips[n % flips.length] === true) path.geometry.coordinates.reverse();
+        });
+        const before = directions(map, request);
+        const after = directions(reversed, request);
+        expect(after === null).toBe(before === null);
+        if (before === null || after === null) return;
+        expect(after.steps.map(said)).toEqual(before.steps.map(said));
+        expectSameGeometry(before.steps, after.steps, (p) => [p[0], p[1]]);
+      }),
+    );
+  });
+
+  // Junctions against a reference written here from the angles alone. The maps are drawn in
+  // metres and put at 35 S, the equator or 60 N straight from those metres (one rounding to the
+  // 7 decimals the format keeps), so left and right are tried where a degree of longitude is far
+  // shorter than one of latitude. A case within a degree or two of a threshold is not compared:
+  // that rounding moves an angle over a short segment by up to about half a degree.
+
+  const LATITUDES = [-35, 0, 60] as const;
+  const METRES_PER_DEGREE = (6_371_008.8 * Math.PI) / 180;
+  const norm = (angle: number) => {
+    let a = angle % 360;
+    if (a > 180) a -= 360;
+    if (a <= -180) a += 360;
+    return a;
+  };
+  const toward = (from: Metres, angle: number, length: number): Metres => [
+    from[0] + length * Math.cos((angle * Math.PI) / 180),
+    from[1] + length * Math.sin((angle * Math.PI) / 180),
+  ];
+
+  /** A one-level map drawn in metres, at `latitude`, longitude 135. */
+  function drawnAt(
+    latitude: number,
+    paths: readonly { readonly ref: string; readonly points: readonly Metres[] }[],
+    places: readonly { readonly ref: string; readonly at: Metres }[],
+  ): WayfindingMapV2 {
+    const scale = METRES_PER_DEGREE * Math.cos((latitude * Math.PI) / 180);
+    const pt = ([east, north]: Metres): WayfindingCoordinate => [
+      round7(135 + east / scale),
+      round7(latitude + north / METRES_PER_DEGREE),
+    ];
+    const corners = box(-120, -120, 120, 120);
+    const map = mapV2({
+      levels: [levelV2('f', 0, corners)],
+      places: places.map((p) => placeV2(p.ref, 'f', 'room', p.ref === 'b' ? 'End' : 'Start', p.at)),
+      paths: paths.map((p) => pathV2('f', p.points, { ref: p.ref })),
+    });
+    const level = map.levels.features[0];
+    if (level !== undefined)
+      level.geometry.coordinates = [[...corners, corners[0] ?? [0, 0]].map(pt)];
+    map.places.features.forEach((feature, n) => {
+      feature.geometry.coordinates = pt(places[n]?.at ?? [0, 0]);
+    });
+    map.paths.features.forEach((feature, n) => {
+      feature.geometry.coordinates = (paths[n]?.points ?? []).map(pt);
+    });
+    return map;
+  }
+
+  const AB_WALK = {
+    from: { kind: 'place', ref: 'a' },
+    to: { kind: 'place', ref: 'b' },
+    profile: { kind: 'walk' },
+  } as const;
+  const turnsSaid = (steps: readonly WayfindingStepV2[]) =>
+    steps.filter((step) => step.kind === 'turn').map((step) => [step.turn, step.exit] as const);
+
+  /** The word for a turn of `angle` degrees, positive left, as the plan's thresholds give it. */
+  function wordFor(angle: number): string | null {
+    const size = Math.abs(angle);
+    if (size < 20) return null;
+    if (size >= 165) return 'around';
+    const side = angle > 0 ? 'left' : 'right';
+    return size < 50 ? `slight_${side}` : size >= 130 ? `sharp_${side}` : side;
+  }
+
+  /**
+   * What a junction says, from the route's angle off straight on and the other ways' (positive
+   * left). Near straight, a way about as straight or close beside makes it "keep"; a full turn
+   * with another way on its side of the same word, or close beside, counts from the way in.
+   */
+  function reference(
+    route: number,
+    others: readonly number[],
+  ): readonly [string, number | null] | null {
+    // With no other way there is no choice: only a corner of 50 degrees or more is said.
+    if (others.length === 0) {
+      const word = Math.abs(route) < 50 ? null : wordFor(route);
+      return word === null ? null : [word, null];
+    }
+    if (Math.abs(route) < 50) {
+      const near = others.filter(
+        (other) => Math.abs(norm(other - route)) < 30 || Math.abs(other) <= Math.abs(route) + 15,
+      );
+      if (near.length === 0) {
+        const word = wordFor(route);
+        return word === null ? null : [word, null];
+      }
+      if (near.every((other) => other < route)) return ['keep_left', null];
+      if (near.every((other) => other > route)) return ['keep_right', null];
+      return ['keep_middle', null];
+    }
+    const word = wordFor(route);
+    if (word === null || word === 'around') return word === null ? null : [word, null];
+    const mine = others.filter(
+      (other) =>
+        Math.sign(other) === Math.sign(route) && Math.abs(other) >= 20 && Math.abs(other) < 165,
+    );
+    if (!mine.some((other) => wordFor(other) === word || Math.abs(norm(other - route)) < 30)) {
+      return [word, null];
+    }
+    return [word, 1 + mine.filter((other) => Math.abs(other) > Math.abs(route)).length];
+  }
+
+  /** Whether an angle lies within `margin` degrees of one of `thresholds`, by size. */
+  const nearAny = (value: number, thresholds: readonly number[], margin: number) =>
+    thresholds.some((threshold) => Math.abs(Math.abs(value) - threshold) < margin);
+  const WORD_EDGES = [20, 50, 130, 165];
+
+  it('says at one junction, at any latitude, what a reference from its angles alone says; mirrored, mirrored', () => {
+    const starArb = fc.record({
+      latitude: fc.constantFrom(...LATITUDES),
+      inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
+      route: fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10),
+      others: fc.array(
+        fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10),
+        { maxLength: 3 },
+      ),
+    });
+    let keeps = 0;
+    let counted = 0;
+    fc.assert(
+      fc.property(starArb, ({ latitude, inDeg, route, others }) => {
+        // Ways never along the way back, the route's way or each other.
+        if (Math.abs(norm(route - 180)) < 8) return;
+        if (
+          others.some(
+            (o, n) =>
+              Math.abs(norm(o - 180)) < 8 ||
+              Math.abs(norm(o - route)) < 3 ||
+              others.slice(0, n).some((p) => Math.abs(norm(o - p)) < 3),
+          )
+        ) {
+          return;
+        }
+        const margin = 1.5;
+        if (nearAny(route, WORD_EDGES, margin)) return;
+        if (
+          others.some(
+            (o) =>
+              nearAny(o, WORD_EDGES, margin) ||
+              Math.abs(Math.abs(norm(o - route)) - 30) < margin ||
+              Math.abs(Math.abs(o) - (Math.abs(route) + 15)) < margin ||
+              Math.abs(Math.abs(o) - Math.abs(route)) < margin,
+          )
+        ) {
+          return;
+        }
+        const J: Metres = [0, 0];
+        const map = drawnAt(
+          latitude,
+          [
+            { ref: 'in', points: [toward(J, inDeg + 180, 40), J] },
+            { ref: 'out', points: [J, toward(J, inDeg + route, 40)] },
+            ...others.map((o, n) => ({
+              ref: `side${String(n)}`,
+              points: [J, toward(J, inDeg + o, 30)],
+            })),
+          ],
+          [
+            { ref: 'a', at: toward(J, inDeg + 180, 40.4) },
+            { ref: 'b', at: toward(J, inDeg + route, 42) },
+          ],
+        );
+        const expected = reference(route, others);
+        if (expected?.[0].startsWith('keep') === true) keeps += 1;
+        if (expected?.[1] !== null && expected !== null) counted += 1;
+        const before = directions(map, AB_WALK);
+        const after = directions(moveMap(map, mirror), AB_WALK);
+        if (before === null || after === null) throw new Error('a star always routes');
+        expect(turnsSaid(before.steps)).toEqual(expected === null ? [] : [expected]);
+        expect(turnsSaid(after.steps)).toEqual(
+          expected === null ? [] : [[swapTurn(expected[0]), expected[1]]],
+        );
+      }),
+      { numRuns: 800 },
+    );
+    expect(keeps).toBeGreaterThan(20);
+    expect(counted).toBeGreaterThan(20);
+  });
+
+  it('says both of two junctions closer together than the fold, each measured alone', () => {
+    const angle = fc.integer({ min: -1600, max: 1600 }).map((n) => n / 10);
+    const twoArb = fc.record({
+      latitude: fc.constantFrom(...LATITUDES),
+      inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
+      first: angle,
+      second: angle,
+      gap: fc.integer({ min: 15, max: 50 }).map((n) => n / 10),
+      sides: fc.tuple(fc.integer({ min: 0, max: 900 }), fc.integer({ min: 0, max: 900 })),
+    });
+    fc.assert(
+      fc.property(twoArb, ({ latitude, inDeg, first, second, gap, sides }) => {
+        if (nearAny(first, WORD_EDGES, 2) || nearAny(second, WORD_EDGES, 2)) return;
+        // Each junction has one side way, on the other side of its turn and well off it, so the
+        // turn is told by its word alone.
+        const sideOf = (turn: number, pick: number) => {
+          const size = Math.max(Math.abs(turn) + 30, 60) + (pick / 900) * 20;
+          if (size > 165) return null;
+          return (turn >= 0 ? -1 : 1) * size;
+        };
+        const side1 = sideOf(first, sides[0]);
+        const side2 = sideOf(second, sides[1]);
+        if (side1 === null || side2 === null) return;
+        const J1: Metres = [0, 0];
+        const heading2 = inDeg + first;
+        const J2 = toward(J1, heading2, gap);
+        const out = heading2 + second;
+        const map = drawnAt(
+          latitude,
+          [
+            { ref: 'in', points: [toward(J1, inDeg + 180, 30), J1] },
+            { ref: 'link', points: [J1, J2] },
+            { ref: 'out', points: [J2, toward(J2, out, 30)] },
+            { ref: 'side1', points: [J1, toward(J1, inDeg + side1, 20)] },
+            { ref: 'side2', points: [J2, toward(J2, heading2 + side2, 20)] },
+          ],
+          [
+            { ref: 'a', at: toward(J1, inDeg + 180, 30.4) },
+            { ref: 'b', at: toward(J2, out, 32) },
+          ],
+        );
+        const found = directions(map, AB_WALK);
+        if (found === null) throw new Error('two junctions always route');
+        if (found.route.legs[0]?.pieces.map((piece) => piece.ref).join() !== 'in,link,out') return;
+        const expected = [wordFor(first), wordFor(second)]
+          .filter((word) => word !== null)
+          .map((word) => [word, null] as const);
+        expect(turnsSaid(found.steps)).toEqual(expected);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("says the destination's side right when it lies within a few metres after a turn", () => {
+    const arriveArb = fc.record({
+      latitude: fc.constantFrom(...LATITUDES),
+      inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
+      turn: fc.integer({ min: 500, max: 1600 }).map((n) => n / 10),
+      leftTurn: fc.boolean(),
+      along: fc.integer({ min: 10, max: 45 }).map((n) => n / 10),
+      off: fc.integer({ min: 6, max: 15 }).map((n) => n / 10),
+      leftSide: fc.boolean(),
+    });
+    let compared = 0;
+    fc.assert(
+      fc.property(arriveArb, ({ latitude, inDeg, turn, leftTurn, along, off, leftSide }) => {
+        const J: Metres = [0, 0];
+        const out = inDeg + (leftTurn ? turn : -turn);
+        const end = toward(toward(J, out, along), out + (leftSide ? 90 : -90), off);
+        const map = drawnAt(
+          latitude,
+          [
+            { ref: 'in', points: [toward(J, inDeg + 180, 30), J] },
+            { ref: 'out', points: [J, toward(J, out, 6)] },
+            { ref: 'on', points: [J, toward(J, inDeg, 30)] },
+          ],
+          [
+            { ref: 'a', at: toward(J, inDeg + 180, 30.4) },
+            { ref: 'b', at: end },
+          ],
+        );
+        const found = directions(map, AB_WALK);
+        if (found === null) throw new Error('a turn always routes');
+        // Only where the destination's door is on the way out, after the turn.
+        const pieces = found.route.legs[0]?.pieces ?? [];
+        if (pieces.at(-1)?.ref !== 'out' || pieces.length !== 2) return;
+        compared += 1;
+        expect(found.steps.at(-1)?.side).toBe(leftSide ? 'left' : 'right');
+      }),
+      { numRuns: 500 },
+    );
+    expect(compared).toBeGreaterThan(200);
+  });
+});
