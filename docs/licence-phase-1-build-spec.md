@@ -253,7 +253,7 @@ licence: {
 }
 ```
 
-The list is capped at the 50 newest. The staff id, the request reference and the reason stay in the row and the audit log: the customer does not see them.
+The list is capped at the 50 newest. The summary carries no staff id, request reference or reason. Those stay in the row and in the detail of the `org.licence_grant` and `org.licence_end` audit rows. An organisation's Owners and Admins (`audit.read`) see that detail in their activity log (`GET /api/audit`), just as they already see the request reference and staff id of `membership.create` and `org.feature_set`. Michael chose this on 2026-12-17: "Yes, show them".
 
 ### 6.5 Error codes
 
@@ -296,7 +296,7 @@ The list is capped at the 50 newest. The staff id, the request reference and the
 
 The repository's rule: a migration, a grant to a database role, a `sec.*` function, an allow-list or register entry and a decision-register row are the owner's to approve. Each item has a recommendation.
 
-**APPROVED by Michael, 2026-12-16.** Asked "Do you approve the recommended choices in section 10: yes to all, or do you have changes?", he answered: "Yes to all". So every "Recommended" column below is what is built. Two things his answer could not supply and are still his to give: the names for item 19, and his reading of the drafted decision-register row of item 14 before the enforcement slices merge.
+**APPROVED by Michael, 2026-12-16.** Asked "Do you approve the recommended choices in section 10: yes to all, or do you have changes?", he answered: "Yes to all". So every "Recommended" column below is what is built. Two things his answer could not supply and are still his to give: the names for item 19, and his reading of the drafted decision-register row of item 14 before the enforcement slices merge. On 2026-12-17 he also decided that a customer's Owners and Admins see the request reference, staff id and reason in the licence audit rows (section 6.4). Asked whether they should, he answered: "Yes, show them".
 
 **A. The database (needed before slice S2).**
 
