@@ -980,6 +980,26 @@ function turnsOf(
       groups.push([vertex]);
     }
   }
+  // Junctions of a cluster that is not merged: each is bounded at its sibling with no floor,
+  // so each reads its own corner, which has the side of the cluster's sum.
+  const siblings = new Set<number>();
+  // A cluster is merged only while its corners, added up without wrapping, lie strictly between
+  // -180 and 180 degrees: then its wrapped net turn (in before the first, out after the last)
+  // has the same side as that sum, and a merge can never swap left and right. Otherwise (two
+  // real sharp turns under 1 m apart, which the checker accepts indoors down to 0.5 m) its
+  // junctions are judged one by one, each bounded as any junction is.
+  for (let k = groups.length - 1; k >= 0; k -= 1) {
+    const group = item(groups, k);
+    let sum = 0;
+    for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) sum += item(raw, n);
+    if (group.length > 1 && Math.abs(sum) >= 180) {
+      groups.splice(k, 1, ...group.map((vertex) => [vertex]));
+      for (let n = 1; n < group.length; n += 1) {
+        siblings.add(item(group, n - 1));
+        siblings.add(item(group, n));
+      }
+    }
+  }
   const inJunction = new Set<number>();
   for (const group of groups) {
     for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) inJunction.add(n);
@@ -1086,14 +1106,14 @@ function turnsOf(
     if (group === undefined) return;
     const before = marks[k - 1];
     const after = marks[k + 1];
-    const back = Math.min(
-      Math.max(before === undefined ? 0 : s(before[1]), at(previousSharp, first)),
-      s(first) - d.lookFloorM,
+    const backLimit = Math.max(before === undefined ? 0 : s(before[1]), at(previousSharp, first));
+    const aheadLimit = Math.min(
+      after === undefined ? line.length : s(after[0]),
+      at(nextSharp, last),
     );
-    const ahead = Math.max(
-      Math.min(after === undefined ? line.length : s(after[0]), at(nextSharp, last)),
-      s(last) + d.lookFloorM,
-    );
+    const sibling = siblings.has(first);
+    const back = sibling ? backLimit : Math.min(backLimit, s(first) - d.lookFloorM);
+    const ahead = sibling ? aheadLimit : Math.max(aheadLimit, s(last) + d.lookFloorM);
     const inBearing = wayIn(first, back);
     const others = group.flatMap((vertex) => ways.get(vertex) ?? []);
     const said = junctionTurn(
