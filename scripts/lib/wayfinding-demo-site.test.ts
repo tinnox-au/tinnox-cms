@@ -208,7 +208,13 @@ describe('the demo shopping centre', () => {
   it('hides the plant room and the service corridor, and keeps them off the public network', () => {
     const hidden = (items: { properties: { audience: string; ref: string | null } }[]) =>
       items.filter((i) => i.properties.audience === 'hidden').map((i) => i.properties.ref);
-    expect(hidden(map.areas.features)).toEqual(['plant-room', 'service-corridor']);
+    // The twelve storage rooms at the corners of the shop levels are hidden as well.
+    const corners = ['g', 'l1', 'l2'].flatMap((level) =>
+      ['sw', 'se', 'nw', 'ne'].map((where) => `corner-${level}-${where}`),
+    );
+    expect(hidden(map.areas.features).sort()).toEqual(
+      [...corners, 'plant-room', 'service-corridor'].sort(),
+    );
     expect(hidden(map.places.features)).toEqual(['plant-room']);
     expect(hidden(map.connectors.features)).toEqual(['door-staff']);
     expect(map.levels.features.every((l) => l.properties.audience === 'public')).toBe(true);

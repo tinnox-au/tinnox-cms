@@ -1,19 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseWayfindingMapV2 } from '@tinnox/contracts';
 import {
   buildWayfindingGraphV2,
+  checkWayfindingMapV2,
+  deriveWayfindingPublicMap,
   findWayfindingRouteV2,
   type WayfindingProfileV2,
   type WayfindingRouteRequestV2,
 } from './index.ts';
-import { checkedForTest } from './wayfinding-v2.test-support.ts';
 
-// The demo shopping centre (scripts/lib/wayfinding-demo-site.ts) routed by the real engine. The
-// committed file is read as it stands (a test beside the generator holds that it is exactly the
-// generator's output): scripts/lib is closed to packages, and a checked map is made here by the
-// test support until the checker is merged.
-const parsed = parseWayfindingMapV2(
+// The demo shopping centre (scripts/lib/wayfinding-demo-site.ts) checked and routed by the real
+// engine. The committed file is read as it stands (a test beside the generator holds that it is
+// exactly the generator's output: scripts/lib is closed to packages), goes through the checker
+// as any map from outside does, and the routes below are found on the checked map the checker
+// returned.
+const checkedSite = checkWayfindingMapV2(
   JSON.parse(
     readFileSync(
       new URL('../../../apps/wayfinding-web/dev-map-v2/shopping-centre.json', import.meta.url),
@@ -21,9 +22,13 @@ const parsed = parseWayfindingMapV2(
     ),
   ),
 );
-if (!parsed.ok) throw new Error(`the demo map does not parse: ${JSON.stringify(parsed.issues)}`);
-const map = parsed.map;
-const graph = buildWayfindingGraphV2(checkedForTest(map));
+if (!checkedSite.ok) {
+  throw new Error(
+    `the demo map is refused: ${checkedSite.faults.map(({ message }) => message).join(' | ')}`,
+  );
+}
+const map = checkedSite.checked.map;
+const graph = buildWayfindingGraphV2(checkedSite.checked);
 
 const WALK: WayfindingProfileV2 = { kind: 'walk' };
 const STEP_FREE: WayfindingProfileV2 = { kind: 'step_free' };
@@ -51,6 +56,32 @@ const shops = (level: string) =>
   map.areas.features
     .filter((a) => a.properties.kind === 'shop' && a.properties.level === level)
     .map((a) => a.properties.ref ?? '');
+
+describe('the demo shopping centre, checked', () => {
+  it('passes the checker with no fault and no warning', () => {
+    expect(checkedSite.warnings).toEqual([]);
+    // Everyone who can stand at a place reaches every other, on the whole map and in public.
+    for (const report of checkedSite.reachability) {
+      const { scope, profile, places, connected, arriveOnly, leaveOnly } = report;
+      expect(connected, `${scope} ${profile}`).toBe(places);
+      expect([...arriveOnly, ...leaveOnly], `${scope} ${profile}`).toEqual([]);
+    }
+    const walking = checkedSite.reachability.filter(({ profile }) => profile !== 'vehicle');
+    expect(walking.map(({ scope, places }) => [scope, places])).toEqual([
+      ['map', map.places.features.length],
+      ['map', map.places.features.length],
+      ['public', publicPlaces.length],
+      ['public', publicPlaces.length],
+    ]);
+  });
+
+  it('has a public part that passes the checker alone, as a phone is given it', () => {
+    const shown = checkWayfindingMapV2(deriveWayfindingPublicMap(checkedSite.checked));
+    if (!shown.ok) throw new Error(shown.faults.map(({ message }) => message).join(' | '));
+    expect(shown.warnings).toEqual([]);
+    expect(JSON.stringify(shown.checked.map)).not.toMatch(/hidden|Storage|Plant/);
+  });
+});
 
 describe('the demo shopping centre, routed', () => {
   it('lets everything public be reached from the main entrance, on foot and step-free', () => {

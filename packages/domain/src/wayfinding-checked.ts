@@ -153,14 +153,18 @@ let construct: (map: DeepReadonly<WayfindingMapV2>) => CheckedWayfindingMap;
  *    - no path is drawn over another, whole or in part: no segment of one lies along a segment
  *      of another, within 5 cm of it all the way they run side by side and for longer than
  *      5 cm. (Two paths that part at a fine angle are not drawn over each other.)
- *    - no path is a copy of another drawn beside it: of two paths that join the same two
- *      junctions, some vertex of one lies further than the level's snap distance from the
- *      other. So two paths between the same two junctions are two different ways, at least
- *      the snap distance apart somewhere, and a copy of a one-way path, drawn over it or
- *      beside it, cannot undo it.
+ *    - no path is a copy of another drawn beside it. No two different paths of a level run
+ *      within 0.5 m of each other for more than 2 m, on a floor and outdoors alike and
+ *      whatever junctions they end at (two paths may leave a junction side by side for those
+ *      2 m and no further). And of two paths that join the same two junctions, some vertex of
+ *      one lies further than the level's snap distance from the other. So two paths between
+ *      the same two junctions are two different ways, and a copy of a one-way path, drawn
+ *      over it or beside it, cannot undo it.
  *    The first three are exact, decided on the stored coordinates; the last two by distance.
- *    NOT held: that two paths which share only one junction, or none, keep any distance from
- *    each other along the way, beyond the rules above for their ends and their bends.
+ *    NOT held: that two paths further than 0.5 m apart are two ways on the ground. A path
+ *    drawn 0.6 m beside a one-way path, from end to end, is a way of its own to the route
+ *    finder, unless the two join the same two junctions outdoors (where the snap distance is
+ *    2 m).
  * 6. Each point of a connector is the end of at least one path of that point's level.
  * 7. Every place lies within `WAYFINDING_PLACE_SNAP_M` of a path of its own level (within
  *    15 m on a floor of a building): of some path, whoever may use it. That nearest path is
@@ -176,8 +180,17 @@ let construct: (map: DeepReadonly<WayfindingMapV2>) => CheckedWayfindingMap;
  *    within the distance of a public path.
  * 10. The door of a public place is public: the path of its level nearest to it in the whole
  *    map is public, or a public path is as near to within a millimetre. So the public document
- *    alone, on a phone, gives every public place the door the whole map gives it, and a route
- *    for the public ends at the same path whichever of the two it was found on.
+ *    alone gives every public place a door that is its door in the whole map, or as near as
+ *    that.
+ *    NOT held: that a route for the public is the same route on the two documents. The whole
+ *    map and its public part are measured from different centres, so a distance differs
+ *    between them by a hair (east to west, by the tangent of the latitude times the distance
+ *    between the centres in radians), and a path that stands in for a door at exactly
+ *    `WAYFINDING_PLACE_STAND_IN_M` further may do so in one and not in the other.
+ *    THE RULE that leaves nothing to that hair: everything that routes for the public routes
+ *    on the derived public map (`deriveWayfindingPublicMap`), checked and built into a graph
+ *    of its own, never on the whole map with the public audience. A phone and a kiosk hold
+ *    only the public map; a portal preview of what the public gets derives it first.
  *
  * What it has NOT held: that every place can be reached. A map with a place no route reaches is
  * accepted with a warning, so "no route" stays a possible answer.

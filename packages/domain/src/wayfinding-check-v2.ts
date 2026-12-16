@@ -56,10 +56,11 @@ import { WAYFINDING_V2_ROUTING } from './wayfinding-route-v2.ts';
 //      crosses itself or doubles back over itself;
 //    - by distance, with a grid: ends that nearly meet, an end near the middle of another path,
 //      bends of two paths that nearly touch, two paths within `sameStretchM` of each other for
-//      a stretch, a path that returns within that distance of itself, and two paths between
-//      the same two junctions that keep within the snap distance of each other all the way (a
-//      copy of a path, over it or beside it, would be a second way between its junctions, and
-//      would undo a one-way path).
+//      a stretch, a path that returns within that distance of itself, two different paths
+//      that run within `besideM` of each other for more than `besideLengthM`, and two paths
+//      between the same two junctions that keep within the snap distance of each other all the
+//      way (a copy of a path, over it or beside it, would be a second way, and would undo a
+//      one-way path).
 //    The distances are smaller indoors than outdoors: a floor is drawn from a plan to the
 //    centimetre and its doors stand a metre apart, a site from an aerial picture. One fault is
 //    told for each pair of paths, the gravest. A map with a hundred such faults found exactly
@@ -92,8 +93,9 @@ import { WAYFINDING_V2_ROUTING } from './wayfinding-route-v2.ts';
 // refused as too crowded, never checked for minutes. Every list of findings is cut at
 // `maxListedPerCheck` of a kind. Measured on a laptop at the format's limits of 20,000 features
 // and 100,000 coordinates (wayfinding-check-v2.test.ts): a street grid in 0.3 s, a hub of
-// 19,990 paths from one junction in 0.5 s, and a map that uses up all the work in 0.7 s. A map
-// with something hidden is checked twice, whole and in its public part.
+// 19,990 paths from one junction (refused: its paths leave the junction side by side) in
+// 0.3 s, and a map that uses up all the work in 0.6 s. A map with something hidden is checked
+// twice, whole and in its public part.
 
 /** The distances and limits the checker decides by; distances in metres. */
 export const WAYFINDING_V2_CHECKS = Object.freeze({
@@ -116,6 +118,9 @@ export const WAYFINDING_V2_CHECKS = Object.freeze({
   /**
    * On any other level: a floor of a building. A floor is drawn from a plan to the centimetre,
    * its doors stand a metre apart, and a route that ends 20 m from a room ends behind walls.
+   * The snap distance of 0.5 m is also the shortest path a floor may have: a link shorter than
+   * that between two junctions is refused as two ends that nearly meet, and is drawn as part
+   * of the path beside it.
    */
   indoor: Object.freeze({
     snapM: 0.5,
@@ -162,8 +167,21 @@ export const WAYFINDING_V2_CHECKS = Object.freeze({
    * paths that fail to meet.
    */
   wayRoundFactor: 3,
-  /** A clearance under this on a path or connector that takes vehicles gets a warning. */
-  lowClearanceM: 2,
+  /**
+   * A clearance under this on a path or connector that takes vehicles gets a warning. Real car
+   * parks post 1.8 to 2.0 m; under 1.5 m is a slip of the hand (0.5 for 5.0), or no way for a
+   * vehicle at all.
+   */
+  lowClearanceM: 1.5,
+  /**
+   * Two different paths that run within `besideM` of each other for longer than
+   * `besideLengthM` are one way drawn twice, on a floor and outdoors alike and whatever
+   * junctions they end at: a route takes whichever suits it, so a two-way path beside a
+   * one-way one undoes it. Half a metre is nearer than two real ways lie; two metres lets two
+   * paths leave a junction side by side, as any two do that part at an angle.
+   */
+  besideM: 0.5,
+  besideLengthM: 2,
   /** The points of a lift further apart than this get a warning: its floors are out of line. */
   liftSpanM: 10,
   /** Findings of one kind that are listed; one more says that the rest are not. */
@@ -171,8 +189,9 @@ export const WAYFINDING_V2_CHECKS = Object.freeze({
   /**
    * Steps of work that the searches by distance take in one pass over a document before the map
    * is refused as too crowded: a segment compared with a point, or a cell of a grid walked
-   * along a segment. A street grid at the format's limits takes one million, a hub of 19,990
-   * paths 10 km long 24 million.
+   * along a segment, or a hundred for each pair of segments measured side by side. A street
+   * grid at the format's limits takes one million; paths that run the length of the site by
+   * the thousand take tens of millions.
    */
   maxProximityWork: 60_000_000,
 });
@@ -266,6 +285,10 @@ export interface WayfindingReachabilityV2 {
   readonly connected: number;
   /** The references of those: between any two of them the route finder finds a route. */
   readonly reached: readonly string[];
+  /** The places routes lead to from those, with no route back: the way out is one-way, or missing. */
+  readonly arriveOnly: readonly string[];
+  /** The places routes lead from to those, with no route to them. */
+  readonly leaveOnly: readonly string[];
 }
 
 export type WayfindingCheckV2Result =
@@ -779,6 +802,12 @@ interface Network {
   readonly linkStart: Int32Array;
   readonly linkTo: Int32Array;
   readonly linkM: Float64Array;
+  /**
+   * The path ends on each point: the segments from `endStart[n]` to `endStart[n + 1]` of
+   * `endSegment` are the first or last segment of each path that ends on point `n`.
+   */
+  readonly endStart: Int32Array;
+  readonly endSegment: Int32Array;
   /** Per path, once asked for: what a tie between two paths is broken on (`pathKey`). */
   readonly keys: (string | undefined)[];
   readonly map: WayfindingMapV2;
@@ -828,7 +857,8 @@ type ContactHow =
   | 'same'
   | 'cross'
   | 'touch'
-  | 'through';
+  | 'through'
+  | 'beside';
 
 interface Contact {
   readonly code: ContactCode;
@@ -1122,7 +1152,23 @@ function buildNetwork(
     }
   }
 
+  // The segments that end on each point: a path's first, at its start, and its last, at its end.
+  const endStart = linkStart.slice();
+  const endSegment = new Int32Array(2 * paths);
+  const endNext = endStart.slice(0, points);
+  for (let p = 0; p < paths; p += 1) {
+    for (const [point, segment] of [
+      [int(startPoint, p), int(first, p)],
+      [int(endPoint, p), int(first, p + 1) - 2],
+    ] as const) {
+      endSegment[int(endNext, point)] = segment;
+      endNext[point] = int(endNext, point) + 1;
+    }
+  }
+
   return {
+    endStart,
+    endSegment,
     along,
     linkStart,
     linkTo,
@@ -1568,7 +1614,174 @@ interface DeadEnd {
   readonly gap: number;
 }
 
+/**
+ * Where paths run beside each other: for each path and each other path, in that order, the
+ * stretches of the first (as metres along it, from and to) that lie within `besideM` of the
+ * second.
+ */
+interface Beside {
+  readonly stretches: Map<number, number[]>;
+  /** The pairs of segments already measured, in order. */
+  readonly measured: Set<number>;
+}
+
+/** The answer of `stretchWithin`: one object, reused. */
+const within = { from: 0, to: 0 };
+
+/**
+ * The stretch of segment `one` that lies within `limit` of segment `other`, as fractions of
+ * `one`; false when none of it does. The distance from a point of a straight line to a segment
+ * is convex along the line, so the stretch is one piece: its nearest point is searched for,
+ * then its two edges.
+ */
+function stretchWithin(net: Network, one: number, other: number, limit: number): boolean {
+  const { x, y } = net;
+  const [ax, ay] = [real(x, one), real(y, one)];
+  const [bx, by] = [real(x, one + 1) - ax, real(y, one + 1) - ay];
+  const [cx, cy] = [real(x, other), real(y, other)];
+  const [dx, dy] = [real(x, other + 1) - cx, real(y, other + 1) - cy];
+  const squared = dx * dx + dy * dy;
+  const gap = (u: number): number => {
+    const [px, py] = [ax + u * bx - cx, ay + u * by - cy];
+    const raw = squared === 0 ? 0 : (px * dx + py * dy) / squared;
+    const along = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+    return span(px - along * dx, py - along * dy);
+  };
+  let [low, high] = [0, 1];
+  for (let n = 0; n < 48; n += 1) {
+    const [first, second] = [low + (high - low) / 3, high - (high - low) / 3];
+    if (gap(first) <= gap(second)) high = second;
+    else low = first;
+  }
+  const nearestAt = (low + high) / 2;
+  if (gap(nearestAt) > limit) return false;
+  const edge = (outside: number): number => {
+    if (gap(outside) <= limit) return outside;
+    let [out, inside] = [outside, nearestAt];
+    for (let n = 0; n < 48; n += 1) {
+      const middle = (out + inside) / 2;
+      if (gap(middle) > limit) out = middle;
+      else inside = middle;
+    }
+    return inside;
+  };
+  within.from = edge(0);
+  within.to = edge(1);
+  return true;
+}
+
+/** Measures how segment `one` runs beside segment `other` of another path, and keeps it. */
+function measureBeside(net: Network, found: Beside, one: number, other: number, work: Work): void {
+  const [path, beside] = [int(net.pathOf, one), int(net.pathOf, other)];
+  if (path === beside) return;
+  const pair = one * net.pathOf.length + other;
+  if (found.measured.has(pair)) return;
+  found.measured.add(pair);
+  work.left -= 100;
+  if (!stretchWithin(net, one, other, WAYFINDING_V2_CHECKS.besideM)) return;
+  const start = real(net.along, one);
+  const length = real(net.along, one + 1) - start;
+  if ((within.to - within.from) * length <= 0) return;
+  const key = path * (net.paths + 1) + beside;
+  const stretches = found.stretches.get(key);
+  const [from, to] = [start + within.from * length, start + within.to * length];
+  if (stretches === undefined) found.stretches.set(key, [from, to]);
+  else stretches.push(from, to);
+}
+
+/**
+ * Paths that leave one junction side by side: around each point, each path end against the
+ * ones next to it by direction. A junction of thousands of paths is sorted once, and each path
+ * compared with its nearest few; whatever its paths do further on is met by the search around
+ * their bends (`checkNearby`).
+ */
+function checkForks(net: Network, found: Beside, work: Work): void {
+  const { x, y, pointOf, endStart, endSegment } = net;
+  // Two paths that part at a wider angle than this are within `besideM` for a metre at most.
+  const widest = Math.PI / 6;
+  for (let point = 0; point < net.points; point += 1) {
+    const count = int(endStart, point + 1) - int(endStart, point);
+    if (count < 2) continue;
+    if (work.left <= 0) return;
+    const ends: { segment: number; angle: number }[] = [];
+    for (let n = int(endStart, point); n < int(endStart, point + 1); n += 1) {
+      const segment = int(endSegment, n);
+      const [here, there] =
+        int(pointOf, segment) === point ? [segment, segment + 1] : [segment + 1, segment];
+      ends.push({
+        segment,
+        angle: Math.atan2(real(y, there) - real(y, here), real(x, there) - real(x, here)),
+      });
+    }
+    ends.sort((a, b) => a.angle - b.angle || a.segment - b.segment);
+    // Nearest neighbours first, and no more pairs than one for each path end and a few more: a
+    // junction whose paths part widely enough has at most two within this angle of each.
+    let pairs = count + 64;
+    for (let offset = 1; offset < count && pairs > 0; offset += 1) {
+      let any = false;
+      for (let n = 0; n < count && pairs > 0; n += 1) {
+        const [one, other] = [ends[n], ends[(n + offset) % count]];
+        if (one === undefined || other === undefined) continue;
+        const turn = Math.abs(other.angle - one.angle);
+        if (Math.min(turn, 2 * Math.PI - turn) > widest) continue;
+        any = true;
+        pairs -= 1;
+        measureBeside(net, found, one.segment, other.segment, work);
+        measureBeside(net, found, other.segment, one.segment, work);
+      }
+      if (!any) break;
+    }
+  }
+}
+
+/** DUPLICATE PATH, beside: the pairs of paths with a stretch side by side longer than allowed. */
+function tellBeside(net: Network, found: Beside, contacts: Contacts): void {
+  const { besideLengthM } = WAYFINDING_V2_CHECKS;
+  for (const [key, stretches] of found.stretches) {
+    if (contacts.room() <= 0) return;
+    const pieces: [number, number][] = [];
+    for (let n = 0; n + 1 < stretches.length; n += 2) {
+      pieces.push([stretches[n] ?? 0, stretches[n + 1] ?? 0]);
+    }
+    pieces.sort((a, b) => a[0] - b[0]);
+    // Pieces that touch are one stretch: the path passes from one segment of the other to the next.
+    let [from, to] = pieces[0] ?? [0, 0];
+    let [longest, middle] = [0, 0];
+    for (const [start, end] of [...pieces.slice(1), [Infinity, Infinity] as const]) {
+      if (start <= to + 1e-6) {
+        to = Math.max(to, end);
+        continue;
+      }
+      if (to - from > longest) [longest, middle] = [to - from, (from + to) / 2];
+      [from, to] = [start, end];
+    }
+    if (longest <= besideLengthM) continue;
+    const [path, other] = [Math.floor(key / (net.paths + 1)), key % (net.paths + 1)];
+    // The point of the path at the middle of the stretch.
+    let segment = int(net.first, path);
+    while (segment < int(net.first, path + 1) - 2 && real(net.along, segment + 1) < middle) {
+      segment += 1;
+    }
+    const length = real(net.along, segment + 1) - real(net.along, segment);
+    const at = pointOn(
+      net,
+      segment,
+      length === 0 ? 0 : (middle - real(net.along, segment)) / length,
+    );
+    contacts.note(
+      'duplicate_path',
+      'beside',
+      Math.max(path, other),
+      Math.min(path, other),
+      at.lon,
+      at.lat,
+      longest,
+    );
+  }
+}
+
 interface Nearby {
+  readonly beside: Beside;
   readonly nearly: Map<number, NearlyTouching>;
   readonly deadEnds: DeadEnd[];
   /** The pairs of paths a dead end was told for: two dead ends that face each other tell once. */
@@ -1633,7 +1846,7 @@ function checkNearby(
   found: Nearby,
   work: Work,
 ): void {
-  const { sameStretchM, maxListedPerCheck } = WAYFINDING_V2_CHECKS;
+  const { sameStretchM, besideM, maxListedPerCheck } = WAYFINDING_V2_CHECKS;
   const rules = net.rules[level] ?? WAYFINDING_V2_CHECKS.outdoor;
   const { snapM, junctionClearanceM, deadEndNearM } = rules;
   const { x, y, first, pathOf, pointOf, startPoint, endPoint, vertexAt, seen } = net;
@@ -1695,6 +1908,21 @@ function checkNearby(
 
           const path = int(pathOf, segment);
           const [pathStart, pathLast] = [int(first, path), int(first, path + 1) - 1];
+          // Beside one of the segments that meet at this point? Measured both ways.
+          if (gap <= besideM) {
+            if (isEnd) {
+              const last = Math.min(int(net.endStart, point + 1), int(net.endStart, point) + 32);
+              for (let n = int(net.endStart, point); n < last; n += 1) {
+                measureBeside(net, found.beside, int(net.endSegment, n), segment, work);
+                measureBeside(net, found.beside, segment, int(net.endSegment, n), work);
+              }
+            } else {
+              for (const own of [int(net.bendAt, point) - 1, int(net.bendAt, point)]) {
+                measureBeside(net, found.beside, own, segment, work);
+                measureBeside(net, found.beside, segment, own, work);
+              }
+            }
+          }
           // The vertex of the segment that is nearest, when one of its two is.
           const vertex = along === 0 ? segment : along === 1 ? segment + 1 : -1;
           const here = pointOn(net, segment, along);
@@ -2005,7 +2233,12 @@ function tellContact(pass: Pass, net: Network, contact: Contact): void {
     const oneway = [paths[subject], paths[other]].some(
       (path) => path !== undefined && path.properties.oneway !== 'no',
     );
-    message = `${capital(one)} and ${two} join the same two junctions and run side by side, never more than ${gapText(value)} apart (the snap distance of this level is ${snapM} m), so a route may take either${oneway ? ', and a path marked one-way can then be taken against its direction along the other' : ''}. If one is a copy of the other, delete it. If they are two real ways, draw them where they are on the ground: more than ${snapM} m apart somewhere along the way.`;
+    const { besideM, besideLengthM } = WAYFINDING_V2_CHECKS;
+    const either = `so a route may take either${oneway ? ', and a path marked one-way can then be taken against its direction along the other' : ''}`;
+    message =
+      how === 'beside'
+        ? `${capital(one)} and ${two} run within ${besideM} m of each other for ${value.toFixed(1)} m here, ${either}. Two paths are two ways only where they are apart. If one is a copy of the other, delete it. If they are two real ways, draw them where they are on the ground, more than ${besideM} m apart, and let them meet at a junction: two paths may leave a junction side by side for ${besideLengthM} m and no further.`
+        : `${capital(one)} and ${two} join the same two junctions and run side by side, never more than ${gapText(value)} apart (the snap distance of this level is ${snapM} m), ${either}. If one is a copy of the other, delete it. If they are two real ways, draw them where they are on the ground: more than ${snapM} m apart somewhere along the way.`;
   } else if (code === 'path_doubles_back') {
     const much = value > 0 ? ` (${value.toFixed(1)} m of it)` : '';
     message = `${capital(one)} doubles back over itself here${much}: it is drawn along the same stretch twice, so its length is wrong and a route along it turns round in the middle. Delete the points that run back over the line, or draw the path again from one junction to the next.`;
@@ -2401,7 +2634,8 @@ interface WholeMap {
  * Step-free, the same for the places that are fine on foot. By vehicle, a dock or a weighbridge
  * that cannot be stood at, and the places that are cut off; a gate may be the way in only, or
  * out only. A profile that may use no path of the map at all is told once
- * (`profile_has_no_paths`), the vehicle only when the map has a place vehicles go to. `whole`
+ * (`profile_has_no_paths`) when the map has a place it would go to: for the vehicle a gate, a
+ * dock, a weighbridge or parking, for the two on foot any other place. `whole`
  * is given to the pass over the public part, so that it tells only what the hidden features
  * took away.
  */
@@ -2441,10 +2675,21 @@ function checkReachability(
     const passed = new Set<number>();
     fine.set(profile, passed);
     if (usablePaths === 0) {
-      reports.push({ scope: pass.scope, profile, places: 0, connected: 0, reached: [] });
-      const wanted =
-        profile !== 'vehicle' ||
-        places.some(({ properties }) => VEHICLE_KINDS.includes(properties.kind));
+      reports.push({
+        scope: pass.scope,
+        profile,
+        places: 0,
+        connected: 0,
+        reached: [],
+        arriveOnly: [],
+        leaveOnly: [],
+      });
+      // Told when the map has somewhere this profile would go: a place vehicles go to, for the
+      // vehicle; a place that is not one of those, for the two on foot. A depot of gates, docks
+      // and parking has no footpath and needs none.
+      const wanted = places.some(
+        ({ properties }) => VEHICLE_KINDS.includes(properties.kind) === (profile === 'vehicle'),
+      );
       if (wanted) {
         pass.warnings.add(
           'profile_has_no_paths',
@@ -2586,6 +2831,7 @@ function checkReachability(
       }
     }
     const reachedRefs: string[] = [];
+    const [arriveOnly, leaveOnly]: [string[], string[]] = [[], []];
     let served = 0;
     const reached = main === -1 ? null : reachedFrom(nodes, forwards, main);
     const reaching = main === -1 ? null : reachedFrom(nodes, backwards, main);
@@ -2633,6 +2879,8 @@ function checkReachability(
         passed.add(original);
         return;
       }
+      if (isEntered) arriveOnly.push(properties.ref);
+      else if (isLeft) leaveOnly.push(properties.ref);
       if (told) return;
       // A gate is where vehicles come in or go out: one way is enough.
       if (profile === 'vehicle' && properties.kind === 'gate' && (isEntered || isLeft)) return;
@@ -2659,6 +2907,8 @@ function checkReachability(
       places: served,
       connected: reachedRefs.length,
       reached: reachedRefs,
+      arriveOnly,
+      leaveOnly,
     });
   }
   return { reports, fine };
@@ -2904,7 +3154,12 @@ function checkDocument(
   const net = buildNetwork(pass, site, digits, contacts);
   const joined = placeConnectors(pass, net, digits);
   const work: Work = { left: WAYFINDING_V2_CHECKS.maxProximityWork };
-  const nearby: Nearby = { nearly: new Map(), deadEnds: [], deadPairs: new Set() };
+  const nearby: Nearby = {
+    beside: { stretches: new Map(), measured: new Set() },
+    nearly: new Map(),
+    deadEnds: [],
+    deadPairs: new Set(),
+  };
   // Exactly, first: it needs no grid, and a map that is all crossings is told with those alone.
   for (let level = 0; level < net.levels; level += 1) {
     if (contacts.room() > 0) checkContacts(net, level, contacts);
@@ -2917,11 +3172,19 @@ function checkDocument(
       'More places where paths touch, cross or nearly meet were found than were looked at; connectors and places were not checked. Fix those listed and check the map again.',
     );
   };
-  if (contacts.list().length >= WAYFINDING_V2_CHECKS.maxListedPerCheck) {
+  /** True, with the faults told, once a hundred pairs of paths are at fault: the rest waits. */
+  const enough = (): boolean => {
+    if (contacts.list().length < WAYFINDING_V2_CHECKS.maxListedPerCheck) return false;
     for (const contact of contacts.list()) tellContact(pass, net, contact);
     tooMany();
-    return null;
-  }
+    return true;
+  };
+  if (enough()) return null;
+  // Then the paths that leave a junction side by side, which needs no grid either: a hub of
+  // thousands of paths is told with these.
+  checkForks(net, nearby.beside, work);
+  tellBeside(net, nearby.beside, contacts);
+  if (enough()) return null;
   // The places and the connector points of each level: what the grids are searched from.
   const spots: number[][] = Array.from({ length: net.levels }, () => []);
   const spot = (level: number | undefined, [lon, lat]: WayfindingCoordinate) => {
@@ -2948,6 +3211,7 @@ function checkDocument(
   }
   checkTurningBack(net, contacts);
   checkDuplicates(net, contacts, work);
+  tellBeside(net, nearby.beside, contacts);
   for (const contact of contacts.list()) tellContact(pass, net, contact);
   if (contacts.room() <= 0) {
     tooMany();

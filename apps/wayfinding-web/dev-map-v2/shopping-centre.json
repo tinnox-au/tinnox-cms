@@ -289,7 +289,7 @@
           "level": "g",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -311,7 +311,7 @@
           "level": "g",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -333,7 +333,7 @@
           "level": "g",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -355,7 +355,7 @@
           "level": "g",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1022,7 +1022,7 @@
           "level": "l1",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1044,7 +1044,7 @@
           "level": "l1",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1066,7 +1066,7 @@
           "level": "l1",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1088,7 +1088,7 @@
           "level": "l1",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1645,7 +1645,7 @@
           "level": "l2",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1667,7 +1667,7 @@
           "level": "l2",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1689,7 +1689,7 @@
           "level": "l2",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {
@@ -1711,7 +1711,7 @@
           "level": "l2",
           "kind": "room",
           "name": "Storage",
-          "audience": "public"
+          "audience": "hidden"
         }
       },
       {

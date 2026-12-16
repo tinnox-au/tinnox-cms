@@ -132,8 +132,9 @@ describe('the building fixture', () => {
 
   it('reports who reaches what: the whole map, then its public part', () => {
     const { reachability } = accepted(checkWayfindingMapV2(wayfindingV2Fixture()));
-    const counts = reachability.map(({ reached, ...count }) => {
+    const counts = reachability.map(({ reached, arriveOnly, leaveOnly, ...count }) => {
       expect(reached).toHaveLength(count.connected);
+      expect([...arriveOnly, ...leaveOnly]).toEqual([]);
       return count;
     });
     expect(reachability[2]?.reached).toEqual([
@@ -857,22 +858,24 @@ describe('bends', () => {
     expect(warningCodes(map)).toEqual([]);
   });
 
-  it('tells such bends beyond the clearance of the junction, and bends of paths that share none', () => {
+  it('tells bends of paths that share no junction, and two paths that leave one side by side', () => {
+    const apart = yard([
+      road([0, 0], [50, 49.5], [100, 0]),
+      road([0, 100], [50, 50.5], [100, 100]),
+    ]);
+    const fault = only(faultsOf(apart), 'shared_interior_vertex');
+    expect(fault.message).toMatch(
+      /^Path 1 and path 2 have bend points 1\.00 m apart here, but neither path ends there/,
+    );
+    expect(away(fault, [50, 49.5])).toBeLessThan(0.02);
+    // Bends that close beyond the clearance of a junction the paths share: the two left the
+    // junction side by side, which is told as one way drawn twice.
     const beyond = yard([
       road([0, 0], [15, 0.8], [100, 20]),
       road([0, 0], [15, -0.8], [100, -20]),
       road([-50, 0], [0, 0]),
     ]);
-    const fault = only(faultsOf(beyond), 'shared_interior_vertex');
-    expect(fault.message).toMatch(
-      /^Path 1 and path 2 have bend points 1\.60 m apart here, but neither path ends there/,
-    );
-    expect(away(fault, [15, 0.8])).toBeLessThan(0.02);
-    const apart = yard([
-      road([0, 0], [50, 49.5], [100, 0]),
-      road([0, 100], [50, 50.5], [100, 100]),
-    ]);
-    expect(faultCodes(apart)).toEqual(['shared_interior_vertex']);
+    expect(faultCodes(beyond)).toEqual(['duplicate_path']);
   });
 
   it('tells identical bends of two paths even beside the junction they share', () => {
@@ -979,14 +982,109 @@ describe('paths drawn over the same stretch', () => {
     expect(
       faultCodes(yard([base(), road([100, 0], [75, 1.5], [50, -1.5], [25, 1.9], [0, 0])])),
     ).toEqual(['duplicate_path']);
-    // A way that parts from the other by more than the snap distance somewhere is another way.
-    expect(warningCodes(yard([base(), road([0, 0], [50, 2.1], [100, 0])]))).toEqual([]);
+    // A way that leaves the junction at an angle and parts from the other by more than the snap
+    // distance is another way.
+    expect(warningCodes(yard([base(), road([0, 0], [5, 2.1], [95, 2.1], [100, 0])]))).toEqual([]);
     // On a floor the snap distance is 0.5 m: 0.4 m beside is a copy, 0.6 m is a second way.
     expect(faultCodes(floor([base(), road([0, 0], [50, 0.4], [100, 0])]))).toEqual([
       'duplicate_path',
     ]);
     expect(faultCodes(floor([base(), road([0, 0], [50, 0.4], [100, 0])]))).toHaveLength(1);
-    expect(warningCodes(floor([base(), road([0, 0], [50, 0.6], [100, 0])]))).toEqual([]);
+    expect(warningCodes(floor([base(), road([0, 0], [1, 0.6], [99, 0.6], [100, 0])]))).toEqual([]);
+  });
+
+  it('refuses two paths that run side by side, whatever junctions they end at', () => {
+    // The reviewer's map: a turnstile lane, a stub at each end of it, and between the stubs' far
+    // ends a two-way path 20 cm beside the lane for 98 m. The copy joins neither of the lane's
+    // junctions, and the route finder walked it against the turnstile.
+    const lane = pathV2(
+      'ground',
+      [
+        [-50, 0],
+        [50, 0],
+      ],
+      { oneway: 'all' },
+    );
+    const stubs = [road([50, 0], [50, 1]), road([-50, 0], [-50, 1])];
+    const copy = (gap: number) => road([50, 1], [49, gap], [-49, gap], [-50, 1]);
+    for (const level of [floor, yard]) {
+      const fault = only(faultsOf(level([lane, ...stubs, copy(0.2)])), 'duplicate_path');
+      expect(fault).toMatchObject({ layer: 'paths', featureIndex: 3, scope: 'map' });
+      expect(fault.message).toMatch(
+        /^Path 4 and path 1 run within 0\.5 m of each other for 99\.0 m here, so a route may take either, and a path marked one-way can then be taken against its direction along the other\. Two paths are two ways only where they are apart\. If one is a copy of the other, delete it\. If they are two real ways, draw them where they are on the ground, more than 0\.5 m apart, and let them meet at a junction: two paths may leave a junction side by side for 2 m and no further\.$/,
+      );
+      expect(away(fault, [0, 0.2])).toBeLessThan(0.3);
+    }
+    // 0.45 m beside is one way drawn twice; 0.6 m beside is a way of its own, on a floor.
+    expect(faultCodes(floor([lane, ...stubs, copy(0.45)]))).toEqual(['duplicate_path']);
+    expect(accepted(checkWayfindingMapV2(floor([lane, ...stubs, copy(0.6)]))).warnings).toEqual([]);
+    // A copy in two pieces, and a copy beside a lane that is itself in two pieces.
+    const halves = [road([50, 1], [49, 0.2], [0, 0.2]), road([0, 0.2], [-49, 0.2], [-50, 1])];
+    expect(new Set(faultCodes(floor([lane, ...stubs, ...halves])))).toEqual(
+      new Set(['duplicate_path']),
+    );
+    const split = [
+      pathV2(
+        'ground',
+        [
+          [-50, 0],
+          [0, 0],
+        ],
+        { oneway: 'all' },
+      ),
+      pathV2(
+        'ground',
+        [
+          [0, 0],
+          [50, 0],
+        ],
+        { oneway: 'all' },
+      ),
+    ];
+    expect(new Set(faultCodes(floor([...split, ...stubs, copy(0.2)])))).toEqual(
+      new Set(['duplicate_path']),
+    );
+  });
+
+  it('measures how far two paths keep within half a metre: 2 m is the most', () => {
+    // On a floor, a path a metre beside another that comes within 0.4 m of it for `dip` metres.
+    const dipping = (dip: number) =>
+      floor([
+        road([-20, 0], [20, 0]),
+        road(
+          [-20, 1],
+          [-dip / 2 - 1, 1],
+          [-dip / 2, 0.4],
+          [dip / 2, 0.4],
+          [dip / 2 + 1, 1],
+          [20, 1],
+        ),
+        road([-20, 0], [-20, 1]),
+        road([20, 0], [20, 1]),
+      ]);
+    // 1 m of it, and a little on each slope: under 2 m. The bends beside the path are told.
+    expect(new Set(warningCodes(dipping(1)))).toEqual(new Set(['paths_nearly_touch']));
+    const long = only(faultsOf(dipping(2.5)), 'duplicate_path');
+    expect(long.message).toMatch(
+      /^Path 2 and path 1 run within 0\.5 m of each other for 2\.\d m here/,
+    );
+    // Two paths that part at a junction: at 20 degrees they are within 0.5 m for 1.5 m, at 10
+    // degrees for 2.9 m.
+    const fork = (degrees: number) => {
+      const turn = (degrees * Math.PI) / 180;
+      return yard([
+        road([-50, 0], [0, 0]),
+        road([0, 0], [60, 0]),
+        road([0, 0], [60 * Math.cos(turn), 60 * Math.sin(turn)]),
+      ]);
+    };
+    expect(faultCodes(fork(10))).toEqual(['duplicate_path']);
+    expect(only(faultsOf(fork(10)), 'duplicate_path').message).toMatch(/for 2\.9 m here/);
+    expect(accepted(checkWayfindingMapV2(fork(20))).reachability).toHaveLength(6);
+    // Paths that meet end to end, or at a right angle, share only their junction.
+    expect(
+      warningCodes(yard([road([0, 0], [50, 0]), road([50, 0], [100, 0]), road([50, 0], [50, 40])])),
+    ).toEqual([]);
   });
 
   it('finds a path that doubles back over itself, exactly or a hair to the side', () => {
@@ -1296,6 +1394,7 @@ describe('reachability, for each profile and by direction', () => {
       /^No route for a vehicle leads to "Dock 3", Ground \(place 3 "dock-3"\) from the other places, though routes lead away from it\. Check the direction of the one-way paths and of the connectors around it\.$/,
     );
     expect(away(warning, [197, 3])).toBeLessThan(0.02);
+    expect(result.reachability[2]).toMatchObject({ arriveOnly: [], leaveOnly: ['dock-3'] });
     expect(result.reachability).toContainEqual(
       expect.objectContaining({
         scope: 'map',
@@ -1408,8 +1507,12 @@ describe('reachability, for each profile and by direction', () => {
       ],
     );
     const result = accepted(checkWayfindingMapV2(map));
-    // Nothing about the gates; that no path can be walked is told once for each walking profile.
-    expect(result.warnings.map(({ code, profile }) => [code, profile])).toEqual([
+    // Nothing about the gates, and nothing about walking: a depot of gates and docks has
+    // nowhere to walk to.
+    expect(result.warnings).toEqual([]);
+    // With an office in it, that no path can be walked is told once for each walking profile.
+    map.places.features.push(placeV2('office', 'ground', 'office', 'Office', [100, 50]));
+    expect(warningsOf(map).map(({ code, profile }) => [code, profile])).toEqual([
       ['profile_has_no_paths', 'walk'],
       ['profile_has_no_paths', 'step_free'],
     ]);
@@ -2419,6 +2522,8 @@ describe('the review of step 1.2', () => {
       places: 0,
       connected: 0,
       reached: [],
+      arriveOnly: [],
+      leaveOnly: [],
     });
     // Without a place vehicles go to, a map with no road is a map for walking: nothing is said.
     expect(warningCodes(yard([road([0, 0], [100, 0])]))).toEqual([]);
@@ -2453,7 +2558,7 @@ describe('the review of step 1.2', () => {
     );
   });
 
-  it('warns of a clearance under 2 m where vehicles go, on a path and on a connector', () => {
+  it('warns of a clearance under 1.5 m where vehicles go, on a path and on a connector', () => {
     const clearance = (height: number | null, modes: 'walk' | 'vehicle' | 'both') =>
       warningCodes(
         yard([
@@ -2476,8 +2581,10 @@ describe('the review of step 1.2', () => {
         ]),
       );
     expect(clearance(0.5, 'vehicle')).toEqual(['low_clearance']);
-    expect(clearance(1.99, 'both')).toEqual(['low_clearance']);
-    expect(clearance(2, 'both')).toEqual([]);
+    expect(clearance(1.49, 'both')).toEqual(['low_clearance']);
+    // A car park's 1.8 m is what it says.
+    expect(clearance(1.5, 'both')).toEqual([]);
+    expect(clearance(1.8, 'both')).toEqual([]);
     expect(clearance(null, 'vehicle')).toEqual([]);
     // Nobody drives under it: a low doorway on a footpath is no trap for a truck.
     expect(clearance(0.5, 'walk')).toEqual([]);
@@ -2692,33 +2799,37 @@ describe('the checker at the limits of the format', () => {
     expect(elapsed).toBeLessThan(3_000);
   });
 
-  it('checks a hub of 19,990 paths from one junction in well under 3 seconds', () => {
+  it('answers a hub of 19,990 paths from one junction in well under 3 seconds', () => {
     // Stage 1A took 6.7 s for a hub at its own limits of 500 roads and 5,000 coordinates.
+    // Spokes that many leave the junction side by side for over a kilometre: the map is
+    // refused, each spoke with the next one, and the answer is as quick as an acceptance.
     const map = hubSite(19_990);
     expect(sizeOf(map)).toEqual({ features: 19_992, coordinates: 99_956 });
     const { result, elapsed } = timed(map);
-    const ok = accepted(result);
-    expect(ok.warnings).toEqual([]);
+    const faults = refused(result);
+    expect(new Set(faults.map(({ code }) => code))).toEqual(
+      new Set(['duplicate_path', 'more_faults_not_listed']),
+    );
+    expect(faults.filter(({ code }) => code === 'duplicate_path')).toHaveLength(100);
     expect(elapsed).toBeLessThan(3_000);
   });
 
-  it('finds the one wrong path of a hub', () => {
-    const map = hubSite(2_000);
-    // A path across three spokes, far from the hub.
+  it('accepts a hub whose paths leave the junction 15 degrees apart, and finds its wrong path', () => {
+    expect(accepted(checkWayfindingMapV2(hubSite(24))).warnings).toEqual([]);
+    const map = hubSite(8);
+    // A path across one spoke, far from the hub.
     map.paths.features.push(
       pathV2('ground', [
         [7_400, -40],
         [7_400, 40],
       ]),
     );
-    const faults = faultsOf(map);
-    expect(faults.length).toBeGreaterThan(0);
-    expect(new Set(faults.map(({ code }) => code))).toEqual(new Set(['paths_cross']));
+    expect(new Set(faultCodes(map))).toEqual(new Set(['paths_cross']));
     // And a path drawn through the hub itself, 3 km each way between two spokes: told as the
-    // path the spokes end on, not once for each of the 2,000 spokes.
-    const through = hubSite(2_000);
+    // path the spokes end on, once or twice, not once for each spoke.
+    const through = hubSite(8);
     const [hubLon, hubLat] = at(0, 0);
-    const angle = (2 * Math.PI * 500.5) / 2_000;
+    const angle = (2 * Math.PI * 2.5) / 8;
     const [east, north] = at(3_000 * Math.cos(angle), 3_000 * Math.sin(angle));
     const whole = (degrees: number) => Math.round(degrees * 1e7) / 1e7;
     through.paths.features.push(
@@ -2727,7 +2838,7 @@ describe('the checker at the limits of the format', () => {
         [1, 1],
       ]),
     );
-    const drawn = through.paths.features[2_000];
+    const drawn = through.paths.features[8];
     if (drawn === undefined) throw new Error('the path was added');
     // Its two ends mirror each other about the hub, to the last digit: it passes through it.
     drawn.geometry.coordinates = [
@@ -2738,8 +2849,8 @@ describe('the checker at the limits of the format', () => {
     expect(new Set(told.map(({ code }) => code))).toEqual(new Set(['unsplit_junction']));
     expect(told.length).toBeLessThanOrEqual(2);
     for (const fault of told) {
-      expect(fault).toMatchObject({ layer: 'paths', featureIndex: 2_000 });
-      expect(fault.message).toMatch(/ends on path 2001, but path 2001 is not split there/);
+      expect(fault).toMatchObject({ layer: 'paths', featureIndex: 8 });
+      expect(fault.message).toMatch(/ends on path 9, but path 9 is not split there/);
       expect(away(fault, [0, 0])).toBeLessThan(0.02);
     }
   });

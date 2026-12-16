@@ -42,7 +42,8 @@ import { format, resolveConfig } from 'prettier';
 //   in the table (`shop-g-s03`), a path's from its stretch (`g-316_14-336_14`), a bay's or a
 //   space's from its position. None is counted, so adding a shop or a junction renumbers nothing.
 // - The four corners of each shop level are storage rooms, so that every shop's door is on its
-//   own frontage and the nearest path to a place is the one in front of it.
+//   own frontage and the nearest path to a place is the one in front of it. They are hidden: a
+//   room called "Storage" is not one to show visitors (the checker's `sensitive_name_public`).
 
 /** Metres east and north of the origin. */
 export type Metres = readonly [east: number, north: number];
@@ -542,7 +543,7 @@ function shopsOf(b: Builder, level: ShopLevel, shops: Record<ShopLevel, Sides>):
     ne: box(east, north, BUILDING.east, BUILDING.north),
   };
   for (const [where, rect] of Object.entries(corners)) {
-    b.area(`corner-${level}-${where}`, level, 'room', 'Storage', [rect]);
+    b.area(`corner-${level}-${where}`, level, 'room', 'Storage', [rect], 'hidden');
   }
   for (const band of bands) {
     let cursor = band.start;

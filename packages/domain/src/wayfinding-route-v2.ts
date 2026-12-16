@@ -144,6 +144,14 @@ export interface WayfindingRouteRequestV2 {
    * `public` (the default, and what anything but `all` means): hidden levels, places, paths and
    * connectors do not exist for the route, as in the public document. `all`: the organisation's
    * own view, hidden features too.
+   *
+   * Everything that routes for the public routes on the derived public map
+   * (`deriveWayfindingPublicMap`, checked and built into a graph of its own), never on the
+   * whole map with the public audience: a phone and a kiosk hold only the public map, and a
+   * portal preview of what the public gets derives it first. The two documents are measured
+   * from different centres, so at exactly `standInM` a route found on the whole map for the
+   * public can differ from the one the public is given (wayfinding-checked.ts, guarantee 10).
+   * `public` on a whole map is a second guard, not the way to ask what the public gets.
    */
   readonly audience?: 'public' | 'all' | undefined;
   /** Instead of `WAYFINDING_V2_ROUTING.offMapM`, up to `maxOffMapM`. */
