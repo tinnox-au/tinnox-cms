@@ -179,6 +179,8 @@ export const ERROR_STATUS = Object.freeze({
   schedule_in_use: 409,
   layout_in_use: 409,
   last_owner: 409,
+  licence_required: 409,
+  licence_limit_reached: 409,
   stale: 409,
   payload_too_large: 413,
   storage_quota_exceeded: 413,
