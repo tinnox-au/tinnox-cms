@@ -13,9 +13,9 @@ StartLimitIntervalSec=0
 [Service]
 Type=exec
 User=kiosk
-# Root, one fixed command (+): the socket's directory, the kiosk's to write, the group
-# tinnox-web's to enter, nobody else's; setgid, so the socket made in it is that group's.
-ExecStartPre=+/usr/bin/install -d -m 2750 -o kiosk -g tinnox-web /run/tinnox-web-display
+# The socket's directory is made at boot by /usr/lib/tmpfiles.d/tinnox-web.conf, before any unit:
+# ReadWritePaths= below needs it there when this unit's file system is set up, which is before
+# any command of the unit, a `+` one included (systemd 257, the bench Pi: 226/NAMESPACE).
 ExecStart=/usr/libexec/tinnox/web-display serve
 Restart=always
 RestartSec=2

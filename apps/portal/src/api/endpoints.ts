@@ -27,6 +27,7 @@ import {
   MemberSignOutResponseSchema,
   OverviewResponseSchema,
   PairingClaimResponseSchema,
+  PlaylistDtoSchema,
   PlaylistSummaryDtoSchema,
   PlaybackReportResponseSchema,
   PublishResponseSchema,
@@ -77,6 +78,7 @@ import {
   type PlaybackGroupBy,
   type PlaybackReportResponse,
   type PairingClaimResponse,
+  type PlaylistDto,
   type PlaylistInput,
   type PlaylistReplace,
   type PublishResponse,
@@ -100,16 +102,10 @@ import { z } from 'zod';
 import type { ChangedFields } from '../lib/patchOf.ts';
 import { playbackQueryString } from '../lib/playbackReport.ts';
 import type { ApiClient } from './client.ts';
-import {
-  PortalPlaylistDtoSchema,
-  PortalPlaylistListResponseSchema,
-  WEB_PAGE_ROUTES,
-  type PortalPlaylistDto,
-  type PortalPlaylistSummary,
-} from './webPageContract.ts';
+import { PortalPlaylistListResponseSchema, type PortalPlaylistSummary } from './playlistSummary.ts';
 
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
-const CreatedPlaylistSchema = z.union([PortalPlaylistDtoSchema, PlaylistSummaryDtoSchema]);
+const CreatedPlaylistSchema = z.union([PlaylistDtoSchema, PlaylistSummaryDtoSchema]);
 
 /**
  * The stored version a whole-document save starts from: the playlist, schedule or layout as the
@@ -167,8 +163,12 @@ export interface Endpoints {
   getMedia(id: string, signal?: AbortSignal): Promise<MediaDto>;
   /** Name, description, default duration (images only), folder and tags (the complete new set). */
   patchMedia(id: string, patch: ChangedFields<MediaPatch>): Promise<MediaDto>;
-  /** The playlists that contain a media item and the displays currently given it. */
+  /**
+   * The playlists that contain a media item, the displays currently given it, and the web pages
+   * that fall back to it (CMS-18).
+   */
   getMediaUsage(id: string, signal?: AbortSignal): Promise<MediaUsageResponse>;
+  /** 409 `media_in_use` with details at `playlist`, or at `webPage` for a fallback image. */
   deleteMedia(id: string): Promise<void>;
 
   /** Without `scope`, the tags of both scopes. */
@@ -192,26 +192,29 @@ export interface Endpoints {
   deleteApp(id: string): Promise<void>;
 
   /**
-   * Every web page of the organisation (CMS-18; the routes step 7 assumes of step 3,
-   * `webPageContract.ts`). Answers while the organisation's switch is off, too.
+   * Every web page of the organisation (CMS-18, `ROUTES.webPages`). Answers while the
+   * organisation's switch is off, too.
    */
   listWebPages(signal?: AbortSignal): Promise<WebPageDto[]>;
+  /** 409 `conflict` while the organisation's switch is off (as `patchWebPage`). */
   createWebPage(input: WebPageCreate): Promise<WebPageDto>;
   patchWebPage(id: string, patch: ChangedFields<WebPagePatch>): Promise<WebPageDto>;
   /** 409 `app_in_use` while a live playlist contains the web page. */
   deleteWebPage(id: string): Promise<void>;
 
-  /** A summary's `holdsWebPage` says whether the playlist holds a web page (`webPageContract.ts`). */
+  /** A summary's `holdsWebPage` says whether the playlist holds a web page (`playlistSummary.ts`). */
   listPlaylists(signal?: AbortSignal): Promise<PortalPlaylistSummary[]>;
   createPlaylist(name: string): Promise<{ id: string }>;
-  getPlaylist(id: string, signal?: AbortSignal): Promise<PortalPlaylistDto>;
+  getPlaylist(id: string, signal?: AbortSignal): Promise<PlaylistDto>;
   /**
    * Replaces the whole playlist edited from `from` (its id and version). Leaving `description`
    * out keeps the stored one; null clears it. 409 `stale` when the playlist was saved since
-   * `from` was read: nothing is changed (D24).
+   * `from` was read: nothing is changed (D24). 400 `validation_failed` with a detail at
+   * `items[n]` for each web item it would add while the organisation's switch is off (CMS-18).
    */
-  replacePlaylist(from: StoredVersion, body: PlaylistInput): Promise<PortalPlaylistDto>;
-  duplicatePlaylist(id: string): Promise<PortalPlaylistDto>;
+  replacePlaylist(from: StoredVersion, body: PlaylistInput): Promise<PlaylistDto>;
+  /** 409 `conflict` for a playlist that holds a web page while the switch is off (CMS-18). */
+  duplicatePlaylist(id: string): Promise<PlaylistDto>;
   /**
    * Refused with `playlist_in_use` while a display has the playlist assigned or a schedule or
    * a layout uses it.
@@ -451,24 +454,22 @@ export function createEndpoints(client: ApiClient): Endpoints {
     },
 
     async listWebPages(signal) {
-      return (
-        await client.request(get(WEB_PAGE_ROUTES.webPages, signal), WebPageListResponseSchema)
-      ).items;
+      return (await client.request(get(ROUTES.webPages, signal), WebPageListResponseSchema)).items;
     },
     createWebPage(input) {
       return client.request(
-        { method: 'POST', path: WEB_PAGE_ROUTES.webPages, body: input },
+        { method: 'POST', path: ROUTES.webPages, body: input },
         WebPageDtoSchema,
       );
     },
     patchWebPage(id, patch) {
       return client.request(
-        { method: 'PATCH', path: WEB_PAGE_ROUTES.webPage(id), body: patch },
+        { method: 'PATCH', path: ROUTES.webPage(id), body: patch },
         WebPageDtoSchema,
       );
     },
     deleteWebPage(id) {
-      return client.requestNoContent({ method: 'DELETE', path: WEB_PAGE_ROUTES.webPage(id) });
+      return client.requestNoContent({ method: 'DELETE', path: ROUTES.webPage(id) });
     },
 
     async listPlaylists(signal) {
@@ -483,19 +484,19 @@ export function createEndpoints(client: ApiClient): Endpoints {
       return { id: created.id };
     },
     getPlaylist(id, signal) {
-      return client.request(get(ROUTES.playlist(id), signal), PortalPlaylistDtoSchema);
+      return client.request(get(ROUTES.playlist(id), signal), PlaylistDtoSchema);
     },
     replacePlaylist(from, input) {
       const body: PlaylistReplace = { ...input, expectedUpdatedAt: from.updatedAt };
       return client.request(
         { method: 'PUT', path: ROUTES.playlist(from.id), body },
-        PortalPlaylistDtoSchema,
+        PlaylistDtoSchema,
       );
     },
     duplicatePlaylist(id) {
       return client.request(
         { method: 'POST', path: ROUTES.playlistDuplicate(id) },
-        PortalPlaylistDtoSchema,
+        PlaylistDtoSchema,
       );
     },
     deletePlaylist(id) {

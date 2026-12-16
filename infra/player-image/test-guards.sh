@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests the image build's own checks, by hand (README.md section 19.7): the build guards
-# (postbuild10-check-variant, postbuild20-check-supervisor, postbuild30-check-setup) are the image's
-# only check, so a guard that was loosened by an edit would pass unnoticed. This plants one fault
+# (postbuild10-check-variant, postbuild20-check-supervisor, postbuild30-check-setup, and
+# late/preimage90-check-cmdline for the kernel command line) are the image's only check, so a guard that was loosened by an edit would pass unnoticed. This plants one fault
 # at a time and requires the checks to refuse each.
 #
 #   infra/player-image/ci.sh check          first: it builds the field image this needs
@@ -16,10 +16,13 @@
 #      only fails, so a refusal that is gone cannot start a build.
 #   2. The planted faults (the list at the end of this file), in the builder container on a copy of
 #      the field image in out/field/: the image's root and data partitions are read out of the
-#      image file once, and for each fault an overlay over them gets the fault, then the three
+#      image file once (the boot partition's files with them, at /boot/firmware, for the kernel
+#      command line), and for each fault an overlay over them gets the fault, then the four
 #      guards run on it as the build runs them (with the values of out/field/config.yaml). The
 #      copy without a fault must pass, each fault must make a guard fail, and each line named
-#      EXPECT-PASS must pass. A fault whose plant no longer applies shows as MISSED.
+#      EXPECT-PASS must pass. A fault whose plant no longer applies shows as MISSED. A fault named
+#      `oom: ...` must be refused with a message that names OOMPolicy (the kiosk units' check),
+#      since other guards also refuse some of the files it plants.
 #
 # The field image must be one built without tinnox.trust_development_root, from trust files with a
 # plain root, as `ci.sh check` builds it. Prints one line per check and a summary naming the
@@ -229,6 +232,8 @@ web: not bound to root's lease nor to the supervisor|sed -i 's/^BindsTo=.*/Binds
 web: a polite stop signal|sed -i '/^KillSignal=SIGKILL$/d' $fs/usr/lib/systemd/system/tinnox-web.service
 web: a long stop|sed -i 's/^TimeoutStopSec=2$/TimeoutStopSec=90/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: only the main process is killed|sed -i 's/^KillMode=control-group$/KillMode=process/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: an OOM kill not the unit's end|sed -i 's/^OOMPolicy=stop$/OOMPolicy=continue/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: every signal a clean end, a crash too|sed -i 's/^SuccessExitStatus=SIGKILL$/SuccessExitStatus=SIGKILL SIGSEGV SIGABRT SIGTRAP/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: no file system of its own for the profile|sed -i '/^TemporaryFileSystem=\/var\/lib\/tinnox-web/d' $fs/usr/lib/systemd/system/tinnox-web.service
 web: its file system without a size|sed -i 's/^\(TemporaryFileSystem=\/var\/lib\/tinnox-web:\)size=256M,/\1/' $fs/usr/lib/systemd/system/tinnox-web.service && ! grep -q 'size=256M' $fs/usr/lib/systemd/system/tinnox-web.service
 web: the host's /tmp|sed -i '/^PrivateTmp=yes$/d' $fs/usr/lib/systemd/system/tinnox-web.service
@@ -258,8 +263,22 @@ web: with new privileges|sed -i '/^NoNewPrivileges=yes$/d' $fs/usr/lib/systemd/s
 web: with a capability|sed -i 's/^CapabilityBoundingSet=$/CapabilityBoundingSet=CAP_NET_RAW/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: restarted by itself|sed -i 's/^Restart=no$/Restart=always/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: systemd gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: no memory check before the launcher|sed -i '/^ExecStartPre=\/usr\/libexec\/tinnox\/web-memory$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the memory check after the launcher's|sed -i -e '/^ExecStartPre=\/usr\/libexec\/tinnox\/web-memory$/d' -e 's|^ExecStartPre=/usr/libexec/tinnox/web-window check$|&\nExecStartPre=/usr/libexec/tinnox/web-memory|' $fs/usr/lib/systemd/system/tinnox-web.service && [ "$(grep -c '^ExecStartPre=' $fs/usr/lib/systemd/system/tinnox-web.service)" = 2 ]
+web: the memory check may fail|sed -i 's|^ExecStartPre=/usr/libexec/tinnox/web-memory$|ExecStartPre=-/usr/libexec/tinnox/web-memory|' $fs/usr/lib/systemd/system/tinnox-web.service
 web: a command before the launcher|sed -i 's|^ExecStart=.*|ExecStartPre=/bin/true\n&|' $fs/usr/lib/systemd/system/tinnox-web.service
-web: the state not from root|sed -i 's|^ExecStopPost=+/usr/libexec/tinnox/web-root ended$|ExecStopPost=/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a command of root's in the web unit|sed -i 's|^ExecStart=.*|&\nExecStopPost=+/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the lease's end says nothing|sed -i '/^ExecStopPost=/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
+web: the directories not made at boot|rm $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+web: root's directory the web user's|sed -i 's|^d /run/tinnox-web 0755 root root|d /run/tinnox-web 0755 tinnox-web root|' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+web: another tmpfiles file on root's directory|echo 'd /run/tinnox-web 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on it by a glob|echo 'z /run/tinnox-we* 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on it through a link|echo 'd /run/tinnox-web 0777 root root -' > $fs/usr/share/zz-web && ln -s /usr/share/zz-web $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on a file inside it by a glob|echo 'z /run/tinnox-we*/request 0644 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on it, quoted and with no newline|printf 'd "/run//tinnox-web" 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: a tmpfiles file of the same name in /etc|ln -s /dev/null $fs/etc/tmpfiles.d/tinnox-web.conf
+web: a tmpfiles file that opens all of /run|echo 'Z /run 0777 - - -' > $fs/etc/tmpfiles.d/zz-run.conf
+web: a directory made by a command of the unit again|sed -i 's|^ExecStart=.*|ExecStartPre=+/usr/bin/install -d /run/tinnox-web-display\n&|' $fs/usr/lib/systemd/system/tinnox-web-display.service
 web: a drop-in in /etc that empties the packet filter|mkdir -p $fs/etc/systemd/system/tinnox-web.service.d && printf '[Service]\nIPAddressDeny=\n' > $fs/etc/systemd/system/tinnox-web.service.d/override.conf
 web: a drop-in in /usr/lib|mkdir -p $fs/usr/lib/systemd/system/tinnox-web.service.d && printf '[Service]\nPrivateDevices=no\n' > $fs/usr/lib/systemd/system/tinnox-web.service.d/50-x.conf
 web: a line systemd reads and a check by line would not|printf '  PrivateDevices = no\n' >> $fs/usr/lib/systemd/system/tinnox-web.service
@@ -300,6 +319,22 @@ launcher: the profile on /data|sed -i 's|^  --user-data-dir="\$home/profile" \\$
 launcher: writable by the web browser's user|chown 944 $fs/usr/libexec/tinnox/web-window
 launcher: writable by its group|chmod 0775 $fs/usr/libexec/tinnox/web-window
 launcher: does not parse|printf 'case x in\n' >> $fs/usr/libexec/tinnox/web-window
+launcher: no memory check just before Chromium|sed -i '/^\/usr\/libexec\/tinnox\/web-memory || refuse /d' $fs/usr/libexec/tinnox/web-window
+launcher: the memory check before Chromium may fail|sed -i 's/^\(\/usr\/libexec\/tinnox\/web-memory\) || refuse .*$/\1 || true/' $fs/usr/libexec/tinnox/web-window && grep -qx '/usr/libexec/tinnox/web-memory || true' $fs/usr/libexec/tinnox/web-window
+launcher: the memory check, then a command before Chromium|sed -i 's/^exec 2> \/dev\/null$/rm -f \/tmp\/x\n&/' $fs/usr/libexec/tinnox/web-window && grep -qx 'rm -f /tmp/x' $fs/usr/libexec/tinnox/web-window
+# The memory check (README.md 20.2): no window unless the kernel holds the unit's limit
+memory check: missing|rm $fs/usr/libexec/tinnox/web-memory
+memory check: another figure than the unit's MemoryMax|sed -i 's/^limit=1610612736$/limit=16106127360/' $fs/usr/libexec/tinnox/web-memory
+memory check: no limit is a limit|sed -i 's/^limit=1610612736$/limit=max/' $fs/usr/libexec/tinnox/web-memory
+memory check: any control group will do|sed -i '/refuse "not run in tinnox-web.service/d' $fs/usr/libexec/tinnox/web-memory
+memory check: another control group's file|sed -i 's|^group=/system.slice/tinnox-web.service$|group=/system.slice|' $fs/usr/libexec/tinnox/web-memory
+memory check: passes with no memory.max|sed -i 's/^if \[ ! -f "\$file" \] || \[ ! -r "\$file" \]; then$/if false; then/' $fs/usr/libexec/tinnox/web-memory && grep -qx 'if false; then' $fs/usr/libexec/tinnox/web-memory
+memory check: any figure in memory.max passes|sed -i '/memory.max does not hold/d' $fs/usr/libexec/tinnox/web-memory
+memory check: a refusal that goes on|sed -i 's/^  exit 78$/  return 0/' $fs/usr/libexec/tinnox/web-memory
+memory check: passes before it looks|sed -i 's/^set -eu$/&\nexit 0/' $fs/usr/libexec/tinnox/web-memory
+memory check: writable by the web browser's user|chown 944 $fs/usr/libexec/tinnox/web-memory
+memory check: writable by its group|chmod 0775 $fs/usr/libexec/tinnox/web-memory
+memory check: does not parse|printf 'case x in\n' >> $fs/usr/libexec/tinnox/web-memory
 # Root's request service, its lease and the kiosk session's helpers
 root: web-root the supervisor's|chown 942 $fs/usr/libexec/tinnox/web-root
 root: web-root does not run|printf 'def (\n' >> $fs/usr/libexec/tinnox/web-root
@@ -312,10 +347,11 @@ root: the lease gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d
 root: the lease outlives the window|sed -i '/^StopWhenUnneeded=yes$/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
 root: the lease as the kiosk user|sed -i 's/^Type=exec$/&\nUser=kiosk/' $fs/usr/lib/systemd/system/tinnox-web-lease.service
 root: a drop-in for the request service|mkdir -p $fs/etc/systemd/system/tinnox-web-request.service.d && printf '[Service]\nExecStart=\nExecStart=/bin/true\n' > $fs/etc/systemd/system/tinnox-web-request.service.d/x.conf
+helpers: web-display's failures below the units' LogLevelMax|sed -i 's/print("<3>web-display: " + message/print("web-display: " + message/' $fs/usr/libexec/tinnox/web-display && grep -q 'print("web-display: " + message' $fs/usr/libexec/tinnox/web-display
 helpers: the show helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-show.service
 helpers: the player helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-player.service
-helpers: the socket's directory open to everyone|sed -i 's/-m 2750/-m 0777/' $fs/usr/lib/systemd/system/tinnox-web-display.service
-helpers: the socket's directory for the kiosk's group|sed -i 's/-g tinnox-web/-g kiosk/' $fs/usr/lib/systemd/system/tinnox-web-display.service
+helpers: the socket's directory open to everyone|sed -i 's|^d /run/tinnox-web-display 2750 |d /run/tinnox-web-display 0777 |' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+helpers: the socket's directory for the kiosk's group|sed -i 's|^d /run/tinnox-web-display 2750 kiosk tinnox-web|d /run/tinnox-web-display 2750 kiosk kiosk|' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
 helpers: the display helper not bound to the compositor|sed -i '/^BindsTo=tinnox-compositor.service$/d' $fs/usr/lib/systemd/system/tinnox-web-display.service
 helpers: the compositor does not pull the helper in|rm $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf
 helpers: web-display does not run|printf 'def (\n' >> $fs/usr/libexec/tinnox/web-display
@@ -407,12 +443,33 @@ features: web-window-1 listed with the switch web_window off|echo 'export IGconf
 features: web-window-1 listed without the firewall's chain for its user|sed -i -e '/meta skuid 944 jump web_out/d' -e '/^\tchain web_out {$/,/^\t}$/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 features: web-window-1 listed without the supervisor's settings|rm $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
 EXPECT-PASS: window mode alone (web_frame off: no https on the allowlist, no web-frame-1)|echo 'export IGconf_tinnox_web_frame=n' > /w/env && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["URLAllowlist"].remove("https://*"); f = open(sys.argv[1], "w"); json.dump(p, f, indent=2); f.write("\n")' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && printf 'fetcher-1\nweb-window-1\n' > $fs/opt/tinnox/image-features
-EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
+EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display $fs/usr/libexec/tinnox/web-memory $fs/usr/lib/tmpfiles.d/tinnox-web.conf && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
 # The player's page may frame https addresses and nothing else (CMS-18, design 3.1): the release's
 # own records are made to agree with the changed page, so only the guard's reading of the page's
 # policy can tell
 factory: the player's page may frame its own origin|reframe_factory "'self'"
 factory: the player's page may frame data: addresses|reframe_factory 'data: '
+# The kernel command line (late/preimage90-check-cmdline; README.md 16.8 and 20.2): exactly its
+# words, each once. Without cgroup_enable=memory the Pi's kernel keeps its memory controller off
+# and the web window's MemoryMax= is not in force
+cmdline: no cgroup_enable=memory|sed -i 's/ cgroup_enable=memory//' $fs/boot/firmware/cmdline.txt && ! grep -q cgroup_enable $fs/boot/firmware/cmdline.txt
+cmdline: cgroup_enable=memory twice|sed -i '1s/$/ cgroup_enable=memory/' $fs/boot/firmware/cmdline.txt
+cmdline: cgroup_disable=memory after it|sed -i '1s/$/ cgroup_disable=memory/' $fs/boot/firmware/cmdline.txt
+cmdline: cgroup_disable=memory in its place|sed -i 's/ cgroup_enable=memory/ cgroup_disable=memory/' $fs/boot/firmware/cmdline.txt && grep -q cgroup_disable=memory $fs/boot/firmware/cmdline.txt
+cmdline: another controller's name with it|sed -i 's/ cgroup_enable=memory/ cgroup_enable=memory,cpuset/' $fs/boot/firmware/cmdline.txt && grep -q 'memory,cpuset' $fs/boot/firmware/cmdline.txt
+cmdline: the old spelling cgroup_memory=1|sed -i '1s/$/ cgroup_memory=1/' $fs/boot/firmware/cmdline.txt
+cmdline: no command line|rm $fs/boot/firmware/cmdline.txt
+cmdline: overlayroot without recurse=0|sed -i 's/ overlayroot=tmpfs:recurse=0/ overlayroot=tmpfs/' $fs/boot/firmware/cmdline.txt && grep -q 'overlayroot=tmpfs\( \|$\)' $fs/boot/firmware/cmdline.txt
+cmdline: no overlayroot|sed -i 's/ overlayroot=tmpfs:recurse=0//' $fs/boot/firmware/cmdline.txt && ! grep -q overlayroot $fs/boot/firmware/cmdline.txt
+cmdline: overlayroot twice|sed -i '1s/$/ overlayroot=disabled/' $fs/boot/firmware/cmdline.txt
+cmdline: no panic=10|sed -i 's/ panic=10//' $fs/boot/firmware/cmdline.txt && ! grep -q panic= $fs/boot/firmware/cmdline.txt
+cmdline: a unit masked|sed -i '1s/$/ systemd.mask=nftables.service/' $fs/boot/firmware/cmdline.txt
+cmdline: the watchdog off|sed -i '1s/$/ systemd.watchdog_sec=off/' $fs/boot/firmware/cmdline.txt
+cmdline: a writable root|sed -i '1s/$/ rw/' $fs/boot/firmware/cmdline.txt
+cmdline: a debug shell|sed -i '1s/$/ systemd.debug_shell/' $fs/boot/firmware/cmdline.txt
+cmdline: another init|sed -i '1s/$/ init=\/bin\/sh/' $fs/boot/firmware/cmdline.txt
+cmdline: the root by another name|sed -i 's/ root=PARTUUID=[0-9a-f]*-02/ root=\/dev\/mmcblk0p2/' $fs/boot/firmware/cmdline.txt && grep -q 'root=/dev/mmcblk0p2' $fs/boot/firmware/cmdline.txt
+cmdline: WPA3 turned off on the field build|sed -i '1s/$/ brcmfmac.feature_disable=0x2282000/' $fs/boot/firmware/cmdline.txt
 # The directories on /data
 data: /data/player readable by others|chmod 0755 $fs/data/player
 data: /data/update root's|chown 0:0 $fs/data/update
@@ -436,6 +493,31 @@ journal: a sync interval in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && pri
 journal: debug lines kept, from /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nMaxLevelStore=debug\n' > $fs/etc/systemd/journald.conf.d/90-level.conf
 journal: a sync interval in a later drop-in in /usr/lib|printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/usr/lib/systemd/journald.conf.d/90-x.conf
 journal: the drop-in hidden by an empty one of its name in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\n' > $fs/etc/systemd/journald.conf.d/50-tinnox-journal.conf
+# The kiosk's two units' OOMPolicy: stop on the browser's, held; continue on the compositor's (README.md 20.12; Michael's decisions of 15 December 2026, 20.13 item 8)
+oom: the browser's OOMPolicy gone, left to the default|sed -i '/^OOMPolicy=stop$/d' $fs/usr/lib/systemd/system/tinnox-browser.service && ! grep -q '^OOMPolicy=' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: the browser's unit left running at an OOM kill|sed -i 's/^OOMPolicy=stop$/OOMPolicy=continue/' $fs/usr/lib/systemd/system/tinnox-browser.service && grep -qx 'OOMPolicy=continue' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: the browser's unit killed whole at an OOM kill|sed -i 's/^OOMPolicy=stop$/OOMPolicy=kill/' $fs/usr/lib/systemd/system/tinnox-browser.service && grep -qx 'OOMPolicy=kill' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: the compositor's OOMPolicy gone|sed -i '/^OOMPolicy=continue$/d' $fs/usr/lib/systemd/system/tinnox-compositor.service && ! grep -q '^OOMPolicy=' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the compositor's unit stopped at an OOM kill|sed -i 's/^OOMPolicy=continue$/OOMPolicy=stop/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -qx 'OOMPolicy=stop' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the compositor's unit killed whole at an OOM kill|sed -i 's/^OOMPolicy=continue$/OOMPolicy=kill/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -qx 'OOMPolicy=kill' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the browser's OOMPolicy=continue on a later line|echo 'OOMPolicy=continue' >> $fs/usr/lib/systemd/system/tinnox-browser.service && [[ $(tail -n 1 $fs/usr/lib/systemd/system/tinnox-browser.service) == OOMPolicy=continue ]]
+oom: the browser's OOMPolicy spelled with spaces as continue|sed -i 's/^OOMPolicy=stop$/OOMPolicy = continue/' $fs/usr/lib/systemd/system/tinnox-browser.service && grep -qx 'OOMPolicy = continue' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: the compositor's OOMPolicy spelled with spaces as stop|sed -i 's/^OOMPolicy=continue$/OOMPolicy = stop/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -qx 'OOMPolicy = stop' $fs/usr/lib/systemd/system/tinnox-compositor.service
+oom: the compositor's OOMPolicy under [Unit]|sed -i -e '/^OOMPolicy=continue$/d' -e 's/^\[Unit\]$/&\nOOMPolicy=continue/' $fs/usr/lib/systemd/system/tinnox-compositor.service && grep -A1 -x '\[Unit\]' $fs/usr/lib/systemd/system/tinnox-compositor.service | grep -qx 'OOMPolicy=continue'
+oom: the browser's OOMPolicy continued from the line before|sed -i 's/^TimeoutStopSec=10$/& \\/' $fs/usr/lib/systemd/system/tinnox-browser.service && grep -qx 'TimeoutStopSec=10 \\' $fs/usr/lib/systemd/system/tinnox-browser.service
+oom: a drop-in of the browser's in /etc sets it back|mkdir -p $fs/etc/systemd/system/tinnox-browser.service.d && printf '[Service]\nOOMPolicy=continue\n' > $fs/etc/systemd/system/tinnox-browser.service.d/90-oom.conf
+oom: a drop-in of the compositor's in /usr/lib sets it back|printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/lib/systemd/system/tinnox-compositor.service.d/90-oom.conf
+oom: a drop-in for every tinnox- unit sets it back|mkdir -p $fs/usr/lib/systemd/system/tinnox-.service.d && printf '[Service]\nOOMPolicy=continue\n' > $fs/usr/lib/systemd/system/tinnox-.service.d/90-oom.conf
+oom: a drop-in for every service in /etc sets it back|mkdir -p $fs/etc/systemd/system/service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system/service.d/90-oom.conf
+oom: the compositor's unit replaced from /etc|sed 's/^OOMPolicy=continue$/OOMPolicy=stop/' $fs/usr/lib/systemd/system/tinnox-compositor.service > $fs/etc/systemd/system/tinnox-compositor.service
+oom: the browser's unit replaced from /etc|sed 's/^OOMPolicy=stop$/OOMPolicy=continue/' $fs/usr/lib/systemd/system/tinnox-browser.service > $fs/etc/systemd/system/tinnox-browser.service && grep -qx 'OOMPolicy=continue' $fs/etc/systemd/system/tinnox-browser.service
+oom: the browser's unit masked in /etc|ln -s /dev/null $fs/etc/systemd/system/tinnox-browser.service
+oom: a drop-in of the browser's in /etc a link to a file that sets it back|mkdir -p $fs/usr/share/tinnox-oom $fs/etc/systemd/system/tinnox-browser.service.d && printf '[Service]\nOOMPolicy=continue\n' > $fs/usr/share/tinnox-oom/90-oom.conf && ln -s /usr/share/tinnox-oom/90-oom.conf $fs/etc/systemd/system/tinnox-browser.service.d/90-oom.conf
+oom: the compositor's drop-in folder in /etc a link to one that sets it back|mkdir -p $fs/usr/share/tinnox-oom && printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/share/tinnox-oom/90-oom.conf && ln -s /usr/share/tinnox-oom $fs/etc/systemd/system/tinnox-compositor.service.d
+oom: a drop-in of the browser's in /etc/systemd/system.attached sets it back|mkdir -p $fs/etc/systemd/system.attached/tinnox-browser.service.d && printf '[Service]\nOOMPolicy=continue\n' > $fs/etc/systemd/system.attached/tinnox-browser.service.d/90-oom.conf
+oom: /etc/systemd/system.attached a link to a folder with a drop-in that sets it back|mkdir -p $fs/usr/share/tinnox-oom/tinnox-compositor.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/share/tinnox-oom/tinnox-compositor.service.d/90-oom.conf && ln -s /usr/share/tinnox-oom $fs/etc/systemd/system.attached
+oom: another name for the compositor's unit, with a drop-in that sets it back|ln -s /usr/lib/systemd/system/tinnox-compositor.service $fs/etc/systemd/system/kiosk-display.service && mkdir -p $fs/etc/systemd/system/kiosk-display.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system/kiosk-display.service.d/90-oom.conf
+oom: the browser's unit file a link to a copy|mv $fs/usr/lib/systemd/system/tinnox-browser.service $fs/usr/lib/systemd/system/tinnox-browser.service.copy && ln -s tinnox-browser.service.copy $fs/usr/lib/systemd/system/tinnox-browser.service
 # The device setup
 setup: a reader that takes UTC|sed -i 's|^      if \[\[ \${timezone,,} =~ .*|      if false \&\& [[ x =~ x ]] \&\& false \|\||; s|^         cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC .*|         false; then|' $fs/usr/libexec/tinnox/device-setup
 setup: a reader that takes UTC under another name|sed -i 's|cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC \|\| cmp -s "\$zone" /usr/share/zoneinfo/Etc/GMT|false|; s#(utc|uct|universal|zulu|gmt|gmt\[+-\]?0|greenwich)#(utc)#' $fs/usr/libexec/tinnox/device-setup
@@ -456,7 +538,7 @@ FAULTS
 # both read-only; /w is the container's own volume.
 in_container() {
   local img=/pi/out/field/tinnox-player-field.img recipe=/pi/recipe w=/w
-  local caught=0 passed=0 bad=0 name snippet pair
+  local caught=0 passed=0 bad=0 name snippet pair refusal
   start() {
     sfdisk --json "$img" | python3 -c 'import json, sys; print(json.load(sys.stdin)["partitiontable"]["partitions"][int(sys.argv[1])]["start"] * 512)' "$1"
   }
@@ -569,7 +651,8 @@ EOF
       if [[ -f $w/env ]]; then source $w/env; fi
       LAYER_DOTD=$recipe/layer/tinnox-base.d bash $recipe/layer/tinnox-base.d/hooks/postbuild10-check-variant $w/m 2>&1 &&
         LAYER_DOTD=$recipe/layer/tinnox-supervisor.d bash $recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor $w/m 2>&1 &&
-        LAYER_DOTD=$recipe/layer/tinnox-setup.d bash $recipe/layer/tinnox-setup.d/hooks/postbuild30-check-setup $w/m 2>&1
+        LAYER_DOTD=$recipe/layer/tinnox-setup.d bash $recipe/layer/tinnox-setup.d/hooks/postbuild30-check-setup $w/m 2>&1 &&
+        LAYER_DOTD=$recipe/layer/tinnox-base.d bash $recipe/layer/tinnox-base.d/hooks/late/preimage90-check-cmdline $w/m 2>&1
     ) || rc=$?
     unmount
     if [[ $name == baseline || $name == EXPECT-PASS* ]]; then
@@ -585,8 +668,17 @@ EOF
       echo "MISSED: $name"
       bad=$((bad + 1))
     else
-      echo "caught: $name: $(printf '%s\n' "$out" | grep -E '^tinnox: .*(build|supervisor|setup): ' | grep -vE 'checked$|parse on Node|installed for|started the factory' | tail -n 1 | cut -c1-220)"
-      caught=$((caught + 1))
+      refusal=$(printf '%s\n' "$out" | grep -E '^tinnox: .*(build|supervisor|setup): ' | grep -vE 'checked$|parse on Node|installed for|started the factory' | tail -n 1)
+      # An oom: fault must be refused by the OOMPolicy check of the kiosk's units, whose every
+      # message names OOMPolicy: some of its files are also refused by other guards' lists (the
+      # Wi-Fi backstop's, the supervisor's), which would hide a check that no longer sees them.
+      if [[ $name == oom:* && $refusal != *OOMPolicy* ]]; then
+        echo "REFUSED FOR ANOTHER REASON: $name: $(printf '%s' "$refusal" | cut -c1-220)"
+        bad=$((bad + 1))
+      else
+        echo "caught: $name: $(printf '%s' "$refusal" | cut -c1-220)"
+        caught=$((caught + 1))
+      fi
     fi
   }
 

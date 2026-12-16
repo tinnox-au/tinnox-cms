@@ -50,6 +50,7 @@ import { WithSession } from './session/session.test-support.tsx';
 import { ShellContext, type ShellContextValue } from './shell/ShellContext.ts';
 import { ToastProvider } from './ui/index.ts';
 import type { ChangedFields } from './lib/patchOf.ts';
+import { WEB_PAGES_OFF, WEB_PAGES_OFF_NOW } from './lib/webPages.ts';
 
 // Every endpoint is a mock that answers nothing until a row's `serve` says what the page reads.
 vi.mock('./api/index.ts', () => {
@@ -870,6 +871,9 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       }),
     );
     await expect.element(screen.getByText(row.failureTitle)).toBeVisible();
+    // A 409 `conflict` with any other sentence is never called the web page switch going off
+    // (the web page dialogs' own notice is for the API's switched-off sentence only, below).
+    expect(screen.getByTestId('web-pages-off-now').query()).toBeNull();
     expect(row.read(screen)).toBe(row.afterFailure?.(submitted) ?? submitted);
     expect(row.unsaved(screen)).toBe(true);
     await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
@@ -1040,5 +1044,45 @@ describe.each(UNTOUCHED_CHECK_CASES)('$row.name, on Save', ({ row, moved, change
       })
       .toBe(2);
     expect(keysOf(held.all()[1]?.args ?? [])).toEqual([...sends].sort());
+  });
+});
+
+/** The rows of the web page dialogs (CMS-18), whose 409 `conflict` has a notice of its own. */
+const WEB_PAGE_ROWS = ROWS.filter(({ file }) => file.startsWith('features/webPages/'));
+
+describe.each(WEB_PAGE_ROWS)('$row.name ($file), refused with 409 conflict', ({ row }) => {
+  it('names the API’s switched-off sentence plainly and keeps the draft', async () => {
+    expect(WEB_PAGE_ROWS.length).toBe(2);
+    const { screen } = await open(row);
+    const submitted = await changeAndSave(row, screen);
+    sent().fail(
+      new ApiRequestError({
+        status: 409,
+        code: 'conflict',
+        message: WEB_PAGES_OFF,
+        fromApi: true,
+      }),
+    );
+    await expect.element(screen.getByText(row.failureTitle)).toBeVisible();
+    await expect
+      .element(screen.getByTestId('web-pages-off-now'))
+      .toHaveTextContent(WEB_PAGES_OFF_NOW);
+    expect(row.read(screen)).toBe(row.afterFailure?.(submitted) ?? submitted);
+  });
+
+  it('shows a conflict with any other sentence as the standard notice, in the server’s words', async () => {
+    const { screen } = await open(row);
+    await changeAndSave(row, screen);
+    sent().fail(
+      new ApiRequestError({
+        status: 409,
+        code: 'conflict',
+        message: 'Refused for the test.',
+        fromApi: true,
+      }),
+    );
+    await expect.element(screen.getByText(row.failureTitle)).toBeVisible();
+    await expect.element(screen.getByText('Refused for the test.', { exact: false })).toBeVisible();
+    expect(screen.getByTestId('web-pages-off-now').query()).toBeNull();
   });
 });

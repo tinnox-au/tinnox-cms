@@ -15,15 +15,20 @@ import { draftSignature, itemName, validateDraft } from './playlistDraft.ts';
 import { pushIssueText } from './screenStatusPush.ts';
 import {
   addressProblem,
+  anyHoldsWebPage,
   fallbackChoices,
   fallbackLabel,
   filterWebPageList,
   NEW_WEB_PAGE_DRAFT,
+  playlistHoldsWebPage,
   validateNewWebPage,
   validateWebPageEdit,
+  WEB_PAGE_IN_ZONE_NOTE,
+  WEB_PAGE_LIMITS,
   webPageDraftFromDto,
   webPageHost,
   webPageIsDirty,
+  webPageOnScreenNote,
   webPageZoneCount,
   widthProblem,
   withoutErrorsOf,
@@ -189,6 +194,48 @@ describe('layouts (section 3 and 4.3)', () => {
     expect(webPageZoneCount([{ playlistId: ID(2) }, { playlistId: ID(3) }], playlists)).toBe(0);
     expect(webPageZoneCount([{ playlistId: ID(1) }, { playlistId: '' }], playlists)).toBe(1);
     expect(webPageZoneCount([{ playlistId: ID(1) }, { playlistId: ID(1) }], playlists)).toBe(2);
+  });
+
+  it('finds a web page among the playlists a schedule or a layout names', () => {
+    const playlists = [summary(1, true), summary(2, false), summary(3)];
+    expect(anyHoldsWebPage([ID(2), ID(3)], playlists)).toBe(false);
+    expect(anyHoldsWebPage([ID(3), ID(1)], playlists)).toBe(true);
+    expect(anyHoldsWebPage([], playlists)).toBe(false);
+  });
+});
+
+describe('the screen page’s notice (section 3: a rotated screen or one with a content area)', () => {
+  const RECT = { x: 0, y: 0, width: 960, height: 540 };
+
+  it('says nothing for a screen that shows a full-screen web page in a window of its own', () => {
+    expect(webPageOnScreenNote({ rotation: 0, contentRect: null })).toBeNull();
+  });
+
+  it('names why the page is shown inside the player’s page, in the layout notice’s words', () => {
+    expect(webPageOnScreenNote({ rotation: 90, contentRect: null })).toBe(
+      'This screen is rotated, so a web page in its content is shown inside the player’s page. Sites that refuse to be shown inside another page do not work there.',
+    );
+    expect(webPageOnScreenNote({ rotation: 0, contentRect: RECT })).toMatch(
+      /^This screen has a content area, so/,
+    );
+    expect(webPageOnScreenNote({ rotation: 270, contentRect: RECT })).toMatch(
+      /^This screen is rotated and has a content area, so/,
+    );
+    // The same wording family: the layout notice's second sentence, the form's limit.
+    const sentence = 'Sites that refuse to be shown inside another page do not work there.';
+    expect(WEB_PAGE_IN_ZONE_NOTE).toContain(sentence);
+    expect(webPageOnScreenNote({ rotation: 180, contentRect: null })).toContain(sentence);
+    expect(WEB_PAGE_LIMITS[1]).toMatch(/on a rotated screen or on a screen with a content area/);
+  });
+
+  it('reads whether a playlist read in full holds a web page', () => {
+    const board = webPage(5);
+    expect(
+      playlistHoldsWebPage({
+        items: [{ id: ID(3), position: 0, appId: board.id, durationMs: 60_000, webPage: board }],
+      }),
+    ).toBe(true);
+    expect(playlistHoldsWebPage({ items: [] })).toBe(false);
   });
 });
 

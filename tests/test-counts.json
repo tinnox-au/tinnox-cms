@@ -23,7 +23,9 @@
     "19-emergency-portal.spec.ts": 3,
     "20-emergency-journey.spec.ts": 11,
     "21-playback-report-journey.spec.ts": 9,
-    "22-documents-journey.spec.ts": 3
+    "22-documents-journey.spec.ts": 3,
+    "23-web-pages-portal.spec.ts": 3,
+    "24-web-pages-player.spec.ts": 8
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,
