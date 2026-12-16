@@ -218,19 +218,15 @@ interface ConnectorSpec {
 const stack = (levels: readonly LevelRef[], at: Metres): Join[] =>
   levels.map((level): Join => [level, at]);
 const ALL_INDOOR: readonly LevelRef[] = ['b1', 'g', 'l1', 'l2'];
-const LEVEL_NAME: Record<LevelRef, string> = {
-  outside: 'Outside',
-  b1: 'Car park',
-  g: 'Ground',
-  l1: 'Level 1',
-  l2: 'Level 2',
-};
-
-/** Escalator pairs: up, and down 8 m along, between neighbouring levels. */
+/**
+ * Escalator pairs: up, and down 8 m along, between neighbouring levels. Named plainly, by a
+ * letter and their way ("Escalator A up"): directions add the level they reach, so a name that
+ * held it read twice ("Take Escalator down to Ground down to Ground").
+ */
 const ESCALATORS = [
-  ['esc-bg', 'b1', 'g', 350],
-  ['esc-gl1', 'g', 'l1', 380],
-  ['esc-l1l2', 'l1', 'l2', 410],
+  ['esc-bg', 'A', 'b1', 'g', 350],
+  ['esc-gl1', 'B', 'g', 'l1', 380],
+  ['esc-l1l2', 'C', 'l1', 'l2', 410],
 ] as const;
 
 /** Vertical connectors sit on the corridor loop at the same spot on every level they serve. */
@@ -251,18 +247,18 @@ const CONNECTORS: readonly ConnectorSpec[] = [
     joins: stack(ALL_INDOOR, [444, 55]),
     props: { step_free: false },
   },
-  ...ESCALATORS.flatMap(([ref, lower, upper, east]): ConnectorSpec[] => [
+  ...ESCALATORS.flatMap(([ref, letter, lower, upper, east]): ConnectorSpec[] => [
     {
       ref: `${ref}-up`,
       kind: 'escalator',
-      name: `Escalator up to ${LEVEL_NAME[upper]}`,
+      name: `Escalator ${letter} up`,
       joins: stack([lower, upper], [east, 66]),
       props: { step_free: false, direction: 'forward' },
     },
     {
       ref: `${ref}-down`,
       kind: 'escalator',
-      name: `Escalator down to ${LEVEL_NAME[lower]}`,
+      name: `Escalator ${letter} down`,
       joins: stack([lower, upper], [east + 8, 66]),
       props: { step_free: false, direction: 'backward' },
     },
