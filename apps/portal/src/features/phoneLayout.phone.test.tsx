@@ -227,15 +227,14 @@ describe('phone-width layout', () => {
 
     // Page widths, as on a phone, whose scrollbar takes no room. The test browser on Linux keeps
     // a gutter for the page's scrollbar (base.css: scrollbar-gutter: stable), so the window is
-    // made that much wider. Up to the widest page whose table is phone-narrow (a 479 px card at
-    // 511 px); narrower than 375 px the table scrolls sideways in its card (design-system.md, 7.9).
-    const gutter = window.innerWidth - document.documentElement.clientWidth;
+    // made that much wider (the root's clientWidth leaves the unused gutter in; the body's width
+    // does not). Up to the widest page whose table is phone-narrow (a 479 px card at 511 px);
+    // narrower than 375 px the table scrolls sideways in its card (design-system.md, 7.9).
+    const pageWidth = () => document.body.getBoundingClientRect().width;
+    const gutter = window.innerWidth - pageWidth();
     for (const width of [375, 390, 412, 430, 479, 511]) {
       await page.viewport(width + gutter, 900);
-      expect(
-        document.documentElement.clientWidth,
-        `the page width (gutter ${String(gutter)} px)`,
-      ).toBe(width);
+      expect(pageWidth(), `the page width (gutter ${String(gutter)} px)`).toBe(width);
       await expect
         .poll(() => scroller.scrollWidth - scroller.clientWidth, {
           message: `how far the table reaches past its card at ${String(width)} px`,
