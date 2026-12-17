@@ -61,14 +61,14 @@ describe('the map style', () => {
   it("has the level's three sources and the live layer as GeoJSON, empty until a level is drawn", () => {
     const style = wayfindingStyle('light');
     expect(style.sources).toEqual({
+      level: { type: 'geojson', data: EMPTY_COLLECTION },
       areas: { type: 'geojson', data: EMPTY_COLLECTION },
       paths: { type: 'geojson', data: EMPTY_COLLECTION },
-      places: { type: 'geojson', data: EMPTY_COLLECTION },
       [LIVE_SOURCE]: { type: 'geojson', data: EMPTY_COLLECTION },
     });
   });
 
-  it('draws background, areas, path casing and fill, the route and the step above them, and places', () => {
+  it('draws background, floor, areas, path casing and fill, the route and the step above them, and no place circles', () => {
     const layers = wayfindingStyle('light').layers as { id: string; type: string }[];
     const ids = layers.map((layer) => layer.id);
     expect(ids[0]).toBe('background');
@@ -77,9 +77,16 @@ describe('the map style', () => {
     expect(ids.indexOf('route-casing')).toBeLessThan(ids.indexOf('route-line'));
     expect(ids.indexOf('route-line')).toBeLessThan(ids.indexOf('step-casing'));
     expect(ids.indexOf('step-casing')).toBeLessThan(ids.indexOf('step-line'));
-    expect(ids.indexOf('place-circle')).toBeLessThan(ids.indexOf('change-circle'));
+    expect(ids.indexOf('background')).toBeLessThan(ids.indexOf('level-fill'));
+    expect(ids.indexOf('level-fill')).toBeLessThan(ids.indexOf('area-fill'));
+    expect(ids.indexOf('area-outline')).toBeLessThan(ids.indexOf('level-outline'));
+    // Every place is a DOM marker (a badge or a symbol): no layer draws places.
+    expect(layers.filter((layer) => layer.type === 'circle').map((layer) => layer.id)).toEqual([
+      'route-start',
+      'change-circle',
+      'step-point',
+    ]);
     expect(layers.find((layer) => layer.id === 'area-fill')?.type).toBe('fill');
-    expect(layers.find((layer) => layer.id === 'place-circle')?.type).toBe('circle');
   });
 
   it('draws the route clearly wider than a road with its casing, at every zoom', () => {
@@ -103,18 +110,11 @@ describe('the map style', () => {
 });
 
 describe('one level of the map', () => {
-  it('holds only the areas, paths and places of that level, with nothing but a kind or a one-way flag', () => {
+  it('holds only the areas of that level, with nothing but a kind or a category', () => {
     const ground = levelFeatures(CENTRE.map, 'g');
-    const upstairs = levelFeatures(CENTRE.map, 'L2');
-    for (const name of LEVEL_SOURCES) {
-      expect(ground[name].type).toBe('FeatureCollection');
-      expect(ground[name].features.length, name).toBeGreaterThan(0);
-    }
-    expect(ground.places.features).toHaveLength(
-      CENTRE.map.places.features.filter(({ properties }) => properties.level === 'g').length,
-    );
-    expect(upstairs.paths.features).toHaveLength(
-      CENTRE.map.paths.features.filter(({ properties }) => properties.level === 'l2').length,
+    for (const name of LEVEL_SOURCES) expect(ground[name].type).toBe('FeatureCollection');
+    expect(ground.areas.features).toHaveLength(
+      CENTRE.map.areas.features.filter(({ properties }) => properties.level === 'g').length,
     );
     // Names are never map text: the drawn features carry no name, ref or code.
     for (const name of LEVEL_SOURCES) {
@@ -123,7 +123,50 @@ describe('one level of the map', () => {
         expect(Object.keys(feature.properties).sort()).not.toContain('ref');
       }
     }
-    expect(levelFeatures(CENTRE.map, 'no-such-level').places.features).toEqual([]);
+    expect(levelFeatures(CENTRE.map, 'no-such-level').areas.features).toEqual([]);
+    expect(levelFeatures(CENTRE.map, 'no-such-level').level.features).toEqual([]);
+  });
+
+  it('draws an indoor level as its floor, and outdoors the buildings', () => {
+    const ground = levelFeatures(CENTRE.map, 'L2');
+    const outline = CENTRE.map.levels.features.find(({ properties }) => properties.ref === 'l2');
+    expect(ground.level.features).toEqual([
+      {
+        type: 'Feature',
+        properties: { role: 'floor' },
+        geometry: { type: 'Polygon', coordinates: outline?.geometry.coordinates },
+      },
+    ]);
+    const outside = levelFeatures(CENTRE.map, 'outside');
+    expect(outside.level.features).toHaveLength(CENTRE.map.buildings.features.length);
+    for (const feature of outside.level.features as { properties: object }[]) {
+      expect(feature.properties).toEqual({ role: 'building' });
+    }
+  });
+
+  it('draws no walking path indoors: the corridors are the floor', () => {
+    const count = (level: string, keep: (modes: string) => boolean) =>
+      CENTRE.map.paths.features.filter(
+        ({ properties }) => properties.level === level && keep(properties.modes),
+      ).length;
+    // Ground has walking paths only; the car park's lanes are taken by vehicles too.
+    expect(count('g', () => true)).toBeGreaterThan(0);
+    expect(levelFeatures(CENTRE.map, 'g').paths.features).toEqual([]);
+    expect(levelFeatures(CENTRE.map, 'b1').paths.features).toHaveLength(
+      count('b1', (modes) => modes !== 'walk'),
+    );
+    expect(count('b1', () => true)).toBeGreaterThan(0);
+    // Outdoors every path is a street or a footpath, and drawn.
+    expect(levelFeatures(CENTRE.map, 'outside').paths.features).toHaveLength(
+      count('outside', () => true),
+    );
+    expect(count('outside', (modes) => modes === 'walk')).toBeGreaterThan(0);
+  });
+
+  it('draws every path of a vehicle site', () => {
+    const site = levelFeatures(MAP.map, MAP.map.levels.features[0]?.properties.ref ?? '');
+    expect(site.paths.features).toHaveLength(MAP.map.paths.features.length);
+    expect(site.paths.features.length).toBeGreaterThan(0);
   });
 });
 
@@ -216,6 +259,15 @@ function evaluate(expression: unknown, properties: Record<string, unknown>): unk
         if (value(args[i]) === true) return value(args[i + 1]);
       return value(args[args.length - 1]);
     }
+    case 'literal':
+      return args[0];
+    case 'in': {
+      const list = value(args[1]);
+      return Array.isArray(list) && list.includes(value(args[0]));
+    }
+    // Read at the last stop: the widest a line is drawn.
+    case 'interpolate':
+      return value(args[args.length - 1]);
     case 'match': {
       const input = value(args[0]);
       for (let i = 1; i + 1 < args.length - 1; i += 2) {
@@ -264,6 +316,14 @@ describe('the look: shops by category', () => {
     },
   );
 
+  it('draws no line between pieces of floor, and a gap round every shop', () => {
+    const lineWidth = layerPaint('light')['area-outline']?.['line-width'];
+    expect(evaluate(lineWidth, { kind: 'corridor' })).toBe(0);
+    expect(evaluate(lineWidth, { kind: 'lobby' })).toBe(0);
+    expect(evaluate(lineWidth, { kind: 'shop' })).toBeGreaterThan(0);
+    expect(evaluate(lineWidth, { kind: 'toilet' })).toBeGreaterThan(0);
+  });
+
   it('gives an area its category only when it has one, and never a name or a logo', () => {
     const ground = levelFeatures(CATEGORISED.map, 'g');
     const props = (ground.areas.features as { properties: Record<string, unknown> }[]).map(
@@ -276,9 +336,7 @@ describe('the look: shops by category', () => {
         .sort(),
     ).toEqual(['fashion', 'food', 'major']);
     for (const p of props) expect(Object.keys(p).sort()).not.toContain('name');
-    for (const feature of ground.places.features as { properties: object }[]) {
-      expect(Object.keys(feature.properties)).not.toContain('logo');
-    }
+    for (const p of props) expect(Object.keys(p)).not.toContain('logo');
   });
 });
 

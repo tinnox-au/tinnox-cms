@@ -210,3 +210,22 @@ export function boxCentre(rings: Rings): WayfindingCoordinate | null {
   const box = boundsOf(rings[0] ?? []);
   return box === null ? null : [(box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2];
 }
+
+/**
+ * The box around a level's outline: what the map fits when the level comes on screen. Null for a
+ * level the map does not have.
+ */
+export function levelOutlineBounds(map: PublicMap, level: string): Bounds | null {
+  const key = wayfindingRefKey(level);
+  const found = map.levels.features.find(
+    ({ properties }) => wayfindingRefKey(properties.ref) === key,
+  );
+  return found === undefined ? null : boundsOf(found.geometry.coordinates[0] ?? []);
+}
+
+/** The height of a polygon south to north, in metres. */
+export function heightNorthSouthM(rings: Rings): number {
+  const box = boundsOf(rings[0] ?? []);
+  if (box === null) return 0;
+  return distanceBetweenM([box[0][0], box[0][1]], [box[0][0], box[1][1]]);
+}

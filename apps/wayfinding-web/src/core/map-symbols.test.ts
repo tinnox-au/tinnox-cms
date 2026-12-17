@@ -67,22 +67,28 @@ describe('what a shop label shows at a zoom', () => {
     const widthM = 14;
     // The zoom at which the shop is `px` pixels wide.
     const zoomFor = (px: number) => Math.log2((px * metresPerPixel(0, latitude)) / widthM);
-    expect(labelDetail(zoomFor(NAME_MIN_PX) + 0.01, latitude, widthM, false)).toBe('full');
-    expect(labelDetail(zoomFor(NAME_MIN_PX) - 0.01, latitude, widthM, false)).toBe('badge');
-    expect(labelDetail(zoomFor(BADGE_MIN_PX) + 0.01, latitude, widthM, false)).toBe('badge');
-    expect(labelDetail(zoomFor(BADGE_MIN_PX) - 0.01, latitude, widthM, false)).toBe('none');
+    expect(labelDetail(zoomFor(NAME_MIN_PX) + 0.01, latitude, widthM, null, false)).toBe('full');
+    expect(labelDetail(zoomFor(NAME_MIN_PX) - 0.01, latitude, widthM, null, false)).toBe('badge');
+    expect(labelDetail(zoomFor(BADGE_MIN_PX) + 0.01, latitude, widthM, null, false)).toBe('badge');
+    expect(labelDetail(zoomFor(BADGE_MIN_PX) - 0.01, latitude, widthM, null, false)).toBe('none');
   });
 
   it('shows a wider shop at a lower zoom than a narrow one', () => {
-    expect(labelDetail(18, latitude, 60, false)).toBe('full');
-    expect(labelDetail(18, latitude, 6, false)).toBe('none');
+    expect(labelDetail(18, latitude, 60, null, false)).toBe('full');
+    expect(labelDetail(18, latitude, 6, null, false)).toBe('none');
   });
 
   it('decides by zoom for a place in no shop, and always shows a start or a destination', () => {
-    expect(labelDetail(16, latitude, null, false)).toBe('none');
-    expect(labelDetail(18.2, latitude, null, false)).toBe('badge');
-    expect(labelDetail(20, latitude, null, false)).toBe('full');
-    expect(labelDetail(12, latitude, 2, true)).toBe('full');
+    expect(labelDetail(16, latitude, null, null, false)).toBe('none');
+    expect(labelDetail(18.2, latitude, null, null, false)).toBe('badge');
+    expect(labelDetail(20, latitude, null, null, false)).toBe('full');
+    expect(labelDetail(12, latitude, 2, null, true)).toBe('full');
+  });
+
+  it('needs room both ways for the badge: a deep, narrow shop and a wide, shallow one', () => {
+    // 60 m wide at zoom 18 is about 140 px; 6 m deep about 14 px: no room for a badge.
+    expect(labelDetail(18, latitude, 60, 6, false)).toBe('none');
+    expect(labelDetail(18, latitude, 60, 30, false)).toBe('full');
   });
 
   it('measures metres a pixel as MapLibre does: halving with each zoom', () => {

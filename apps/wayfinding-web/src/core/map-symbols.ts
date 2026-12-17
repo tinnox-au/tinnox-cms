@@ -121,20 +121,25 @@ export function metresPerPixel(zoom: number, latitude: number): number {
 }
 
 /**
- * What a shop's marker shows. `widthM` is the width of the area the place lies in, east to west
- * (null when it lies in none). The name hides first, then the badge, so labels never pile up
+ * What a shop's marker shows. `widthM` and `heightM` are the size of the area the place lies in,
+ * east to west and south to north (null when it lies in none); the badge needs room both ways.
+ * src/ui/map-view.ts then measures the name, and hides it when it does not fit in the shop. The name hides first, then the badge, so labels never pile up
  * when the map is zoomed out. A start or a destination (`marked`) always shows in full.
  */
 export function labelDetail(
   zoom: number,
   latitude: number,
   widthM: number | null,
+  heightM: number | null,
   marked: boolean,
 ): LabelDetail {
   if (marked) return 'full';
   if (widthM === null) return zoom >= NAME_ZOOM ? 'full' : zoom >= BADGE_ZOOM ? 'badge' : 'none';
-  const px = widthM / metresPerPixel(zoom, latitude);
-  return px >= NAME_MIN_PX ? 'full' : px >= BADGE_MIN_PX ? 'badge' : 'none';
+  const perPixel = metresPerPixel(zoom, latitude);
+  const wide = widthM / perPixel;
+  const high = (heightM ?? widthM) / perPixel;
+  if (Math.min(wide, high) < BADGE_MIN_PX) return 'none';
+  return wide >= NAME_MIN_PX ? 'full' : 'badge';
 }
 
 /** What an amenity's marker shows: the same three steps, by zoom only. */

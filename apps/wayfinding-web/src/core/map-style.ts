@@ -4,11 +4,13 @@ import { CATEGORY_COLOURS } from './categories.ts';
 import { circleRing, smallestAreaAt } from './geometry.ts';
 import type { SessionView } from './session.ts';
 
-// The map style, written in code: a background, the areas (a shop filled by its category, with a
-// gap between shops, an anchor tenant as a dark block), the paths (casing and fill, one-way paths
-// marked with a dashed centre line), the route (a blue line in a white casing, with arrows along
-// it, and a ring at its start), the chosen step, the trail and accuracy circle, the outline of
-// the destination's shop, and the places as small circles until their markers show. The map
+// The map style, written in code: a background, the level's floor inside its outline (on an
+// indoor level) or the buildings' footprints (outdoors), the areas (a shop filled by its
+// category, with a gap between shops, an anchor tenant as a dark block), the paths that are
+// streets (casing and fill, one-way paths marked with a dashed centre line; walking paths indoors
+// are not drawn: the corridors are the floor), the route (a blue line in a white casing, with
+// arrows along it, and a ring at its start), the chosen step, the trail and accuracy circle, and
+// the outline of the destination's shop. Places are DOM markers only, never circles. The map
 // shows one level at a time: the sources start empty and `levelFeatures` fills them with the
 // level on screen. Nothing in the style names a URL: no tiles, no sprite, no glyphs, so MapLibre
 // has nothing to fetch. The arrow is an image src/ui/map-view.ts draws in code and adds by the
@@ -22,6 +24,7 @@ export type Palette = 'light' | 'dark';
 
 interface Colours {
   readonly background: string;
+  readonly floor: string;
   readonly building: string;
   readonly yard: string;
   readonly parking: string;
@@ -41,14 +44,13 @@ interface Colours {
   readonly stepCasing: string;
   readonly trail: string;
   readonly accuracy: string;
-  readonly place: string;
-  readonly placeStroke: string;
 }
 
 const COLOURS: Readonly<Record<Palette, Colours>> = {
   light: {
-    background: '#eef0e8',
-    building: '#c9c4bc',
+    background: '#e3e6e2',
+    floor: '#f8f6f1',
+    building: '#d3cfc6',
     yard: '#dcdccf',
     parking: '#d6dbe3',
     room: '#e7e0d2',
@@ -67,17 +69,16 @@ const COLOURS: Readonly<Record<Palette, Colours>> = {
     stepCasing: '#ffffff',
     trail: '#7a2e8e',
     accuracy: '#0047b3',
-    place: '#b3261e',
-    placeStroke: '#ffffff',
   },
   dark: {
-    background: '#151719',
-    building: '#3a3835',
+    background: '#101214',
+    floor: '#232528',
+    building: '#34363a',
     yard: '#25272a',
     parking: '#232a33',
     room: '#2f2c27',
     amenityArea: '#33373e',
-    corridor: '#1d1f21',
+    corridor: '#232528',
     otherArea: '#202224',
     areaOutline: '#6d6a65',
     gap: '#0b0c0e',
@@ -91,8 +92,6 @@ const COLOURS: Readonly<Record<Palette, Colours>> = {
     stepCasing: '#000000',
     trail: '#e29cf2',
     accuracy: '#5ea8ff',
-    place: '#ff8a80',
-    placeStroke: '#000000',
   },
 };
 
@@ -117,7 +116,7 @@ function width([at14, at19]: readonly [number, number]): unknown[] {
 }
 
 /** The sources of the level on screen, filled by `levelFeatures`. */
-export const LEVEL_SOURCES = ['areas', 'paths', 'places'] as const;
+export const LEVEL_SOURCES = ['level', 'areas', 'paths'] as const;
 
 /** The source of what the phone draws over the map: route, step, trail and accuracy circle. */
 export const LIVE_SOURCE = 'live';
@@ -294,8 +293,12 @@ export interface LevelCollection {
 }
 
 /**
- * One level's areas, paths and places as GeoJSON for the three sources, with only what is drawn
- * (a kind, an area's category, whether a path is one-way): names are DOM markers, never map text.
+ * One level as GeoJSON for the three sources, with only what is drawn (a role, a kind, an area's
+ * category, whether a path is one-way): names are DOM markers, never map text.
+ *
+ * - `level`: on an indoor level its outline, as the floor; outdoors, the buildings' footprints.
+ * - `paths`: outdoors every path; indoors only those vehicles take (a car park's lanes and
+ *   ramps). A walking path indoors runs along a corridor, which is drawn as floor already.
  */
 export function levelFeatures(
   map: PublicMap,
@@ -303,7 +306,32 @@ export function levelFeatures(
 ): Record<(typeof LEVEL_SOURCES)[number], LevelCollection> {
   const key = wayfindingRefKey(levelRef);
   const here = (level: string) => wayfindingRefKey(level) === key;
+  const level = map.levels.features.find(({ properties }) => here(properties.ref));
+  const outdoor = level?.properties.outdoor ?? true;
+  const polygon = (rings: readonly (readonly Readonly<WayfindingCoordinate>[])[]) => ({
+    type: 'Polygon',
+    coordinates: rings.map((ring) => ring.map(pointCopy)),
+  });
   return {
+    level: {
+      type: 'FeatureCollection',
+      features:
+        level === undefined
+          ? []
+          : outdoor
+            ? map.buildings.features.map(({ geometry }) => ({
+                type: 'Feature',
+                properties: { role: 'building' },
+                geometry: polygon(geometry.coordinates),
+              }))
+            : [
+                {
+                  type: 'Feature',
+                  properties: { role: 'floor' },
+                  geometry: polygon(level.geometry.coordinates),
+                },
+              ],
+    },
     areas: {
       type: 'FeatureCollection',
       features: map.areas.features
@@ -323,21 +351,13 @@ export function levelFeatures(
     paths: {
       type: 'FeatureCollection',
       features: map.paths.features
-        .filter(({ properties }) => here(properties.level))
+        .filter(
+          ({ properties }) => here(properties.level) && (outdoor || properties.modes !== 'walk'),
+        )
         .map(({ geometry, properties }) => ({
           type: 'Feature',
           properties: { oneway: properties.oneway },
           geometry: { type: 'LineString', coordinates: geometry.coordinates.map(pointCopy) },
-        })),
-    },
-    places: {
-      type: 'FeatureCollection',
-      features: map.places.features
-        .filter(({ properties }) => here(properties.level))
-        .map(({ geometry, properties }) => ({
-          type: 'Feature',
-          properties: { kind: properties.kind },
-          geometry: { type: 'Point', coordinates: pointCopy(geometry.coordinates) },
         })),
     },
   };
@@ -395,20 +415,30 @@ export const GAP_WIDTHS = Object.freeze([0.5, 4] as const);
 export function layerPaint(palette: Palette): Record<string, Record<string, unknown>> {
   const c = COLOURS[palette];
   const isBuilding = ['==', ['get', 'kind'], 'building'];
+  const isFloor = ['in', ['get', 'kind'], ['literal', ['corridor', 'lobby']]];
   return {
     background: { 'background-color': c.background },
+    'level-fill': {
+      'fill-color': ['match', ['get', 'role'], 'floor', c.floor, c.building],
+    },
+    // The building's edge, as in the mockup: over the shops' gaps where they meet it.
+    'level-outline': {
+      'line-color': c.areaOutline,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 16, 1.5, 20, 3],
+    },
     'area-fill': { 'fill-color': areaFill(palette) },
     // A building's outline, and a gap between everything inside it, as in the mockup.
     'area-outline': {
       'line-color': ['case', isBuilding, c.areaOutline, c.gap],
+      // None between pieces of floor: a corridor meets a lobby with no line, as in the mockup.
       'line-width': [
         'interpolate',
         ['linear'],
         ['zoom'],
         16,
-        ['case', isBuilding, 1.5, GAP_WIDTHS[0]],
+        ['case', isBuilding, 1.5, isFloor, 0, GAP_WIDTHS[0]],
         20,
-        ['case', isBuilding, 3, GAP_WIDTHS[1]],
+        ['case', isBuilding, 3, isFloor, 0, GAP_WIDTHS[1]],
       ],
     },
     'destination-outline': {
@@ -452,19 +482,10 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
       'circle-stroke-color': c.routeCasing,
       'circle-stroke-width': 3,
     },
-    'place-circle': {
-      'circle-color': c.place,
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3, 18, 5],
-      'circle-stroke-color': c.placeStroke,
-      'circle-stroke-width': 2,
-    },
   };
 }
 
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' } as const;
-
-/** The places' circles show up to this zoom; past it, their markers do. */
-export const PLACE_CIRCLE_MAX_ZOOM = 18;
 
 /** The whole style, with every source empty: `levelFeatures` fills them for the level on screen. */
 export function wayfindingStyle(palette: Palette): Record<string, unknown> {
@@ -490,15 +511,17 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
     version: 8,
     name: 'Wayfinding',
     sources: {
+      level: { type: 'geojson', data: EMPTY_COLLECTION },
       areas: { type: 'geojson', data: EMPTY_COLLECTION },
       paths: { type: 'geojson', data: EMPTY_COLLECTION },
-      places: { type: 'geojson', data: EMPTY_COLLECTION },
       [LIVE_SOURCE]: { type: 'geojson', data: EMPTY_COLLECTION },
     },
     layers: [
       layer('background', { type: 'background' }),
+      layer('level-fill', { type: 'fill', source: 'level' }),
       layer('area-fill', { type: 'fill', source: 'areas' }),
       layer('area-outline', { type: 'line', source: 'areas', layout: ROUND }),
+      layer('level-outline', { type: 'line', source: 'level', layout: ROUND }),
       live('destination-outline', 'line', 'destination-area', ROUND),
       layer('path-casing', { type: 'line', source: 'paths', layout: ROUND }),
       layer('path-fill', { type: 'line', source: 'paths', layout: ROUND }),
@@ -523,9 +546,6 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
         'icon-ignore-placement': true,
       }),
       live('trail-line', 'line', 'trail', ROUND),
-      // Small circles while the places' markers are hidden (src/ui/map-view.ts shows them from
-      // about zoom 18, by the size of each shop on screen).
-      layer('place-circle', { type: 'circle', source: 'places', maxzoom: PLACE_CIRCLE_MAX_ZOOM }),
       live('route-start', 'circle', 'start'),
       live('change-circle', 'circle', 'change'),
       live('step-point', 'circle', 'step-point'),
