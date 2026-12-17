@@ -1,0 +1,152 @@
+import { WAYFINDING_LIMITS, type WayfindingCoordinate } from '@tinnox/contracts';
+
+// Local metres for wayfinding. A degree of longitude is shorter than a degree of latitude
+// everywhere but the equator (at latitude 34 it is 83% of one), so a distance, a nearest point
+// or a threshold worked out in raw degrees is wrong. Every coordinate is converted once with an
+// equirectangular projection about the map's centre, and all distance work is done on the
+// result.
+//
+// The projection is exact north to south, and east to west along the centre's latitude only.
+// Elsewhere an east-west distance is scaled by cos(lat) / cos(lat0), the error growing with the
+// distance from the centre and with the latitude. On a site at the 20 km limit, a 19 km road
+// along its northern edge measures about 19 m (0.1%) short at latitude 34, about 40 m (0.2%)
+// long at 55 and about 78 m (0.4%) long at 70. The checker's thresholds shift by the same ratio
+// there: its 2 m becomes 1.99 to 2.01 m and its 50 m 49.8 to 50.1 m. That is far smaller than a
+// GPS fix's error, and it is far larger than the 1 cm the coordinates are kept to: a length is
+// good to that ratio, not to the centimetre.
+//
+// Not exported from the package index: the checker, the graph and the route finder share it.
+
+/** Mean radius of the Earth in metres (IUGG). */
+const EARTH_RADIUS_M = 6_371_008.8;
+const RADIANS = Math.PI / 180;
+
+/** A point in degrees. */
+export interface WayfindingLonLat {
+  readonly lon: number;
+  readonly lat: number;
+}
+
+/** A point in metres east (`x`) and north (`y`) of a frame's origin. */
+export interface Xy {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The projection about one origin: metres per degree of longitude and of latitude there. */
+export interface LocalFrame {
+  readonly origin: WayfindingLonLat;
+  readonly metresPerLon: number;
+  readonly metresPerLat: number;
+}
+
+/** x = R · Δlon · cos(lat0), y = R · Δlat, with the angles in radians. */
+export function localFrame(origin: WayfindingLonLat): LocalFrame {
+  return {
+    origin,
+    metresPerLon: EARTH_RADIUS_M * RADIANS * Math.cos(origin.lat * RADIANS),
+    metresPerLat: EARTH_RADIUS_M * RADIANS,
+  };
+}
+
+export function toMetres(frame: LocalFrame, lon: number, lat: number): Xy {
+  return {
+    x: (lon - frame.origin.lon) * frame.metresPerLon,
+    y: (lat - frame.origin.lat) * frame.metresPerLat,
+  };
+}
+
+export function distanceM(a: Xy, b: Xy): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** A coordinate as the map stores it: rounded to 7 decimals, and never minus zero. */
+export function roundCoordinate(value: number): number {
+  const scale = 10 ** WAYFINDING_LIMITS.coordinateDecimals;
+  return Math.round(value * scale) / scale + 0;
+}
+
+/** Two coordinates are the same point exactly when their keys are equal. */
+export function coordinateKey(point: WayfindingCoordinate): string {
+  return `${point[0]},${point[1]}`;
+}
+
+/** An entry that must exist: an index the caller has just taken from the same list's length. */
+export function item<T>(list: readonly T[], index: number): T {
+  const value = list[index];
+  if (value === undefined) throw new Error(`unreachable: no entry ${index}`);
+  return value;
+}
+
+/** The point of segment `a`-`b` nearest to `p`: how far along (0 at `a`, 1 at `b`) and how far away. */
+export function nearestOnSegment(p: Xy, a: Xy, b: Xy): { t: number; distance: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const squared = dx * dx + dy * dy;
+  const along = squared === 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / squared;
+  const t = along <= 0 ? 0 : along >= 1 ? 1 : along;
+  return { t, distance: Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)) };
+}
+
+/** The point `t` of the way from `a` to `b`. The projection is linear, so this is the same point in metres. */
+export function interpolate(
+  a: WayfindingCoordinate,
+  b: WayfindingCoordinate,
+  t: number,
+): WayfindingCoordinate {
+  if (t <= 0) return [a[0], a[1]];
+  if (t >= 1) return [b[0], b[1]];
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+}
+
+/**
+ * A uniform grid over local metres, for "what is within a few metres of this point" without
+ * comparing every pair. Points go into their own cell. A segment goes into the cell of each of
+ * its samples, taken no further apart than one cell.
+ *
+ * Reach, in cells each way, for a search radius of at most one cell: 1 finds every point, and 2
+ * finds every segment (the nearest point of a segment is within half a cell of a sample, so
+ * that sample's cell is at most two from the query's).
+ */
+export interface MetreGrid {
+  addPoint(at: Xy, id: number): void;
+  addSegment(a: Xy, b: Xy, id: number): void;
+  /** Calls `visit` with each id stored within `reach` cells of `at`; a segment may come twice. */
+  near(at: Xy, reach: number, visit: (id: number) => void): void;
+}
+
+/** Cells per axis the key keeps apart: 2^22, far more than 20 km in 2 m cells. */
+const KEY_STRIDE = 4_194_304;
+
+export function createMetreGrid(cellM: number): MetreGrid {
+  const cells = new Map<number, number[]>();
+  const cellOf = (value: number) => Math.floor(value / cellM);
+  const put = (ix: number, iy: number, id: number) => {
+    const key = ix * KEY_STRIDE + iy;
+    const cell = cells.get(key);
+    if (cell === undefined) cells.set(key, [id]);
+    else if (cell[cell.length - 1] !== id) cell.push(id);
+  };
+  return {
+    addPoint(at, id) {
+      put(cellOf(at.x), cellOf(at.y), id);
+    },
+    addSegment(a, b, id) {
+      const steps = Math.max(1, Math.ceil(distanceM(a, b) / cellM));
+      for (let step = 0; step <= steps; step += 1) {
+        const t = step / steps;
+        put(cellOf(a.x + t * (b.x - a.x)), cellOf(a.y + t * (b.y - a.y)), id);
+      }
+    },
+    near(at, reach, visit) {
+      const cx = cellOf(at.x);
+      const cy = cellOf(at.y);
+      for (let ix = cx - reach; ix <= cx + reach; ix += 1) {
+        for (let iy = cy - reach; iy <= cy + reach; iy += 1) {
+          const cell = cells.get(ix * KEY_STRIDE + iy);
+          if (cell !== undefined) for (const id of cell) visit(id);
+        }
+      }
+    },
+  };
+}

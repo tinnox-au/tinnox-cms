@@ -70,6 +70,7 @@ const TRANSPORT_PATHS = [
   'apps/player-web/src/platform/api.ts',
   'apps/player-web/src/platform/local-transport.ts',
   'apps/player-web/sw/deadline.ts',
+  'apps/wayfinding-web/src/platform/map-source.ts',
 ] as const;
 
 // Browser source outside the transport files: a player core file (the row's own example), the

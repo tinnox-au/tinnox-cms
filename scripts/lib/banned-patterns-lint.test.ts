@@ -1,8 +1,9 @@
-// The step 10 and step 11 bans of eslint.config.js (adoption plan section 3.2), run against
-// fixture text. Each case takes the rule entries and globals that eslint.config.js resolves for a
-// real path, so the file globs are tested with the selectors: a block that took a rule away from a
-// file group, or a missing exception, fails here. Every flagged case also checks that the message
-// says what to use instead (section 3.4).
+// The step 10 and step 11 bans of eslint.config.js (adoption plan section 3.2), and the wayfinding
+// page's ban on MapLibre's own sinks (the last describe), run against fixture text. Each case
+// takes the rule entries and globals that eslint.config.js resolves for a real path, so the file
+// globs are tested with the selectors: a block that took a rule away from a file group, or a
+// missing exception, fails here. Every flagged case also checks that the message says what to use
+// instead (section 3.4).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ESLint, type Linter } from 'eslint';
@@ -1413,4 +1414,114 @@ describe("a redirect followed by the supervisor's fetch", { timeout: 30_000 }, (
       await flagged('apps/player-supervisor/src/update/http.test.ts', `${before}fetch(url);`),
     ).toEqual([]);
   });
+});
+
+// MapLibre's own sinks (wayfinding stage 1A security review, S6): NO_MAPLIBRE_SINKS, for the
+// wayfinding page only.
+describe("MapLibre's own sinks in the wayfinding page", { timeout: 30_000 }, () => {
+  const SET_HTML = /^Do not give MapLibre an HTML string \(setHTML of a Popup\): .*setDOMContent/;
+  const IMPORT_SCRIPT =
+    /^Do not load a script into MapLibre's worker \(importScriptInWorkers\): .*import it in the page\.$/;
+  const RTL =
+    /^Do not load MapLibre's right-to-left text plugin \(setRTLTextPlugin\): .*textContent/;
+  const PROTOCOL =
+    /^Do not register a loader for MapLibre's requests \(addProtocol\): .*loadMap of apps\/wayfinding-web\/src\/platform\/map-source\.ts/;
+
+  // Source, a transport file, a test file and test support.
+  const WAYFINDING_PATHS = [
+    'apps/wayfinding-web/src/ui/map-view.ts',
+    'apps/wayfinding-web/src/platform/map-source.ts',
+    'apps/wayfinding-web/src/ui/fixture.test.ts',
+    'apps/wayfinding-web/src/core/site.test-support.ts',
+  ] as const;
+
+  for (const path of WAYFINDING_PATHS) {
+    it.each([
+      // The two forms of the review.
+      ['new Popup().setHTML(name);', SET_HTML],
+      [
+        "import { importScriptInWorkers } from 'maplibre-gl'; void importScriptInWorkers;",
+        IMPORT_SCRIPT,
+      ],
+      ['popup.setHTML(name);', SET_HTML],
+      ["marker.getPopup()['setHTML'](name);", SET_HTML],
+      ['popup[`setHTML`](name);', SET_HTML],
+      ['const { setHTML } = popup;', SET_HTML],
+      ["import { setRTLTextPlugin } from 'maplibre-gl'; void setRTLTextPlugin;", RTL],
+      ["import { addProtocol } from 'maplibre-gl'; void addProtocol;", PROTOCOL],
+      // Under another name, from a file of the package, re-exported, or through a namespace.
+      ["import { addProtocol as add } from 'maplibre-gl'; void add;", PROTOCOL],
+      [
+        "import { importScriptInWorkers as load } from 'maplibre-gl/dist/maplibre-gl.mjs'; void load;",
+        IMPORT_SCRIPT,
+      ],
+      ["export { setRTLTextPlugin } from 'maplibre-gl';", RTL],
+      ["export { addProtocol as add } from 'maplibre-gl';", PROTOCOL],
+      ["import * as maplibre from 'maplibre-gl'; void maplibre.addProtocol;", PROTOCOL],
+      [
+        "const { importScriptInWorkers: load } = await import('maplibre-gl'); void load;",
+        IMPORT_SCRIPT,
+      ],
+      ["void (await import('maplibre-gl')).setRTLTextPlugin;", RTL],
+    ])(`${path}: flags %s`, async (code, message) => {
+      await expectOne(path, code, message);
+    });
+
+    it(`${path}: leaves what the page uses of MapLibre alone`, async () => {
+      const code = [
+        "import { type GeoJSONSource, Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';",
+        "import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';",
+        'setWorkerUrl(workerUrl);',
+        'export function draw(container: HTMLElement, element: HTMLElement, name: string): void {',
+        '  const map = new MapLibreMap({ container, attributionControl: false });',
+        '  new Marker({ element }).setLngLat([135, -30]).addTo(map);',
+        '  element.textContent = name;',
+        "  (map.getSource('live') as GeoJSONSource | undefined)?.setData({",
+        "    type: 'FeatureCollection',",
+        '    features: [],',
+        '  });',
+        '}',
+        // The same names from another module are not MapLibre's.
+        "import { addProtocol } from './own.ts';",
+        'void addProtocol;',
+      ].join('\n');
+      expect(await flagged(path, code)).toEqual([]);
+    });
+
+    it(`${path}: keeps the HTML sinks of every browser file refused beside them`, async () => {
+      await expectOne(path, 'el.innerHTML = s;', /Do not assign HTML strings/);
+      await expectOne(path, "el.setAttribute('style', s);", /as an attribute string/);
+      await expectOne(path, "localStorage.setItem('a', 'b');", /Keep nothing in web storage/);
+    });
+  }
+
+  it('keeps the product list in the page’s source, and the test list in its tests', async () => {
+    await expectOne(
+      'apps/wayfinding-web/src/ui/map-view.ts',
+      'const a = b!;',
+      /Do not assert a value is not null/,
+    );
+    await expectOne(
+      'apps/wayfinding-web/src/ui/fixture.test.ts',
+      "it.skip('x', () => {});",
+      /skip/i,
+    );
+    expect(await flagged('apps/wayfinding-web/src/ui/fixture.test.ts', 'const a = b!;')).toEqual(
+      [],
+    );
+  });
+
+  // Additive: the rule is the wayfinding page's alone, where maplibre-gl is loaded.
+  it.each([...BROWSER_PATHS, 'apps/portal/src/features/fixture.test.tsx'])(
+    'leaves %s as it was',
+    async (path) => {
+      const code = [
+        "import { addProtocol } from 'maplibre-gl';",
+        'popup.setHTML(name);',
+        'void addProtocol;',
+      ].join('\n');
+      const messages = await flagged(path, code);
+      expect(messages.filter((message) => /MapLibre/.test(message))).toEqual([]);
+    },
+  );
 });

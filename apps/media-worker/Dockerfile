@@ -21,6 +21,7 @@ COPY apps/media-worker/package.json apps/media-worker/
 COPY apps/portal/package.json apps/portal/
 COPY apps/player-supervisor/package.json apps/player-supervisor/
 COPY apps/player-web/package.json apps/player-web/
+COPY apps/wayfinding-web/package.json apps/wayfinding-web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY packages/delivery/package.json packages/delivery/

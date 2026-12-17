@@ -1,0 +1,90 @@
+# DEVELOPMENT ONLY: an HTTPS edge for trying the wayfinding phone page (stage 1A) on a phone on
+# the same Wi-Fi as this Mac. Safari gives a page the position only over https, so `vite preview`
+# on 127.0.0.1 is not enough for a phone. See apps/wayfinding-web/README.md, "Try it on an
+# iPhone", for every step, including removing the certificate from the phone afterwards.
+#
+# Run natively from the repository root (Caddy is not part of the repository's tooling):
+#   npm run build -w @tinnox/wayfinding-web
+#   WAYFINDING_DEV_HOST=<name or LAN address> WAYFINDING_DEV_MAP_DIR=<absolute path> \
+#     caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
+#
+# Not a deployed edge: a deployed stage 1A does not exist. Nothing is proxied to the API.
+#
+# It listens on every interface of this Mac (the phone must reach it over Wi-Fi), with no login:
+# while it runs, any device on the same network can fetch the three map files. Run it only on a
+# trusted network, and stop it right after the test.
+{
+	admin off
+	# Only port 8443: no HTTP-to-HTTPS redirect listener on port 80 of every interface.
+	auto_https disable_redirects
+	# Caddy's own local authority signs the certificate; it is not added to this Mac's trust
+	# store. The phone is told to trust it by hand, and the trust is removed after testing.
+	skip_install_trust
+	# Nothing is reported to a third party (D18).
+	ocsp_stapling off
+}
+
+https://{$WAYFINDING_DEV_HOST}:8443 {
+	tls internal
+
+	encode zstd gzip
+
+	# On every response, the 404 for a missing file included. The whole Content-Security-Policy,
+	# not only frame-ancestors: the page's own <meta> policy does not reach MapLibre's worker,
+	# which takes its policy from the response that carries its file. Then the other four headers
+	# the deployed static apps send (infra/deploy/Caddyfile, page_headers), and the permissions the
+	# page needs: its own position, and no camera or microphone. The same set, word for word, that
+	# the Vite servers send: SECURITY_HEADERS of apps/wayfinding-web/build/wayfinding-plugin.mjs,
+	# and apps/wayfinding-web/src/build-checks.test.ts reads this block and fails when they differ.
+	# No Strict-Transport-Security: the phone would keep it for this test host name after the test.
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+	}
+	# Not in the block above: Caddy takes a header away only as a handler writes the answer, and
+	# it applies a whole block at that moment when one line of it takes a header away. The 404 for
+	# a missing file is written by Caddy itself, after the handlers, so it would then carry none
+	# of the headers above (and it does keep Server).
+	header -Server
+
+	# The three map files, by their fixed names only, never cached. Every other /map/ path is 404,
+	# so no other file of that directory can be reached. Caddy compares the path after decoding it
+	# and without regard to case, so /map/ROADS.geojson and /map/roads%2egeojson are the same three
+	# files here (the Vite plugin answers 404 for both). file_server follows a symbolic link: a
+	# link under one of the three names is served, so keep none in the map directory.
+	@mapfile path /map/roads.geojson /map/places.geojson /map/areas.geojson
+	handle @mapfile {
+		# Quoted: Caddy puts the value into the text before it splits it into words, so a path
+		# with a space in it would otherwise become several arguments.
+		root * "{$WAYFINDING_DEV_MAP_DIR}"
+		uri strip_prefix /map
+		header Cache-Control "no-store"
+		header Content-Type "application/geo+json"
+		file_server
+	}
+	handle /map/* {
+		header Cache-Control "no-store"
+		respond "Not found" 404
+	}
+
+	# The built page, as the deployed static_app serves one: hashed files under /assets never
+	# change, and a missing one is a 404, not the page. The source maps the build writes are not
+	# served: they would hand the whole source to the network.
+	handle /assets/* {
+		@sourcemap path *.map
+		respond @sourcemap "Not found" 404
+		root * apps/wayfinding-web/dist
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle {
+		root * apps/wayfinding-web/dist
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
