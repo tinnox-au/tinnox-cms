@@ -78,6 +78,18 @@ const connector = (ref: string): WayfindingConnectorV2 => {
   return found;
 };
 
+/** The area in square metres of a ring of coordinates. */
+function area2(ring: readonly (readonly number[])[]): number {
+  return (
+    Math.abs(
+      ring.reduce((sum, point, k) => {
+        const [a, b] = [metres(point), metres(ring[(k + 1) % ring.length] ?? point)];
+        return sum + a[0] * b[1] - b[0] * a[1];
+      }, 0),
+    ) / 2
+  );
+}
+
 const count = <T>(items: readonly T[], test: (item: T) => boolean) => items.filter(test).length;
 
 /** Every feature's reference, by layer. */
@@ -116,11 +128,10 @@ describe('the demo shopping centre', () => {
     expect(map.buildings.features.map((b) => b.properties.ref)).toEqual(['centre']);
 
     const all = map.areas.features.filter((a) => a.properties.kind === 'shop');
-    // The anchor tenants are each one wide shop in place of two or three: seventeen shops on the
-    // ground, twenty on each of the others.
-    expect(all).toHaveLength(57);
+    // Eleven on each shop level: nine shops and the two anchor tenants.
+    expect(all).toHaveLength(33);
     for (const level of ['g', 'l1', 'l2']) {
-      expect(shops(level)).toHaveLength(level === 'g' ? 17 : 20);
+      expect(shops(level)).toHaveLength(11);
       for (const kind of ['toilet', 'accessible_toilet']) {
         const here = map.places.features.filter(
           (p) => p.properties.level === level && p.properties.kind === kind,
@@ -133,7 +144,7 @@ describe('the demo shopping centre', () => {
       const at = levelOf(s.properties.ref ?? '');
       expect(at?.properties.name).toBe(s.properties.name);
     }
-    expect(new Set(all.map((s) => s.properties.name)).size).toBe(57);
+    expect(new Set(all.map((s) => s.properties.name)).size).toBe(33);
     const kinds = (kind: string) => count(map.places.features, (p) => p.properties.kind === kind);
     expect([kinds('information'), kinds('atm'), kinds('aed'), kinds('first_aid')]).toEqual([
       1, 2, 1, 1,
@@ -173,60 +184,67 @@ describe('the demo shopping centre', () => {
     expect(named('Approach road').every((p) => p.properties.modes === 'both')).toBe(true);
     expect(named('Forecourt loop').every((p) => p.properties.oneway === 'vehicles')).toBe(true);
     expect(named('West exit steps')[0]?.properties.step_free).toBe(false);
-    // One cross corridor on each shop level.
-    expect(named('Cross corridor').map((p) => p.properties.level)).toEqual(['g', 'l1', 'l2']);
-  });
-
-  it('adds up the widths of each side to the building, between the corner rooms', () => {
-    for (const level of ['g', 'l1', 'l2'] as const) {
-      const widths = (side: 'south' | 'north' | 'west' | 'east') =>
-        SHOPS[level][side].reduce((sum, slot) => sum + slot.width, 0);
-      // 160 m by 80 m, less the 13 m by 11 m corner rooms (a 6 m corridor and 10 m of shop).
-      expect([widths('south'), widths('north'), widths('west'), widths('east')]).toEqual([
-        134, 134, 58, 58,
-      ]);
-    }
-  });
-
-  it('derives every reference from what a thing is: one more shop renumbers nothing', () => {
-    const before = refsOf(map);
-    const g = SHOPS.g;
-    const [first, second, ...rest] = g.south;
-    if (first === undefined || second === undefined) throw new Error('the table is short');
-    const extra = {
-      id: 's99',
-      width: 6,
-      name: 'Extra Shop',
-      category: 'services',
-      kind: 'shop',
-      mark: 'none',
-    } as const;
-    const wider = buildWayfindingDemoSite({
-      ...SHOPS,
-      g: { ...g, south: [first, extra, second, ...rest] },
-    });
-    const after = refsOf(wider);
-    for (const layer of Object.keys(before)) {
-      const kept = [...(before[layer] ?? [])].filter((ref) => !after[layer]?.has(ref));
-      expect(kept, `${layer} refs lost`).toEqual([]);
-      const added = [...(after[layer] ?? [])].filter((ref) => !before[layer]?.has(ref));
-      expect(added, `${layer} refs added`).toEqual(
-        layer === 'areas' || layer === 'places' ? ['shop-g-s99'] : [],
+    // A concourse and a cross corridor on each shop level.
+    for (const name of ['Concourse', 'Cross corridor']) {
+      expect(new Set(named(name).map((p) => p.properties.level))).toEqual(
+        new Set(['g', 'l1', 'l2']),
       );
     }
-    // And the shop ids are what a shop's reference and code are made of.
+  });
+
+  it('fills every shop level with areas: no empty floor, none laid over another', () => {
+    const area = area2;
+    for (const level of ['g', 'l1', 'l2']) {
+      const total = map.areas.features
+        .filter((a) => a.properties.level === level)
+        .reduce(
+          (sum, a) =>
+            sum +
+            a.geometry.coordinates.reduce((m, ring, k) => m + (k === 0 ? 1 : -1) * area(ring), 0),
+          0,
+        );
+      // 160 m by 80 m, less the thin white gaps between the shops (a quarter of a metre round each).
+      expect(total, level).toBeLessThanOrEqual(160 * 80);
+      expect(total, level).toBeGreaterThan(160 * 80 * 0.95);
+    }
+  });
+
+  it('draws each anchor tenant as at least four times the largest ordinary shop', () => {
+    const size = (a: (typeof map.areas.features)[number]) => area2(a.geometry.coordinates[0] ?? []);
+    for (const level of ['g', 'l1', 'l2']) {
+      const here = map.areas.features.filter(
+        (a) => a.properties.level === level && a.properties.kind === 'shop',
+      );
+      const majors = here.filter((a) => a.properties.category === 'major');
+      const others = here.filter((a) => a.properties.category !== 'major');
+      const biggest = Math.max(...others.map(size));
+      for (const major of majors) expect(size(major), level).toBeGreaterThanOrEqual(4 * biggest);
+    }
+  });
+
+  it('derives every reference from what a thing is: a new tenant renumbers nothing', () => {
+    const before = refsOf(map);
+    const other = buildWayfindingDemoSite({
+      ...SHOPS,
+      g: {
+        ...SHOPS.g,
+        s01: { name: 'Extra Shop', category: 'services', kind: 'shop', mark: 'none' },
+      },
+    });
+    expect(refsOf(other)).toEqual(before);
+    // And the cell ids are what a shop's reference and code are made of.
     expect(levelOf('shop-g-n04')?.properties.code).toBe('G.N04');
+    expect(levelOf('shop-g-s01')?.properties.name).toBe('Sole Street');
+    expect(
+      other.places.features.find((p) => p.properties.ref === 'shop-g-s01')?.properties.name,
+    ).toBe('Extra Shop');
   });
 
   it('hides the plant room and the service corridor, and keeps them off the public network', () => {
     const hidden = (items: { properties: { audience: string; ref: string | null } }[]) =>
       items.filter((i) => i.properties.audience === 'hidden').map((i) => i.properties.ref);
-    // The twelve storage rooms at the corners of the shop levels are hidden as well.
-    const corners = ['g', 'l1', 'l2'].flatMap((level) =>
-      ['sw', 'se', 'nw', 'ne'].map((where) => `corner-${level}-${where}`),
-    );
     expect(hidden(map.areas.features).sort()).toEqual(
-      [...corners, 'plant-room', 'service-corridor'].sort(),
+      ['plant-room', 'plant-storage', 'service-corridor'].sort(),
     );
     expect(hidden(map.places.features)).toEqual(['plant-room']);
     expect(hidden(map.connectors.features)).toEqual(['door-staff']);
@@ -279,27 +297,26 @@ describe('the demo shopping centre', () => {
     }
   });
 
-  it("puts a corner shop's door on its own frontage", () => {
+  it("puts a shop's place just inside its frontage, mid-way along it, and a major's in its middle", () => {
     for (const level of ['g', 'l1', 'l2']) {
-      for (const id of ['s01', 's08', 'n01', 'n08', 'w01', 'w02', 'e01', 'e02']) {
-        const place = levelOf(`shop-${level}-${id}`);
-        const [nearest] = place === undefined ? [] : distances(place);
+      for (const shop of map.areas.features.filter(
+        (a) => a.properties.level === level && a.properties.kind === 'shop',
+      )) {
+        const place = levelOf(shop.properties.ref ?? '');
+        const ring = (shop.geometry.coordinates[0] ?? []).map(metres);
+        const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+        const [west, east] = [Math.min(...xs), Math.max(...xs)];
+        const [south, north] = [Math.min(...ys), Math.max(...ys)];
         const [e, n] = metres(place?.geometry.coordinates ?? [0, 0]);
-        const first = nearest === undefined ? [0, 0] : metres(pathEnds(nearest.path).first);
-        const last = nearest === undefined ? [0, 0] : metres(pathEnds(nearest.path).last);
-        expect(nearest?.metres, `${level} ${id}`).toBeCloseTo(1.5, 1);
-        // The nearest path runs along the shop's own side: south and north shops face an
-        // east-west path, west and east shops a north-south one, never a neighbour's.
-        if (id.startsWith('s') || id.startsWith('n')) {
-          expect([Math.abs(first[1] - n), Math.abs(last[1] - n)], `${level} ${id}`).toEqual([
-            expect.closeTo(1.5, 1),
-            expect.closeTo(1.5, 1),
-          ]);
+        const label = `${level} ${shop.properties.ref}`;
+        expect(e, label).toBeCloseTo((west + east) / 2, 1);
+        expect(n > south && n < north, label).toBe(true);
+        const front = n > 40 ? south : north;
+        if (shop.properties.category === 'major') {
+          expect(Math.abs(n - (south + north) / 2), label).toBeLessThanOrEqual(1);
         } else {
-          expect([Math.abs(first[0] - e), Math.abs(last[0] - e)], `${level} ${id}`).toEqual([
-            expect.closeTo(1.5, 1),
-            expect.closeTo(1.5, 1),
-          ]);
+          // One metre inside the frontage, on the concourse's side.
+          expect(Math.abs(n - front), label).toBeCloseTo(1, 0);
         }
       }
     }
@@ -358,7 +375,7 @@ describe('the demo shopping centre', () => {
       expect(majors, level).toHaveLength(2);
     }
     // A feature with none leaves the member out, and the format has no null.
-    const corridor = map.areas.features.find((a) => a.properties.ref === 'corridor-g');
+    const corridor = map.areas.features.find((a) => a.properties.ref === 'concourse-g-west');
     expect(corridor?.properties).not.toHaveProperty('category');
     // The mockup's categories are all in use.
     const used = new Set(map.places.features.map((p) => p.properties.category));
