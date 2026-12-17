@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 109
+next_id: 110
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -44,9 +44,7 @@ None.
 | CMS-95 | Linux device: browser (Chromium) updates without a visit; gates switching web pages on at sites nobody visits (DEC-49 E, RES-128), with the fix for RES-105 | proposed | - | 13 Dec |
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
-| CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
-| CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | proposed | - | 16 Dec |
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | proposed | - | 16 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
@@ -68,7 +66,7 @@ None.
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
-| CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | - | 16 Dec |
+| CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | Michael 16 Dec | - | 16 Dec |
 
 ## In review
 
@@ -76,11 +74,13 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
+| CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-109 | 17 Dec | Portal keeps its scroll position when a page changes its own tab or filter (screen tabs jumped to the top) | #203 |
 | CMS-97 | 16 Dec | Screens table scrolls sideways by 12 px at 390 px phone width | #197 |
 | CMS-96 | 14 Dec | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | #188 |
 | CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
@@ -127,6 +127,7 @@ None.
 | CMS-91 | HDMI-CEC display power for TV/LCD screens (Yodeck Turn monitor ON/OFF); deferred, after CMS-81 and a half-day bench spike | Michael, 11 Dec |
 | CMS-85 | LED output report, deferred: window size and pixel ratio as first fields of heartbeat v3, Overview line, mismatch warning. Before first unattended LED site | Michael, 11 Dec |
 | CMS-90 | Output mode per screen from the CMS, deferred: reopen when a named site needs a remote mode change and a faster device poll exists | Michael, 11 Dec |
+| CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | Michael, 17 Dec |
 
 ## Settled
 
@@ -537,6 +538,9 @@ Deploy run 16 Dec succeeded; test's portal stylesheet serves the phone-narrow ru
 ### CMS-98
 from: CMS-20
 
+**Notes**
+- 16 Dec: Draft PR 199 is open and must not be merged yet (Michael, 16 Dec: "don't merge this pull request yet"): he is choosing between this open-subscription pathway and licence keys granted by TINNOX
+
 ### CMS-99
 from: CMS-20
 
@@ -572,11 +576,18 @@ from: CMS-20
 ### CMS-103
 from: CMS-20
 
+**Notes**
+- 17 Dec: Parked 17 Dec: Michael chose the licence-key pathway and deferred open self sign-up ("we have decided to go for the other license key pathway and defer this self signup"). Design kept on draft PR 199
+
 ### CMS-104
 from: CMS-20
 
 ### CMS-105
 from: CMS-20
+
+**Notes**
+- 16 Dec: Build started on branch claude/licence-key-pathway-ee917f as the staff-approved licence pathway. Spec: docs/licence-phase-1-build-spec.md there (PROPOSED). The holding-screen code moves to the e-mail phase. The database slice waits for Michael's yes (spec section 10).
+- 16 Dec: Michael, 16 Dec: "Yes to all" to the recommended choices of spec section 10: the licence table, the app's read right, the counting function, the read-only rule, staff commands in the provisioning tool, and the limits accepted for this phase.
 
 ### CMS-106
 from: CMS-20
@@ -586,3 +597,8 @@ from: CMS-20
 
 ### CMS-108
 from: CMS-20
+
+### CMS-109
+
+**Evidence**
+Live on app.test after the 17 Dec deploy: a screen opened from the list, scrolled to its tabs, keeps its position when Pairing is clicked (it went to the top before), and the shell makes no scroll call

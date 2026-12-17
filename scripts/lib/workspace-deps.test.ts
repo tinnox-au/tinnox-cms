@@ -40,7 +40,8 @@ const LOADED_BY_NAME: Readonly<Record<string, LoadedByName>> = {
  * workspace fails the repository test until it has an entry, because an unclassified browser
  * workspace would be read as Node code and a bare 'events' or 'buffer' import would pass.
  * - development: nothing ships (the root's shared tooling, scripts and configs; the test suites);
- * - browser: Vite bundles it for a browser (the portal, the player, the app renderer both embed);
+ * - browser: Vite bundles it for a browser (the portal, the player, the wayfinding phone page, the
+ *   app renderer the portal and the player embed);
  * - node: runs on Node, or is a shared package read as Node code.
  */
 const UNIT_KIND: Readonly<Record<string, 'node' | 'browser' | 'development'>> = {
@@ -51,6 +52,7 @@ const UNIT_KIND: Readonly<Record<string, 'node' | 'browser' | 'development'>> = 
   'apps/player-supervisor': 'node',
   'apps/player-web': 'browser',
   'apps/portal': 'browser',
+  'apps/wayfinding-web': 'browser',
   'packages/app-render': 'browser',
   'packages/contracts': 'node',
   'packages/db': 'node',

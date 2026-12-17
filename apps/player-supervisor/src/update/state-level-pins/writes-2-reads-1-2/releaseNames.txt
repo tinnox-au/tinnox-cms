@@ -1,0 +1,32 @@
+{
+  "factory": [
+    "factory",
+    "factory"
+  ],
+  "id": "13-0123456789ab",
+  "installed": "13-0123456789ab",
+  "read": [
+    [
+      "13-0123456789ab",
+      13
+    ],
+    [
+      "013-0123456789ab",
+      null
+    ],
+    [
+      "13-0123456789AB",
+      null
+    ],
+    [
+      "13-0123456789a",
+      null
+    ],
+    [
+      "factory",
+      null
+    ]
+  ],
+  "stagingPrefix": ".staging-",
+  "trashPrefix": ".trash-"
+}

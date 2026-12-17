@@ -11,7 +11,7 @@ import { downloadAsset, downloadAssetTo, type DownloadDeps } from './download.ts
 /**
  * The newest manifest version the player's code reads: 6, with web items (CMS-18). What a
  * running player takes from the server is its platform's `manifestVersion`, which on the device
- * is lower until its supervisor may store version 6 (PlayerPlatform).
+ * is what its supervisor may store (PlayerPlatform): 6 since release 0.9.0, 5 in 0.8.0.
  */
 export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V6;
 import { retryAfterMsOf } from './retry-after.ts';

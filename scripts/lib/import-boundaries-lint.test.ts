@@ -96,6 +96,9 @@ const PG =
 // The browser apps' sentence is true for their Node build files too (vite.config.ts, build/).
 const PG_BROWSER =
   /^(?!.*@tinnox\/db).*Only packages\/db talks to PostgreSQL, and apps\/(portal|player-web) has no database connection\. Its browser code calls the API through apps\/(portal\/src\/api|player-web\/src\/platform\/api\.ts); its build files .* run in Node/;
+// The wayfinding page calls no API in stage 1A: it reads its map files from its own origin.
+const PG_WAYFINDING =
+  /^(?!.*@tinnox\/db).*Only packages\/db talks to PostgreSQL, and apps\/wayfinding-web has no database connection\. Its browser code calls no API: it reads the map files of its own origin through apps\/wayfinding-web\/src\/platform\/map-source\.ts; its build files \(vite\.config\.ts, build\/\) run in Node/;
 const BROWSER_LAYER =
   /may import only .* Its browser code calls the API through .*; its build files/;
 const PG_WORKER =
@@ -354,6 +357,26 @@ const ROWS: readonly {
     allowed: ['@tinnox/domain', '@tinnox/app-render', 'idb', '../core/machine.ts'],
   },
   {
+    path: 'apps/wayfinding-web/src/platform/fixture.ts',
+    forbidden: [
+      [
+        '@tinnox/app-render',
+        /apps\/wayfinding-web may import only @tinnox\/contracts, @tinnox\/domain from @tinnox\/\* .* Its browser code calls no API/,
+      ],
+      ['@tinnox/player-web', APP],
+      ['node:fs', BROWSER],
+      ['pg', PG_WAYFINDING],
+      ['../../../player-web/src/app.ts', RELATIVE],
+    ],
+    allowed: [
+      '@tinnox/contracts',
+      '@tinnox/domain',
+      'maplibre-gl',
+      'maplibre-gl/dist/maplibre-gl-worker.mjs?url',
+      '../core/session.ts',
+    ],
+  },
+  {
     path: 'apps/player-web/sw/sw.ts',
     forbidden: [['node:path', BROWSER]],
     allowed: ['@tinnox/contracts'],
@@ -572,6 +595,9 @@ describe('pg outside packages/db (rule (g), D25)', () => {
     ['apps/portal/vite.config.ts', PG_BROWSER],
     ['apps/player-web/vite.config.ts', PG_BROWSER],
     ['apps/player-web/build/shell-plugin.mjs', PG_BROWSER],
+    ['apps/wayfinding-web/src/app.ts', PG_WAYFINDING],
+    ['apps/wayfinding-web/vite.config.ts', PG_WAYFINDING],
+    ['apps/wayfinding-web/build/wayfinding-plugin.mjs', PG_WAYFINDING],
   ])(
     'flags pg in the non-test file %s, naming what it may use instead (LINT-3)',
     async (path, message) => {

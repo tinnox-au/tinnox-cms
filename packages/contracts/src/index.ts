@@ -30,3 +30,5 @@ export * from './alerts.ts';
 export * from './licence.ts';
 export * from './audit.ts';
 export * from './routes.ts';
+export * from './wayfinding.ts';
+export * from './wayfinding-v2.ts';

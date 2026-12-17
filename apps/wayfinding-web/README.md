@@ -1,0 +1,361 @@
+# Wayfinding phone page (`@tinnox/wayfinding-web`)
+
+Wayfinding lets a truck driver scan a QR code at a kiosk and follow a route on their phone, in a
+web page. The route is worked out **on the phone**, so the position never reaches a server.
+
+**This is stage 1A, now on the format 2 map:** a static page loads a site map (one format 2 file,
+or the three GeoJSON files of format 1, converted), checks it with the same checker the portal
+and the API will use, draws one level at a time with MapLibre GL JS, lets the visitor pick a
+start and a destination (by search or by category), walking, avoiding steps, or driving a
+vehicle of a given height, lists the route as steps, draws it, and shows the moving GPS position
+outdoors. There is no login, no token, no database and no API call. **A deployed stage
+1A does not exist:** the map is served only by the Vite dev and preview servers and by the
+development Caddy edge below, and the production build contains no map.
+
+The checkers, the route finder and the directions are pure code in `packages/domain`
+(`wayfinding-check-v2.ts`, `wayfinding-route-v2.ts`, `wayfinding-directions-v2.ts`, and
+`wayfinding-import.ts` and `wayfinding-convert.ts` for format 1); the formats are in
+`packages/contracts/src/wayfinding.ts` and `wayfinding-v2.ts`.
+
+## Run
+
+From the repository root (dependencies are already installed by `npm ci`):
+
+| Command | What it does |
+|---|---|
+| `npm run dev -w @tinnox/wayfinding-web` | Vite development server on `127.0.0.1:5175`. |
+| `npm run build -w @tinnox/wayfinding-web` | Production build into `apps/wayfinding-web/dist` (no map file in it). |
+| `npm run preview -w @tinnox/wayfinding-web` | Serves the build on `127.0.0.1:5175`. |
+| `npm run dev:shopping-centre -w @tinnox/wayfinding-web` | `vite dev` on the shopping centre test site (format 2, five levels). |
+| `npm run preview:shopping-centre -w @tinnox/wayfinding-web` | The same with `vite preview` (build first). |
+| `npm run typecheck -w @tinnox/wayfinding-web` | Type check the page. |
+| `npx vitest run --project unit apps/wayfinding-web` | Unit tests of this app only. |
+
+The page is not part of the root `npm run dev` or `npm run start:built`.
+
+### Which map
+
+The page first asks for `map/site.json`, a **format 2** map in one file. When the server has none
+(404), it asks for the three **format 1** files `map/roads.geojson`, `map/places.geojson` and
+`map/areas.geojson`, and converts them (`convertWayfindingFormat1`: one outdoor level, roads for
+vehicles). Any other failure of `site.json` (not JSON, too large, server error, timeout) is shown
+as it is; the page does not fall back then. In `vite dev` and `vite preview` the plugin
+(`build/wayfinding-plugin.mjs`) serves:
+
+- `/map/site.json` from the file `site.json` inside the directory `WAYFINDING_DEV_SITE_DIR` names
+  (an **absolute** path to a directory; the file must be a regular file, and a symbolic link
+  there is refused at start-up with an error), and a 404 when that is not set. `npm run
+  dev:shopping-centre` and `preview:shopping-centre` copy `dev-map-v2/shopping-centre.json`, the
+  invented shopping centre (five levels, sixty shops, lifts, escalators, a car park ramp; `npm
+  run wayfinding:demo-site` writes it), into a temporary directory as `site.json`, point the
+  variable at it, and remove it when the server stops.
+- the three format 1 files from `WAYFINDING_DEV_MAP_DIR`, when set: an **absolute** path to a
+  directory holding them (process environment or `apps/wayfinding-web/.env.local`); or from
+  `apps/wayfinding-web/dev-map/`, an invented site around longitude 135, latitude -30. **This is
+  still how a site walk on a real phone is done with a private map: keep it outside the
+  repository, and leave `WAYFINDING_DEV_SITE_DIR` unset.**
+
+```sh
+WAYFINDING_DEV_MAP_DIR="$HOME/maps/my-yard" npm run dev -w @tinnox/wayfinding-web
+```
+
+Only those four names are served, with `Cache-Control: no-store`, so an edited export shows on
+the next reload; every other path under `/map/` is a 404. The Vite plugin compares the path as it
+was sent, before any decoding, so `..`, `%2e%2e`, `ROADS.geojson` or `roads%2egeojson` reaches
+nothing, and no request names a file: the plugin picks it from its own list. The Caddy edge below
+is looser about spelling and no looser about files: Caddy's `path` matcher decodes the path and
+ignores case, so there `/map/ROADS.geojson` and `/map/roads%2egeojson` are served, as the same
+three files and nothing else. The Caddy edge also serves `/map/site.json`, from the file
+`site.json` inside `WAYFINDING_DEV_SITE_DIR`, the same variable the same way (a 404 when it is
+unset or empty), with the same headers and `no-store`; see "Try it on an iPhone".
+
+A map file that is a symbolic link (the format 2 file included) is a 404 in `vite dev` and `vite
+preview` (the plugin opens it without following a link and reads that open file, so a link cannot hand
+out another file). The Caddy edge
+**does** follow a link: keep none in a map directory it serves. Keep real maps outside the
+repository: every map in it is synthetic.
+
+### The map files
+
+Three GeoJSON FeatureCollections in EPSG:4326, as QGIS or GDAL export them (RFC 7946):
+
+- `roads`: LineStrings with `name`, `oneway` (true: only in the drawn direction) and
+  `max_height_m`. One road per stretch between two junctions; roads that meet end on the
+  identical coordinate (the same digits in the file, as QGIS writes a snapped vertex). Roads
+  that cross without a shared point get a warning: a route cannot turn there.
+- `places`: Points with a unique `name` (names that differ only in capitals, spaces or invisible
+  characters count as the same) and a `kind`: gate, dock, parking, kiosk, weighbridge or
+  office. A name needs at least one character that can be seen: one made only of invisible
+  characters (a zero-width space, a Hangul filler, a braille blank) is refused.
+- `areas`: Polygons with `name` and `kind` (building, yard, parking, other). May be empty.
+
+A format 1 map holds the three files above. A format 2 map is the document of
+`packages/contracts/src/wayfinding-v2.ts`.
+
+The page reads at most 1 MB of each format 1 file, and at most 8 MB of the format 2 file (the
+format's own limit) (the format's limits, 500 features a file and 5,000
+coordinates in all, keep any map well under that) and waits at most 15 seconds for each; a file that
+is larger, slower, missing or not JSON is named with what was wrong, and nothing is checked.
+
+The page checks what it read (`src/core/site.ts`): format 1 goes through the format 1 checker
+(its own faults, as before), is converted, and then, like a format 2 file, goes through
+`checkWayfindingMapV2`. The public part is then derived (`deriveWayfindingPublicMap`) and checked
+again, and the page keeps, draws and routes on that alone, as the rule of
+`packages/domain/src/wayfinding-checked.ts` (guarantee 10) says: a hidden feature is never in the
+page's state. When the checker finds a fault, the page shows the list instead of the map: the code,
+the layer or file, the feature (counted from 0), the point and what to do. Warnings are in a
+collapsed list under the status.
+
+## The screen
+
+From the top; everything the map shows is also in text, so the page works with no map, a
+keyboard, or a screen reader.
+
+- **Status** (announced): what to choose, the route to a place and where it starts, why there is
+  no route, "You have arrived", GPS and wake-lock notes. The route length is not announced.
+- **Map**, with a **level picker** above it (shown when the map has more than one level): a
+  button for each level in ordinal order, its name with the short name as a hint. The map shows
+  one level at a time: its areas, paths and places, the route on that level, and where the route
+  changes level. A line under the picker says which level is shown, and where the route
+  continues ("Your route continues on Level 2 by the lift, Lift A", "comes from Ground"; "not on
+  this level" with where it starts). The map stays on the level the person chose while fixes
+  come and go; it goes to the first step's level only when the start, the destination or the
+  way of travelling changes. North is always up; names appear on the map when zoomed in,
+  and a start and destination always.
+- **Directions**: the route's steps as an ordered list, each rendered from the directions'
+  `parts` (our words as text, each name from the map in its own bold, quoted element, so a name
+  never reads as an instruction; never HTML), with the level it is on. Choosing a step shows its
+  level and highlights its line in orange on the map. A step that cannot say which way to go
+  (`needsMap`) says "look at the map" and is the one to choose.
+- **Choose your route**: "Where are you?" (search by name or code, browse by type, and "Use my
+  position (GPS)" when a level is outdoors) and "Where are you going?" (the same, without the
+  kiosks); then "How are you travelling?": Walking, Avoid steps (step-free), or Vehicle, which
+  asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone (format 1) opens on Vehicle. The page
+  never routes a vehicle of unknown height. With exactly one kiosk it is the start until another
+  is chosen. The driving safety notice stays at the top of the page.
+- Buttons are at least 3.5 rem tall; page zoom is on; with reduced motion the map does not
+  animate and the page scrolls by jumps.
+- **Show my position** starts `watchPosition` with high accuracy, from the tap (Safari asks for
+  permission only in a user gesture), and asks for a screen wake lock. The dot (shown on an
+  outdoor level) has an accuracy circle and a short trail of the last fixes. When the start is
+  "Use my position", each fix recomputes the route from it. The position is taken to be on one
+  outdoor level, fixed when it is chosen as the start (the outdoor level of ordinal 0, else the
+  lowest), never the level being looked at; the dot is drawn on that level only. A fix inside a
+  public building, or whose accuracy circle touches one, is indoors: the dot greys, the fix is
+  not routed from or arrived by, and the route is shown from the last start place chosen (or the
+  one kiosk) with "You are indoors: follow the steps". Nor does it say "arrived" where two
+  outdoor levels lie over the destination. A fix dated earlier than the newest one is dropped. The status says
+  "GPS is weak" above 30 m accuracy, and the dot greys with "No recent position" after 10 s
+  without a fix. A fix worse than 50 m is not routed from: the page says the position is too
+  rough and how to turn Precise Location on, and the route stays at the kiosk (if one). A fix in
+  a worse band than the one the page decides by replaces it only once it comes more than 5 s
+  after it, so one borderline fix does not flip the alert, the route or "arrived"; the dot always
+  shows the newest fix.
+- Nothing to route from near the fix (further than 30 m, or than the fix's own accuracy, from a
+  road or path this way of travelling may use): "No road or path you can use is near you.", with
+  the route from the start place or the one kiosk. No route: "No route to
+  _place_" with a reason in plain words (not on a step-free path, no way for a vehicle of that
+  height, and what to try); never a guess. "You have arrived: _place_" on a fix of 30 m accuracy
+  or better within 20 m of the place or its door, on its level, and within 20 m by the route. It
+  holds until a fix is more than 40 m away, and is never shown on a fix older than 10 s.
+- **Recentre** fits the map to the route on the level shown, or to the level, and the dot with
+  either. There is no compass, no rotation, no tilt.
+- When the page becomes visible again it asks for the wake lock again and restarts the watch.
+- Without WebGL the page says the map cannot be drawn; the lists, the steps and the status work.
+
+## Privacy
+
+- The position is used in the page and nowhere else. Nothing is sent anywhere: the only requests
+  are for the page's own files and the three map files, all on its own origin
+  (`connect-src 'self'`).
+- Nothing is stored: no cookie, no localStorage, sessionStorage or IndexedDB, no service worker.
+  Closing the tab forgets everything.
+- No analytics, no error reporting, no fonts or tiles from anywhere else. The map style names no
+  URL: no tiles, sprite or glyphs. Place names are DOM elements whose text is set with
+  `textContent`.
+
+## Content-Security-Policy
+
+One constant, `POLICY` in `build/wayfinding-plugin.mjs`:
+
+```
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
+connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'
+```
+
+It is sent twice, and `src/build-checks.test.ts` holds both to the constant word for word:
+
+- as a **response header on every response**, with `frame-ancestors 'none'` added (a `<meta>`
+  policy cannot set that one): by the plugin in `vite dev` and `vite preview`, and by
+  `infra/dev/Caddyfile.wayfinding`, whose header text the test reads;
+- as a `<meta>` element in `index.html`, the first thing in `<head>` after the character set, so
+  the page keeps the policy when a server sends no header.
+
+**The header is what restricts MapLibre's worker, not the `<meta>`.** By the standard, a worker
+started from a file of the page's origin takes its policy from the response that carries that
+file, and not from the page that starts it. Served without the header, the worker would run with
+no `script-src` and no `connect-src` at all, whatever the page's `<meta>` says. Any server that
+serves this page has to send the header on the worker's file too; stage 1B's deployed edge must
+do the same. Tried in a Chromium browser against `vite dev` and `vite preview`: the map and a
+route draw with the header on every response and nothing is reported as blocked. Not tried in
+Safari.
+
+MapLibre runs under it unchanged:
+
+- `maplibre-gl` 6 ships one ES module build (`dist/maplibre-gl.mjs`) and a separate worker
+  module (`dist/maplibre-gl-worker.mjs`); there is no longer a separate "CSP build". The worker
+  is imported with `?url`, so Vite copies it into `dist/assets/` as a file of this origin, and
+  `setWorkerUrl` hands MapLibre that URL. For a same-origin URL MapLibre starts
+  `new Worker(url, { type: 'module' })` directly (`worker-src 'self'`); it makes a `blob:` or
+  `data:` worker only for a URL on another origin or a page with an opaque origin.
+- Inside the worker the header's `script-src 'self'` is enough: the worker module is one file
+  with no `import` of its own, and it fetches nothing, since the page hands it GeoJSON objects.
+- The worker module can load a script on request (`importScriptInWorkers`, the RTL text plugin):
+  by `import()` for an `.mjs` address, and otherwise by `fetch` and `globalThis.eval`. The page
+  calls neither (lint refuses both in this app, with `addProtocol` and a popup's `setHTML`), and
+  under the header the worker could import only a file of this origin and evaluate nothing: the
+  policy has no `'unsafe-eval'`.
+- MapLibre's stylesheet is bundled into the page's CSS (`@import` in `src/styles.css`). It draws
+  its controls with `data:` SVG images, hence `img-src data:`; `blob:` is for images MapLibre
+  decodes itself.
+- Every `zod` import goes through `src/zodJitless.ts`, as in the player, so zod never probes
+  `new Function`.
+
+With the policy, every response of the dev and preview servers and of the Caddy edge carries
+`Permissions-Policy: geolocation=(self), camera=(), microphone=()`, `Referrer-Policy: no-referrer`,
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
+`Cross-Origin-Opener-Policy: same-origin`.
+
+The build fails, for `index.html` as written and again as built into `dist/`:
+
+- unless it has exactly one policy `<meta>` element, with `POLICY` as its content, in `<head>`
+  with only comments and other `<meta>` elements before it. A policy inside a comment, in
+  `<body>`, after a script, link or style element, or with any other content is refused;
+- when any `<script` in it is not an empty element with one `src` that names a file (so an
+  attribute that only looks like `src` does not count);
+- when the output holds a map file.
+
+These two checks read HTML with patterns, not a parser: they accept one plain way of writing each
+thing and refuse the rest, so a page written another way fails the build.
+
+## How it works
+
+```
+src/core        Decisions, no DOM and no map library (unit-tested in Node)
+  session.ts      the reducer: events (map loaded or failed, start, destination, way of
+                  travelling, height, level, step, fix, failure, wake lock) to state, and the
+                  view of a state at a moment (status, steps, drawing, dot, trail)
+  site.ts         checks what was read: format 1 or 2, public part derived and checked again
+  places.ts       levels, places, categories and search (the text equivalent of the map)
+  steps.ts        the directions as parts, the level notes, the route on a level
+  map-style.ts    the MapLibre style as a plain object, and the live layer's GeoJSON
+  geometry.ts     bounds, what Recentre fits, the accuracy circle
+  findings.ts     the checker's findings as plain text
+src/platform    Browser APIs behind small interfaces
+  map-source.ts   loadMap: map/site.json (8 MB, 15 s), else the three files (1 MB and 15 s
+                  each); reads, checks nothing (stage 1B replaces it)
+  geolocation.ts  watchPosition
+  wake-lock.ts    Screen Wake Lock
+src/ui          DOM helpers, the place picker and the MapLibre layer (map-view.ts)
+src/app.ts      Wiring: events in, view out
+build/          Vite plugin: the policy and the other headers, /map/* in dev and preview,
+                build checks
+dev-map/        The synthetic site (held to the domain fixture by
+                packages/domain/src/wayfinding-dev-map.test.ts)
+```
+
+## Try it on an iPhone
+
+**Unverified: none of this has been tried on a phone yet.** Safari gives a page the position only
+over HTTPS, so a phone on the same Wi-Fi needs an HTTPS edge. `infra/dev/Caddyfile.wayfinding` is
+one, for development only. It serves the built page and the three map files on port 8443 with a
+certificate from Caddy's own local authority, and proxies nothing.
+
+1. Install Caddy on the Mac: `brew install caddy`.
+2. Build the page: `npm run build -w @tinnox/wayfinding-web`.
+3. From the repository root, start Caddy with the Mac's local name and **one** map:
+
+   - **The private format 1 map** (the site walk), exactly as before: the directory holding
+     `roads.geojson`, `places.geojson` and `areas.geojson`, kept outside the repository. Leave
+     `WAYFINDING_DEV_SITE_DIR` unset.
+
+     ```sh
+     WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
+     WAYFINDING_DEV_MAP_DIR="$HOME/maps/my-yard" \
+       caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
+     ```
+
+     (`WAYFINDING_DEV_MAP_DIR="$PWD/apps/wayfinding-web/dev-map"` serves the invented format 1
+     site instead.)
+   - **The shopping centre** (format 2, the invented test site): a directory holding it as
+     `site.json`. `WAYFINDING_DEV_MAP_DIR` is still read for the three format 1 files, so name
+     the invented one (or any directory), never a private one.
+
+     ```sh
+     SITE_DIR="$(mktemp -d)" && cp apps/wayfinding-web/dev-map-v2/shopping-centre.json "$SITE_DIR/site.json"
+     WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
+     WAYFINDING_DEV_MAP_DIR="$PWD/apps/wayfinding-web/dev-map" \
+     WAYFINDING_DEV_SITE_DIR="$SITE_DIR" \
+       caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
+     ```
+
+     Remove `$SITE_DIR` afterwards. The page asks for `site.json` first, so with the variable set
+     it shows the shopping centre; without it, the three files.
+
+   In both, the request never names a file: Caddy serves the fixed names only, from the
+   directories the two variables name. Keep no symbolic link in either (`file_server` follows
+   one).
+
+   Allow incoming connections if the macOS firewall asks. If the phone cannot open the `.local`
+   name, use the Mac's LAN address instead: `WAYFINDING_DEV_HOST="$(ipconfig getifaddr en0)"`
+   (Caddy then issues the certificate for that address).
+4. Caddy writes its local root certificate to
+   `~/Library/Application Support/Caddy/pki/authorities/local/root.crt`. The file is set up with
+   `skip_install_trust`, so it is not added to the Mac's trust store.
+5. Trust it on the iPhone: send `root.crt` to the phone (AirDrop), then Settings > General > VPN &
+   Device Management, install the downloaded profile, then Settings > General > About >
+   Certificate Trust Settings and turn on full trust for the Caddy root.
+6. On the iPhone: Settings > Privacy & Security > Location Services on; in the same list, Safari
+   Websites set to "While Using the App" (or "Ask Next Time"), with Precise Location on.
+7. Open `https://<the host>:8443/` in Safari, choose where you are and where you are going,
+   then tap **Use my position (GPS)** or **Show my position**. The shopping centre has one
+   outdoor level (the car park and the street); GPS is not used inside its building.
+
+**While Caddy runs, any device on the same network can download the map files it serves** (there is
+no login, and the `.local` name is announced on the network). Run it only on a trusted network
+and stop it (Ctrl-C) right after the test. It listens on port 8443 only, and does not serve the
+build's source maps.
+
+**Remove the certificate after testing.** That root can vouch for any website to that phone, and
+its key is a file on the Mac. On the iPhone: Settings > General > VPN & Device Management, the
+Caddy profile, Remove Profile. On the Mac, deleting
+`~/Library/Application Support/Caddy/pki/` discards the authority itself.
+
+## What stage 1B changes
+
+- A table for maps, an import page in the portal (the same checker runs there, in the browser,
+  and again in the API) and a public link per map, put in the QR code.
+- `loadMap` in `src/platform/map-source.ts` is replaced with one POST to the API carrying the
+  link token; `connect-src` then names the API origin. The rest of the page stays as it is.
+- The page gets a deployed origin and edge like the portal and the player. That edge sends the
+  whole policy as a header on every response, the worker's file included (see
+  "Content-Security-Policy").
+
+## Tests
+
+`npx vitest run --project unit apps/wayfinding-web` covers the session reducer and its view (starts
+and destinations, the kiosk start, vehicle height, routes from fixes, off the map, no route and
+its reasons, arrival, stale, weak and rough fixes, a map that failed, the trail, every position
+failure, the wake lock notes, a sweep of positions over the development map; levels, the step
+list and its selection, level notes, step-free and vehicle routes, a name that reads like an
+instruction, on the shopping centre), the checks of format 1 and 2 and the public-part rule,
+levels, categories and search, the steps from parts, the map style and one level's features, the
+finding text, `loadMap` against a fake server (the format 2 file first, the fallback to three
+files, the addresses, the size limits by declared length and by reading, the deadline), and the
+build checks (the policy in the page, in the headers and in the Caddyfile; the forms of a missing
+or weakened policy and of an inline script) and the `/map/*` middleware (the format 2 file and a
+symbolic link included).
+
+**Not covered by unit tests**, because they need a real browser or a phone: `src/app.ts`,
+`src/ui/*` (the DOM wiring, the place picker, MapLibre drawing, DOM markers), `geolocation.ts`
+and `wake-lock.ts`, the behaviour under the policy in a browser, and everything about phones.

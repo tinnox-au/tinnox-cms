@@ -36,10 +36,11 @@ const NO_RAW_HTML = [
   { selector: 'JSXAttribute[name.name=/^srcdoc$/i]', message: SRCDOC_MESSAGE },
 ];
 
-// Code that runs in a browser (portal, player, shared app renderer).
+// Code that runs in a browser (portal, player, wayfinding page, shared app renderer).
 const BROWSER_FILES = [
   'apps/portal/**/*.{ts,tsx}',
   'apps/player-web/**/*.ts',
+  'apps/wayfinding-web/**/*.ts',
   // The shared app renderer runs in both of them.
   'packages/app-render/src/**/*.ts',
   // The stored-record schemas the player shares with its supervisor.
@@ -151,6 +152,8 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 // - apps/player-web/sw/deadline.ts: fetchWithDeadline. The service worker's fetch handler has to
 //   call fetch to answer a page and has no API client; this helper gives each of its fetches a
 //   deadline, and sw.ts calls it rather than fetch.
+// - apps/wayfinding-web/src/platform/map-source.ts: the three map files the wayfinding page reads
+//   from its own origin (stage 1A has no API).
 // No browser file may open a WebSocket or an EventSource or call sendBeacon: none does, and each
 // would be a transport of its own. The bare globals are no-restricted-globals (noRawTransport,
 // which keeps the web-storage globals in the same option list); the names on the global object
@@ -186,6 +189,7 @@ export const TRANSPORT_FILES = {
   'apps/player-web/src/platform/api.ts': ['fetch'],
   'apps/player-web/src/platform/local-transport.ts': ['fetch'],
   'apps/player-web/sw/deadline.ts': ['fetch'],
+  'apps/wayfinding-web/src/platform/map-source.ts': ['fetch'],
 };
 function noRawTransport(allowed = []) {
   return {
@@ -1640,6 +1644,8 @@ export const IMPORT_LAYERS = {
   'apps/portal': ['contracts', 'domain', 'app-render'],
   'packages/player-state': ['contracts'],
   'apps/player-web': ['contracts', 'domain', 'app-render', 'player-state'],
+  // The wayfinding phone page: the map checker and the route finder, nothing else.
+  'apps/wayfinding-web': ['contracts', 'domain'],
   // The device's supervisor (docs/linux-player-build-plan.md, step 6). Only scripts imports it,
   // through the release format's entries below.
   'apps/player-supervisor': ['contracts', 'player-state'],
@@ -1951,15 +1957,23 @@ const WORKSPACE_LEAVES = Object.keys(IMPORT_LAYERS)
 // ('../../api/client.ts', '../../apps/AppPreview.tsx') is not a workspace.
 const WORKSPACE_CODE = '/(src|test|sw|build)(/|$)';
 
+// The workspaces Vite bundles for a browser, each an app with a page of its own.
+const BROWSER_APPS = ['apps/portal', 'apps/player-web', 'apps/wayfinding-web'];
+
 /**
  * What a file of the browser app `dir` uses instead of a server module. The workspace also holds
- * build files that run in Node and are never bundled (vite.config.ts, player-web's build/), so the
- * sentence must be true for them as well.
+ * build files that run in Node and are never bundled (vite.config.ts, the build/ folder of
+ * player-web and wayfinding-web), so the sentence must be true for them as well.
  */
 function browserAppAlternative(dir) {
+  const builds = `its build files (vite.config.ts${dir === 'apps/portal' ? '' : ', build/'}) run in Node at build time and take what they need from the environment Vite gives (loadEnv from vite).`;
+  if (dir === 'apps/wayfinding-web') {
+    // Stage 1A calls no API: the page reads three map files from its own origin.
+    return `Its browser code calls no API: it reads the map files of its own origin through apps/wayfinding-web/src/platform/map-source.ts; ${builds}`;
+  }
   const client =
     dir === 'apps/portal' ? 'apps/portal/src/api' : 'apps/player-web/src/platform/api.ts';
-  return `Its browser code calls the API through ${client}; its build files (vite.config.ts${dir === 'apps/player-web' ? ', build/' : ''}) run in Node at build time and take what they need from the environment Vite gives (loadEnv from vite).`;
+  return `Its browser code calls the API through ${client}; ${builds}`;
 }
 
 /** The patterns every file of the workspace `dir` gets. */
@@ -1969,7 +1983,7 @@ function layerPatterns(dir) {
   const typeOnlyNames = typeOnly.map((name) => `@tinnox/${name}`).join(', ');
   const allowedApps = allowed.filter((name) => APP_PACKAGES.includes(name.split('/')[0]));
   const packages = allowed.filter((name) => !allowedApps.includes(name));
-  const browser = dir === 'apps/portal' || dir === 'apps/player-web';
+  const browser = BROWSER_APPS.includes(dir);
   return [
     {
       // An allowed package, a types-only one (the entries below) or an app (the next entry's
@@ -2165,7 +2179,7 @@ function pgMessage(dir) {
   }
   // packages/app-render is bundled for the browser too, but a package may not import an app, so
   // it gets the package sentence below.
-  if (dir === 'apps/portal' || dir === 'apps/player-web') {
+  if (BROWSER_APPS.includes(dir)) {
     return `Only packages/db talks to PostgreSQL, and ${dir} has no database connection. ${browserAppAlternative(dir)}`;
   }
   if (dir === 'apps/player-supervisor') {
@@ -2560,7 +2574,7 @@ const IMPORT_FACETS = [
   },
   {
     // Rule (f): browser source, without its tests and the Vite configuration (both run in Node).
-    only: ['apps/portal', 'apps/player-web', 'packages/app-render', 'packages/player-state'],
+    only: [...BROWSER_APPS, 'packages/app-render', 'packages/player-state'],
     files: BROWSER_FILES,
     ignores: [...TEST_FILES, '**/vite.config.ts'],
     patterns: [
@@ -2870,6 +2884,48 @@ const NO_GATED_REEXPORT = [
     message:
       "Import a name the import rules hold to a list under its own name, and @tinnox/db, @tinnox/db/migrate and the entry of the jobs (apps/api/src/jobs.ts) by name with a static import, not as a namespace and not with import() (CHK-6): the re-export check reads the name of what a file exports, and the import rules see only a static import, so an alias, a namespace or a dynamic import would carry poolAsTx, a cross-organisation sec.* wrapper, issueWritePermit, issueAuditStatement, changePreOrg, newOrgId or changeAsJob past them. Write `import { poolAsTx } from '@tinnox/db'` and call poolAsTx(...).",
   },
+];
+
+// The wayfinding page (apps/wayfinding-web) is the one workspace that loads maplibre-gl, which
+// has its own ways to turn a string into markup, into code or into a request; the lists above do
+// not know them. Each is refused there, in source and in tests, as a named import or re-export
+// from maplibre-gl (any file of the package) and as a property of any object, which is how a
+// Popup, a namespace import or an import() reaches it; so a property of that name on the page's
+// own objects is reported too: name it something else. scripts/lib/banned-patterns-lint.test.ts
+// runs the list against fixture text.
+// Not seen, and left to review: a computed name (popup[name](html)), a name handed to Reflect.get
+// (Reflect.get(popup, 'setHTML')), `export *` from
+// maplibre-gl, and the HTML MapLibre makes of a source's `attribution` and of the attribution
+// control's `customAttribution` (the page turns that control off).
+const MAPLIBRE_MODULE = '/^maplibre-gl($|\\x2f)/';
+const maplibreSink = (name, message) => ({
+  selector: [
+    `ImportDeclaration[source.value=${MAPLIBRE_MODULE}] > ImportSpecifier:matches([imported.name='${name}'], [imported.value='${name}'])`,
+    `ExportNamedDeclaration[source.value=${MAPLIBRE_MODULE}] > ExportSpecifier:matches([local.name='${name}'], [local.value='${name}'])`,
+    `MemberExpression:matches([computed=false][property.name='${name}'], [property.value='${name}'])`,
+    // popup[`setHTML`]: a template with no expression is a fixed name too.
+    `MemberExpression[computed=true][property.type='TemplateLiteral'][property.quasis.length=1][property.quasis.0.value.cooked='${name}']`,
+    `ObjectPattern > Property:matches([computed=false][key.name='${name}'], [key.value='${name}'])`,
+  ].join(', '),
+  message,
+});
+const NO_MAPLIBRE_SINKS = [
+  maplibreSink(
+    'setHTML',
+    'Do not give MapLibre an HTML string (setHTML of a Popup): it is parsed as HTML, so a place name from a map file would become markup. Build the node with el of apps/wayfinding-web/src/ui/dom.ts, which sets textContent, and pass it to setDOMContent, or call setText.',
+  ),
+  maplibreSink(
+    'importScriptInWorkers',
+    "Do not load a script into MapLibre's worker (importScriptInWorkers): the worker imports or evaluates whatever the address names, and the page's Content-Security-Policy has no 'unsafe-eval' to let it. The worker only draws the page's own checked GeoJSON: put the code in a module of apps/wayfinding-web/src and import it in the page.",
+  ),
+  maplibreSink(
+    'setRTLTextPlugin',
+    "Do not load MapLibre's right-to-left text plugin (setRTLTextPlugin): it is a script fetched from an address and run in the worker. The map draws no text: show a name as a DOM element whose textContent is set (el of apps/wayfinding-web/src/ui/dom.ts), which the browser shapes in either direction.",
+  ),
+  maplibreSink(
+    'addProtocol',
+    "Do not register a loader for MapLibre's requests (addProtocol): it is a transport of its own, outside loadMap, and MapLibre calls it for any address a style names. Read the map through loadMap of apps/wayfinding-web/src/platform/map-source.ts, which checks it, and give MapLibre the checked GeoJSON as objects (wayfindingStyle and liveFeatures of apps/wayfinding-web/src/core/map-style.ts).",
+  ),
 ];
 
 // The no-restricted-syntax lists of product code (apps/*/src, packages/*/src and the player's
@@ -3385,6 +3441,14 @@ export default tseslint.config(
     },
   },
   {
+    // The wayfinding page's source keeps the product list and adds MapLibre's own sinks.
+    files: ['apps/wayfinding-web/src/**/*.ts'],
+    ignores: TEST_FILES,
+    rules: {
+      'no-restricted-syntax': ['error', ...PRODUCT_SYNTAX, ...NO_MAPLIBRE_SINKS],
+    },
+  },
+  {
     // EAX-07, D24: patchOf makes the ChangedFields here. The rest of the portal list is unchanged
     // for it.
     files: [PATCH_OF_FILE],
@@ -3452,6 +3516,23 @@ export default tseslint.config(
         ...NO_BARE_KEYBOARD,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
+      ],
+    },
+  },
+  {
+    // The wayfinding page's test files keep the list of every test file and add MapLibre's own
+    // sinks.
+    files: both(['apps/wayfinding-web/**'], TEST_FILES),
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...NO_SKIPPED_TESTS,
+        ...NO_RANDOM_IN_TESTS,
+        ...NO_FC_REPLAY,
+        ...NO_RANGE_STATUS,
+        ...NO_BRAND_CAST,
+        ...NO_HTML_SINK_CALLS,
+        ...NO_MAPLIBRE_SINKS,
       ],
     },
   },

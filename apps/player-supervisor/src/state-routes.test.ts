@@ -588,41 +588,77 @@ describe('the state routes and stored-state level 2 (manifest version 6, CMS-18)
     };
   };
 
-  it('[B19.5] refuses to write a manifest of version 6 while the level it writes is 1, and reads one that is there', async () => {
+  it('stores a manifest of version 6 in the active and the staging record, and gives both back (level 2)', async () => {
     await file.replaceRegistration(REGISTRATION);
     const manifest = versionSix();
-    // The schema of level 2 takes it: this is the level's refusal, not a malformed body.
-    expect(ActiveVersionSchema.safeParse({ manifest, activatedAt: AT }).success).toBe(true);
     const activate = await callStateRoute(server.port, 'activate', {
       registrationId: REGISTRATION.registrationId,
       manifest,
       at: AT,
     });
-    expect([activate.status, JSON.parse(bodyText(activate))]).toEqual([
-      400,
-      { error: 'invalid_request' },
-    ]);
-    const staging = await callStateRoute(server.port, 'putStaging', {
-      staging: { ...contractStaging(contractManifest(2)), manifest },
-    });
-    expect(staging.status).toBe(400);
-    expect(await file.getActive()).toBeNull();
-    expect(await file.getStaging()).toBeNull();
-    // A version the level holds is written as before.
-    const five = await callStateRoute(server.port, 'activate', {
-      registrationId: REGISTRATION.registrationId,
-      manifest: contractManifest(3),
-      at: AT,
-    });
-    expect(JSON.parse(bodyText(five))).toEqual({ activated: true });
+    expect([activate.status, JSON.parse(bodyText(activate))]).toEqual([200, { activated: true }]);
+    const staging = { ...contractStaging(contractManifest(2)), manifest };
+    expect((await callStateRoute(server.port, 'putStaging', { staging })).status).toBe(200);
+    // On the disk, as the store reads it back, and through the routes, as the page does.
+    expect(await file.getActive()).toEqual({ manifest, activatedAt: AT });
+    expect(await file.getStaging()).toEqual(staging);
+    const active = await callStateRoute(server.port, 'getActive', null);
+    expect(JSON.parse(bodyText(active))).toEqual({ active: { manifest, activatedAt: AT } });
+    const staged = await callStateRoute(server.port, 'getStaging', null);
+    expect(JSON.parse(bodyText(staged))).toEqual({ staging });
+  });
 
-    // Read: a record of level 2, as the next release's supervisor writes it, is given to the page.
-    await file.activate(REGISTRATION.registrationId, manifest as never, AT);
-    const read = await callStateRoute(server.port, 'getActive', null);
-    expect(read.status).toBe(200);
-    expect(
-      (JSON.parse(bodyText(read)) as { active: { manifest: unknown } }).active.manifest,
-    ).toEqual(manifest);
+  it('[B19.5] refuses to write a manifest above the version the level it writes holds, and reads one that is there', async () => {
+    // The routes as the first of a format's two releases has them (0.8.0, which wrote level 1):
+    // version 6 is read and not written. The device's own number refuses nothing today, because
+    // no version above it exists.
+    const below = await startSupervisorServer({
+      host: '127.0.0.1',
+      port: 0,
+      bundleDir,
+      log: captureLog().log,
+      routes: stateRoutes(file, undefined, 5),
+      closeGraceMs: 100,
+    });
+    try {
+      await file.replaceRegistration(REGISTRATION);
+      const manifest = versionSix();
+      // The schema takes it: this is the level's refusal, not a malformed body.
+      expect(ActiveVersionSchema.safeParse({ manifest, activatedAt: AT }).success).toBe(true);
+      const activate = await callStateRoute(below.port, 'activate', {
+        registrationId: REGISTRATION.registrationId,
+        manifest,
+        at: AT,
+      });
+      expect([activate.status, JSON.parse(bodyText(activate))]).toEqual([
+        400,
+        { error: 'invalid_request' },
+      ]);
+      const staging = await callStateRoute(below.port, 'putStaging', {
+        staging: { ...contractStaging(contractManifest(2)), manifest },
+      });
+      expect(staging.status).toBe(400);
+      expect(await file.getActive()).toBeNull();
+      expect(await file.getStaging()).toBeNull();
+      // A version the level holds is written as before.
+      const five = await callStateRoute(below.port, 'activate', {
+        registrationId: REGISTRATION.registrationId,
+        manifest: contractManifest(3),
+        at: AT,
+      });
+      expect(JSON.parse(bodyText(five))).toEqual({ activated: true });
+
+      // Read: a record of the newer level, as the second release's supervisor writes it, is given
+      // to the page (a device that went back from 0.9.0 to 0.8.0).
+      await file.activate(REGISTRATION.registrationId, manifest as never, AT);
+      const read = await callStateRoute(below.port, 'getActive', null);
+      expect(read.status).toBe(200);
+      expect(
+        (JSON.parse(bodyText(read)) as { active: { manifest: unknown } }).active.manifest,
+      ).toEqual(manifest);
+    } finally {
+      await below.close();
+    }
   });
 
   it('tells of a registration that is written or removed, with the one before it', async () => {

@@ -666,12 +666,13 @@ A web item is a third-party page loaded live from its address (CMS-18, DEC-49;
 its address is a secret: it is in the manifest and in the frame's `src`, and nowhere else. No
 error message, console line, heartbeat or play record holds it or a part of it.
 
-**Which build shows them.** The Chrome-tab player of 0.8.0 reads version 6 and shows every web
-item in a frame. The device player of 0.8.0 still reports version 6 as
-`manifest_unsupported_version`, because its supervisor does not store one yet (a new stored
-format takes two releases); the release after 0.8.0 raises
-`DEVICE_STORED_MANIFEST_VERSION`. `PlayerPlatform.manifestVersion` is the number each build
-takes from the server.
+**Which build shows them.** The Chrome-tab player reads version 6 since 0.8.0 and shows every
+web item in a frame. The device player reads it since 0.9.0. The device player of 0.8.0
+reported version 6 as `manifest_unsupported_version`, because its supervisor read such a
+record and did not store one yet (a new stored format takes two releases,
+`docs/linux-player-update-design.md` 7.3); 0.9.0 writes stored-state level 2 and raised
+`DEVICE_STORED_MANIFEST_VERSION` to 6. A device takes 0.9.0 only after it has run 0.8.0.
+`PlayerPlatform.manifestVersion` is the number each build takes from the server.
 
 **Mode** (`core/web.ts`, `chooseWebMode`), decided per item:
 
@@ -805,7 +806,8 @@ fakes for the state store, the asset store, the API and the presenter, plus
   daylight-saving day, `24:00`, a closed day, a window edge, fail-open on a clock behind
   the publication and on an unknown zone;
 - manifest v2 to v6 accepted in sync, version 7 refused, and version 6 refused by a player
-  whose platform stores versions 1 to 5 (the device in 0.8.0); a refused manifest's
+  whose platform stores versions 1 to 5 (the device in 0.8.0; from 0.9.0 the device platform
+  takes version 6, `platform/local-transport.test.ts`); a refused manifest's
   publication is remembered, so a heartbeat hint for it does not wake the loop; a stored
   v1 record and a stored v4 record load from IndexedDB. Test data: `makeManifest` in
   `core/fakes.test-support.ts` builds v1, `makeManifestV2` builds v2, `makeManifestV3`

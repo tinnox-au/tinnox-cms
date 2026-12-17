@@ -1,0 +1,773 @@
+# Wayfinding: indoor and outdoor maps on TINNOX CMS (milestone plan)
+
+Date: 2026-12-10, revised three times on 2026-12-15. Status: **PROPOSED**, except W12 (Michael, 14 December 2026: "start phase 0") W5 (Michael, 15 December 2026: wayfinding screens are touch screens) W14 (the same day: "ok keep touch first") and W16 (the same day: wayfinding is switched on per customer). Phase 1 was started on 15 December 2026 (Michael: "okay, start phase 1"; section 9). Phase 0 steps 0.1 to 0.3 are done on branch `claude/wayfinding-stage-1a` (section 14.3), and phase 1 steps 1.1 to 1.6 on branch `claude/wayfinding-phase-1`, cut from it (section 14.7); both are local, not yet pull requests. Left: the walk on a phone (step 0.4) and the measurements on a phone and the Pi 5 (step 1.7). No board card exists yet (section 12 proposes them; the board changes only on Michael's word). Every claim about this repository was read at `origin/main` `bc580ec` on 10 December and again at `45bde6a` on 15 December 2026; the prototype was read in its own worktree; no figure is measured. Written by Opus 5.5 from the repository, the two earlier wayfinding sessions (27 and 28 November 2026), TINNOX's bid requirements report and web research done on 10 December 2026. Revised by Fable 5.2 on 15 December after a second study of signage products that have wayfinding (section 3.8) and a second read of the code, and again the same day when Michael decided that wayfinding screens are touch screens (section 14.4). The reviews are recorded in section 14; sources are in section 13.
+
+Sources in the repository: `docs/decisions-2026-11.md` (DEC-13, DEC-17, DEC-23, DEC-33, DEC-35, DEC-36, DEC-40); `docs/security/threat-model.md`; `docs/security/control-matrix.md`; `docs/tinnox-mvp-spec.md` section 9 (interactive kiosks and touch out of release 1); `docs/yodeck-gap-analysis-2026-11-28.md` (the wayfinding row); `docs/deployment-plan-2026-11-24.md` section 8.1 (hostnames); `docs/sso-design.md`; `docs/implementation-backlog.md` (H1, Epic J). Outside it: TINNOX's bid requirements report and matrix (rows TR-50 to TR-62 and TR-126), and Part E1 of the Monash wayfinding tender, both in Michael's bid folder.
+
+**What it delivers.** A customer's site map (outdoor roads and paths, buildings, floors, rooms and services) is held in the CMS like any other content of the organisation. Visitors get directions in three places: on a touch kiosk (the map with "You are here", a search, the route drawn on the kiosk's own map, and a QR code that carries the same route to the phone), on their phone after scanning that code (a web page, nothing to install), and later inside the customer's own website and apps. A screen with no touch panel shows the same map with a directory and the code. A route can avoid steps. The kiosk and the phone each work out the route themselves, so where a visitor is, or is going, never reaches TINNOX.
+
+**The model in six sentences.**
+
+1. A map is data of one organisation: a draft is imported (later also edited), checked by one checker that runs in the browser and again in the API, and published as an immutable version.
+2. The map format grows the stage 1A GeoJSON into levels, a path network for walking and for vehicles, vertical connectors and stable references, in IMDF's vocabulary so that IMDF files can be imported and exported.
+3. A public link is a random token in the address's fragment; the phone page posts it to the API, which finds the organisation through a narrow `sec.*` lookup by the token's hash and answers with the public part of the published version.
+4. The phone page (the stage 1A app on its own origin, `map.tinnox-one.com.au`) draws with MapLibre, routes on the phone, uses GPS outdoors and known starting points indoors (the screen it was scanned from, a scanned sign, or the visitor's own choice), and stores and sends nothing else.
+5. On screens, a new app type, Wayfinding, puts a map in a playlist or layout; a push pins the map version, the player downloads it as it downloads media and draws it with the shared app renderer (SVG, no WebGL), turned so that up on the screen is ahead of the viewer, with a QR code made from a link; on a touch panel the visitor picks a destination, the player works out the route and draws it on that map, and the code then carries the route to the phone.
+6. All of it stands on the foundations that exist: forced row-level security, the audit row in the change's own transaction, the four roles, assign then push, and data in Sydney.
+
+**What changes from the design agreed on 28 November 2026** (put to Michael on 27 November: stage 1A first, then the CMS side; see section 2.3):
+
+- Indoor maps: levels, lifts, stairs and ramps, step-free routes and directions as text.
+- Customer upkeep. TINNOX preparing every map stays the default for small sites, but campus buyers make customer editing a pass or fail rule (TR-55), so later phases add it (decision W2).
+- The screen draws the map itself (the "natively drawn kiosk map" was moved up on 28 November); a still image stays the stopgap.
+- The screen is a touch kiosk (Michael, 15 December 2026; decision W5). Touch was out of release 1 and under "later" in the agreed design.
+- Several links per map, one for each place a code is shown (it was under "later").
+- The link token is kept readable in the organisation's own rows, not only as a hash, because the player draws the QR code from it at each push (section 7.3, item 4).
+
+**Where it follows the market and where it does not** (section 3.8). Like the signage products that have wayfinding: the vendor prepares the map from the customer's floor plans, the customer then closes routes and edits listings, routes are computed over a drawn path network with accessible routes, the screen shows "You are here", and a QR code hands the route to the phone's browser. Like them since 15 December: the screen is a touch kiosk that draws the route on its own map (W5, phase 4). Unlike them: the map is held as real geodata instead of a traced picture, maps are 2D only, and the visitor's destination never reaches the server.
+
+**Not in this milestone:** a live position indoors (no beacons, no native app); aerial photographs shown to the public; 3D maps; sending a route by SMS (it would collect phone numbers); a chat assistant; cycling, driving on public roads and public transport; spoken directions; languages other than English; the phone page working offline; a live connection to a customer's space-management system, room booking or calendars.
+
+---
+
+## 1. Decisions for Michael
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| W1 | Which sites come first? | (a) Small sites: a factory yard, an office building, a council centre; one map document of up to a few thousand features. (b) A university campus from the start: hundreds of buildings, thousands of rooms. | **(a), with a format that already holds levels, references and the step-free flag**, so (b) is a matter of scale (phase 6), not a new format. A campus needs tiles, an editor, a CAD pipeline, an SDK and single sign-on before a bid can pass (section 10). |
+| W2 | Who maintains a map? | (a) TINNOX only, as recommended on 28 November. (b) Both: TINNOX prepares and maintains maps for customers who want that, and customers may edit their own. | **(b), in steps.** This is what signage vendors do: 22Miles and Visix build the map from the customer's floor plans, and the customer then closes routes and updates labels and listings from a dashboard (section 3.8). Customers edit places, opening hours and closures in phase 5 and the path network in phase 6. Monash made client-led updates with no vendor dependency a pass or fail rule (TR-55); a TINNOX-only model fails it. Same data, same checker; only the permission keys differ. |
+| W3 | How does a map TINNOX prepared get into a customer's organisation before support grants (H1) exist? DEC-35 keeps TINNOX staff out of customer accounts until then. | (a) TINNOX sends the checked file to the customer, whose members import it and publish it in the portal. (b) A staff tool run from a controlled host as `tinnox_migrator`, writing a draft into the organisation. (c) Wait for H1, then staff import with a customer grant. | **(a) now, (c) once H1 exists.** (a) adds no privileged path and leaves the publish decision with the customer, who is responsible for what their site shows. (b) adds another offline tool that writes tenant data as the migrator (threat T14); take it only if (a) is commercially unacceptable. |
+| W4 | Who may publish a map version, which shows a building's layout to anyone with a link and sends people along its routes? | (a) Editor and up, as for pushing content. (b) Admin and up. | **(b)**, with a confirmation recorded in the audit row (section 6.2). Drafts, closures and links stay Editor and up, so a hazard can be closed off and a leaked link revoked by more people. It follows the pattern of `emergency.trigger` (DEC-40). |
+| W5 | What does a screen do first? | (a) Show the map, "You are here", a directory and a QR code, with no touch. (b) A touch kiosk where visitors search and see the route on the screen. | **(b). Decided:** Michael, 15 December 2026: "yes, I believe we need to make it touch screen for wayfinding support". The wayfinding screen is a touch kiosk (section 6.9, phase 4), and it also shows the code that carries the route to the phone. (a) is not dropped: it is the kiosk's resting view and what the same app shows on a screen with no touch panel, and it is built first, as phase 3. Touch was out of release 1 (`docs/tinnox-mvp-spec.md:73`) and the Linux image has not been tried against a touch panel (`infra/player-image/README.md:388`), so the device decision (W15) comes early. The test on a real touch screen follows the first build of the touch session (step 4.5): Michael, 15 December 2026, "we will have touch screen test after initial implementation". |
+| W6 | Where is the visitor indoors? | (a) Known starting points only: the screen the code was scanned at, a scanned sign, or the visitor's choice; GPS outdoors. (b) Also a live indoor position from beacons, which needs a native app. | **(a).** A web page cannot read Bluetooth beacons on iPhones, and the browser's position is unreliable indoors (section 3.4). (b) means beacons on every floor, their upkeep and an app in two stores; revisit only for a customer who pays for it. |
+| W7 | What is under the map? | (a) Only the customer's own features (buildings, paths, places), drawn by us. (b) Also a self-hosted street map from OpenStreetMap, served from Sydney. (c) Aerial photographs for the public. | **(a) first; (b) in phase 6 after a legal read of the OpenStreetMap licence; (c) not planned.** The photo licences found are commercial or restrictive (section 3.7), and a third-party tile service would send visitors' addresses offshore (DEC-13, D18). |
+| W8 | What usage figures are collected? | (a) None. (b) How often each link is opened per day, counted by the server with no address or identifier kept. (c) Also which destinations visitors look for, reported by the phone in aggregate, if the organisation turns it on. | **(b) from phase 2; (c) only when a customer asks, after a privacy review.** Monash scores analytics (TR-126) but also asks for data minimisation; (b) costs nothing in privacy and shows a covered or vandalised code as a drop to zero. |
+| W9 | Where in the portal? | (a) Inside Apps, as Wayfinding with its maps on the app's own page, as agreed on 28 November. (b) A sidebar section of its own. | **(a)** for phases 2 and 3. Revisit (b) at phase 5, when editing and closures make maps a daily task for some customers. |
+| W10 | The public host name. | `map.tinnox-one.com.au`, and `map.test.tinnox-one.com.au` for the test site (under `docs/deployment-plan-2026-11-24.md` section 8.1). | **Decide before the first printed code.** A printed QR code names the host for as long as the sign hangs, so this name can never change. |
+| W11 | Board cards. | One milestone card plus one card per phase, as for the Linux player (CMS-42, CMS-59). | **Yes**, created when Michael agrees (section 12). |
+| W12 | Phase 0 now? The prototype lives only as uncommitted files in a worktree on a base of 27 November. | (a) Port it onto `main` now, review it and open a pull request. (b) Leave it until phase 1. | **(a). Decided:** Michael, 14 December 2026, "start phase 0". |
+| W13 | Build the map engine, or put a map platform's product on TINNOX screens? Korbyt builds its wayfinding on MapsPeople, and TelemetryTV shows third-party maps by their address (section 3.8). Since CMS-18 a screen can show a web page. | (a) Build, as this plan does. (b) Partner: resell or integrate MazeMap, Mappedin or MapsPeople, shown as a web page on screens. (c) Build for sites, and keep (b) open for a campus bid that comes before phase 6. | **(c).** (a) keeps the data in Australia (DEC-13), the recurring revenue (DEC-02) and one security model, and answers "on the same platform" (TR-50). But a campus-grade editor, CAD import and SDK are a year-scale build (phase 6); a partner's product meets those rows today, at the partner's price and with the customer's map data held offshore, which DEC-13 would have to allow. Decide (b) per bid, not now. With touch decided (W5) the partner path is weaker on screens: a web page item takes no input (`apps/player-web/src/ui/web-frame.ts:15`), so a partner's map on a TINNOX screen is a display, not a kiosk, unless DEC-49 is reopened to let a third party's page take touch. |
+| W14 | Where does the touch kiosk come in the order? | (a) Straight after the map on screens: phase 3 the drawing and its delivery, phase 4 touch, then customer upkeep (phase 5) and campuses (phase 6). (b) After customer upkeep, as this plan had it until 15 December. (c) Last, as the first plan had it. | **(a). Decided:** Michael, 15 December 2026: "ok keep touch first". It follows from W5: if the wayfinding screen is a touch kiosk, the screen product is not finished until touch is. Phase 3 stays a step of its own because touch stands on it (the map on the device, the renderer), and its gate is a screen with no touch. What (a) costs: closures and place edits by the customer come one phase later, and until then a change is a new version, imported and published. |
+| W15 | Which device is a touch kiosk? | (a) The TINNOX Linux player (Raspberry Pi 5 now, CM5 later) with a touch display. (b) The Android player DEC-20 names for LCD kiosks, which does not exist. (c) A PC with Chrome running the browser player. | **(a), confirmed or changed by the touch screen test of step 4.5.** It is the one unattended player that exists (DEC-36), and its image already closes keyboards, pointers and the browser's menus. DEC-20 would then name it for wayfinding kiosks. (c) is for demonstrations only: DEC-36 keeps the browser player away from unattended sites, and nothing on a customer's PC stops a visitor leaving the page. Open under (a): which panels (size, portrait or landscape, how they attach) and who supplies the enclosure. |
+| W16 | Is wayfinding there for every organisation, or switched on for those who take it? | (a) Switched on per organisation by TINNOX staff, as web pages on screens are (`scripts/org-feature.ts`). (b) There for everyone. | **(a). Decided:** Michael, 15 December 2026: "per customer". It is a product of its own to price (section 11), a managed map is TINNOX's work, and a published map shows a building's layout to anyone with the link, so TINNOX should know which organisations have it. An organisation without it sees no Wayfinding under Apps. The switch is copied from the one web pages use, with how a switched-off organisation's requests are answered. |
+
+**Defaults taken unless Michael objects:** the vehicle profile of stage 1A stays (one-way roads, a height limit, a safety notice, no voice); a place's name is unique within its building and level, not across the site; links do not expire by themselves; the phone page keeps nothing (no cookie, no storage, no service worker), as in stage 1A; the first import formats are TINNOX's GeoJSON and IMDF, with DXF floor plans later; the public map contains only features marked public.
+
+## 2. What exists today
+
+### 2.1 In this repository
+
+- **Apps.** Six built-in types (`packages/contracts/src/app.ts:8`), drawn by `packages/app-render` with no network and no HTML strings (`packages/app-render/src/index.ts:1-3`); its build check fails on `innerHTML`, `fetch(` and dynamic `import(` (`docs/security/threat-model.md:165`). App settings are flat strings and booleans (`packages/contracts/src/app.ts:41-42`). A manifest app item carries a copy of the app's content and, on purpose, no `assetId`: "an app is not media and never gets a download URL" (`packages/contracts/src/manifest.ts:185-198`). So a wayfinding item, which needs a download, is a new item kind in a new manifest version (section 6.5). Version 6 went to web items on 13 December, and the version after it is kept for dated events and layouts in schedules (DEC-49).
+- **Web pages on screens** (CMS-18, DEC-49, in progress): a member adds a public `https` address as a playlist item; the page runs in a sandboxed frame, or on the Linux device in a second browser under its own user; it needs the network, takes no input, and TINNOX staff switch the feature on per organisation. It gives two things this plan uses: a way to show a third party's map on a screen (W13), and a stopgap for our own map before phase 3 (section 6.5).
+- **The QR app** encodes any text the operator types; what it points to is the operator's responsibility (`docs/security/threat-model.md:165`). Stage 1A planned to use it for the map link.
+- **Publishing.** Assign, then push (DEC-33): nothing changes on a screen until a push, which writes one immutable publication per screen. Media reaches a player through short-lived signed URLs bound to the registration (prototype-m0 D13) and is checked by size and SHA-256 before it is shown (D14).
+- **The player** is one web runtime (DEC-36). On Linux devices it runs in Chromium in kiosk mode with ANGLE on GLES (`infra/player-image/recipe/layer/tinnox-kiosk.d/customize.overlay/usr/libexec/tinnox/kiosk-browser:242-243`); every input device with keys is shut off and no pointer is drawn (`infra/player-image/README.md:440-442`, `:329`); escapes with a touch panel are untested (`:388`).
+- **A public route already exists:** the alert confirmation, opened by someone with no session (`apps/api/src/app.ts:116-118`). Its token travels in the link's fragment, is stored as SHA-256 only, is found through `sec.alert_recipient_by_token_hash`, answers the same 404 for unknown, used and expired tokens, and is limited to 10 attempts a minute per address (`docs/security/threat-model.md:218`). A lookup by the hash of a secret is open to every file (`eslint.config.js:1757-1758`).
+- **The edge** has two hosts. The portal host forwards `/api/*` and `/player/*` to the API and nothing else; the player host serves files only (`infra/deploy/Caddyfile:57-76`). The hostnames are under `tinnox-one.com.au` (`docs/deployment-plan-2026-11-24.md` section 8.1).
+- **Roles and keys.** Four roles; the portal checks keys, never role names (`packages/contracts/src/session.ts:21-40`). Every operator route has an entry in `ROUTE_PERMISSIONS`; an unlisted one stops the start-up (`apps/api/src/app.ts:120-124`).
+- **Audit.** A change returns its audit row and the wrapper writes it before `COMMIT` (AGENTS.md section 3). Reads are not audited (D3).
+- **Not built that this plan needs:** support grants (H1, `docs/implementation-backlog.md:105`); a public read API with service tokens (J1, `:123`); single sign-on with a client's identity provider (`docs/sso-design.md`, PROPOSED); an S3 adapter for media (`docs/deployment-plan-2026-11-24.md` section 3.2).
+
+### 2.2 The stage 1A prototype (uncommitted)
+
+Built on 28 November 2026 in the worktree `.claude/worktrees/wayfinding-mapping-setup-67100f` (branch `claude/wayfinding-mapping-setup-67100f`, base `632a9a1` of 27 November). Every file is untracked or an uncommitted edit; the branch has no commit of its own. Paths below are in that worktree, not on `main`.
+
+- A **map format** for one outdoor site: three GeoJSON collections in EPSG:4326, roads (`name`, `oneway`, `max_height_m`), places (`name`, `kind` from gate, dock, parking, kiosk, weighbridge, office) and areas (packages/contracts/src/wayfinding.ts, 229 lines). Limits: 500 features a file, 5,000 coordinates in all, a site up to 20 km across.
+- A **checker** (packages/domain/src/wayfinding-import.ts, 1,467 lines, with 1,575 lines of tests) that measures in metres, never in degrees: road ends that look joined but are not, roads that cross without a junction, places far from a road, duplicate names that differ only in case, spaces or invisible characters, and text-direction characters.
+- A **graph and route finder** (wayfinding-graph.ts, wayfinding-route.ts, with unit and property tests): one-way roads, nearest point on a road, no route answered as "no route", never a guess.
+- A **phone page**, `apps/wayfinding-web` (Vite, MapLibre GL JS 6.20.0): destination buttons, the route and its length, the GPS dot with its accuracy circle, honest states for a weak, stale or too rough fix, screen wake lock, and a list that works without WebGL. Its policy is `default-src 'none'` with `connect-src 'self'`; it stores nothing and calls nothing but its own files; the build fails on an inline script, a missing policy or a map file in the output.
+- **A development HTTPS edge** for a phone on the same Wi-Fi (infra/dev/Caddyfile.wayfinding), with steps to trust and then remove its certificate.
+- **Not verified:** the page on a real phone, MapLibre under the policy on iOS, and GPS accuracy between buildings (its README says so). The walk itself has not happened.
+- **Shared files it edits** and that have moved on since its base: `eslint.config.js` (`BROWSER_FILES`, `IMPORT_LAYERS`), three Dockerfiles, the lint tests and `tests/test-counts.json`. Since its base, `main` has moved by several hundred commits, and `TRANSPORT_FILES` (`eslint.config.js:182`) also needs the page's one network file.
+- **Privacy rule from Michael** (27 November): the private test map stays outside the repository and is never sent anywhere without asking. It is read through a git-ignored `.env.local`; porting must keep that file, the build output and the map out of every commit.
+
+### 2.3 What was decided earlier
+
+A staged design was put to Michael on 27 November and agreed on 28 November ("yup start it"), with two changes he asked about: stage 1A (the phone only, built), stage 1B (a table, an import page, a public link and its QR code; the phone loads the map through the link), a test host, the kiosk, the truck rules, then later work. The two changes: a Wayfinding app type in Apps, with the map list on the app's own page; and TINNOX preparing every map, with the import page as a TINNOX tool behind its own permission. The question of how TINNOX staff act inside a customer's organisation was left open ("we dont have this finalized yet"); decision W3 answers it for now. Defaults then taken: Editors and up create public links, no expiry, unique place names, a safety notice from the first stage, no "ignore one-way" switch.
+
+### 2.4 What buyers ask for
+
+The Monash campus wayfinding tender (released June 2026, closed 20 July 2026; no TINNOX response in the bid folder) is the reference specification; TAFE SA rated interactive campus maps Essential as a future feature. Monash's pass or fail criteria: integrate with Archibus or ingest CAD-derived floor plans (TR-54); client-led, low-cost floor plan updates with no vendor dependency (TR-55); a supported JavaScript API (TR-57); client-defined pedestrian nodes for accessible routing (TR-53); and every Mandatory row of its Part E1: indoor and outdoor step-by-step walking navigation (rows 3, 4, 9), wheelchair-accessible routing (row 5), mobile and desktop (row 8), service discovery (row 10), several campuses (row 11), POI and admin tools (rows 17, 18), Archibus (row 21), timetable deep links (row 22), a documented API (row 24), Okta single sign-on (row 28), migration of existing POIs (row 31) and data ownership (row 33). Highly Desirable rows can also end an evaluation: AED and emergency information (row 19), a transition plan (32), export (34) and exit support (35). Section 10 maps each row to a phase.
+
+## 3. How others do it
+
+This section summarises the research; sources are in section 13. Vendor pages are marketing, and the claims are treated as such.
+
+### 3.1 Three patterns in the market
+
+1. **A signage CMS with wayfinding built in.** Poppulo (which absorbed Four Winds Interactive), 22Miles and Visix sell interactive maps, directories and wayfinding on their own platforms; Appspace runs its own or connects to a third-party wayfinding system. Yodeck markets wayfinding built from its kiosk apps (`docs/yodeck-gap-analysis-2026-11-28.md:607`, from its documentation only).
+2. **A map platform that signage plugs into.** Mappedin (map editor "Maker", a JavaScript SDK, a kiosk directory app, export to IMDF), MapsPeople MapsIndoors (a CMS for maps, routing that respects obstacles drawn in its back end, accessibility options), MazeMap, Pointr, HERE venue maps and Esri ArcGIS Indoors. In Australian universities MazeMap is common: Melbourne, Swinburne, Tasmania, Western Australia, Western Sydney, Newcastle, Bond and Murdoch all name it, and Swinburne and Tasmania both give their own staff editing the maps as a reason. Deakin built its app on HERE venue maps.
+3. **Static maps as images or video** on ordinary screens. Cheapest, and still the most common on signage: a map is a picture in a playlist.
+
+TINNOX's opening is the first pattern with the second's data quality: maps on the same platform, players and hardware TINNOX already sells, with data in Australia and the same security story as the CMS. It will not out-feature MazeMap or Mappedin on campuses soon; section 10 is honest about when a campus bid can pass.
+
+### 3.2 The common product shape
+
+Every platform has the same three parts: a map editor or content system, a routing engine, and surfaces that show the result (a signage screen or kiosk, a web page or app, an SDK for the customer's own channels). The hand-off from kiosk to phone is a QR code or a short link that carries the destination, the starting point and preferences such as step-free routing, so the phone continues where the kiosk left off. Several vendors print a QR code per destination or per sign.
+
+### 3.3 Data standards
+
+- **IMDF** (Indoor Mapping Data Format; Apple, an OGC Community Standard since February 2021): a ZIP of GeoJSON files, one per feature type, with a `manifest.json`. Feature types: venue, building, footprint, level, unit (a room, corridor or lift car), opening (a door or threshold), fixture, section, geofence, kiosk, detail, amenity, anchor, occupant, address and relationship. A level has an integer `ordinal` (0 the lowest with ground access, -1 the first wholly below ground). Lifts, escalators, stairs and ramps are relationships between units or openings. Units carry an `accessibility` list (wheelchair among others) and a `restriction` (`employeesonly`, `restricted`). **IMDF has no routing network**: its paths are hints, and routing is the implementer's.
+- **OpenStreetMap Simple Indoor Tagging**: `indoor=room` and `indoor=corridor` areas with a `level`, doors as shared nodes, and separate ways for routing (`highway=corridor`, `highway=steps`).
+- **IndoorGML 2.0** (OGC, Part 1 conceptual model, published August 2025): a navigation network of spaces and transfers between them; its encodings are separate parts, and which of them exist was not confirmed.
+- **CAD floor plans.** Converters exist (FME to IMDF, ArcGIS Indoors, Autodesk's tools, research pipelines). The lessons repeat: one floor per file, layers classify rooms, doors and walls but every drawing office names them differently, and each floor must be georeferenced. Archibus publishes floor plans through its Esri extensions; no direct GeoJSON export was found.
+
+The choice for TINNOX: IMDF's words for what a feature *is*, plus an explicit path network for how to *move*, which IMDF leaves out and Monash asks for (TR-53).
+
+### 3.4 Where the visitor is
+
+- **Outdoors**, the phone's GPS through the browser is good enough for a yard or a campus between buildings, typically 3 to 10 m, worse beside tall buildings (stage 1A treats a fix worse than 50 m as too rough).
+- **Indoors in a web page there is no reliable live position.** The browser's position comes from GPS, Wi-Fi and the mobile network; inside buildings it is poor and it never says which floor. A web page cannot scan Bluetooth beacons on iPhones: Safari has no Web Bluetooth, and other browsers on iOS use Safari's engine. Pointr, which sells native positioning, says plainly that web-only wayfinding means static wayfinding without a blue dot.
+- **What works without an app:** a known start (the screen the code was scanned from), codes on signs at junctions (each one is a starting point), and the visitor choosing "I am at...". Native positioning (Bluetooth beacons, ultra-wideband, Wi-Fi round-trip time, camera-based positioning) needs an app and, for beacons and ultra-wideband, hardware on every floor.
+
+### 3.5 "You are here" on a fixed screen
+
+Research since Levine (1982) shows people read the top of a fixed map as what is ahead of them, and that a map turned to match the ground is used faster and with fewer mistakes than a misaligned one. So each screen's map is turned to the direction its viewer faces (a setting per placement), and the "You are here" mark sits where the screen stands, with a landmark visible both on the map and around it.
+
+### 3.6 Accessibility
+
+Step-free routing is its own mode in every serious product: lifts and ramps instead of stairs and escalators, and an honest message when the only step-free route is much longer or a lift is out of service. Monash requires WCAG 2.1 AA and wheelchair-accessible routing (Mandatory) and lists vision-impaired navigation as Desirable. AS 1428.4.2 (2018) covers tactile wayfinding signs and says it does not cover new technologies, so no claim of compliance with it should be made for the digital product. Camera-read codes such as NaviLens are one later option for vision-impaired visitors.
+
+### 3.7 Background maps and imagery
+
+- Vector tiles can be served from one PMTiles file in object storage with range requests, so a street map needs no tile server: an S3 bucket in Sydney, read by MapLibre.
+- OpenStreetMap data is under the ODbL: attribution always, and share-alike for a derivative database used in public. Keeping the customer's data apart from OpenStreetMap data and combining them only when drawn lowers the risk, but the line between a produced work and a derivative database is unsettled: a legal read comes first (W7).
+- Aerial imagery: Victoria's imagery is sold under commercial licences, and Nearmap's terms are treated as restrictive by the OpenStreetMap community. Tracing a customer's site from imagery needs a licence that allows it; showing imagery to the public needs a licence that allows that, too. Esri's satellite layer was for learning only (decided on 27 November).
+
+### 3.8 Signage products that have wayfinding, and this plan
+
+A second study, 15 December 2026, of the signage products that sell wayfinding themselves: 22Miles, Visix, Poppulo, Mvix, Appspace, Korbyt, Yodeck, Rise Vision and TelemetryTV. It rests on their own pages, which are marketing; where a page did not say, the row says so.
+
+| Topic | What they do | This plan | Same? |
+|---|---|---|---|
+| Where the map comes from | The customer's floor plans as pictures. 22Miles builds 2D maps on a PNG of the floor plan with an SVG layer of rooms; Appspace takes a floor image and has rooms traced on it as shapes or markers. None mentions map coordinates | GeoJSON with real coordinates, traced in QGIS | No, on purpose: outdoors needs GPS, and one format serves yards, buildings and IMDF. Revised: floor plans are the indoor tracing source, and a building needs only rough placement (sections 4.2, 5.1) |
+| Who builds the map | The vendor, as a service. 22Miles: customers send labelled floor maps and it does the mapping, with no site visit. Visix: templated packages run by its project manager, or a custom design. Mvix: implementation and ongoing management | TINNOX prepares maps; customers may also keep their own (W2, W3) | Yes |
+| What the customer changes afterwards | Day to day, from a dashboard: 22Miles closes routes, updates labels and reroutes; Visix updates directory data through a web page | Closures, places and listings in phase 5 | Yes |
+| Routes | Computed over drawn rooms, nodes and paths, with rules. 22Miles lists one-way, closed, preferred, accessible, staff-only and time-scheduled paths, and floors joined in one view | A path network per level with one-way, step-free, audience and timed closures | Yes. Preferred paths are left out until a customer needs them |
+| The screen | A touch kiosk first: search, tap a destination, see an animated route from the kiosk's own place. All of them sell this | The same, since 15 December (W5): a touch kiosk in phase 4, on the map drawing of phase 3; a screen with no touch panel shows the resting view | Yes |
+| The simple tier | Maps and directories with no interaction. Rise Vision says these cover most needs at lower cost; Visix sells a directory tier; Yodeck suggests designing maps in Canva | The phase 3 screen, drawn from the map's data instead of a picture, so it changes when the map does | Yes |
+| To the phone | A QR code opens the route in the phone's browser, with no app: 22Miles ("Carry2Mobile"), Visix (code, address or SMS), Korbyt, Yodeck's QR app | The same, by code or address. No SMS: it would collect phone numbers | Yes |
+| Directory data | Fed from other systems: Visix names Excel staff lists, room bookings and Microsoft 365 or Google calendars | A place list as CSV in phase 5; calendars and bookings later, after the outside-data review (CMS-3) | Partly |
+| Build or partner | Korbyt builds its wayfinding on MapsPeople's platform; TelemetryTV shows third-party maps by their address; Mappedin lists a signage integration (Broadsign) | Build (W13), with a partner kept open for a campus bid | Decision W13 |
+| Usage figures | 22Miles: usage, popular destinations, traffic patterns | Opens per link; destinations only if a customer asks (W8) | Partly, on purpose |
+| Accessibility | "ADA" modes: Visix puts controls at the bottom of the screen; accessible routes. Mappedin says 22Miles does not conform to WCAG 2.1 AA, a competitor's claim | WCAG 2.2 AA for the phone page; step-free routes; reach rules with touch | Yes, and a point to sell on |
+| Price | 22Miles prices by buildings and floors. Visix lists templated wayfinding at under US$3,000 a year for up to 40 destinations and 3 floor maps, hardware and licences extra | Not designed (section 11) | Open |
+| Extras | 3D maps, augmented reality and a chat assistant (22Miles); voice control (Visix) | Not planned | No, on purpose |
+
+**Verdict.** In its essentials the plan is the common approach: a vendor-prepared map, customer day-to-day upkeep, computed routes with accessible options, "You are here" on the screen and a code to the phone's browser. It differs in two ways. The map is real geodata, as map platforms hold it, not a traced picture: more work for the first map, but it is what makes GPS outdoors, IMDF and customer-owned data possible. A visitor does not see that difference: the kiosk shows a map with the route on it, as theirs do (section 6.9). And the visitor's destination stays on the kiosk or the phone, where theirs is collected as analytics. A third difference ended on 15 December 2026: the plan's first screens had no touch, and Michael decided that wayfinding screens are touch screens (W5).
+
+## 4. The product for TINNOX
+
+### 4.1 Surfaces
+
+| Surface | Who | What | Phase |
+|---|---|---|---|
+| Portal: Apps › Wayfinding | Members | Maps, versions, import, publish, links and QR codes; later places, closures and paths | 2, 5, 6 |
+| Touch kiosk (the player with a touch panel) | Visitors at a kiosk | The map turned to the viewer and "You are here"; search and categories; the route drawn on the kiosk's map with its steps; a QR code that carries that route to the phone | 3 (the map), 4 (touch) |
+| Public map page | Anyone with a link | Search, destinations by category, levels, the route and its steps, step-free option, GPS outdoors | 0, 2 |
+| SDK and read API | Customers' websites and apps | The public map in their own page; deep links | 6 |
+| Screen with no touch panel | Visitors passing a screen | The same app at rest: the map, "You are here", a directory with levels, walking times and directions, a QR code | 3 |
+
+### 4.2 Two ways a map is kept
+
+- **Managed by TINNOX** (factories, councils, small sites), as signage vendors do it (section 3.8): the customer sends labelled floor plans (PDF, image or CAD) and a site plan. TINNOX places each floor's drawing over the building's outline in QGIS by two or three matching points and traces rooms, doors, lifts, stairs and paths over it; outdoors it traces from licensed imagery or the site plan. It checks the result with the same checker, walks the site or has the customer walk it, and sends it (W3). A member of the customer imports it, and an Admin or Owner publishes it (W4), confirming that it shows only what visitors should see and that the routes are safe.
+- **Kept by the customer** (campuses): the customer's members change places, opening hours and closures in the portal (phase 5) and later the path network (phase 6), and import new floor plans (phase 6). TINNOX supports, it does not hold the pen.
+
+### 4.3 Two sizes
+
+- **Site:** one document per published version, sent whole to the phone and the player. Limits in section 5.6.
+- **Campus:** the drawing in vector tiles and a compact routing graph on the phone (phase 6). Whether a campus routes on the phone or on the server is a phase 6 decision: on the phone keeps the visitor's start and destination private, on the server is lighter for old phones.
+
+### 4.4 A visit
+
+1. A student in a foyer walks up to the kiosk. At rest it shows the map turned to them, "You are here", the directory, "Touch to find your way" and "Scan for directions".
+2. On the kiosk they search or pick a category and touch a destination. The route is drawn on the kiosk's map from where the kiosk stands, level by level, with its steps beside it and "Avoid steps" as a choice. The code on the screen now carries this route.
+3. They scan the code. Someone who does not want to touch the screen, or cannot reach it (a driver in a cab at a gate), scans the resting code instead. The phone opens `https://map.tinnox-one.com.au/#t=...&from=...&to=...`: the page shows the site's public title and its host, starts at the kiosk's place and, when the code carries a destination, opens on the route the kiosk showed.
+4. With no destination in the code, the visitor searches or picks a category on the phone, chooses a destination and, if they want, "Avoid steps".
+5. The route appears on the phone's map, level by level, with its steps as a list: "Walk about 40 m to the lifts", "Take the lift to Level 3", "Room 3.14 is on your left".
+6. Outdoors the GPS dot follows; indoors the page says to follow the steps, and a scan of a sign sets a new start.
+7. Nothing is stored: closing the tab forgets everything on the phone, and the kiosk drops the search and the route when the visitor leaves (section 6.9).
+
+## 5. The map model (format 2)
+
+### 5.1 Principles
+
+- GeoJSON in EPSG:4326 (RFC 7946), as QGIS and GDAL write it; seven decimals.
+- IMDF's vocabulary for what things are, so that IMDF converts both ways with a written mapping.
+- A path network that says how to move, with the flags routing needs.
+- **Stable references** (`ref`): every place, area, level and path that someone may link to keeps its reference across versions, such as a room code from the customer's space system, so deep links, kiosk starting points and closures survive a new version.
+- **Audience on every feature**: `public` (published) or `hidden` (kept in the organisation's map, never published). Restricted areas (IMDF `restriction`) are hidden by default. Later, `staff` with single sign-on.
+- Format 1 files (stage 1A) convert to format 2 without loss: roads become vehicle paths on one outdoor level.
+- **An indoor map needs no survey.** With no GPS indoors, a building only has to sit roughly where it is: its outline comes from the site plan or the address, and each floor is fitted to it. Metres inside the building must be right; its place on the globe need not be.
+- **A floor plan picture is a tracing source, not a published layer.** The public map is drawn from features, rooms as shapes, as 22Miles draws its room layer over the floor picture. Showing the customer's own drawing under the features is a later option (W7); the editor of phase 6 works over an uploaded floor plan picture, as the editors of section 3.8 do. So a kiosk shows a floor map as a traditional kiosk does (rooms, corridors, lifts and stairs with their names, and the route over them), drawn from the features in one TINNOX style, not the customer's own artwork.
+
+### 5.2 Layers
+
+| Layer | Geometry | Main properties |
+|---|---|---|
+| levels | Polygon (the floor's outline) | `ref`, `ordinal` (IMDF rule), `name`, `short_name`, `building` (ref or none), `outdoor`, `audience` |
+| buildings | Polygon (footprint) | `ref`, `name`, `audience` |
+| areas | Polygon | `ref`, `level`, `kind` (room, shop, corridor, lobby, toilet, stairs, lift, escalator, building, yard, parking, other), `name`, `audience` |
+| places | Point | `ref`, `level`, `kind` (closed list: room, shop, food, ATM, escalator, entrance, toilet, accessible toilet, lift, stairs, AED, first aid, assembly point, information, café, library, parking, accessible parking, gate, dock, weighbridge, office, kiosk), `name`, `code`, `audience` |
+| paths | LineString | `ref` (needed where a closure or a deep link names the path), `level`, `name`, `modes` (walk, vehicle or both), `step_free`, `oneway` (no; vehicles, where people still walk either way; all, for a turnstile lane or a flat travelator), `max_height_m`, `audience`; ends snapped on the same level, as in stage 1A |
+| connectors | MultiPoint, one point per level it joins | `ref`, `kind` (lift, stairs, escalator, ramp, travelator, entrance between an outdoor level and a building's level), `name`, `levels` (lowest first), `modes` (only a ramp or an entrance may take vehicles: a car park ramp), `step_free`, `direction` (both, forward or backward along `levels`, so an up escalator and an exit-only door are both written), `max_height_m`, `audience` |
+
+Closures are not part of a version (section 6.2): they come and go faster than versions.
+
+### 5.3 What the checker adds to stage 1A
+
+- Every rule of stage 1A, per level: snapped ends, crossings without a junction, places near a path, names and the text rules.
+- Each connector point lies on a path end of its level; a connector's levels exist; a lift and a ramp are step-free, stairs and escalators are not, unless marked otherwise with a warning.
+- Ordinals follow IMDF's rule within a building; two levels of one building never share a reference.
+- Reachability, reported per profile: every public place should be reachable on foot from every public starting point (a warning names those that are not), and the step-free profile gets its own report ("No step-free route reaches the Library, level 2").
+- A public feature reachable only through hidden paths counts as unreachable in public.
+- A place whose name suggests a sensitive room (server, comms, security, CCTV, cash, safe, plant, switch room, store) gets a warning to check its audience. A nudge, not a rule.
+- Limits of section 5.6, checked before anything else, in the browser and again in the API.
+- Near-linear work: stage 1A's limits (5,000 coordinates) let it compare segments pair by pair; at the limits of section 5.6 that would take minutes. Checker 2 puts segments and points in a grid or tree index per level, and the API runs it off the request thread with a time budget (section 7.3, item 6).
+
+### 5.4 The route finder
+
+- Dijkstra's algorithm with an A* estimate (straight-line distance in local metres), over a graph whose nodes are path ends per level and whose edges are paths and connectors.
+- Costs in seconds: walking pace on paths; a lift costs a wait plus time per level; stairs time per level; vehicles at a slow site speed. Exact constants are chosen in phase 1 and documented with the tests.
+- Profiles filter edges: walk (no vehicle-only paths), step-free (no stairs or escalators, and none marked not step-free), vehicle (no walk-only paths, one-way respected, `max_height_m` above the vehicle's height). Closures remove edges for their time.
+- Starts and ends snap to the nearest path on the right level, as stage 1A snaps to a road.
+- Directions as text: legs per level, a turn when the bearing changes by more than a threshold, the connector to take, and the nearest named place as a landmark. Distances are rounded and said as "about".
+- Deterministic: the same map and request give the same route; ties break on references. Property tests (stage 1A has them) cover symmetry of two-way networks, that a step-free route never uses stairs, and that no route is answered as no route.
+
+### 5.5 Import and export
+
+| Format | In | Out | Where it is parsed | Phase |
+|---|---|---|---|---|
+| TINNOX GeoJSON, format 1 (stage 1A) | Yes, converted | No | Browser, then API | 1 |
+| TINNOX GeoJSON, format 2 | Yes | Yes | Browser, then API | 1 |
+| IMDF ZIP | Yes, with paths added by hand or by a generator later | Yes | Browser unpacks; API receives the converted document | 1, 5 |
+| DXF floor plans, one per level, georeferenced by three points | Yes | No | Media worker, confined (DEC-43, decision E) | 6 |
+| Room list from a space system (CSV: building, level, room code, name, use) | Merge by reference | No | API | 5 |
+
+The API never unpacks an archive: the portal converts in the browser, and the API receives only the normalised document, which it checks again in full (section 7.3, item 6).
+
+### 5.6 Limits
+
+Site size (W1): up to 20,000 features and 100,000 coordinates in a version, 8 MiB of normalised JSON, 30 levels, 200 connectors. These are proposals to be measured in phase 1 against a mid-range phone and the Raspberry Pi 5: the time to parse, to build the graph and to draw; the larger ones may come down. Campus size is phase 6.
+
+## 6. System design on the CMS
+
+### 6.1 Data
+
+All tables have `org_id`, forced row-level security, the tenant policy and composite foreign keys, as every tenant table (AGENTS.md section 2). One migration in phase 2, numbered above `origin/main`'s at the time.
+
+| Table | Holds | Who writes |
+|---|---|---|
+| `wayfinding_map` | Name, public title (shown to visitors), optional site, the published version shown now | Members (`map.write`), the publish route |
+| `wayfinding_map_version` | The document (JSONB), its SHA-256 and size, the checker's version, warning codes (no names), who imported it and when; set once on publish: the public document, its SHA-256, who published it, when, and their confirmation | Insert-only; a trigger allows the publish columns to be set once and nothing else to change |
+| `wayfinding_link` | Label (for example "Gate 3 screen"), optional starting place by reference, the token's SHA-256 (for the lookup), the token itself (section 7.3, item 4), who made it, revoked at and by | Members (`map.link`) |
+| `wayfinding_closure` | Path or connector references, or an area; a reason from a closed list (works, cleaning, event, hazard, lift out of service), never free text; start and end; who | Members (`map.write`) |
+| `wayfinding_link_day` (W8, b) | Opens per link per day | A job, from the counts the public route keeps in memory (section 6.3) |
+
+- Deleting a map hides it (`deleted_at`) while a publication uses one of its versions, as media are hidden (prototype-m0 D12 and the media deletion rule); its links stop answering at once.
+- Retention of old versions is decided with the data lifecycle work (TR-86); until then they are kept.
+
+### 6.2 The portal
+
+- **Apps › Wayfinding** (W9): the list of maps; a map's page with its versions (draft, published, earlier), its links, and later its closures.
+- **Import:** pick files (format 1 or 2 GeoJSON, or an IMDF ZIP); the browser runs the checker and lists faults with file, feature, point and what to do (stage 1A's list); with none, the draft is sent.
+- **Publish** (`map.publish`, W4): shows the public part (what visitors will see), the reachability report and the warnings, then asks the member to confirm "This map shows only what visitors should see, and its routes are safe to follow." The confirmation is a field of the audit row. The publish names the version it replaces and answers 409 `stale` when another publish came first, as the playlist, schedule and layout saves do (D24). A publish never changes a screen by itself (DEC-33): the portal shows how many screens show an older version and offers the push.
+- **Links** (`map.link`): create with a label and an optional starting place; show the address, the QR code and a printable sheet (with the short host written under the code); revoke; replace. A screen keeps the code it was pushed with, so revoking a link that screens still show first says how many, and "replace" makes the new link, offers the push of those screens, and revokes the old link once they are pushed; a revocation for a leak can still be done at once, leaving those screens with a dead code until the push.
+- **Places and closures** (phase 5): edit a place's name, kind, code, opening hours and audience; move it; add a closure with a start and end; all as drafts that publish like a version, except closures, which act at once. Because they bypass the publish confirmation, closures carry no text of their own, only a reason from a closed list.
+- **Export** (phase 5) holds hidden features too, so it needs `map.write`, not the reading key.
+- **New keys** (`packages/contracts/src/session.ts:21`): `map.write` (Editor and up), `map.publish` (Admin and up, W4), `map.link` (Editor and up). Reading maps needs `org.read`, which every member has. Every new route is in `ROUTE_PERMISSIONS` and the roles matrix.
+
+### 6.3 The public map API
+
+- **Where:** a third public prefix, `/map/v1/`, forwarded only by the map host's edge (section 6.6). The portal host does not forward it, and the map host forwards nothing else.
+- **Open:** `POST /map/v1/open` with `{ "token": "..." }` (strict schema, 1 KiB body; `token` is a field name the logger already redacts, `apps/api/src/logger.ts:10-11`). The API hashes the token and calls `sec.wayfinding_link_by_token_hash`, which returns the organisation, the link and the map for an active link of a live map with a published version, and nothing for any other case. The API then reads the published public document and the active closures with `readOrg` under row-level security, and answers with them, the public title, and the link's starting place. Unknown, revoked, deleted and unpublished all answer the same 404 with the same body.
+- **No cookies, no session, no CSRF token**: the map host sets no cookie. As defence in depth, a request whose `Origin` is present and is not the map origin is refused before the lookup. A page on another site could not read the answer anyway: the API sends no CORS headers here, and a cross-origin JSON post needs a preflight that is never granted.
+- **Limits:** failed lookups are counted per client address (IPv6 per /64), and past 30 in 10 minutes the address gets 429 before any lookup, except for a token verified a short time before, as the device credential's failure guard does (`apps/api/src/auth/failure-guard.ts`; prototype-m0, section 9). So a prober behind a campus's shared address does not lock out the visitors behind it. Successful opens are under the API's global limit per address (600 a minute, `apps/api/src/app.ts`) and a ceiling per link, because a campus puts thousands of phones behind a few addresses. A thresholded, unscoped audit row records an address that starts failing (`wayfinding.link_rejected`, with a keyed fingerprint of the address, like `player.auth_rejected`).
+- **Answers** carry `Cache-Control: no-store`, the API's own `default-src 'none'` policy and `nosniff`. Logs carry ids and counts only; the request serializer writes the id, method and path and no body or address (`apps/api/src/logger.ts:79-81`), so the token is in no log.
+- **Counts (W8, b):** opens are summed per link and day in memory and written once a minute by a job, one transaction per organisation through `changeAsJob`, with no address and no identifier; no audit row (telemetry, D3, with that reason in its `unaudited`).
+
+### 6.4 The public map page
+
+The stage 1A app grows; its rules stay.
+
+- The same policy, with `connect-src 'self'`: the page calls only `/map/v1/` on its own host. The policy is sent as a response header on every response of the host as well as in the page's meta element: MapLibre's worker takes its policy from its own response, not from the page (found in the phase 0 review; the development servers do this since then). Other headers as stage 1A: `Permissions-Policy: geolocation=(self), camera=(), microphone=()`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`, COOP, `nosniff`, HSTS.
+- The token and the deep-link values (`from`, `to`, `step-free`, `level`) live in the fragment, so they reach no server and no referrer; the page reads them, posts only the token, and never writes them into the page.
+- The page checks the answer against the contract before it draws anything, as stage 1A checks its files. No address in the map data becomes a link in phases 0 to 3; if place details later carry web addresses, only `https` ones, shown with their host.
+- Search, categories, levels, the route and its steps all run on the phone. The page shows the public title and the host at the top, and an "About this map" panel says that the page never asks for a name, a password or a payment, and that the map is published by the organisation named.
+- GPS only after a tap (Safari asks only in a user gesture), as in stage 1A; inside a building's footprint, or when the fix is rough, the dot is greyed and the page says to follow the steps.
+- No cookie, no storage, no service worker, no analytics, no fonts or tiles from elsewhere (D18).
+- For the vehicle profile: the stage 1A safety notice ("Check the route before you drive; do not use the phone while driving; follow the site's signs and staff"), the vehicle's height asked once, and nothing that needs a touch while moving.
+
+### 6.5 The screen: the Wayfinding app
+
+- **App type `wayfinding`.** Settings: the map, the level shown, the direction the viewer faces (as text, since settings are flat), the "You are here" place, the link whose code is shown, and the directory's categories; from phase 4 also whether touch is used and the idle time that ends a visitor's session (section 6.9).
+- **At push** the publisher pins the map's published version: the manifest (a new version: the next free one when phase 3 is built, since 6 is web items and the one after is kept for dated events, DEC-49) gets an item of kind `wayfinding` with the settings, the QR text made from the link (`https://map.tinnox-one.com.au/#t=...&from=...`), and a map asset (`assetId`, SHA-256, size). The public document is served to the player through the signed media URL route, authorised by a row that ties the asset to the publication, as `publication_asset` does for media (D13), with the same trigger: rows only in the transaction that created the publication and only as its manifest lists them (threat model section 9). Answers carry `nosniff` and the media answers' sandbox policy. The player checks size and SHA-256 before it uses the map (D14) and keeps it offline.
+- **Drawing:** a new renderer in `packages/app-render`, SVG built with DOM calls only (its build check applies): areas, paths faintly, places with one symbol per kind, labels as text nodes, the "You are here" mark, the level, the directory in a panel that pages through itself, and the QR code from the existing QR code drawing. Each directory row shows the place's level and, from the screen's own place, the walking time and a direction arrow, worked out by the route finder at push and carried in the item; the step-free time is shown beside it when it differs. A screen with no touch then still answers "which way, and how far". The renderer takes the level to show and, when there is one, a route to draw, so the touch kiosk of section 6.9 uses the same drawing. Turned by the viewer's direction (section 3.5). No MapLibre and no WebGL on the player: smaller bundle, nothing new for the GPU under the kiosk compositor, the same rendering in the portal preview.
+- **Which players:** an older player that receives a manifest version it does not know reports `manifest_unsupported_version` and keeps its last content, and the portal says so on the screen's Overview tab; for web items the push also gives a plain reason when a screen cannot show them (`docs/portal-v2/stage-c-web-pages.md`, section 3.6 and its portal notes). A wayfinding item follows both rules, judged at push on the build each heartbeat reports (`version`, `packages/contracts/src/player.ts:142-143`). On the Linux device the supervisor downloads media for the page (CMS-72); a map asset is one more file kind for it, shipped in a signed release (U3) before the first push.
+- **Before phase 3** two stopgaps exist. A still picture of the map in a playlist beside the QR app works today. On the test site, the public map page can also be shown as a web page item (CMS-18), full screen on the Linux device only, since the page refuses to be framed: it needs the network, takes no input and is switched on by staff per organisation (DEC-49), so it is a demonstration aid, not the product.
+- **Emergency messages** cover the app like any other content (DEC-40); nothing to add.
+
+### 6.6 The edge and hosting
+
+- A third site block in `infra/deploy/Caddyfile`: `{$MAP_HOST}` serves the page's build as `static_app` and forwards exactly `/map/v1/*` to the API, with the page headers, the `Permissions-Policy` line and the page's whole Content-Security-Policy as a header (held equal to the build's by a test, as the development edge's is). `infra/deploy/Dockerfile.web` builds the page and deletes its source maps, as it does the portal's and the player's (`infra/deploy/Dockerfile.web:37`; stage 1A's build writes them); DNS gets the name (W10).
+- Everything is served from Sydney (DEC-13). A content delivery network in front of the map host would cache public map documents at edges outside Australia, and CloudFront has no Australia-only option (prototype-m0, section 9): not without a DEC-13 review.
+- The test site first (`map.test.tinnox-one.com.au`), on the stage 0 server; production with CMS-37.
+
+### 6.7 Staff and managed maps
+
+Until H1: decision W3 (a). With H1: a support grant of the edit scope lets a named TINNOX person import drafts in the customer's portal; publishing stays with the customer (W4), and every action carries both names in the audit row (DEC-17).
+
+### 6.8 Later surfaces
+
+- **SDK and read API** (phase 6, needs J1's service tokens and TR-10): an npm package that draws the public map in a customer's page; embed keys bound to the customer's origins (CORS and `frame-ancestors` per key), read-only, rate-limited, revocable. A key in a public page is an identifier with an origin, not a secret.
+- **Deep links** for timetables and calendars (TR-58): the fragment parameters of section 6.4 are the contract, published as a page of documentation in phase 2; a room's reference is the customer's room code.
+- **A write API** for places and paths (Monash row 24) needs scoped integration tokens with audit per token (TR-10, TR-64).
+
+### 6.9 The touch kiosk (phase 4)
+
+Decided by W5. A design note comes first (step 4.1); this section is its starting point, and nothing in it has been tried on a device.
+
+- **One app, two views.** The Wayfinding app of section 6.5 is the kiosk. At rest it shows what a screen with no touch shows, and "Touch to find your way". The player turns the touch view on only where the app's setting allows it and the browser reports a touch panel; everywhere else the resting view stays. A dedicated kiosk is a screen whose playlist holds only this app. On a screen that also plays other content, a touch opens the map and the playlist waits until the session ends; whether any touch does that, or only a touch on the app, is for the design note.
+- **A session.** The visitor searches with an on-screen keyboard or picks a category, touches a destination and sees the route. The player works the route out itself, with the route finder the phone page uses, over the map it already holds, so a kiosk gives routes with no network (`apps/player-web` may import the domain package, `eslint.config.js:1642`; `packages/app-render` keeps importing contracts only, `:1636`, and is handed the route to draw). The route is drawn on the kiosk's map from where the kiosk stands, the line growing along its way, with a control for levels and the steps as text beside it. "Avoid steps" is a choice on the route, as on the phone. The first version fits each level to the screen and frames the route; panning and pinch zoom come only if the pilot asks for them.
+- **To the phone.** The resting code opens the map page at the kiosk's place. Once a destination is chosen, the player draws a second code from the same link with the destination and the step-free choice in the fragment (section 6.4), so the phone opens on the route the kiosk shows. Both are on screen together: the route on the kiosk's map and the code beside it. The code is made of the link's token, which the manifest already carries, and references from the map, percent-encoded and bounded in length; nothing a visitor types goes into it.
+- **Ending.** A "Done" control, and an idle time (a setting; 60 seconds proposed) with a countdown in view and "I am still here" before it acts (WCAG 2.2.1). Either way the search text, the destination and the second code are dropped and the resting view returns, so the next visitor sees nothing of the last one. An emergency message covers the kiosk and ends the session (DEC-40).
+- **What leaves the kiosk: nothing new.** Search text and destinations stay in the page's memory. They are in no heartbeat, play record, log or audit row. A count of sessions per day, with no destination, is a W8 question and is not built here.
+- **What touch must not reach** (threat T30). The page draws every control: no link, no text field and no file control, so no system keyboard, autofill or address is ever offered; the keyboard is the page's own (letters, digits, space, delete). The page takes every touch itself (no context menu, selection or drag, and `touch-action: none`). Chromium's own gestures (pinch zoom, swipe to go back, long press) are closed by flags and policy, found and tried on the image's Chromium with a panel (step 4.5; untested today, `infra/player-image/README.md:388`). Web page items keep taking no input (`apps/player-web/src/ui/web-frame.ts:15`), and the push refuses a web page that runs in its own browser window on a screen whose app has touch on, until the compositor is shown to keep touch from that window. The second layer the image's notes ask for, the page telling the supervisor when it is hidden so that the watchdog restarts the browser (`infra/player-image/README.md:459`), is built before the first kiosk goes to a site.
+- **The device** (W15): the Linux player with a touch display. The image shuts off every input device that has keys (`infra/player-image/README.md:440-442`) and draws no pointer (`:468`); whether a given panel counts as a device with keys, and whether its touches reach Chromium, is step 4.5. The browser player on a customer's own touch screen is for demonstrations and promises nothing about escapes.
+- **The portal** previews the resting view. Trying a session in the preview with a mouse would help sales; the design note sizes it.
+
+### 6.10 What runs where
+
+Wayfinding is part of the CMS, not a second system. Through phase 5 it adds no server, no service to run and no outside map provider.
+
+| Part | Where it runs | What is new |
+|---|---|---|
+| Maps, versions, links, closures | The CMS database, as tables of the organisation (section 6.1) | Tables, in one migration (phase 2) |
+| Staff pages: Apps › Wayfinding | The portal, inside Apps (W9), with the same sign-in and roles; switched on per organisation (W16) | Pages |
+| The staff routes and the one public route, `/map/v1/open` | The CMS API, in the same process (sections 6.2, 6.3) | Routes |
+| The phone page | Files built from `apps/wayfinding-web`, served by the web server that serves the portal, under its own host name (W10; section 6.6) | A site block, a DNS name and its certificate |
+| The map on a screen or a kiosk | The player; the map file reaches it with a push, as media does (section 6.5) | An app type and a player version |
+| Working out a route | On the phone or on the kiosk | Nothing on the server |
+| Checking an imported map | In the member's browser, then again in the API | Nothing to run |
+
+**How the parts connect.** A member imports a map in the portal and an Admin publishes it; it is then a version in the database. From there it goes two ways. To phones: the member makes a link, and its code is printed or shown; a phone that scans it loads the phone page from the map host, the page sends the link's token to the API, and the API answers with the public map. To screens: the member adds the Wayfinding app to a playlist or layout and pushes; the player downloads the map with the rest of the publication, draws it, and shows the link's code. The phone page is kept on a host of its own so that it shares nothing with the portal's sign-in (section 7.3, item 7); in every other way it is one product.
+
+**Later.** Phase 6 adds map tiles as files on the same web server, floor plans in DXF through the media worker that exists, and perhaps routing in the API for very large campuses (section 4.3). Still no outside provider.
+
+## 7. Security and privacy
+
+### 7.1 What is new
+
+| Kind | New |
+|---|---|
+| Assets | A12 map drafts and versions (a building's layout); A13 link tokens; A14 the public document; A15 the visitor's position, start and destination (on the phone or in the kiosk's page only) |
+| Actors | A visitor with a link (anonymous); a person who sticks a false code over a real one; a person at a touch kiosk, with their hands on the device's screen |
+| Trust boundaries | Visitor's browser to the map host and `/map/v1/`; member's browser converting untrusted files before upload; a visitor's touch to the player's page |
+| Data flows | Import (browser check, API check, draft); publish (public document derived); open (token to document); kiosk delivery (map asset through a signed URL) |
+
+### 7.2 Threats
+
+Numbers continue the threat model (T1 to T22 on 15 December 2026; if another threat lands first, these take the next free numbers). To be added to `docs/security/threat-model.md` when phase 2 is built (T30 when phase 4 is), with controls B26 onwards in the control matrix and residuals in `docs/security/controls.json`.
+
+| # | Threat | STRIDE | Mitigation (proposed) | Residual |
+|---|---|---|---|---|
+| T23 | **Publishing what should stay private**: a plant room, a security office, a cash office or a route through a restricted area appears on a public map; a building's layout helps someone plan harm | I | `audience` on every feature, restricted areas hidden by default, the public document derived at publish with hidden features and their paths removed, the checker's sensitive-name warning, the publish confirmation by an Admin or Owner (W4) recorded in the audit row, and the public part shown before the confirmation | A public map is public: anyone with the link may copy it, and an organisation can still mark a sensitive room public by mistake |
+| T24 | **Link guessing and probing**: enumerating tokens; telling a revoked link from one never issued | S, I | 256-bit random tokens; the same 404 for every failure; the failure guard per address and the thresholded audit row; the lookup by hash in a `sec.*` function that returns only an active link | A distributed source can guess at the budget's rate from many addresses; at 256 bits that buys nothing |
+| T25 | **Cross-organisation access** through a link or a map id | I, T | The organisation comes only from the token's lookup or the member's session; every read under row-level security; another organisation's map, version, link or closure id answers as never issued (cross-organisation test on every new route) | As T2 |
+| T26 | **False QR code** (a sticker over the screen or a printed sign) sends visitors to a page that asks for details or payment | S | The page shows the public title and the host; it never asks for anything personal; codes are drawn by the player from the link record, never typed; printed sheets name the host under the code; open counts per link show a code that stopped being scanned (W8); guidance to customers to check signs | Nothing stops a sticker; visitors who do not look at the host can be fooled |
+| T27 | **Hostile import file**: a ZIP bomb, a deeply nested or huge JSON, a `__proto__` key, coordinates that overflow, text with direction overrides | T, D | The API never unpacks an archive; size limits before parsing; strict schemas (no unknown keys); the checker's limits first; text rules shared with every other name; names drawn as text nodes on every surface | A conversion bug can hurt the member's own browser tab only |
+| T28 | **A wrong route sends someone into danger**: a one-way or height limit wrong for a truck, stairs marked step-free, a closed path still offered; or a taken-over Editor account closes every path or revokes every link | T, D | Profiles and the checker's step-free and reachability reports; closures that act at once; the publish confirmation; the vehicle safety notice; the page never guesses a route; every closure and revocation audited with its actor and undone in one action; closures carry no free text | Data errors are possible; responsibility for the content stays with the organisation that publishes it (terms of use) |
+| T29 | **Flood of opens** to run up cost or deny service | D | Small answers; the per-address limit on failures; a ceiling on successes per address and per link; the stage 2 firewall and load balancer (deployment plan) | Limits are per API process and in memory, as for every route (T15) |
+| T30 | **A person at a touch kiosk gets out of the app, or leaves something behind**: a gesture, a long press or a third party's page reaches the browser, another address or the device; or the next visitor sees where the last one went | E, I | The page draws every control and takes every touch itself: no link, text field or file control, and its own keyboard; Chromium's gestures closed by flags and policy and tried on the device; the managed policy's block of every address but the device's own page and the API; web page items stay without input, and no web page in its own window on a touch screen; the hidden-page restart as a second layer; a session ends on "Done" or after the idle time and drops its search, destination and code, none of which is sent anywhere | A gesture nobody found; someone reading over a shoulder; the device's ports, which are the enclosure's job |
+
+Unchanged by this plan: T8 (a device token reads its screen's publication, now with its map asset), T5 (XSS: names are text nodes in SVG, MapLibre labels are DOM elements as in stage 1A), T13 (new dependencies: MapLibre GL JS, the PMTiles reader in phase 6, a drawing library in phase 6; each pinned exactly, with its licence and maintenance checked).
+
+### 7.3 Design points the reviewer should check
+
+1. **The `sec.*` function** `sec.wayfinding_link_by_token_hash(bytea)`: owned by `tinnox_definer`, takes only the hash, returns the organisation, the link id and the map id, and only for an active link of a live map with a published version. `tinnox_definer` reads the columns it needs and no others: not the label, not the token, not the document. Its reason goes in `packages/db/test/catalogue/sec-functions.ts` (AGENTS.md section 1). As a lookup by the hash of a secret it is not a cross-organisation wrapper (`eslint.config.js:1757-1758`).
+2. **The 404 rule**: the public route has no roles, so no 403 exists on it; the Origin refusal is decided before the lookup and is the same for every token.
+3. **Audit** (D3): import, publish (with the confirmation), withdrawal, link create, revoke and replace, closure add and clear, and map rename and delete are changes, audited on their own transaction with ids and counts only, never names, tokens or the document. Publishing a version and revoking a link are taken as publishing and revocation in D3's sense, so every attempt is audited whatever its result (a reviewer's call that this plan makes explicit). Opens are reads and telemetry, not audited; failed lookups are thresholded refusals, unscoped. Export is a read and not audited, as a report download is not (DEC-42, I).
+4. **The token is kept readable.** Unlike the device and alert tokens (only a hash), a link's token is stored in its row, readable by `tinnox_app` under row-level security, because the push writes it into the QR text of every screen that shows the link. A link is a public, revocable address shown on screens and signs, not a credential that grants more than the public map: reading it from the database gives what scanning the screen gives. The hash stays for the `sec.*` lookup, so `tinnox_definer` never reads the token. Recorded as a residual with this reason.
+5. **The public document** is derived at publish, not at each open, and stored with its SHA-256; the open route never filters on the fly, so a bug in one request cannot leak hidden features.
+6. **Upload size and cost**: the import route gets its own body limit (8 MiB, section 5.6) above the API's 256 KiB default (`packages/contracts/src/limits.ts:145`). The body is parsed by the strict schema and checked before any transaction opens, the checker in a worker thread with a time budget so one import cannot stall the API's other requests; only then is the draft written inside `changeAsOperator`. The route has its own rate limit and one import in flight per map. The media worker is not used for GeoJSON.
+7. **Origins**: the map host is a sibling of the portal under `tinnox-one.com.au`. The portal's cookie is host-only with the `__Host-` prefix (threat model T10) and every portal write needs the CSRF token and the exact Origin, so the map host can reach neither; it serves only TINNOX's own build. Still, it must never serve content a customer supplies as HTML.
+8. **Fragment tokens** stay in the browser's history and bookmarks. Accepted: the link is meant to be shared, and a revoked one stops working.
+9. **Revocation** stops new opens at once; a tab already open keeps the map it loaded until it is reloaded.
+
+### 7.4 Privacy
+
+- **By design:** the visitor's position, start, destination and searches stay on the phone, and what a visitor searches for or picks at a kiosk stays in that kiosk's page until the session ends (section 6.9). The server learns that a link was opened, when, and from which address; the address is used for rate limits in memory and not stored (logs hold no address, `apps/api/src/logger.ts:79-81`).
+- **Under the Australian Privacy Principles**, location data is personal information to treat with care (OAIC's mobile guidance names it); collecting none is the simplest compliance. The CMS privacy statement (DEC-16) gains a paragraph on the map page. W8 (b) collects no personal information; (c) needs a review under APP 3, 5 and 6 and, for Victorian public bodies such as Monash, the Privacy and Data Protection Act 2014.
+- **Customer data:** map data belongs to the organisation; export in open formats (IMDF, GeoJSON) is the exit path (Monash rows 33 to 35).
+- **What the product is for:** maps meant to be public. A site whose layout is security-classified (defence, custodial, secure clinical areas) is out of scope, and the bid evidence pack should say so when it states the highest classification the CMS supports.
+- **Staff-only maps** (Monash row 14, later) would need a sign-in on the map host, which today sets no cookie at all; they get a design of their own in phase 6.
+
+### 7.5 What each part asks of the repository's rules
+
+| Part | AGENTS.md section | What review must look at |
+|---|---|---|
+| Migration, `sec.*` function, grants | 1, 4 | The grant snapshot's diff for `tinnox_app` and `tinnox_definer`; the function's register entry; `-- Locks:` lines; the upgrade-tests entry; the `postgres-best-practices` skill |
+| Every new route | 2, 3 | `ROUTE_PERMISSIONS`, the roles matrix, the cross-organisation case for each route and table, the audit statement per route, the commit-outcome table |
+| Public route | 2 | Same answer for every unknown token; no `OrgId` from anything but the lookup |
+| Portal pages | 5, 6 | The route manifest and its axe scans; the held-save table for the import and publish saves; the `web-design-guidelines` skill |
+| Touch kiosk | 5, 6 | The image's escape list and its build checks (`infra/player-image/README.md` 14.1 and 14.6); that nothing of a session reaches a heartbeat, a play record or a log; the `web-design-guidelines` skill |
+| Phone page and renderer | 5, 6 | `BROWSER_FILES`, `IMPORT_LAYERS`, `TRANSPORT_FILES`; the build checks of stage 1A and of `packages/app-render` |
+
+## 8. Accessibility
+
+- **The phone page** to WCAG 2.2 AA, as the portal targets (Monash asks for 2.1 AA): the map is a picture of what the text already says, so search, categories, levels, the route's steps and the step-free choice work by keyboard and screen reader without the map; the status line is announced, the length is not (stage 1A); page zoom stays on; touch targets of at least 24 by 24 px (WCAG 2.5.8), 44 where there is room; contrast and reduced motion as the portal's design system.
+- **Step-free** is a first-class choice, remembered in the deep link, never only a filter in a menu; the page says when a step-free route is much longer or none exists.
+- **Screens:** text sized for the viewing distance, the directory legible at its paging speed, high-contrast symbols with names beside them, never colour alone.
+- **Touch kiosks** (phase 4): the controls and the keyboard sit in the lower part of the screen, and one control brings everything lower for a seated visitor (Visix does the same, section 3.8); touch targets are sized in millimetres from the screen's size, a setting, not in pixels; the route is also given as text steps; "Avoid steps" is always in view; nothing needs two fingers or a held press; no time-out acts without a warning and a way to stay (WCAG 2.2.1). A kiosk that does not speak cannot serve a visitor who cannot see it: for them the code to the phone, where their own screen reader works, is the route, and the plan claims no more. Reach heights depend on how the kiosk is mounted; the design note reads the standard before any figure is promised.
+- No claim of AS 1428 compliance for the digital product (section 3.6).
+
+## 9. Build plan
+
+Each step goes up as its own pull request with tests.
+
+**Model routing** (Michael, 14 December 2026: "important and key tasks; security critical task; heavy code design or review; please use Fable 5.2", and "route model based on task complexity and difficulty and whether this is security critical"). Fable 5.2 builds what is security-critical or a heavy design that later steps stand on, and reviews every security-relevant or heavy step it did not build. Opus builds ordinary work and reviews Fable's builds. Sonnet does mechanical work. A step's review never runs on the model that built it. On a Fable usage limit, its steps continue on Opus at high effort (Michael, 17 November 2026), and the step's record says so. The routing of a phase is shown to Michael again before the phase starts. Sizes: S up to 2 days, M up to a week, L more.
+
+### Phase 0: land stage 1A (W12, decided)
+
+Steps 0.1 to 0.3 were done on 15 December 2026 (section 14.3). Step 0.4 is Michael's.
+
+| Step | What | Build | Review | Size |
+|---|---|---|---|---|
+| 0.1 | Port the prototype onto current `main`: the new files, the shared-file edits re-applied by hand (lint layers, Dockerfiles with the source-map deletion, `TRANSPORT_FILES`, test counts), nothing git-ignored, no private map | Sonnet: a copy and small edits | Fable reads the shared-file diff: the lint layers are a security control | S |
+| 0.2 | Review in two parts. Security: the page's policy and build checks, the development map server's path handling, the development edge, the lint layers. Engine: the checker and the route finder against their rules, and what their tests miss | Fable, one reviewer per part | | S |
+| 0.3 | Fix the findings | Opus; Sonnet for one-line fixes | Fable checks each fix | S |
+| 0.4 | The walk on a phone (iPhone first, then Android) with the development edge, and a note of what was seen: accuracy, the policy on iOS (the map's worker under the header policy was tried in Chromium only), wake lock, and whether a phone standing still keeps getting fixes or shows "No recent position" | Michael, with Opus | | S |
+
+Gate: CI is green on the pull request; the page works on a phone on a site walk; the result is written down.
+
+### Phase 1: the format and the engine, indoor and outdoor (pure code)
+
+| Step | What | Build | Review | Size |
+|---|---|---|---|---|
+| 1.1 | Format 2 contracts (section 5.2), the format 1 conversion, the limits. From the phase 0 review: a third coordinate is a fault, not dropped (ends at one place on two floors were joined); the checker's output is a type of its own, so nothing routes on an unchecked map; latitudes past 85° and a site across longitude 180 are refused or handled; a road or area name that shows nothing is stored as no name | Fable: every later phase stands on it | Opus | M |
+| 1.2 | Checker 2: levels, connectors, reachability per profile, audience, sensitive names, with a spatial index so its work grows near-linearly. From the phase 0 review: reachability follows one-way roads (a dock behind a one-way road the wrong way passed, then had no route); a dead end a few metres short of another road gets a warning; a road that doubles back over itself is looked for; the hub-shaped map that took 6.7 s at stage 1A's limits joins the limits test | Fable: it decides what may be published | Opus | L |
+| 1.3 | Graph and route finder across levels with profiles and closures; property tests. From the phase 0 review: the start snaps by the trail's heading or the road it was on, not only the nearest road (opposite one-way lanes 6 m apart flipped a route between 100 m and 406 m); the vehicle profile avoids roads lower than the vehicle, where stage 1A only shows the lowest clearance; the property generator draws off-road starts, roads of three or more segments and duplicate geometry | Opus | Fable: a wrong route is a safety fault (T28) | M |
+| 1.4 | Directions as text, with landmarks | Opus | Fable: a wrong turn is a wrong route (T28) | M |
+| 1.5 | IMDF to format 2 and back, with a written mapping table | Opus | Fable: it parses files from outside | M |
+| 1.6 | The test site in the repository: a made-up shopping centre (Michael, 15 December 2026). Three shop levels and a car park level below; lifts, escalators and stairs; about sixty shops with invented names, toilets, an information desk and entrances; outside, the approach road, a car park and a loading dock, for the vehicle profile. Made by a small script, so it can be changed and read in review; no real centre's layout or shop names. And the phone page on format 2 (levels, step-free choice, steps list) | Sonnet, the map and the page; Opus takes the map over if the checker's faults in it are beyond Sonnet | Opus | M |
+| 1.7 | Measure the limits of section 5.6 on a mid-range phone and the Pi 5 | Opus, with Michael | | S |
+
+Gate: the synthetic site routes on foot, step-free and by vehicle across levels; the measurements fix the limits.
+
+**How it is run** (Michael, 15 December 2026: this session on Fable 5.2 directs, with sessions side by side, and Opus and Sonnet wherever a step is neither critical nor hard). Step 1.1 goes first and alone, because every other step stands on the format. Then 1.2, 1.3, 1.5 and the map of 1.6 run side by side, each in its own session and branch. Then 1.4 and the page of 1.6, which need the route finder. Step 1.7 is last, with Michael's phone and the Pi 5. The director reads each step's interface, runs its review on the other model and brings the branches together on `claude/wayfinding-phase-1`, which is cut from `claude/wayfinding-stage-1a`.
+
+### Phase 2: maps in the CMS, the public link, the test site
+
+| Step | What | Build | Review | Size |
+|---|---|---|---|---|
+| 2.1 | Migration: the tables of section 6.1, the triggers, grants and the `sec.*` function, with catalogue and upgrade tests | Fable | Opus | M |
+| 2.2 | Operator routes: maps, versions, import, publish, links; keys and permissions; audit details closed per action | Opus | Fable: tenant isolation and audit | M |
+| 2.3 | The public route `/map/v1/open`: lookup, same 404, Origin refusal, failure guard, limits, counts | Fable | Opus | M |
+| 2.4 | Portal: Apps › Wayfinding, import with the checker's list, publish with the public preview and the confirmation, links with QR codes and print sheets | Opus | Opus | L |
+| 2.5 | The page loads through the link; the deep-link contract written down; the page's "About this map" text and the privacy statement's paragraph, for a lawyer's read before the first external customer | Sonnet | Opus | S |
+| 2.6 | Edge, Dockerfile and test-site deploy of `map.test.tinnox-one.com.au`. From the phase 0 review, before the page is public: no source maps served; the page's bundle no longer carries the portal's route and role tables (it imports the whole contracts package today); MapLibre's BSD-3 notice ships with the build; `img-src` narrowed if MapLibre draws without `data:` and `blob:`; lint for the HTML MapLibre makes of a source's attribution. From the phase 1 page review: visitors see no checker text, neither faults nor warnings, only a fixed sentence when a map cannot be shown; the finding lists stay behind a development-only switch, with a build check that the public build holds none | Opus | Fable: a new public host | S |
+| 2.7 | Threat model T23 to T29, controls, residuals; cross-organisation, roles and audit tests; an end-to-end journey from import to a route on an emulated phone | Opus | Fable | M |
+| 2.8 | Review of the whole phase, security first | | Fable | M |
+
+Gate: a member of a test organisation on the test site imports, publishes and prints a code, and a phone on mobile data gets a route from it; the security review has no open Critical or High finding.
+
+### Phase 3: maps on screens
+
+| Step | What | Build | Review | Size |
+|---|---|---|---|---|
+| 3.1 | The new manifest version, the wayfinding item, the map asset row and its signed URL path; the check at push | Fable | Opus | M |
+| 3.2 | The SVG renderer in `packages/app-render`, turned to the viewer, with the directory and the code, taking a level and a route to draw (for phase 4); portal preview | Opus | Fable, on how map text reaches the page | L |
+| 3.3 | Player support (browser and Linux, through a signed release), offline, two-phase update | Opus | Fable: the device's download path | M |
+| 3.4 | The app type in the portal, the "older map on N screens" notice, push | Sonnet | Opus | M |
+| 3.5 | On the Pi 5: a portrait kiosk and a landscape screen, readable at distance, a day's soak | Michael, with Opus | | S |
+
+Gate: a screen shows the map turned to its viewer and its code opens the route from that screen. This is the kiosk's resting view; the wayfinding screen is offered to customers as a kiosk at the gate of phase 4.
+
+### Phase 4: the touch kiosk (W5, decided)
+
+| Step | What | Build | Review | Size |
+|---|---|---|---|---|
+| 4.1 | The design note, from section 6.9: the session's screens, the keyboard, the idle rule, dedicated kiosk or shared screen, target sizes, the reach rules; and the list of escapes to try on a touch screen, written from the image's notes | Fable | Opus; Michael decides its open points | M |
+| 4.2 | The player: the touch session (search, categories, destination, levels, "Avoid steps", "Done", the idle reset), the route worked out on the device, the emergency message ending a session; a test holds that nothing of a session reaches a heartbeat, a play record or a log. Built and tried in the browser player, with emulated touch and a mouse | Opus | Fable: input handling, and what leaves the device | L |
+| 4.3 | The renderer: the route drawn along its way, levels, the steps panel, the on-screen keyboard, the second code, the lower-controls mode | Opus | Fable, on how map text and the code's content reach the page | L |
+| 4.4 | The portal: the touch setting and the idle time, the push's refusals (a web page in its own window on a touch screen; a player too old), the preview | Sonnet | Opus | M |
+| 4.5 | The touch screen test, after this first build (Michael's order): a touch display on the Pi 5 with the image and the build of steps 4.2 to 4.4. Do touches reach the page; does the rule against devices with keys shut the panel off; which of pinch, swipe to go back, long press and edge gestures Chromium honours, and which flags and policy keys stop each. A written note | Michael (the hardware), with Opus | Fable reads the note: it becomes the image's escape list | S |
+| 4.6 | The image: the flags and policy keys the test found, with their build checks; the hidden-page restart (page, supervisor, watchdog); shipped as a signed release | Opus | Fable: the device's escape controls | M |
+| 4.7 | Threat T30 with its controls and residuals; an end-to-end journey with emulated touch, from a search to a code that opens the same route on an emulated phone | Opus | Fable | M |
+| 4.8 | A pilot on one kiosk: a day's soak; people who have not seen it finding a room, and trying to get out of the app; the reach check from a chair | Michael, with Opus | Fable reviews the whole phase, security first | S |
+
+The order inside the phase is Michael's (15 December 2026): the test on a real touch screen comes after the first build, not before it. Section 11 says what stays unknown until then.
+
+Gate: on a kiosk, a person who has never seen it finds a room and takes the route away on their phone; nobody in the pilot gets out of the app; the security review has no open Critical or High finding.
+
+### Phase 5: customers keep their maps
+
+| Step | What | Build | Review | Size |
+|---|---|---|---|---|
+| 5.1 | Place editing (name, kind, code, hours, audience, position) as drafts | Opus | Opus | L |
+| 5.2 | Closures with start and end, acting at once on the phone. A screen or a kiosk holds the map it was pushed, so a closure reaches it at the next push, which the portal offers with the closure; whether a kiosk also fetches the active closures between pushes, so that it never draws a route through a closed path, is decided in this step | Opus | Fable: it changes public output with no publish | M |
+| 5.3 | Version history and rollback (publishing an earlier version again) | Sonnet | Opus | S |
+| 5.4 | Export to IMDF and GeoJSON | Sonnet | Opus | S |
+| 5.5 | AED and emergency places shown first in the directory and on the map (Monash row 19) | Sonnet | Opus | S |
+| 5.6 | A place list as CSV (building, level, room code, name, use), merged by reference, as the directory feeds of section 3.8 | Opus | Fable: it parses files from outside | M |
+
+### Phase 6: campuses and integrations
+
+Campus size (tiles and a compact graph, and the routing-place decision of section 4.3); a path editor in the portal, over an uploaded floor plan picture; DXF floor plans through the confined worker, with three-point georeferencing; the self-hosted street map after the licence read (W7, b); the SDK and read API after J1 and TR-10; single sign-on for members (CMS-70, TR-01); destination counts if W8 (c) is chosen; several campuses and buildings in one map. Each is its own design note before it is built. A campus bid that comes before this phase is answered with W13 (b) or not at all.
+
+### Dependencies outside this plan
+
+CMS-37 (production, for the production map host); H1 (managed maps without W3 a); J1 and TR-10 (SDK, write API); CMS-70 and TR-01 (single sign-on); CMS-6 (screen-reader pass, before customers rely on the page); CMS-72 (the supervisor's downloads, before the Linux player gets map assets).
+
+## 10. Tender coverage
+
+Against TINNOX's requirements matrix and Monash Part E1. "Phase" is when the row can be answered Complies, if the phases are built.
+
+| Row | Requirement | Phase | Note |
+|---|---|---|---|
+| TR-50 | Maps on the same platform, upgrade path from signage | 2, 3 | |
+| TR-51 | Indoor and outdoor step-by-step walking, buildings and floors (E1 rows 3, 4, 9) | 1, 2 | Text steps from phase 1 |
+| TR-52 | Wheelchair-accessible routing (row 5); vision-impaired (row 6) | 1, 2; later | Step-free from phase 1 |
+| TR-53 | Client-defined pedestrian network, temporary closures (pass or fail) | 5 (closures), 6 (editor) | Import of the network from phase 2 |
+| TR-54 | Archibus or CAD-derived floor plans (pass or fail, row 21) | 6 | The largest gap |
+| TR-55 | Client-led updates, no vendor dependency (pass or fail) | 5 (places), 6 (geometry) | W2 |
+| TR-56 | POI management and admin portal (rows 10, 17, 18; AED row 19) | 5 | |
+| TR-57 | JavaScript API and REST (pass or fail, row 24) | 6 | Needs J1 |
+| TR-58 | Timetable deep links (row 22) | 2 (links), 6 (API) | The deep-link contract is cheap and early |
+| TR-59 | Mobile and desktop, several campuses (rows 8, 11) | 2, 6 | |
+| TR-60 | Kiosks (row 26); cycling, vehicle, public transport (row 7) | 3, 4; later | Touch kiosks in phase 4; vehicle on sites from phase 1 |
+| TR-61 | Migrate existing POIs (row 31) | 2 (IMDF) | Other sources case by case |
+| TR-62 | The incumbent's baseline | 5, 6 | Events and classes later |
+| TR-126 | Analytics | 2 (opens), 6 (W8 c) | |
+| Platform | Okta single sign-on (row 28), audit, export (row 34), Victorian hosting | Other cards | DEC-13 hosts in Sydney with recovery in Melbourne; Monash's contract defaults to Victorian hosting |
+
+So a Monash-class campus bid is not met until phase 6 and its platform cards; a TAFE-class "interactive campus maps on the same platform" answer is credible from phase 4, with the touch kiosk (from phase 2 on phones alone).
+
+## 11. Risks and what is not verified
+
+- **Not verified:** the prototype on a phone; MapLibre under the policy on iOS; GPS accuracy on a real site; the limits of section 5.6; SVG drawing speed on the Pi 5 at large canvases; how Chromium on the image behaves with a touch panel.
+- **Scope:** phases 4, 5 and 6 are large. Campus buyers compare against mature products; TINNOX should bid campus work only from phase 6.
+- **Data quality:** a map is only as good as its tracing; managed maps need a written TINNOX procedure (sources, licences, the checker, a site walk) before the first customer.
+- **Licences:** imagery for tracing, OpenStreetMap for a street map (W7), and the customer's floor plans (their copyright).
+- **Safety and liability:** routes for trucks and step-free routes are safety information; terms of use for the page and the publish confirmation need a lawyer's read before the first external customer.
+- **The prototype can be lost** while it is uncommitted (W12).
+- **Older players** cannot show the app: the push refuses them, but screens need a reload or a Linux release first.
+- **Price** is not designed. The market prices wayfinding by buildings and floors or by destinations (section 3.8); DEC-25's tiers are per screen. A managed map is also a service to price: tracing, the site walk and later changes.
+- **Touch** (W5, W15): no TINNOX device has been tried with a touch panel, so whether the image's Chromium can be held to the app by flags and policy is unknown until step 4.5, after the touch session is built (Michael's order, 15 December 2026). The session lives in the page and is tried in a browser first, so that work stands either way. What the test can change is the device side: if the image's Chromium cannot be held to the app, steps 4.6 to 4.8 need another answer (a rule in the compositor, or another device), and it is found late. The Android player DEC-20 names for LCD kiosks does not exist. A kiosk also brings hardware to choose and support: the panel, the enclosure, cleaning.
+- **Customer upkeep comes a phase later** (W14): until phase 5 a closure or a renamed room is a new version, imported and published; on a managed site that is TINNOX's work.
+
+## 12. Board cards proposed
+
+Not created; each needs Michael's agreement (`status` CLI only).
+
+- Wayfinding milestone (indoor and outdoor), this plan, with decisions W1 to W16.
+- Wayfinding phase 0: land stage 1A and walk it on a phone (under way since 15 December 2026, with no card yet).
+- Wayfinding phase 1: format 2 and the engine.
+- Wayfinding phase 2: maps in the CMS, public link, test site.
+- Wayfinding phase 3: maps on screens.
+- Wayfinding phase 4: the touch kiosk.
+
+Phases 5 and 6 get cards when phase 4 is done.
+
+## 13. Sources
+
+Web, read on 10 December 2026. Vendor pages are marketing.
+
+- OGC, Indoor Mapping Data Format 1.0.0 (Community Standard 20-094): https://docs.ogc.org/cs/20-094/index.html
+- OGC, IndoorGML 2.0 Part 1 announcement: https://www.ogc.org/ogc-publishes-indoorgml-2-0-part-1-conceptual-model-standard/
+- OpenStreetMap wiki, Simple Indoor Tagging: https://wiki.openstreetmap.org/wiki/Simple_Indoor_Tagging
+- Pointr, "Indoor location in browsers, explained" (January 2023): https://www.pointr.tech/blog/dispelling-web-based-bluedot-myth
+- Mappedin developer overview: https://developer.mappedin.com/guides
+- MapsPeople MapsIndoors: https://mapspeople.com/mapsindoors
+- MazeMap case studies (Swinburne, Tasmania, Western Sydney): https://mazemap.com/case-studies-posts/swinburne-campus-navigation, https://mazemap.com/case-studies-posts/tasmania-3d-campus-maps, https://mazemap.com/case-studies-posts/accessible-campus-navigation-western-sydney-university
+- University of Melbourne maps: https://maps.unimelb.edu.au/about
+- HERE, Deakin's Campus Compass: https://www.here.com/learn/blog/campus-compass-to-help-stressed-students-find-their-way-across-campus
+- Poppulo wayfinding: https://www.poppulo.com/products/wayfinding
+- Visix, digital wayfinding practices: https://www.visix.com/blog/digital-wayfinding-benefits-best-practices/
+- Yodeck wayfinding solution: https://www.yodeck.com/solutions/wayfinding-digital-signage/
+- Safe Software, converting CAD datasets to IMDF: https://support.safe.com/hc/en-us/articles/25407639677965
+- Microsoft, Azure Maps drawing package requirements: https://learn.microsoft.com/azure/azure-maps/drawing-requirements
+- Archibus Geospatial Extensions for Esri: https://knowledge.eptura.com/Archibus/Archibus_System_Help/GIS_Manager/236_GIS_Manager_Overview
+- Protomaps PMTiles: https://docs.protomaps.com/pmtiles/ and AWS deployment: https://docs.protomaps.com/deploy/aws
+- OSM Foundation, licence FAQ: https://osmfoundation.org/wiki/Licence_and_Legal_FAQ
+- Vicmap Basemaps licensing: https://www.land.vic.gov.au/maps-and-spatial/data-services/vicmap-basemaps/licensing-and-copyright
+- OpenStreetMap wiki, Nearmap: https://wiki.openstreetmap.org/wiki/Nearmap
+- Klippel, Freksa and Winter, "You-are-here maps in emergencies" (on alignment and Levine 1982): https://cindy.informatik.uni-bremen.de/www3/www.sfbtr8.spatial-cognition.de/aigaion/index.php/attachments/single/klippel-freksa-winter-YAH-final-h.pdf
+- Standards Australia, AS 1428.4.2:2018: https://store.standards.org.au/product/as-1428-4-2-2018
+- Australian Cyber Security Centre, quishing: https://www.cyber.gov.au/threats/types-threats/quishing
+- OAIC, mobile privacy guide: https://www.oaic.gov.au/privacy/guidance-and-advice/mobile-privacy-a-better-practice-guide-for-mobile-app-developers/
+- W3C TAG, Good Practices for Capability URLs: https://www.w3.org/TR/capability-urls
+- UK NPSA and ProtectUK, security-minded building information: https://www.protectuk.police.uk/digital-built-assets-and-environments
+- Sensors (2025), BLE, UWB and Wi-Fi positioning compared: https://www.mdpi.com/1424-8220/25/7/2209
+
+Added for section 3.8, read on 15 December 2026:
+
+- 22Miles wayfinding: https://22miles.com/solutions/wayfinding/ and its solution brief: https://www.22miles.com/wp-content/uploads/22M-Wayfinding-SolutionBrief.pdf (its feature list, a PDF over the reader's size limit, was read only through search extracts)
+- Visix interactive packages: https://www.visix.com/products/interactive-packages and custom designs: https://visix.com/interactive-wayfinding-signage-designs
+- Mvix wayfinding kiosks: https://www.mvix.com/interactive-wayfinding-kiosks
+- Appspace, floor plans in Locations: https://docs.appspace.com/?p=13155
+- Korbyt on MapsPeople (17 March 2026): https://www.gokorbyt.com/resource/blog/korbyt-wayfinding-faster-scalable-mapping-with-mapspeople/
+- TelemetryTV on wayfinding: https://telemetrytv.com/posts/digital-wayfinding-digital-signage
+- Rise Vision, kiosks and static maps: https://www.risevision.com/blog/wayfinding-kiosks-vs-static-maps-which-is-best-for-campus-navigation
+- Mappedin's comparison with 22Miles (a competitor's page): https://www.mappedin.com/vs/22miles/
+- Poppulo wayfinding at Denver airport: https://www.aviationpros.com/airport-business/airport-infrastructure-operations/article/12314918/airport-wayfinding-design
+
+## 14. Review record
+
+Phase numbers in 14.1 to 14.3 are those of the day each was written. Since 14.4 the touch kiosk is phase 4 and customer upkeep is phase 5.
+
+### 14.1 First review (2026-12-10)
+
+A second pass in the same session, by the same model: no independent reviewer was run. A pass on another model is step 2.8 and should also read this plan before phase 2 starts.
+
+**Checked:** every `path:line` cited here against `bc580ec`; the prototype's facts in its worktree; the earlier sessions' decisions against their transcripts; the tender rows against Part E1 of the Monash pack (Parts D, E2 and E3 only through the requirements report); each piece against sections 1 to 6 of `AGENTS.md` (table 7.5) and against T1 to T20 of the threat model.
+
+**Found and changed:**
+
+1. The staged design was agreed on 28 November, not 27 (it was put on 27 November).
+2. Closures act without the publish confirmation, so free text in them would be public text no Admin approved: their reason is now a closed list.
+3. Revoking a link that screens show leaves a dead code on them until a push: replace now pushes before it revokes, and a revocation says how many screens show the link.
+4. Stage 1A's checker compares segments pair by pair, which is fine at 5,000 coordinates and too slow at the proposed limits: checker 2 gets a spatial index, and the API runs it off the request thread with a time budget, a rate limit and one import in flight per map.
+5. A strict limit on opens per address would lock out a campus's visitors behind a few shared addresses: failures are limited strictly, with the recently-verified exception of the device guard, and successes fall under the global limit and a ceiling per link.
+6. DEC-23's route capabilities do not know a player's build, so the check that keeps wayfinding items from old players is new work, on the version each heartbeat reports.
+7. The map asset row needs the trigger of `publication_asset`, or a bug could widen what a player may download.
+8. Export holds hidden features, so it needs `map.write`, not the reading key.
+9. Publishing a version and revoking a link are audited at every attempt, whatever the result (D3), now said explicitly.
+10. The Origin refusal on the public route is defence in depth; the main reason other sites cannot read the answer is that the API sends no CORS headers there.
+11. Wording that said more than the sources: IndoorGML's encodings, the alignment finding (against a misaligned map, not a north-up one), why universities chose MazeMap, Visix's platforms.
+12. Scope added: security-classified sites are out of scope; staff-only maps need a design of their own.
+13. Stage 1A's build writes source maps, and `infra/deploy/Dockerfile.web:37` deletes them only for the portal and the player: the map page must be added there, or the public host would hand out its source.
+
+**Choices this plan makes where the earlier design said otherwise:** the link token is kept readable for the QR code, with its hash for the lookup (section 7.3, item 4); the public prefix is forwarded by the map host only, where the earlier design let the portal host reach the view route through `/player/*`; the public document is derived once at publish instead of filtered per request; deep-link values stay in the fragment; the screen draws SVG in `packages/app-render` instead of a still image or MapLibre; archives are unpacked in the browser and only the normalised document is uploaded.
+
+**Not checked:** nothing was run; no limit or speed is measured; vendor claims were not tried. The private test map's location is not named anywhere in this document.
+
+### 14.2 Second review (2026-12-15)
+
+By Fable 5.2, a different model from the plan's author, at Michael's request: "review the plan again, see if this is common approach used by existing CMS with wayfinding support".
+
+**Method:** the vendor pages of section 3.8; the plan read against them; every cited path and line printed from `origin/main` `45bde6a` and compared.
+
+**Found and changed:**
+
+1. `main` had moved by several hundred commits. Manifest version 6 now belongs to web items and the next is reserved (DEC-49); threat numbers T21 and T22 and controls B23 to B25 are taken. The wayfinding threats are now T23 to T29, controls start at B26, and the manifest version is "the next free one". Thirteen line citations had drifted and are corrected.
+2. The plan never asked whether to build or to partner, though signage products do both (Korbyt on MapsPeople). Decision W13 is new.
+3. Every signage product with wayfinding leads with touch kiosks; the plan had them last. They move ahead of campuses (phases 5 and 6 swap), as decision W14, with the open question of which device a touch kiosk runs on.
+4. Vendors build maps from the customer's floor plan pictures, mostly as a service. The plan's managed model matches; its text now says how a floor plan becomes a map (sections 4.2, 5.1) and that an indoor map needs no survey.
+5. A screen with no touch showed a directory of names only. Its rows now carry the level, the walking time and a direction (section 6.5).
+6. Directory feeds are common (Excel lists): the place list as CSV moves from the campus phase to phase 4.
+7. Web pages on screens (CMS-18) exist now: they are the partner path of W13 and a demonstration stopgap before phase 3.
+8. Earlier wording that web items had no check at push was wrong on current `main`; the "which players" rule now follows web items.
+9. Price and touch hardware are named as open points (section 11).
+10. Model routing follows Michael's rule of 14 December, with a builder and a reviewer per step (section 9).
+
+**Not changed, on purpose:** real geodata instead of a traced picture; no SMS; no 3D; destinations kept on the phone.
+
+**Not checked:** the vendor claims themselves; 22Miles's feature list beyond search extracts; nothing was measured.
+
+### 14.3 Phase 0: port, review and fixes (2026-12-15)
+
+Branch `claude/wayfinding-stage-1a`, cut from `origin/main` `45bde6a`: commit `ce6289c` (the port) and `1bb45fa` (the fixes). Local commits, not pushed.
+
+| Step | Who | Result |
+|---|---|---|
+| 0.1 Port | Sonnet; the shared-file diff read by Fable | The prototype's files copied unchanged; lint layers, Dockerfiles, lint fixtures and the lockfile re-applied by hand. `maplibre-gl` 6.20.0 is the one new dependency |
+| 0.2 Review, security | Fable 5.2 | Nothing above Medium: two Medium, seven Low, three observations |
+| 0.2 Review, engine | Fable 5.2, with scripts and a comparison of the route finder against an independent one on 2,452 random maps (no mismatch) | Two High, eight Medium, three Low, one observation |
+| 0.3 Fixes, security | Fable 5.2, reviewed by Opus (three Low found and fixed) | Fixed |
+| 0.3 Fixes, engine | Opus, read by Fable; one slowdown found by a failing limit test and fixed | Fixed |
+
+**Fixed now** (commit `1bb45fa`): a copy of a road no longer defeats a one-way road (a new fault, `overlapping_roads`); "arrived" needs the distance by road, holds until 40 m away, and is never shown on a late or stale fix; the route shows its lowest clearance; a position that is not a number has no route; the policy is also a response header, so it binds the map's worker; the policy checks can no longer be passed by a commented-out, weakened or misplaced element; map files are read with a 1 MB cap and a deadline; a place name must show something, and look-alike names count as one; lint refuses MapLibre's HTML and script sinks; the development map server refuses symlinks.
+
+**Deferred to named steps** (the prototype is not deployed, and each is rewritten or first exposed in that step): steps 1.1, 1.2, 1.3 and 2.6 above carry them.
+
+**Found outside wayfinding:**
+
+- The port commit shifted lines of `eslint.config.js` and twenty line pointers in `docs/security/controls.json` went stale, which `npm run check:controls` caught; they are moved in the fix commit. The port's own check list had not included that command.
+- `packages/contracts/src/text.ts` accepts a name made only of invisible characters for every name in the CMS (a screen, a playlist), not only for places. The wayfinding contract now refuses it for places; the shared rule is unchanged and is a question for Michael.
+
+**Checked on the final state:** lint, typecheck, format, the docs, controls, shortcuts and migrations checks, the unit project in full (its total on 15 December 2026 is the floor in `tests/test-counts.json`), the page's build, and the built page in Chromium (a route drawn, the worker's response carrying the policy, an empty console).
+
+**Not done:** integration and browser suites (the change touches no API, database or portal code; CI runs them on the pull request); a phone; Safari. No round folder was made under `docs/reviews/`: the outcome rule there registers every deferred finding as a residual with an owner and a date, which is Michael's to accept, so the reviewers' findings are summarised here, in steps 1.1 to 2.6 and in the fix commit's message until he says whether he wants a registered round.
+
+### 14.4 Third revision (2026-12-15): wayfinding screens are touch screens
+
+Michael, on reading the second review: "say if we'd like to have QR code scanning to support route on phone, at the same time, can we also show the map on kiosk like what traditional way did?" and "yes, I believe we need to make it touch screen for wayfinding support". Revised by Fable 5.2 from the plan and the code at `origin/main` `45bde6a`; no new web study, and nothing tried on a device.
+
+**The answer to the question:** yes. The plan already drew the map on the screen; real geodata is how the map is held, not what a visitor sees. What it lacked was the route on the kiosk's own map. Now a visitor picks a destination on the kiosk, the route is drawn there, and the code on the same screen carries that route to the phone (sections 4.4 and 6.9).
+
+**Changed:**
+
+1. W5 is decided: touch. The view with no touch stays as the kiosk's resting view and as what a screen with no touch panel shows.
+2. The order (W14, this revision's reading, for Michael to confirm): phase 3 the map on screens, phase 4 the touch kiosk, phase 5 customer upkeep, phase 6 campuses. Customer upkeep and the touch kiosk changed places.
+3. W15 is new: which device a touch kiosk is. Recommended: the Linux player with a touch display, after a panel trial that starts in phase 1 (step 1.8).
+4. Section 6.9 is new: one app with two views, the session, the route worked out on the device, the second code, the idle reset, and what touch must not reach.
+5. Threat T30 is new: a person at a kiosk getting out of the app, or the next visitor seeing the last one's destination.
+6. Phase 4 has steps with a builder and a reviewer each, under the routing rule of 14 December.
+7. W13: a web page item takes no input, so a partner's map on a TINNOX screen would be a display, not a kiosk.
+8. Step 5.2: a kiosk routes on the map it was pushed, so a closure reaches it only at the next push; that step now decides whether a kiosk also fetches closures.
+9. Accessibility for kiosks is spelled out, with its limit: a kiosk that does not speak does not serve a visitor who cannot see it.
+
+**Read in the code for this:** `apps/player-web/src/ui/web-frame.ts:15` (web page items take no input); `eslint.config.js:1636` and `:1642` (the player may import the route finder, the renderer may not); `packages/app-render/src/qr.ts:7` (a code can be drawn from any text at run time); `infra/player-image/README.md:388`, `:440-442`, `:459` and `:468` (touch untested; devices with keys shut off; no second layer against a new tab or window; no pointer drawn).
+
+**Not checked:** any touch panel; which Chromium flags and policy keys stop which gesture (none is named here on purpose); the reach figures of AS 1428; whether `inert` keeps touch from a framed page's own document, which the web pages design also lists as unverified.
+
+### 14.5 Michael's decisions after the third revision (2026-12-15)
+
+1. W14: "ok keep touch first". Phase 4 is the touch kiosk and phase 5 customer upkeep.
+2. "we will have touch screen test after initial implementation". The panel trial that 14.4 put in phase 1 (step 1.8) is now step 4.5, after the touch session is built and tried in a browser; the image's escape controls follow it (step 4.6). Section 11 says what this leaves unknown until then.
+3. He asked for an example map of an indoor shopping centre on several levels. Today's app reads format 1, which has one outdoor level, so such a map loads only from phase 1 on; it becomes that phase's test site (step 1.6), with invented shops.
+4. He asked whether wayfinding is a separate application plugged into Apps, and whether it needs another server. Section 6.10 answers: it is part of the CMS, under Apps, with no new server through phase 5. Whether it is switched on per organisation is the new decision W16.
+5. W16: "per customer". TINNOX staff switch wayfinding on for an organisation, as they do web pages on screens.
+6. "okay, start phase 1", directed by this session on Fable 5.2 with sessions side by side. Steps 1.4 and 1.6 had a builder and a reviewer on the same model, against the rule of section 9; that is corrected, and the shopping centre map goes to Sonnet, since the checker verifies it.
+
+### 14.6 Phase 1, step 1.1: the format (2026-12-15)
+
+Branch `claude/wayfinding-phase-1`, commit `245bca1`, local. Built by Fable 5.2, reviewed twice by Opus 5.5: one High, six Medium and eight Low findings, all fixed in that commit. The table of section 5.2 is brought up to what was built.
+
+**What the review changed in the format:**
+
+1. A vehicle could not change level, so a basement car park could not be drawn. Connectors now carry `modes` and `max_height_m`.
+2. People could not be sent one way on one level (an exit-only door, a turnstile). A connector's `direction` is now read along its `levels`, and a path's `oneway` is no, vehicles or all.
+3. A copy of a checked map kept its mark. The checked map is now a class whose mark no copy, spread or cast carries, with a frozen document, and the graph builder must look before it reads.
+4. One hostile document of 9 MB cost 1.2 GB of memory, because every problem was listed. Anything from outside is now read by a bounded parser that stops at 50 problems.
+5. Hidden and public were not held consistent: everything on a hidden level is now hidden.
+6. References made in the format 1 conversion moved from one place to another when the file was edited. They no longer depend on file order.
+
+**Added beyond the plan's lists:** the kinds shop, food, ATM and escalator; `audience` on levels and buildings; names on paths and connectors. Place names need not be unique in format 2; a place is found by its reference.
+
+**Then:** steps 1.2, 1.3, 1.5 and the map of 1.6 run side by side, each in its own worktree. They run as subagents, not as sessions: the app starts a session only on Michael's own message, and step 1.1 finished on a background notice.
+
+### 14.7 Phase 1, steps 1.1 to 1.6 (2026-12-15 to 2026-12-17)
+
+Branch `claude/wayfinding-phase-1`, cut from `claude/wayfinding-stage-1a`, local. Every step was built in its own worktree, reviewed on another model until its findings were closed, and merged by the director (this session, on Fable 5.2 and, from 17 December, on Opus 5.5 after the Fable limit). Step 1.7 is Michael's, with the phone and the Pi 5.
+
+| Step | Built by | Reviewed by | Rounds | Findings fixed |
+|---|---|---|---|---|
+| 1.1 Format 2 | Fable 5.2 | Opus 5.5 | 2 | 1 High, 6 Medium, 8 Low |
+| 1.2 Checker and public map | Fable 5.2 (last round finished on Opus 5.5) | Opus 5.5 | 3 | 2 Medium, 10 Low |
+| 1.3 Graph and route finder | Opus 5.5 | Fable 5.2 | 3 | 1 High, 4 Medium, 13 Low; a failing test seed was the test's error |
+| 1.4 Directions as text | Opus 5.5 | Fable 5.2, then the director's own sweeps | 5 | 4 High, 8 Medium, several Low |
+| 1.5 IMDF in and out | Opus 5.5 | Fable 5.2 | 3 | 1 High, 9 Medium, 13 Low |
+| 1.6 Shopping centre test site | Sonnet 5.5 | Opus 5.5 | 2 | 2 Medium, several Low |
+| 1.6 Phone page on levels | Sonnet 5.5 | Opus 5.5 | 3 | 4 Medium, several Low |
+
+The step 1.2 round that Fable could not finish was completed by Opus, so that round was built and checked on one model; the director confirmed its main fix with the reviewer's own probe. A hook keeps a session out of other worktrees, so the director applied that round to this branch as a patch instead.
+
+**What phase 1 delivers:** format 2 with levels, connectors, one-way rules for vehicles and for everyone, clearances and audiences; a bounded parser for anything from outside; a checker that is the only way to a checked map and that a property test holds to the route finder's answers (about 85,000 questions a run, none disagreeing); the public part of a map; routes on foot, step-free and by vehicle across levels, with closures; directions as text with landmarks; IMDF in and out; a made-up shopping centre on five levels; the phone page on levels, routing only on the public map.
+
+**Decisions taken by the director on the reviews, for Michael to confirm or reverse:**
+
+1. A place's door is the nearest path of its level; a traveller who cannot use it stands on another path only within 3 m more, or has no route. So vehicle destinations sit beside a road.
+2. A public place whose nearest path is hidden is a fault (the phone, holding only the public map, would otherwise route to another door). Two paths within 0.5 m of each other for more than 2 m are a fault (a copy could undo a one-way path).
+3. Indoors a place warns at 5 m from a path and is refused at 15 m; outdoors 20 m and 50 m. A clearance under 1.5 m on a vehicle way is warned as a likely slip.
+4. Step-free never takes stairs or escalators, whatever their flag; a vehicle needs a clearance strictly above its height, and the page refuses heights under 1.5 m.
+5. Everything that routes for the public routes on the derived public map, never on the whole map with the public audience.
+6. Directions: junctions closer than the checker's indoor snap distance (0.5 m) are one junction; on a checked map every junction is said on its own. Each order is given once: a stretch says where it ends ("to a left turn") and the next step says what to do. Two exits on one side are "the gentler" and "the sharper"; three or more are counted from straight ahead.
+7. For the public, a junction whose only other ways are hidden is no junction, and a hidden exit is not counted.
+8. The import from IMDF never invents vehicle access, a direction, step-free (except lifts) or a door between levels of different ordinals; back-of-house rooms come in hidden.
+9. GPS: the position's level is fixed when GPS is chosen (the outdoor level of ordinal 0); a fix whose centre is inside a public building is indoors and is not routed from.
+
+**Moved to later steps:** the public page shows visitors no checker text (step 2.6). A faster closed-form calculation of the side-by-side test is prepared but not applied; step 1.7 shows whether a phone needs it.
+
+**Checked on the combined branch:** lint, typecheck, format, the docs, controls, shortcuts and migrations checks, the page build, and the unit project (11,264 tests) passed. In five full runs, one run had two failures that did not repeat; they match the known timing tests under load but were not identified. Not done: integration and browser suites (no API, database or portal change), a phone, Safari, a screen reader, the Pi 5.

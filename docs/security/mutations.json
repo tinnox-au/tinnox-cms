@@ -2996,8 +2996,8 @@
           "title": "[B19.2] the decide step"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "dc3e54e6c828e85ffd79619fd67fff0e3d9c1139fdded3262febbe90eac5ef18"
+      "failedOn": "2026-12-16",
+      "digest": "5e035fde028dfc5c610a8346b7c16a4684f1a4a85b6c76e3530d49adabf80412"
     },
     {
       "id": "launcher-request-floor-and-bad-ignored",
@@ -3072,8 +3072,8 @@
           "title": "[B19.5] the stored-state level"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "eada8ffdf247c45566864b8b2d4383e21838ca605ca7d285a5096e85786207a1"
+      "failedOn": "2026-12-16",
+      "digest": "1f339646342cf0893facaca53f2ff8e83164bed4aa53b046be46d2ad8c06324d"
     },
     {
       "id": "file-host-gets-authorization",
@@ -4303,26 +4303,26 @@
     },
     {
       "id": "state-routes-write-above-level",
-      "change": "The supervisor stores a manifest of version 6 while the stored-state level it writes is 1, so a rollback would find a record the release before cannot read (left: the device player, which asks for no such write)",
+      "change": "The supervisor stores a manifest above the version the stored-state level it writes holds (the state routes of release 0.8.0, which read version 6 and wrote level 1), so a rollback would find a record the release before cannot read (left: the device player, which asks for no such write)",
       "edits": [
         {
           "file": "apps/player-supervisor/src/state-routes.ts",
-          "find": "      if (aboveWrittenLevel(name, parsed.data)) return INVALID;\n",
+          "find": "      if (aboveWrittenLevel(name, parsed.data, storedVersion)) return INVALID;\n",
           "replace": ""
         }
       ],
       "tests": [
         {
           "file": "apps/player-supervisor/src/state-routes.test.ts",
-          "title": "[B19.5] refuses to write a manifest of version 6 while the level it writes is 1, and reads one that is there"
+          "title": "[B19.5] refuses to write a manifest above the version the level it writes holds, and reads one that is there"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "1d04f7352ae8bede4a24495dccdde88b11616476032da171415566ee9e33efc2"
+      "failedOn": "2026-12-16",
+      "digest": "446b4e2eab2c893ffab5ca43849346c2c1c29abaac7690f1b577fc2905392421"
     },
     {
       "id": "device-reads-any-manifest-version",
-      "change": "The player takes every manifest version its code reads, whatever its platform stores, so the device would stage a version 6 publication its supervisor refuses to keep",
+      "change": "The player takes every manifest version its code reads, whatever its platform stores, so a device whose supervisor does not yet write the newest version (0.8.0, for version 6) would stage a publication its supervisor refuses to keep",
       "edits": [
         {
           "file": "apps/player-web/src/core/sync.ts",
@@ -4333,11 +4333,11 @@
       "tests": [
         {
           "file": "apps/player-web/src/core/sync.test.ts",
-          "title": "[B19.5] a player whose platform stores versions 1 to 5 (the device, until its supervisor writes level 2) refuses version 6 as unsupported and keeps its content"
+          "title": "[B19.5] a player whose platform stores fewer versions than its code reads (the device of 0.8.0, whose supervisor wrote level 1) refuses the newer one as unsupported and keeps its content"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "d1c25661efd7a4f200097afaf4d737ee3426f9b895a86f180a0d8b1013479ef5"
+      "failedOn": "2026-12-16",
+      "digest": "8b9fa37b8983d120dba003d36f3cdf9a93219828d52556adcfe83b29f12a2420"
     },
     {
       "id": "server-fetches-a-web-page-address",

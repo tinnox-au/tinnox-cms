@@ -12,3 +12,20 @@ export * from './permissions.ts';
 export * from './viewer-wording.ts';
 export * from './licence.ts';
 export * from './licence-keys.ts';
+export * from './wayfinding-import.ts';
+export * from './wayfinding-graph.ts';
+export * from './wayfinding-route.ts';
+export * from './wayfinding-convert.ts';
+export * from './wayfinding-graph-v2.ts';
+export * from './wayfinding-imdf.ts';
+export * from './wayfinding-route-v2.ts';
+export * from './wayfinding-directions-v2.ts';
+export {
+  assertCheckedWayfindingMap,
+  CheckedWayfindingMap,
+  type DeepReadonly,
+  WAYFINDING_PLACE_SNAP_M,
+  WAYFINDING_PLACE_STAND_IN_M,
+} from './wayfinding-checked.ts';
+export * from './wayfinding-check-v2.ts';
+export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
