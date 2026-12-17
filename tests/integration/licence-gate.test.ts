@@ -5,8 +5,9 @@
  * `active` write answers 409 licence_required with the state's sentence, decided before any
  * lookup and with no audit row; every `always` write still works; every read answers as an active
  * organisation's; the four `route` writes are left to their routes, which slices S7 and S8 give
- * their own refusal with an audit row (the claim's, S7, is here; its screen limit is
- * licence-claim.test.ts). Inside the write, the role is checked before the licence.
+ * their own refusal with an audit row (each is here; the claim's screen limit is
+ * licence-claim.test.ts, and the rest of upload, publish and push licence-content.test.ts).
+ * Inside the write, the role is checked before the licence.
  *
  * The answers come from the oracle of routes.ts (`licenceRule`, written from the spec), not from
  * the API's table, and the rows from the routes the application registers: an operator write
@@ -26,6 +27,7 @@ import {
   addAlertAddress,
   addMember,
   asMigratorIn,
+  assignPlaylist,
   auditEvents,
   createApp,
   createDisplay,
@@ -41,6 +43,7 @@ import {
   layoutZones,
   newPairing,
   pairPlayer,
+  pngBytes,
   push,
   readyImage,
   registeredRoutes,
@@ -48,6 +51,7 @@ import {
   startTestApp,
   statementHolds,
   switchWebPages,
+  uploadBytes,
   type Operator,
   type TestApp,
   type TestOrg,
@@ -99,7 +103,7 @@ const unknownIds = (): Ids => ({
 interface World extends Ids {
   /** A screen with no player, for the claim. */
   readonly spareDisplayId: string;
-  /** A playlist holding a ready image, for publish. */
+  /** A playlist holding a ready image, assigned to `displayId` and never pushed: for publish and push. */
   readonly publishedPlaylistId: string;
 }
 
@@ -410,6 +414,8 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
   const spare = await createDisplay(owner, org, 'Gate spare screen');
   const shown = await readyImage(t, owner);
   const publishedPlaylistId = await createPlaylist(owner, 'Gate published', [imageItem(shown.id)]);
+  // Assigned, not pushed: a push has a screen with content to refuse (slice S8).
+  await assignPlaylist(owner, display.id, publishedPlaylistId);
   const media = await readyImage(t, owner);
   const playlistId = await createPlaylist(owner, 'Gate playlist');
   const schedule = await createSchedule(owner, 'Gate week', playlistId);
@@ -596,11 +602,12 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     }
   });
 
-  it('leaves the claim, the upload, publish and push to their routes: the claim refuses with its own audit row (S7), slice S8 refuses the others', async () => {
+  it('leaves the claim, the upload, publish and push to their routes, which refuse each with its own audit row (S7, S8)', async () => {
     for (const { owner, state, world } of filled) {
       // The claim's route decides (spec 6.2): the same 409 and sentence as the generic rule, but
       // after the screen was found, and with a pairing.claim denied row, which the rule never
-      // writes. The other three reach their route's own work, which the rule would have refused.
+      // writes. The other three are refused by their routes too (spec 6.3), each with the row of
+      // its attempt (licence-content.test.ts has the rest of them).
       const claim = await owner.fetch(`/api/displays/${world.spareDisplayId}/claim`, {
         method: 'POST',
         json: { code: (await newPairing(t)).code },
@@ -619,16 +626,63 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
           detail: { reason: 'licence_required' },
         }),
       ]);
-      // readyImage throws unless the upload answers 201.
-      const uploaded = await readyImage(t, owner);
-      expect(uploaded.id, `${state} upload`).toMatch(/^[0-9a-f-]{36}$/);
+      // The upload: the same 409 and sentence, before the body is read, and a media.upload
+      // denied row naming no media.
+      const uploaded = await uploadBytes(owner, await pngBytes());
+      expect(await refusalOf(uploaded), `${state} upload`).toEqual({
+        status: 409,
+        error: { code: 'licence_required', message: SAYS[state], requestId: null },
+      });
+      // Publish and push: rejected, with licence_required as the one issue of the screen.
+      const issue = { path: 'playlist', message: SAYS[state], code: 'licence_required' };
       const published = await owner.fetch(`/api/playlists/${world.publishedPlaylistId}/publish`, {
         method: 'POST',
         json: { displayId: world.displayId },
         headers: { 'idempotency-key': randomUUID() },
       });
-      expect(published.status, `${state} publish`).toBe(201);
-      expect((await push(owner, [world.displayId])).status, `${state} push`).toBe(200);
+      expect(await refusalOf(published), `${state} publish`).toEqual({
+        status: 422,
+        error: {
+          code: 'publication_rejected',
+          message: SAYS[state],
+          details: [issue],
+          requestId: null,
+        },
+      });
+      const pushed = await push(owner, [world.displayId]);
+      expect(pushed.status, `${state} push`).toBe(200);
+      expect(await pushed.json(), `${state} push`).toEqual({
+        results: [
+          { displayId: world.displayId, outcome: 'rejected', publicationId: null, issues: [issue] },
+        ],
+      });
+      const rows = await auditEvents(owner);
+      // Newest first: the push's row, then the publish's.
+      const refused = (action: string): unknown[] =>
+        rows
+          .filter((row) => row.action === action && row.result !== 'success')
+          .map(({ result, objectType, objectId, detail }) => ({
+            result,
+            objectType,
+            objectId,
+            detail,
+          }));
+      expect(refused('media.upload'), `${state} upload`).toEqual([
+        {
+          result: 'denied',
+          objectType: 'media',
+          objectId: null,
+          detail: { reason: 'licence_required' },
+        },
+      ]);
+      expect(refused('publication.create'), `${state} publish and push`).toEqual(
+        ['push', 'publish'].map((via) => ({
+          result: 'failure',
+          objectType: 'playlist',
+          objectId: world.publishedPlaylistId,
+          detail: { displayId: world.displayId, reasons: ['licence_required'], via },
+        })),
+      );
     }
   });
 

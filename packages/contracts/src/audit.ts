@@ -396,6 +396,11 @@ export interface AuditEventShapes {
       readonly throttled: boolean;
     };
   };
+  /**
+   * `licence_required`: the organisation is in try-out or its licences have ended
+   * (docs/licence-phase-1-build-spec.md section 6.3), refused before the body is read and again
+   * in the change that would write the row, as the storage limit is.
+   */
   'media.upload': {
     readonly actorType: 'operator';
     readonly objectType: 'media';
@@ -405,7 +410,11 @@ export interface AuditEventShapes {
       | { readonly bytes: number; readonly sniffedType: string }
       | {
           readonly reason:
-            'storage_quota_exceeded' | 'too_large' | 'empty_file' | 'unrecognised_type';
+            | 'storage_quota_exceeded'
+            | 'too_large'
+            | 'empty_file'
+            | 'unrecognised_type'
+            | 'licence_required';
           readonly bytes?: number;
           readonly declaredBytes?: number;
         };

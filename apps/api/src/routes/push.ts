@@ -31,6 +31,7 @@ import {
   lockDisplayForPublish,
   loadPushPlan,
   pendingCount,
+  readLicenceIssues,
   type DisplayAssessment,
 } from '../publishing.ts';
 
@@ -80,6 +81,9 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
    * The member's role is checked again first in each transaction, before the key lock, so a
    * demoted member's replay of the same key is refused too. The audit row of a publication, or
    * of a rejected one, is returned with the result and commits with it.
+   * The organisation's licences are read in the same transaction, after the replay and the
+   * display (docs/licence-phase-1-build-spec.md section 6.3): a repeat of a publication already
+   * made answers as before, and a screen with nothing assigned is still skipped.
    */
   function pushDisplay(
     request: FastifyRequest,
@@ -113,7 +117,19 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
             audit: unaudited('nothing_changed'),
           };
         }
-        if (assessment.state === 'blocked') {
+        // A try-out or locked organisation (licence spec 6.3) has every screen with content
+        // rejected with licence_required alone, whatever its push state: nothing is published.
+        const refusedByLicence = await readLicenceIssues(
+          tx,
+          ctx,
+          assessment.layout !== null
+            ? 'layout'
+            : assessment.schedule !== null
+              ? 'schedule'
+              : 'playlist',
+        );
+        const issues = refusedByLicence.length > 0 ? refusedByLicence : assessment.issues;
+        if (refusedByLicence.length > 0 || assessment.state === 'blocked') {
           // Nothing is written but the audit event: the display keeps the
           // publication it has, and what it is playing is not interrupted.
           return {
@@ -121,7 +137,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
               displayId,
               outcome: 'rejected',
               publicationId: null,
-              issues: issueDetails(assessment.issues),
+              issues: issueDetails(issues),
             },
             audit: auditRejectedPublication({
               membershipId: session.membershipId,
@@ -129,7 +145,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
               scheduleId: assessment.schedule?.id ?? null,
               layoutId: assessment.layout?.id ?? null,
               displayId,
-              issues: assessment.issues,
+              issues,
               via: 'push',
             }),
           };
@@ -176,7 +192,8 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
       const displayIds = body.displayIds.map((id) => id.toLowerCase());
 
       // Every id must be a display of this organisation before anything is written.
-      // Another organisation's display is invisible here, so it answers like an unknown id.
+      // Another organisation's display is invisible here, so it answers like an unknown id, in a
+      // try-out or locked organisation too: its licences are read only per display, below.
       const known = await readOrg(db, session.orgId, async (tx) => {
         const { rows } = await tx.query<{ id: string }>(
           `SELECT id FROM display

@@ -70,6 +70,7 @@ import {
   lockDisplayForPublish,
   planDraft,
   publicationRejected,
+  readLicenceIssues,
   webPagesEnabledFor,
   type PublicationRow,
 } from '../publishing.ts';
@@ -719,6 +720,11 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
    * same transaction (decision P2-05), so "assigned" never lags behind what an
    * operator last published there. A schedule or a layout the display had assigned
    * is taken off it: a display has one of a playlist, a schedule or a layout.
+   *
+   * While the organisation is in try-out or its licences have ended (licence spec 6.3), a new
+   * publish is rejected (422 publication_rejected, the one issue `licence_required`) after the
+   * screen and the playlist were found, so another organisation's id still answers the 404 of an
+   * unknown one; a repeat of a publication already made under the key is replayed as before.
    */
   app.post(
     ROUTES.playlistPublishPattern,
@@ -771,6 +777,24 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             (await loadPlaylistDrafts(tx, [playlistId], true)).get(playlistId),
             'The playlist',
           );
+          // The licences, once both were found (spec 6.3): a try-out or locked organisation's
+          // publish is rejected with licence_required and its failed publication.create row,
+          // before the content is judged.
+          const refusedByLicence = await readLicenceIssues(tx, ctx, 'playlist');
+          if (refusedByLicence.length > 0) {
+            return {
+              value: refuse(publicationRejected(refusedByLicence)),
+              audit: auditRejectedPublication({
+                membershipId: session.membershipId,
+                playlistId,
+                scheduleId: null,
+                layoutId: null,
+                displayId,
+                issues: refusedByLicence,
+                via: 'publish',
+              }),
+            };
+          }
           const refs = itemRefs(playlist.items);
           const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);
           const appsById = await loadAppRecords(tx, refs.appIds, true);

@@ -1,6 +1,14 @@
-/** Contract tests for staff-approved licences (docs/licence-phase-1-build-spec.md 4.3 and 6.4). */
-import { describe, expect, it } from 'vitest';
+/**
+ * Contract tests for staff-approved licences (docs/licence-phase-1-build-spec.md 4.3, 6.3 and
+ * 6.4).
+ */
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  PUBLISH_REJECTION_CODES,
+  PublishRejectionCodeSchema,
+  PushIssueSchema,
+  PushResultSchema,
+  type AuditEventShapes,
   LICENCE_NUMBER_PATTERN,
   LICENCE_PLANS,
   LICENCE_REASONS,
@@ -224,6 +232,41 @@ describe('licence error codes', () => {
   it('answers both with 409, never 403', () => {
     expect(STATUS_OF.licence_required).toBe(409);
     expect(STATUS_OF.licence_limit_reached).toBe(409);
+  });
+});
+
+describe('the licence at upload, publish and push (spec 6.3)', () => {
+  const SENTENCE =
+    'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.';
+
+  it('makes licence_required a publish rejection code, the last of the closed list', () => {
+    expect(PUBLISH_REJECTION_CODES.at(-1)).toBe('licence_required');
+    expect(new Set(PUBLISH_REJECTION_CODES).size).toBe(PUBLISH_REJECTION_CODES.length);
+    expect(ok(PublishRejectionCodeSchema, 'licence_required')).toBe(true);
+    expect(ok(PublishRejectionCodeSchema, 'licence_limit_reached')).toBe(false);
+  });
+
+  it("carries it as a screen's issue of a push, at the path of what was pushed", () => {
+    for (const path of ['playlist', 'schedule', 'layout']) {
+      const issue = { path, message: SENTENCE, code: 'licence_required' };
+      expect(ok(PushIssueSchema, issue), path).toBe(true);
+      expect(
+        ok(PushResultSchema, {
+          displayId: '00000000-0000-4000-8000-0000000000d1',
+          outcome: 'rejected',
+          publicationId: null,
+          issues: [issue],
+        }),
+        path,
+      ).toBe(true);
+    }
+  });
+
+  it("lets a refused upload's audit detail name it, with or without the bytes received", () => {
+    type Upload = AuditEventShapes['media.upload']['detail'];
+    expectTypeOf({ reason: 'licence_required' as const }).toExtend<Upload>();
+    expectTypeOf({ reason: 'licence_required' as const, bytes: 1024 }).toExtend<Upload>();
+    expectTypeOf({ reason: 'licence_limit_reached' as const }).not.toExtend<Upload>();
   });
 });
 

@@ -218,6 +218,30 @@ describe('describeActivity', () => {
     }
   });
 
+  it('words an upload or a push refused for the licences as any other, and shows why by its reason', () => {
+    const upload = describeActivity(
+      event({
+        action: 'media.upload',
+        objectType: 'media',
+        objectId: null,
+        result: 'denied',
+        detail: { reason: 'licence_required', bytes: 1024 },
+      }),
+    );
+    expect(upload.text).toBe('Upload refused');
+    expect(upload.reasonCodes).toEqual(['licence_required']);
+    const pushed = describeActivity(
+      event({
+        action: 'publication.create',
+        result: 'failure',
+        detail: { displayId: SCREEN, reasons: ['licence_required'], via: 'push' },
+      }),
+    );
+    expect(pushed.text).toBe('Push to screen failed');
+    expect(pushed.subject).toEqual({ kind: 'display', id: SCREEN });
+    expect(pushed.reasonCodes).toEqual(['licence_required']);
+  });
+
   it('names the object of a plain event', () => {
     const description = describeActivity(event());
     expect(description).toMatchObject({
