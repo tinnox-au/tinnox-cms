@@ -3,6 +3,7 @@ import { devMapText, shoppingCentreDocument } from '../core/site.test-support.ts
 import { checkSite } from '../core/site.ts';
 import {
   loadMap,
+  logoAddress,
   MAP_FILE_DEADLINE_MS,
   MAX_MAP_FILE_BYTES,
   MAX_SITE_FILE_BYTES,
@@ -248,5 +249,23 @@ describe('loadMap: the three files of format 1', () => {
     const padded = areas + ' '.repeat(MAX_MAP_FILE_BYTES - new TextEncoder().encode(areas).length);
     serve({ ...DEV, 'map/areas.geojson': ok(padded) });
     expect((await loadMap()).kind).toBe('files');
+  });
+});
+
+describe('the address of a logo', () => {
+  it('is map/logos/<ref>.svg beside map/site.json, relative to the page', () => {
+    expect(logoAddress('bean-theory')).toBe('map/logos/bean-theory.svg');
+  });
+
+  it('stays in the folder and on the page origin whatever the reference holds', () => {
+    const page = 'https://wayfinding.example/site/index.html';
+    for (const ref of ['../../evil', '//other.example/x', 'a/b', 'https://x.example', '?q=1#h']) {
+      const address = new URL(logoAddress(ref), page);
+      expect(address.origin).toBe('https://wayfinding.example');
+      expect(address.pathname.startsWith('/site/map/logos/')).toBe(true);
+      expect(address.pathname.slice('/site/map/logos/'.length)).not.toContain('/');
+      expect(address.search).toBe('');
+      expect(address.hash).toBe('');
+    }
   });
 });

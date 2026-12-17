@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { CATEGORY_COLOURS } from './categories.ts';
 import {
+  destinationArea,
   EMPTY_COLLECTION,
   layerPaint,
   LEVEL_SOURCES,
@@ -7,10 +9,20 @@ import {
   LINE_WIDTHS,
   LIVE_SOURCE,
   liveFeatures,
+  ROUTE_ARROW_IMAGE,
+  routeColours,
   wayfindingStyle,
 } from './map-style.ts';
 import { INITIAL_SESSION, reduceSession, viewSession, type SessionEvent } from './session.ts';
-import { at, devChecked, fixAt, refOf, shoppingCentre } from './site.test-support.ts';
+import {
+  at,
+  devChecked,
+  fixAt,
+  refOf,
+  shoppingCentre,
+  shoppingCentreDocument,
+} from './site.test-support.ts';
+import { checkSite } from './site.ts';
 
 const MAP = devChecked();
 const CENTRE = shoppingCentre();
@@ -156,5 +168,190 @@ describe('the live layer', () => {
       type: 'FeatureCollection',
       features: [],
     });
+  });
+});
+
+/**
+ * The shopping centre with categories on a few of its ground-floor shops, as a publisher writes
+ * them (the committed demo has none yet).
+ */
+function categorised() {
+  const document = shoppingCentreDocument() as {
+    areas: { features: { properties: Record<string, unknown> }[] };
+    places: { features: { properties: Record<string, unknown> }[] };
+  };
+  const set: Record<string, string> = {
+    'shop-g-s01': 'fashion',
+    'shop-g-s06': 'food',
+    'shop-g-n02': 'major',
+  };
+  for (const collection of [document.areas, document.places]) {
+    for (const { properties } of collection.features) {
+      const category = set[String(properties.ref)];
+      if (category !== undefined) properties.category = category;
+    }
+  }
+  const checked = checkSite({ kind: 'v2', document });
+  if (!checked.ok) throw new Error('the categorised shopping centre no longer passes the checker');
+  return checked.checked;
+}
+
+/**
+ * What a MapLibre expression gives for a feature's properties: only the operators this style's
+ * fills and outlines use, enough to read the colour an area is drawn in.
+ */
+function evaluate(expression: unknown, properties: Record<string, unknown>): unknown {
+  if (!Array.isArray(expression)) return expression;
+  const [op, ...args] = expression as [string, ...unknown[]];
+  const value = (item: unknown) => evaluate(item, properties);
+  switch (op) {
+    case 'get':
+      return properties[String(args[0])] ?? null;
+    case 'coalesce':
+      return args.map(value).find((item) => item !== null) ?? null;
+    case '==':
+      return value(args[0]) === value(args[1]);
+    case 'case': {
+      for (let i = 0; i + 1 < args.length; i += 2)
+        if (value(args[i]) === true) return value(args[i + 1]);
+      return value(args[args.length - 1]);
+    }
+    case 'match': {
+      const input = value(args[0]);
+      for (let i = 1; i + 1 < args.length - 1; i += 2) {
+        const label = args[i];
+        if (Array.isArray(label) ? label.includes(input) : label === input)
+          return value(args[i + 1]);
+      }
+      return value(args[args.length - 1]);
+    }
+    default:
+      throw new Error(`the test cannot evaluate ${op}`);
+  }
+}
+
+describe('the look: shops by category', () => {
+  const CATEGORISED = categorised();
+
+  it.each(['light', 'dark'] as const)(
+    "%s: fills an area with its category's colour, and one with none by its kind",
+    (palette) => {
+      const fill = layerPaint(palette)['area-fill']?.['fill-color'];
+      for (const [category, colours] of Object.entries(CATEGORY_COLOURS[palette])) {
+        expect(evaluate(fill, { kind: 'shop', category }), category).toBe(colours.fill);
+      }
+      const plain = evaluate(fill, { kind: 'shop' });
+      expect(Object.values(CATEGORY_COLOURS[palette]).map((c) => c.fill)).not.toContain(plain);
+      expect(evaluate(fill, { kind: 'corridor' })).not.toBe(plain);
+      expect(evaluate(fill, { kind: 'toilet' })).not.toBe(plain);
+      // An anchor tenant is the dark block.
+      expect(evaluate(fill, { kind: 'shop', category: 'major' })).toBe(
+        CATEGORY_COLOURS[palette].major.fill,
+      );
+    },
+  );
+
+  it.each(['light', 'dark'] as const)(
+    '%s: draws a gap between shops in a colour of its own, and the building its outline',
+    (palette) => {
+      const outline = layerPaint(palette)['area-outline']?.['line-color'];
+      const gap = evaluate(outline, { kind: 'shop' });
+      expect(evaluate(outline, { kind: 'corridor' })).toBe(gap);
+      expect(evaluate(outline, { kind: 'building' })).not.toBe(gap);
+      expect(gap).not.toBe(
+        evaluate(layerPaint(palette)['area-fill']?.['fill-color'], { kind: 'shop' }),
+      );
+    },
+  );
+
+  it('gives an area its category only when it has one, and never a name or a logo', () => {
+    const ground = levelFeatures(CATEGORISED.map, 'g');
+    const props = (ground.areas.features as { properties: Record<string, unknown> }[]).map(
+      (feature) => feature.properties,
+    );
+    expect(
+      props
+        .filter((p) => 'category' in p)
+        .map((p) => p.category)
+        .sort(),
+    ).toEqual(['fashion', 'food', 'major']);
+    for (const p of props) expect(Object.keys(p).sort()).not.toContain('name');
+    for (const feature of ground.places.features as { properties: object }[]) {
+      expect(Object.keys(feature.properties)).not.toContain('logo');
+    }
+  });
+});
+
+describe('the look: the route', () => {
+  const CATEGORISED = categorised();
+  const routeTo = (destination: string, start = 'Information Desk') =>
+    viewSession(
+      (
+        [
+          { type: 'map_loaded', checked: CATEGORISED },
+          { type: 'start_chosen', start: { kind: 'place', ref: refOf(CATEGORISED, start) } },
+          { type: 'destination_chosen', ref: refOf(CATEGORISED, destination) },
+        ] satisfies SessionEvent[]
+      ).reduce(reduceSession, INITIAL_SESSION),
+      0,
+    );
+
+  it("outlines the destination's shop, found from its place at the door", () => {
+    const view = routeTo('Marlow Threads');
+    expect(view.shownLevelRef).toBe('g');
+    expect(destinationArea(CATEGORISED.map, view)?.properties.ref).toBe('shop-g-s01');
+    const live = liveFeatures(view, CATEGORISED.map);
+    const outline = live.features.find((f) => f.properties.role === 'destination-area');
+    const shop = CATEGORISED.map.areas.features.find((f) => f.properties.ref === 'shop-g-s01');
+    expect(outline?.geometry).toEqual({ type: 'Polygon', coordinates: shop?.geometry.coordinates });
+  });
+
+  it('rings the start on its level, and outlines nothing for a destination in no shop', () => {
+    const view = routeTo('Main Entrance');
+    const roles = liveFeatures(view, CATEGORISED.map).features.map((f) => f.properties.role);
+    expect(roles).toContain('start');
+    expect(roles).not.toContain('destination-area');
+    const start = liveFeatures(view, CATEGORISED.map).features.find(
+      (f) => f.properties.role === 'start',
+    );
+    const desk = CATEGORISED.map.places.features.find(
+      (f) => f.properties.ref === refOf(CATEGORISED, 'Information Desk'),
+    );
+    expect(start?.geometry).toEqual({ type: 'Point', coordinates: desk?.geometry.coordinates });
+  });
+
+  it('outlines nothing and rings nothing when the destination and start are on another level', () => {
+    const view = routeTo('Delphine Dresses');
+    // The route starts on the ground floor, so the level on screen is that one.
+    expect(view.shownLevelRef).toBe('g');
+    const roles = liveFeatures(view, CATEGORISED.map).features.map((f) => f.properties.role);
+    expect(roles).not.toContain('destination-area');
+    expect(liveFeatures(view).features.map((f) => f.properties.role)).not.toContain('start');
+  });
+
+  it('draws arrows along the route from an image the page adds, with no text and no sprite', () => {
+    const layers = wayfindingStyle('light').layers as {
+      id: string;
+      type: string;
+      layout?: Record<string, unknown>;
+    }[];
+    const arrows = layers.find((layer) => layer.id === 'route-arrows');
+    expect(arrows?.type).toBe('symbol');
+    expect(arrows?.layout?.['icon-image']).toBe(ROUTE_ARROW_IMAGE);
+    expect(arrows?.layout?.['symbol-placement']).toBe('line');
+    for (const layer of layers) expect(Object.keys(layer.layout ?? {})).not.toContain('text-field');
+    const ids = layers.map((layer) => layer.id);
+    expect(ids.indexOf('route-line')).toBeLessThan(ids.indexOf('route-arrows'));
+    expect(ids.indexOf('area-outline')).toBeLessThan(ids.indexOf('destination-outline'));
+    expect(ids.indexOf('destination-outline')).toBeLessThan(ids.indexOf('path-casing'));
+  });
+
+  it('draws the route in blue in a white casing, in both palettes', () => {
+    for (const palette of ['light', 'dark'] as const) {
+      const colours = routeColours(palette);
+      expect(colours.casing).toBe('#ffffff');
+      expect(colours.route).toMatch(/^#[0-9a-f]{6}$/);
+      expect(layerPaint(palette)['route-line']?.['line-color']).toBe(colours.route);
+    }
   });
 });

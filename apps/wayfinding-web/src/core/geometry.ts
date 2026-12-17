@@ -155,3 +155,58 @@ export function circleRing(
   ring.push([first[0], first[1]]);
   return ring;
 }
+
+/** The width of a polygon east to west, in metres, across the middle of its box. */
+export function widthEastWestM(rings: Rings): number {
+  const box = boundsOf(rings[0] ?? []);
+  if (box === null) return 0;
+  const middle = (box[0][1] + box[1][1]) / 2;
+  return distanceBetweenM([box[0][0], middle], [box[1][0], middle]);
+}
+
+type PublicArea = PublicMap['areas']['features'][number];
+
+/**
+ * The area of `level` a place at `point` belongs to, leaving out the kinds in `skip`: the one it
+ * lies in, the smallest by its box when areas nest (a shop in its building); or, when it lies in
+ * none, the nearest whose edge is within `nearM` metres (a shop's place is often its door, on the
+ * corridor just outside it). Null when there is none.
+ */
+export function smallestAreaAt(
+  map: PublicMap,
+  level: string,
+  point: Readonly<WayfindingCoordinate>,
+  skip: ReadonlySet<string> = new Set(),
+  nearM = 0,
+): PublicArea | null {
+  const key = wayfindingRefKey(level);
+  let best: PublicArea | null = null;
+  let bestSize = Infinity;
+  let nearest: PublicArea | null = null;
+  let nearestM = nearM;
+  for (const area of map.areas.features) {
+    if (wayfindingRefKey(area.properties.level) !== key || skip.has(area.properties.kind)) continue;
+    const rings = area.geometry.coordinates;
+    if (pointInPolygon(point, rings)) {
+      const box = boundsOf(rings[0] ?? []);
+      const size = box === null ? 0 : (box[1][0] - box[0][0]) * (box[1][1] - box[0][1]);
+      if (size < bestSize) {
+        best = area;
+        bestSize = size;
+      }
+    } else if (best === null && nearM > 0) {
+      const away = distanceToEdgeM(point, rings);
+      if (away <= nearestM) {
+        nearest = area;
+        nearestM = away;
+      }
+    }
+  }
+  return best ?? nearest;
+}
+
+/** The middle of a polygon's box: where a shop's label stands. */
+export function boxCentre(rings: Rings): WayfindingCoordinate | null {
+  const box = boundsOf(rings[0] ?? []);
+  return box === null ? null : [(box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2];
+}

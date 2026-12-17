@@ -177,3 +177,13 @@ export async function loadMap(): Promise<MapLoad> {
     files: { kind: 'v1', roads: roads.value, places: places.value, areas: areas.value },
   };
 }
+
+/**
+ * The address of a place's logo: by rule `map/logos/<ref>.svg` beside map/site.json, relative to
+ * the page, so it is fetched from the page's own origin (img-src 'self'). The reference is a
+ * reference of the map format, never an address; it is encoded all the same, so no character of
+ * it can leave the folder or the origin.
+ */
+export function logoAddress(ref: string): string {
+  return `map/logos/${encodeURIComponent(ref)}.svg`;
+}
