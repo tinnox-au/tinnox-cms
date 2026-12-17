@@ -2,7 +2,7 @@
 
 Date: 2026-12-17. Branch: `claude/licence-key-pathway-ee917f`. Board card CMS-105 (and CMS-20). Written by slice S11 of `docs/licence-phase-1-build-spec.md` (section 11).
 
-**Status: DRAFT, for Michael to read and approve (approval 14 of the spec's section 10). It is not in `docs/decisions-2026-11.md` until Michael approves it.** Nothing in this file changes the register, `docs/acceptance-tests.md`, `docs/implementation-backlog.md` or `docs/tinnox-mvp-spec.md`. Sections 2, 3 and 4 are proposed text for those three files, to be applied with the row once it is approved.
+**Status: APPROVED by Michael, 2026-12-17 ("Approve"), as approval 14 of the spec's section 10, and applied: the row as DEC-50 in `docs/decisions-2026-11.md`, with the sentence for DEC-26's row; section 2 to `docs/acceptance-tests.md` section 13; section 3 to `docs/implementation-backlog.md`; section 4 to `docs/tinnox-mvp-spec.md` section 20. `docs/decisions-2026-11.md` DEC-50 is now the record.** The rest of this file is kept as written, as the record of what was approved; its "Not applied" notes describe the text before approval.
 
 **How to read Michael's words.** Words in quotation marks are Michael's, as the spec quotes them (its section 1, and the record at the start of its section 10). They were said in this branch's session on 16 and 17 December 2026. Everything else in the row is the design that follows from them, as built in slices S1 to S9 and registered in slice S11 (control B26, threat T23, residuals RES-136 to RES-138).
 
