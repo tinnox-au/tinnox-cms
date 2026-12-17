@@ -12,6 +12,7 @@ import {
   WAYFINDING_V2_PARSE,
   parseWayfindingMapV2,
   WAYFINDING_V2_AREA_KINDS,
+  WAYFINDING_V2_CATEGORIES,
   WAYFINDING_V2_LAYERS,
   WAYFINDING_V2_LIMITS,
   WAYFINDING_V2_PLACE_KINDS,
@@ -190,6 +191,17 @@ describe('the limits and the closed lists of format 2', () => {
       'entrance',
     ]);
     expect(WAYFINDING_CONNECTOR_DIRECTIONS).toEqual(['both', 'forward', 'backward']);
+    expect(WAYFINDING_V2_CATEGORIES).toEqual([
+      'fashion',
+      'food',
+      'health',
+      'services',
+      'leisure',
+      'home',
+      'technology',
+      'groceries',
+      'major',
+    ]);
   });
 
   it('keep every kind of format 1, so a format 1 map converts without loss', () => {
@@ -533,6 +545,72 @@ describe('places, paths and areas', () => {
       );
     for (const kind of WAYFINDING_V2_AREA_KINDS) expect(filled(kind), kind).toBe(true);
     expect(filled('garden')).toBe(false);
+  });
+
+  it('let an area and a place say a category of the closed list, or leave it out', () => {
+    const withArea = (category: unknown) =>
+      changed((map) => {
+        Object.assign(first(map.areas.features).properties, { category });
+      });
+    const withPlace = (members: Record<string, unknown>) =>
+      changed((map) => {
+        Object.assign(first(map.places.features).properties, members);
+      });
+    for (const category of WAYFINDING_V2_CATEGORIES) {
+      expect(accepts(withArea(category)), category).toBe(true);
+      expect(accepts(withPlace({ category })), category).toBe(true);
+    }
+    // A category is one of the list as written: never a name, a colour or null.
+    for (const category of ['Fashion', 'toys', '#ff0000', '', null, 3, ['food']]) {
+      expect(accepts(withArea(category)), String(category)).toBe(false);
+      expect(accepts(withPlace({ category })), String(category)).toBe(false);
+    }
+    // The document comes back as it was given: with the category, or without the member.
+    const kept = WayfindingMapV2Schema.parse(withPlace({ category: 'food' }));
+    expect(first(kept.places.features).properties.category).toBe('food');
+    const bare = WayfindingMapV2Schema.parse(changed(() => undefined));
+    expect('category' in first(bare.places.features).properties).toBe(false);
+    expect('category' in first(bare.areas.features).properties).toBe(false);
+    expect('logo' in first(bare.places.features).properties).toBe(false);
+  });
+
+  it('let a place name a logo by a reference, and never by an address', () => {
+    const logo = (value: unknown) =>
+      changed((map) => {
+        Object.assign(first(map.places.features).properties, { logo: value });
+      });
+    for (const ref of ['koto-sushi', 'A1', 'brand.v2', 'x'.repeat(64)]) {
+      expect(accepts(logo(ref)), ref).toBe(true);
+    }
+    for (const ref of [
+      'https://example.test/logo.png',
+      '//example.test/logo.png',
+      'logos/koto.png',
+      '../koto',
+      '.koto',
+      'koto sushi',
+      'data:image/png;base64,AAAA',
+      'koto?x=1',
+      'koto#x',
+      'koto%2f',
+      'x'.repeat(65),
+      '',
+      null,
+      7,
+    ]) {
+      expect(accepts(logo(ref)), String(ref)).toBe(false);
+    }
+    // Only a place has one.
+    expect(
+      accepts(
+        changed((map) => {
+          Object.assign(first(map.areas.features).properties, { logo: 'koto-sushi' });
+        }),
+      ),
+    ).toBe(false);
+    // The bounded way in holds the same rules.
+    expect(parseWayfindingMapV2(logo('koto-sushi')).ok).toBe(true);
+    expect(parseWayfindingMapV2(logo('logos/koto.png')).ok).toBe(false);
   });
 });
 

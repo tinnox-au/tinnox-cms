@@ -111,6 +111,7 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      structure, yard -> unenclosedarea, parking, other -> unspecified. Kept: ref,
 // |     |      level, polygon, audience, name, and every kind but building (comes back other)
 // |     |      and shop (comes back room unless a business is exported in it).
+// |     |      Dropped: category (format 2's list is not IMDF's).
 // | R07 | unit, as a place (its label)
 // |     | in:  a NAMED unit of a destination category (`UNIT_PLACE_KIND`: rooms, office,
 // |     |      library, firstaid, restrooms, elevator, stairs, escalator, parking, foodservice)
@@ -131,6 +132,8 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      stays; nothing here knows the date), correlation_id, an anchor no occupant names.
 // |     | out: shop -> "shopping", food -> "restaurant", cafe -> "cafe", each with an anchor in
 // |     |      the smallest exported unit that holds it. Kept: ref, name, kind, code, position.
+// |     |      Dropped: category (IMDF's occupant categories are another list) and logo (IMDF
+// |     |      has none).
 // | R09 | amenity
 // |     | in:  amenity -> place on its first unit's level, kind by category (`AMENITY_PLACE_KIND`:
 // |     |      entry -> entrance, information*/guestservices/reception.desk -> information,
