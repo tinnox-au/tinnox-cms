@@ -30,7 +30,11 @@ export interface AppDependencies {
   readonly positionWatch: PositionWatch;
   readonly wakeLock: ScreenWakeLock;
   /** Null when the map cannot be drawn (no WebGL); the page works without it. */
-  readonly createMapView: (container: HTMLElement, map: CheckedWayfindingMap) => MapView | null;
+  readonly createMapView: (
+    container: HTMLElement,
+    map: CheckedWayfindingMap,
+    onPlaceTapped: (ref: string) => void,
+  ) => MapView | null;
   readonly clock: () => number;
 }
 
@@ -379,6 +383,21 @@ export function startApp(deps: AppDependencies): void {
     field.focus();
   };
 
+  /**
+   * A place tapped on the map: the start while the start's picker is open, else the destination.
+   * A tap the session refuses (a kiosk as a destination) changes nothing.
+   */
+  const choosePlace = (ref: string) => {
+    const before = state;
+    if (pickerShown(opened, state.destinationRef) === 'start') {
+      dispatch({ type: 'start_chosen', start: { kind: 'place', ref } });
+      if (state !== before) afterChoice(startField);
+    } else {
+      dispatch({ type: 'destination_chosen', ref });
+      if (state !== before) afterChoice(destinationField);
+    }
+  };
+
   startField.addEventListener('click', () => openPicker('start'));
   destinationField.addEventListener('click', () => openPicker('destination'));
   swapIcon.replaceChildren(icon('swap'));
@@ -468,7 +487,7 @@ export function startApp(deps: AppDependencies): void {
     }
     dispatch({ type: 'map_loaded', checked: checked.checked });
     showChoices();
-    mapView = deps.createMapView(mapContainer, checked.checked);
+    mapView = deps.createMapView(mapContainer, checked.checked, choosePlace);
     if (mapView === null) {
       mapContainer.hidden = true;
       setLine(
