@@ -477,19 +477,25 @@ function expectSound(map: WayfindingMapV2): void {
 }
 
 describe('whatever is drawn', () => {
-  it('a map the checker accepts keeps the guarantees of a checked map, and so does its public part', () => {
-    let accepted = 0;
-    fc.assert(
-      fc.property(wildArb, (drawn) => {
-        const map = buildMap(drawn);
-        expectSound(map);
-        if (checkWayfindingMapV2(map).ok) accepted += 1;
-      }),
-      { numRuns: 1_500 },
-    );
-    // The generator draws both kinds: were every map refused, the property would hold nothing.
-    expect(accepted).toBeGreaterThan(100);
-  });
+  // 1,500 drawn maps, each checked at least three times: under a second alone, up to 3.6 s in a
+  // full parallel run on CI, so it has its own bound.
+  it(
+    'a map the checker accepts keeps the guarantees of a checked map, and so does its public part',
+    { timeout: 30_000 },
+    () => {
+      let accepted = 0;
+      fc.assert(
+        fc.property(wildArb, (drawn) => {
+          const map = buildMap(drawn);
+          expectSound(map);
+          if (checkWayfindingMapV2(map).ok) accepted += 1;
+        }),
+        { numRuns: 1_500 },
+      );
+      // The generator draws both kinds: were every map refused, the property would hold nothing.
+      expect(accepted).toBeGreaterThan(100);
+    },
+  );
 
   it('the checker answers, and never throws, for a fixture damaged at random', () => {
     const base = JSON.stringify(
@@ -833,15 +839,22 @@ const tidyArb: fc.Arbitrary<MapCase> = fc
   });
 
 describe('a map drawn by the rules', () => {
-  it('is accepted, with its public part, whatever is hidden and whoever may use each street', () => {
-    fc.assert(
-      fc.property(tidyArb, (drawn) => {
-        const map = buildMap(drawn);
-        const result = checkWayfindingMapV2(map);
-        if (!result.ok) throw new Error(result.faults.map(({ message }) => message).join(' | '));
-        expectSound(map);
-      }),
-      { numRuns: 600 },
-    );
-  });
+  // 600 maps, every one accepted, each checked three times and its public part once: 2.5 s
+  // alone, up to 8.1 s in a full parallel run on CI, past the unit project's 5 s default, so it
+  // has its own bound.
+  it(
+    'is accepted, with its public part, whatever is hidden and whoever may use each street',
+    { timeout: 30_000 },
+    () => {
+      fc.assert(
+        fc.property(tidyArb, (drawn) => {
+          const map = buildMap(drawn);
+          const result = checkWayfindingMapV2(map);
+          if (!result.ok) throw new Error(result.faults.map(({ message }) => message).join(' | '));
+          expectSound(map);
+        }),
+        { numRuns: 600 },
+      );
+    },
+  );
 });
