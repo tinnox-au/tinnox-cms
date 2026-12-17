@@ -3,6 +3,7 @@ import { loadProblemText, type LoadProblem } from './core/findings.ts';
 import {
   INITIAL_SESSION,
   parseHeightText,
+  placeOf,
   reduceSession,
   viewSession,
   type SessionEvent,
@@ -10,12 +11,14 @@ import {
   type SessionView,
   type TravelMode,
 } from './core/session.ts';
+import { pickerLevels, placeDetail } from './core/places.ts';
 import { checkSite } from './core/site.ts';
 import { stepsSignature } from './core/steps.ts';
 import type { PositionWatch } from './platform/geolocation.ts';
 import type { MapLoad } from './platform/map-source.ts';
 import type { ScreenWakeLock } from './platform/wake-lock.ts';
 import { el, partNodes, requireElement, setLine, setParts } from './ui/dom.ts';
+import { icon } from './ui/icons.ts';
 import type { MapView } from './ui/map-view.ts';
 import { placePicker, type PlacePicker } from './ui/place-picker.ts';
 
@@ -43,11 +46,34 @@ function findingList(lines: readonly string[]): HTMLOListElement {
 
 const MODES: readonly TravelMode[] = ['walk', 'step_free', 'vehicle'];
 
+/** Which picker the sheet shows: the start's, the destination's, or none (the route). */
+type Picking = 'start' | 'destination';
+
+/**
+ * The picker on show: the one the person opened, else the destination's while there is none, so
+ * a visitor who has not chosen yet finds the search and the categories at once.
+ */
+function pickerShown(opened: Picking | null, destinationRef: string | null): Picking | null {
+  return opened ?? (destinationRef === null ? 'destination' : null);
+}
+
 export function startApp(deps: AppDependencies): void {
-  const statusPanel = requireElement('status-panel', HTMLElement);
+  const safety = requireElement('safety', HTMLParagraphElement);
+  const trip = requireElement('trip', HTMLElement);
+  const startField = requireElement('start-field', HTMLButtonElement);
+  const startName = requireElement('start-name', HTMLSpanElement);
+  const startDetail = requireElement('start-detail', HTMLSpanElement);
+  const destinationField = requireElement('destination-field', HTMLButtonElement);
+  const destinationName = requireElement('destination-name', HTMLSpanElement);
+  const destinationDetail = requireElement('destination-detail', HTMLSpanElement);
+  const swap = requireElement('swap', HTMLButtonElement);
+  const swapIcon = requireElement('swap-icon', HTMLSpanElement);
   const status = requireElement('status', HTMLParagraphElement);
   const statusDetail = requireElement('status-detail', HTMLParagraphElement);
-  const routeLength = requireElement('route-length', HTMLParagraphElement);
+  const routeSummary = requireElement('route-summary', HTMLParagraphElement);
+  const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
+  const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
+  const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
   const positionDetail = requireElement('position-detail', HTMLParagraphElement);
   const wakeNote = requireElement('wake-note', HTMLParagraphElement);
@@ -85,6 +111,7 @@ export function startApp(deps: AppDependencies): void {
   let destinationPicker: PlacePicker | null = null;
   const pickerSignatures = new Map<PlacePicker, string>();
   const levelButtonByRef = new Map<string, HTMLButtonElement>();
+  let opened: Picking | null = null;
   let stepSignature: string | null = null;
   let stepButtons: HTMLButtonElement[] = [];
   let noteSignature = '';
@@ -104,6 +131,50 @@ export function startApp(deps: AppDependencies): void {
     if (pickerSignatures.get(picker) === signature) return;
     pickerSignatures.set(picker, signature);
     picker.update({ chosenRef, chosenName, extraChosen });
+  };
+
+  /** The start and the destination in the card at the top, and whether they can swap. */
+  const renderTrip = (view: SessionView) => {
+    const startPlace = placeOf(state.site, view.startRef);
+    const destination = placeOf(state.site, view.destinationRef);
+    setLine(startName, view.startName ?? 'Choose where you are');
+    startField.classList.toggle('is-empty', view.startName === null);
+    setLine(
+      startDetail,
+      startPlace !== null
+        ? placeDetail(startPlace)
+        : state.start?.kind === 'gps'
+          ? 'GPS, outdoors only'
+          : null,
+    );
+    setLine(destinationName, view.destinationName ?? 'Choose where you are going');
+    destinationField.classList.toggle('is-empty', view.destinationName === null);
+    setLine(destinationDetail, destination === null ? null : placeDetail(destination));
+    swap.disabled = !view.canSwap;
+  };
+
+  /** The sheet: a picker, or the route's summary and steps. */
+  const renderSheet = (view: SessionView) => {
+    const shown = state.site === null ? null : pickerShown(opened, view.destinationRef);
+    startHost.hidden = shown !== 'start';
+    destinationHost.hidden = shown !== 'destination';
+    startField.setAttribute('aria-expanded', String(shown === 'start'));
+    destinationField.setAttribute('aria-expanded', String(shown === 'destination'));
+    startPicker?.setClosable(true);
+    destinationPicker?.setClosable(view.destinationRef !== null);
+    document.body.classList.toggle('is-choosing', shown !== null);
+    stepsPanel.hidden = shown !== null || view.steps.length === 0;
+    const summary = view.summary;
+    routeSummary.hidden = summary === null;
+    summaryPace.hidden = summary === null;
+    if (summary !== null) {
+      if (summaryDistance.textContent !== summary.distance) {
+        summaryDistance.textContent = summary.distance;
+      }
+      const detail = summary.stepFree === true ? `${summary.time} · no steps` : summary.time;
+      if (summaryDetail.textContent !== detail) summaryDetail.textContent = detail;
+      setLine(summaryPace, `Times are for ${summary.pace}.`);
+    }
   };
 
   const renderLevel = (view: SessionView) => {
@@ -144,7 +215,6 @@ export function startApp(deps: AppDependencies): void {
   };
 
   const renderSteps = (view: SessionView) => {
-    stepsPanel.hidden = view.steps.length === 0;
     const signature = stepsSignature(view.steps);
     if (signature !== stepSignature) {
       stepSignature = signature;
@@ -161,17 +231,20 @@ export function startApp(deps: AppDependencies): void {
               ]),
         ];
         const button = el('button', { className: 'step-button' }, [
-          // The sentence from its parts: our words as text, each name in its own element.
-          el('span', { className: 'step-text' }, partNodes(step.parts)),
-          el('span', { className: 'step-meta' }, meta),
-          ...(step.needsMap
-            ? [
-                el('span', {
-                  className: 'step-needs-map',
-                  text: 'This step cannot say which way to go: look at the map.',
-                }),
-              ]
-            : []),
+          el('span', { className: `step-icon step-icon--${step.icon}` }, [icon(step.icon)]),
+          el('span', { className: 'step-body' }, [
+            // The sentence from its parts: our words as text, each name in its own element.
+            el('span', { className: 'step-text' }, partNodes(step.parts)),
+            el('span', { className: 'step-meta' }, meta),
+            ...(step.needsMap
+              ? [
+                  el('span', {
+                    className: 'step-needs-map',
+                    text: 'This step cannot say which way to go: look at the map.',
+                  }),
+                ]
+              : []),
+          ]),
         ]);
         button.type = 'button';
         button.addEventListener('click', () => selectStep(index));
@@ -194,7 +267,6 @@ export function startApp(deps: AppDependencies): void {
     const view: SessionView = viewSession(state, deps.clock());
     setParts(status, view.statusParts);
     setParts(statusDetail, view.statusDetailParts);
-    setLine(routeLength, view.routeLength);
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
     setLine(wakeNote, view.wakeLockNote);
@@ -207,6 +279,8 @@ export function startApp(deps: AppDependencies): void {
     heightField.hidden = state.mode !== 'vehicle';
     updatePicker(startPicker, view, 'start');
     updatePicker(destinationPicker, view, 'to');
+    renderTrip(view);
+    renderSheet(view);
     renderLevel(view);
     renderSteps(view);
     // The map is drawn again only when something it shows has changed, not on every tick.
@@ -259,6 +333,7 @@ export function startApp(deps: AppDependencies): void {
     problemIntro.textContent = intro;
     problemList.replaceChildren(findingList(lines));
     problems.hidden = false;
+    trip.hidden = true;
     choosePanel.hidden = true;
     mapPanel.hidden = true;
     stepsPanel.hidden = true;
@@ -273,17 +348,62 @@ export function startApp(deps: AppDependencies): void {
     warnings.hidden = false;
   };
 
+  /** Opens a picker (or closes it, when it is the one open) and moves the focus into it. */
+  const openPicker = (which: Picking) => {
+    const shown = pickerShown(opened, state.destinationRef);
+    opened = shown === which && opened === which ? null : which;
+    render();
+    const picker = which === 'start' ? startPicker : destinationPicker;
+    if (pickerShown(opened, state.destinationRef) === which) picker?.focus();
+  };
+
+  /**
+   * After a choice: the next picker that is needed, else the route, with the focus on the card's
+   * field just chosen and the card in view. A jump, not a smooth scroll: nothing moves for a
+   * reader who asked for reduced motion.
+   */
+  const afterChoice = (field: HTMLButtonElement) => {
+    opened = state.destinationRef !== null && state.start === null ? 'start' : null;
+    render();
+    if (opened === 'start') {
+      startPicker?.focus();
+      return;
+    }
+    field.focus();
+    trip.scrollIntoView({ block: 'start' });
+  };
+
+  const closePicker = (field: HTMLButtonElement) => {
+    opened = null;
+    render();
+    field.focus();
+  };
+
+  startField.addEventListener('click', () => openPicker('start'));
+  destinationField.addEventListener('click', () => openPicker('destination'));
+  swapIcon.replaceChildren(icon('swap'));
+  swap.addEventListener('click', () => dispatch({ type: 'swap_requested' }));
+
   const showChoices = () => {
     const site = state.site;
     if (site === null) return;
+    trip.hidden = false;
+    safety.hidden = !site.drivable;
+    // Only the ways of travelling the map has: no vehicle on a campus of footpaths, and no
+    // walking on a map of roads alone.
+    for (const chip of mode.querySelectorAll<HTMLElement>('.chip')) {
+      const wanted = chip.dataset['mode'];
+      chip.hidden = wanted === 'vehicle' ? !site.drivable : !site.walkable;
+    }
     startPicker = placePicker({
       id: 'start',
       heading: 'Where are you?',
       places: site.places,
       onChoose: (ref) => {
         dispatch({ type: 'start_chosen', start: { kind: 'place', ref } });
-        if (state.destinationRef !== null) statusPanel.scrollIntoView({ block: 'start' });
+        afterChoice(startField);
       },
+      onClose: () => closePicker(startField),
       ...(site.levels.some((level) => level.outdoor)
         ? {
             extra: {
@@ -293,7 +413,7 @@ export function startApp(deps: AppDependencies): void {
               onChoose: () => {
                 dispatch({ type: 'start_chosen', start: { kind: 'gps' } });
                 watchPosition();
-                if (state.destinationRef !== null) statusPanel.scrollIntoView({ block: 'start' });
+                afterChoice(startField);
               },
             },
           }
@@ -305,17 +425,16 @@ export function startApp(deps: AppDependencies): void {
       places: site.destinations,
       onChoose: (ref) => {
         dispatch({ type: 'destination_chosen', ref });
-        // The status and the map under it, in view; the choices are below. A jump, not a smooth
-        // scroll: nothing moves for a reader who asked for reduced motion.
-        statusPanel.scrollIntoView({ block: 'start' });
+        afterChoice(destinationField);
       },
+      onClose: () => closePicker(destinationField),
     });
     startHost.replaceChildren(startPicker.element);
     destinationHost.replaceChildren(destinationPicker.element);
-    // The level picker: every level by name, the short name as a hint.
+    // The level picker: every level by name, the short name as a hint, in `pickerLevels` order.
     levelButtonByRef.clear();
     levelButtons.replaceChildren(
-      ...site.levels.map((level) => {
+      ...pickerLevels(site.levels).map((level) => {
         const button = el('button', { className: 'level' }, [
           el('span', { className: 'level-name', text: level.label }),
           el('span', { className: 'level-hint', text: level.shortName }),

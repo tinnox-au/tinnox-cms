@@ -140,13 +140,15 @@ describe('wayfinding build checks', () => {
     expect(() => assertNoInlineScript(html)).toThrow(/inline script/);
   });
 
-  it('keeps the route length out of the live region, and the map between status and list', () => {
+  it('keeps the route summary out of the live region, and the map between the card and the sheet', () => {
     const live = /<div aria-live="polite" aria-atomic="true">([\s\S]*?)<\/div>/.exec(INDEX)?.[1];
     expect(live).toContain('id="status"');
-    expect(live).not.toContain('route-length');
-    expect(INDEX).toMatch(/<p id="route-length"[^>]*>/);
-    const order = ['status-panel', 'map-panel', 'steps-panel', 'choose-panel'].map((id) =>
-      INDEX.indexOf(`id="${id}"`),
+    expect(live).not.toContain('route-summary');
+    expect(INDEX).toMatch(/<p id="route-summary"[^>]*>/);
+    // One order at every width (index.html): the start and the destination, the map, then the
+    // sheet with what the page says, the pickers and the steps.
+    const order = ['trip', 'map-panel', 'sheet', 'status-panel', 'choose-panel', 'steps-panel'].map(
+      (id) => INDEX.indexOf(`id="${id}"`),
     );
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);

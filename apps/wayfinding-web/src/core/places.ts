@@ -1,9 +1,13 @@
 import {
   WAYFINDING_V2_PLACE_KINDS,
   wayfindingRefKey,
+  type WayfindingCategoryV2,
+  type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { CATEGORY_NAMES, CATEGORY_ORDER } from './categories.ts';
+import { distanceToEdgeM, pointInPolygon, type Rings } from './geometry.ts';
 
 // The levels and places of a checked (public) map as the page lists them: the level picker, the
 // search, and the places by category. Everything is text, so it works with no map.
@@ -79,6 +83,17 @@ export function levelEntries(map: PublicMap): readonly LevelEntry[] {
 }
 
 /**
+ * The levels as the level picker stacks them: the levels of buildings highest first, as they
+ * stand, then the outdoor levels (in the order of `levels`).
+ */
+export function pickerLevels(levels: readonly LevelEntry[]): readonly LevelEntry[] {
+  return [
+    ...levels.filter((level) => !level.outdoor).reverse(),
+    ...levels.filter((level) => level.outdoor),
+  ];
+}
+
+/**
  * The level the map opens on: an outdoor level of ordinal 0 (where a visitor arrives), else the
  * first with ordinal 0 (the lowest with access from the ground), else the lowest. `levels` is
  * never empty in a checked map.
@@ -101,23 +116,113 @@ export interface PlaceEntry {
   readonly levelLabel: string;
   readonly lon: number;
   readonly lat: number;
+  /**
+   * What the place trades in (plan 5.2.1): its own `category`, else, for a shop, food or a café,
+   * that of the area it stands in or at the door of (`categoryFromAreas`); null when neither has one.
+   */
+  readonly category: WayfindingCategoryV2 | null;
+}
+
+/** The areas with a category, by level: what a place with none of its own takes its category from. */
+function categorisedAreas(
+  map: PublicMap,
+): ReadonlyMap<string, readonly { rings: Rings; category: WayfindingCategoryV2 }[]> {
+  const byLevel = new Map<string, { rings: Rings; category: WayfindingCategoryV2 }[]>();
+  for (const { geometry, properties } of map.areas.features) {
+    if (properties.category === undefined) continue;
+    const key = wayfindingRefKey(properties.level);
+    const list = byLevel.get(key) ?? [];
+    list.push({ rings: geometry.coordinates, category: properties.category });
+    byLevel.set(key, list);
+  }
+  return byLevel;
+}
+
+/**
+ * How far outside its shop a place may stand and still take the shop's category: a map maker
+ * puts a shop's place at its door, on the corridor, a step outside the shape.
+ */
+export const SHOPFRONT_M = 3;
+
+/** The kinds that trade: only these take a category from the area they stand in or by. */
+const TRADING_KINDS: readonly WayfindingPlaceKindV2[] = ['shop', 'food', 'cafe'];
+
+/**
+ * A place's category when it has none of its own: for a shop, food or a café, that of the area it
+ * stands in, else of the nearest within `SHOPFRONT_M` of it; null otherwise.
+ */
+function categoryFromAreas(
+  kind: WayfindingPlaceKindV2,
+  point: Readonly<WayfindingCoordinate>,
+  areas: readonly { rings: Rings; category: WayfindingCategoryV2 }[] | undefined,
+): WayfindingCategoryV2 | null {
+  if (areas === undefined || !TRADING_KINDS.includes(kind)) return null;
+  const inside = areas.find((area) => pointInPolygon(point, area.rings));
+  if (inside !== undefined) return inside.category;
+  let nearest: { category: WayfindingCategoryV2; metres: number } | null = null;
+  for (const area of areas) {
+    const metres = distanceToEdgeM(point, area.rings);
+    if (metres <= SHOPFRONT_M && (nearest === null || metres < nearest.metres)) {
+      nearest = { category: area.category, metres };
+    }
+  }
+  return nearest?.category ?? null;
 }
 
 /** Every place of the map, sorted by name (as people count) and then by reference. */
 export function placeEntries(map: PublicMap, levels: readonly LevelEntry[]): readonly PlaceEntry[] {
   const labels = new Map(levels.map((level) => [wayfindingRefKey(level.ref), level.label]));
+  const areas = categorisedAreas(map);
   return map.places.features
-    .map(({ geometry, properties }): PlaceEntry => ({
-      ref: properties.ref,
-      name: properties.name,
-      code: properties.code,
-      kind: properties.kind,
-      levelRef: properties.level,
-      levelLabel: labels.get(wayfindingRefKey(properties.level)) ?? properties.level,
-      lon: geometry.coordinates[0],
-      lat: geometry.coordinates[1],
-    }))
+    .map(({ geometry, properties }): PlaceEntry => {
+      const point = geometry.coordinates;
+      const level = wayfindingRefKey(properties.level);
+      const category =
+        properties.category ?? categoryFromAreas(properties.kind, point, areas.get(level));
+      return {
+        ref: properties.ref,
+        name: properties.name,
+        code: properties.code,
+        kind: properties.kind,
+        levelRef: properties.level,
+        levelLabel: labels.get(level) ?? properties.level,
+        lon: point[0],
+        lat: point[1],
+        category,
+      };
+    })
     .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(a.ref, b.ref));
+}
+
+/** The line under a place's name: its level, its category's name, and its code. */
+export function placeDetail(place: PlaceEntry): string {
+  return [
+    place.levelLabel,
+    place.category === null ? null : CATEGORY_NAMES[place.category],
+    place.code,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+}
+
+export interface CategoryChoice {
+  readonly category: WayfindingCategoryV2;
+  readonly name: string;
+  readonly places: readonly PlaceEntry[];
+}
+
+/**
+ * The categories of the map's look (plan 5.2.1) that have a place among `places`, in
+ * `CATEGORY_ORDER`, each with its places in the order given. Empty for a map with no categories
+ * (a campus, a truck yard): the picker then shows no category buttons.
+ */
+export function categoryChoices(places: readonly PlaceEntry[]): readonly CategoryChoice[] {
+  return CATEGORY_ORDER.flatMap((category) => {
+    const members = places.filter((place) => place.category === category);
+    return members.length === 0
+      ? []
+      : [{ category, name: CATEGORY_NAMES[category], places: members }];
+  });
 }
 
 /**
