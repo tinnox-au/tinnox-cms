@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  NavigationType,
-  Outlet,
-  useLocation,
-  useNavigation,
-  useNavigationType,
-} from 'react-router-dom';
+import { Outlet, useLocation, useNavigation } from 'react-router-dom';
 import { EmergencyBanner } from '../features/emergency/EmergencyBanner.tsx';
 import { EmergencyProvider } from '../features/emergency/EmergencyContext.tsx';
 import { PushProvider } from '../features/push/PushContext.tsx';
@@ -18,6 +12,7 @@ import { NewBuildNotice } from './NewBuildNotice.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { UnsavedWorkContext, useUnsavedWorkValue } from './UnsavedWork.ts';
 import { useMediaQuery } from './useMediaQuery.ts';
+import { useNewPageAtTop } from './useNewPageAtTop.ts';
 
 /** Under this width the sidebar is a drawer (design-system.md, section 4). */
 const DRAWER_QUERY = '(max-width: 899px)';
@@ -35,7 +30,6 @@ const RAIL_QUERY = '(max-width: 1199px)';
  */
 export function AppShell() {
   const { pathname } = useLocation();
-  const navigationType = useNavigationType();
   const navigation = useNavigation();
   const drawerMode = useMediaQuery(DRAWER_QUERY);
 
@@ -75,17 +69,8 @@ export function AppShell() {
   const unsaved = useUnsavedWorkValue();
 
   // --- Navigation: start a new page at its top; after a drawer link, focus the page. ---
+  useNewPageAtTop();
   const focusMainAt = useRef<string | null>(null);
-  const firstPath = useRef(true);
-  useEffect(() => {
-    if (firstPath.current) {
-      firstPath.current = false;
-      return;
-    }
-    // Back and forward keep the scroll position the browser restores.
-    if (navigationType !== NavigationType.Pop) window.scrollTo(0, 0);
-  }, [pathname, navigationType]);
-
   useEffect(() => {
     if (navOpen || focusMainAt.current === null) return;
     if (normalisePath(pathname) !== focusMainAt.current) return;
