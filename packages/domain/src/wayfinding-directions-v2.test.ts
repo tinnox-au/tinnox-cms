@@ -295,21 +295,31 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
 
   it('on foot from the main entrance to a shop on Level 2', () => {
     expect(trip('entrance-main', 'shop-l2-s01', WALK)).toEqual([
-      'From Main Entrance on Ground of Demo Shopping Centre, walk about 10 metres along Main entrance to a left turn.',
-      'Turn left and walk about 45 metres to Lift A.',
-      'Take Lift A up to Level 2.',
-      'Walk about 15 metres to Delphine Dresses.',
-      'Your destination, Delphine Dresses, is on your left.',
+      'From Main Entrance on Ground of Demo Shopping Centre, walk about 50 metres to a left turn.',
+      'Turn left and walk about 3 metres to Escalator B up.',
+      'Take Escalator B up to Level 1.',
+      'Walk about 3 metres to a left turn.',
+      'Turn left and walk about 8 metres along Cross corridor to a left turn.',
+      'Turn left and walk about 3 metres to Escalator C up.',
+      'Take Escalator C up to Level 2.',
+      'Walk about 3 metres to a right turn.',
+      'Turn right and walk about 20 metres along Cross corridor towards Food Court.',
+      'Turn right near Food Court and walk about 25 metres along Concourse to a left turn.',
+      'Turn left and walk about 8 metres to Delphine Dresses.',
+      'Your destination, Delphine Dresses, is ahead.',
     ]);
   });
 
   it('step-free for the same trip', () => {
     expect(trip('entrance-main', 'shop-l2-s01', STEP_FREE)).toEqual([
-      'From Main Entrance on Ground of Demo Shopping Centre, go about 10 metres along Main entrance to a left turn.',
-      'Turn left and go about 45 metres to Lift A.',
+      'From Main Entrance on Ground of Demo Shopping Centre, go about 40 metres to a left turn.',
+      'Turn left and go about 45 metres along Concourse to a left turn.',
+      'Turn left and go about 25 metres to Lift A.',
       'Take Lift A up to Level 2.',
-      'Go about 15 metres to Delphine Dresses.',
-      'Your destination, Delphine Dresses, is on your left.',
+      'Go about 25 metres to a right turn.',
+      'Turn right and go about 20 metres along Concourse to a right turn.',
+      'Turn right and go about 8 metres to Delphine Dresses.',
+      'Your destination, Delphine Dresses, is ahead.',
     ]);
   });
 
@@ -330,14 +340,18 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
       'From Stairs B on Car park of Demo Shopping Centre, go to the path, then turn right and walk about 1 metre.',
       'Take Stairs B up to Level 1.',
     ]);
-    expect(trip('shop-l1-n08', 'gate', WALK)).toContain('Take Escalator B down to Ground.');
+    // With the exit-only door shut, the way out is down Escalator B and through the main entrance.
+    expect(trip('shop-l1-n04', 'gate', WALK, { closed: { connectors: ['door-exit'] } })).toContain(
+      'Take Escalator B down to Ground.',
+    );
   });
 
   it('from a shop on Level 1 out through the exit-only door', () => {
     const closed = { connectors: ['door-main', 'door-east'] };
     expect(trip('shop-l1-s01', 'gate', WALK, { closed })).toEqual([
-      'From Alder Outfitters on Level 1 of Demo Shopping Centre, go to the path, then turn left and walk about 5 metres to a right turn.',
-      'Turn right and walk about 10 metres to Stairs A.',
+      'From Alder Outfitters on Level 1 of Demo Shopping Centre, go to the path, then walk about 8 metres to a left turn.',
+      'Turn left and walk about 40 metres along Concourse to a left turn.',
+      'Turn left and walk about 15 metres to Stairs A.',
       'Take Stairs A down to Ground.',
       'Walk about 15 metres to a left turn.',
       'Turn left and walk about 15 metres along West exit to West exit (exit only).',
