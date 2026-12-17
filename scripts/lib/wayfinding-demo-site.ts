@@ -2,6 +2,7 @@ import {
   WAYFINDING_FORMAT_V2,
   type WayfindingAreaKindV2,
   type WayfindingAreaV2,
+  type WayfindingCategoryV2,
   type WayfindingConnectorKind,
   type WayfindingConnectorV2,
   type WayfindingCoordinate,
@@ -82,14 +83,31 @@ type LevelRef = 'outside' | 'b1' | ShopLevel;
 
 type ShopKind = 'shop' | 'food' | 'cafe';
 type GapKind = 'main' | 'east' | 'exit' | 'service';
+/** How a shop's logo is drawn (`logoSvg`): its letters, or one of two plain marks, or none. */
+type Mark = 'letters' | 'cross' | 'wave' | 'none';
 type Slot =
-  | { readonly id: string; readonly width: number; readonly name: string; readonly kind: ShopKind }
+  | {
+      readonly id: string;
+      readonly width: number;
+      readonly name: string;
+      readonly category: WayfindingCategoryV2;
+      readonly kind: ShopKind;
+      readonly mark: Mark;
+    }
   | { readonly width: number; readonly gap: GapKind };
-const shop = (id: string, width: number, name: string, kind: ShopKind = 'shop'): Slot => ({
+const shop = (
+  id: string,
+  width: number,
+  name: string,
+  category: WayfindingCategoryV2,
+  options: { kind?: ShopKind; mark?: Mark } = {},
+): Slot => ({
   id,
   width,
   name,
-  kind,
+  category,
+  kind: options.kind ?? 'shop',
+  mark: options.mark ?? 'letters',
 });
 const gap = (width: number, what: GapKind): Slot => ({ width, gap: what });
 
@@ -109,85 +127,94 @@ export interface Sides {
 export const SHOPS: Record<ShopLevel, Sides> = {
   g: {
     south: [
-      shop('s01', 14, 'Marlow Threads'),
-      shop('s02', 14, 'Gwindle Gifts'),
-      shop('s03', 14, 'Kestrel Footwear'),
-      shop('s04', 15, 'Lantern Lane Pharmacy'),
+      shop('s01', 28, 'Harlow & Finch', 'major'),
+      shop('s03', 14, 'Sole Street', 'fashion'),
+      shop('s04', 15, 'Bright Pharmacy', 'health', { mark: 'cross' }),
       gap(20, 'main'),
-      shop('s05', 14, 'Wren & Willow Books'),
-      shop('s06', 15, 'Copper Kettle Cafe', 'cafe'),
-      shop('s07', 14, 'Juniper Optical'),
-      shop('s08', 14, 'Saltbush Sports'),
+      shop('s05', 14, 'Wren & Willow Books', 'leisure'),
+      shop('s06', 15, 'Bean Theory', 'food', { kind: 'cafe' }),
+      shop('s07', 14, 'Juniper Optical', 'health'),
+      shop('s08', 14, 'Saltbush Sports', 'leisure'),
     ],
     north: [
-      shop('n01', 16, 'Nimbus Phones'),
-      shop('n02', 16, 'Ochre Home & Garden'),
-      shop('n03', 15, 'Thistle Toys'),
-      shop('n04', 14, 'Quill & Ink Stationery'),
-      shop('n05', 14, 'Fennel Bakehouse', 'food'),
+      shop('n01', 16, 'Volt Mobile', 'technology'),
+      shop('n02', 16, 'Ochre Home & Garden', 'home'),
+      shop('n03', 15, 'Orbit Toys', 'leisure'),
+      shop('n04', 14, 'Quill & Ink Stationery', 'services', { mark: 'none' }),
+      shop('n05', 14, 'Koto Sushi', 'food', { kind: 'food' }),
       gap(24, 'service'),
-      shop('n06', 12, 'Hobbleby Furniture'),
-      shop('n07', 12, 'Harbourlight Jewellers'),
-      shop('n08', 11, 'Zimbly Kids Wear'),
+      shop('n08', 35, 'Greenway Market', 'major'),
     ],
     west: [
-      shop('w01', 24, 'Tidewater Travel'),
+      shop('w01', 24, 'Tidewater Travel', 'services'),
       gap(10, 'exit'),
-      shop('w02', 24, 'Bramble Florist'),
+      shop('w02', 24, 'Bramble Florist', 'home', { mark: 'none' }),
     ],
     east: [
-      shop('e01', 24, 'Cobble Lane Shoes'),
+      shop('e01', 24, 'Cobble Lane Leather', 'fashion'),
       gap(10, 'east'),
-      shop('e02', 24, 'Brillox Electronics'),
+      shop('e02', 24, 'Brillox Electronics', 'technology'),
     ],
   },
   l1: {
     south: [
-      shop('s01', 16, 'Alder Outfitters'),
-      shop('s02', 12, 'Pebble Pets'),
-      shop('s03', 18, 'Moss & Cedar Skincare'),
-      shop('s04', 18, 'Orchard Fresh Juice', 'food'),
-      shop('s05', 12, 'Ironbark Tools'),
-      shop('s06', 16, 'Linen & Lark'),
-      shop('s07', 16, 'Sparrow Games'),
-      shop('s08', 26, 'Quartz Watches'),
+      shop('s01', 16, 'Alder Outfitters', 'fashion'),
+      shop('s02', 12, 'Pebble Pets', 'leisure'),
+      shop('s03', 18, 'Moss & Cedar Skincare', 'health'),
+      shop('s04', 18, 'Orchard Fresh Juice', 'food', { kind: 'food' }),
+      shop('s05', 12, 'Ironbark Tools', 'home', { mark: 'none' }),
+      shop('s06', 16, 'Linen & Lark', 'home'),
+      shop('s07', 16, 'Sparrow Games', 'leisure'),
+      shop('s08', 26, 'Quartz Watches', 'fashion'),
     ],
     north: [
-      shop('n01', 14, 'Larkspur Ladies Wear'),
-      shop('n02', 14, 'Bellbird Baby'),
-      shop('n03', 18, 'Rowan Menswear'),
-      shop('n04', 16, 'Tansy Tea House', 'cafe'),
-      shop('n05', 14, 'Cinder Pizza Bar', 'food'),
-      shop('n06', 18, 'Mosaic Crafts'),
-      shop('n07', 20, 'Pewter & Plum Homewares'),
-      shop('n08', 20, 'Zephyr Cycles'),
+      shop('n01', 14, 'Loom', 'fashion'),
+      shop('n02', 14, 'Bellbird Baby', 'fashion'),
+      shop('n03', 18, 'Rowan Menswear', 'fashion'),
+      shop('n04', 16, 'Tansy Tea House', 'food', { kind: 'cafe' }),
+      shop('n05', 14, 'Cinder Pizza Bar', 'food', { kind: 'food' }),
+      shop('n06', 18, 'Mosaic Crafts', 'leisure'),
+      shop('n07', 20, 'Pewter & Plum Homewares', 'home'),
+      shop('n08', 20, 'Zephyr Cycles', 'leisure'),
     ],
-    west: [shop('w01', 31, "Gilly's Music"), shop('w02', 27, 'Hollow Oak Antiques')],
-    east: [shop('e01', 27, 'Sunfern Beauty'), shop('e02', 31, 'Tern Phone Repair')],
+    west: [
+      shop('w01', 31, 'Ashgrove Department Store', 'major'),
+      shop('w02', 27, "Gilly's Music", 'leisure'),
+    ],
+    east: [
+      shop('e01', 27, 'Sunfern Beauty', 'health'),
+      shop('e02', 31, 'Halcyon Cinemas', 'major'),
+    ],
   },
   l2: {
     south: [
-      shop('s01', 20, 'Delphine Dresses'),
-      shop('s02', 14, 'Kite Hobby Shop'),
-      shop('s03', 16, 'Bluegum Outdoors'),
-      shop('s04', 16, 'Rivet Denim'),
-      shop('s05', 14, 'Lumen Lighting'),
-      shop('s06', 18, 'Cornflower Cards'),
-      shop('s07', 14, "Poppy's Pretzels", 'food'),
-      shop('s08', 22, 'Teal Tea Bar', 'cafe'),
+      shop('s01', 20, 'Delphine Dresses', 'fashion'),
+      shop('s02', 14, 'Kite Hobby Shop', 'leisure'),
+      shop('s03', 16, 'Bluegum Outdoors', 'leisure'),
+      shop('s04', 16, 'Rivet Denim', 'fashion'),
+      shop('s05', 14, 'Lumen Lighting', 'home'),
+      shop('s06', 18, 'Gwindle Gifts', 'home'),
+      shop('s07', 14, "Poppy's Pretzels", 'food', { kind: 'food' }),
+      shop('s08', 22, 'Teal Tea Bar', 'food', { kind: 'cafe' }),
     ],
     north: [
-      shop('n01', 14, 'Marigold Maternity'),
-      shop('n02', 20, 'Basalt Bags'),
-      shop('n03', 16, 'Quorra Spice Kitchen', 'food'),
-      shop('n04', 14, 'Opal Gym Wear'),
-      shop('n05', 18, 'Skylark Sleep Shop'),
-      shop('n06', 18, 'Gumnut Gifts'),
-      shop('n07', 14, 'Ripple Swimwear'),
-      shop('n08', 20, 'Parlour Hair Studio'),
+      shop('n01', 14, 'Marigold Maternity', 'fashion'),
+      shop('n02', 20, 'Basalt Bags', 'fashion'),
+      shop('n03', 16, 'Quorra Spice Kitchen', 'food', { kind: 'food' }),
+      shop('n04', 14, 'Opal Gym Wear', 'fashion'),
+      shop('n05', 18, 'Skylark Sleep Shop', 'home'),
+      shop('n06', 18, 'Gumnut Gifts', 'home', { mark: 'none' }),
+      shop('n07', 14, 'Tidal Swim', 'fashion', { mark: 'wave' }),
+      shop('n08', 20, 'Parlour Hair Studio', 'services'),
     ],
-    west: [shop('w01', 24, 'Nook Cushions'), shop('w02', 34, 'Cask & Crumb Bakery', 'food')],
-    east: [shop('e01', 34, 'Willet & Co. Tailors'), shop('e02', 24, 'Bayleaf Bistro', 'food')],
+    west: [
+      shop('w01', 24, 'Nook Cushions', 'home', { mark: 'none' }),
+      shop('w02', 34, 'Ironwood Fitness', 'major'),
+    ],
+    east: [
+      shop('e01', 34, 'Corvid Electronics Superstore', 'major'),
+      shop('e02', 24, 'Mesa Grill', 'food', { kind: 'food' }),
+    ],
   },
 };
 
@@ -373,11 +400,13 @@ class Builder {
     name: string | null,
     rings: readonly Corners[],
     audience: 'public' | 'hidden' = 'public',
+    category?: WayfindingCategoryV2,
   ): void {
     this.areas.push({
       type: 'Feature',
       geometry: { type: 'Polygon', coordinates: rings.map(ringOf) },
-      properties: { ref, level, kind, name, audience },
+      // A feature with no category leaves the member out: the format refuses null.
+      properties: { ref, level, kind, name, audience, ...(category && { category }) },
     });
   }
 
@@ -387,7 +416,12 @@ class Builder {
     kind: WayfindingPlaceKindV2,
     name: string,
     at: Metres,
-    extra: { code?: string; audience?: 'public' | 'hidden' } = {},
+    extra: {
+      code?: string;
+      audience?: 'public' | 'hidden';
+      category?: WayfindingCategoryV2;
+      logo?: string;
+    } = {},
   ): void {
     this.places.push({
       type: 'Feature',
@@ -399,6 +433,8 @@ class Builder {
         name,
         code: extra.code ?? null,
         audience: extra.audience ?? 'public',
+        ...(extra.category && { category: extra.category }),
+        ...(extra.logo && { logo: extra.logo }),
       },
     });
   }
@@ -575,9 +611,11 @@ function shopsOf(b: Builder, level: ShopLevel, shops: Record<ShopLevel, Sides>):
         continue;
       }
       const ref = `shop-${level}-${slot.id}`;
-      b.area(ref, level, 'shop', slot.name, [band.rect(from, to)]);
+      b.area(ref, level, 'shop', slot.name, [band.rect(from, to)], 'public', slot.category);
       b.place(ref, level, slot.kind, slot.name, band.door((from + to) / 2), {
         code: `${code}.${slot.id.toUpperCase()}`,
+        category: slot.category,
+        ...(slot.mark !== 'none' && { logo: logoRef(slot.name) }),
       });
     }
   }
@@ -592,24 +630,48 @@ function shopLevel(b: Builder, level: ShopLevel, shops: Record<ShopLevel, Sides>
   ]);
   shopsOf(b, level, shops);
 
-  b.area(`toilets-${level}`, level, 'toilet', 'Toilets', [box(350, 17, 362, 27)]);
-  b.place(`toilets-${level}`, level, 'toilet', 'Toilets', [356, 15.5]);
-  b.area(`toilets-acc-${level}`, level, 'toilet', 'Accessible toilet', [box(364, 17, 372, 27)]);
-  b.place(`toilets-acc-${level}`, level, 'accessible_toilet', 'Accessible Toilet', [368, 15.5]);
+  const services = { category: 'services' } as const;
+  b.area(
+    `toilets-${level}`,
+    level,
+    'toilet',
+    'Toilets',
+    [box(350, 17, 362, 27)],
+    'public',
+    'services',
+  );
+  b.place(`toilets-${level}`, level, 'toilet', 'Toilets', [356, 15.5], services);
+  b.area(
+    `toilets-acc-${level}`,
+    level,
+    'toilet',
+    'Accessible toilet',
+    [box(364, 17, 372, 27)],
+    'public',
+    'services',
+  );
+  b.place(
+    `toilets-acc-${level}`,
+    level,
+    'accessible_toilet',
+    'Accessible Toilet',
+    [368, 15.5],
+    services,
+  );
 
   if (level === 'g') {
-    b.place('info-g', 'g', 'information', 'Information Desk', [381.5, 8]);
-    b.place('atm-g-1', 'g', 'atm', 'ATM 1', [394, 15.5]);
-    b.place('atm-g-2', 'g', 'atm', 'ATM 2', [402, 15.5]);
+    b.place('info-g', 'g', 'information', 'Information Desk', [381.5, 8], services);
+    b.place('atm-g-1', 'g', 'atm', 'ATM 1', [394, 15.5], services);
+    b.place('atm-g-2', 'g', 'atm', 'ATM 2', [402, 15.5], services);
     b.place('aed-g', 'g', 'aed', 'Defibrillator (AED)', [420, 15.5]);
-    b.place('first-aid-g', 'g', 'first_aid', 'First Aid', [428, 15.5]);
+    b.place('first-aid-g', 'g', 'first_aid', 'First Aid', [428, 15.5], { category: 'health' });
     b.place('entrance-main', 'g', 'entrance', 'Main Entrance', [380, 1.5]);
     b.place('entrance-east', 'g', 'entrance', 'East Entrance', [458.5, 40]);
     b.place('entrance-exit', 'g', 'entrance', 'West Exit', [301.5, 40]);
   }
   if (level === 'l2') {
-    b.area('food-court', 'l2', 'other', 'Food Court', [box(384, 17, 430, 45)]);
-    b.place('food-court', 'l2', 'food', 'Food Court', [400, 15.5]);
+    b.area('food-court', 'l2', 'other', 'Food Court', [box(384, 17, 430, 45)], 'public', 'food');
+    b.place('food-court', 'l2', 'food', 'Food Court', [400, 15.5], { category: 'food' });
   }
 
   // The cross corridor, in line with the main entrance; the loop is cut where it joins.
@@ -795,6 +857,88 @@ function levelFeature(spec: LevelSpec): WayfindingLevelV2 {
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Logos: one small invented mark per shop, drawn here from its name, so that the tables above stay
+// the only place a shop is written down. A logo is a square SVG of shapes and at most two letters
+// of plain text, with no script, link, image, font file or style sheet: it is shown in an <img>.
+
+/** The reference of a shop's logo: its name in lower case, in letters, digits and hyphens. */
+export function logoRef(name: string): string {
+  return name
+    .toLowerCase()
+    .replaceAll("'", '')
+    .replaceAll('&', ' and ')
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    .replaceAll(/^-|-$/g, '');
+}
+
+/** Dark enough to hold white letters at 30 px. */
+const LOGO_COLOURS = [
+  '#5b3fc4',
+  '#b4430c',
+  '#0f766e',
+  '#1d4ed8',
+  '#be123c',
+  '#4d7c0f',
+  '#a16207',
+  '#334155',
+  '#0e7490',
+  '#9d174d',
+] as const;
+
+/** One or two letters: the first two of a one-word name, else the first of the first two words. */
+function lettersOf(name: string): string {
+  const words = name.split(/[^A-Za-z0-9]+/).filter((w) => w !== '' && w !== 'Co');
+  const [first = '?', second] = words;
+  return second === undefined
+    ? first.slice(0, 2)
+    : `${first.slice(0, 1)}${second.slice(0, 1)}`.toUpperCase();
+}
+
+/** The SVG of one logo: a coloured shape and its letters, or a plain mark. */
+export function logoSvg(name: string, mark: Exclude<Mark, 'none'> = 'letters'): string {
+  const seed = [...name].reduce((sum, c) => sum + c.charCodeAt(0), 0);
+  const colour = LOGO_COLOURS[seed % LOGO_COLOURS.length] ?? '#334155';
+  const shapes = ['circle', 'square', 'diamond', 'hexagon', 'tab'] as const;
+  // The plain marks fill a circle; letters sit in any shape.
+  const shape = mark === 'letters' ? shapes[seed % shapes.length] : 'circle';
+  const body = {
+    circle: `<circle cx="32" cy="32" r="30" fill="${colour}"/>`,
+    square: `<rect x="3" y="3" width="58" height="58" rx="12" fill="${colour}"/>`,
+    diamond: `<polygon points="32,2 62,32 32,62 2,32" fill="${colour}"/>`,
+    hexagon: `<polygon points="32,3 58,17.5 58,46.5 32,61 6,46.5 6,17.5" fill="${colour}"/>`,
+    tab: `<rect x="3" y="12" width="58" height="40" rx="20" fill="${colour}"/>`,
+  }[shape ?? 'circle'];
+  let inside: string;
+  if (mark === 'cross') {
+    inside = '<path d="M26 14h12v12h12v12H38v12H26V38H14V26h12z" fill="#fff"/>';
+  } else if (mark === 'wave') {
+    inside =
+      '<path d="M12 28q5-8 10 0t10 0t10 0t10 0M12 40q5-8 10 0t10 0t10 0t10 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>';
+  } else {
+    const letters = lettersOf(name);
+    const size = letters.length > 1 ? 24 : 30;
+    inside = `<text x="32" y="${32 + size * 0.36}" font-family="Helvetica,Arial,sans-serif" font-size="${size}" font-weight="700" text-anchor="middle" fill="#fff">${letters}</text>`;
+  }
+  const colourOf = mark === 'cross' ? '#0f766e' : mark === 'wave' ? '#1d4ed8' : colour;
+  const filled = body.replace(colour, colourOf);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${filled}${inside}</svg>\n`;
+}
+
+/** Every logo of the shops, by reference: the files of dev-map-v2/logos. */
+export function buildWayfindingDemoLogos(
+  shops: Record<ShopLevel, Sides> = SHOPS,
+): ReadonlyMap<string, string> {
+  const logos = new Map<string, string>();
+  for (const sides of Object.values(shops)) {
+    for (const slot of [...sides.south, ...sides.north, ...sides.west, ...sides.east]) {
+      if ('gap' in slot || slot.mark === 'none') continue;
+      logos.set(logoRef(slot.name), logoSvg(slot.name, slot.mark));
+    }
+  }
+  return logos;
+}
+
 /** The demo shopping centre as a format 2 document. */
 export function buildWayfindingDemoSite(shops: Record<ShopLevel, Sides> = SHOPS): WayfindingMapV2 {
   const b = new Builder();
@@ -808,10 +952,12 @@ export function buildWayfindingDemoSite(shops: Record<ShopLevel, Sides> = SHOPS)
       const kind = AREA_KIND[spec.kind];
       if (kind === undefined) continue;
       const { area, door } = insideLoop(at);
-      b.area(`${spec.ref}-${level}`, level, kind, spec.name, [area]);
+      b.area(`${spec.ref}-${level}`, level, kind, spec.name, [area], 'public', 'services');
       const placeKind = PLACE_KIND[spec.kind];
       if (placeKind !== undefined) {
-        b.place(`${spec.ref}-${level}`, level, placeKind, spec.name, door);
+        b.place(`${spec.ref}-${level}`, level, placeKind, spec.name, door, {
+          category: 'services',
+        });
       }
     }
   }

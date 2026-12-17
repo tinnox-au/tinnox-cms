@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -10,6 +10,7 @@ import {
 } from '@tinnox/contracts';
 import {
   SHOPS,
+  buildWayfindingDemoLogos,
   buildWayfindingDemoSite,
   metresOf,
   renderWayfindingDemoSite,
@@ -18,6 +19,9 @@ import {
 
 const FILE = fileURLToPath(
   new URL('../../apps/wayfinding-web/dev-map-v2/shopping-centre.json', import.meta.url),
+);
+const LOGO_DIR = fileURLToPath(
+  new URL('../../apps/wayfinding-web/dev-map-v2/logos/', import.meta.url),
 );
 const map = buildWayfindingDemoSite();
 
@@ -112,9 +116,11 @@ describe('the demo shopping centre', () => {
     expect(map.buildings.features.map((b) => b.properties.ref)).toEqual(['centre']);
 
     const all = map.areas.features.filter((a) => a.properties.kind === 'shop');
-    expect(all).toHaveLength(60);
+    // The anchor tenants are each one wide shop in place of two or three: seventeen shops on the
+    // ground, twenty on each of the others.
+    expect(all).toHaveLength(57);
     for (const level of ['g', 'l1', 'l2']) {
-      expect(shops(level)).toHaveLength(20);
+      expect(shops(level)).toHaveLength(level === 'g' ? 17 : 20);
       for (const kind of ['toilet', 'accessible_toilet']) {
         const here = map.places.features.filter(
           (p) => p.properties.level === level && p.properties.kind === kind,
@@ -127,7 +133,7 @@ describe('the demo shopping centre', () => {
       const at = levelOf(s.properties.ref ?? '');
       expect(at?.properties.name).toBe(s.properties.name);
     }
-    expect(new Set(all.map((s) => s.properties.name)).size).toBe(60);
+    expect(new Set(all.map((s) => s.properties.name)).size).toBe(57);
     const kinds = (kind: string) => count(map.places.features, (p) => p.properties.kind === kind);
     expect([kinds('information'), kinds('atm'), kinds('aed'), kinds('first_aid')]).toEqual([
       1, 2, 1, 1,
@@ -187,7 +193,14 @@ describe('the demo shopping centre', () => {
     const g = SHOPS.g;
     const [first, second, ...rest] = g.south;
     if (first === undefined || second === undefined) throw new Error('the table is short');
-    const extra = { id: 's99', width: 6, name: 'Extra Shop', kind: 'shop' } as const;
+    const extra = {
+      id: 's99',
+      width: 6,
+      name: 'Extra Shop',
+      category: 'services',
+      kind: 'shop',
+      mark: 'none',
+    } as const;
     const wider = buildWayfindingDemoSite({
       ...SHOPS,
       g: { ...g, south: [first, extra, second, ...rest] },
@@ -330,5 +343,88 @@ describe('the demo shopping centre', () => {
         }
       });
     }
+  });
+
+  it('gives every shop and its place a category, and each shop level two anchor tenants', () => {
+    for (const shop of map.areas.features.filter((a) => a.properties.kind === 'shop')) {
+      const place = levelOf(shop.properties.ref ?? '');
+      expect(shop.properties.category, shop.properties.name ?? '').toBeDefined();
+      expect(place?.properties.category).toBe(shop.properties.category);
+    }
+    for (const level of ['g', 'l1', 'l2']) {
+      const majors = map.areas.features.filter(
+        (a) => a.properties.level === level && a.properties.category === 'major',
+      );
+      expect(majors, level).toHaveLength(2);
+    }
+    // A feature with none leaves the member out, and the format has no null.
+    const corridor = map.areas.features.find((a) => a.properties.ref === 'corridor-g');
+    expect(corridor?.properties).not.toHaveProperty('category');
+    // The mockup's categories are all in use.
+    const used = new Set(map.places.features.map((p) => p.properties.category));
+    for (const category of [
+      'fashion',
+      'food',
+      'health',
+      'services',
+      'leisure',
+      'home',
+      'technology',
+    ]) {
+      expect(used.has(category as never), category).toBe(true);
+    }
+  });
+
+  it('uses the invented names of the approved mockup', () => {
+    const names = new Set(map.places.features.map((p) => p.properties.name));
+    for (const name of ['Harlow & Finch', 'Greenway Market', 'Koto Sushi', 'Bean Theory', 'Loom']) {
+      expect(names.has(name), name).toBe(true);
+    }
+  });
+});
+
+describe('the logos of the demo shopping centre', () => {
+  const used = new Set(
+    map.places.features.flatMap((p) =>
+      p.properties.logo === undefined ? [] : [p.properties.logo],
+    ),
+  );
+  const files = readdirSync(LOGO_DIR).sort();
+
+  it('are on most shops and not all, so that the fallback is shown too', () => {
+    const shopPlaces = map.places.features.filter(
+      (p) => levelOf(p.properties.ref ?? '') && p.properties.code,
+    );
+    const withLogo = shopPlaces.filter((p) => p.properties.logo !== undefined);
+    expect(withLogo.length).toBeGreaterThan(shopPlaces.length / 2);
+    expect(withLogo.length).toBeLessThan(shopPlaces.length);
+    expect(map.places.features.filter((p) => p.properties.logo === null)).toEqual([]);
+  });
+
+  it('each have a file, and every file is used', () => {
+    expect(files).toEqual([...used].map((ref) => `${ref}.svg`).sort());
+  });
+
+  it('are the files the generator writes', () => {
+    const made = buildWayfindingDemoLogos();
+    expect([...made.keys()].sort()).toEqual([...used].sort());
+    for (const [ref, svg] of made) {
+      expect(readFileSync(`${LOGO_DIR}${ref}.svg`, 'utf8'), ref).toBe(svg);
+    }
+  });
+
+  it.each(files)('%s is a small square mark with nothing active in it', (file) => {
+    const svg = readFileSync(`${LOGO_DIR}${file}`, 'utf8');
+    expect(Buffer.byteLength(svg)).toBeLessThan(2048);
+    expect(svg).toMatch(/^<svg [^>]*viewBox="0 0 64 64"/);
+    expect(svg).not.toMatch(/<script/i);
+    expect(svg).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(svg).not.toMatch(/href/i);
+    expect(svg).not.toMatch(/<image/i);
+    expect(svg).not.toMatch(/<foreignObject/i);
+    expect(svg).not.toMatch(/url\(/i);
+    expect(svg).not.toMatch(/<style|@import|@font-face/i);
+    // The only address in it is the SVG namespace.
+    expect(svg.match(/https?:\/\/[^"\s]*/g)).toEqual(['http://www.w3.org/2000/svg']);
   });
 });
