@@ -11,6 +11,38 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * A sentence from its parts: our own words as text nodes, each name from the map in an element
+ * of its own (`<span class="name">`, shown in bold between quotation marks by the stylesheet), so
+ * a name never reads as part of an instruction. Text only; never HTML.
+ */
+export function partNodes(parts: readonly { kind: 'text' | 'name'; text: string }[]): Node[] {
+  return parts.map((part) =>
+    part.kind === 'text'
+      ? document.createTextNode(part.text)
+      : el('span', { className: 'name', text: part.text }),
+  );
+}
+
+const shownParts = new WeakMap<HTMLElement, string>();
+
+/**
+ * Sets an element to a sentence of parts (our words as text, each name in an element of its own),
+ * and hides it when there is none. Unchanged parts are not written again, so a live region
+ * announces a line only when it really changes.
+ */
+export function setParts(
+  node: HTMLElement,
+  parts: readonly { kind: 'text' | 'name'; text: string }[] | null,
+): void {
+  const signature = parts === null ? '' : JSON.stringify(parts);
+  if (shownParts.get(node) !== signature) {
+    shownParts.set(node, signature);
+    node.replaceChildren(...(parts === null ? [] : partNodes(parts)));
+  }
+  node.hidden = parts === null;
+}
+
 export function requireElement<T extends HTMLElement>(
   id: string,
   type: { new (): T; prototype: T },

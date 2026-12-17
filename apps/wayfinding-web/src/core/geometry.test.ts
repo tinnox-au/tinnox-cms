@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, circleRing, mapBounds, recentreBounds } from './geometry.ts';
-import { at, devMap } from './site.test-support.ts';
+import {
+  boundsOf,
+  circleRing,
+  distanceBetweenM,
+  levelBounds,
+  mapBounds,
+  recentreBounds,
+} from './geometry.ts';
+import { at, devChecked, shoppingCentre } from './site.test-support.ts';
 
 /** Metres between two nearby coordinates, by the test's own flat-earth sum. */
 function metres(a: readonly [number, number], b: readonly [number, number]): number {
@@ -34,15 +41,14 @@ describe('boundsOf and mapBounds', () => {
     expect(recentreBounds(null, null, null)).toBeNull();
   });
 
-  it('holds every road, place and area of the development map', () => {
-    const map = devMap();
+  it('holds every path and place of the development map', () => {
+    const map = devChecked().map;
     const bounds = mapBounds(map);
     if (bounds === null) throw new Error('expected bounds');
     const [[west, south], [east, north]] = bounds;
     const points = [
-      ...map.roads.features.flatMap((road) => road.geometry.coordinates),
+      ...map.paths.features.flatMap((path) => path.geometry.coordinates),
       ...map.places.features.map((place) => place.geometry.coordinates),
-      ...map.areas.features.flatMap((area) => area.geometry.coordinates.flat()),
     ];
     for (const [lon, lat] of points) {
       expect(lon).toBeGreaterThanOrEqual(west);
@@ -54,6 +60,27 @@ describe('boundsOf and mapBounds', () => {
     expect(metres([west, south], [east, north])).toBeLessThan(1000);
     expect(Math.abs(west - 135)).toBeLessThan(0.01);
     expect(Math.abs(south + 30)).toBeLessThan(0.01);
+  });
+
+  it('fits one level to what is on it, not to its outline', () => {
+    const map = shoppingCentre().map;
+    const ground = levelBounds(map, 'g');
+    const whole = mapBounds(map);
+    if (ground === null || whole === null) throw new Error('expected bounds');
+    // The ground floor lies within the box of the whole site.
+    expect(ground[0][0]).toBeGreaterThanOrEqual(whole[0][0]);
+    expect(ground[1][1]).toBeLessThanOrEqual(whole[1][1]);
+    // References compare as the map compares them, and a level with nothing on it has none.
+    expect(levelBounds(map, 'G')).toEqual(ground);
+    expect(levelBounds(map, 'no-such-level')).toBeNull();
+  });
+});
+
+describe('distanceBetweenM', () => {
+  it('is the flat-earth distance between two nearby coordinates', () => {
+    expect(distanceBetweenM(at(0, 0), at(30, 40))).toBeCloseTo(50, 0);
+    expect(distanceBetweenM(at(0, 0), at(0, 0))).toBe(0);
+    expect(distanceBetweenM(at(-10, 5), at(10, 5))).toBeCloseTo(20, 0);
   });
 });
 

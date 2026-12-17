@@ -1,5 +1,6 @@
 /// <reference types="node" />
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -9,9 +10,11 @@ import {
   assertPolicyMeta,
   DEFAULT_DEV_MAP_DIR,
   HEADER_POLICY,
+  MAX_SERVED_BYTES,
   mapFileFor,
   POLICY,
   resolveDevMapDir,
+  resolveDevSiteDir,
   SECURITY_HEADERS,
   wayfindingPlugin,
 } from '../build/wayfinding-plugin.mjs';
@@ -142,7 +145,7 @@ describe('wayfinding build checks', () => {
     expect(live).toContain('id="status"');
     expect(live).not.toContain('route-length');
     expect(INDEX).toMatch(/<p id="route-length"[^>]*>/);
-    const order = ['status-panel', 'map-panel', 'destinations'].map((id) =>
+    const order = ['status-panel', 'map-panel', 'steps-panel', 'choose-panel'].map((id) =>
       INDEX.indexOf(`id="${id}"`),
     );
     expect(order.every((at) => at > 0)).toBe(true);
@@ -177,8 +180,25 @@ describe('wayfinding build checks', () => {
   });
 });
 
+describe('the development Caddy edge serves site.json as the Vite servers do', () => {
+  it('takes the same variable, a fixed name, no-store and a content type, and 404 when unset', () => {
+    const start = CADDYFILE.indexOf('handle @sitefile {');
+    expect(start).toBeGreaterThan(0);
+    const handle = CADDYFILE.slice(start, CADDYFILE.indexOf('file_server', start));
+    expect(handle).toContain('root * "{$WAYFINDING_DEV_SITE_DIR}"');
+    expect(handle).toContain('uri strip_prefix /map');
+    expect(handle).toContain('header Cache-Control "no-store"');
+    expect(handle).toContain('header Content-Type "application/json"');
+    // The name is not taken from the request; the headers are the one block for every response.
+    expect(CADDYFILE).toContain(
+      '@mapfile path /map/roads.geojson /map/places.geojson /map/areas.geojson',
+    );
+  });
+});
+
 describe('the dev and preview map files', () => {
-  it('serves exactly the three file names under /map/', () => {
+  it('serves exactly the three file names, and the one format 2 name, under /map/', () => {
+    expect(mapFileFor('/map/site.json?x=1')).toEqual({ status: 200, name: 'site.json' });
     expect(mapFileFor('/map/roads.geojson')).toEqual({ status: 200, name: 'roads.geojson' });
     expect(mapFileFor('/map/places.geojson?x=1')).toEqual({ status: 200, name: 'places.geojson' });
     expect(mapFileFor('/map/areas.geojson')).toEqual({ status: 200, name: 'areas.geojson' });
@@ -195,6 +215,13 @@ describe('the dev and preview map files', () => {
     '/map/sub/roads.geojson',
     '/map/ROADS.geojson',
     '/map/roads.json',
+    '/map/Site.json',
+    '/map/site.JSON',
+    '/map/site.json/',
+    '/map/site%2ejson',
+    '/map/sub/site.json',
+    '/map/shopping-centre.json',
+    '/map/site.geojson',
     '/map/roads%2egeojson',
     '/map/roads.geojson%00',
   ])('refuses %s', (path) => {
@@ -220,10 +247,72 @@ describe('the dev and preview map files', () => {
   });
 });
 
+describe('the format 2 map file of the dev and preview servers and of Caddy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wayfinding-site-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('takes WAYFINDING_DEV_SITE_DIR only as an absolute directory with a site.json in it, else none', () => {
+    writeFileSync(join(dir, 'site.json'), '{}');
+    expect(resolveDevSiteDir(undefined)).toBeNull();
+    expect(resolveDevSiteDir('')).toBeNull();
+    expect(resolveDevSiteDir(dir)).toBe(dir);
+    expect(() => resolveDevSiteDir('some/dir')).toThrow(/absolute/);
+    expect(() => resolveDevSiteDir(join(dir, 'site.json'))).toThrow(/not a directory/);
+    expect(() => resolveDevSiteDir(join(dir, 'missing'))).toThrow(/not a directory/);
+    const empty = mkdtempSync(join(tmpdir(), 'wayfinding-site-empty-'));
+    afterAll(() => rmSync(empty, { recursive: true, force: true }));
+    expect(() => resolveDevSiteDir(empty)).toThrow(/has no site\.json/);
+  });
+
+  it('refuses a site.json that is a symbolic link, at start-up, with a clear error', () => {
+    const linked = mkdtempSync(join(tmpdir(), 'wayfinding-site-link-'));
+    afterAll(() => rmSync(linked, { recursive: true, force: true }));
+    writeFileSync(join(linked, 'elsewhere.json'), '{}');
+    symlinkSync(join(linked, 'elsewhere.json'), join(linked, 'site.json'));
+    expect(() => resolveDevSiteDir(linked)).toThrow(/symbolic link, which is refused/);
+    // A directory called site.json is not a file either.
+    const odd = mkdtempSync(join(tmpdir(), 'wayfinding-site-odd-'));
+    afterAll(() => rmSync(odd, { recursive: true, force: true }));
+    mkdirSync(join(odd, 'site.json'));
+    expect(() => resolveDevSiteDir(odd)).toThrow(/not a regular file/);
+  });
+
+  it('never repeats what a variable holds in an error: the map directory either', () => {
+    for (const call of [
+      () => resolveDevSiteDir(join(dir, 'private-yard')),
+      () => resolveDevSiteDir('private-yard'),
+      () => resolveDevMapDir(join(dir, 'private-yard')),
+      () => resolveDevMapDir('private-yard'),
+      () => resolveDevMapDir(join(dir, 'site.json')),
+    ]) {
+      let message = '';
+      try {
+        call();
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toMatch(/WAYFINDING_DEV_(SITE|MAP)_DIR/);
+      expect(message).not.toContain('private-yard');
+      expect(message).not.toContain(dir);
+    }
+  });
+});
+
 describe('the map file middleware', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wayfinding-map-'));
   writeFileSync(join(dir, 'roads.geojson'), '{"roads":true}');
   writeFileSync(join(dir, 'secret.txt'), 'not for the page');
+  // The format 2 map is the file site.json of one directory, served only under its pinned name;
+  // a link is refused like the others.
+  const siteDir = mkdtempSync(join(tmpdir(), 'wayfinding-site-dir-'));
+  writeFileSync(join(siteDir, 'site.json'), '{"format":2}');
+  writeFileSync(join(siteDir, 'other.json'), '{"other":true}');
+  const linkedDir = mkdtempSync(join(tmpdir(), 'wayfinding-site-linked-'));
+  symlinkSync(join(siteDir, 'other.json'), join(linkedDir, 'site.json'));
+  afterAll(() => {
+    rmSync(siteDir, { recursive: true, force: true });
+    rmSync(linkedDir, { recursive: true, force: true });
+  });
   // A link under a map file's name, to a file outside the three.
   symlinkSync(join(dir, 'secret.txt'), join(dir, 'areas.geojson'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -249,9 +338,9 @@ describe('the map file middleware', () => {
   }
 
   /** The middleware the plugin adds to `vite dev`. */
-  function middleware(): Middleware {
+  function middleware(site: string | null = siteDir): Middleware {
     const added: Middleware[] = [];
-    const plugin = wayfindingPlugin({ mapDir: dir }) as unknown as ServerHook;
+    const plugin = wayfindingPlugin({ mapDir: dir, siteDir: site }) as unknown as ServerHook;
     plugin.configureServer({ middlewares: { use: (m) => added.push(m) } });
     const [first] = added;
     if (first === undefined) throw new Error('the plugin added no middleware');
@@ -259,10 +348,14 @@ describe('the map file middleware', () => {
   }
 
   /** The answer of the middleware, or the headers it had set when it passed the request on. */
-  function request(url: string, method = 'GET'): Promise<Reply | { next: Reply['headers'] }> {
+  function request(
+    url: string,
+    method = 'GET',
+    site: string | null = siteDir,
+  ): Promise<Reply | { next: Reply['headers'] }> {
     return new Promise((resolve) => {
       const reply: Reply = { status: 0, headers: {}, body: '' };
-      middleware()(
+      middleware(site)(
         { url, method },
         {
           statusCode: 0,
@@ -291,6 +384,41 @@ describe('the map file middleware', () => {
     expect(reply.headers['permissions-policy']).toBe(
       'geolocation=(self), camera=(), microphone=()',
     );
+  });
+
+  it('serves the site.json of the site directory as /map/site.json, with the same headers', async () => {
+    const reply = await request('/map/site.json');
+    expect(reply).toMatchObject({ status: 200, body: '{"format":2}' });
+    if ('next' in reply) throw new Error('expected an answer');
+    expect(reply.headers['content-type']).toBe('application/json');
+    expect(reply.headers['cache-control']).toBe('no-store');
+    expect(reply.headers['content-security-policy']).toBe(HEADER_POLICY);
+    expect(await request('/map/site.json', 'HEAD')).toMatchObject({ status: 200, body: '' });
+    // No other file beside it is served.
+    expect(await request('/map/other.json')).toMatchObject({ status: 404 });
+  });
+
+  it('answers 404 for /map/site.json when no directory is named, or the file is a link or gone', async () => {
+    expect(await request('/map/site.json', 'GET', null)).toMatchObject({ status: 404 });
+    // The start-up check refuses a link; the read refuses it too, with no gap between the two.
+    expect(await request('/map/site.json', 'GET', linkedDir)).toMatchObject({ status: 404 });
+    expect(await request('/map/site.json', 'GET', join(siteDir, 'gone'))).toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('answers 404 at once for a named pipe under a map name, and never waits on it', async () => {
+    const pipes = mkdtempSync(join(tmpdir(), 'wayfinding-site-pipe-'));
+    afterAll(() => rmSync(pipes, { recursive: true, force: true }));
+    execFileSync('mkfifo', [join(pipes, 'site.json')]);
+    expect(await request('/map/site.json', 'GET', pipes)).toMatchObject({ status: 404 });
+  });
+
+  it('answers 404 for a map file over the size the page reads', async () => {
+    const big = mkdtempSync(join(tmpdir(), 'wayfinding-site-big-'));
+    afterAll(() => rmSync(big, { recursive: true, force: true }));
+    writeFileSync(join(big, 'site.json'), Buffer.alloc(MAX_SERVED_BYTES + 1, 0x20));
+    expect(await request('/map/site.json', 'GET', big)).toMatchObject({ status: 404 });
   });
 
   it('sets the security headers on what the server answers itself: the page, the worker', async () => {

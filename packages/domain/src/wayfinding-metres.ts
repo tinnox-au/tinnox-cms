@@ -67,7 +67,7 @@ export function roundCoordinate(value: number): number {
 }
 
 /** Two coordinates are the same point exactly when their keys are equal. */
-export function coordinateKey(point: WayfindingCoordinate): string {
+export function coordinateKey(point: Readonly<WayfindingCoordinate>): string {
   return `${point[0]},${point[1]}`;
 }
 
@@ -90,8 +90,8 @@ export function nearestOnSegment(p: Xy, a: Xy, b: Xy): { t: number; distance: nu
 
 /** The point `t` of the way from `a` to `b`. The projection is linear, so this is the same point in metres. */
 export function interpolate(
-  a: WayfindingCoordinate,
-  b: WayfindingCoordinate,
+  a: Readonly<WayfindingCoordinate>,
+  b: Readonly<WayfindingCoordinate>,
   t: number,
 ): WayfindingCoordinate {
   if (t <= 0) return [a[0], a[1]];

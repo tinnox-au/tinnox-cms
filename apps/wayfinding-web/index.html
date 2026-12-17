@@ -15,12 +15,12 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Wayfinding test</title>
+    <title>Wayfinding</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <header class="masthead">
-      <h1>Wayfinding test</h1>
+      <h1>Wayfinding</h1>
       <p class="safety">
         Set your destination before you drive. Keep the phone in a cradle. Site signs and staff come
         first.
@@ -28,8 +28,10 @@
     </header>
     <main>
       <!--
-        The status, then the map right under it, then the destinations: choosing one scrolls the
-        status to the top, so the route and the dot are in view with what the page says.
+        The status, then the map right under it (its level picker above it), then the steps, then
+        the choices: choosing a destination scrolls the status to the top, so the route and the
+        dot are in view with what the page says. Everything the map shows is also in the steps and
+        the lists, so the page works with no map.
       -->
       <section id="status-panel" class="status-panel" aria-labelledby="status-heading">
         <h2 id="status-heading" class="visually-hidden">Status</h2>
@@ -57,20 +59,59 @@
 
       <section id="map-panel" class="map-panel" aria-labelledby="map-heading">
         <h2 id="map-heading" class="visually-hidden">Map</h2>
+        <div
+          id="level-picker"
+          class="level-picker"
+          role="group"
+          aria-labelledby="level-heading"
+          hidden
+        >
+          <h3 id="level-heading" class="level-heading">Level</h3>
+          <div id="level-buttons" class="level-buttons"></div>
+        </div>
+        <p id="level-shown" class="level-shown" aria-live="polite" hidden></p>
+        <div id="level-notes" class="level-notes"></div>
         <div id="map" class="map"></div>
         <p id="map-message" class="map-message" hidden></p>
       </section>
 
-      <section id="destinations" class="destinations" aria-labelledby="destinations-heading">
-        <h2 id="destinations-heading">Destinations</h2>
-        <div id="destination-groups"></div>
+      <section id="steps-panel" class="steps-panel" aria-labelledby="steps-heading" hidden>
+        <h2 id="steps-heading">Directions</h2>
+        <p class="steps-intro">Choose a step to see where it is on the map.</p>
+        <ol id="steps" class="steps"></ol>
+      </section>
+
+      <section id="choose-panel" class="choose-panel" aria-labelledby="choose-heading">
+        <h2 id="choose-heading" class="visually-hidden">Choose your route</h2>
+        <div id="start-picker"></div>
+        <div id="destination-picker"></div>
+        <fieldset id="mode" class="mode">
+          <legend>How are you travelling?</legend>
+          <label class="choice"
+            ><input type="radio" name="mode" value="walk" checked /><span>Walking</span></label
+          >
+          <label class="choice"
+            ><input type="radio" name="mode" value="step_free" /><span>Avoid steps</span></label
+          >
+          <label class="choice"
+            ><input type="radio" name="mode" value="vehicle" /><span>Vehicle</span></label
+          >
+          <div id="height-field" class="height-field" hidden>
+            <label for="height">Vehicle height in metres</label>
+            <input id="height" type="text" inputmode="decimal" autocomplete="off" />
+            <p class="picker-note">
+              For example 4.2. The route keeps clear of anything lower. Set your destination before
+              you drive.
+            </p>
+          </div>
+        </fieldset>
       </section>
     </main>
     <nav class="actions" aria-label="Position and map">
       <button id="locate" type="button" class="action action--primary">Show my position</button>
       <button id="recentre" type="button" class="action">Recentre</button>
     </nav>
-    <noscript>The wayfinding test needs JavaScript.</noscript>
+    <noscript>Wayfinding needs JavaScript.</noscript>
     <script type="module" src="/src/index.ts"></script>
   </body>
 </html>

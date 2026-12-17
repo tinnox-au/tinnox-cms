@@ -1,3 +1,5 @@
+import type { WayfindingMap } from '@tinnox/contracts';
+import { CheckedWayfindingMap, findWayfindingRouteV2 } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import {
   formatAge,
@@ -5,49 +7,77 @@ import {
   formatMetres,
   INITIAL_SESSION,
   isArrival,
+  noRouteWords,
+  parseHeightText,
   reduceSession,
   SESSION_LIMITS,
   viewSession,
   type SessionEvent,
   type SessionState,
 } from './session.ts';
-import { nearestRoadPoint } from '@tinnox/domain';
 import {
   at,
-  devMap,
+  checkedOf,
+  devChecked,
   fixAt,
   lineSite,
   mapOf,
   metresBetween,
   place,
+  refOf,
   road,
+  shoppingCentre,
 } from './site.test-support.ts';
 
 function run(events: readonly SessionEvent[], from: SessionState = INITIAL_SESSION): SessionState {
   return events.reduce(reduceSession, from);
 }
 
-const DEV = devMap();
-const loadedDev: SessionEvent = { type: 'map_loaded', map: DEV };
-const choose = (name: string): SessionEvent => ({ type: 'destination_chosen', name });
+/** A checked map and the events that name its places. */
+function world(map: WayfindingMap | CheckedWayfindingMap) {
+  const checked = CheckedWayfindingMap.is(map) ? map : checkedOf(map);
+  return {
+    checked,
+    load: { type: 'map_loaded', checked } satisfies SessionEvent,
+    to: (name: string): SessionEvent => ({
+      type: 'destination_chosen',
+      ref: refOf(checked, name),
+    }),
+    from: (name: string): SessionEvent => ({
+      type: 'start_chosen',
+      start: { kind: 'place', ref: refOf(checked, name) },
+    }),
+  };
+}
+
+// A map of roads (format 1) opens on the vehicle, which needs a height under any low road.
+const HEIGHT: SessionEvent = { type: 'height_set', heightM: 3.5 };
+const GPS: SessionEvent = { type: 'start_chosen', start: { kind: 'gps' } };
 const track: SessionEvent = { type: 'tracking_requested' };
 const fix = (east: number, north: number, time = 0, accuracyM = 5): SessionEvent => ({
   type: 'fix_received',
   fix: fixAt(east, north, time, accuracyM),
 });
 
+const DEV = world(devChecked());
+const KIOSK_LINE = () => lineSite({ places: [place('Kiosk', 'kiosk', at(100, 5))] });
+
 describe('before and after the map loads', () => {
-  it('says it is loading, then asks for a destination', () => {
+  it('says it is loading, then asks where the person is, or where they are going', () => {
     expect(viewSession(INITIAL_SESSION, 0).status).toBe('Loading the map…');
     expect(viewSession(INITIAL_SESSION, 0).routeLength).toBeNull();
-    const loaded = run([loadedDev]);
-    expect(viewSession(loaded, 0)).toMatchObject({
-      status: 'Choose a destination below the map.',
+    // The development map has one kiosk: the start is chosen already.
+    expect(viewSession(run([DEV.load]), 0)).toMatchObject({
+      status: 'Choose where you are going.',
       statusDetail: null,
-      route: null,
+      steps: [],
       marker: null,
       destinationName: null,
+      startName: 'Driver Kiosk',
     });
+    expect(viewSession(run([world(lineSite()).load]), 0).status).toBe(
+      'Choose where you are, then where you are going.',
+    );
   });
 
   it('says the map cannot be shown when it failed, instead of loading for ever', () => {
@@ -55,87 +85,82 @@ describe('before and after the map loads', () => {
     expect(viewSession(failed, 0)).toMatchObject({
       status: 'The map cannot be shown.',
       statusDetail: 'See the list below.',
-      route: null,
+      steps: [],
     });
     // A map that did load stays.
-    const loaded = run([loadedDev, { type: 'map_failed' }]);
-    expect(viewSession(loaded, 0).status).toBe('Choose a destination below the map.');
-  });
-
-  it('lists every place but the kiosk, grouped by kind in a fixed order with a heading each', () => {
-    const groups = run([loadedDev]).site?.destinations ?? [];
-    expect(
-      groups.map((group) => [group.heading, group.places.map((p) => p.properties.name)]),
-    ).toEqual([
-      ['Gates', ['Main Gate']],
-      ['Docks', ['Dock 1']],
-      ['Parking', ['Truck Parking']],
-      ['Weighbridges', ['Weighbridge']],
-      ['Offices', ['Site Office']],
-    ]);
-  });
-
-  it('sorts names in a group as people count: Dock 2 before Dock 10', () => {
-    const map = lineSite({
-      places: [
-        place('Dock 10', 'dock', at(100, 5)),
-        place('Dock 2', 'dock', at(50, 5)),
-        place('dock 3', 'dock', at(60, 5)),
-      ],
-    });
-    const docks = run([{ type: 'map_loaded', map }]).site?.destinations[0]?.places ?? [];
-    expect(docks.map((p) => p.properties.name)).toEqual([
-      'Dock 2',
-      'dock 3',
-      'Dock 10',
-      'East Dock',
-      'West Dock',
-    ]);
+    const loaded = run([DEV.load, { type: 'map_failed' }]);
+    expect(viewSession(loaded, 0).status).toBe('Choose where you are going.');
   });
 
   it('takes the kiosk as the start only when the map has exactly one', () => {
-    const one = lineSite({ places: [place('Kiosk', 'kiosk', at(100, 5))] });
-    const two = lineSite({
-      places: [place('Kiosk A', 'kiosk', at(50, 5)), place('Kiosk B', 'kiosk', at(150, 5))],
-    });
-    expect(run([{ type: 'map_loaded', map: DEV }]).site?.kiosk?.properties.name).toBe(
-      'Driver Kiosk',
+    const two = world(
+      lineSite({
+        places: [place('Kiosk A', 'kiosk', at(50, 5)), place('Kiosk B', 'kiosk', at(150, 5))],
+      }),
     );
-    expect(run([{ type: 'map_loaded', map: one }]).site?.kiosk?.properties.name).toBe('Kiosk');
-    expect(run([{ type: 'map_loaded', map: two }]).site?.kiosk).toBeNull();
-    expect(run([{ type: 'map_loaded', map: lineSite() }]).site?.kiosk).toBeNull();
+    expect(run([DEV.load]).site?.kiosk?.name).toBe('Driver Kiosk');
+    expect(run([DEV.load]).start).toEqual({
+      kind: 'place',
+      ref: refOf(DEV.checked, 'Driver Kiosk'),
+    });
+    expect(run([two.load]).site?.kiosk).toBeNull();
+    expect(run([two.load]).start).toBeNull();
+    expect(run([world(lineSite()).load]).site?.kiosk).toBeNull();
   });
 
-  it('ignores a destination that is not on the list, the kiosk included', () => {
-    const loaded = run([loadedDev]);
-    expect(reduceSession(loaded, choose('Nowhere'))).toBe(loaded);
-    expect(reduceSession(loaded, choose('Driver Kiosk'))).toBe(loaded);
-    expect(reduceSession(INITIAL_SESSION, choose('Dock 1'))).toBe(INITIAL_SESSION);
+  it('ignores a destination or start that is not on the map, and a kiosk as a destination', () => {
+    const loaded = run([DEV.load]);
+    expect(reduceSession(loaded, { type: 'destination_chosen', ref: 'nowhere' })).toBe(loaded);
+    expect(reduceSession(loaded, DEV.to('Driver Kiosk'))).toBe(loaded);
+    expect(
+      reduceSession(loaded, { type: 'start_chosen', start: { kind: 'place', ref: 'x' } }),
+    ).toBe(loaded);
+    expect(reduceSession(INITIAL_SESSION, DEV.to('Dock 1'))).toBe(INITIAL_SESSION);
+    // A start may be a kiosk, and a reference is found whatever capitals it was written in.
+    const upper = reduceSession(loaded, {
+      type: 'destination_chosen',
+      ref: refOf(DEV.checked, 'Dock 1').toUpperCase(),
+    });
+    expect(upper.destinationRef).toBe(refOf(DEV.checked, 'Dock 1'));
+  });
+
+  it('opens a map of roads alone on the vehicle, and a map with paths to walk on walking', () => {
+    expect(run([DEV.load]).mode).toBe('vehicle');
+    expect(run([world(shoppingCentre()).load]).mode).toBe('walk');
   });
 });
 
-describe('choosing a destination with no position yet', () => {
-  it('starts the route at the one kiosk and says so', () => {
-    const map = lineSite({ places: [place('Kiosk', 'kiosk', at(100, 5))] });
-    const state = run([{ type: 'map_loaded', map }, choose('East Dock')]);
-    expect(state.plan).toMatchObject({ kind: 'route', from: 'kiosk', offMap: false });
+describe('a route from a place, with no position', () => {
+  it('starts the route at the one kiosk, from its place, and says so', () => {
+    const map = world(KIOSK_LINE());
+    const state = run([map.load, HEIGHT, map.to('East Dock')]);
+    expect(state.plan).toMatchObject({ kind: 'route', from: 'place', offMap: false });
     if (state.plan.kind !== 'route') throw new Error('expected a route');
-    expect(state.plan.lengthM).toBeCloseTo(100, 0);
+    expect(state.plan.route.lengthM).toBeCloseTo(100, 0);
     const view = viewSession(state, 0);
     expect(view.status).toBe('Route to East Dock');
     expect(view.routeLength).toBe('100 m');
-    expect(view.statusDetail).toBe(
-      'From Kiosk. Tap “Show my position” to follow it from where you are.',
-    );
-    expect(view.route?.coordinates.length).toBeGreaterThanOrEqual(2);
+    expect(view.statusDetail).toBe('From Kiosk.');
+    expect(view.steps.length).toBeGreaterThanOrEqual(2);
+    expect(view.drawing.routeLines).toHaveLength(1);
     expect(view.destinationName).toBe('East Dock');
   });
 
   it('starts at the kiosk of the development map', () => {
-    const view = viewSession(run([loadedDev, choose('Dock 1')]), 0);
+    const view = viewSession(run([DEV.load, HEIGHT, DEV.to('Dock 1')]), 0);
     expect(view.status).toBe('Route to Dock 1');
     expect(view.routeLength).toMatch(/^\d+ m$/);
     expect(view.statusDetail).toMatch(/^From Driver Kiosk\./);
+  });
+
+  it('starts at the place the person chose', () => {
+    const map = world(KIOSK_LINE());
+    const state = run([map.load, HEIGHT, map.from('West Dock'), map.to('East Dock')]);
+    expect(viewSession(state, 0)).toMatchObject({
+      routeLength: '200 m',
+      statusDetail: 'From West Dock.',
+      startName: 'West Dock',
+    });
   });
 
   it.each([
@@ -146,46 +171,63 @@ describe('choosing a destination with no position yet', () => {
         places: [place('Kiosk A', 'kiosk', at(50, 5)), place('Kiosk B', 'kiosk', at(150, 5))],
       }),
     ],
-  ])('with %s, draws no route and asks for the position', (_case, map) => {
-    const state = run([{ type: 'map_loaded', map }, choose('East Dock')]);
-    expect(state.plan).toEqual({ kind: 'needs_position' });
+  ])('with %s, draws no route and asks where the person is', (_case, source) => {
+    const map = world(source);
+    const state = run([map.load, HEIGHT, map.to('East Dock')]);
+    expect(state.plan).toEqual({ kind: 'needs_start' });
     const view = viewSession(state, 0);
-    expect(view.route).toBeNull();
+    expect(view.steps).toEqual([]);
     expect(view.status).toBe('Route to East Dock');
-    expect(view.statusDetail).toBe('Tap “Show my position” to start the route from where you are.');
+    expect(view.statusDetail).toBe('Choose where you are.');
   });
 
-  it('says it is waiting once the position is asked for', () => {
-    const state = run([{ type: 'map_loaded', map: lineSite() }, choose('East Dock'), track]);
-    expect(viewSession(state, 0)).toMatchObject({
-      statusDetail: 'Waiting for your position.',
-      positionAlert: 'Finding your position…',
-      positionDetail: null,
-      marker: null,
-    });
-    const kiosk = run([loadedDev, choose('Dock 1'), track]);
-    expect(viewSession(kiosk, 0).statusDetail).toBe(
-      'From Driver Kiosk. Waiting for your position.',
-    );
-  });
-
-  it('says there is no route from the kiosk, and draws none', () => {
+  it('says there is no route, and why in plain words, and draws none', () => {
     // One-way west to east; the kiosk is east of West Dock.
-    const map = lineSite({ oneway: true, places: [place('Kiosk', 'kiosk', at(150, 5))] });
-    const view = viewSession(run([{ type: 'map_loaded', map }, choose('West Dock')]), 0);
+    const map = world(lineSite({ oneway: true, places: [place('Kiosk', 'kiosk', at(150, 5))] }));
+    const view = viewSession(run([map.load, HEIGHT, map.to('West Dock')]), 0);
     expect(view.status).toBe('No route to West Dock');
-    expect(view.statusDetail).toBe('There is no way by road from Kiosk.');
-    expect(view.route).toBeNull();
+    expect(view.statusDetail).toBe(
+      'There is no way for a vehicle 3.5 m high between Kiosk and West Dock. Check the height, or choose Walking.',
+    );
+    expect(view.steps).toEqual([]);
+    expect(view.drawing.routeLines).toEqual([]);
+  });
+
+  it('needs the height of a vehicle before it routes, and never guesses one', () => {
+    const map = world(KIOSK_LINE());
+    const state = run([map.load, map.to('East Dock')]);
+    expect(state.plan).toEqual({ kind: 'needs_height' });
+    expect(viewSession(state, 0).statusDetail).toBe(
+      'Enter the height of your vehicle in metres, to find roads it fits under.',
+    );
+    expect(run([{ type: 'height_set', heightM: 3.5 }], state).plan.kind).toBe('route');
+    // Not a height: no number, nothing, or one that no vehicle has.
+    for (const bad of [null, 0, -2, Number.NaN, Number.POSITIVE_INFINITY, 1000]) {
+      expect(run([{ type: 'height_set', heightM: bad }], state).plan).toEqual({
+        kind: 'needs_height',
+      });
+    }
+  });
+
+  it('reads a height as typed', () => {
+    expect(parseHeightText('4.2')).toBe(4.2);
+    expect(parseHeightText(' 4,25 ')).toBe(4.25);
+    expect(parseHeightText('.5')).toBe(0.5);
+    // Whether it is a height a vehicle has is for the reducer: 0.42 is read, then refused.
+    expect(parseHeightText('0.42')).toBe(0.42);
+    for (const text of ['', ' ', 'abc', '4.2m', '1e1', '-3', '0', '4.2.1', '100', '4,2,1']) {
+      expect(parseHeightText(text), text).toBeNull();
+    }
   });
 });
 
 describe('following the position', () => {
   it('routes from each fix and shows the length', () => {
-    const map = lineSite({ places: [place('Kiosk', 'kiosk', at(100, 5))] });
-    const state = run([{ type: 'map_loaded', map }, choose('East Dock'), track, fix(50, 0, 1000)]);
+    const map = world(KIOSK_LINE());
+    const state = run([map.load, HEIGHT, GPS, map.to('East Dock'), track, fix(50, 0, 1000)]);
     expect(state.plan).toMatchObject({ kind: 'route', from: 'position', offMap: false });
     if (state.plan.kind !== 'route') throw new Error('expected a route');
-    expect(state.plan.lengthM).toBeCloseTo(150, 0);
+    expect(state.plan.route.lengthM).toBeCloseTo(150, 0);
     const view = viewSession(state, 3000);
     expect(view.status).toBe('Route to East Dock');
     expect(view.routeLength).toBe('150 m');
@@ -200,71 +242,84 @@ describe('following the position', () => {
     expect(nearer.routeLength).toBe('80 m');
   });
 
+  it('asks the GPS start for the position, and starts at the kiosk meanwhile when there is one', () => {
+    const map = world(KIOSK_LINE());
+    const kiosk = run([map.load, HEIGHT, GPS, map.to('East Dock')]);
+    expect(kiosk.plan).toMatchObject({ kind: 'route', from: 'kiosk', offMap: false });
+    expect(viewSession(kiosk, 0).statusDetail).toBe(
+      'From Kiosk. Tap “Show my position” to follow it from where you are.',
+    );
+    expect(viewSession(reduceSession(kiosk, track), 0).statusDetail).toBe(
+      'From Kiosk. Waiting for your position.',
+    );
+    const none = world(lineSite());
+    const lonely = run([none.load, HEIGHT, GPS, none.to('East Dock')]);
+    expect(lonely.plan).toEqual({ kind: 'needs_position' });
+    expect(viewSession(lonely, 0).statusDetail).toBe(
+      'Tap “Show my position” to start the route from where you are.',
+    );
+    expect(viewSession(reduceSession(lonely, track), 0)).toMatchObject({
+      statusDetail: 'Waiting for your position.',
+      positionAlert: 'Finding your position…',
+      positionDetail: null,
+      marker: null,
+    });
+  });
+
   it('works out the route when a fix came before the map', () => {
-    const state = run([
-      track,
-      fix(50, 0),
-      { type: 'map_loaded', map: lineSite() },
-      choose('East Dock'),
-    ]);
+    const map = world(lineSite());
+    const state = run([track, fix(50, 0), map.load, HEIGHT, GPS, map.to('East Dock')]);
     expect(state.plan).toMatchObject({ kind: 'route', from: 'position' });
   });
 
   it('says "No route to <place>" and never guesses one', () => {
     // On the one-way road, past West Dock: the only way there is against the arrows.
-    const map = lineSite({ oneway: true, places: [place('Kiosk', 'kiosk', at(10, 5))] });
-    const state = run([{ type: 'map_loaded', map }, choose('West Dock'), track, fix(150, 0)]);
-    expect(state.plan).toEqual({ kind: 'no_route', from: 'position', offMap: false });
+    const map = world(lineSite({ oneway: true, places: [place('Kiosk', 'kiosk', at(10, 5))] }));
+    const state = run([map.load, HEIGHT, GPS, map.to('West Dock'), track, fix(150, 0)]);
+    expect(state.plan).toMatchObject({ kind: 'no_route', from: 'position', offMap: false });
     const view = viewSession(state, 0);
     expect(view.status).toBe('No route to West Dock');
-    expect(view.statusDetail).toBeNull();
-    expect(view.route).toBeNull();
+    expect(view.statusDetail).toMatch(/^There is no way for a vehicle 3.5 m high/);
+    expect(view.steps).toEqual([]);
   });
 
-  it('off every road, says so and falls back to the one kiosk', () => {
-    const state = run([loadedDev, choose('Dock 1'), track, fix(0, 500)]);
+  it('off every path, says so and falls back to the one kiosk', () => {
+    const state = run([DEV.load, HEIGHT, GPS, DEV.to('Dock 1'), track, fix(0, 500)]);
     expect(state.plan).toMatchObject({ kind: 'route', from: 'kiosk', offMap: true });
     const view = viewSession(state, 0);
-    expect(view.status).toBe('You are not on a mapped road');
+    expect(view.status).toBe('No road or path you can use is near you.');
     expect(view.statusDetail).toMatch(/^Showing the route from Driver Kiosk to Dock 1: \d+ m\.$/);
     expect(view.routeLength).toBeNull();
-    expect(view.route).not.toBeNull();
+    expect(view.drawing.routeLines.length).toBeGreaterThan(0);
     expect(view.marker).not.toBeNull();
   });
 
-  it('off every road with no single kiosk, says so and draws no route', () => {
-    const state = run([
-      { type: 'map_loaded', map: lineSite() },
-      choose('East Dock'),
-      track,
-      fix(100, 100),
-    ]);
+  it('off every path with no single kiosk, says so and draws no route', () => {
+    const map = world(lineSite());
+    const state = run([map.load, HEIGHT, GPS, map.to('East Dock'), track, fix(100, 100)]);
     expect(state.plan).toEqual({ kind: 'off_map' });
     expect(viewSession(state, 0)).toMatchObject({
-      status: 'You are not on a mapped road',
+      status: 'No road or path you can use is near you.',
       statusDetail: 'No route to East Dock from here.',
-      route: null,
+      steps: [],
     });
   });
 
   it('counts a fix as on the map within its own accuracy radius (the route finder rule)', () => {
-    const state = run([
-      { type: 'map_loaded', map: lineSite() },
-      choose('East Dock'),
-      track,
-      fix(100, 40, 0, 45),
-    ]);
+    const map = world(lineSite());
+    const state = run([map.load, HEIGHT, GPS, map.to('East Dock'), track, fix(100, 40, 0, 45)]);
     expect(state.plan).toMatchObject({ kind: 'route', from: 'position' });
   });
 
   it('says "You have arrived: <place>" within 20 m', () => {
-    const map = lineSite();
-    const near = run([{ type: 'map_loaded', map }, choose('East Dock'), track, fix(185, 0)]);
+    const map = world(lineSite());
+    const base = [map.load, HEIGHT, GPS, map.to('East Dock'), track] as const;
+    const near = run([...base, fix(185, 0)]);
     expect(near.plan).toEqual({ kind: 'arrived' });
     expect(viewSession(near, 0)).toMatchObject({
       status: 'You have arrived: East Dock',
       arrived: true,
-      route: null,
+      steps: [],
     });
     // Held until the fix is clearly away: 30 m out still arrived, 45 m out a route again.
     const backing = reduceSession(near, fix(170, 0));
@@ -277,48 +332,52 @@ describe('following the position', () => {
   it('decides arrival at exactly 20 m in, and leaves it at exactly 40 m out', () => {
     const never = () => Number.POSITIVE_INFINITY;
     const at20 = () => 20;
-    expect(isArrival({ straightM: 20, byRoadM: at20 }, false)).toBe(true);
-    expect(isArrival({ straightM: 20.01, byRoadM: at20 }, false)).toBe(false);
-    expect(isArrival({ straightM: 20, byRoadM: () => 20.01 }, false)).toBe(false);
-    expect(isArrival({ straightM: 5, byRoadM: never }, false)).toBe(false);
-    expect(isArrival({ straightM: 40, byRoadM: never }, true)).toBe(true);
-    expect(isArrival({ straightM: 40.01, byRoadM: never }, true)).toBe(false);
+    expect(isArrival({ straightM: 20, byRouteM: at20 }, false)).toBe(true);
+    expect(isArrival({ straightM: 20.01, byRouteM: at20 }, false)).toBe(false);
+    expect(isArrival({ straightM: 20, byRouteM: () => 20.01 }, false)).toBe(false);
+    expect(isArrival({ straightM: 5, byRouteM: never }, false)).toBe(false);
+    expect(isArrival({ straightM: 40, byRouteM: never }, true)).toBe(true);
+    expect(isArrival({ straightM: 40.01, byRouteM: never }, true)).toBe(false);
     expect(SESSION_LIMITS.leaveArrivalM).toBe(40);
   });
 
   it('does not arrive on a parallel road 15 m from the dock that is 815 m from it by road', () => {
     // The review's case: Public Road and Dock Lane, 15 m apart, joined only 500 m east.
-    const map = mapOf(
-      [
-        road([at(0, 0), at(500, 0)]),
-        road([at(500, 0), at(500, 15)]),
-        road([at(500, 15), at(0, 15)]),
-      ],
-      [place('Dock', 'dock', at(100, 18))],
+    const map = world(
+      mapOf(
+        [
+          road([at(0, 0), at(500, 0)]),
+          road([at(500, 0), at(500, 15)]),
+          road([at(500, 15), at(0, 15)]),
+        ],
+        [place('Dock', 'dock', at(100, 18))],
+      ),
     );
-    const state = run([{ type: 'map_loaded', map }, choose('Dock'), track, fix(100, 0)]);
+    const state = run([map.load, HEIGHT, GPS, map.to('Dock'), track, fix(100, 0)]);
     expect(state.plan).toMatchObject({ kind: 'route', from: 'position' });
     if (state.plan.kind !== 'route') throw new Error('expected a route');
-    expect(state.plan.lengthM).toBeCloseTo(815, 0);
+    expect(state.plan.route.lengthM).toBeCloseTo(815, 0);
     expect(viewSession(state, 0)).toMatchObject({ status: 'Route to Dock', arrived: false });
     // On Dock Lane itself, it arrives.
     expect(reduceSession(state, fix(100, 15, 1000)).plan).toEqual({ kind: 'arrived' });
   });
 
   it('does not flip between arrived and a route on fixes either side of 20 m (the review case)', () => {
-    const base = run([{ type: 'map_loaded', map: lineSite() }, choose('East Dock'), track]);
-    const plans = [180.5, 179.5, 180.5, 179.5].reduce<{ state: SessionState; kinds: string[] }>(
-      ({ state, kinds }, east, n) => {
+    const map = world(lineSite());
+    const base = run([map.load, HEIGHT, GPS, map.to('East Dock'), track]);
+    const kinds = [180.5, 179.5, 180.5, 179.5].reduce<{ state: SessionState; kinds: string[] }>(
+      ({ state, kinds: seen }, east, n) => {
         const next = reduceSession(state, fix(east, 0, n * 1000));
-        return { state: next, kinds: [...kinds, next.plan.kind] };
+        return { state: next, kinds: [...seen, next.plan.kind] };
       },
       { state: base, kinds: [] },
     ).kinds;
-    expect(plans).toEqual(['arrived', 'arrived', 'arrived', 'arrived']);
+    expect(kinds).toEqual(['arrived', 'arrived', 'arrived', 'arrived']);
   });
 
   it('drops a fix older than the newest one, and never shows arrived on a stale fix', () => {
-    const base = run([{ type: 'map_loaded', map: lineSite() }, choose('East Dock'), track]);
+    const map = world(lineSite());
+    const base = run([map.load, HEIGHT, GPS, map.to('East Dock'), track]);
     const newest = reduceSession(base, fix(100, 0, 100_000));
     // The review's case: a fix from t = 1 s at the dock arrives after the one from t = 100 s.
     expect(reduceSession(newest, fix(195, 0, 1_000))).toBe(newest);
@@ -337,16 +396,19 @@ describe('following the position', () => {
     });
   });
 
-  it('arrives at a place by its own point too, not only by its point on the road', () => {
-    const map = mapOf([road([at(0, 0), at(200, 0)])], [place('Office', 'office', at(200, 40))]);
+  it('arrives at a place by its own point too, not only by its point on the path', () => {
+    const map = world(
+      mapOf([road([at(0, 0), at(200, 0)])], [place('Office', 'office', at(200, 40))]),
+    );
     // 38 m off the road (off the map for routing), 2 m from the place: arrived by the place.
-    const state = run([{ type: 'map_loaded', map }, choose('Office'), track, fix(200, 38)]);
+    const state = run([map.load, HEIGHT, GPS, map.to('Office'), track, fix(200, 38)]);
     expect(state.plan).toEqual({ kind: 'arrived' });
   });
 
   it('keeps a trail of the last fixes, oldest first', () => {
+    const map = world(lineSite());
     const fixes = Array.from({ length: 9 }, (_, n) => fix(10 * n, 0, n * 1000));
-    const state = run([{ type: 'map_loaded', map: lineSite() }, track, ...fixes]);
+    const state = run([map.load, track, ...fixes]);
     expect(state.trail).toHaveLength(SESSION_LIMITS.trailLength);
     const view = viewSession(state, 9000);
     expect(view.trail).toHaveLength(SESSION_LIMITS.trailLength);
@@ -355,7 +417,7 @@ describe('following the position', () => {
   });
 
   it('draws no trail from a single fix', () => {
-    const view = viewSession(run([track, fix(0, 0)]), 0);
+    const view = viewSession(run([world(lineSite()).load, track, fix(0, 0)]), 0);
     expect(view.trail).toEqual([]);
     expect(view.marker).not.toBeNull();
   });
@@ -372,6 +434,17 @@ describe('following the position', () => {
       expect(reduceSession(start, { type: 'fix_received', fix: bad })).toBe(start);
     }
   });
+
+  it('shows the position on an outdoor level only, and takes it to be on the one shown', () => {
+    const centre = world(shoppingCentre());
+    const state = run([centre.load, GPS, track, fix(0, 0, 0, 5)]);
+    expect(state.shownLevel).toBe('outside');
+    // The centre's origin is the middle of the site, on its outdoor level: the dot is shown.
+    expect(viewSession(state, 0).marker).not.toBeNull();
+    const inside = reduceSession(state, { type: 'level_shown', ref: 'g' });
+    expect(viewSession(inside, 0).marker).toBeNull();
+    expect(viewSession(inside, 0).trail).toEqual([]);
+  });
 });
 
 describe('the lowest clearance on the route', () => {
@@ -381,11 +454,12 @@ describe('the lowest clearance on the route', () => {
   );
 
   it('is said with the route, once, and not with every fix', () => {
-    const fromKiosk = run([{ type: 'map_loaded', map: low }, choose('East Dock')]);
+    const map = world(low);
+    const fromKiosk = run([map.load, HEIGHT, map.to('East Dock')]);
     expect(viewSession(fromKiosk, 0).statusDetail).toBe(
-      'From Kiosk. Tap “Show my position” to follow it from where you are. Lowest clearance on this route: 4.2 m.',
+      'From Kiosk. Lowest clearance on this route: 4.2 m.',
     );
-    const moving = run([track, fix(20, 0, 1000)], fromKiosk);
+    const moving = run([GPS, track, fix(20, 0, 1000)], fromKiosk);
     const first = viewSession(moving, 1000);
     expect(first.statusDetail).toBe('Lowest clearance on this route: 4.2 m.');
     // The next fix changes the length, not the announced lines.
@@ -393,12 +467,17 @@ describe('the lowest clearance on the route', () => {
     expect([next.status, next.statusDetail]).toEqual([first.status, first.statusDetail]);
     expect(next.routeLength).not.toBe(first.routeLength);
     // A destination short of the low road has no clearance line.
-    const west = mapOf(low.roads.features, [
-      ...low.places.features,
-      place('Mid Gate', 'gate', at(50, 5)),
-    ]);
-    const plain = run([{ type: 'map_loaded', map: west }, choose('Mid Gate'), track, fix(10, 0)]);
+    const west = world(
+      mapOf(low.roads.features, [...low.places.features, place('Mid Gate', 'gate', at(50, 5))]),
+    );
+    const plain = run([west.load, HEIGHT, GPS, west.to('Mid Gate'), track, fix(10, 0)]);
     expect(viewSession(plain, 0).statusDetail).toBeNull();
+  });
+
+  it('keeps a vehicle too high for the low road off it: no route', () => {
+    const map = world(low);
+    const tall = run([map.load, { type: 'height_set', heightM: 4.5 }, map.to('East Dock')]);
+    expect(tall.plan).toMatchObject({ kind: 'no_route', reason: 'no_route' });
   });
 
   it('is shown rounded down to the centimetre', () => {
@@ -409,7 +488,8 @@ describe('the lowest clearance on the route', () => {
 });
 
 describe('the quality of the position', () => {
-  const base = run([{ type: 'map_loaded', map: lineSite() }, choose('East Dock'), track]);
+  const line = world(lineSite());
+  const base = run([line.load, HEIGHT, GPS, line.to('East Dock'), track]);
 
   it('greys the dot and says "No recent position" after 10 s without a fix', () => {
     const state = reduceSession(base, fix(50, 0, 1000));
@@ -421,17 +501,19 @@ describe('the quality of the position', () => {
     expect(stale.positionAlert).toBe('No recent position');
     expect(stale.positionDetail).toBe('Last fix 10 s ago, accuracy 5 m');
     // The route from the last fix stays.
-    expect(stale.route).not.toBeNull();
+    expect(stale.steps.length).toBeGreaterThan(0);
     // A new fix makes it fresh again.
     expect(viewSession(reduceSession(state, fix(60, 0, 20_000)), 20_000).marker?.stale).toBe(false);
   });
 
   it('never routes from a rough fix (Precise Location off), and says why', () => {
-    const kioskSite = lineSite({ places: [place('Kiosk', 'kiosk', at(100, 5))] });
+    const kioskMap = world(KIOSK_LINE());
     // 2.1 km from the site with 3,000 m accuracy: the route stays at the kiosk.
     const far = run([
-      { type: 'map_loaded', map: kioskSite },
-      choose('East Dock'),
+      kioskMap.load,
+      HEIGHT,
+      GPS,
+      kioskMap.to('East Dock'),
       track,
       fix(2_100, 0, 0, 3_000),
     ]);
@@ -444,12 +526,7 @@ describe('the quality of the position', () => {
     );
     expect(view.marker).toMatchObject({ accuracyM: 3_000 });
     // With no kiosk there is nothing to route from.
-    const noKiosk = run([
-      { type: 'map_loaded', map: lineSite() },
-      choose('East Dock'),
-      track,
-      fix(2_100, 0, 0, 3_000),
-    ]);
+    const noKiosk = reduceSession(base, fix(2_100, 0, 0, 3_000));
     expect(noKiosk.plan).toEqual({ kind: 'needs_position' });
     expect(viewSession(noKiosk, 0).statusDetail).toBe('Waiting for a more precise position.');
     // A precise fix after it routes from the position again.
@@ -457,7 +534,6 @@ describe('the quality of the position', () => {
   });
 
   it('never says "arrived" on a rough or a weak fix', () => {
-    const base = run([{ type: 'map_loaded', map: lineSite() }, choose('East Dock'), track]);
     // At the dock, with 2,500 m accuracy: not used at all.
     expect(reduceSession(base, fix(198, 0, 0, 2_500)).plan).toEqual({ kind: 'needs_position' });
     // At the dock, with 40 m accuracy: routed, but not arrived.
@@ -521,10 +597,12 @@ describe('the quality of the position', () => {
   });
 
   it('says plainly what to do when permission is denied, and how on an iPhone', () => {
-    const map = lineSite({ places: [place('Kiosk', 'kiosk', at(100, 5))] });
+    const map = world(KIOSK_LINE());
     const state = run([
-      { type: 'map_loaded', map },
-      choose('East Dock'),
+      map.load,
+      HEIGHT,
+      GPS,
+      map.to('East Dock'),
       track,
       fix(50, 0),
       { type: 'position_failed', reason: 'denied' },
@@ -565,7 +643,7 @@ describe('the quality of the position', () => {
   });
 
   it('shows nothing about the position before it is asked for', () => {
-    const view = viewSession(run([{ type: 'map_loaded', map: lineSite() }]), 0);
+    const view = viewSession(run([line.load]), 0);
     expect(view).toMatchObject({
       positionAlert: null,
       positionDetail: null,
@@ -595,43 +673,50 @@ describe('the wake lock', () => {
 
 describe('every destination of the development map from many positions', () => {
   it('draws a route from the fix to the destination, as long as it says, or arrives near it', () => {
-    const loaded = run([loadedDev, track]);
+    const loaded = run([DEV.load, HEIGHT, GPS, track]);
     const site = loaded.site;
     if (site === null) throw new Error('the development map did not load');
-    const places = site.destinations.flatMap((group) => group.places);
-    expect(places).toHaveLength(5);
+    expect(site.destinations).toHaveLength(5);
+    const profile = { kind: 'vehicle', heightM: 3.5 } as const;
     const kinds = new Set<string>();
-    for (const destination of places) {
-      const [placeLon, placeLat] = destination.geometry.coordinates;
-      const roadEnd = nearestRoadPoint(site.graph, { lon: placeLon, lat: placeLat });
-      if (roadEnd === null) throw new Error('no road');
+    for (const destination of site.destinations) {
       for (let east = -200; east <= 200; east += 25) {
         for (let north = -120; north <= 160; north += 20) {
-          const state = run([choose(destination.properties.name), fix(east, north)], loaded);
+          const state = run(
+            [{ type: 'destination_chosen', ref: destination.ref }, fix(east, north)],
+            loaded,
+          );
           const plan = state.plan;
           kinds.add(plan.kind);
           const here = at(east, north);
           if (plan.kind === 'route') {
-            const first = plan.coordinates[0];
-            const last = plan.coordinates.at(-1);
-            if (first === undefined || last === undefined) throw new Error('an empty route');
-            // It ends on the destination's point on the road, and is as long as it is drawn.
-            expect(metresBetween(last, [roadEnd.lon, roadEnd.lat])).toBeLessThan(0.02);
-            const drawn = plan.coordinates
-              .slice(1)
+            const route = plan.route;
+            // It ends at the destination, and is as long as it is drawn.
+            expect(route.end.place?.ref).toBe(destination.ref);
+            const drawn = route.legs
+              .flatMap((leg) => [leg.coordinates])
               .reduce(
-                (sum, point, n) => sum + metresBetween(plan.coordinates[n] ?? point, point),
+                (sum, line) =>
+                  sum +
+                  line
+                    .slice(1)
+                    .reduce((all, point, n) => all + metresBetween(line[n] ?? point, point), 0),
                 0,
               );
-            expect(Math.abs(drawn - plan.lengthM)).toBeLessThan(0.05);
-            // From the position, it starts on a road within 30 m of it.
-            if (plan.from === 'position')
-              expect(metresBetween(first, here)).toBeLessThanOrEqual(30);
+            expect(Math.abs(drawn - route.lengthM)).toBeLessThan(0.05);
+            // From the position, it starts on a path within 30 m of it.
+            if (plan.from === 'position') {
+              expect(metresBetween(route.start.point, here)).toBeLessThanOrEqual(30);
+            }
           }
           if (plan.kind === 'arrived') {
+            // Within 20 m of the place or of its door (its point on the path).
+            const ref = { kind: 'place', ref: destination.ref } as const;
+            const own = findWayfindingRouteV2(site.graph, { from: ref, to: ref, profile });
+            if (own.kind !== 'route') throw new Error('a place has no route to itself');
             const near = Math.min(
-              metresBetween(here, [placeLon, placeLat]),
-              metresBetween(here, [roadEnd.lon, roadEnd.lat]),
+              metresBetween(here, [destination.lon, destination.lat]),
+              metresBetween(here, own.start.point),
             );
             expect(near).toBeLessThanOrEqual(20.05);
           }
@@ -655,5 +740,36 @@ describe('formatting', () => {
     expect(formatAge(2999)).toBe('2 s ago');
     expect(formatAge(119_999)).toBe('119 s ago');
     expect(formatAge(120_000)).toBe('2 min ago');
+  });
+});
+
+describe('why there is no route, in plain words', () => {
+  const context = { mode: 'walk', heightM: null, from: 'Shop A', to: 'Shop B' } as const;
+
+  it('has a sentence for every reason the route finder gives, and none is empty', () => {
+    for (const reason of [
+      'invalid_profile',
+      'invalid_vehicle_height',
+      'invalid_position',
+      'unknown_place',
+      'unknown_level',
+      'off_map',
+      'no_route',
+    ] as const) {
+      expect(noRouteWords(reason, null, context).length, reason).toBeGreaterThan(10);
+    }
+  });
+
+  it('says which end, and what to try, for each way of travelling', () => {
+    expect(noRouteWords('no_route', 'to', { ...context, mode: 'step_free' })).toBe(
+      'Shop B is not on a step-free path. Choose Walking to allow steps.',
+    );
+    expect(noRouteWords('no_route', 'from', context)).toBe('Shop A is not on a path for walking.');
+    expect(noRouteWords('no_route', null, { ...context, mode: 'step_free' })).toBe(
+      'There is no step-free way between Shop A and Shop B. Choose Walking to allow steps.',
+    );
+    expect(noRouteWords('no_route', null, { ...context, mode: 'vehicle', heightM: 4.2 })).toBe(
+      'There is no way for a vehicle 4.2 m high between Shop A and Shop B. Check the height, or choose Walking.',
+    );
   });
 });

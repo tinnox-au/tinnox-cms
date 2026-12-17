@@ -73,6 +73,7 @@ describe('the limits and the closed lists', () => {
       maxSiteSpanM: 20_000,
       maxHeightM: 10,
       coordinateDecimals: 7,
+      maxLatitude: 85,
     });
     expect(WAYFINDING_FILES).toEqual(['roads', 'places', 'areas']);
     expect(WAYFINDING_PLACE_KINDS).toEqual([
@@ -123,7 +124,10 @@ describe('the normalised map', () => {
     const at = (point: unknown) =>
       WayfindingPlaceSchema.safeParse(place('Dock', point as never)).success;
     expect(at([135, -30])).toBe(true);
-    expect(at([-180, 90])).toBe(true);
+    expect(at([-180, 85])).toBe(true);
+    // Past the latitude limit: no map is measured or drawn there.
+    expect(at([-180, 85.0000001])).toBe(false);
+    expect(at([0, -90])).toBe(false);
     expect(at([135, -30, 12])).toBe(false);
     expect(at([135])).toBe(false);
     expect(at([-30, 135])).toBe(false);
@@ -199,6 +203,21 @@ describe('the normalised map', () => {
     const map = small();
     map.places.features = [place(name, [135.001, -30])];
     expect(accepts(map)).toBe(false);
+  });
+
+  it.each([
+    ['a zero-width space', '\u200b'],
+    ['a Hangul filler', '\u3164'],
+    ['a braille blank', '\u2800'],
+    ['tag characters', '\u{e0041}\u{e007f}'],
+    ['several kinds, with spaces between', '\u200b \u3164\u00a0\u2800 \u{e0020}'],
+  ])('stores a road or area name that shows nothing as no name: %s', (_what, name) => {
+    expect(WayfindingRoadSchema.parse(road(SQUARE.slice(0, 2), name)).properties.name).toBeNull();
+    const unnamed = { ...area(SQUARE), properties: { name, kind: 'yard' } };
+    expect(WayfindingAreaSchema.parse(unnamed).properties.name).toBeNull();
+    // One visible character among them is a name, kept as it was typed.
+    const kept = WayfindingRoadSchema.parse(road(SQUARE.slice(0, 2), `${name}A`));
+    expect(kept.properties.name).toBe(`${name}A`.trim());
   });
 
   it('takes a place name with one visible character among invisible ones, as it was typed', () => {

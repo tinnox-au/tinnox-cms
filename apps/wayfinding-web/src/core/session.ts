@@ -1,24 +1,52 @@
 import {
-  WAYFINDING_PLACE_KINDS,
+  WAYFINDING_V2_LIMITS,
+  wayfindingRefKey,
   type WayfindingCoordinate,
-  type WayfindingMap,
-  type WayfindingPlace,
-  type WayfindingPlaceKind,
 } from '@tinnox/contracts';
 import {
-  buildWayfindingGraph,
-  distanceToDestination,
-  findRoute,
-  WAYFINDING_ROUTING,
-  type WayfindingGraph,
+  buildWayfindingGraphV2,
+  describeWayfindingRouteV2,
+  findWayfindingRouteV2,
+  WAYFINDING_PLACE_SNAP_M,
+  WAYFINDING_V2_ROUTING,
+  type CheckedWayfindingMap,
+  type WayfindingEndV2,
+  type WayfindingGraphV2,
+  type WayfindingNoRouteReasonV2,
+  type WayfindingProfileV2,
+  type WayfindingRouteV2,
+  type WayfindingStepV2,
 } from '@tinnox/domain';
+import { distanceBetweenM, pointInPolygon, type Rings } from './geometry.ts';
+import {
+  categoryGroups,
+  destinationEntries,
+  levelEntries,
+  openingLevel,
+  placeEntries,
+  type CategoryGroup,
+  type LevelEntry,
+  type PlaceEntry,
+} from './places.ts';
+import {
+  partsText,
+  routeNotes,
+  routeOnLevel,
+  stepOnLevel,
+  stepViews,
+  type StepView,
+  type TextPart,
+} from './steps.ts';
 
 // Every decision of the phone page, with no DOM and no map library: a reducer over the events the
-// page sees (map loaded or failed, destination chosen, position asked for, fix received, position
-// failed, wake lock changed) and a view of the state at a moment. src/app.ts feeds the events in and draws
-// the view; everything it shows comes from here, so it is all unit-tested.
+// page sees (map loaded or failed, a start, a destination, a way of travelling, a level or a step
+// chosen, position asked for, fix received, position failed, wake lock changed) and a view of the
+// state at a moment. src/app.ts feeds the events in and draws the view; everything it shows comes
+// from here, so it is all unit-tested.
 //
-// The position never leaves this module's caller: routes are worked out on the phone.
+// The page holds only the public part of the map, checked (src/core/site.ts), and routes on it
+// alone (wayfinding-checked.ts, guarantee 10). The position never leaves this module's caller:
+// routes are worked out on the phone.
 
 /** The thresholds the page decides by. */
 export const SESSION_LIMITS = Object.freeze({
@@ -32,11 +60,13 @@ export const SESSION_LIMITS = Object.freeze({
    * point with an accuracy of a kilometre or more.
    */
   roughAccuracyM: 50,
+  /** "Arrived": within this of the place, and within this of it by the route. */
+  arrivedM: 20,
   /**
-   * Once "arrived", the page says so until a fix is further than this from the destination (its
-   * place or its point on the road). Twice the arrival distance: a phone standing still wanders
-   * by 5 to 10 m, so a truck parked about 20 m out is not told arrived, route, arrived, each
-   * announced, as its fixes fall either side of the line.
+   * Once "arrived", the page says so until a fix is further than this from the destination.
+   * Twice the arrival distance: a phone standing still wanders by 5 to 10 m, so a truck parked
+   * about 20 m out is not told arrived, route, arrived, each announced, as its fixes fall either
+   * side of the line.
    */
   leaveArrivalM: 40,
   /**
@@ -57,6 +87,8 @@ export interface Fix {
   /** The radius the device reports (GeolocationCoordinates.accuracy), in metres. */
   readonly accuracyM: number;
   readonly at: number;
+  /** Degrees clockwise from north, when the phone is moving and says; otherwise absent or null. */
+  readonly headingDeg?: number | null;
 }
 
 /** Why the position cannot be had. Only `unavailable` and `timeout` can clear by themselves. */
@@ -73,38 +105,75 @@ export type Tracking =
 
 export type WakeLockState = 'off' | 'held' | 'released' | 'refused' | 'unsupported';
 
-export interface DestinationGroup {
-  readonly kind: WayfindingPlaceKind;
-  readonly heading: string;
-  readonly places: readonly WayfindingPlace[];
-}
+/** How the person travels: the route finder's profiles. */
+export type TravelMode = 'walk' | 'step_free' | 'vehicle';
+
+/** Where the route starts, as asked for: a place, or the phone's position. */
+export type StartChoice =
+  { readonly kind: 'place'; readonly ref: string } | { readonly kind: 'gps' };
+
+/**
+ * Where the route starts, as held. The position is taken to be on one outdoor level, fixed when
+ * the position is chosen as the start (`gpsLevel`), never the level being looked at.
+ */
+export type ChosenStart =
+  | { readonly kind: 'place'; readonly ref: string }
+  | { readonly kind: 'gps'; readonly levelRef: string };
 
 export interface Site {
-  readonly map: WayfindingMap;
-  readonly graph: WayfindingGraph;
-  /** The start when there is no position: the map's kiosk, when it has exactly one. */
-  readonly kiosk: WayfindingPlace | null;
-  readonly destinations: readonly DestinationGroup[];
+  readonly checked: CheckedWayfindingMap;
+  readonly graph: WayfindingGraphV2;
+  readonly levels: readonly LevelEntry[];
+  /** Every place of the map: a start may be any of them. */
+  readonly places: readonly PlaceEntry[];
+  /** The places a person can ask to go to: all but the kiosks. */
+  readonly destinations: readonly PlaceEntry[];
+  readonly categories: readonly CategoryGroup[];
+  /** The start when none is chosen: the map's kiosk, when it has exactly one. */
+  readonly kiosk: PlaceEntry | null;
+  /** The level the map opens on. */
+  readonly opening: LevelEntry | null;
+  /** True when any path is for walking: a map of roads alone (format 1) has none. */
+  readonly walkable: boolean;
+  /** The footprints of the public buildings: a position inside one, or touching one, is indoors. */
+  readonly buildings: readonly { readonly ref: string; readonly rings: Rings }[];
+  /** The outlines of the outdoor levels, with the level each belongs to. */
+  readonly outdoorOutlines: readonly { readonly ref: string; readonly rings: Rings }[];
+  readonly placeByKey: ReadonlyMap<string, PlaceEntry>;
+  readonly levelByKey: ReadonlyMap<string, LevelEntry>;
 }
 
 /** What the route on screen is, and where it starts. */
 export type RoutePlan =
   /** No destination yet, or no map. */
   | { readonly kind: 'none' }
-  /** A destination, but nowhere to start: no position and not exactly one kiosk. */
+  /** A destination, but no start. */
+  | { readonly kind: 'needs_start' }
+  /** A vehicle's route is asked for with no height: it is never given for an unknown height. */
+  | { readonly kind: 'needs_height' }
+  /** The start is the position, and there is none to use yet and no start place to use instead. */
   | { readonly kind: 'needs_position' }
+  /** The position is inside a building and there is no start place to show the route from. */
+  | { readonly kind: 'indoors' }
   | {
       readonly kind: 'route';
-      readonly from: 'position' | 'kiosk';
-      /** True when the route starts at the kiosk because the position is off every road. */
+      readonly from: 'place' | 'position' | 'kiosk';
+      /** True when the route starts at the fallback place because the position cannot be used. */
       readonly offMap: boolean;
-      readonly coordinates: readonly WayfindingCoordinate[];
-      readonly lengthM: number;
-      /** The lowest `max_height_m` on the route, or null; told to the driver, not avoided. */
-      readonly lowestClearanceM: number | null;
+      /** True when that is because the position is inside a building. */
+      readonly indoors: boolean;
+      readonly route: WayfindingRouteV2;
+      readonly steps: readonly WayfindingStepV2[];
     }
-  | { readonly kind: 'no_route'; readonly from: 'position' | 'kiosk'; readonly offMap: boolean }
-  /** The position is off every road and there is no single kiosk to start from instead. */
+  | {
+      readonly kind: 'no_route';
+      readonly from: 'place' | 'position' | 'kiosk';
+      readonly offMap: boolean;
+      readonly indoors: boolean;
+      readonly reason: WayfindingNoRouteReasonV2;
+      readonly end: 'from' | 'to' | null;
+    }
+  /** The position is off every path and there is no single kiosk to start from instead. */
   | { readonly kind: 'off_map' }
   | { readonly kind: 'arrived' };
 
@@ -112,7 +181,25 @@ export interface SessionState {
   readonly site: Site | null;
   /** True when the map files could not be loaded or have faults: there will be no site. */
   readonly mapFailed: boolean;
-  readonly destination: WayfindingPlace | null;
+  readonly start: ChosenStart | null;
+  /**
+   * The place a route starts from when the position is the start but cannot be used (none yet,
+   * rough, indoors, off every path): the last place chosen as a start, else the map's one kiosk.
+   */
+  readonly fallbackRef: string | null;
+  /** The destination's reference as the map writes it. */
+  readonly destinationRef: string | null;
+  readonly mode: TravelMode;
+  /** The vehicle's height in metres, asked once; null until given. */
+  readonly heightM: number | null;
+  /** True when the height given is too low to be a vehicle's: it was probably not in metres. */
+  readonly heightTooLow: boolean;
+  /** The level the map shows, by reference. */
+  readonly shownLevel: string | null;
+  /** The step highlighted on the map, an index into the route's steps. */
+  readonly selectedStep: number | null;
+  /** What the shown route was chosen by: when it changes, step 0 and its level are shown. */
+  readonly routeKey: string | null;
   readonly tracking: Tracking;
   /** A failure that may clear by itself (`unavailable`, `timeout`), until the next fix. */
   readonly positionTrouble: 'unavailable' | 'timeout' | null;
@@ -130,11 +217,17 @@ export interface SessionState {
 }
 
 export type SessionEvent =
-  | { readonly type: 'map_loaded'; readonly map: WayfindingMap }
+  | { readonly type: 'map_loaded'; readonly checked: CheckedWayfindingMap }
   /** The map files could not be read, could not be loaded, or have faults. */
   | { readonly type: 'map_failed' }
-  | { readonly type: 'destination_chosen'; readonly name: string }
-  /** The driver tapped "Show my position" (or the page came back and started watching again). */
+  | { readonly type: 'start_chosen'; readonly start: StartChoice | null }
+  | { readonly type: 'destination_chosen'; readonly ref: string | null }
+  | { readonly type: 'mode_chosen'; readonly mode: TravelMode }
+  /** The vehicle's height as typed; null or anything but a usable height clears it. */
+  | { readonly type: 'height_set'; readonly heightM: number | null }
+  | { readonly type: 'level_shown'; readonly ref: string }
+  | { readonly type: 'step_selected'; readonly index: number | null }
+  /** The driver asked for the position (or the page came back and started watching again). */
   | { readonly type: 'tracking_requested' }
   | { readonly type: 'fix_received'; readonly fix: Fix }
   | { readonly type: 'position_failed'; readonly reason: PositionFailure }
@@ -143,7 +236,15 @@ export type SessionEvent =
 export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   site: null,
   mapFailed: false,
-  destination: null,
+  start: null,
+  fallbackRef: null,
+  destinationRef: null,
+  mode: 'walk',
+  heightM: null,
+  heightTooLow: false,
+  shownLevel: null,
+  selectedStep: null,
+  routeKey: null,
   tracking: 'off',
   positionTrouble: null,
   fix: null,
@@ -153,39 +254,76 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   wakeLock: 'off',
 });
 
-const KIND_HEADINGS: Readonly<Record<WayfindingPlaceKind, string>> = {
-  gate: 'Gates',
-  dock: 'Docks',
-  parking: 'Parking',
-  kiosk: 'Kiosks',
-  weighbridge: 'Weighbridges',
-  office: 'Offices',
-};
-
-/** "Dock 2" before "Dock 10". */
-const byName = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base' });
-
-/**
- * The places a driver can choose: every place but the kiosks, grouped by kind in the order of
- * WAYFINDING_PLACE_KINDS, sorted by name in each group. A kind with no place has no group.
- */
-export function destinationGroups(map: WayfindingMap): DestinationGroup[] {
-  return WAYFINDING_PLACE_KINDS.filter((kind) => kind !== 'kiosk').flatMap((kind) => {
-    const places = map.places.features
-      .filter((place) => place.properties.kind === kind)
-      .sort((a, b) => byName.compare(a.properties.name, b.properties.name));
-    return places.length === 0 ? [] : [{ kind, heading: KIND_HEADINGS[kind], places }];
-  });
+/** The site of a checked public map: its graph, levels, places and categories. */
+export function siteOf(checked: CheckedWayfindingMap): Site {
+  const levels = levelEntries(checked.map);
+  const places = placeEntries(checked.map, levels);
+  const kiosks = places.filter((place) => place.kind === 'kiosk');
+  const destinations = destinationEntries(places);
+  return {
+    checked,
+    graph: buildWayfindingGraphV2(checked),
+    levels,
+    places,
+    destinations,
+    categories: categoryGroups(destinations),
+    kiosk: kiosks.length === 1 ? (kiosks[0] ?? null) : null,
+    opening: openingLevel(levels),
+    walkable: checked.map.paths.features.some(({ properties }) => properties.modes !== 'vehicle'),
+    buildings: checked.map.buildings.features.map(({ geometry, properties }) => ({
+      ref: properties.ref,
+      rings: geometry.coordinates,
+    })),
+    outdoorOutlines: checked.map.levels.features.flatMap(({ geometry, properties }) =>
+      properties.outdoor ? [{ ref: properties.ref, rings: geometry.coordinates }] : [],
+    ),
+    placeByKey: new Map(places.map((place) => [wayfindingRefKey(place.ref), place])),
+    levelByKey: new Map(levels.map((level) => [wayfindingRefKey(level.ref), level])),
+  };
 }
 
-export function siteOf(map: WayfindingMap): Site {
-  const kiosks = map.places.features.filter((place) => place.properties.kind === 'kiosk');
-  return {
-    map,
-    graph: buildWayfindingGraph(map),
-    kiosk: kiosks.length === 1 ? (kiosks[0] ?? null) : null,
-    destinations: destinationGroups(map),
-  };
+/** A place of the site by reference (capitals ignored, as the map compares them), or null. */
+export function placeOf(site: Site | null, ref: string | null): PlaceEntry | null {
+  return ref === null ? null : (site?.placeByKey.get(wayfindingRefKey(ref)) ?? null);
+}
+
+function levelOf(site: Site | null, ref: string | null): LevelEntry | null {
+  return ref === null ? null : (site?.levelByKey.get(wayfindingRefKey(ref)) ?? null);
+}
+
+/**
+ * The level the phone's position is taken to be on, fixed when the position is chosen as the
+ * start: the outdoor level of ordinal 0 if there is one, else the lowest outdoor level; never the
+ * level being looked at. Null when no level is outdoors.
+ */
+export function gpsLevel(site: Site): LevelEntry | null {
+  return (
+    site.levels.find((level) => level.outdoor && level.ordinal === 0) ??
+    site.levels.find((level) => level.outdoor) ??
+    null
+  );
+}
+
+/**
+ * True when the fix's centre lies inside the footprint of a public building (plan 6.4): no
+ * margin, so a truck against a wall is still outdoors; accuracy is for the weak and rough rules
+ * and the arrival test. The building the position's own level belongs to (an open roof deck that
+ * is the only outdoor level) is left out, so GPS works on the deck. A hidden building is not in
+ * the public map, so a fix inside one counts as outdoors, by design.
+ */
+export function isIndoors(site: Site, fix: Fix, levelRef: string | null = null): boolean {
+  const own = levelOf(site, levelRef)?.buildingRef ?? null;
+  const here: [number, number] = [fix.lon, fix.lat];
+  return site.buildings.some(
+    (building) =>
+      (own === null || wayfindingRefKey(building.ref) !== wayfindingRefKey(own)) &&
+      pointInPolygon(here, building.rings),
+  );
+}
+
+/** How many outdoor levels lie over this point (a roof deck over a yard makes two). */
+export function outdoorLevelsUnder(site: Site, lon: number, lat: number): number {
+  return site.outdoorOutlines.filter(({ rings }) => pointInPolygon([lon, lat], rings)).length;
 }
 
 function isUsableFix(fix: Fix): boolean {
@@ -219,92 +357,234 @@ function decidingFixAfter(deciding: Fix | null, fix: Fix): Fix {
 
 /**
  * Whether the page says "arrived", from the distances of a fix to the destination: `straightM`
- * the nearer of the place and its point on the road, `byRoadM` the route from the fix. Arriving
- * needs both within `WAYFINDING_ROUTING.arrivedM` (a public road 15 m from the dock may be
- * 800 m away by road); staying arrived needs only `straightM` within `leaveArrivalM`.
+ * the straight distance to the place or to its door (its point on the path), whichever is nearer,
+ * `byRouteM` the route from the fix. Arriving needs both
+ * within `arrivedM` (a place 15 m away through a wall may be 200 m away by the route); staying
+ * arrived needs only `straightM` within `leaveArrivalM`.
  */
 export function isArrival(
-  distances: { readonly straightM: number; readonly byRoadM: () => number },
+  distances: { readonly straightM: number; readonly byRouteM: () => number },
   wasArrived: boolean,
 ): boolean {
   if (wasArrived) return distances.straightM <= SESSION_LIMITS.leaveArrivalM;
   return (
-    distances.straightM <= WAYFINDING_ROUTING.arrivedM &&
-    distances.byRoadM() <= WAYFINDING_ROUTING.arrivedM
+    distances.straightM <= SESSION_LIMITS.arrivedM &&
+    distances.byRouteM() <= SESSION_LIMITS.arrivedM
   );
 }
 
-function routeFrom(
-  site: Site,
-  from: Fix | WayfindingPlace,
-  to: WayfindingPlace,
-  offMap: boolean,
-): RoutePlan | 'off_map' {
-  const start = 'type' in from ? from : { lon: from.lon, lat: from.lat, accuracyM: from.accuracyM };
-  const found = findRoute(site.graph, start, to);
-  const origin = 'type' in from ? 'kiosk' : 'position';
-  switch (found.kind) {
-    case 'route':
-      return {
-        kind: 'route',
-        from: origin,
-        offMap,
-        coordinates: found.coordinates,
-        lengthM: found.lengthM,
-        lowestClearanceM: found.lowestClearanceM,
-      };
-    case 'no_route':
-      return { kind: 'no_route', from: origin, offMap };
-    case 'off_map':
-      return 'off_map';
-  }
+/** No vehicle is lower than this: a height under it was probably not typed in metres. */
+export const MIN_VEHICLE_HEIGHT_M = 1.5;
+
+/** A usable vehicle height: a finite number from `MIN_VEHICLE_HEIGHT_M` up to the format's limit. */
+export function usableHeight(heightM: number | null): number | null {
+  return heightM !== null &&
+    Number.isFinite(heightM) &&
+    heightM >= MIN_VEHICLE_HEIGHT_M &&
+    heightM <= WAYFINDING_V2_LIMITS.maxHeightM
+    ? heightM
+    : null;
+}
+
+/** True for a height above 0 and below `MIN_VEHICLE_HEIGHT_M`: asked in the wrong unit, maybe. */
+export function heightTooLow(heightM: number | null): boolean {
+  return (
+    heightM !== null && Number.isFinite(heightM) && heightM > 0 && heightM < MIN_VEHICLE_HEIGHT_M
+  );
 }
 
 /**
- * Works out the route for the state's map, destination and deciding fix. A rough fix is not
- * used: the route starts at the kiosk, or waits for a better fix. A weak fix routes but never
- * arrives. `wasArrived`: the plan before this one, for the same destination, was "arrived".
+ * A height as typed: "4.2", "4,2" or " 4.20 " in metres, or null for empty text, zero and
+ * anything that is not a plain decimal number (no units, no exponent). Whether it is a usable
+ * height is for `usableHeight` and `heightTooLow`.
+ */
+export function parseHeightText(text: string): number | null {
+  const plain = text.trim().replace(',', '.');
+  if (!/^\d{1,2}(?:\.\d{1,3})?$|^\.\d{1,3}$/.test(plain)) return null;
+  const value = Number(plain);
+  return value > 0 ? value : null;
+}
+
+function profileOf(mode: TravelMode, heightM: number | null): WayfindingProfileV2 | null {
+  if (mode === 'vehicle') {
+    const height = usableHeight(heightM);
+    return height === null ? null : { kind: 'vehicle', heightM: height };
+  }
+  return { kind: mode };
+}
+
+type Planned = Extract<RoutePlan, { kind: 'route' | 'no_route' }> | 'off_map';
+
+/** Finds the route and, when there is one, its steps; or says why there is none. */
+function routeBetween(
+  site: Site,
+  from: WayfindingEndV2,
+  to: PlaceEntry,
+  profile: WayfindingProfileV2,
+  origin: 'place' | 'position' | 'kiosk',
+  flags: { readonly offMap: boolean; readonly indoors: boolean } = {
+    offMap: false,
+    indoors: false,
+  },
+): Planned {
+  const found = findWayfindingRouteV2(site.graph, {
+    from,
+    to: { kind: 'place', ref: to.ref },
+    profile,
+    audience: 'public',
+  });
+  if (found.kind === 'route') {
+    return {
+      kind: 'route',
+      from: origin,
+      ...flags,
+      route: found,
+      steps: describeWayfindingRouteV2(found, site.graph),
+    };
+  }
+  if (found.reason === 'off_map' && found.end === 'from') return 'off_map';
+  return { kind: 'no_route', from: origin, ...flags, reason: found.reason, end: found.end };
+}
+
+const placeEnd = (place: PlaceEntry): WayfindingEndV2 => ({ kind: 'place', ref: place.ref });
+
+/**
+ * Works out the route for the state's start, destination, way of travelling and deciding fix. A
+ * rough fix is not used: the route starts at the kiosk, or waits for a better fix. A weak fix
+ * routes but never arrives. `wasArrived`: the plan before this one, for the same destination,
+ * was "arrived".
  */
 export function planRoute(
-  site: Site | null,
-  destination: WayfindingPlace | null,
-  deciding: Fix | null,
+  state: Pick<
+    SessionState,
+    'site' | 'start' | 'fallbackRef' | 'destinationRef' | 'mode' | 'heightM' | 'decidingFix'
+  >,
   wasArrived = false,
 ): RoutePlan {
+  const { site } = state;
+  const destination = placeOf(site, state.destinationRef);
   if (site === null || destination === null) return { kind: 'none' };
-  const fix = deciding !== null && !isRoughFix(deciding) ? deciding : null;
-  if (fix !== null) {
-    const distance = distanceToDestination(site.graph, fix, destination);
-    // By road from the fix, wherever it is: only asked for within the arrival distance of the
-    // place, so the fix is near a road the checker put within 50 m of it.
-    const byRoadM = () => {
-      const route = findRoute(site.graph, fix, destination, { offMapM: Number.POSITIVE_INFINITY });
-      return route.kind === 'route' ? route.lengthM : Number.POSITIVE_INFINITY;
-    };
+  const profile = profileOf(state.mode, state.heightM);
+  if (profile === null) return { kind: 'needs_height' };
+  const start = state.start;
+  if (start === null) return { kind: 'needs_start' };
+  const done = (planned: Planned): RoutePlan =>
+    planned === 'off_map' ? { kind: 'off_map' } : planned;
+
+  if (start.kind === 'place') {
+    const origin = placeOf(site, start.ref);
+    return origin === null
+      ? { kind: 'needs_start' }
+      : done(routeBetween(site, placeEnd(origin), destination, profile, 'place'));
+  }
+
+  // The phone's position, on the outdoor level fixed when it was chosen.
+  const level = levelOf(site, start.levelRef);
+  const fix =
+    state.decidingFix !== null && !isRoughFix(state.decidingFix) ? state.decidingFix : null;
+  const fallback = placeOf(site, state.fallbackRef);
+  const fromFallback = (offMap: boolean, indoors: boolean): RoutePlan | null =>
+    fallback === null
+      ? null
+      : done(
+          routeBetween(site, placeEnd(fallback), destination, profile, 'kiosk', {
+            offMap,
+            indoors,
+          }),
+        );
+  if (fix === null || level === null) {
+    return fromFallback(false, false) ?? { kind: 'needs_position' };
+  }
+  // GPS is no use inside a building: the route is shown from the start place, to follow by steps.
+  if (isIndoors(site, fix, level.ref)) return fromFallback(true, true) ?? { kind: 'indoors' };
+  const position: WayfindingEndV2 = {
+    kind: 'position',
+    level: level.ref,
+    lon: fix.lon,
+    lat: fix.lat,
+    accuracyM: fix.accuracyM,
+    headingDeg: fix.headingDeg ?? null,
+  };
+  const placeM = distanceBetweenM([fix.lon, fix.lat], [destination.lon, destination.lat]);
+  if (
+    fix.accuracyM <= SESSION_LIMITS.weakAccuracyM &&
+    wayfindingRefKey(destination.levelRef) === wayfindingRefKey(level.ref) &&
+    // With two outdoor levels over the place (a roof deck), a position cannot say which it is on.
+    outdoorLevelsUnder(site, destination.lon, destination.lat) <= 1 &&
+    // The place's door is within the snap distance of it: nearer than this, ask the route finder.
+    placeM <= SESSION_LIMITS.leaveArrivalM + WAYFINDING_PLACE_SNAP_M
+  ) {
+    // By the route from the fix, wherever it is: the fix is near a path the checker put within
+    // 50 m of the place.
+    const found = findWayfindingRouteV2(site.graph, {
+      from: position,
+      to: { kind: 'place', ref: destination.ref },
+      profile,
+      audience: 'public',
+      offMapM: WAYFINDING_V2_ROUTING.maxOffMapM,
+    });
+    const route = found.kind === 'route' ? found : null;
+    // Near the place itself or near its door (its point on the path), whichever is nearer.
+    const straightM = Math.min(
+      placeM,
+      route === null
+        ? Number.POSITIVE_INFINITY
+        : distanceBetweenM([fix.lon, fix.lat], route.end.point),
+    );
     if (
-      fix.accuracyM <= SESSION_LIMITS.weakAccuracyM &&
-      isArrival({ straightM: Math.min(distance.roadPointM, distance.placeM), byRoadM }, wasArrived)
+      isArrival(
+        { straightM, byRouteM: () => route?.lengthM ?? Number.POSITIVE_INFINITY },
+        wasArrived,
+      )
     ) {
       return { kind: 'arrived' };
     }
-    const fromPosition = routeFrom(site, fix, destination, false);
-    if (fromPosition !== 'off_map') return fromPosition;
-    if (site.kiosk === null) return { kind: 'off_map' };
-    const fromKiosk = routeFrom(site, site.kiosk, destination, true);
-    return fromKiosk === 'off_map' ? { kind: 'off_map' } : fromKiosk;
   }
-  if (site.kiosk === null) return { kind: 'needs_position' };
-  const fromKiosk = routeFrom(site, site.kiosk, destination, false);
-  return fromKiosk === 'off_map' ? { kind: 'needs_position' } : fromKiosk;
+  const fromPosition = routeBetween(site, position, destination, profile, 'position');
+  if (fromPosition !== 'off_map') return fromPosition;
+  return fromFallback(true, false) ?? { kind: 'off_map' };
+}
+
+/**
+ * What a route is chosen by: the start as chosen, the destination and the way of travelling. When
+ * it changes, the first step and its level are shown; a fix coming or going, or a height typed,
+ * does not move the map from the level the person chose.
+ */
+function routeKeyOf(state: SessionState): string {
+  const start = state.start?.kind === 'place' ? state.start.ref : 'gps';
+  return [start, state.destinationRef, state.mode].join('|');
+}
+
+/**
+ * The state after a plan: a route that was not the one on screen shows its first step, on that
+ * step's level; the selected step stays within the steps; a plan with no route selects none.
+ */
+function settle(state: SessionState): SessionState {
+  const plan = state.plan;
+  if (plan.kind !== 'route') {
+    return state.selectedStep === null ? state : { ...state, selectedStep: null };
+  }
+  const key = routeKeyOf(state);
+  if (key !== state.routeKey) {
+    const first = plan.steps[0]?.level.ref ?? plan.route.legs[0]?.level.ref ?? state.shownLevel;
+    return {
+      ...state,
+      routeKey: key,
+      selectedStep: plan.steps.length > 0 ? 0 : null,
+      shownLevel: first,
+    };
+  }
+  const last = plan.steps.length - 1;
+  return state.selectedStep !== null && state.selectedStep > last
+    ? { ...state, selectedStep: last < 0 ? null : last }
+    : state;
 }
 
 /** The state with its plan worked out again; "arrived" holds only for the same destination. */
 function withPlan(state: SessionState, before: SessionState): SessionState {
-  const wasArrived = before.plan.kind === 'arrived' && before.destination === state.destination;
-  return {
-    ...state,
-    plan: planRoute(state.site, state.destination, state.decidingFix, wasArrived),
-  };
+  const wasArrived =
+    before.plan.kind === 'arrived' && before.destinationRef === state.destinationRef;
+  return settle({ ...state, plan: planRoute(state, wasArrived) });
 }
 
 /**
@@ -336,18 +616,79 @@ function positionFailed(state: SessionState, reason: PositionFailure): SessionSt
 
 export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
   switch (event.type) {
-    case 'map_loaded':
+    case 'map_loaded': {
+      const site = siteOf(event.checked);
+      const start: ChosenStart | null =
+        site.kiosk === null ? null : { kind: 'place', ref: site.kiosk.ref };
       return withPlan(
-        { ...state, site: siteOf(event.map), mapFailed: false, destination: null },
+        {
+          ...state,
+          site,
+          mapFailed: false,
+          start,
+          fallbackRef: site.kiosk?.ref ?? null,
+          destinationRef: null,
+          heightTooLow: false,
+          // A map of roads alone has no path to walk: it opens on the vehicle's route.
+          mode: site.walkable ? 'walk' : 'vehicle',
+          shownLevel: site.opening?.ref ?? null,
+          selectedStep: null,
+          routeKey: null,
+        },
         state,
       );
+    }
     case 'map_failed':
       return state.site === null ? { ...state, mapFailed: true } : state;
+    case 'start_chosen': {
+      if (state.site === null) return state;
+      if (event.start === null) return withPlan({ ...state, start: null }, state);
+      if (event.start.kind === 'gps') {
+        // Only a map with an outdoor level has a position to start from; the position is taken
+        // to be on that level, whichever level is looked at afterwards.
+        const level = gpsLevel(state.site);
+        if (level === null) return state;
+        return withPlan({ ...state, start: { kind: 'gps', levelRef: level.ref } }, state);
+      }
+      const origin = placeOf(state.site, event.start.ref);
+      return origin === null
+        ? state
+        : withPlan(
+            { ...state, start: { kind: 'place', ref: origin.ref }, fallbackRef: origin.ref },
+            state,
+          );
+    }
     case 'destination_chosen': {
-      const chosen = state.site?.destinations
-        .flatMap((group) => group.places)
-        .find((place) => place.properties.name === event.name);
-      return chosen === undefined ? state : withPlan({ ...state, destination: chosen }, state);
+      if (event.ref === null) return withPlan({ ...state, destinationRef: null }, state);
+      const chosen = state.site?.destinations.find(
+        (place) => wayfindingRefKey(place.ref) === wayfindingRefKey(event.ref ?? ''),
+      );
+      return chosen === undefined
+        ? state
+        : withPlan({ ...state, destinationRef: chosen.ref }, state);
+    }
+    case 'mode_chosen':
+      return event.mode === state.mode ? state : withPlan({ ...state, mode: event.mode }, state);
+    case 'height_set': {
+      const heightM = usableHeight(event.heightM);
+      const tooLow = heightTooLow(event.heightM);
+      return heightM === state.heightM && tooLow === state.heightTooLow
+        ? state
+        : withPlan({ ...state, heightM, heightTooLow: tooLow }, state);
+    }
+    case 'level_shown': {
+      const level = levelOf(state.site, event.ref);
+      if (level === null || level.ref === state.shownLevel) return state;
+      // Looking at another level changes what is drawn, not where the position is taken to be.
+      return { ...state, shownLevel: level.ref };
+    }
+    case 'step_selected': {
+      const plan = state.plan;
+      if (plan.kind !== 'route') return state;
+      if (event.index === null) return { ...state, selectedStep: null };
+      const step = plan.steps[event.index];
+      if (step === undefined) return state;
+      return { ...state, selectedStep: event.index, shownLevel: step.level.ref };
     }
     case 'tracking_requested':
       return { ...state, tracking: 'on', positionTrouble: null };
@@ -385,13 +726,31 @@ export interface MarkerView {
   readonly accuracyM: number;
   /** No fix for `staleAfterMs`: the dot is grey. */
   readonly stale: boolean;
+  /** Inside a building, or touching one: the dot is grey, the position is not used. */
+  readonly indoors: boolean;
+}
+
+/** What the map draws of the route and the chosen step, on the level it shows. */
+export interface LevelDrawing {
+  /** The route's legs on this level. */
+  readonly routeLines: readonly (readonly WayfindingCoordinate[])[];
+  /** Where the route leaves or reaches this level by a lift, stairs and so on. */
+  readonly changePoints: readonly WayfindingCoordinate[];
+  /** The selected step's line (one point for a step that covers no line), when it is on this level. */
+  readonly step: {
+    readonly line: readonly WayfindingCoordinate[];
+    readonly point: WayfindingCoordinate;
+  } | null;
 }
 
 export interface SessionView {
   /** The main line, announced to screen readers when it changes. */
   readonly status: string;
+  /** The same line as parts, our words and the map's names apart; the page shows these. */
+  readonly statusParts: readonly TextPart[];
   /** A second line under it, announced with it; null when there is nothing to add. */
   readonly statusDetail: string | null;
+  readonly statusDetailParts: readonly TextPart[] | null;
   /**
    * The length of the route on screen, `152 m`, or null. Not announced: it changes with almost
    * every fix, and would drown out the position alerts.
@@ -403,13 +762,27 @@ export interface SessionView {
   readonly positionDetail: string | null;
   /** What the wake lock means for the screen, once the position is asked for. */
   readonly wakeLockNote: string | null;
+  readonly startRef: string | null;
+  /** What the start is called: a place's name, or "your position". */
+  readonly startName: string | null;
+  readonly destinationRef: string | null;
   readonly destinationName: string | null;
-  readonly route: { readonly coordinates: readonly WayfindingCoordinate[] } | null;
+  /** The reference of the level on the map, and the label the picker gives it. */
+  readonly shownLevelRef: string | null;
+  readonly shownLevelLabel: string | null;
+  /** Sentences about where the route meets the level on screen: parts, names apart. */
+  readonly levelNotes: readonly (readonly TextPart[])[];
+  /** The route as a list of steps; empty with no route. */
+  readonly steps: readonly StepView[];
+  readonly drawing: LevelDrawing;
+  /** The position dot, when the level on screen is outdoors. */
   readonly marker: MarkerView | null;
-  /** The last fixes as a line, oldest first; empty with fewer than two. */
+  /** The last fixes as a line, oldest first; empty with fewer than two or off an outdoor level. */
   readonly trail: readonly WayfindingCoordinate[];
   readonly arrived: boolean;
 }
+
+const INDOORS = 'You are indoors: follow the steps';
 
 const SHOW_POSITION = '“Show my position”';
 
@@ -423,11 +796,21 @@ export function formatClearance(metres: number): string {
   return `${Math.floor(metres * 100 + 1e-6) / 100} m`;
 }
 
+type Parts = readonly TextPart[];
+
+/** A name from the map, for a sentence made of parts. */
+const N = (name: string): TextPart => ({ kind: 'name', text: name });
+
+/** A sentence from words and names: a string is our own words, a `N` is a name from the map. */
+function P(...items: readonly (string | TextPart)[]): Parts {
+  return items.map((item) => (typeof item === 'string' ? { kind: 'text', text: item } : item));
+}
+
 /** The route's detail line, with the lowest clearance on it when it has one. */
-function withClearance(detail: string | null, clearanceM: number | null): string | null {
+function withClearance(detail: Parts | null, clearanceM: number | null): Parts | null {
   if (clearanceM === null) return detail;
   const clearance = `Lowest clearance on this route: ${formatClearance(clearanceM)}.`;
-  return detail === null ? clearance : `${detail} ${clearance}`;
+  return detail === null ? P(clearance) : [...detail, ...P(` ${clearance}`)];
 }
 
 /** `243 m`, `1,240 m`: whole metres, grouped as en-AU writes them. */
@@ -511,92 +894,275 @@ function wakeLockNote(state: SessionState): string | null {
   }
 }
 
-function statusLines(state: SessionState, now: number): { status: string; detail: string | null } {
-  if (state.site === null) {
-    return state.mapFailed
-      ? { status: 'The map cannot be shown.', detail: 'See the list below.' }
-      : { status: 'Loading the map…', detail: null };
+/** What is said when no road or path the person may use is near the position. */
+const NOTHING_NEAR = 'No road or path you can use is near you.';
+
+/**
+ * Why there is no route, in plain words, from the route finder's reason, as parts: the names of
+ * the places are names. `end` says which end it is about (`from`, `to`, or null for the two not
+ * being joined).
+ */
+export function noRouteParts(
+  reason: WayfindingNoRouteReasonV2,
+  end: 'from' | 'to' | null,
+  context: {
+    readonly mode: TravelMode;
+    readonly heightM: number | null;
+    readonly from: string;
+    readonly to: string;
+  },
+): Parts {
+  const height = context.heightM === null ? '' : ` ${context.heightM} m`;
+  const usable =
+    context.mode === 'step_free'
+      ? 'a step-free path'
+      : context.mode === 'vehicle'
+        ? `a road a vehicle${height} high can use`
+        : 'a path for walking';
+  const between =
+    context.mode === 'step_free'
+      ? 'step-free way'
+      : context.mode === 'vehicle'
+        ? `way for a vehicle${height} high`
+        : 'way on foot';
+  const hint =
+    context.mode === 'step_free'
+      ? ' Choose Walking to allow steps.'
+      : context.mode === 'vehicle'
+        ? ' Check the height, or choose Walking.'
+        : '';
+  switch (reason) {
+    case 'invalid_profile':
+    case 'invalid_vehicle_height':
+      return P('Enter the height of your vehicle in metres.');
+    case 'invalid_position':
+      return P('Your position could not be used.');
+    case 'unknown_place':
+      return P('That place is not on the map.');
+    case 'unknown_level':
+      return P('That level is not on the map.');
+    case 'off_map':
+      // Also when the only path near is one this way of travelling may not use.
+      return P(NOTHING_NEAR);
+    case 'no_route':
+      if (end === 'from') return P(N(context.from), ` is not on ${usable}.${hint}`);
+      if (end === 'to') return P(N(context.to), ` is not on ${usable}.${hint}`);
+      return P(
+        `There is no ${between} between `,
+        N(context.from),
+        ' and ',
+        N(context.to),
+        `.${hint}`,
+      );
   }
-  const destination = state.destination;
-  if (destination === null) return { status: 'Choose a destination below the map.', detail: null };
-  const name = destination.properties.name;
-  const kiosk = state.site.kiosk?.properties.name ?? 'the kiosk';
+}
+
+/** The same, as one plain string (for tests and for text that has no place for parts). */
+export function noRouteWords(
+  reason: WayfindingNoRouteReasonV2,
+  end: 'from' | 'to' | null,
+  context: Parameters<typeof noRouteParts>[2],
+): string {
+  return partsText(noRouteParts(reason, end, context));
+}
+
+/** Said when a vehicle's height is asked for, and when what was typed cannot be one. */
+const HEIGHT_ASKED = 'Enter the height of your vehicle in metres, to find roads it fits under.';
+const HEIGHT_TOO_LOW = 'Is that in metres? A vehicle is at least 1.5 m high.';
+
+/** What the status says about a plan that came from the fallback place or the position. */
+function statusParts(state: SessionState, now: number): { status: Parts; detail: Parts | null } {
+  const site = state.site;
+  if (site === null) {
+    return state.mapFailed
+      ? { status: P('The map cannot be shown.'), detail: P('See the list below.') }
+      : { status: P('Loading the map…'), detail: null };
+  }
+  const destination = placeOf(site, state.destinationRef);
+  if (destination === null) {
+    return {
+      status: P(
+        state.start === null
+          ? 'Choose where you are, then where you are going.'
+          : 'Choose where you are going.',
+      ),
+      detail: null,
+    };
+  }
+  const to = N(destination.name);
+  const fallbackName = placeOf(site, state.fallbackRef)?.name ?? null;
+  const fallback = fallbackName === null ? 'the start' : fallbackName;
+  const fromFallback = fallbackName === null ? P('the start') : P(N(fallbackName));
   const waiting = state.tracking === 'on' && state.fix === null;
   const rough =
     state.tracking === 'on' && state.decidingFix !== null && isRoughFix(state.decidingFix);
   const plan = state.plan;
+  const routeTo = P('Route to ', to);
   switch (plan.kind) {
     case 'none':
-      return { status: 'Choose a destination below the map.', detail: null };
+      return { status: P('Choose where you are going.'), detail: null };
+    case 'needs_start':
+      return { status: routeTo, detail: P('Choose where you are.') };
+    case 'needs_height':
+      return {
+        status: routeTo,
+        detail: P(state.heightTooLow ? HEIGHT_TOO_LOW : HEIGHT_ASKED),
+      };
     case 'needs_position':
       return {
-        status: `Route to ${name}`,
-        detail: rough
-          ? 'Waiting for a more precise position.'
-          : waiting
-            ? 'Waiting for your position.'
-            : `Tap ${SHOW_POSITION} to start the route from where you are.`,
+        status: routeTo,
+        detail: P(
+          rough
+            ? 'Waiting for a more precise position.'
+            : waiting
+              ? 'Waiting for your position.'
+              : `Tap ${SHOW_POSITION} to start the route from where you are.`,
+        ),
+      };
+    case 'indoors':
+      return {
+        status: P(INDOORS),
+        detail: P('GPS is not reliable inside a building. Choose where you are, to see the route.'),
       };
     case 'arrived':
       // Never on a stale fix: the truck may have left since.
       if (state.fix === null || isStale(state.fix, now)) {
-        return { status: `Route to ${name}`, detail: 'Waiting for a recent position.' };
+        return { status: routeTo, detail: P('Waiting for a recent position.') };
       }
-      return { status: `You have arrived: ${name}`, detail: null };
+      return { status: P('You have arrived: ', to), detail: null };
     case 'off_map':
-      return { status: 'You are not on a mapped road', detail: `No route to ${name} from here.` };
-    case 'no_route':
-      if (plan.offMap) {
-        return { status: 'You are not on a mapped road', detail: `No route to ${name}` };
+      return { status: P(NOTHING_NEAR), detail: P('No route to ', to, ' from here.') };
+    case 'no_route': {
+      const from =
+        plan.from === 'kiosk'
+          ? fallback
+          : plan.from === 'position'
+            ? 'Your position'
+            : (placeOf(site, state.start?.kind === 'place' ? state.start.ref : null)?.name ??
+              'The start');
+      const why = noRouteParts(plan.reason, plan.end, {
+        mode: state.mode,
+        heightM: state.heightM,
+        from,
+        to: destination.name,
+      });
+      if (plan.indoors) {
+        return { status: P(INDOORS), detail: P('No route to ', to, '. ', ...why) };
       }
-      return {
-        status: `No route to ${name}`,
-        detail: plan.from === 'kiosk' ? `There is no way by road from ${kiosk}.` : null,
-      };
+      if (plan.offMap) {
+        return { status: P(NOTHING_NEAR), detail: P('No route to ', to, '. ', ...why) };
+      }
+      return { status: P('No route to ', to), detail: why };
+    }
     case 'route': {
-      const length = formatMetres(plan.lengthM);
-      const clearance = plan.lowestClearanceM;
+      const length = formatMetres(plan.route.lengthM);
+      const clearance = plan.route.lowestClearanceM;
+      const origin = placeOf(site, state.start?.kind === 'place' ? state.start.ref : null)?.name;
+      if (plan.indoors) {
+        return {
+          status: P(INDOORS),
+          detail: withClearance(
+            P('Showing the route from ', ...fromFallback, ' to ', to, `: ${length}.`),
+            clearance,
+          ),
+        };
+      }
       if (plan.offMap) {
         return {
-          status: 'You are not on a mapped road',
+          status: P(NOTHING_NEAR),
           detail: withClearance(
-            `Showing the route from ${kiosk} to ${name}: ${length}.`,
+            P('Showing the route from ', ...fromFallback, ' to ', to, `: ${length}.`),
             clearance,
           ),
         };
       }
       if (plan.from === 'kiosk') {
         return {
-          status: `Route to ${name}`,
+          status: routeTo,
           detail: withClearance(
-            rough
-              ? `From ${kiosk}. Waiting for a more precise position.`
-              : waiting
-                ? `From ${kiosk}. Waiting for your position.`
-                : `From ${kiosk}. Tap ${SHOW_POSITION} to follow it from where you are.`,
+            P(
+              'From ',
+              ...fromFallback,
+              rough
+                ? '. Waiting for a more precise position.'
+                : waiting
+                  ? '. Waiting for your position.'
+                  : `. Tap ${SHOW_POSITION} to follow it from where you are.`,
+            ),
             clearance,
           ),
         };
       }
-      return { status: `Route to ${name}`, detail: withClearance(null, clearance) };
+      if (plan.from === 'place') {
+        return {
+          status: routeTo,
+          detail: withClearance(
+            origin === undefined ? null : P('From ', N(origin), '.'),
+            clearance,
+          ),
+        };
+      }
+      return { status: routeTo, detail: withClearance(null, clearance) };
     }
   }
 }
 
+const NO_DRAWING: LevelDrawing = Object.freeze({ routeLines: [], changePoints: [], step: null });
+
 export function viewSession(state: SessionState, now: number): SessionView {
-  const { status, detail } = statusLines(state, now);
+  const { status, detail } = statusParts(state, now);
   const position = positionLines(state, now);
-  const fix = state.tracking === 'on' ? state.fix : null;
+  const site = state.site;
   const plan = state.plan;
+  const shown = levelOf(site, state.shownLevel);
+  const labelOf = (ref: string) => levelOf(site, ref)?.label ?? null;
+  const destination = placeOf(site, state.destinationRef);
+  const start = state.start;
+  const startPlace = start?.kind === 'place' ? placeOf(site, start.ref) : null;
+  // The dot and trail are drawn on the level the position is taken to be on, and only there.
+  const positionLevel = start?.kind === 'gps' ? start.levelRef : (site && gpsLevel(site))?.ref;
+  const fix =
+    state.tracking === 'on' &&
+    shown !== null &&
+    positionLevel !== undefined &&
+    wayfindingRefKey(shown.ref) === wayfindingRefKey(positionLevel)
+      ? state.fix
+      : null;
+  const indoors =
+    site !== null && state.fix !== null && isIndoors(site, state.fix, positionLevel ?? null);
+  const route = plan.kind === 'route' ? plan : null;
   return {
-    status,
-    statusDetail: detail,
-    routeLength: plan.kind === 'route' && !plan.offMap ? formatMetres(plan.lengthM) : null,
-    positionAlert: position.alert,
+    status: partsText(status),
+    statusParts: status,
+    statusDetail: detail === null ? null : partsText(detail),
+    statusDetailParts: detail,
+    routeLength: route !== null && !route.offMap ? formatMetres(route.route.lengthM) : null,
+    positionAlert:
+      position.alert ??
+      (state.tracking === 'on' && indoors && state.fix !== null && !isStale(state.fix, now)
+        ? 'You are indoors. GPS is not reliable inside a building.'
+        : null),
     positionDetail: position.detail,
     wakeLockNote: wakeLockNote(state),
-    destinationName: state.destination?.properties.name ?? null,
-    route: state.plan.kind === 'route' ? { coordinates: state.plan.coordinates } : null,
+    startRef: startPlace?.ref ?? null,
+    startName: start?.kind === 'gps' ? 'Your position' : (startPlace?.name ?? null),
+    destinationRef: destination?.ref ?? null,
+    destinationName: destination?.name ?? null,
+    shownLevelRef: shown?.ref ?? null,
+    shownLevelLabel: shown?.label ?? null,
+    levelNotes: route === null || shown === null ? [] : routeNotes(route.route, shown.ref, labelOf),
+    steps: route === null ? [] : stepViews(route.steps, state.selectedStep, labelOf),
+    drawing:
+      route === null || shown === null
+        ? NO_DRAWING
+        : {
+            routeLines: routeOnLevel(route.route, shown.ref).lines,
+            changePoints: routeOnLevel(route.route, shown.ref).changes,
+            step:
+              state.selectedStep === null
+                ? null
+                : stepOnLevel(route.steps[state.selectedStep], shown.ref),
+          },
     marker:
       fix === null
         ? null
@@ -605,11 +1171,12 @@ export function viewSession(state: SessionState, now: number): SessionView {
             lat: fix.lat,
             accuracyM: fix.accuracyM,
             stale: isStale(fix, now),
+            indoors: site !== null && isIndoors(site, fix, positionLevel ?? null),
           },
     trail:
       fix === null || state.trail.length < 2
         ? []
         : state.trail.map((point): WayfindingCoordinate => [point.lon, point.lat]),
-    arrived: state.plan.kind === 'arrived' && state.fix !== null && !isStale(state.fix, now),
+    arrived: plan.kind === 'arrived' && state.fix !== null && !isStale(state.fix, now),
   };
 }
