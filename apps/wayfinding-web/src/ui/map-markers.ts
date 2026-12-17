@@ -54,6 +54,15 @@ export interface PlaceMarker {
   show(detail: LabelDetail): void;
   /** Colours a shop by its category in the palette on screen; null for the default colours. */
   paint(colours: CategoryColours | null): void;
+  /** The widest the label may be, in pixels: its shop's width, less a margin. */
+  setRoom(widthPx: number): void;
+  /** Sets the name in a smaller size, for a shop it does not fit at its own. */
+  setSmall(small: boolean): void;
+  /**
+   * True when the name does not fit: a word wider than the room, or the label taller than
+   * `heightPx`. Reads the layout.
+   */
+  overflows(heightPx: number): boolean;
 }
 
 interface PlaceFields {
@@ -115,6 +124,15 @@ export function placeMarker(place: PlaceFields): PlaceMarker {
     show(detail) {
       root.hidden = detail === 'none';
       root.classList.toggle('is-full', detail === 'full');
+    },
+    setRoom(widthPx) {
+      root.style.setProperty('--map-label-width', `${Math.floor(widthPx)}px`);
+    },
+    setSmall(small) {
+      root.classList.toggle('is-small', small);
+    },
+    overflows(heightPx) {
+      return name.scrollWidth > name.clientWidth + 1 || root.offsetHeight > heightPx;
     },
     paint(colours) {
       if (colours === null) {

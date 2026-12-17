@@ -4,7 +4,9 @@ import {
   boxCentre,
   circleRing,
   distanceBetweenM,
+  heightNorthSouthM,
   levelBounds,
+  levelOutlineBounds,
   mapBounds,
   pointInPolygon,
   recentreBounds,
@@ -169,5 +171,27 @@ describe('the area a place lies in', () => {
     const square = [at(0, 0), at(14, 0), at(14, 9), at(0, 9), at(0, 0)];
     expect(widthEastWestM([square])).toBeCloseTo(14, 1);
     expect(widthEastWestM([])).toBe(0);
+  });
+});
+
+describe("a level's outline", () => {
+  const centre = shoppingCentre();
+
+  it('is the box of the outline, reaching past what the level holds', () => {
+    const outline = levelOutlineBounds(centre.map, 'G');
+    const contents = levelBounds(centre.map, 'g');
+    const level = centre.map.levels.features.find(({ properties }) => properties.ref === 'g');
+    expect(outline).toEqual(boundsOf(level?.geometry.coordinates[0] ?? []));
+    if (outline === null || contents === null) throw new Error('no box');
+    expect(outline[0][0]).toBeLessThanOrEqual(contents[0][0]);
+    expect(outline[1][0]).toBeGreaterThanOrEqual(contents[1][0]);
+    expect(levelOutlineBounds(centre.map, 'no-such-level')).toBeNull();
+  });
+
+  it('measures a polygon south to north in metres', () => {
+    expect(heightNorthSouthM([[at(0, 0), at(14, 0), at(14, 9), at(0, 9), at(0, 0)]])).toBeCloseTo(
+      9,
+      1,
+    );
   });
 });

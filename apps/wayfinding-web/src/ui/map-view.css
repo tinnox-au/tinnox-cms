@@ -49,6 +49,11 @@
   text-align: center;
 }
 
+/* A shop's label is no wider than its shop (map-view.ts sets the room for the zoom). */
+.map-shop {
+  max-width: min(var(--map-label-width, 6.5rem), 12rem);
+}
+
 .map-shop[hidden],
 .map-amenity[hidden] {
   display: none;
@@ -90,7 +95,8 @@
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.15;
-  overflow-wrap: anywhere;
+  /* Whole words only: a word wider than the room makes the name smaller, or hides it. */
+  overflow-wrap: normal;
   text-shadow:
     0 0 2px var(--map-fill, var(--map-halo)),
     0 0 2px var(--map-fill, var(--map-halo)),
@@ -104,6 +110,14 @@
 .map-shop.is-major .map-marker__name {
   font-size: 1rem;
   font-weight: 800;
+}
+
+.map-shop.is-small .map-marker__name {
+  font-size: 0.625rem;
+}
+
+.map-shop.is-major.is-small .map-marker__name {
+  font-size: 0.8125rem;
 }
 
 .map-amenity .map-marker__name {
