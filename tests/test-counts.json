@@ -25,7 +25,8 @@
     "21-playback-report-journey.spec.ts": 9,
     "22-documents-journey.spec.ts": 3,
     "23-web-pages-portal.spec.ts": 3,
-    "24-web-pages-player.spec.ts": 8
+    "24-web-pages-player.spec.ts": 8,
+    "25-licence-journey.spec.ts": 3
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,
