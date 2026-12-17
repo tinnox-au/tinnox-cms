@@ -42,12 +42,13 @@ export type RegistrationRecord = z.infer<typeof RegistrationRecordSchema>;
  * the supervisor refuses to write a record with a higher one (apps/player-supervisor/src/
  * state-routes.ts, held to the level it writes by state-level.test.ts), and the device player
  * refuses a higher one from the server as unsupported (apps/player-web/src/platform/
- * device-platform.ts). Version 6 (web items, CMS-18) is stored-state level 2: this release reads
- * it and still writes level 1, so a rollback to the release before never finds a record it cannot
- * read. The next release writes level 2 and sets this to 6. The browser player has no such rule
- * and stores what it parses.
+ * device-platform.ts). Version 6 (web items, CMS-18) is stored-state level 2, which the
+ * supervisor writes from release 0.9.0; release 0.8.0 read it and still wrote level 1, with 5
+ * here, so that a rollback never finds a record it cannot read. A later version starts the same
+ * way: read a release before this number is raised. The browser player has no such rule and
+ * stores what it parses.
  */
-export const DEVICE_STORED_MANIFEST_VERSION = 5;
+export const DEVICE_STORED_MANIFEST_VERSION = 6;
 
 /** The complete, verified publication the renderer plays. */
 export const ActiveVersionSchema = z

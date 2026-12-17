@@ -345,7 +345,7 @@ describe('parseManifest with the newest version its caller reads', () => {
   });
 
   it('reads every version in a stored record, version 6 included (stored-state level 2)', () => {
-    // What a device writes is narrower until its supervisor writes level 2
+    // What a device writes is held by the level its supervisor writes
     // (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state); this is what a record may hold.
     expect(StoredManifestSchema.safeParse(v6()).success).toBe(true);
     expect(StoredManifestSchema.safeParse({ ...v6(), schemaVersion: 7 }).success).toBe(false);

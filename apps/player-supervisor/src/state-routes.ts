@@ -80,15 +80,18 @@ const INVALID: LocalResponse = { status: 400, json: { error: STATE_INVALID_REQUE
 
 /**
  * True for a write the stored-state level this release writes does not allow (design 7.3): a
- * record with a manifest above DEVICE_STORED_MANIFEST_VERSION. This release reads version 6
- * (level 2) and still writes level 1, so the release before it never finds a record it cannot
- * read; the device player asks for no such write, and this is the second line.
+ * record with a manifest above `storedVersion`, which is DEVICE_STORED_MANIFEST_VERSION on a
+ * device. It matters in the first of the two releases a new stored format takes, which reads
+ * the new version and must not write it (0.8.0, for version 6): the device player asks for no
+ * such write, and this is the second line. Since release 0.9.0 the supervisor writes level 2 and
+ * the number is 6, the newest version the schema takes, so this refuses nothing until a later
+ * version is read; state-routes.test.ts gives the routes a lower number to hold it.
  */
-function aboveWrittenLevel(name: StateRouteName, body: unknown): boolean {
+function aboveWrittenLevel(name: StateRouteName, body: unknown, storedVersion: number): boolean {
   let manifest: { readonly schemaVersion: number } | null = null;
   if (name === 'activate') manifest = (body as StateRequest<'activate'>).manifest;
   if (name === 'putStaging') manifest = (body as StateRequest<'putStaging'>).staging.manifest;
-  return manifest !== null && manifest.schemaVersion > DEVICE_STORED_MANIFEST_VERSION;
+  return manifest !== null && manifest.schemaVersion > storedVersion;
 }
 
 /**
@@ -108,6 +111,7 @@ const logName = (name: string): string =>
 function routeOf(
   name: StateRouteName,
   definition: StateRouteDefinition,
+  storedVersion: number,
   run: (body: unknown) => Promise<unknown>,
 ): LocalRoute {
   const schema = definition.request;
@@ -132,7 +136,7 @@ function routeOf(
       const parsed = schema.safeParse(body);
       // Nothing of the body is answered or logged: it may hold the device token.
       if (!parsed.success) return INVALID;
-      if (aboveWrittenLevel(name, parsed.data)) return INVALID;
+      if (aboveWrittenLevel(name, parsed.data, storedVersion)) return INVALID;
       return { status: 200, json: await run(parsed.data) };
     },
   };
@@ -141,15 +145,17 @@ function routeOf(
 /**
  * The routes of the state interface over `store`. The store may still be opening: main.ts starts
  * to listen first, so that the port is held before the state directory is touched, and a request
- * that arrives meanwhile waits for it.
+ * that arrives meanwhile waits for it. `storedVersion` is the highest manifest version the routes
+ * write; only a test gives another than the device's.
  */
 export function stateRoutes(
   store: StateStore | PromiseLike<StateStore>,
   onRegistration?: RegistrationListener,
+  storedVersion: number = DEVICE_STORED_MANIFEST_VERSION,
 ): LocalRoute[] {
   const route = <K extends StateRouteName>(name: K): LocalRoute => {
     const handler: Handlers[K] = HANDLERS[name];
-    return routeOf(name, STATE_ROUTES[name], async (body) => {
+    return routeOf(name, STATE_ROUTES[name], storedVersion, async (body) => {
       const opened = await store;
       // The body was parsed with this route's own schema, which is what StateRequest<K> is.
       const request = body as StateRequest<K>;

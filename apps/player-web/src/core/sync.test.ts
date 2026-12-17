@@ -269,7 +269,7 @@ describe('syncCycle', () => {
     expect(w.reported).toEqual([]);
   });
 
-  it('[B19.5] a player whose platform stores versions 1 to 5 (the device, until its supervisor writes level 2) refuses version 6 as unsupported and keeps its content', async () => {
+  it('[B19.5] a player whose platform stores fewer versions than its code reads (the device of 0.8.0, whose supervisor wrote level 1) refuses the newer one as unsupported and keeps its content', async () => {
     const manifest = makeManifestV6([w.a.asset, makeWebItem()]);
     w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
     const result = await syncCycle({ ...w.deps, manifestVersion: 5 });

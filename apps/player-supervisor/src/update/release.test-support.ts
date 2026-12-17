@@ -24,9 +24,15 @@ import {
   type ReleasePurpose,
   type SignedKind,
 } from './release.ts';
+import { STATE_READS, STATE_WRITES } from './state-level.ts';
 
 export const TEST_PRODUCT = 'player-device-linux';
 export const TEST_ENVIRONMENT = 'https://api.example.test';
+/**
+ * The stored-state levels a test release names: this supervisor's own (state-level.ts), as the
+ * release builder writes them, so that a test can offer such a release to the real updater.
+ */
+export const TEST_STATE = { reads: [...STATE_READS], writes: STATE_WRITES };
 
 export interface TestKey {
   readonly privateKey: KeyObject;
@@ -204,7 +210,7 @@ export function releaseManifest(files: TestFiles = DEFAULT_FILES, overrides: Jso
     version: '0.5.0',
     issuedAt: '2026-12-10T03:00:00Z',
     minSequence: 9,
-    state: { reads: [1], writes: 1 },
+    state: { reads: [...TEST_STATE.reads], writes: TEST_STATE.writes },
     requires: { node: '22.0', launcher: 1 },
     totalBytes: entries.reduce((total, entry) => total + entry.bytes, 0),
     files: entries,

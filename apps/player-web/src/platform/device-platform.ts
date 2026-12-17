@@ -363,7 +363,10 @@ export function createDevicePlatform(
     get version() {
       return version;
     },
-    // shortcut: the device player refuses manifest version 6 (web items) as unsupported in this release, because its supervisor still writes stored-state level 1 (docs/linux-player-update-design.md section 7.3: a new stored format takes two releases). The next release raises DEVICE_STORED_MANIFEST_VERSION to 6 with STATE_WRITES = 2; the frame and the window below are built and tested, and unreachable on a device until then.
+    // What the supervisor stores: version 6, with web items, since release 0.9.0 (its
+    // stored-state level 2; docs/linux-player-update-design.md section 7.3). A later version is
+    // refused here as unsupported for one release, while its supervisor reads it and does not
+    // yet write it.
     manifestVersion: DEVICE_STORED_MANIFEST_VERSION,
     web: createDeviceWeb(transport),
     start: (page) => {

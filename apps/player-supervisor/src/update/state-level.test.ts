@@ -71,7 +71,14 @@ import {
 import { releaseDirectoryName } from './release.ts';
 import { ATTEMPT_FILE, parseWindow, WINDOW_FILE, writeLastAttempt } from './schedule.ts';
 import { encodeRecordFile } from './selection-files.ts';
-import { FACTORY, releaseId, sequenceOfId, type Baseline, type Verdict } from './selection.ts';
+import {
+  FACTORY,
+  releaseId,
+  sequenceOfId,
+  statesCompatible,
+  type Baseline,
+  type Verdict,
+} from './selection.ts';
 import {
   fetchFile,
   PART_SUFFIX,
@@ -696,6 +703,21 @@ describe('[B19.5] the stored-state level', () => {
     expect(DEVICE_STORED_MANIFEST_VERSION).toBe(STATE_WRITES >= 2 ? 6 : 5);
     expect([...STATE_READS]).toContain(STATE_WRITES);
     expect(Math.max(...STATE_READS)).toBe(2);
+  });
+
+  it('replaces, and goes back to, only a release that reads level 2: 0.8.0, and none before it', () => {
+    // The rule the supervisor and the launcher both apply to two manifests (selection.ts), on
+    // this release's own numbers. 0.8.0 read level 2 and wrote level 1; every release before it
+    // read and wrote level 1.
+    const running = { reads: STATE_READS, writes: STATE_WRITES };
+    const first = { reads: [1, 2], writes: 1 };
+    const before = { reads: [1], writes: 1 };
+    // Forward: this release offered to a device that runs the other one.
+    expect(statesCompatible(first, running)).toBe(true);
+    expect(statesCompatible(before, running)).toBe(false);
+    // Back: the other one offered to a device that runs this release.
+    expect(statesCompatible(running, first)).toBe(true);
+    expect(statesCompatible(running, before)).toBe(false);
   });
 
   it('writes one text for a description, whatever the order of its keys', () => {

@@ -700,16 +700,6 @@
       "removedBy": "Give the player TINNOX's registrable domain (from the API origin it is built for) and read back under the full rules, with the .test lift only in a test build. Done for the supervisor in CMS-18 step 4: it judges prepare under its own rules, without the lift unless TINNOX_SUPERVISOR_WEB_TEST_SUFFIX is set and with TINNOX's domains once the image names them (TINNOX_SUPERVISOR_WEB_OWN_DOMAINS, build step 5; docs/portal-v2/stage-c-web-pages.md:444)."
     },
     {
-      "id": "SH-74",
-      "path": "packages/contracts/src/manifest.ts",
-      "hash": "0641481b9443",
-      "what": "The Linux device still stores manifest versions 1 to 5 only, and its player reports version 6 (web items) as unsupported: only the Chrome-tab player of release 0.8.0 shows web pages.",
-      "why": "A record that may hold version 6 is a new stored format, which the stored-state level allows only over two releases (docs/linux-player-update-design.md section 7.3). Release 0.8.0 is the first: it reads level 2 and writes level 1, so a rollback to the release before never finds a record it cannot read. No server writes version 6 before build step 6, and no organisation is switched on before the residuals are accepted.",
-      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.4; no person has accepted it yet, for Michael at the step 4 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:393",
-      "removedBy": "The next release: STATE_WRITES = 2 in apps/player-supervisor/src/update/state-level.ts with a folder of pins writes-2-reads-1-2, and DEVICE_STORED_MANIFEST_VERSION = 6 in packages/player-state/src/records.ts; a device takes it only after it has run 0.8.0."
-    },
-    {
       "id": "SH-76",
       "path": "apps/portal/src/features/webPages/WebPagesPage.tsx",
       "hash": "0af20e259e5b",
@@ -718,16 +708,6 @@
       "acceptedBy": "unowned: built in CMS-18 step 7 and listed in docs/portal-v2/stage-c-web-pages.md section 9.7; no person has accepted it yet",
       "source": "docs/portal-v2/stage-c-web-pages.md:412",
       "removedBy": "Add them when an organisation has over 100 web pages."
-    },
-    {
-      "id": "SH-77",
-      "path": "apps/player-web/src/platform/device-platform.ts",
-      "hash": "2b3318ce6974",
-      "what": "The device player takes manifest versions 1 to 5 from the server and refuses version 6, though its code shows web items.",
-      "why": "The same limit as SH-74, seen from the page: its supervisor would refuse to store the record. The frame, the window and the mode choice are built and tested for the device and unreachable there until the supervisor writes level 2.",
-      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.4; no person has accepted it yet, for Michael at the step 4 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:393",
-      "removedBy": "The next release raises DEVICE_STORED_MANIFEST_VERSION to 6 (SH-74)."
     },
     {
       "id": "SH-78",

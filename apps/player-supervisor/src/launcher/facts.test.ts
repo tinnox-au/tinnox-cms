@@ -16,6 +16,7 @@ import {
   signKeySet,
   TEST_ENVIRONMENT,
   TEST_PRODUCT,
+  TEST_STATE,
   writeReleaseTree,
   type Trust,
 } from '../update/release.test-support.ts';
@@ -127,7 +128,7 @@ describe('checkRelease', () => {
     expect(checked.result).toBe('key_revoked');
     expect(checked.facts).toMatchObject({
       check: 'revoked',
-      manifest: { sequence: 12, manifestHash, state: { reads: [1], writes: 1 } },
+      manifest: { sequence: 12, manifestHash, state: TEST_STATE },
     });
   });
 
