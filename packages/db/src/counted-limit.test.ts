@@ -5,7 +5,7 @@
  * lock keys are checked against the database in packages/db/test/counted-limit.integration.test.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { withCountedLimit, type CountedLimit, type OrgTx } from './index.ts';
+import { lockScreenLicences, withCountedLimit, type CountedLimit, type OrgTx } from './index.ts';
 import { testOrgId, withOrg, type Pool } from './testing.ts';
 
 const ORG = testOrgId('00000000-0000-4000-8000-000000000001');
@@ -97,6 +97,35 @@ describe('withCountedLimit (SCX-05)', () => {
     }
   });
 
+  it('asks addsNothing under the lock, after the count, only when the change would not fit: a change that adds nothing passes even past the ceiling', async () => {
+    const asked: number[] = [];
+    const withAnswer = (counted: number, answer: boolean): CountedLimit<string> => ({
+      ...limitOf(counted, { lock: 'screen_licence', max: 1 }),
+      addsNothing: async (tx: OrgTx, n: number) => {
+        asked.push(n);
+        await tx.query('AGAIN');
+        return answer;
+      },
+    });
+    for (const [counted, answer, expected, statements] of [
+      [0, false, 'inserted after 0', ['COUNT', 'INSERT']],
+      [1, true, 'inserted after 1', ['COUNT', 'AGAIN', 'INSERT']],
+      [3, true, 'inserted after 3', ['COUNT', 'AGAIN', 'INSERT']],
+      [1, false, 'full at 1', ['COUNT', 'AGAIN']],
+      [3, false, 'full at 3', ['COUNT', 'AGAIN']],
+    ] as const) {
+      const { pool, work } = fakePool();
+      expect(
+        await withOrg(pool, ORG, (tx) =>
+          withCountedLimit(tx, withAnswer(counted, answer), insert(tx)),
+        ),
+      ).toBe(expected);
+      expect(work()[0]).toContain('pg_advisory_xact_lock');
+      expect(work().slice(1)).toEqual(statements);
+    }
+    expect(asked).toEqual([1, 3, 1, 3]);
+  });
+
   it('locks the key the routes used before it: tinnox.<name>: and the organisation', async () => {
     for (const lock of [
       'folder_count',
@@ -131,5 +160,21 @@ describe('withCountedLimit (SCX-05)', () => {
       withOrg(pool, ORG, (tx) => withCountedLimit(tx, limitOf(0), insert(tx))),
     ).rejects.toThrow(/requires an organisation context/);
     expect(work()).toHaveLength(1);
+  });
+
+  it("lockScreenLicences takes the claim's 'screen_licence' key alone, and refuses with no organisation", async () => {
+    const { pool, sent, work } = fakePool();
+    await withOrg(pool, ORG, (tx) => lockScreenLicences(tx));
+    expect(work()).toHaveLength(1);
+    const taken = sent.find((s) => s.text.includes('pg_advisory_xact_lock'));
+    expect(taken?.text).toContain(
+      "hashtextextended('tinnox.' || $1::text || ':' || app_org_id()::text, 0)",
+    );
+    expect(taken?.values).toEqual(['screen_licence']);
+
+    const outside = fakePool(false);
+    await expect(withOrg(outside.pool, ORG, (tx) => lockScreenLicences(tx))).rejects.toThrow(
+      /requires an organisation context/,
+    );
   });
 });

@@ -1577,7 +1577,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:665",
+      "source": "apps/api/src/routes/player.ts:670",
       "controls": [
         "B4",
         "B7"

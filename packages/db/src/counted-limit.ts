@@ -16,7 +16,8 @@ import type { OrgTx } from './tx.ts';
  * member-management lock of lockOrgMembership, which the 0013 trigger also takes.
  * 'emergency_trigger_count' is the hourly limit of emergency messages (CMS-14).
  * 'screen_licence' is the screen limit of an organisation's licences, for the pairing claim
- * (docs/licence-phase-1-build-spec.md section 6.2): no older release took it.
+ * (docs/licence-phase-1-build-spec.md section 6.2), which a revocation also takes
+ * (lockScreenLicences): no older release took it.
  */
 export type CountedLock =
   | 'folder_count'
@@ -39,6 +40,14 @@ export interface CountedLimit<T> {
   /** The most the organisation may have. */
   readonly max: number;
   /**
+   * Optional, for a change that may add nothing to the count: asked under the lock, after the
+   * count (`counted`, what `count` gave) and only when the change would not fit, whether it adds
+   * nothing after all (a new player for a screen that already uses a licence). A change that
+   * adds nothing does not raise the count, so it is never refused, even when the count is already
+   * past `max` (a ceiling lowered under it). Without it every change adds `adding`, as before.
+   */
+  readonly addsNothing?: (tx: OrgTx, counted: number) => Promise<boolean>;
+  /**
    * Runs instead of the insert when the change would pass `max`, with the count: it throws the
    * refusal, or returns it when the refusal has an audit row to commit.
    */
@@ -47,9 +56,10 @@ export interface CountedLimit<T> {
 
 /**
  * Takes `limit.lock` for the transaction's organisation, counts, and runs `insert` only when the
- * change still fits under `limit.max` (the count plus what it adds is at most `max`); otherwise
- * `limit.whenFull`. It runs on the transaction of a change and opens none. The lock is held until
- * that transaction ends, so the insert has to be made inside `insert`.
+ * change still fits under `limit.max` (the count plus what it adds is at most `max`) or, when it
+ * does not, `limit.addsNothing` says it adds nothing; otherwise `limit.whenFull`. It runs on the
+ * transaction of a change and opens none. The lock is held until that transaction ends, so the
+ * insert has to be made inside `insert`.
  */
 export async function withCountedLimit<T>(
   tx: OrgTx,
@@ -58,8 +68,27 @@ export async function withCountedLimit<T>(
 ): Promise<T> {
   await lockCounted(tx, limit.lock);
   const counted = await limit.count(tx);
-  if (counted + (limit.adding ?? 1) > limit.max) return limit.whenFull(counted);
+  if (
+    counted + (limit.adding ?? 1) > limit.max &&
+    (limit.addsNothing === undefined || !(await limit.addsNothing(tx, counted)))
+  ) {
+    return limit.whenFull(counted);
+  }
   return insert(counted);
+}
+
+/**
+ * The organisation's 'screen_licence' lock alone, counting nothing, for a change that can stop a
+ * screen using a licence: a player revoked (revokeDisplayPlayer, which a screen's delete also
+ * runs) or reset by itself. A pairing claim decides under this lock whether its screen already
+ * uses a licence, and so adds none even over the limit (screenLimitOfClaim of the API), and acts
+ * on the screen before its transaction ends. Such a change taken first is in the claim's count;
+ * taken second, it waits until the claim has committed. Without it, a revocation committed in
+ * between would let the claim connect, over the limit, a screen that no longer uses a licence.
+ * Taken first in the change's transaction, as the claim takes it before the screen's locks.
+ */
+export async function lockScreenLicences(tx: OrgTx): Promise<void> {
+  await lockCounted(tx, 'screen_licence');
 }
 
 async function lockCounted(tx: OrgTx, lock: CountedLock): Promise<void> {
@@ -74,7 +103,7 @@ async function lockCounted(tx: OrgTx, lock: CountedLock): Promise<void> {
   // As in lockOrgMembership: pg_advisory_xact_lock(NULL) takes no lock and says nothing.
   if (rows[0]?.in_org !== true) {
     throw new Error(
-      'withCountedLimit requires an organisation context: call it on the tx of changeAsOperator (apps/api/src/auth/permissions.ts) or of changeOrg (@tinnox/db)',
+      'withCountedLimit (and lockScreenLicences) requires an organisation context: call it on the tx of changeAsOperator (apps/api/src/auth/permissions.ts) or of changeOrg (@tinnox/db)',
     );
   }
 }

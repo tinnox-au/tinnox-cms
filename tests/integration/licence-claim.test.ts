@@ -3,8 +3,10 @@
  * 6.5; ENT-03 of its section 9), through the API. Before the code is looked at, the claim finds
  * the screen under row-level security (404 first, with no row), refuses a try-out or locked
  * organisation with 409 licence_required, and refuses an active one with 409
- * licence_limit_reached when the screens in use, this one left out, already fill its licences,
- * so a replacement player fits at the limit but not over it. Each refusal commits one `pairing.claim` denied row naming its reason, uses no wrong-code
+ * licence_limit_reached when the screen uses no licence yet and the screens in use already fill
+ * its licences. A screen that already uses one (a live player, or a claim no player has
+ * collected) adds none, so a new player for it is never refused for the limit, over it too.
+ * Each refusal commits one `pairing.claim` denied row naming its reason, uses no wrong-code
  * attempt, and leaves the code claimable. "In use" is sec.screens_in_use: live players, and
  * claims no player has collected yet, so holding players off the network does not stretch the
  * last licence. Two claims for the last licence are put in order by the 'screen_licence' lock.
@@ -44,6 +46,10 @@ const SAYS = {
   oneInUse:
     "This organisation's 1 screen licence is in use. Ask TINNOX for more, or disconnect a screen.",
   twoInUse: 'All 2 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
+  threeOverOne:
+    '3 screens are connected and this organisation has 1 screen licence. Ask TINNOX for more, or disconnect screens.',
+  threeOverTwo:
+    '3 screens are connected and this organisation has 2 screen licences. Ask TINNOX for more, or disconnect screens.',
 } as const;
 
 /** Where the race holds its first claim: at the code, after its lock and its count. */
@@ -313,58 +319,90 @@ describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
     expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 1 });
   });
 
-  it('refuses every claim over the limit, a new player for a connected screen too, with a message that names the limit and not the screens in use, until enough screens are disconnected', async () => {
+  it('over the limit, gives a screen that already uses a licence a new player and refuses a screen that uses none, with a message that names both numbers, until enough screens are disconnected', async () => {
     const { org, owner, displayIds } = await licensed('Licence claim, over the limit', 3, 4);
     const [screen = '', second = '', third = '', spare = ''] = displayIds;
     const broken = await pairPlayer(t, owner, screen);
     await pairPlayer(t, owner, second);
-    await pairPlayer(t, owner, third);
+    // Claimed, and its player never collects its credential: it uses a licence all the same.
+    const held = await newPairing(t);
+    expect((await claim(owner, third, held.code)).status).toBe(200);
     // Staff end the licence of three screens and grant one of one (spec section 9: "37 of 20").
     await moveLicences(org, 'end');
     await addLicence(org, 1);
     expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 3 });
 
-    // A new screen: the three in use already pass the one licence.
+    // A screen that uses no licence: the three in use already pass the one licence.
     const pairing = await newPairing(t);
     const refused = await expectError(
       await claim(owner, spare, pairing.code),
       'licence_limit_reached',
     );
-    expect(refused.message).toBe(SAYS.oneInUse);
+    expect(refused.message).toBe(SAYS.threeOverOne);
     expect(await claimRows(owner, spare)).toEqual([
       { result: 'denied', detail: { reason: 'licence_limit_reached' } },
     ]);
+    expect(await statusOf(pairing)).toBe('pending');
 
-    // A new player for a screen that already uses a licence: left out of its own count, the two
-    // others still fill the one licence, so it is refused too. Spec 6.2 promises a replacement at
-    // the limit, not over it. The broken player keeps its registration.
+    // A new player for a screen with a live player adds no screen (spec 6.2, "Yes, allow it"):
+    // it passes and revokes the broken player, as any replacement does.
     const replacement = await newPairing(t);
-    const notReplaced = await expectError(
-      await claim(owner, screen, replacement.code),
-      'licence_limit_reached',
-    );
-    expect(notReplaced.message).toBe(SAYS.oneInUse);
-    expect((await claimRows(owner, screen))[0]).toEqual({
-      result: 'denied',
-      detail: { reason: 'licence_limit_reached' },
-    });
-    const still = await fetch(`${t.url}/player/manifest`, { headers: broken.headers });
-    expect([200, 204]).toContain(still.status);
-    expect(await statusOf(replacement)).toBe('pending');
-    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 3 });
-
-    // Two screens disconnected, the organisation is at its limit, and the same code replaces the
-    // broken player.
-    for (const id of [second, third]) {
-      const revoked = await owner.fetch(`/api/displays/${id}/revoke-player`, { method: 'POST' });
-      expect(revoked.status).toBe(200);
-    }
     const claimed = await claim(owner, screen, replacement.code);
     expect(claimed.status).toBe(200);
     expect(
       ((await claimed.json()) as { replacedRegistrationId: string | null }).replacedRegistrationId,
     ).toBe(broken.registrationId);
-    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 1 });
+    await expectError(
+      await fetch(`${t.url}/player/manifest`, { headers: broken.headers }),
+      'device_revoked',
+    );
+    expect(
+      (await auditEvents(owner))
+        .filter((row) => row.action === 'player.revoke' && row.objectId === broken.registrationId)
+        .map((row) => row.detail),
+    ).toEqual([{ reason: 'replaced', displayId: screen }]);
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 3 });
+    const collected = (await (await pollPairing(t, replacement)).json()) as { status: string };
+    expect(collected.status).toBe('claimed');
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 3 });
+
+    // A screen claimed again before its player collected adds none either: the newer claim
+    // passes and cancels the older one.
+    const again = await newPairing(t);
+    expect((await claim(owner, third, again.code)).status).toBe(200);
+    expect((await claimRows(owner, third))[0]).toEqual({
+      result: 'success',
+      detail: { pairingId: again.pairingId, cancelledPairingIds: [held.pairingId] },
+    });
+    expect(await statusOf(held)).toBe('expired');
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 3 });
+
+    // With two licences of one screen the message names the licences in the plural.
+    await addLicence(org, 1);
+    expect(
+      (await expectError(await claim(owner, spare, pairing.code), 'licence_limit_reached')).message,
+    ).toBe(SAYS.threeOverTwo);
+
+    // One screen disconnected, the organisation is at its limit, and the words are the limit's.
+    const revoked = await owner.fetch(`/api/displays/${second}/revoke-player`, { method: 'POST' });
+    expect(revoked.status).toBe(200);
+    expect(await screensOf(owner)).toEqual({ limit: 2, inUse: 2 });
+    expect(
+      (await expectError(await claim(owner, spare, pairing.code), 'licence_limit_reached')).message,
+    ).toBe(SAYS.twoInUse);
+    expect(await claimRows(owner, spare)).toEqual([
+      { result: 'denied', detail: { reason: 'licence_limit_reached' } },
+      { result: 'denied', detail: { reason: 'licence_limit_reached' } },
+      { result: 'denied', detail: { reason: 'licence_limit_reached' } },
+    ]);
+
+    // Another one disconnected, the same code connects the spare screen.
+    const cancelled = await owner.fetch(`/api/displays/${third}/revoke-player`, {
+      method: 'POST',
+    });
+    expect(cancelled.status).toBe(200);
+    expect((await claim(owner, spare, pairing.code)).status).toBe(200);
+    expect(await screensOf(owner)).toEqual({ limit: 2, inUse: 2 });
   });
 
   it('adds up the licences that count: two licences of one screen connect two screens, and the message names both', async () => {
@@ -445,6 +483,136 @@ describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
     ]);
     expect(await statusOf(second)).toBe('pending');
     expect(await screensOf(owner)).toEqual({ limit: 2, inUse: 2 });
+  });
+
+  it('puts a new player for a screen at the limit and a claim of a new screen in order: the new player passes, the new screen waits for its lock and is refused', async () => {
+    const { org, owner, displayIds } = await licensed('Licence claim, replacement race', 2, 3);
+    const [screen = '', other = '', spare = ''] = displayIds;
+    const broken = await pairPlayer(t, owner, screen);
+    await pairPlayer(t, owner, other);
+    const colleague = await signIn(t, await addMember(org, 'editor'));
+    const [replacement, next] = [await newPairing(t), await newPairing(t)];
+
+    // The new player's claim is held at its code: after its lock and its count.
+    const held = holds.hold(isClaimOfCode);
+    const one = claim(owner, screen, replacement.code);
+    const holder = await reachedBefore(held, one, 'the replacement claim');
+    const two = claim(colleague, spare, next.code);
+    let waiters: readonly number[] | undefined;
+    let notWaited: unknown;
+    try {
+      waiters = await waitForLockWaiters(
+        t.testSql('reads which backends wait for the replacement claim, as a test of the lock'),
+        holder,
+        1,
+        "the new screen's claim never waited for the replacement's screen_licence lock",
+        { locktype: 'advisory', waiter: two },
+      );
+    } catch (error) {
+      notWaited = error;
+    } finally {
+      held.release();
+    }
+    const [replaced, lost] = await Promise.all([one, two]);
+    if (waiters === undefined) throw notWaited;
+    expect(waiters).toHaveLength(1);
+    expect(replaced.status).toBe(200);
+    expect(
+      ((await replaced.json()) as { replacedRegistrationId: string | null }).replacedRegistrationId,
+    ).toBe(broken.registrationId);
+    const refused = await expectError(lost, 'licence_limit_reached');
+    expect(refused.message).toBe(SAYS.twoInUse);
+    expect(await claimRows(owner, spare)).toEqual([
+      { result: 'denied', detail: { reason: 'licence_limit_reached' } },
+    ]);
+    expect(await statusOf(next)).toBe('pending');
+    expect(await screensOf(owner)).toEqual({ limit: 2, inUse: 2 });
+  });
+
+  it('over the limit, puts a revocation, a reset and a delete of the screen a new player is claimed for after the claim: each waits for its screen_licence lock, so the claim never connects a screen that uses no licence any more', async () => {
+    const { org, owner, displayIds } = await licensed('Licence claim, ending race', 4, 4);
+    const [revokedScreen = '', resetScreen = '', deletedScreen = '', fourth = ''] = displayIds;
+    const first = await pairPlayer(t, owner, revokedScreen);
+    const resetting = await pairPlayer(t, owner, resetScreen);
+    const deleting = await pairPlayer(t, owner, deletedScreen);
+    await pairPlayer(t, owner, fourth);
+    await moveLicences(org, 'end');
+    await addLicence(org, 1);
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 4 });
+    const colleague = await signIn(t, await addMember(org, 'editor'));
+
+    /**
+     * The claim of a new player for `screen` is held at its code, after it decided under the
+     * lock that the screen uses a licence; `end` then tries to stop the screen using one, and
+     * has to wait for the claim. Had it ended first, the claim would have been refused: in
+     * every order one after the other the count does not go back up.
+     */
+    async function claimAgainst(
+      screen: string,
+      end: () => Promise<Response>,
+    ): Promise<[Response, Response]> {
+      const held = holds.hold(isClaimOfCode);
+      const claiming = claim(owner, screen, (await newPairing(t)).code);
+      const holder = await reachedBefore(held, claiming, 'the new player claim');
+      const ending = end();
+      let waiters: readonly number[] | undefined;
+      let notWaited: unknown;
+      try {
+        waiters = await waitForLockWaiters(
+          t.testSql('reads which backends wait for the new player claim, as a test of the lock'),
+          holder,
+          1,
+          "the screen's end never waited for the claim's screen_licence lock",
+          { locktype: 'advisory', waiter: ending },
+        );
+      } catch (error) {
+        notWaited = error;
+      } finally {
+        held.release();
+      }
+      const answers = await Promise.all([claiming, ending]);
+      if (waiters === undefined) throw notWaited;
+      expect(waiters).toHaveLength(1);
+      return answers;
+    }
+
+    // An operator ends the screen's player while its new player is claimed: the claim replaces
+    // the old player first, and the revocation then cancels the new claim.
+    const [replaced, revoked] = await claimAgainst(revokedScreen, () =>
+      colleague.fetch(`/api/displays/${revokedScreen}/revoke-player`, { method: 'POST' }),
+    );
+    expect(replaced.status).toBe(200);
+    expect(
+      ((await replaced.json()) as { replacedRegistrationId: string | null }).replacedRegistrationId,
+    ).toBe(first.registrationId);
+    expect(revoked.status).toBe(200);
+    expect(await revoked.json()).toEqual({ revokedRegistrationId: null, cancelledPairingCount: 1 });
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 3 });
+
+    // The screen's own player resets itself while its new player is claimed: the claim replaces
+    // it first, and the reset then finds its registration revoked already.
+    const [again, reset] = await claimAgainst(resetScreen, () =>
+      fetch(`${t.url}/player/registration`, { method: 'DELETE', headers: resetting.headers }),
+    );
+    expect(again.status).toBe(200);
+    expect(
+      ((await again.json()) as { replacedRegistrationId: string | null }).replacedRegistrationId,
+    ).toBe(resetting.registrationId);
+    expect(reset.status).toBe(204);
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 3 });
+
+    // The screen is deleted while its new player is claimed: the delete ends the screen's
+    // player as a revocation does, after the claim.
+    const [beforeDelete, deleted] = await claimAgainst(deletedScreen, () =>
+      owner.fetch(`/api/displays/${deletedScreen}`, { method: 'DELETE' }),
+    );
+    expect(beforeDelete.status).toBe(200);
+    expect(
+      ((await beforeDelete.json()) as { replacedRegistrationId: string | null })
+        .replacedRegistrationId,
+    ).toBe(deleting.registrationId);
+    expect(deleted.status).toBe(204);
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 2 });
   });
 
   it('judges by the API clock: a licence that ends while the organisation works stops new screens then', async () => {

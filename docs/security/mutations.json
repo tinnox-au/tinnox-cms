@@ -83,8 +83,8 @@
           "title": "[B9.2] allows CORS on player routes for the player origin only, never with credentials"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "2c970b2f79e1d2c402094c981be137cf4e99f8646525c8e14780fd9b12ac1c94"
+      "failedOn": "2026-12-17",
+      "digest": "fce60f03df181b6b64877fc07db44129fd7483fa63939f640a15e06313266d1f"
     },
     {
       "id": "player-cors-device-any-origin",
@@ -106,8 +106,8 @@
           "title": "[B9.2] refuses every third origin, with the device origin configured or not"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "9106edee75485b4df0af2dfc9e4cb2555aa2a6f3e4180ca4beb97d80625f1307"
+      "failedOn": "2026-12-17",
+      "digest": "dda1553b33c57c7770d2995e524c6a68a91c644830267c9617c5c67dbd519194"
     },
     {
       "id": "api-frames-allowed",
@@ -580,8 +580,8 @@
           "title": "[B11] deletes a screen: gone from the list, the statuses, the push plan and the overview; the row is kept"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "b3496d54fabab3c1ea73e7a49457244616d651708783e8cd3b64c17047d264d6"
+      "failedOn": "2026-12-17",
+      "digest": "b5c0ba0019d244f30cc5dd520c6dfa8740d95dced6cba0f7cf7b87d9e439e456"
     },
     {
       "id": "display-delete-missing-is-forbidden",
@@ -599,8 +599,8 @@
           "title": "[B4] answers 404 for an unknown screen and for a screen of another organisation"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "5a8acbe256cdd49e5a78c5606fce3872868ad6b3e4ffb942106d2eeff2dd47c4"
+      "failedOn": "2026-12-17",
+      "digest": "1e8f8275e9ef74fbef05392ce9ee5f4d528c97a5bf1692e442e37879e745f6cd"
     },
     {
       "id": "heartbeat-equal-seq-accepted",
@@ -637,8 +637,8 @@
           "title": "[B9.2][B14][S17] rejects reports for another display or an unknown publication, and malformed reports"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "1e58ec07a94a53272dd04ea081af9ad42b561ce50dfbc4f6212ccc3cca6809b5"
+      "failedOn": "2026-12-17",
+      "digest": "da4233e53fc7786dc23e3340970b10d6a804db62bce844f737857a686534d295"
     },
     {
       "id": "never-stale",
@@ -684,8 +684,8 @@
           "title": "[S16] requires a well-formed device credential on every credentialed route"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "51fe91907ad82e8799b647862f9a37aed2c15e436537b588119470c62fed39bd"
+      "failedOn": "2026-12-17",
+      "digest": "c3a2eef123e9dfcefc0614ec6155ca2590d249bde0dea2440ee20107e0af676e"
     },
     {
       "id": "claim-rate-limit-raised",
@@ -707,8 +707,8 @@
           "title": "[B5] answers 429 with the error envelope once a route limit is passed"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "d54dcefbc0390b61321c20cf9438958d1b39ef0d295abe4e04173d58ebd0e728"
+      "failedOn": "2026-12-17",
+      "digest": "3dbfdb6f69bb7fd7b4519eb0b0826165380f39d5c81b8e07155548800ca5af50"
     },
     {
       "id": "credential-failures-never-throttled",
@@ -749,8 +749,8 @@
           "title": "[B14] stores no ignored reports and at most one row per display per sampling interval"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "6a6b35b2f67abe512a9952a83b00da58f8cf52c309affa5ee18fc9507c2a05ce"
+      "failedOn": "2026-12-17",
+      "digest": "eb98ba5fd7e5939ce893f4c375178eabbe236756196eb277ea9496ce29b5c225"
     },
     {
       "id": "heartbeat-purge-one-org",
@@ -1565,8 +1565,8 @@
           "title": "[B5] issues unguessable, short-lived codes and keeps the polling token out of the claim path"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "08834018ce465578fbe3bd9f839b2d351daac8a15d4e625a0e538553cd4feaeb"
+      "failedOn": "2026-12-17",
+      "digest": "0288fa2b59e0c3118e788f11da43d3cef48157df4060a99f373b00ac868bc113"
     },
     {
       "id": "expired-code-claimable",
@@ -1618,8 +1618,8 @@
           "title": "[B6][F6] cuts off the player of a deleted screen and cancels a claim no player collected (CMS-41)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "fc0f7d76005c044ffc1e3658ce3bf28d7aa92551d2a1b483ec624c170a457362"
+      "failedOn": "2026-12-17",
+      "digest": "06a106ae95195b24e2e82d35cccc6e24e07dd613e3ae8dc81877ad1c41aa6d06"
     },
     {
       "id": "older-claims-kept",
@@ -1652,8 +1652,8 @@
           "title": "[B6][F6] a player that is reset and paired with another organisation gets nothing of the first"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "ad45df67e50bc600f4f0a363d650294e89e3c4d5715ae4c6ba0cfc260f1ed2f4"
+      "failedOn": "2026-12-17",
+      "digest": "edd94ffbb4195179a7be908b7c054507579d67b65b53e8232c43768d5b9f3e3e"
     },
     {
       "id": "in-sync-without-report",
@@ -3517,8 +3517,8 @@
           "title": "[B21] refuses a body over 32 KiB with 413 payload_too_large, and accepts one just under"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "e92db1af2c099e15b85caba6f3ed18a481c9af68e763f6672d75b4068ed1a520"
+      "failedOn": "2026-12-17",
+      "digest": "5b0ea9a528c134b01d02a936cedf2b240d5a61eeb82069c72e3b4d9659e2b416"
     },
     {
       "id": "play-batch-written-after-revocation",
@@ -3574,8 +3574,8 @@
           "title": "[B21] answers 429 rate_limited after 30 batches a minute per credential, readable by the player, and leaves the heartbeat and other players alone"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "fc2e6903d1d7f1a8c0e43b90078d09b075d6b117fa50c0dea1af9d42b4accdbf"
+      "failedOn": "2026-12-17",
+      "digest": "e1f6bef2f5da9619bf2b2fc84c2d2617ec4d536103b3db943433b9f7ec025703"
     },
     {
       "id": "play-record-index-past-the-list",

@@ -475,9 +475,10 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
   /**
    * Deletes a screen (CMS-41). The row is kept with `deleted_at` (its publications are
    * immutable and refer to it) and every later request for it answers 404. In the order of
-   * revoke-player: claims cancelled before the row is locked (SCX-01), then the active
-   * registration revoked, so the player answers to `device_revoked`; its tags and assignments
-   * are taken off, so tag counts and playlist, schedule and layout deletes no longer see it.
+   * revoke-player: the 'screen_licence' lock, claims cancelled before the row is locked
+   * (SCX-01), then the active registration revoked, so the player answers to `device_revoked`;
+   * its tags and assignments are taken off, so tag counts and playlist, schedule and layout
+   * deletes no longer see it.
    * Its open alert episode, if any, is closed by the next alert check (alerts.ts).
    */
   app.delete(ROUTES.displayPattern, async (request, reply) => {
@@ -518,14 +519,18 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    *    licence_required and a `pairing.claim` denied row.
    * 3. Active: the 'screen_licence' lock, then the screens in use with this one left out
    *    (sec.screens_in_use: live players, and claims no player has collected yet), then the
-   *    claim only when one more screen still fits under the limit (screenLimitOfClaim, through
-   *    withCountedLimit); else 409 licence_limit_reached and a denied row. This screen's own
-   *    player, or its own claim no player collected yet, is not in the count, so at the limit a
-   *    replacement still fits; over the limit (a licence ended while more screens were
-   *    connected) the other screens alone fill it, and a replacement is refused too (spec 6.2
-   *    promises it at the limit). The state is read before the lock: no licence write takes it
+   *    claim when one more screen still fits under the limit, or when this screen already uses
+   *    a licence (its own player, or its own claim no player collected yet), so the claim adds
+   *    none (screenLimitOfClaim, through withCountedLimit); else 409 licence_limit_reached and a
+   *    denied row. So a new player for a screen that already uses a licence is never refused
+   *    for the limit, over it too (a licence ended while more screens were connected; spec 6.2,
+   *    Michael's "Yes, allow it"), while an organisation at or over its limit cannot connect a
+   *    screen that uses none yet. The state is read before the lock: no licence write takes it
    *    (staff's tool writes licence_grant as the migrator), so a read after it would not order a
-   *    claim against a licence change either; the lock orders claims against claims.
+   *    claim against a licence change either; the lock orders claims against claims, and
+   *    against what ends a screen's player (a revocation, a delete, a player's reset), which
+   *    takes it too (lockScreenLicences), so a screen judged to use a licence still uses it when
+   *    its player is replaced.
    * Both refusals come before pairingClaim, which is where wrong codes are counted, so neither
    * uses a wrong-code attempt and the code stays claimable.
    */
@@ -634,8 +639,8 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
           }
           return withCountedLimit(
             tx,
-            screenLimitOfClaim(id, limit, (): Change<Decision<PairingClaimResponse>> => ({
-              value: refuse(licenceLimitReached(limit)),
+            screenLimitOfClaim(id, limit, (inUse): Change<Decision<PairingClaimResponse>> => ({
+              value: refuse(licenceLimitReached(inUse, limit)),
               audit: denied('licence_limit_reached'),
             })),
             () => claimCode(tx),
@@ -651,8 +656,9 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
     return changeAsOperator(ctx, request, async (tx) => {
-      // After the role check: the claims first, then the row, then the registration
-      // (revokeDisplayPlayer, SCX-01). An unknown, foreign or deleted id changes nothing: 404.
+      // After the role check: the 'screen_licence' lock, the claims, then the row, then the
+      // registration (revokeDisplayPlayer, SCX-01). An unknown, foreign or deleted id changes
+      // nothing: 404.
       const revoked = await revokeDisplayPlayer(tx, id);
       if (revoked === null) throw notFound('The screen');
       const { cancelledPairingIds } = revoked;

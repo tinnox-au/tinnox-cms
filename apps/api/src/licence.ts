@@ -161,41 +161,55 @@ export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<Licenc
 
 /**
  * What the customer reads when a pairing claim would connect more screens than the
- * organisation's licences give (docs/licence-phase-1-build-spec.md section 6.5): the limit, that
- * every licence is in use, and what to do. `limit` is the state's, a whole number of at least 1
- * whenever the organisation is active (licenceStateOf).
+ * organisation's licences give (docs/licence-phase-1-build-spec.md section 6.5). `inUse` is the
+ * screens in use (the claimed one is not among them: a screen that uses a licence is never
+ * refused) and `limit` the state's, a whole number of at least 1 whenever the organisation is
+ * active (licenceStateOf). At the limit it says every licence is in use; over it (a licence ended
+ * while more screens were connected) it names both numbers. Either way, what to do.
  */
-export function screenLimitMessage(limit: number): string {
+export function screenLimitMessage(inUse: number, limit: number): string {
+  const licences = limit === 1 ? '1 screen licence' : `${String(limit)} screen licences`;
+  if (inUse > limit) {
+    return `${String(inUse)} screens are connected and this organisation has ${licences}. Ask TINNOX for more, or disconnect screens.`;
+  }
   const used =
-    limit === 1
-      ? "This organisation's 1 screen licence is in use."
-      : `All ${String(limit)} screen licences are in use.`;
+    limit === 1 ? "This organisation's 1 screen licence is in use." : `All ${licences} are in use.`;
   return `${used} Ask TINNOX for more, or disconnect a screen.`;
 }
 
 /** The refusal of a pairing claim at the screen limit: 409 licence_limit_reached (STATUS_OF). */
-export const licenceLimitReached = (limit: number): HttpError =>
-  new HttpError('licence_limit_reached', screenLimitMessage(limit));
+export const licenceLimitReached = (inUse: number, limit: number): HttpError =>
+  new HttpError('licence_limit_reached', screenLimitMessage(inUse, limit));
 
 /**
  * The screen limit of a pairing claim of `displayId` (spec 6.2), for withCountedLimit of
- * @tinnox/db: under the organisation's 'screen_licence' lock, the screens in use with that
- * display left out (screensInUse: live players, and claims no player has collected yet), plus
- * the one the claim adds, must stay within `limit`, the screens of the licences that count now.
- * Leaving the display out means a screen that already uses a licence (its player is being
- * replaced, or it was claimed and not collected yet) is not counted against itself: at the limit
- * it still fits, and over the limit the other screens alone fill it. `whenFull`
- * is the refusal, which the claim returns with its audit row.
+ * @tinnox/db, under the organisation's 'screen_licence' lock. The count is the screens in use
+ * with that display left out (screensInUse: live players, and claims no player has collected
+ * yet); a claim of a screen that uses no licence yet adds one, which must stay within `limit`,
+ * the screens of the licences that count now. A claim of a screen that already uses one (a new
+ * player for it, or a newer claim before its player collected the older) adds none, so it is
+ * never refused, over the limit too (Michael, 2026-12-17: "Yes, allow it"). It uses one when
+ * the count with nothing left out is above the count without it, read only when the claim would
+ * not fit otherwise. What ends a screen's player in the API (a revocation, which a screen's
+ * delete also runs, and a player's reset) takes the same lock first (lockScreenLicences), so it
+ * is in both reads or waits until the claim has committed: a screen that uses a licence when the
+ * claim decides still uses it when sec.pairing_claim replaces its player. Under the lock only
+ * time changes the count (a claim leaves it a minute after its expiry, which no lock holds off),
+ * and it only lowers it: between the two reads, that can refuse a new player for a screen, never
+ * let a new screen pass the limit.
+ * `whenFull` gets the screens in use, for the refusal, which the claim returns with its audit
+ * row.
  */
 export function screenLimitOfClaim<T>(
   displayId: string,
   limit: number,
-  whenFull: () => T,
+  whenFull: (inUse: number) => T,
 ): CountedLimit<T> {
   return {
     lock: 'screen_licence',
     count: (tx) => screensInUse(tx, displayId),
     max: limit,
+    addsNothing: async (tx, others) => (await screensInUse(tx, null)) > others,
     whenFull,
   };
 }
