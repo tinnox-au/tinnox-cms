@@ -1,48 +1,69 @@
 /* MapLibre's own stylesheet, bundled into this file and served from this origin. */
 @import 'maplibre-gl/dist/maplibre-gl.css';
 
-/* A phone held by a truck driver: large targets, high contrast, one hand. */
+/*
+ * The look Michael approved (docs/wayfinding-look/mockup.png): on a phone, the start and the
+ * destination in a card at the top, the ways of travelling as chips, the map, and a sheet with
+ * the route; from 56.25rem (900 px), a panel on the left and the map filling the rest. Every
+ * target is at least 44 px; both palettes keep text at 4.5:1 and control edges at 3:1 or more.
+ */
 :root {
   color-scheme: light dark;
   --bg: #ffffff;
-  --fg: #111111;
-  --muted: #3d3d3d;
-  --panel: #f1f2ee;
-  --border: #6b6b6b;
-  --accent: #0047b3;
+  --page: #eceef2;
+  --fg: #1d2330;
+  --muted: #5b6474;
+  --panel: #f4f5f8;
+  --line: #dfe3ea;
+  /* The edge of a control: 3:1 or more against --bg. */
+  --border: #7b8494;
+  --accent: #1f5eff;
   --accent-fg: #ffffff;
-  --chosen: #0047b3;
+  --accent-soft: #e8eeff;
+  --end: #d81b60;
+  --chosen: #1f5eff;
   --chosen-fg: #ffffff;
+  --chip-on: #1d2330;
+  --chip-on-fg: #ffffff;
   --warn-bg: #fff3c4;
   --warn-fg: #4a3500;
   --fault-bg: #fde7e6;
   --fault-fg: #5c0b06;
   --focus: #b35c00;
+  --shadow: rgb(20 30 50 / 0.12);
   /* Not the route's blue: the dot sits on the route and must stand out from it. */
   --dot: #111111;
   --dot-ring: #ffffff;
   --dot-stale: #8a8a8a;
   --label-bg: rgb(255 255 255 / 0.92);
   --label-fg: #111111;
-  --tap: 3.5rem;
+  --tap: 2.75rem;
+  --radius: 1rem;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101214;
-    --fg: #f2f2f2;
-    --muted: #c9c9c9;
-    --panel: #1c1f22;
-    --border: #9a9a9a;
+    --bg: #171a21;
+    --page: #0f1116;
+    --fg: #f2f4f8;
+    --muted: #aab2c0;
+    --panel: #20242d;
+    --line: #333946;
+    --border: #8a94a6;
     --accent: #5ea8ff;
     --accent-fg: #000000;
+    --accent-soft: #1d2b45;
+    --end: #ff6b9d;
     --chosen: #5ea8ff;
     --chosen-fg: #000000;
+    --chip-on: #f2f4f8;
+    --chip-on-fg: #000000;
     --warn-bg: #3b2f00;
     --warn-fg: #ffe28a;
     --fault-bg: #3d1210;
     --fault-fg: #ffd2cd;
     --focus: #ffb35c;
+    --shadow: rgb(0 0 0 / 0.5);
     --dot-stale: #8a8a8a;
     --label-bg: rgb(16 18 20 / 0.9);
     --label-fg: #f2f2f2;
@@ -70,7 +91,7 @@ body {
     'Segoe UI',
     Roboto,
     sans-serif;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   line-height: 1.4;
 }
 
@@ -93,42 +114,26 @@ body {
   outline-offset: 3px;
 }
 
-.masthead {
-  padding: 0.75rem 1rem 0.5rem;
-  border-bottom: 1px solid var(--border);
+button {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
 }
 
-.masthead h1 {
-  margin: 0;
-  font-size: 1.5rem;
+button:disabled {
+  cursor: default;
 }
 
-.safety {
-  margin: 0.25rem 0 0;
-  font-weight: 600;
-}
-
-main {
-  padding: 0 1rem 1rem;
-  max-width: 48rem;
-  margin: 0 auto;
-}
-
-.status-panel {
-  padding: 0.75rem 0;
-}
-
-.status {
-  margin: 0;
-  font-size: 1.375rem;
-  font-weight: 700;
-}
-
-.route-length {
-  margin: 0.125rem 0 0;
-  font-size: 1.375rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
 }
 
 /* A place name may be 120 characters with no space in it. */
@@ -137,9 +142,10 @@ main {
 .place,
 .level,
 .step-button,
-.level-shown,
 .level-note,
-.picker-chosen {
+.picker-chosen,
+.trip-name,
+.trip-detail {
   overflow-wrap: anywhere;
 }
 
@@ -156,17 +162,297 @@ main {
   content: '\201D';
 }
 
+/* ------------------------------------------------------------------------------------------- */
+/* The layout: a phone first. */
+
+.masthead:has(.safety[hidden]) {
+  display: none;
+}
+
+.safety {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-weight: 600;
+}
+
+.trip {
+  padding: 0.75rem 0.75rem 0;
+}
+
+/* The start and the destination, one under the other, and the swap button beside them. */
+.trip-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.25rem 3.75rem 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.trip-field {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.375rem 0.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  text-align: left;
+}
+
+.trip-field + .trip-field {
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 0.5rem 0.5rem;
+}
+
+.trip-field[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+
+.trip-dot {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  flex: none;
+}
+
+.trip-dot--end {
+  border-color: var(--end);
+  background: var(--end);
+}
+
+.trip-text {
+  display: grid;
+  min-width: 0;
+}
+
+.trip-label {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.trip-name {
+  font-weight: 600;
+}
+
+.trip-field.is-empty .trip-name {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.trip-detail {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.swap {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.swap:disabled {
+  opacity: 0.4;
+}
+
+/* The ways of travelling, as chips: real radio buttons, the circle hidden, the label the target. */
+.mode {
+  margin: 0;
+  padding: 0.625rem 0 0.75rem;
+  border: 0;
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chip:has(input:checked) {
+  border-color: var(--chip-on);
+  background: var(--chip-on);
+  color: var(--chip-on-fg);
+}
+
+.chip:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.height-field {
+  margin-top: 0.5rem;
+}
+
+.height-field label {
+  display: block;
+  margin: 0.25rem 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.height-field input {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+/* The map, with the level pills over it. */
+.map-panel {
+  position: relative;
+}
+
+/*
+ * At most about half the visible height, so that a one-finger drag always finds page beside the
+ * map to scroll by (on the map it pans the map), in landscape too. Lower while a picker is open,
+ * so the search is near the top.
+ */
+.map {
+  height: min(52vh, 34rem);
+  height: min(52dvh, 34rem);
+  min-height: 12rem;
+  overflow: hidden;
+}
+
+.is-choosing .map {
+  height: min(34vh, 22rem);
+  height: min(34dvh, 22rem);
+}
+
+.map-message {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+}
+
+.level-picker {
+  position: absolute;
+  z-index: 2;
+  top: 0.625rem;
+  left: 0.625rem;
+  max-height: calc(100% - 1.25rem);
+  overflow-y: auto;
+  padding: 0.125rem;
+}
+
+.level-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* A round pill: the short name on a phone, the whole name from 56.25rem. */
+.level {
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: 0 1px 4px var(--shadow);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.level-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.level[aria-pressed='true'],
+.place[aria-pressed='true'] {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--chosen-fg);
+}
+
+/* The sheet under the map: pulled up over its lower edge, with rounded corners. */
+.sheet {
+  position: relative;
+  z-index: 3;
+  margin-top: -1.125rem;
+  padding: 1rem 1rem 1.25rem;
+  border-top: 1px solid var(--line);
+  border-radius: 1.125rem 1.125rem 0 0;
+  background: var(--bg);
+  box-shadow: 0 -4px 14px var(--shadow);
+}
+
+.status {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
 .status-detail,
 .position-detail,
-.wake-note {
+.wake-note,
+.summary-pace,
+.steps-intro,
+.picker-chosen,
+.picker-count,
+.picker-note {
   margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
   color: var(--muted);
 }
 
 .position-alert {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
+  border-radius: 0.5rem;
   background: var(--panel);
   font-weight: 600;
 }
@@ -176,65 +462,247 @@ main {
   color: var(--warn-fg);
 }
 
-.steps-panel h2,
-.problems h2,
-.picker-heading {
-  margin: 0.75rem 0 0.25rem;
-  font-size: 1.25rem;
+/* The route: how far and how long, then the steps. */
+.steps-panel {
+  margin-top: 0.75rem;
 }
 
-.picker-subheading {
-  margin: 0.75rem 0 0.375rem;
-  font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.route-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+}
+
+.summary-distance {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-detail {
   color: var(--muted);
 }
 
-.picker {
-  margin-top: 1rem;
-}
-
-.picker-chosen,
-.picker-count,
-.picker-note,
-.steps-intro,
-.level-shown,
 .level-note {
-  margin: 0.25rem 0;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--accent-soft);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.steps {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step + .step {
+  border-top: 1px solid var(--line);
+}
+
+.step-button {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.625rem 0.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  text-align: left;
+}
+
+.step-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+
+.step-body {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.step-meta,
+.step-needs-map {
+  font-size: 0.875rem;
   color: var(--muted);
 }
 
-.picker-label,
-.height-field label,
-.level-heading {
-  display: block;
-  margin: 0.5rem 0 0.25rem;
-  font-size: 1rem;
+.step-needs-map {
   font-weight: 700;
 }
 
-.picker-search,
-.height-field input {
+/* The step on the map: its icon filled and its sentence bold. */
+.step.is-selected .step-icon {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.step.is-selected .step-text {
+  font-weight: 700;
+}
+
+/* The pickers. */
+.choose-panel:empty {
+  display: none;
+}
+
+.picker {
+  margin-top: 0.75rem;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.picker-heading {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.picker-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--tap);
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.picker-subheading {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.search-field {
+  position: relative;
+  margin-top: 0.625rem;
+}
+
+.search-icon {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.picker-search {
   display: block;
   width: 100%;
-  min-height: var(--tap);
-  padding: 0.5rem 0.75rem;
-  border: 2px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--bg);
+  min-height: 3rem;
+  padding: 0.5rem 1rem 0.5rem 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
   color: var(--fg);
   font: inherit;
 }
 
-.place-list,
-.steps {
+.picker-search::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.category-button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  font-size: 0.9375rem;
+  text-align: left;
+}
+
+.category-button[aria-pressed='true'] {
+  border-color: var(--chosen);
+  box-shadow: inset 0 0 0 2px var(--chosen);
+  font-weight: 700;
+}
+
+/* A category's colour, from categories.ts through two custom properties set on the element. */
+.swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.3125rem;
+  background: var(--swatch-light);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  flex: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .swatch {
+    background: var(--swatch-dark);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25);
+  }
+}
+
+.place-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   margin: 0.5rem 0 0;
   padding: 0;
   list-style: none;
+}
+
+.place-list:empty {
+  display: none;
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  font-weight: 600;
+  text-align: left;
+}
+
+.place-meta {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.place--extra {
+  margin-top: 0.625rem;
 }
 
 .category-list {
@@ -246,197 +714,38 @@ main {
   display: flex;
   align-items: center;
   min-height: var(--tap);
-  padding: 0.5rem 1rem;
-  border: 2px solid var(--border);
-  border-radius: 0.5rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
   background: var(--panel);
   font-weight: 600;
   cursor: pointer;
 }
 
-.mode {
-  margin: 1rem 0 0;
-  padding: 0.5rem 0.75rem 0.75rem;
-  border: 2px solid var(--border);
-  border-radius: 0.5rem;
-}
-
-.mode legend {
-  padding: 0 0.25rem;
-  font-weight: 700;
-}
-
-.choice {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: var(--tap);
-}
-
-.choice input {
-  width: 1.5rem;
-  height: 1.5rem;
-  flex: none;
-}
-
-.height-field {
-  margin-top: 0.5rem;
-}
-
-.level-picker {
-  margin-bottom: 0.5rem;
-}
-
-.level-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.level {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0.25rem 0.75rem;
-  border: 2px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--panel);
-  color: var(--fg);
-  font: inherit;
-  font-weight: 600;
-  touch-action: manipulation;
-}
-
-.level-hint {
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-
-.level[aria-pressed='true'],
-.place[aria-pressed='true'],
-.step-button[aria-pressed='true'] {
-  border-color: var(--chosen);
-  background: var(--chosen);
-  color: var(--chosen-fg);
-}
-
-.level-note {
-  font-weight: 600;
-  color: var(--fg);
-}
-
-.steps {
-  counter-reset: step;
-}
-
-.step {
-  counter-increment: step;
-}
-
-.step-button {
-  display: grid;
-  gap: 0.25rem;
-  width: 100%;
-  min-height: var(--tap);
-  padding: 0.5rem 1rem 0.5rem 2.75rem;
-  position: relative;
-  border: 2px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--panel);
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  touch-action: manipulation;
-}
-
-.step-button::before {
-  content: counter(step);
-  position: absolute;
-  left: 0.75rem;
-  top: 0.5rem;
-  font-weight: 700;
-}
-
-.step-meta,
-.step-needs-map {
-  font-size: 0.9375rem;
-}
-
-.step-needs-map {
-  font-weight: 700;
-}
-
-.place {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.place-meta {
-  font-size: 0.9375rem;
-  font-weight: 400;
-}
-
-.place,
-.action {
-  min-height: var(--tap);
-  width: 100%;
-  padding: 0.5rem 1rem;
-  border: 2px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--panel);
-  color: var(--fg);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  touch-action: manipulation;
-}
-
-.map-panel {
-  margin-top: 1rem;
-}
-
-/*
- * At most half of the visible height, so that a one-finger drag always finds page beside the map
- * to scroll by (on the map it pans the map), in landscape too.
- */
-.map {
-  height: min(50vh, 32rem);
-  height: min(50dvh, 32rem);
-  min-height: 10rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  overflow: hidden;
-}
-
-.map-message {
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--panel);
-}
-
+/* Problems and warnings. */
 .problems {
   margin-top: 0.5rem;
   padding: 0.75rem;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   background: var(--fault-bg);
   color: var(--fault-fg);
+}
+
+.problems h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
 }
 
 .warnings {
   margin-top: 0.75rem;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   background: var(--warn-bg);
   color: var(--warn-fg);
 }
 
 .warnings summary {
-  min-height: 2.75rem;
+  min-height: var(--tap);
   display: flex;
   align-items: center;
   font-weight: 600;
@@ -454,19 +763,26 @@ main {
   margin-top: 0.5rem;
 }
 
-/* The two controls stay within thumb reach at the bottom of the screen. */
+/* The two position buttons stay within thumb reach at the bottom of the screen. */
 .actions {
   position: sticky;
+  z-index: 4;
   bottom: 0;
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 0.5rem;
   padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   background: var(--bg);
 }
 
 .action {
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font-weight: 600;
   text-align: center;
 }
 
@@ -517,9 +833,96 @@ main {
   background: var(--dot-stale);
 }
 
-@media (min-width: 48rem) {
-  .place-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* ------------------------------------------------------------------------------------------- */
+/* Wide screens and kiosks: a panel on the left, the map filling the rest. */
+
+@media (min-width: 56.25rem) {
+  body {
+    background: var(--page);
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: 24rem minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'masthead map'
+      'trip map'
+      'sheet map'
+      'actions map';
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .masthead {
+    grid-area: masthead;
+  }
+
+  .trip {
+    grid-area: trip;
+    padding: 1rem 1rem 0;
+    background: var(--bg);
+  }
+
+  .map-panel {
+    grid-area: map;
+    min-height: 0;
+  }
+
+  .map,
+  .is-choosing .map {
+    height: 100%;
+  }
+
+  .sheet {
+    grid-area: sheet;
+    margin: 0;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .masthead,
+  .trip,
+  .sheet,
+  .actions {
+    border-right: 1px solid var(--line);
+  }
+
+  .actions {
+    grid-area: actions;
+    position: static;
+  }
+
+  .level-picker {
+    top: 1rem;
+    left: 1rem;
+    max-width: calc(100% - 2rem);
+    max-height: none;
+    overflow: visible;
+  }
+
+  .level-buttons {
+    flex-flow: row wrap;
+  }
+
+  .level {
+    padding: 0 1rem;
+  }
+
+  .level-name {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .level-hint {
+    display: none;
   }
 }
 

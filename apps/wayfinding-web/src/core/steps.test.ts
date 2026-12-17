@@ -6,6 +6,7 @@ import {
   partsText,
   routeNotes,
   routeOnLevel,
+  stepIcon,
   stepOnLevel,
   stepsSignature,
   stepViews,
@@ -101,5 +102,34 @@ describe('where the route meets a level', () => {
     expect(stepOnLevel(first, 'g')).toEqual({ line: first?.line, point: first?.point });
     expect(stepOnLevel(first, 'l2')).toBeNull();
     expect(stepOnLevel(undefined, 'g')).toBeNull();
+  });
+});
+
+describe('the picture beside each step', () => {
+  it('shows the way a step turns, a change of level, and the arrival', () => {
+    const icon = (kind: Parameters<typeof stepIcon>[0]['kind'], turn: string | null = null) =>
+      stepIcon({ kind, turn } as Parameters<typeof stepIcon>[0]);
+    expect(icon('start')).toBe('straight');
+    expect(icon('start', 'left')).toBe('left');
+    expect(icon('continue')).toBe('straight');
+    expect(icon('door')).toBe('straight');
+    for (const turn of ['slight_left', 'left', 'sharp_left', 'keep_left']) {
+      expect(icon('turn', turn)).toBe('left');
+    }
+    for (const turn of ['slight_right', 'right', 'sharp_right', 'keep_right']) {
+      expect(icon('turn', turn)).toBe('right');
+    }
+    expect(icon('turn', 'keep_middle')).toBe('straight');
+    expect(icon('turn', 'around')).toBe('around');
+    expect(icon('turn', 'follow_back')).toBe('around');
+    expect(icon('change_level')).toBe('level');
+    expect(icon('arrive')).toBe('arrive');
+  });
+
+  it('is in each step of a real route, a change of level among them', () => {
+    const steps = stepViews(STEPS, 0, labelOf);
+    expect(steps.map((step) => step.icon)).toContain('level');
+    expect(steps.at(-1)?.icon).toBe('arrive');
+    expect(steps[0]?.icon).not.toBe('level');
   });
 });
