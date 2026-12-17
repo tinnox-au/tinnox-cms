@@ -12,18 +12,43 @@ import {
 // blob: or data: worker only for a URL on another origin or a page with an opaque origin, which
 // this page never is.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { boundsOf, levelBounds, mapBounds, recentreBounds, type Bounds } from '../core/geometry.ts';
+import { CATEGORY_COLOURS } from '../core/categories.ts';
+import {
+  boundsOf,
+  boxCentre,
+  levelBounds,
+  mapBounds,
+  recentreBounds,
+  smallestAreaAt,
+  widthEastWestM,
+  type Bounds,
+} from '../core/geometry.ts';
 import {
   layerPaint,
   LEVEL_SOURCES,
   LIVE_SOURCE,
   levelFeatures,
   liveFeatures,
+  NOT_A_SHOP,
+  ROUTE_ARROW_IMAGE,
+  routeColours,
+  SHOP_DOOR_M,
   wayfindingStyle,
   type Palette,
 } from '../core/map-style.ts';
+import { amenityDetail, labelDetail, type LabelDetail } from '../core/map-symbols.ts';
 import type { MarkerView, SessionView } from '../core/session.ts';
 import { el } from './dom.ts';
+import {
+  drawRouteArrow,
+  placeMarker,
+  pinMarker,
+  zoomControl,
+  type PlaceMarker,
+} from './map-markers.ts';
+// The map's own stylesheet, as a same-origin file: imported plainly, Vite's dev server would add
+// it as an inline <style>, which style-src 'self' refuses.
+import mapStylesheet from './map-view.css?url';
 
 type PaintPropertyName = Parameters<MapLibreMap['setPaintProperty']>[1];
 type PaintPropertyValue = Parameters<MapLibreMap['setPaintProperty']>[2];
@@ -31,6 +56,15 @@ type PaintPropertyValue = Parameters<MapLibreMap['setPaintProperty']>[2];
 // The thin MapLibre layer over the view of src/core/session.ts: it draws, and decides nothing.
 
 setWorkerUrl(workerUrl);
+
+function addStylesheet(): void {
+  if (document.querySelector('link[data-map-stylesheet]') !== null) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = mapStylesheet;
+  link.dataset.mapStylesheet = '';
+  document.head.append(link);
+}
 
 export interface MapView {
   /**
@@ -48,9 +82,6 @@ export interface MapView {
   focusStep(view: SessionView): void;
 }
 
-/** Place names show from this zoom (about one floor); a start and a destination always show. */
-const LABEL_ZOOM = 17;
-
 const FIT_PADDING = 40;
 
 function prefersReducedMotion(): boolean {
@@ -64,12 +95,6 @@ function asLngLatBounds(bounds: Bounds): [[number, number], [number, number]] {
   ];
 }
 
-function placeLabel(name: string, kind: string): HTMLElement {
-  const label = el('div', { className: `place-label place-label--${kind}`, text: name });
-  label.setAttribute('aria-hidden', 'true');
-  return label;
-}
-
 /**
  * Creates the map in `container`, fitted to the map's bounds, north up, or returns null when the
  * browser cannot create it (no WebGL). The page then works without a map.
@@ -79,6 +104,7 @@ export function createMapView(
   checked: CheckedWayfindingMap,
 ): MapView | null {
   const map = checked.map;
+  addStylesheet();
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
   const palette = (): Palette => (darkQuery.matches ? 'dark' : 'light');
   const whole = mapBounds(map);
@@ -113,17 +139,69 @@ export function createMapView(
   view.touchZoomRotate.disableRotation();
   view.keyboard.disableRotation();
   view.on('error', (event) => console.warn('Map error', event.error));
-  // Place names as DOM markers: their text is set with textContent, and they need no glyphs.
-  // Every place has one; only those of the level on screen are shown.
-  const labels = new Map<string, { element: HTMLElement; levelRef: string }>();
+  view.addControl(zoomControl(), 'bottom-right');
+  // The arrow along the route, drawn in code: the style names no sprite, so nothing is fetched.
+  const addArrow = () => {
+    if (!view.hasImage(ROUTE_ARROW_IMAGE)) {
+      view.addImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing), {
+        pixelRatio: 2,
+      });
+    }
+  };
+  view.on('styleimagemissing', (event: { id: string }) => {
+    if (event.id === ROUTE_ARROW_IMAGE) addArrow();
+  });
+
+  // Every place has a marker (a shop's badge and name, or an amenity's symbol), its text set with
+  // textContent, needing no glyphs; only those of the level on screen are shown, by the size of
+  // each shop on screen. A shop's label stands in the middle of its shop (the area its place lies
+  // in or touches: the place is often the door), and its width is measured once, from that area.
+  interface Label {
+    readonly marker: PlaceMarker;
+    readonly levelKey: string;
+    /** The place itself, where the destination's pin stands. */
+    readonly at: [number, number];
+    readonly widthM: number | null;
+    shown: LabelDetail | null;
+  }
+  const labels = new Map<string, Label>();
   for (const place of map.places.features) {
-    const label = placeLabel(place.properties.name, place.properties.kind);
-    label.hidden = true;
-    labels.set(place.properties.ref, { element: label, levelRef: place.properties.level });
-    new Marker({ element: label, anchor: 'top', offset: [0, 8] })
-      .setLngLat([place.geometry.coordinates[0], place.geometry.coordinates[1]])
+    const [lon, lat] = place.geometry.coordinates;
+    const marker = placeMarker(place.properties);
+    const area = marker.amenity
+      ? null
+      : smallestAreaAt(
+          map,
+          place.properties.level,
+          place.geometry.coordinates,
+          NOT_A_SHOP,
+          SHOP_DOOR_M,
+        );
+    const middle = area === null ? null : boxCentre(area.geometry.coordinates);
+    marker.element.hidden = true;
+    labels.set(wayfindingRefKey(place.properties.ref), {
+      marker,
+      levelKey: wayfindingRefKey(place.properties.level),
+      at: [lon, lat],
+      widthM: area === null ? null : widthEastWestM(area.geometry.coordinates),
+      shown: null,
+    });
+    new Marker({ element: marker.element, anchor: middle === null ? 'top' : 'center' })
+      .setLngLat(middle ?? [lon, lat])
       .addTo(view);
   }
+  const paintMarkers = () => {
+    const colours = CATEGORY_COLOURS[palette()];
+    for (const label of labels.values()) {
+      label.marker.paint(label.marker.category === null ? null : colours[label.marker.category]);
+    }
+    pin.paint(routeColours(palette()).destination);
+  };
+
+  const pin = pinMarker();
+  const pinMarkerOnMap = new Marker({ element: pin.element, anchor: 'bottom' });
+  let pinShown = false;
+  paintMarkers();
 
   const dot = el('div', { className: 'position-dot' });
   dot.setAttribute('aria-hidden', 'true');
@@ -152,15 +230,33 @@ export function createMapView(
   const setLabels = (target: SessionView) => {
     const zoom = view.getZoom();
     const shown = target.shownLevelRef === null ? null : wayfindingRefKey(target.shownLevelRef);
+    const destination =
+      target.destinationRef === null ? null : wayfindingRefKey(target.destinationRef);
+    const start = target.startRef === null ? null : wayfindingRefKey(target.startRef);
     for (const [ref, label] of labels) {
-      const marked = ref === target.destinationRef || ref === target.startRef;
-      label.element.hidden = !(
-        shown !== null &&
-        wayfindingRefKey(label.levelRef) === shown &&
-        (marked || zoom >= LABEL_ZOOM)
-      );
-      label.element.classList.toggle('is-destination', ref === target.destinationRef);
-      label.element.classList.toggle('is-start', ref === target.startRef);
+      const marked = ref === destination || ref === start;
+      const detail: LabelDetail =
+        shown === null || label.levelKey !== shown
+          ? 'none'
+          : label.marker.amenity !== null
+            ? amenityDetail(label.marker.amenity, zoom, marked)
+            : labelDetail(zoom, label.at[1], label.widthM, marked);
+      if (detail !== label.shown) {
+        label.shown = detail;
+        label.marker.show(detail);
+      }
+      label.marker.element.classList.toggle('is-destination', ref === destination);
+      label.marker.element.classList.toggle('is-start', ref === start);
+    }
+    // The pin stands at the destination when it is on the level on screen.
+    const end = destination === null ? undefined : labels.get(destination);
+    if (end === undefined || end.levelKey !== shown) {
+      if (pinShown) pinMarkerOnMap.remove();
+      pinShown = false;
+    } else {
+      pinMarkerOnMap.setLngLat(end.at);
+      if (!pinShown) pinMarkerOnMap.addTo(view);
+      pinShown = true;
     }
   };
 
@@ -176,18 +272,25 @@ export function createMapView(
       drawnLevel = target.shownLevelRef;
       fit(target);
     }
-    void live.setData(liveFeatures(target));
+    void live.setData(liveFeatures(target, map));
   };
 
   view.once('load', () => {
     styleReady = true;
+    addArrow();
     if (latest !== null) {
       draw(latest);
       setLabels(latest);
     }
   });
-  view.on('zoomend', () => {
-    if (latest !== null) setLabels(latest);
+  // Labels follow the zoom as it changes, once a frame, so they never pile up mid-pinch.
+  let labelFrame = 0;
+  view.on('zoom', () => {
+    if (labelFrame !== 0) return;
+    labelFrame = requestAnimationFrame(() => {
+      labelFrame = 0;
+      if (latest !== null) setLabels(latest);
+    });
   });
 
   darkQuery.addEventListener('change', () => {
@@ -198,7 +301,11 @@ export function createMapView(
         view.setPaintProperty(layer, name as PaintPropertyName, value as PaintPropertyValue);
       }
     }
+    if (view.hasImage(ROUTE_ARROW_IMAGE)) {
+      view.updateImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing));
+    }
   });
+  darkQuery.addEventListener('change', paintMarkers);
 
   const showDot = (marker: MarkerView | null) => {
     if (marker === null) {
