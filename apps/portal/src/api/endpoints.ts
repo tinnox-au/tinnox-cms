@@ -104,6 +104,18 @@ import { playbackQueryString } from '../lib/playbackReport.ts';
 import type { ApiClient } from './client.ts';
 import { PortalPlaylistListResponseSchema, type PortalPlaylistSummary } from './playlistSummary.ts';
 
+/**
+ * True when a push's answer rejected a screen for the organisation's licence (the issue code
+ * `licence_required`, licence spec 6.3): the organisation is in try-out or locked.
+ */
+export function pushRefusedForLicence(answer: PushResponse): boolean {
+  return answer.results.some(
+    (result) =>
+      result.outcome === 'rejected' &&
+      result.issues.some((issue) => issue.code === 'licence_required'),
+  );
+}
+
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
 const CreatedPlaylistSchema = z.union([PlaylistDtoSchema, PlaylistSummaryDtoSchema]);
 
@@ -558,8 +570,8 @@ export function createEndpoints(client: ApiClient): Endpoints {
     getPushPlan(signal) {
       return client.request(get(ROUTES.push, signal), PushPlanResponseSchema);
     },
-    push(displayIds, idempotencyKey) {
-      return client.request(
+    async push(displayIds, idempotencyKey) {
+      const answer = await client.request(
         {
           method: 'POST',
           path: ROUTES.push,
@@ -568,6 +580,11 @@ export function createEndpoints(client: ApiClient): Endpoints {
         },
         PushResponseSchema,
       );
+      // A try-out or locked organisation is answered 200 with its screens rejected for the
+      // licence (licence spec 6.3), which the client sees as a success: the session is read
+      // again here, as for a 409 licence refusal.
+      if (pushRefusedForLicence(answer)) client.notifyLicenceRefused('licence_required');
+      return answer;
     },
 
     getOverview(signal) {

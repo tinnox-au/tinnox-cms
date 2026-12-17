@@ -69,14 +69,25 @@ export type MemberAction = 'role' | 'name' | 'signOut' | 'remove';
 
 const ALL_ACTIONS: readonly MemberAction[] = ['role', 'name', 'signOut', 'remove'];
 
-/** Actions the actor may take on the row: none for self, removed rows, or a target the rank rule protects. */
+/**
+ * The actions that take something away (a session, a membership), which a read-only organisation
+ * may still take (docs/licence-phase-1-build-spec.md section 6.1); a role or a name is a change.
+ */
+const REMOVALS: readonly MemberAction[] = ['signOut', 'remove'];
+
+/**
+ * Actions the actor may take on the row: none for self, removed rows, or a target the rank rule
+ * protects. `changes` false (the organisation is read-only) leaves the removals only.
+ */
 export function memberActions(
   actor: { readonly id: string; readonly role: Role },
   target: MemberDto,
+  changes = true,
 ): readonly MemberAction[] {
   if (sameId(actor.id, target.id)) return [];
   if (target.removedAt !== null) return [];
-  return canManage(actor.role, target.role) ? ALL_ACTIONS : [];
+  if (!canManage(actor.role, target.role)) return [];
+  return changes ? ALL_ACTIONS : REMOVALS;
 }
 
 /** True when the row is protected by the rank rule from this actor (not self, not removed). */

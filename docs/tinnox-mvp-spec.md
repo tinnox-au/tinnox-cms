@@ -480,6 +480,8 @@ Each display has a LicenceState: `demo` → `included` → `active` → `grace` 
 | `suspended` | After grace | Publishing, uploads and new users locked; portal read-only; TINNOX monitoring alerts off; **the player or card keeps playing the last publication** |
 | `expired` | After 90 days suspended | The player keeps the last publication or a customer-chosen holding slate; data kept a further 90 days with written notice before deletion |
 
+Phase 1 of the licences (DEC-50, `licence-phase-1-build-spec.md`) replaces these per-display states, for release 1, by three states per organisation, worked out from licences TINNOX staff write and the server's clock and never stored: try-out (no licence has counted yet), active (one counts now) and locked (one has counted, none counts now). Try-out and locked are read-only ("look and remove"): every change is refused, publishing, uploads, pairing and new users included; looking, removing, signing a member out and sending or clearing an emergency message still work. There is no grace state in phase 1, and `demo` is a reason a licence was written, not a state of a display. The rule below holds: a lapse locks publishing, never playback. Warning e-mails, a grace period and the holding slate after a lapse come with the e-mail phase and its own decision, which rewrites this section.
+
 A lapse locks publishing, never playback. Nothing is ever shown on the public screen because of a licence state. REFERENCE: Yodeck flashes a red image on customers' screens after 5 days of failed payment and leaves only one screen active after 2 weeks (VERIFIED_FULL_PAGE, R6). TINNOX CMS does not do this on public LED signage.
 
 ### 20.5 Disabled, not deleted
@@ -490,7 +492,7 @@ A lapse locks publishing, never playback. Nothing is ever shown on the public sc
 
 ### 20.6 Quotas
 
-Licensed display seats (a registration beyond seats is refused with a clear message); storage pooled per customer; users on Essential; API rate limits and token count; playback-log retention by plan; egress metered per customer per month for reporting, even when not enforced, because egress is the main hosting cost driver (R3).
+Screen licences per organisation (DEC-50): licences add up, pairing a screen uses one, a claim no player has collected counts, a new player for a screen that already uses a licence is free, and a new screen beyond the licences is refused with a message naming the screens connected and the licences owned; storage pooled per customer; users on Essential; API rate limits and token count; playback-log retention by plan; egress metered per customer per month for reporting, even when not enforced, because egress is the main hosting cost driver (R3).
 
 ### 20.7 Billing export and contracts
 

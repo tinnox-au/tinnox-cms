@@ -10,6 +10,8 @@ export * from './push.ts';
 export * from './delivery-state.ts';
 export * from './permissions.ts';
 export * from './viewer-wording.ts';
+export * from './licence.ts';
+export * from './licence-keys.ts';
 export * from './wayfinding-import.ts';
 export * from './wayfinding-graph.ts';
 export * from './wayfinding-route.ts';

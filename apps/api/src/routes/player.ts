@@ -49,6 +49,7 @@ import {
   auditStandalone,
   changePreOrg,
   deviceByRegistrationId,
+  lockScreenLicences,
   pairingComplete,
   pairingCreate,
   pairingPoll,
@@ -474,6 +475,10 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
   app.delete('/registration', { config: credentialLimit(30) }, async (request, reply) => {
     const device = await authenticate(request);
     await changeAsDevice(ctx, request, device, async (tx) => {
+      // First the 'screen_licence' lock, as an operator's revocation takes it: a pairing claim
+      // that decided under it that this screen uses a licence replaces this player before the
+      // reset, so the claim never connects a screen that no longer uses one (spec 6.2).
+      await lockScreenLicences(tx);
       const revoked = await tx.query(
         `UPDATE player_registration SET revoked_at = now(), revoked_reason = 'player_reset'
          WHERE id = $1 AND org_id = app_org_id() AND revoked_at IS NULL`,

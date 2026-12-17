@@ -83,8 +83,8 @@
           "title": "[B9.2] allows CORS on player routes for the player origin only, never with credentials"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "2c970b2f79e1d2c402094c981be137cf4e99f8646525c8e14780fd9b12ac1c94"
+      "failedOn": "2026-12-17",
+      "digest": "fce60f03df181b6b64877fc07db44129fd7483fa63939f640a15e06313266d1f"
     },
     {
       "id": "player-cors-device-any-origin",
@@ -106,8 +106,8 @@
           "title": "[B9.2] refuses every third origin, with the device origin configured or not"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "9106edee75485b4df0af2dfc9e4cb2555aa2a6f3e4180ca4beb97d80625f1307"
+      "failedOn": "2026-12-17",
+      "digest": "dda1553b33c57c7770d2995e524c6a68a91c644830267c9617c5c67dbd519194"
     },
     {
       "id": "api-frames-allowed",
@@ -580,8 +580,8 @@
           "title": "[B11] deletes a screen: gone from the list, the statuses, the push plan and the overview; the row is kept"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "b3496d54fabab3c1ea73e7a49457244616d651708783e8cd3b64c17047d264d6"
+      "failedOn": "2026-12-17",
+      "digest": "b5c0ba0019d244f30cc5dd520c6dfa8740d95dced6cba0f7cf7b87d9e439e456"
     },
     {
       "id": "display-delete-missing-is-forbidden",
@@ -599,8 +599,8 @@
           "title": "[B4] answers 404 for an unknown screen and for a screen of another organisation"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "5a8acbe256cdd49e5a78c5606fce3872868ad6b3e4ffb942106d2eeff2dd47c4"
+      "failedOn": "2026-12-17",
+      "digest": "1e8f8275e9ef74fbef05392ce9ee5f4d528c97a5bf1692e442e37879e745f6cd"
     },
     {
       "id": "heartbeat-equal-seq-accepted",
@@ -637,8 +637,8 @@
           "title": "[B9.2][B14][S17] rejects reports for another display or an unknown publication, and malformed reports"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "1e58ec07a94a53272dd04ea081af9ad42b561ce50dfbc4f6212ccc3cca6809b5"
+      "failedOn": "2026-12-17",
+      "digest": "da4233e53fc7786dc23e3340970b10d6a804db62bce844f737857a686534d295"
     },
     {
       "id": "never-stale",
@@ -684,8 +684,8 @@
           "title": "[S16] requires a well-formed device credential on every credentialed route"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "51fe91907ad82e8799b647862f9a37aed2c15e436537b588119470c62fed39bd"
+      "failedOn": "2026-12-17",
+      "digest": "c3a2eef123e9dfcefc0614ec6155ca2590d249bde0dea2440ee20107e0af676e"
     },
     {
       "id": "claim-rate-limit-raised",
@@ -707,8 +707,8 @@
           "title": "[B5] answers 429 with the error envelope once a route limit is passed"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "d54dcefbc0390b61321c20cf9438958d1b39ef0d295abe4e04173d58ebd0e728"
+      "failedOn": "2026-12-17",
+      "digest": "3dbfdb6f69bb7fd7b4519eb0b0826165380f39d5c81b8e07155548800ca5af50"
     },
     {
       "id": "credential-failures-never-throttled",
@@ -749,8 +749,8 @@
           "title": "[B14] stores no ignored reports and at most one row per display per sampling interval"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "6a6b35b2f67abe512a9952a83b00da58f8cf52c309affa5ee18fc9507c2a05ce"
+      "failedOn": "2026-12-17",
+      "digest": "eb98ba5fd7e5939ce893f4c375178eabbe236756196eb277ea9496ce29b5c225"
     },
     {
       "id": "heartbeat-purge-one-org",
@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "95554323c21ec385d6f442171d4958716eb1d813f921c1a5a06cdb2d41435ce0"
+      "failedOn": "2026-12-17",
+      "digest": "c5c511839944742df8c9cab9c64c61bb196bb847a516f9c056ca58fb6dbdcd60"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "59c05a0e7a006d3bf2401f06cd74453c5f6dd55d77a2ed55e5f037aef809ce96"
+      "failedOn": "2026-12-17",
+      "digest": "e2ba165da143f3c8c88596efef187d8d18d289f587aa96253445a13b5ce91d2b"
     },
     {
       "id": "member-isolation-off",
@@ -1340,8 +1340,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "write(all('screen.setup'), 'display.delete')",
-          "replace": "write(all('org.read'), 'display.delete')"
+          "find": "write(all('screen.setup'), 'always', 'display.delete')",
+          "replace": "write(all('org.read'), 'always', 'display.delete')"
         }
       ],
       "tests": [
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "f16bf4c95dabbb26813ce2bacdaf0d6edf4e9990d8584fa8c5a8780b4313e9f9"
+      "failedOn": "2026-12-17",
+      "digest": "20b504c271af20ecba80d32dfc2209a2f87d8a572353d62f050d70f2b347d297"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "788da8849b90063d7b49a22438e7b573abd1d7660c7659ceeb48a8ef7dba6f2f"
+      "failedOn": "2026-12-17",
+      "digest": "3052fce5ae98a6d17ef8e489624b993291066b844fe82a82aac377042913e637"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1565,8 +1565,8 @@
           "title": "[B5] issues unguessable, short-lived codes and keeps the polling token out of the claim path"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "08834018ce465578fbe3bd9f839b2d351daac8a15d4e625a0e538553cd4feaeb"
+      "failedOn": "2026-12-17",
+      "digest": "0288fa2b59e0c3118e788f11da43d3cef48157df4060a99f373b00ac868bc113"
     },
     {
       "id": "expired-code-claimable",
@@ -1618,8 +1618,8 @@
           "title": "[B6][F6] cuts off the player of a deleted screen and cancels a claim no player collected (CMS-41)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "fc0f7d76005c044ffc1e3658ce3bf28d7aa92551d2a1b483ec624c170a457362"
+      "failedOn": "2026-12-17",
+      "digest": "06a106ae95195b24e2e82d35cccc6e24e07dd613e3ae8dc81877ad1c41aa6d06"
     },
     {
       "id": "older-claims-kept",
@@ -1652,8 +1652,8 @@
           "title": "[B6][F6] a player that is reset and paired with another organisation gets nothing of the first"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "ad45df67e50bc600f4f0a363d650294e89e3c4d5715ae4c6ba0cfc260f1ed2f4"
+      "failedOn": "2026-12-17",
+      "digest": "edd94ffbb4195179a7be908b7c054507579d67b65b53e8232c43768d5b9f3e3e"
     },
     {
       "id": "in-sync-without-report",
@@ -2188,8 +2188,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "dd9a95f7787e9c7618bb9999eaec996a2240c9a46fb586d84dd22ec61b131b9c"
+      "failedOn": "2026-12-17",
+      "digest": "83832de1283458de6a8f4a6c172997f7470cb1ab74ce05e5151196626e4aa082"
     },
     {
       "id": "schedule-playlist-key-without-org",
@@ -3288,13 +3288,13 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('emergency.trigger'), 'emergency.trigger'),",
-          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'emergency.trigger'),"
+          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'always',\n    'emergency.trigger',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'always', 'emergency.trigger'),"
         },
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(\n    all('emergency.trigger'),\n    'emergency.clear',\n  ),",
-          "replace": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(all('org.read'), 'emergency.clear'),"
+          "find": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(\n    all('emergency.trigger'),\n    'always',\n    'emergency.clear',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(all('org.read'), 'always', 'emergency.clear'),"
         }
       ],
       "tests": [
@@ -3303,8 +3303,8 @@
           "title": "[B20] refuses an Editor and a Viewer before any lookup, the same for every id, and records it"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "c408403cc613ce0f38d6609f69c63a52155b9e0a057ff9252ec5e4f295e0567c"
+      "failedOn": "2026-12-17",
+      "digest": "de280d0b4baaab32288cb310a86f234884fce6a2110458d596626b564a3e2971"
     },
     {
       "id": "emergency-screens-unchecked",
@@ -3517,8 +3517,8 @@
           "title": "[B21] refuses a body over 32 KiB with 413 payload_too_large, and accepts one just under"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "e92db1af2c099e15b85caba6f3ed18a481c9af68e763f6672d75b4068ed1a520"
+      "failedOn": "2026-12-17",
+      "digest": "5b0ea9a528c134b01d02a936cedf2b240d5a61eeb82069c72e3b4d9659e2b416"
     },
     {
       "id": "play-batch-written-after-revocation",
@@ -3574,8 +3574,8 @@
           "title": "[B21] answers 429 rate_limited after 30 batches a minute per credential, readable by the player, and leaves the heartbeat and other players alone"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "fc2e6903d1d7f1a8c0e43b90078d09b075d6b117fa50c0dea1af9d42b4accdbf"
+      "failedOn": "2026-12-17",
+      "digest": "e1f6bef2f5da9619bf2b2fc84c2d2617ec4d536103b3db943433b9f7ec025703"
     },
     {
       "id": "play-record-index-past-the-list",
@@ -4731,6 +4731,297 @@
       ],
       "failedOn": "2026-12-14",
       "digest": "4d6f8eaa609578563876c052b9ba54361a8d30a98d37f7e405a9bae4d5d9773c"
+    },
+    {
+      "id": "licence-gate-lets-writes-through",
+      "change": "The read-only rule reads the licence and lets every write through, so a try-out or locked organisation can change anything",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  if (state !== 'active') throw licenceRequired(state);",
+          "replace": "  if (String(state) === 'never') throw licenceRequired(state);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
+        },
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] answers an own id exactly as an id never issued: the same 409, before any lookup"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses an `active` row of a try-out organisation with 409 licence_required, recording nothing"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "98620cf4dcf69dbe55069efcf208b4a698488460599604dd43e29dfd5a58cdab"
+    },
+    {
+      "id": "licence-gate-after-the-lookup",
+      "change": "The read-only rule runs after the route's own work instead of in the permit's re-check, so a write looks its ids up first: an id never issued answers 404 while an own id answers 409, and the route ran before the refusal",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "      await assertLicenceAllows(tx, rule.licence, ctx.now());\n      return role;",
+          "replace": "      return role;"
+        },
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  const ended = await settle(changeOrg(ctx.db, session.orgId, permit, fn));",
+          "replace": "  const licence = ruleOf(routeKey(request.method, request.routeOptions.url ?? ''), ROUTE_PERMISSIONS)?.licence;\n  const ended = await settle(\n    changeOrg(ctx.db, session.orgId, permit, async (tx, role) => {\n      const done = await fn(tx, role);\n      await assertLicenceAllows(tx, licence, ctx.now());\n      return done;\n    }),\n  );"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
+        },
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] answers an own id exactly as an id never issued: the same 409, before any lookup"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses an `active` row of a try-out organisation with 409 licence_required, recording nothing"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "c74b8d927f19e0fd8c9be8b5fb2b28adc50bfa880ff36f6d0281675f90abf59c"
+    },
+    {
+      "id": "licence-rule-of-a-write-loosened",
+      "change": "Creating a folder is marked 'always' instead of 'active' in ROUTE_PERMISSIONS, so a try-out or locked organisation can add folders",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "write(all('content.write'), 'active', 'folder.create')",
+          "replace": "write(all('content.write'), 'always', 'folder.create')"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/auth/permissions.test.ts",
+          "title": "[B26.1] refuses every other write unless the organisation is active"
+        },
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "347bd933990292381f02d2044fab8782f4f6feed21490024f8eb064f7b0448b5"
+    },
+    {
+      "id": "claim-ignores-the-licence-state",
+      "change": "The pairing claim no longer refuses a try-out or locked organisation with licence_required and its own denied row; only the limit of 0 screens is left, which answers licence_limit_reached instead",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "          if (state !== 'active') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };",
+          "replace": "          if (String(state) === 'never') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] refuses a claim of a %s organisation with licence_required and one denied row, before the code: no wrong-code attempt is used and the code stays claimable"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "6ee053d089a338597d5de883b9df0559dadd723461205ba0f725f965fb059a72"
+    },
+    {
+      "id": "claim-limit-unchecked",
+      "change": "The pairing claim counts the screens in use but compares them with no limit, so an organisation connects more screens than its licences give",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    max: limit,",
+          "replace": "    max: Number.MAX_SAFE_INTEGER,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] connects screens up to the limit and refuses the next with licence_limit_reached, a denied row and a message that names the limit"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "94563e53787475a409052a58c718d6b0bad80ef864535ce781edf1957268f045"
+    },
+    {
+      "id": "claim-count-skips-uncollected-claims",
+      "change": "sec.screens_in_use counts live players only, not claims whose player has not collected its credential, so claims made while the players are held off the network pass the last licence",
+      "function": "sec.screens_in_use(uuid)",
+      "find": "    WHERE ps.org_id = v_org AND ps.status = 'claimed'",
+      "replace": "    WHERE ps.org_id = v_org AND ps.status = 'claimed' AND false",
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] counts a claim no player has collected: the last licence is not passed by holding players off the network"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "867a6b9d08ae7a4ea3cd44d53aa6cced82db032b70c6098af0e75d50e037d728"
+    },
+    {
+      "id": "claim-counts-the-claimed-screen",
+      "change": "The pairing claim counts the screen being claimed among the screens in use, so a new player for a broken one on a screen at the limit is refused instead of being free",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    count: (tx) => screensInUse(tx, displayId),",
+          "replace": "    count: (tx) => screensInUse(tx, null),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "1b21f6067dbdd324c17abf8842a24c001431ada5c47821e4d67ae0c18b8991f3"
+    },
+    {
+      "id": "claim-without-the-screen-licence-lock",
+      "change": "The 'screen_licence' lock is not taken (by the claim or by what ends a screen's player), so two claims for the last licence count at once and both connect",
+      "edits": [
+        {
+          "file": "packages/db/src/counted-limit.ts",
+          "find": "  if (lock === 'membership') return lockOrgMembership(tx);",
+          "replace": "  if (lock === 'membership') return lockOrgMembership(tx);\n  if (lock === 'screen_licence') return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] puts two claims for the last licence in order: the second waits for the first one's screen_licence lock, counts it, and is refused"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "d3ad0ac11e5753ceb42725a5be143f21e9d864ba38e6c91e2baaa8d7dcaea033"
+    },
+    {
+      "id": "upload-licence-unchecked-before-the-body",
+      "change": "An upload no longer judges the licence before its body is read, so a try-out or locked organisation's file is received in full before the second check in its change refuses it",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/media.ts",
+          "find": "      if (licence.state !== 'active') {",
+          "replace": "      if (String(licence.state) === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-content.test.ts",
+          "title": "[B26.3] refuses an upload of a %s organisation before its body is read: 409 licence_required, one denied row, and no media row or received bytes"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "c3878bed069fd2f2683d04780a1c8801bd78cd50c741fc955a3c6d0f56e1e1c8"
+    },
+    {
+      "id": "upload-licence-unchecked-in-its-change",
+      "change": "An upload no longer judges the licence again in the change that writes its row, so a licence that ends while the body streams still stores the media",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/media.ts",
+          "find": "        if (state !== 'active') {",
+          "replace": "        if (String(state) === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-content.test.ts",
+          "title": "[B26.3] refuses an upload whose licence ends while its body streams, in the change that would write its row, and keeps no bytes"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "176823458cb797aec090b624c04051b7b7817d131055fb971a06dda056b290a2"
+    },
+    {
+      "id": "publish-licence-unchecked",
+      "change": "Publish and push find no licence issue in any state, so a try-out or locked organisation publishes",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "  if (state === 'active') return [];",
+          "replace": "  if (String(state) !== 'never') return [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-content.test.ts",
+          "title": "[B26.3] rejects every screen with content that a %s organisation publishes or pushes to with licence_required alone, audits each attempt, and publishes nothing"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "271b7cdef0a3a502108721977ce3f10e724772126fbc0e2e6f458e59522984c0"
+    },
+    {
+      "id": "runtime-role-writes-licences",
+      "change": "The runtime role is granted INSERT, UPDATE and DELETE on licence_grant, so a fault in the API could hand out, lengthen or remove a licence",
+      "migration": "GRANT INSERT, UPDATE, DELETE ON public.licence_grant TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0026.integration.test.ts",
+          "title": "[B26.4] cannot write one: no insert, no change of any column, no delete, no row lock"
+        },
+        {
+          "file": "packages/db/test/catalogue.integration.test.ts",
+          "title": "[B4] grants"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "94553b41f24471e567f7f4679d65facc1ef2378c858ef4ee369654c6faa24365"
+    },
+    {
+      "id": "runtime-role-reads-staff-columns",
+      "change": "The runtime role is granted SELECT on licence_grant's staff columns (reason, request_ref, created_by), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same three fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
+      "migration": "GRANT SELECT (reason, request_ref, created_by) ON public.licence_grant TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0026.integration.test.ts",
+          "title": "[B26.5] cannot read why, against which request or by whom it was written, in any clause"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "327e4337ba55d03ec484db2104e33e4105bace5576b36fcb195cdbcc21d7a5aa"
+    },
+    {
+      "id": "session-licence-passes-rows-through",
+      "change": "The session's licence summary hands each licence row on as the API read it, so every column the read takes (and a staff column, were the read ever widened) reaches every member's session. The column grant, the other layer, is left: under it no staff column can be read, so the tests see columns the contract does not name",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "      return {\n        number: row.licence_number,",
+          "replace": "      return {\n        ...row,\n        number: row.licence_number,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/licence.test.ts",
+          "title": "[B26.5] carries no staff field: exactly the keys of the contract"
+        },
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.5] carries no staff column: exactly the keys of the contract"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "081cef8f81ccfd83eef6a2b619528de833425ada530a8c857f5e1d51c6a18032"
     }
   ]
 }

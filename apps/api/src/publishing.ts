@@ -26,6 +26,7 @@ import {
   WebPageSettingsSchema,
   type FitMode,
   type LayoutRef,
+  type LicenceState,
   type Manifest,
   type PlaylistRef,
   type PushIssue,
@@ -59,11 +60,16 @@ import {
   type PublishIssue,
 } from '@tinnox/domain';
 import type { FastifyRequest } from 'fastify';
-import { changeAsOperator, type ConstraintAnswers } from './auth/permissions.ts';
+import {
+  changeAsOperator,
+  LICENCE_REQUIRED_MESSAGES,
+  type ConstraintAnswers,
+} from './auth/permissions.ts';
 import type { AppContext } from './context.ts';
 import { bigintToNumber } from './db-helpers.ts';
 import { HttpError, parseInput } from './errors.ts';
 import { contentRectOf } from './display-state.ts';
+import { readLicenceState } from './licence.ts';
 import { MEDIA_WINDOW_COLUMNS } from './media/rows.ts';
 import { webPagesSwitchedOn } from './web-page-rows.ts';
 
@@ -1141,6 +1147,42 @@ export async function createPublication(
       },
     },
   };
+}
+
+/**
+ * What a publication is refused for by the organisation's licences
+ * (docs/licence-phase-1-build-spec.md section 6.3): nothing while the organisation is active, and
+ * otherwise one issue, `licence_required` with the read-only rule's sentence for its state. A
+ * try-out or locked organisation publishes nothing whatever its content, so the content is not
+ * judged and this is the only issue. The state alone decides, not the screen count: an
+ * organisation over its screen limit still publishes to every connected screen (RES-138).
+ * `path` names what was to be published, a playlist, or a schedule or a layout as a whole (the
+ * paths of PushIssueSchema).
+ */
+export function licenceIssuesOf(
+  state: LicenceState,
+  path: 'playlist' | 'schedule' | 'layout',
+): PublishIssue[] {
+  if (state === 'active') return [];
+  return [
+    { index: null, code: 'licence_required', message: LICENCE_REQUIRED_MESSAGES[state], path },
+  ];
+}
+
+/**
+ * licenceIssuesOf for the organisation of `tx` by the API's clock, as the read-only gate and the
+ * pairing claim judge it. Read inside the publication's own change, after the key's replay (a
+ * repeat of a publication already made answers as before) and after the display and its content
+ * were found under row-level security (404 first, so a refusal row names only the organisation's
+ * own objects). No lock (RES-136): tinnox_app holds SELECT alone on licence_grant (0026).
+ */
+export async function readLicenceIssues(
+  tx: OrgReadTx,
+  ctx: AppContext,
+  path: 'playlist' | 'schedule' | 'layout',
+): Promise<PublishIssue[]> {
+  const { state } = await readLicenceState(tx, ctx.now());
+  return licenceIssuesOf(state, path);
 }
 
 /**

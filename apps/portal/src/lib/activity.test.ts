@@ -196,6 +196,52 @@ describe('describeActivity', () => {
     );
   });
 
+  it('words every refused pairing claim alike, the code, a member locked out or the licences, and shows why by its reason', () => {
+    for (const reason of [
+      'invalid_code',
+      'rate_limited',
+      'licence_required',
+      'licence_limit_reached',
+    ] as const) {
+      const refused = describeActivity(
+        event({
+          action: 'pairing.claim',
+          objectType: 'display',
+          objectId: SCREEN,
+          result: 'denied',
+          detail: { reason },
+        }),
+      );
+      expect(refused.text, reason).toBe('Pairing code for screen refused');
+      expect(refused.subject, reason).toEqual({ kind: 'display', id: SCREEN });
+      expect(refused.reasonCodes, reason).toEqual([reason]);
+    }
+  });
+
+  it('words an upload or a push refused for the licences as any other, and shows why by its reason', () => {
+    const upload = describeActivity(
+      event({
+        action: 'media.upload',
+        objectType: 'media',
+        objectId: null,
+        result: 'denied',
+        detail: { reason: 'licence_required', bytes: 1024 },
+      }),
+    );
+    expect(upload.text).toBe('Upload refused');
+    expect(upload.reasonCodes).toEqual(['licence_required']);
+    const pushed = describeActivity(
+      event({
+        action: 'publication.create',
+        result: 'failure',
+        detail: { displayId: SCREEN, reasons: ['licence_required'], via: 'push' },
+      }),
+    );
+    expect(pushed.text).toBe('Push to screen failed');
+    expect(pushed.subject).toEqual({ kind: 'display', id: SCREEN });
+    expect(pushed.reasonCodes).toEqual(['licence_required']);
+  });
+
   it('names the object of a plain event', () => {
     const description = describeActivity(event());
     expect(description).toMatchObject({

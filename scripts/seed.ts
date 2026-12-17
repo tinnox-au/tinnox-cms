@@ -8,13 +8,22 @@
 // Nothing checks that the target is a development or test database: residual RES-11 in
 // docs/security/controls.json.
 //
+// Each seeded organisation also gets one licence (docs/licence-phase-1-build-spec.md section 8):
+// through the audited licence-grant code of scripts/lib/provision.ts, so an org.licence_grant
+// audit row is written as for staff (the development_seed exemption covers the organisation's
+// own rows, not licences). The licence is the same on every run (a fixed last day, plan, screens,
+// reason and request reference), so a re-run answers "already written" and changes nothing; one
+// whose end was changed since with licence-end is left as it is. It is written after the
+// organisation's own transaction; if it fails, the organisation exists without a licence and the
+// next run completes it.
+//
 // How a person gets access: there is no self-registration and no automatic
 // provisioning at sign-in. A membership row links an identity-provider subject
 // (the OIDC "sub" claim) to exactly one organisation, with one role. scripts/setup-dev.mjs
 // fixes the subject of each Keycloak test user and records it in .env as DEV_*_OIDC_SUB;
 // this script creates the matching membership rows. A subject without a membership cannot
 // sign in. Customers' members come from scripts/provision-member.ts instead.
-import type { Role } from '@tinnox/contracts';
+import type { LicencePlan, LicenceReason, Role } from '@tinnox/contracts';
 import { unaudited, type OrgId, type OrgTx } from '@tinnox/db';
 import {
   changeOrgAsMigrator,
@@ -24,6 +33,7 @@ import {
   type MigratorPool,
 } from '@tinnox/db/migrate';
 import { loadEnv, requireEnv } from './lib/env.ts';
+import { LicenceDiffersError, grantLicence } from './lib/provision.ts';
 
 loadEnv();
 const useTest = process.argv.includes('--test');
@@ -38,6 +48,20 @@ interface SeedMember {
   readonly name: string;
 }
 
+/**
+ * A seeded organisation's licence, as `licence-grant` takes it. `until` is the last day (Sydney,
+ * inclusive); with no start it begins at the run that writes it. Fixed, so a re-run is the same
+ * licence.
+ */
+interface SeedLicence {
+  readonly plan: LicencePlan;
+  readonly screens: number;
+  readonly until: string;
+  readonly reason: LicenceReason;
+  readonly requestRef: string;
+  readonly executedBy: string;
+}
+
 interface SeedOrg {
   readonly orgId: OrgId;
   readonly orgName: string;
@@ -45,7 +69,20 @@ interface SeedOrg {
   readonly siteName: string;
   readonly timezone: string;
   readonly members: readonly SeedMember[];
+  readonly licence: SeedLicence;
 }
+
+/**
+ * The seeded licences end on the last day of 30 June 2036: far ahead, and a licence may run at
+ * most 3,660 days of 24 hours, so a database without the licence takes it on any day from 24 June
+ * 2026 to 30 June 2036 (outside that the command refuses, and the date is changed here). A
+ * database that already holds the licence answers "already written" on any later day.
+ * tests/integration/seed.test.ts pins this date and fails once less than a year of it is left.
+ * A moved date needs new request references too: under the old ones an existing database keeps
+ * the licence it has, as after licence-end, and its organisations lock on the old date. Screens
+ * are many, so neither the browser suite nor manual checks meet the limit.
+ */
+const SEED_LICENCE_UNTIL = '2036-06-30';
 
 /**
  * Fixed identifiers so documentation, tests and repeated runs agree. Synthetic data only. The
@@ -64,6 +101,14 @@ export const SEED = {
       { subjectEnv: 'DEV_EDITOR_OIDC_SUB', role: 'editor', name: 'Dev Editor' },
       { subjectEnv: 'DEV_VIEWER_OIDC_SUB', role: 'viewer', name: 'Dev Viewer' },
     ],
+    licence: {
+      plan: 'custom',
+      screens: 1000,
+      until: SEED_LICENCE_UNTIL,
+      reason: 'demo',
+      requestRef: 'seed-primary',
+      executedBy: 'dev-seed',
+    },
   },
   second: {
     orgId: newOrgId('20000000-0000-4000-8000-000000000001'),
@@ -72,6 +117,14 @@ export const SEED = {
     siteName: 'Isolation Test Site',
     timezone: 'Australia/Sydney',
     members: [{ subjectEnv: 'DEV_SECOND_ORG_OIDC_SUB', role: 'owner', name: 'Second Owner' }],
+    licence: {
+      plan: 'custom',
+      screens: 100,
+      until: SEED_LICENCE_UNTIL,
+      reason: 'demo',
+      requestRef: 'seed-second',
+      executedBy: 'dev-seed',
+    },
   },
 } as const satisfies Record<string, SeedOrg>;
 
@@ -137,11 +190,44 @@ async function seedOrganisation(pool: MigratorPool, org: SeedOrg): Promise<strin
   });
 }
 
+/**
+ * The organisation's licence through licence-grant, which writes it with its audit row in one
+ * transaction, or answers that it is already written. Its own transaction after the
+ * organisation's: it names the organisation by id and name, as staff do. A developer may have
+ * ended, voided or extended the seeded licence with licence-end since (to try a locked or try-out
+ * organisation): licence-grant then refuses the repeat as one that differs in its end alone, and
+ * the seed leaves that licence as it is. Every other refusal still fails the seed.
+ */
+async function seedLicence(pool: MigratorPool, org: SeedOrg): Promise<string> {
+  try {
+    const { lines } = await grantLicence(pool, {
+      orgId: org.orgId,
+      orgName: org.orgName,
+      plan: org.licence.plan,
+      screens: org.licence.screens,
+      from: null,
+      until: org.licence.until,
+      reason: org.licence.reason,
+      requestRef: org.licence.requestRef,
+      executedBy: org.licence.executedBy,
+    });
+    return lines.join('\n');
+  } catch (error) {
+    if (!(error instanceof LicenceDiffersError) || !error.endOnly) throw error;
+    return `Licence ${error.licenceNumber} of request reference ${org.licence.requestRef} is already written, and its end was changed since (licence-end); left as is, nothing changed.`;
+  }
+}
+
+async function seedAll(pool: MigratorPool, org: SeedOrg): Promise<void> {
+  console.log(await seedOrganisation(pool, org));
+  console.log(await seedLicence(pool, org));
+}
+
 let pool: MigratorPool | undefined;
 try {
   pool = await connectMigrator(connectionString, { applicationName: 'tinnox-seed' });
-  console.log(await seedOrganisation(pool, SEED.primary));
-  if (withSecondOrg) console.log(await seedOrganisation(pool, SEED.second));
+  await seedAll(pool, SEED.primary);
+  if (withSecondOrg) await seedAll(pool, SEED.second);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;

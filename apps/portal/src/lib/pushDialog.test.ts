@@ -591,9 +591,57 @@ describe('summary of an attempt', () => {
       published: 2,
       unchanged: 1,
       rejected: 1,
+      rejectedForLicence: 0,
       skipped: 1,
       unanswered: 1,
     });
+  });
+
+  /** A screen the API rejected because the organisation is in try-out or locked (spec 6.3). */
+  const forLicence = (n: number): PushResult => ({
+    ...result(n, 'rejected'),
+    issues: [
+      {
+        path: 'playlist',
+        message:
+          'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
+        code: 'licence_required',
+      },
+    ],
+  });
+
+  it('counts the rejections for the licence apart from those for the content', () => {
+    expect(PushResultSchema.safeParse(forLicence(1)).success).toBe(true);
+    const summary = summariseAttempt(
+      attempt([1, 2, 3], [forLicence(1), forLicence(2), result(3, 'rejected')]),
+    );
+    expect(summary.rejected).toBe(3);
+    expect(summary.rejectedForLicence).toBe(2);
+  });
+
+  it('words a rejection by its issue: the licence is no fault of the content', () => {
+    const licence = reportAttempt(
+      summariseAttempt(attempt([1, 2], [forLicence(1), forLicence(2)])),
+    );
+    expect(licence?.tone).toBe('danger');
+    expect(licence?.title).toBe('No screen was given a new version');
+    expect(licence?.lines).toEqual([
+      '2 screens were rejected: the organisation has no active licence, so nothing can be pushed. They keep the version they have.',
+    ]);
+    expect(licence?.lines.join(' ')).not.toContain('content');
+
+    const one = reportAttempt(summariseAttempt(attempt([1], [forLicence(1)])));
+    expect(one?.lines).toEqual([
+      '1 screen was rejected: the organisation has no active licence, so nothing can be pushed. It keeps the version it has.',
+    ]);
+
+    const both = reportAttempt(
+      summariseAttempt(attempt([1, 2], [forLicence(1), result(2, 'rejected')])),
+    );
+    expect(both?.lines).toEqual([
+      '1 screen was rejected: the assigned content cannot be pushed as it is. It keeps the version it has.',
+      '1 screen was rejected: the organisation has no active licence, so nothing can be pushed. It keeps the version it has.',
+    ]);
   });
 
   it('reports a complete push as done, with the honest sentence about the player', () => {
@@ -683,7 +731,12 @@ describe('words', () => {
 
   it('shows the state before a push and the answer after it', () => {
     const before = presentRow(row(1, 'changes'), undefined);
-    expect(before).toEqual({ pill: presentPushState('changes'), answered: false, issues: [] });
+    expect(before).toEqual({
+      pill: presentPushState('changes'),
+      answered: false,
+      issues: [],
+      openContent: false,
+    });
 
     const after = presentRow(row(1, 'up_to_date'), result(1, 'published'));
     expect(after.pill.label).toBe('Pushed');
@@ -696,6 +749,23 @@ describe('words', () => {
     const rejected = presentRow(row(1, 'changes'), result(1, 'rejected'));
     expect(rejected.pill.label).toBe('Rejected');
     expect(rejected.issues).toEqual([ISSUE]);
+    expect(rejected.openContent).toBe(true);
+  });
+
+  it('offers to open the content only for an issue the content can fix, never for the licence alone', () => {
+    const LICENCE = {
+      path: '',
+      message: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
+      code: 'licence_required',
+    } as const;
+    const forLicence: PushResult = { ...result(1, 'rejected'), issues: [LICENCE] };
+    const view = presentRow(row(1, 'changes'), forLicence);
+    expect(view.issues).toEqual([LICENCE]);
+    expect(view.openContent).toBe(false);
+    // With an issue of its own too, the content is still worth opening.
+    const both: PushResult = { ...result(1, 'rejected'), issues: [LICENCE, ISSUE] };
+    expect(presentRow(row(1, 'changes'), both).openContent).toBe(true);
+    expect(presentRow(row(4, 'blocked'), undefined).openContent).toBe(true);
   });
 
   it('never uses the banned status words or the word display', () => {

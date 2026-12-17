@@ -14,12 +14,8 @@ import {
 } from '../../../lib/assignedContent.ts';
 import { runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import { sendChanges } from '../../../lib/patchOf.ts';
-import {
-  applyListView,
-  countLabel,
-  DEFAULT_PAGE_SIZE,
-  type SortState,
-} from '../../../lib/listView.ts';
+import { formatCount, pluralCount } from '../../../lib/dashboard.ts';
+import { applyListView, DEFAULT_PAGE_SIZE, type SortState } from '../../../lib/listView.ts';
 import {
   assignedDetail,
   assignedMessage,
@@ -109,6 +105,7 @@ import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.t
 import { DeleteScreensDialog } from './DeleteScreensDialog.tsx';
 import { ScreenFrame } from './ScreenFrame.tsx';
 import { AssignFailureNotice, PartialNotice, type AssignFailure } from './ScreenNotices.tsx';
+import { OverScreenLimitNotice, ScreenLicencesLine } from './ScreenLicencesLine.tsx';
 import { ScreenRowMenu } from './ScreenRowMenu.tsx';
 import { SendEmergencyButton } from '../../emergency/parts.tsx';
 import './screensList.css';
@@ -236,12 +233,15 @@ export function ScreensList() {
   const canAssign = useCan('screen.assign');
   const canPush = useCan('push.publish');
   const canDetails = useCan('screen.details');
-  const canPair = useCan('screen.pair');
-  // Deleting a screen is the setup key's, like adding one (stage-c-roles-decision.md).
-  const canDelete = canSetup;
+  // The list offers no pairing, only revoking a player: a removal, which a read-only
+  // organisation may still make (licence spec 6.1; MIXED_KEY_REMOVALS['screen.pair']).
+  const canRevoke = useCan('screen.pair', 'remove');
+  // Deleting a screen is the setup key's, like adding one (stage-c-roles-decision.md); a removal,
+  // so a read-only organisation may still delete one (MIXED_KEY_REMOVALS['screen.setup']).
+  const canDelete = useCan('screen.setup', 'remove');
   // Selection is offered while one bulk action is left; the row menu while one row action is.
   const canSelect = canAssign || canDetails || canPush || canDelete;
-  const hasRowMenu = canSelect || canPair || canDelete;
+  const hasRowMenu = canSelect || canRevoke || canDelete;
 
   const [params, setParams] = useSearchParams();
   const statusParam = params.get('status');
@@ -588,7 +588,7 @@ export function ScreensList() {
             }
           : undefined
       }
-      onRevoke={canPair ? askRevoke : undefined}
+      onRevoke={canRevoke ? askRevoke : undefined}
       onDelete={
         canDelete
           ? () => {
@@ -730,7 +730,7 @@ export function ScreensList() {
 
   if (!loading && rows.length === 0) {
     return (
-      <Page title="Screens">
+      <Page title="Screens" subtitle={<ScreenLicencesLine />}>
         <div className="tx-stack" data-testid="screens-empty">
           {displays.refreshError !== null && (
             <ErrorNotice
@@ -808,20 +808,24 @@ export function ScreensList() {
   const countText = loading
     ? 'Loading screens'
     : filtering
-      ? `${list.matched.length} of ${countLabel(list.total, 'screen')}, as each player last reported.`
-      : `${countLabel(list.total, 'screen')}, as each player last reported.`;
+      ? `${formatCount(list.matched.length)} of ${pluralCount(list.total, 'screen')}, as each player last reported.`
+      : `${pluralCount(list.total, 'screen')}, as each player last reported.`;
 
   return (
     <Page
       title="Screens"
       subtitle={
-        <span aria-live="polite" data-testid="screens-count">
-          {countText}
-        </span>
+        <>
+          <span aria-live="polite" data-testid="screens-count">
+            {countText}
+          </span>{' '}
+          <ScreenLicencesLine />
+        </>
       }
       actions={canSendEmergency ? <SendEmergencyButton /> : undefined}
     >
       <div className="tx-stack tx-screens">
+        <OverScreenLimitNotice />
         {displays.status === 'ready' && displays.refreshError !== null && (
           <ErrorNotice
             error={displays.refreshError}

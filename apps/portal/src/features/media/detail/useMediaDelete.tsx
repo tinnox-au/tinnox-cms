@@ -3,10 +3,12 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { deleteConsequence } from '../../../lib/mediaDetailFacts.ts';
+import { isInUseRefusal } from '../../../lib/licence.ts';
 import { deletedMessage } from '../../../lib/mediaDetailState.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../../lib/writeFailure.ts';
-import { ConfirmDialog, useToast, WriteErrorNotice } from '../../../ui/index.ts';
+import { ConfirmDialog, ErrorNotice, useToast, WriteErrorNotice } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
+import { InUseLicenceNote } from '../../shared/index.ts';
 
 interface DeleteState {
   readonly open: boolean;
@@ -18,6 +20,19 @@ const CLOSED: DeleteState = { open: false, busy: false, failure: null };
 
 // After a lost answer where the file is used is read again; deleting again is harmless.
 const DELETE_WORDS = deletedWords('The file was not deleted', 'file', 'Where the file is used');
+
+/**
+ * A file still in use, refused (`media_in_use`): the standard notice, with the note of a
+ * read-only organisation inside it (InUseLicenceNote, which says nothing while it is active).
+ */
+function inUseRefusal(error: unknown) {
+  if (!isInUseRefusal(error)) return null;
+  return (
+    <ErrorNotice error={error} title={DELETE_WORDS.refused}>
+      <InUseLicenceNote />
+    </ErrorNotice>
+  );
+}
 
 export interface MediaDelete {
   /** Opens the confirmation. */
@@ -92,7 +107,7 @@ export function useMediaDelete({
       }}
     >
       <div className="tx-media-detail-confirm" data-testid="media-detail-delete-dialog">
-        <WriteErrorNotice failure={state.failure} {...DELETE_WORDS} />
+        <WriteErrorNotice failure={state.failure} {...DELETE_WORDS} renderRefusal={inUseRefusal} />
         <p>
           <strong className="tx-break">“{media.name}”</strong> will be removed from the library.{' '}
           {media.status === 'ready' ? deleteConsequence(usage) : null}

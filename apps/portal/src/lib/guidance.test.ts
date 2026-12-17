@@ -64,6 +64,24 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
       guided,
     })),
     { name: 'mediaNameHint', guided: mediaNameHint('menu.png') },
+    // The licence banner's words (shell/LicenceBanner.tsx reads `line` by content.write and
+    // `ask` by member.manage; a Viewer gets the line alone), with and without a licence on file.
+    ...(
+      [
+        ['tryout', tables.licenceBannerWords.tryout(null)],
+        ['tryout, booked', tables.licenceBannerWords.tryout('15 July 2028')],
+        ['locked', tables.licenceBannerWords.locked('30 June 2028', null)],
+        ['locked, no day', tables.licenceBannerWords.locked(null, null)],
+        ['locked, booked', tables.licenceBannerWords.locked('30 June 2028', '15 July 2028')],
+        ['ending', tables.licenceBannerWords.ending('30 June 2028', null)],
+        ['ending, booked', tables.licenceBannerWords.ending('30 June 2028', '15 July 2028')],
+      ] as const
+    ).flatMap(([name, words]) => [
+      { name: `licenceBannerWords.${name}.line`, guided: words.line },
+      ...(words.ask === null
+        ? []
+        : [{ name: `licenceBannerWords.${name}.ask`, guided: words.ask }]),
+    ]),
     // A colour pair that does not contrast.
     { name: 'contrastGuidance', guided: contrastGuidance('#777777', '#ffffff') ?? { fact: '' } },
   ];

@@ -33,6 +33,9 @@ import { testOrgId } from '@tinnox/db/testing';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  asMigratorIn,
+  FIXTURE_LICENCE_SCREENS,
+  insertFixtureLicence,
   repoRoot,
   signIn,
   startTestApp,
@@ -236,6 +239,14 @@ describe('an M0 database upgraded to portal v2, through the API', () => {
     // The upgrade: every migration after M0, with the real runner.
     const upgrade = await runMigrations({ connectionString: migratorUrl(), directory: MIGRATIONS });
     expect(upgrade.applied).toEqual(names.filter((n) => n > LAST_M0_MIGRATION));
+
+    // As in the rollout (spec section 8 of docs/licence-phase-1-build-spec.md): an organisation
+    // that exists before licences do is given one, or its writes below would be refused.
+    for (const org of [a, b]) {
+      await asMigratorIn(org.orgId, (client) =>
+        insertFixtureLicence(client, org.orgId, FIXTURE_LICENCE_SCREENS),
+      );
+    }
 
     t = await startTestApp();
     app = t;

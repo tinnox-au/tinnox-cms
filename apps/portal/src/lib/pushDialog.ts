@@ -416,10 +416,24 @@ export interface PushAttemptSummary {
   readonly requested: number;
   readonly published: number;
   readonly unchanged: number;
+  /** Every rejected screen, whatever the reason. */
   readonly rejected: number;
+  /**
+   * The rejected screens whose issue is the organisation's licence (`licence_required`: it is in
+   * try-out or locked; licence spec 6.3), not their content. Counted in `rejected` too.
+   */
+  readonly rejectedForLicence: number;
   readonly skipped: number;
   /** Screens that were sent and got no answer, because a request failed. */
   readonly unanswered: number;
+}
+
+/** A rejection for the organisation's licence: no fault of the screen's content. */
+function rejectedForLicence(result: PushResult): boolean {
+  return (
+    result.outcome === 'rejected' &&
+    result.issues.some((issue) => issue.code === 'licence_required')
+  );
 }
 
 export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
@@ -431,6 +445,7 @@ export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
     published: count('published'),
     unchanged: count('unchanged'),
     rejected: count('rejected'),
+    rejectedForLicence: attempt.results.filter(rejectedForLicence).length,
     skipped: count('skipped'),
     unanswered: attempt.requestedIds.filter((id) => !answered.has(idKey(id))).length,
   };
@@ -463,11 +478,18 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
         : `${summary.published} screens were handed a new version. Each changes when its player has downloaded and verified it.`,
     );
   }
-  if (summary.rejected > 0) {
+  // Worded by the issue: a rejection for the licence is no fault of the content.
+  const keeps = (count: number) =>
+    `${count === 1 ? 'It keeps' : 'They keep'} the version ${count === 1 ? 'it has' : 'they have'}.`;
+  const forContent = summary.rejected - summary.rejectedForLicence;
+  if (forContent > 0) {
     lines.push(
-      `${was(summary.rejected)} rejected: the assigned content cannot be pushed as it is. ${
-        summary.rejected === 1 ? 'It keeps' : 'They keep'
-      } the version ${summary.rejected === 1 ? 'it has' : 'they have'}.`,
+      `${was(forContent)} rejected: the assigned content cannot be pushed as it is. ${keeps(forContent)}`,
+    );
+  }
+  if (summary.rejectedForLicence > 0) {
+    lines.push(
+      `${was(summary.rejectedForLicence)} rejected: the organisation has no active licence, so nothing can be pushed. ${keeps(summary.rejectedForLicence)}`,
     );
   }
   if (summary.unanswered > 0) {
@@ -530,18 +552,28 @@ export interface PushRowView {
   readonly answered: boolean;
   /** Why the playlist cannot be pushed: from the answer when rejected, else from the plan. */
   readonly issues: readonly PushIssue[];
+  /**
+   * The row offers to open its content: one of its issues is the content's to fix. Not for a
+   * rejection by the organisation's licence alone (`licence_required`, licence spec 6.3), which
+   * no change to the content mends and which read-only refuses anyway.
+   */
+  readonly openContent: boolean;
 }
 
 /** What a row shows: the answer of this opening's push when there is one, else its state. */
 export function presentRow(row: PushPlanRow, result: PushResult | undefined): PushRowView {
-  if (result === undefined) {
-    return { pill: presentPushState(row.state), answered: false, issues: row.issues };
-  }
-  return {
-    pill: presentPushOutcome(result.outcome),
-    answered: true,
-    issues: result.outcome === 'rejected' ? result.issues : row.issues,
-  };
+  const view = (pill: PushPill, answered: boolean, issues: readonly PushIssue[]): PushRowView => ({
+    pill,
+    answered,
+    issues,
+    openContent: issues.some((issue) => issue.code !== 'licence_required'),
+  });
+  if (result === undefined) return view(presentPushState(row.state), false, row.issues);
+  return view(
+    presentPushOutcome(result.outcome),
+    true,
+    result.outcome === 'rejected' ? result.issues : row.issues,
+  );
 }
 
 export interface PushIdleNotice {

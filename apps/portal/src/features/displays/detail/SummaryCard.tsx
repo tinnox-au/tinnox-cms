@@ -31,10 +31,12 @@ export interface SummaryCardProps {
   readonly onShowPairing: () => void;
   readonly onDelete: () => void;
   /**
-   * The role may pair and revoke (`screen.pair`), decided when the page opened, like the
-   * Pairing tab that "Pair player" opens.
+   * The member may pair a player (`screen.pair`, an add the licence must allow), decided when the
+   * page opened, like the Pairing tab that "Pair player" opens.
    */
   readonly canPair: boolean;
+  /** The member may revoke the player (`screen.pair`, a removal: allowed while read-only too). */
+  readonly canRevoke: boolean;
   /** The revocation started from this card, while its outcome is shown. */
   readonly revoke: RevokeState | null;
   readonly onDismissRevoke: () => void;
@@ -56,12 +58,15 @@ export function SummaryCard({
   onShowPairing,
   onDelete,
   canPair,
+  canRevoke,
   revoke,
   onDismissRevoke,
 }: SummaryCardProps) {
   const paired = display.player !== null;
   const canPush = useCan('push.publish');
-  const canDelete = useCan('screen.setup');
+  // Deleting a screen is a removal: allowed while the organisation is read-only too
+  // (MIXED_KEY_REMOVALS['screen.setup']).
+  const canDelete = useCan('screen.setup', 'remove');
   return (
     <Card
       as="section"
@@ -110,8 +115,8 @@ export function SummaryCard({
                   {paired ? 'Pair a different player' : 'Pair player'}
                 </MenuItem>
               )}
-              {(canPair || canDelete) && <MenuSeparator />}
-              {canPair && (
+              {(canPair || canRevoke || canDelete) && <MenuSeparator />}
+              {canRevoke && (
                 <MenuItem
                   icon={Unlink}
                   tone="danger"

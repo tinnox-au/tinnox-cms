@@ -55,6 +55,10 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   const tab = screenDetailTabOf(params.get('tab'));
 
   // ---- What the role may change, decided per section when the page opens ----
+  // `screen.pair` covers pairing (an add) and revoking (a removal, which a read-only organisation
+  // may still make; licence spec 6.1; MIXED_KEY_REMOVALS['screen.pair']): the code form follows
+  // `pairing`, revoking `canRevoke`.
+  const canRevoke = useCan('screen.pair', 'remove');
   const readOnly = {
     details: !useCanAtMount('screen.details'),
     canvas: !useCanAtMount('screen.setup'),
@@ -210,6 +214,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
                 setDeleting({ id: display.id, name: display.name, paired: paired || reported });
               }}
               canPair={!readOnly.pairing}
+              canRevoke={canRevoke}
               revoke={revoke?.origin === 'summary' ? revoke : null}
               onDismissRevoke={dismissRevoke}
             />
@@ -241,6 +246,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               revoke={revoke?.origin === 'pairing' ? revoke : null}
               onDismissRevoke={dismissRevoke}
               pairingReadOnly={readOnly.pairing}
+              canRevoke={canRevoke}
             />
           </div>
         </div>

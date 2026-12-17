@@ -1,0 +1,206 @@
+/**
+ * The organisation's licence as the portal shows it (docs/licence-phase-1-build-spec.md sections
+ * 4.4 and 7): the banner, "37 of 120 in use", the Licence page, and the note under an in-use
+ * refusal while the organisation is read-only. Pure, no DOM. The words that differ by role are
+ * Guided entries of guidance.ts, which the banner reads with `<Guidance>`; this module picks the
+ * state's words and fills in the dates.
+ */
+import type { LicencePlan, LicenceState, LicenceStatus, LicenceSummary } from '@tinnox/contracts';
+import { lastSydneyDayOf } from '@tinnox/domain';
+import { isApiRequestError } from '../api/client.ts';
+import { formatCount } from './dashboard.ts';
+import { licenceBannerWords, type LicenceBannerWords } from './guidance.ts';
+
+/** The banner shows from this long before the licence ends (spec 7). */
+export const ENDING_SOON_MS = 60 * 24 * 60 * 60 * 1000;
+
+const DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** A calendar date (YYYY-MM-DD) as the paperwork writes it: "30 June 2028". */
+function calendarDayLabel(isoDate: string): string {
+  const [year = 0, month = 1, day = 1] = isoDate.split('-').map(Number);
+  return DAY_LABEL.format(Date.UTC(year, month - 1, day));
+}
+
+/**
+ * The last day a licence that ends at `endsAt` counts, in Sydney (spec 4.4: staff type the last
+ * day, inclusive, and the licence ends at the first instant of the next day there).
+ */
+export function lastDayLabel(endsAt: string): string {
+  return calendarDayLabel(lastSydneyDayOf(Date.parse(endsAt)));
+}
+
+/** The first day a licence that starts at `startsAt` counts, in Sydney: the day that holds it. */
+export function firstDayLabel(startsAt: string): string {
+  // The Sydney day of the instant itself: the last day of a period that ends just after it.
+  return calendarDayLabel(lastSydneyDayOf(Date.parse(startsAt) + 1));
+}
+
+/** What the banner says: a short title, its tone and its words (LicenceBannerWords). */
+export interface LicenceBannerView {
+  readonly kind: 'tryout' | 'locked' | 'ending';
+  readonly tone: 'info' | 'warn';
+  readonly title: string;
+  /** Read with `<Guidance>`, so each role reads its own (shell/LicenceBanner.tsx). */
+  readonly words: LicenceBannerWords;
+}
+
+const BANNER_LOOK = {
+  tryout: { tone: 'info', title: 'Try-out' },
+  locked: { tone: 'warn', title: 'Licence ended' },
+  ending: { tone: 'warn', title: 'Licence ending soon' },
+} as const;
+
+/**
+ * The first day, in Sydney, of the licence on file that starts next (status `upcoming`) and not
+ * before `after` (an instant), or null when there is none: staff granted it with a later first
+ * day, so the organisation has nothing to ask for.
+ */
+export function nextLicenceStart(licence: LicenceSummary, after: number): string | null {
+  const starts = licence.licences
+    .filter((item) => item.status === 'upcoming')
+    .map((item) => Date.parse(item.startsAt))
+    .filter((start) => start >= after);
+  if (starts.length === 0) return null;
+  return firstDayLabel(new Date(Math.min(...starts)).toISOString());
+}
+
+/**
+ * The banner over every page, or null when there is none: a try-out, a locked organisation (with
+ * its last licensed day), and an active one from ENDING_SOON_MS before it would lock (spec 7).
+ * A licence on file that starts later is named in place of whom to ask; while ending, only one
+ * that starts after the end (one that starts sooner and runs on would have moved the end).
+ */
+export function licenceBanner(licence: LicenceSummary, now: number): LicenceBannerView | null {
+  const view = (kind: LicenceBannerView['kind'], words: LicenceBannerWords): LicenceBannerView => ({
+    kind,
+    ...BANNER_LOOK[kind],
+    words,
+  });
+  if (licence.state === 'tryout') {
+    return view('tryout', licenceBannerWords.tryout(nextLicenceStart(licence, -Infinity)));
+  }
+  if (licence.state === 'locked') {
+    return view(
+      'locked',
+      licenceBannerWords.locked(
+        licence.lockedSince === null ? null : lastDayLabel(licence.lockedSince),
+        nextLicenceStart(licence, -Infinity),
+      ),
+    );
+  }
+  if (licence.activeUntil === null) return null;
+  const until = Date.parse(licence.activeUntil);
+  if (Number.isNaN(until) || until - now > ENDING_SOON_MS) return null;
+  return view(
+    'ending',
+    licenceBannerWords.ending(lastDayLabel(licence.activeUntil), nextLicenceStart(licence, until)),
+  );
+}
+
+/** A count of screens as the dashboard and the Screens page write numbers: "1,000". */
+export function screensLabel(count: number): string {
+  return formatCount(count);
+}
+
+/** "37 of 120 in use": the screens connected or claimed, of the screen licences that count now. */
+export function screensInUseText(screens: LicenceSummary['screens']): string {
+  return `${formatCount(screens.inUse)} of ${formatCount(screens.limit)} in use`;
+}
+
+/**
+ * An active organisation with more screens connected than its licences cover (a licence ended
+ * while they were connected; spec 9): it cannot connect more, and its screens keep playing.
+ */
+export function overScreenLimit(licence: LicenceSummary): boolean {
+  return licence.state === 'active' && licence.screens.inUse > licence.screens.limit;
+}
+
+/** The sentence under the count when the organisation is over its limit. */
+export const OVER_LIMIT_TEXT =
+  'More screens are connected than the licences cover, so no other screen can be paired.';
+
+export const LICENCE_STATE_LABELS: { readonly [S in LicenceState]: string } = {
+  tryout: 'Try-out',
+  active: 'Active',
+  locked: 'Locked',
+};
+
+export const LICENCE_STATUS_LABELS: { readonly [S in LicenceStatus]: string } = {
+  current: 'Current',
+  upcoming: 'Upcoming',
+  ended: 'Ended',
+  void: 'Void',
+};
+
+/** The pill of a licence's status: the words carry it, the colour only marks the current one. */
+export const LICENCE_STATUS_TONES: { readonly [S in LicenceStatus]: 'ok' | 'neutral' } = {
+  current: 'ok',
+  upcoming: 'neutral',
+  ended: 'neutral',
+  void: 'neutral',
+};
+
+/** The pill of the organisation's state. */
+export const LICENCE_STATE_TONES: { readonly [S in LicenceState]: 'ok' | 'warn' | 'neutral' } = {
+  tryout: 'neutral',
+  active: 'ok',
+  locked: 'warn',
+};
+
+export const LICENCE_PLAN_LABELS: { readonly [P in LicencePlan]: string } = {
+  essential: 'Essential',
+  professional: 'Professional',
+  custom: 'Custom',
+};
+
+/** What the Licence page says of the state, under its name. */
+export function licenceStateLine(licence: LicenceSummary): string {
+  if (licence.state === 'tryout')
+    return 'No licence has started yet. The organisation is read-only.';
+  if (licence.state === 'locked') {
+    return licence.lockedSince === null
+      ? 'No licence counts now. The organisation is read-only.'
+      : `No licence counts now: the last one ended on ${lastDayLabel(licence.lockedSince)}. The organisation is read-only.`;
+  }
+  return licence.activeUntil === null
+    ? 'A licence counts now.'
+    : `A licence counts now, until the end of ${lastDayLabel(licence.activeUntil)}.`;
+}
+
+/** The 409s that refuse to delete something still in use (packages/contracts/src/errors.ts). */
+export const IN_USE_CODES: ReadonlySet<string> = new Set([
+  'media_in_use',
+  'playlist_in_use',
+  'app_in_use',
+  'schedule_in_use',
+  'layout_in_use',
+]);
+
+/**
+ * The API refused a delete because the item is still in use (IN_USE_CODES): its own 409, never a
+ * lost answer. The place that shows the refusal decides with this whether to add the in-use note
+ * (InUseLicenceNote), which is given nothing of the error.
+ */
+export function isInUseRefusal(error: unknown): boolean {
+  return isApiRequestError(error) && error.fromApi && IN_USE_CODES.has(error.code);
+}
+
+/**
+ * Under an in-use refusal while the organisation is read-only (Michael's decision of 2026-12-17,
+ * "Explain it in the portal"): the refusal says to take the item out of use first, and taking it
+ * out of use is a change, which read-only refuses too. Null while the organisation is active.
+ */
+export function inUseLicenceNote(state: LicenceState): string | null {
+  if (state === 'active') return null;
+  const rest =
+    state === 'tryout'
+      ? 'A licence lets it change the rest.'
+      : 'A renewed licence lets it change the rest.';
+  return `While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. ${rest}`;
+}

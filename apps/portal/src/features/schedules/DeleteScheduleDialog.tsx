@@ -4,7 +4,12 @@ import { api } from '../../api/index.ts';
 import { refusalNames, screenWording } from '../../lib/playlistsListActions.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
-import { InUseList, useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
+import {
+  InUseLicenceNote,
+  InUseList,
+  useRowFocusReturn,
+  type RowFocusSource,
+} from '../shared/index.ts';
 
 /** What the dialog needs of a schedule: a list row and the editor's schedule both fit. */
 export interface ScheduleToDelete {
@@ -121,6 +126,7 @@ function inUseRefusal(error: unknown) {
         {screenWording(error.message)} <span className="tx-code">{error.code}</span>
       </p>
       <InUseList names={refusalNames(error.details, 'display')} testId="schedules-delete-screens" />
+      <InUseLicenceNote />
     </Banner>
   );
 }

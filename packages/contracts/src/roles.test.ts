@@ -80,6 +80,22 @@ describe('SessionResponseSchema', () => {
     expiresAt: NOW,
     limits: DEFAULT_LIMITS,
     features: { webPages: false },
+    licence: {
+      state: 'active',
+      screens: { limit: 10, inUse: 0 },
+      activeUntil: '2027-06-30T14:00:00.000Z',
+      lockedSince: null,
+      licences: [
+        {
+          number: 'TNX-7K3M-9QWZ',
+          plan: 'essential',
+          screens: 10,
+          startsAt: '2026-06-30T14:00:00.000Z',
+          endsAt: '2027-06-30T14:00:00.000Z',
+          status: 'current',
+        },
+      ],
+    },
   });
 
   it('accepts the new user', () => {
@@ -106,6 +122,22 @@ describe('SessionResponseSchema', () => {
     ];
     bad.forEach((u, i) => expect(ok(SessionResponseSchema, session(u)), `case ${i}`).toBe(false));
     expect(ok(SessionResponseSchema, session(user({ displayName: 'x'.repeat(120) })))).toBe(true);
+  });
+
+  it('requires the licence summary, and refuses a staff field in it (licence spec 6.4)', () => {
+    const signedIn = session(user());
+    expect(ok(SessionResponseSchema, without(signedIn, 'licence'))).toBe(false);
+    expect(ok(SessionResponseSchema, { ...signedIn, licence: null })).toBe(false);
+    const [item] = signedIn.licence.licences;
+    const bad = [
+      { ...signedIn.licence, requestRef: 'REQ-1' },
+      { ...signedIn.licence, licences: [{ ...item, reason: 'pilot' }] },
+      { ...signedIn.licence, licences: [{ ...item, executedBy: 'sam.staff' }] },
+      { ...signedIn.licence, state: 'grace' },
+    ];
+    bad.forEach((licence, i) =>
+      expect(ok(SessionResponseSchema, { ...signedIn, licence }), `case ${i}`).toBe(false),
+    );
   });
 });
 

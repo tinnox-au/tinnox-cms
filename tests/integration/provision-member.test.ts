@@ -10,8 +10,12 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { inviteReference } from '@tinnox/contracts';
-import { unaudited, type OrgId } from '@tinnox/db';
+import {
+  LicenceEndAuditDetailSchema,
+  LicenceGrantAuditDetailSchema,
+  inviteReference,
+} from '@tinnox/contracts';
+import { settle, unaudited, type OrgId } from '@tinnox/db';
 import {
   asDefiner,
   changeOrgAsMigrator,
@@ -27,19 +31,30 @@ import {
   withoutOrg,
   wrappedMigratorPool,
 } from '@tinnox/db/testing';
+import { endOfSydneyDay, startOfSydneyDay } from '@tinnox/domain';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { IdpAccount, IdpDirectory } from '../../scripts/lib/idp.ts';
 import {
+  LicenceDiffersError,
   PROVISION_COMMANDS,
+  READ_ONLY_PROVISION_COMMANDS,
   RefusedError,
+  drawLicenceNumber,
   fulfil,
+  licenceEnd,
+  licenceGrant,
   mfaReset,
   orgCreate,
+  parseInvocation,
   pending,
   provisionStatement,
+  reportEnd,
   restoreOwner,
+  runInvocation,
   setName,
+  sydneyDateOf,
+  type LicenceGrantArgs,
   type ProvisionAuditAction,
   type ProvisionCommand,
 } from '../../scripts/lib/provision.ts';
@@ -52,6 +67,7 @@ import {
   lastConfirmationToken,
   migratorUrl,
   newPairing,
+  pairPlayer,
   pollPairing,
   repoRoot,
   signIn,
@@ -856,6 +872,7 @@ describe('provision-member set-name and mfa-reset', () => {
 
 describe('provision-member org-create', () => {
   it('makes the organisation, its site and its Owners, and refuses an account that already has a membership', async () => {
+    // A try-out (--try-out): no licence.
     const existing = await createOrg('Provision org-create, existing');
     const avery = account('avery@example.com');
     const blake = account('blake@example.com');
@@ -876,9 +893,15 @@ describe('provision-member org-create', () => {
       ],
       requestRef: 'REQ-11',
       executedBy: STAFF,
+      licence: 'try-out' as const,
     };
 
     const result = await orgCreate(pool, idp, args);
+    expect(result.licenceNumber).toBeNull();
+    expect(await licences(result.orgId)).toEqual([]);
+    expect(await audits(result.orgId, 'org.licence_grant')).toEqual([]);
+    expect(result.lines).toContain('A try-out: no licence was written.');
+    expect(result.lines).toContain('State: try-out (no licence has counted yet), limit 0 screens.');
 
     const site = await withOrg(pool, result.orgId, (tx) =>
       tx.query(
@@ -1084,6 +1107,113 @@ describe('provision-member restore-owner', () => {
   });
 });
 
+/** The commands that only read (READ_ONLY_PROVISION_COMMANDS). */
+type ReadOnlyCommand = (typeof READ_ONLY_PROVISION_COMMANDS)[number];
+const isReadOnly = (command: string): boolean =>
+  (READ_ONLY_PROVISION_COMMANDS as readonly string[]).includes(command);
+
+/** The Sydney calendar day `days` days from now, as staff type it. */
+const sydneyDay = (days: number): string => sydneyDateOf(Date.now() + days * 86_400_000);
+
+/** One read as the database administrator, who sees every organisation's rows. */
+async function administrator<R extends pg.QueryResultRow>(
+  text: string,
+  values: readonly unknown[] = [],
+): Promise<R[]> {
+  const url = new URL(migratorUrl());
+  url.username = 'postgres';
+  url.password = encodeURIComponent(process.env['POSTGRES_SUPERUSER_PASSWORD'] ?? '');
+  const client = new pg.Client({ connectionString: url.toString() });
+  await client.connect();
+  try {
+    return (await client.query<R>(text, [...values])).rows;
+  } finally {
+    await client.end();
+  }
+}
+
+interface StoredLicence {
+  readonly org_id: string;
+  readonly licence_number: string;
+  readonly plan: string;
+  readonly screens: number;
+  readonly starts_at: Date;
+  readonly ends_at: Date;
+  readonly reason: string;
+  readonly request_ref: string;
+  readonly created_by: string;
+}
+
+/** The organisation's licences, read inside it as the migrator. */
+async function licences(orgId: OrgId): Promise<StoredLicence[]> {
+  return withOrg(pool, orgId, async (tx) => {
+    const { rows } = await tx.query<StoredLicence>(
+      `SELECT org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by
+       FROM licence_grant WHERE org_id = app_org_id() ORDER BY created_at, licence_number`,
+    );
+    return rows;
+  });
+}
+
+/** licence-grant's arguments for `org`, named `name`: 3 screens for a year from now. */
+function licenceArgs(org: TestOrg, name: string): LicenceGrantArgs {
+  return {
+    orgId: org.orgId,
+    orgName: name,
+    plan: 'professional',
+    screens: 3,
+    from: null,
+    until: sydneyDay(365),
+    reason: 'contract',
+    requestRef: 'REQ-L1',
+    executedBy: STAFF,
+  };
+}
+
+async function orgCreateCase(
+  licence: Parameters<typeof orgCreate>[2]['licence'],
+  writes: readonly ProvisionAuditAction[],
+): Promise<AuditFailureCase> {
+  const orgName = `Never audited ${randomUUID().slice(0, 8)}`;
+  const requestRef = `REQ-14-${randomUUID().slice(0, 8)}`;
+  const ellis = account('ellis@example.com');
+  return {
+    writes,
+    orgId: async () =>
+      // The organisation the run made, if it made one: its id read back as the definer
+      // (`org_id` is the column name that asDefiner types as an OrgId).
+      withoutOrg(pool, (tx) =>
+        asDefiner(pool, tx, async (definer) => {
+          const { rows } = await definer.query<{ org_id: string }>(
+            'SELECT id AS org_id FROM organization WHERE name = $1',
+            [orgName],
+          );
+          return rows[0]?.org_id ?? null;
+        }),
+      ),
+    run: () =>
+      PROVISION_COMMANDS['org-create'].run(pool, directory({ ellis }), {
+        orgName,
+        timezone: 'UTC',
+        siteName: 'Main site',
+        owners: [{ username: 'ellis', name: 'Ellis Example' }],
+        requestRef,
+        executedBy: STAFF,
+        licence,
+      }),
+    // The organisation, and any licence of the run in any organisation.
+    state: async () => [
+      await organisationsNamed(orgName),
+      (
+        await administrator<{ n: number }>(
+          'SELECT count(*)::int AS n FROM public.licence_grant WHERE request_ref = $1',
+          [requestRef],
+        )
+      )[0]?.n,
+    ],
+  };
+}
+
 /**
  * One run of a command for the audit-failure table (SCR-09): the audit actions this run writes,
  * the command itself, and what it would change. The same run is repeated once for every action,
@@ -1104,36 +1234,59 @@ interface AuditFailureCase {
  * below says so at run time too, and fails a declared action no run writes.
  */
 const AUDIT_FAILURE_CASES: {
-  readonly [C in ProvisionCommand]: readonly (() => Promise<AuditFailureCase>)[];
+  readonly [
+    C in Exclude<ProvisionCommand, ReadOnlyCommand>
+  ]: readonly (() => Promise<AuditFailureCase>)[];
 } = {
+  // A try-out, and an organisation with its first licence: whichever row fails, the
+  // organisation, its Owner and its licence are all rolled back.
   'org-create': [
+    () => orgCreateCase('try-out', ['membership.create']),
+    () =>
+      orgCreateCase(
+        {
+          plan: 'essential',
+          screens: 5,
+          from: null,
+          until: sydneyDay(365),
+          reason: 'pilot',
+        },
+        ['membership.create', 'org.licence_grant'],
+      ),
+  ],
+  'licence-grant': [
     async () => {
-      const orgName = `Never audited ${randomUUID().slice(0, 8)}`;
-      const ellis = account('ellis@example.com');
+      const org = await createOrg('Provision audit failure, licence-grant');
       return {
-        writes: ['membership.create'],
-        orgId: async () =>
-          // The organisation the run made, if it made one: its id read back as the definer
-          // (`org_id` is the column name that asDefiner types as an OrgId).
-          withoutOrg(pool, (tx) =>
-            asDefiner(pool, tx, async (definer) => {
-              const { rows } = await definer.query<{ org_id: string }>(
-                'SELECT id AS org_id FROM organization WHERE name = $1',
-                [orgName],
-              );
-              return rows[0]?.org_id ?? null;
-            }),
-          ),
+        writes: ['org.licence_grant'],
+        orgId: () => Promise.resolve(org.orgId),
         run: () =>
-          PROVISION_COMMANDS['org-create'].run(pool, directory({ ellis }), {
-            orgName,
-            timezone: 'UTC',
-            siteName: 'Main site',
-            owners: [{ username: 'ellis', name: 'Ellis Example' }],
-            requestRef: 'REQ-14',
+          PROVISION_COMMANDS['licence-grant'].run(pool, directory(), {
+            ...licenceArgs(org, 'Provision audit failure, licence-grant'),
+            requestRef: 'REQ-L14',
+          }),
+        state: () => licences(org.orgId),
+      };
+    },
+  ],
+  'licence-end': [
+    async () => {
+      const name = 'Provision audit failure, licence-end';
+      const org = await createOrg(name);
+      const { licenceNumber } = await licenceGrant(pool, directory(), licenceArgs(org, name));
+      return {
+        writes: ['org.licence_end'],
+        orgId: () => Promise.resolve(org.orgId),
+        run: () =>
+          PROVISION_COMMANDS['licence-end'].run(pool, directory(), {
+            orgId: org.orgId,
+            orgName: name,
+            licenceNumber,
+            end: { how: 'until', until: sydneyDay(730) },
+            requestRef: 'REQ-L15',
             executedBy: STAFF,
           }),
-        state: () => organisationsNamed(orgName),
+        state: () => licences(org.orgId),
       };
     },
   ],
@@ -1282,11 +1435,13 @@ describe('provision-member, every command', () => {
     await removeAuditFault(migratorUrl());
   });
 
-  it.each(Object.entries(PROVISION_COMMANDS))(
+  // A command that only reads states no action (READ_ONLY_PROVISION_COMMANDS): it has no audit
+  // insert to fail, and the test after this one holds it to writing nothing.
+  it.each(Object.entries(PROVISION_COMMANDS).filter(([command]) => !isReadOnly(command)))(
     '%s commits nothing when any one of its audit inserts fails (SCR-09)',
     async (command, { audits: declared }) => {
       const cases = Object.hasOwn(AUDIT_FAILURE_CASES, command)
-        ? AUDIT_FAILURE_CASES[command as ProvisionCommand]
+        ? AUDIT_FAILURE_CASES[command as Exclude<ProvisionCommand, ReadOnlyCommand>]
         : undefined;
       if (cases === undefined || cases.length === 0) {
         throw new Error(
@@ -1331,6 +1486,15 @@ describe('provision-member, every command', () => {
       ).toEqual([...declared].sort());
     },
   );
+
+  it('leaves out only the commands that read, which state no action and have no case', () => {
+    const silent = Object.entries(PROVISION_COMMANDS)
+      .filter(([, row]) => row.audits.length === 0)
+      .map(([command]) => command);
+    expect(silent).toEqual(['licence-list']);
+    expect([...READ_ONLY_PROVISION_COMMANDS]).toEqual(silent);
+    for (const command of silent) expect(Object.hasOwn(AUDIT_FAILURE_CASES, command)).toBe(false);
+  });
 
   // Step 20: only the development seed writes rows with no audit row under them, and only under
   // seedStatement(); no command's statement lets a change say so.
@@ -1384,6 +1548,7 @@ describe('provision-member, every command', () => {
           'REQ-15',
           '--executed-by',
           STAFF,
+          '--try-out',
         ],
         {
           cwd: repoRoot,
@@ -1406,5 +1571,677 @@ describe('provision-member, every command', () => {
       expect(outcome.stderr).toMatch(/must log in and act as role tinnox_migrator/);
     }
     expect(await organisationsNamed(orgName)).toBe(0);
+  });
+});
+
+// Staff-approved licences (docs/licence-phase-1-build-spec.md sections 3.5, 4 and 5; approvals 8
+// to 13 of section 10): org-create's first licence and the three licence commands.
+describe('provision-member licences', () => {
+  /** How many rows the whole database holds of the two tables a licence command may write. */
+  async function everywhere(): Promise<{ audit: number; licences: number }> {
+    const [row] = await administrator<{ audit: number; licences: number }>(
+      `SELECT (SELECT count(*)::int FROM public.audit_event) AS audit,
+              (SELECT count(*)::int FROM public.licence_grant) AS licences`,
+    );
+    if (row === undefined) throw new Error('no count');
+    return row;
+  }
+
+  /** Runs one command line as the CLI does after parsing; returns the exit code and the output. */
+  async function cli(argv: string[]): Promise<{ code: number; out: string[]; err: string[] }> {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = reportEnd(await settle(runInvocation(pool, directory(), parseInvocation(argv))), {
+      log: (line) => out.push(line),
+      error: (line) => err.push(String(line)),
+    });
+    return { code, out, err };
+  }
+
+  const grantLine = (org: TestOrg, name: string, extra: readonly string[] = []): string[] => [
+    'licence-grant',
+    '--org',
+    org.orgId,
+    '--org-name',
+    name,
+    '--plan',
+    'professional',
+    '--screens',
+    '120',
+    '--until',
+    sydneyDay(400),
+    '--reason',
+    'contract',
+    '--request-ref',
+    'Q-2027-001',
+    '--executed-by',
+    STAFF,
+    ...extra,
+  ];
+
+  /** A try-out organisation: these cases count and judge the licences the commands write. */
+  async function newOrg(label: string): Promise<{ org: TestOrg; name: string }> {
+    const name = `${label} ${randomUUID().slice(0, 8)}`;
+    return { org: await createOrg(name, { tryOut: true }), name };
+  }
+
+  it('org-create with the licence options writes the organisation, its Owner, its first licence and both audit rows', async () => {
+    const quinn = account('quinn@example.com');
+    const orgName = `Licensed ${randomUUID().slice(0, 8)}`;
+    const until = sydneyDay(365);
+    const result = await orgCreate(pool, directory({ quinn }), {
+      orgName,
+      timezone: 'Australia/Sydney',
+      siteName: 'Main site',
+      owners: [{ username: 'quinn', name: 'Quinn Example' }],
+      requestRef: 'REQ-L20',
+      executedBy: STAFF,
+      licence: { plan: 'custom', screens: 40, from: null, until, reason: 'hardware_included' },
+    });
+    const [licence, ...more] = await licences(result.orgId);
+    expect(more).toEqual([]);
+    // The licence's organisation is the organisation row's own id.
+    expect(licence).toMatchObject({
+      org_id: result.orgId,
+      licence_number: result.licenceNumber,
+      plan: 'custom',
+      screens: 40,
+      reason: 'hardware_included',
+      request_ref: 'REQ-L20',
+      created_by: STAFF,
+      ends_at: new Date(endOfSydneyDay(until)),
+    });
+    expect(await audits(result.orgId, 'org.licence_grant')).toEqual([
+      systemRow('organization', result.orgId, {
+        licenceNumber: result.licenceNumber,
+        plan: 'custom',
+        screens: 40,
+        startsAt: licence?.starts_at.toISOString(),
+        endsAt: licence?.ends_at.toISOString(),
+        reason: 'hardware_included',
+        requestRef: 'REQ-L20',
+        executedBy: STAFF,
+      }),
+    ]);
+    expect(await audits(result.orgId, 'membership.create')).toHaveLength(1);
+    expect(result.lines).toContain(`Licence ${result.licenceNumber ?? ''} written.`);
+    expect(result.lines.some((line) => line.startsWith('State: active, limit 40 screens'))).toBe(
+      true,
+    );
+
+    // A --from before today is refused before anything is written, the organisation included.
+    const never = `Never licensed ${randomUUID().slice(0, 8)}`;
+    expect(
+      await refusal(() =>
+        orgCreate(pool, directory({ rory: account('rory@example.com') }), {
+          orgName: never,
+          timezone: 'UTC',
+          siteName: 'Main site',
+          owners: [{ username: 'rory', name: 'Rory Example' }],
+          requestRef: 'REQ-L21',
+          executedBy: STAFF,
+          licence: { plan: 'essential', screens: 1, from: sydneyDay(-2), until, reason: 'demo' },
+        }),
+      ),
+    ).toMatch(/before today in Sydney/);
+    expect(await organisationsNamed(never)).toBe(0);
+  });
+
+  it('licence-grant writes one licence and one audit row with the exact detail', async () => {
+    const { org, name } = await newOrg('Licence grant');
+    const before = await everywhere();
+    const from = sydneyDay(3);
+    const { code, out } = await cli(grantLine(org, name, ['--from', from]));
+    expect(code).toBe(0);
+    const [licence, ...more] = await licences(org.orgId);
+    expect(more).toEqual([]);
+    expect(licence).toMatchObject({
+      org_id: org.orgId,
+      plan: 'professional',
+      screens: 120,
+      starts_at: new Date(startOfSydneyDay(from)),
+      ends_at: new Date(endOfSydneyDay(sydneyDay(400))),
+      reason: 'contract',
+      request_ref: 'Q-2027-001',
+      created_by: STAFF,
+    });
+    const rows = (await audits(org.orgId, 'org.licence_grant')) as {
+      readonly detail: unknown;
+    }[];
+    expect(rows).toEqual([
+      systemRow('organization', org.orgId, {
+        licenceNumber: licence?.licence_number,
+        plan: 'professional',
+        screens: 120,
+        startsAt: new Date(startOfSydneyDay(from)).toISOString(),
+        endsAt: new Date(endOfSydneyDay(sydneyDay(400))).toISOString(),
+        reason: 'contract',
+        requestRef: 'Q-2027-001',
+        executedBy: STAFF,
+      }),
+    ]);
+    // The closed, strict shape: no other field.
+    expect(LicenceGrantAuditDetailSchema.safeParse(rows[0]?.detail).success).toBe(true);
+    expect(await everywhere()).toEqual({
+      audit: before.audit + 1,
+      licences: before.licences + 1,
+    });
+    // The printout: the organisation, the licence with its Sydney days and UTC instants, the state.
+    expect(out[0]).toBe(`Licence ${licence?.licence_number ?? ''} written.`);
+    expect(out[1]).toBe(`Organisation ${JSON.stringify(name)} (${org.orgId}): 1 licence.`);
+    expect(out[2]).toBe(
+      `  ${licence?.licence_number ?? ''}  professional  120 screens  upcoming  first day ${from}, last day ${sydneyDay(400)} (Sydney)  ${new Date(startOfSydneyDay(from)).toISOString()} to ${new Date(endOfSydneyDay(sydneyDay(400))).toISOString()} (UTC)`,
+    );
+    expect(out[3]).toBe('State: try-out (no licence has counted yet), limit 0 screens.');
+    expect(out[4]).toBe('Screens connected: 0.');
+    expect(out).toHaveLength(5);
+  });
+
+  it('a repeat of the request reference writes nothing: exit 0 when it is the same licence, 1 when it differs', async () => {
+    const { org, name } = await newOrg('Licence repeat');
+    expect((await cli(grantLine(org, name))).code).toBe(0);
+    const [written] = await licences(org.orgId);
+    const before = await everywhere();
+
+    // The same command again, later: without --from, everything but the start is compared.
+    const same = await cli(grantLine(org, name));
+    expect(same.code).toBe(0);
+    expect(same.out[0]).toBe(
+      `Licence ${written?.licence_number ?? ''} was already written for request reference Q-2027-001; nothing changed.`,
+    );
+    expect(await everywhere()).toEqual(before);
+
+    for (const [option, value] of [
+      ['--screens', '121'],
+      ['--plan', 'essential'],
+      ['--reason', 'pilot'],
+      ['--until', sydneyDay(401)],
+    ] as const) {
+      const line = grantLine(org, name);
+      line[line.indexOf(option) + 1] = value;
+      const other = await cli(line);
+      expect(other.code, option).toBe(1);
+      expect(other.err[0]).toMatch(
+        new RegExp(
+          `^refused: request reference Q-2027-001 already has licence ${written?.licence_number ?? ''} \\(professional, 120 screens, .* reason contract\\), which differs from this command; nothing was written`,
+        ),
+      );
+    }
+    // With --from the start is compared too.
+    expect((await cli(grantLine(org, name, ['--from', sydneyDay(2)]))).code).toBe(1);
+    expect(await everywhere()).toEqual(before);
+    expect(await licences(org.orgId)).toEqual([written]);
+
+    // The refusal is typed: endOnly when the licence differs in its end alone, the one thing
+    // licence-end changes (the development seed leaves such a licence as it is).
+    const lineArgs: LicenceGrantArgs = {
+      ...licenceArgs(org, name),
+      plan: 'professional',
+      screens: 120,
+      until: sydneyDay(400),
+      reason: 'contract',
+      requestRef: 'Q-2027-001',
+    };
+    for (const [differs, endOnly] of [
+      [{ screens: 121 }, false],
+      [{ plan: 'essential' }, false],
+      [{ reason: 'pilot' }, false],
+      [{ from: sydneyDay(2) }, false],
+      [{ until: sydneyDay(401) }, true],
+    ] as const) {
+      const refused = await licenceGrant(pool, directory(), { ...lineArgs, ...differs }).catch(
+        (error: unknown) => error,
+      );
+      expect(refused, JSON.stringify(differs)).toBeInstanceOf(LicenceDiffersError);
+      expect(refused).toBeInstanceOf(RefusedError);
+      expect(refused).toMatchObject({ licenceNumber: written?.licence_number, endOnly });
+    }
+    expect(await everywhere()).toEqual(before);
+
+    // A repeat with the same --from is the same licence: exit 0, nothing written.
+    const fromLine = grantLine(org, name, ['--from', sydneyDay(3)]);
+    fromLine[fromLine.indexOf('--request-ref') + 1] = 'Q-2027-002';
+    expect((await cli(fromLine)).code).toBe(0);
+    const [, fromWritten] = await licences(org.orgId);
+    const withFrom = await everywhere();
+    const sameFrom = await cli(fromLine);
+    expect(sameFrom.code).toBe(0);
+    expect(sameFrom.out[0]).toBe(
+      `Licence ${fromWritten?.licence_number ?? ''} was already written for request reference Q-2027-002; nothing changed.`,
+    );
+    expect(await everywhere()).toEqual(withFrom);
+  });
+
+  it('a repeat on a later day, whose --from is now before today, is still answered as written', async () => {
+    const { org, name } = await newOrg('Licence later');
+    const args = { ...licenceArgs(org, name), from: sydneyDay(-1), requestRef: 'REQ-L32' };
+    // The first run, yesterday, wrote this licence; its answer was lost ("outcome unknown").
+    await withOrg(pool, org.orgId, (tx) =>
+      tx.query(
+        `INSERT INTO licence_grant (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
+         VALUES (app_org_id(), 'TNX-DAY0-0001', $1, $2, $3::timestamptz, $4::timestamptz, $5, $6, $7)`,
+        [
+          args.plan,
+          args.screens,
+          new Date(startOfSydneyDay(sydneyDay(-1))).toISOString(),
+          new Date(endOfSydneyDay(args.until)).toISOString(),
+          args.reason,
+          args.requestRef,
+          STAFF,
+        ],
+      ),
+    );
+    const before = await everywhere();
+    // The request reference is looked up before the dates are judged: this --from alone is refused.
+    expect(
+      await refusal(() => licenceGrant(pool, directory(), { ...args, requestRef: 'REQ-L33' })),
+    ).toMatch(/before today in Sydney/);
+    expect(await licenceGrant(pool, directory(), args)).toMatchObject({
+      licenceNumber: 'TNX-DAY0-0001',
+      written: false,
+    });
+    expect(await everywhere()).toEqual(before);
+    expect(await audits(org.orgId, 'org.licence_grant')).toEqual([]);
+  });
+
+  it('a concurrent run that wrote the same request reference first is answered as a repeat', async () => {
+    const { org, name } = await newOrg('Licence race');
+    const args = { ...licenceArgs(org, name), requestRef: 'REQ-L30' };
+    // Between this run's look for the reference and its insert, another run commits the same
+    // licence: the insert then skips, and the run answers what the other wrote.
+    let raced = false;
+    const racing = intercepted(pool, async (text) => {
+      if (raced || !text.includes('INSERT INTO licence_grant')) return;
+      raced = true;
+      const other = new pg.Client({ connectionString: migratorUrl() });
+      await other.connect();
+      try {
+        await other.query('BEGIN');
+        await other.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
+        await other.query(
+          `INSERT INTO licence_grant (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
+           VALUES ($1, 'TNX-RACE-0001', $2, $3, now(), $4::timestamptz, $5, $6, $7)`,
+          [
+            org.orgId,
+            args.plan,
+            args.screens,
+            new Date(endOfSydneyDay(args.until)).toISOString(),
+            args.reason,
+            args.requestRef,
+            STAFF,
+          ],
+        );
+        await other.query('COMMIT');
+      } finally {
+        await other.end();
+      }
+    });
+    const result = await licenceGrant(racing, directory(), args);
+    expect(raced).toBe(true);
+    expect(result).toMatchObject({ licenceNumber: 'TNX-RACE-0001', written: false });
+    expect((await licences(org.orgId)).map((l) => l.licence_number)).toEqual(['TNX-RACE-0001']);
+    expect(await audits(org.orgId, 'org.licence_grant')).toEqual([]);
+  });
+
+  it('refuses a wrong name, an unknown id and a mismatched pair alike, without naming the organisation', async () => {
+    const { org, name } = await newOrg('Licence named');
+    const { org: other, name: otherName } = await newOrg('Licence neighbour');
+    const before = await everywhere();
+    const answers: string[] = [];
+    for (const [orgId, orgName] of [
+      [org.orgId, name.toUpperCase()],
+      [org.orgId, `${name} `],
+      [org.orgId, 'Someone Else'],
+      [randomUUID(), name],
+      // The neighbour's id with this organisation's name, and the reverse.
+      [other.orgId, name],
+      [org.orgId, otherName],
+    ] as const) {
+      const message = await refusal(() =>
+        licenceGrant(pool, directory(), { ...licenceArgs(org, name), orgId, orgName }),
+      );
+      answers.push(message);
+      expect(message).not.toContain(name);
+      expect(message).not.toContain(otherName);
+      expect(message).not.toContain('Licence');
+      // licence-end is checked the same way, before it reads any licence.
+      expect(
+        await refusal(() =>
+          licenceEnd(pool, directory(), {
+            orgId,
+            orgName,
+            licenceNumber: 'TNX-0000-0000',
+            end: { how: 'now' },
+            requestRef: 'REQ-L31',
+            executedBy: STAFF,
+          }),
+        ),
+      ).toBe(message);
+    }
+    expect(new Set(answers)).toEqual(
+      new Set([
+        'the organisation id and name do not match: no organisation has this id with this name. Nothing was written; check both against the request',
+      ]),
+    );
+    expect(await everywhere()).toEqual(before);
+  });
+
+  it('draws another number when the one drawn is taken, and fails loudly when every draw is', async () => {
+    const { org, name } = await newOrg('Licence collision');
+    const { org: other, name: otherName } = await newOrg('Licence collision neighbour');
+    const first = await licenceGrant(pool, directory(), licenceArgs(org, name));
+    // Another organisation's number, which row-level security hides from this run, and its own.
+    const theirs = await licenceGrant(pool, directory(), licenceArgs(other, otherName));
+    const [theirsBefore] = await licences(other.orgId);
+    const fresh = drawLicenceNumber();
+    const drawn: string[] = [];
+    const draws = [theirs.licenceNumber, first.licenceNumber, fresh];
+    const second = await licenceGrant(
+      pool,
+      directory(),
+      { ...licenceArgs(org, name), requestRef: 'REQ-L2' },
+      () => {
+        const number = draws[drawn.length] ?? '';
+        drawn.push(number);
+        return number;
+      },
+    );
+    expect(drawn).toEqual([theirs.licenceNumber, first.licenceNumber, fresh]);
+    expect(second).toMatchObject({ licenceNumber: fresh, written: true });
+    // In the order they were written.
+    expect((await licences(org.orgId)).map((l) => l.licence_number)).toEqual([
+      first.licenceNumber,
+      fresh,
+    ]);
+    expect(await licences(other.orgId)).toEqual([theirsBefore]);
+
+    const before = await everywhere();
+    let tries = 0;
+    const error = await licenceGrant(
+      pool,
+      directory(),
+      { ...licenceArgs(org, name), requestRef: 'REQ-L3' },
+      () => {
+        tries += 1;
+        return first.licenceNumber;
+      },
+    ).then(
+      () => null,
+      (caught: unknown) => caught,
+    );
+    expect(String(error)).toMatch(/no free licence number after 5 draws; nothing was written/);
+    expect(tries).toBe(5);
+    expect(await everywhere()).toEqual(before);
+  });
+
+  it('licence-end sets a later or an earlier end, each with its audit row', async () => {
+    const { org, name } = await newOrg('Licence end');
+    const { licenceNumber } = await licenceGrant(pool, directory(), licenceArgs(org, name));
+    const [granted] = await licences(org.orgId);
+    const endArgs = (until: string, requestRef: string) => ({
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber,
+      end: { how: 'until' as const, until },
+      requestRef,
+      executedBy: STAFF,
+    });
+    const extended = await licenceEnd(pool, directory(), endArgs(sydneyDay(700), 'REQ-L40'));
+    expect(extended.written).toBe(true);
+    const shortened = await licenceEnd(pool, directory(), endArgs(sydneyDay(30), 'REQ-L41'));
+    expect(shortened.lines[0]).toBe(
+      `Licence ${licenceNumber} now ends at ${new Date(endOfSydneyDay(sydneyDay(30))).toISOString()} (was ${new Date(endOfSydneyDay(sydneyDay(700))).toISOString()}).`,
+    );
+    const [after] = await licences(org.orgId);
+    expect(after).toEqual({ ...granted, ends_at: new Date(endOfSydneyDay(sydneyDay(30))) });
+    const rows = (await audits(org.orgId, 'org.licence_end')) as { readonly detail: unknown }[];
+    expect(rows).toEqual([
+      systemRow('organization', org.orgId, {
+        licenceNumber,
+        previousEndsAt: granted?.ends_at.toISOString(),
+        endsAt: new Date(endOfSydneyDay(sydneyDay(700))).toISOString(),
+        how: 'until',
+        requestRef: 'REQ-L40',
+        executedBy: STAFF,
+      }),
+      systemRow('organization', org.orgId, {
+        licenceNumber,
+        previousEndsAt: new Date(endOfSydneyDay(sydneyDay(700))).toISOString(),
+        endsAt: new Date(endOfSydneyDay(sydneyDay(30))).toISOString(),
+        how: 'until',
+        requestRef: 'REQ-L41',
+        executedBy: STAFF,
+      }),
+    ]);
+    for (const row of rows) {
+      expect(LicenceEndAuditDetailSchema.safeParse(row.detail).success).toBe(true);
+    }
+
+    // The same end again changes nothing and writes no row: exit 0.
+    const before = await everywhere();
+    const again = await cli([
+      'licence-end',
+      '--org',
+      org.orgId,
+      '--org-name',
+      name,
+      '--licence',
+      licenceNumber,
+      '--until',
+      sydneyDay(30),
+      '--request-ref',
+      'REQ-L42',
+      '--executed-by',
+      STAFF,
+    ]);
+    expect(again.code).toBe(0);
+    expect(again.out[0]).toMatch(/already ends at .*; nothing changed\.$/);
+    expect(await everywhere()).toEqual(before);
+  });
+
+  it('licence-end --now ends a current licence at the database clock; --void makes one never count', async () => {
+    const { org, name } = await newOrg('Licence now');
+    const current = await licenceGrant(pool, directory(), licenceArgs(org, name));
+    const upcoming = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      from: sydneyDay(5),
+      requestRef: 'REQ-L2',
+    });
+    const end = (licenceNumber: string, how: 'now' | 'void', requestRef: string) =>
+      licenceEnd(pool, directory(), {
+        orgId: org.orgId,
+        orgName: name,
+        licenceNumber,
+        end: { how },
+        requestRef,
+        executedBy: STAFF,
+      });
+
+    // An upcoming licence cannot end now: it is voided instead.
+    const before = await everywhere();
+    expect(await refusal(() => end(upcoming.licenceNumber, 'now', 'REQ-L50'))).toMatch(
+      /has not started .* use --void/,
+    );
+    expect(await everywhere()).toEqual(before);
+
+    const startedAt = Date.now();
+    const ended = await end(current.licenceNumber, 'now', 'REQ-L51');
+    expect(ended.written).toBe(true);
+    const byNumber = async (number: string) =>
+      (await licences(org.orgId)).find((l) => l.licence_number === number);
+    const now = await byNumber(current.licenceNumber);
+    expect(Math.abs((now?.ends_at.getTime() ?? 0) - startedAt)).toBeLessThan(60_000);
+    expect(
+      ended.lines.some((line) =>
+        line.includes(`${current.licenceNumber}  professional  3 screens  ended`),
+      ),
+    ).toBe(true);
+
+    const voided = await end(upcoming.licenceNumber, 'void', 'REQ-L52');
+    expect(voided.written).toBe(true);
+    const gone = await byNumber(upcoming.licenceNumber);
+    expect(gone?.ends_at).toEqual(gone?.starts_at);
+    expect(voided.lines.some((line) => line.includes('  void  never counted  '))).toBe(true);
+    const ends = (await audits(org.orgId, 'org.licence_end')) as {
+      readonly detail: { readonly how: string; readonly endsAt: string };
+    }[];
+    expect(ends.map((row) => row.detail.how)).toEqual(['now', 'void']);
+    expect(ends[1]?.detail.endsAt).toBe(gone?.starts_at.toISOString());
+
+    // A void licence is never changed again; voiding it again changes nothing.
+    const settled = await everywhere();
+    for (const how of ['now', 'until'] as const) {
+      expect(
+        await refusal(() =>
+          licenceEnd(pool, directory(), {
+            orgId: org.orgId,
+            orgName: name,
+            licenceNumber: upcoming.licenceNumber,
+            end: how === 'now' ? { how } : { how, until: sydneyDay(90) },
+            requestRef: 'REQ-L53',
+            executedBy: STAFF,
+          }),
+        ),
+      ).toMatch(/void: it never counted, and a void licence is never changed again/);
+    }
+    expect(await end(upcoming.licenceNumber, 'void', 'REQ-L54')).toMatchObject({ written: false });
+    expect(await everywhere()).toEqual(settled);
+  });
+
+  it("refuses another organisation's licence exactly as a number never issued", async () => {
+    const { org, name } = await newOrg('Licence own');
+    const { org: other, name: otherName } = await newOrg('Licence other');
+    const theirs = await licenceGrant(pool, directory(), licenceArgs(other, otherName));
+    const never = 'TNX-ZZZZ-ZZZZ';
+    const before = await everywhere();
+    const answer = (licenceNumber: string) =>
+      refusal(() =>
+        licenceEnd(pool, directory(), {
+          orgId: org.orgId,
+          orgName: name,
+          licenceNumber,
+          end: { how: 'void' },
+          requestRef: 'REQ-L60',
+          executedBy: STAFF,
+        }),
+      );
+    const toTheirs = await answer(theirs.licenceNumber);
+    const toNone = await answer(never);
+    expect(toTheirs.replace(theirs.licenceNumber, '<number>')).toBe(
+      toNone.replace(never, '<number>'),
+    );
+    expect(toNone).toBe(
+      `the organisation has no licence numbered ${never}; nothing was written (licence-list --org lists its licences)`,
+    );
+    expect(await everywhere()).toEqual(before);
+    expect((await licences(other.orgId))[0]?.ends_at.getTime()).toBe(
+      endOfSydneyDay(sydneyDay(365)),
+    );
+  });
+
+  it('licence-end writes nothing when another change set the end after this run read it', async () => {
+    const { org, name } = await newOrg('Licence stale');
+    const { licenceNumber } = await licenceGrant(pool, directory(), licenceArgs(org, name));
+    const elsewhere = new Date(endOfSydneyDay(sydneyDay(200)));
+    // Just before this run's conditional UPDATE, another change commits a new end. It runs once
+    // and changes exactly the one row, so the case cannot pass or fail for any other reason.
+    const changedElsewhere: (number | null)[] = [];
+    const racing = intercepted(pool, async (text) => {
+      if (!text.includes('UPDATE licence_grant')) return;
+      const other = new pg.Client({ connectionString: migratorUrl() });
+      await other.connect();
+      try {
+        await other.query('BEGIN');
+        await other.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
+        const changed = await other.query(
+          'UPDATE licence_grant SET ends_at = $2 WHERE licence_number = $1',
+          [licenceNumber, elsewhere],
+        );
+        await other.query('COMMIT');
+        changedElsewhere.push(changed.rowCount);
+      } finally {
+        await other.end();
+      }
+    });
+    expect(
+      await refusal(() =>
+        licenceEnd(racing, directory(), {
+          orgId: org.orgId,
+          orgName: name,
+          licenceNumber,
+          end: { how: 'until', until: sydneyDay(500) },
+          requestRef: 'REQ-L70',
+          executedBy: STAFF,
+        }),
+      ),
+    ).toMatch(/another change to licence .* got there first.*Nothing was written/);
+    expect(changedElsewhere).toEqual([1]);
+    expect((await licences(org.orgId))[0]?.ends_at).toEqual(elsewhere);
+    expect(await audits(org.orgId, 'org.licence_end')).toEqual([]);
+  });
+
+  it('licence-list prints the licences and the state, and writes nothing anywhere', async () => {
+    const { org, name } = await newOrg('Licence list');
+    const { licenceNumber } = await licenceGrant(pool, directory(), licenceArgs(org, name));
+    const [licence] = await licences(org.orgId);
+    const before = await everywhere();
+    const listed = await cli(['licence-list', '--org', org.orgId]);
+    expect(listed.code).toBe(0);
+    expect(await everywhere()).toEqual(before);
+    const until = sydneyDay(365);
+    expect(listed.out).toEqual([
+      `Organisation ${JSON.stringify(name)} (${org.orgId}): 1 licence.`,
+      `  ${licenceNumber}  professional  3 screens  current  first day ${sydneyDateOf(licence?.starts_at.getTime() ?? 0)}, last day ${until} (Sydney)  ${licence?.starts_at.toISOString() ?? ''} to ${new Date(endOfSydneyDay(until)).toISOString()} (UTC)`,
+      `State: active, limit 3 screens, active until ${new Date(endOfSydneyDay(until)).toISOString()} (last day ${until}, Sydney).`,
+      'Screens connected: 0.',
+    ]);
+    // An unknown organisation is refused, and nothing is written either.
+    const unknown = await cli(['licence-list', '--org', randomUUID()]);
+    expect(unknown).toMatchObject({ code: 1, err: ['refused: no organisation has this id'] });
+    expect(await everywhere()).toEqual(before);
+  });
+
+  it('warns when more screens are connected than the limit', async () => {
+    // Its screens are paired under a two-screen licence, as pairing is a licensed write; then the
+    // licence is voided and a smaller one granted, so more screens are connected than the limit.
+    const name = `Licence over ${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name, { licenceScreens: 2 });
+    const [fixture] = await licences(org.orgId);
+    const owner = await signIn(t, org);
+    const first = await createDisplay(owner, org, 'Over limit one');
+    await pairPlayer(t, owner, first.id);
+    const second = await createDisplay(owner, org, 'Over limit two');
+    await pairPlayer(t, owner, second.id);
+    const within = await cli(['licence-list', '--org', org.orgId]);
+    expect(within.out.at(-1)).toBe('Screens connected: 2.');
+    // A void licence never counted: a try-out again, whose limit is 0.
+    await licenceEnd(pool, directory(), {
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber: fixture?.licence_number ?? '',
+      end: { how: 'void' },
+      requestRef: 'REQ-L50',
+      executedBy: STAFF,
+    });
+    const tryOut = await cli(['licence-list', '--org', org.orgId]);
+    expect(tryOut.out.slice(-3)).toEqual([
+      'State: try-out (no licence has counted yet), limit 0 screens.',
+      'Screens connected: 2.',
+      'WARNING: 2 screens connected, more than the limit of 0.',
+    ]);
+    await licenceGrant(pool, directory(), { ...licenceArgs(org, name), screens: 1 });
+    const over = await cli(['licence-list', '--org', org.orgId]);
+    expect(over.out.slice(-2)).toEqual([
+      'Screens connected: 2.',
+      'WARNING: 2 screens connected, more than the limit of 1.',
+    ]);
+    // A revoked player is no longer connected: it leaves the count, and the warning goes.
+    const revoked = await owner.fetch(`/api/displays/${second.id}/revoke-player`, {
+      method: 'POST',
+    });
+    expect(revoked.status).toBe(200);
+    const afterRevoke = await cli(['licence-list', '--org', org.orgId]);
+    expect(afterRevoke.out.at(-1)).toBe('Screens connected: 1.');
+    expect(afterRevoke.out.some((line) => line.startsWith('WARNING'))).toBe(false);
   });
 });

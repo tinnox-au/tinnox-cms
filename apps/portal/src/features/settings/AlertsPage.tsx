@@ -7,8 +7,10 @@ import { useCallback, useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { ALERT_ADDRESSES_EMPTY, guidanceText } from '../../lib/guidance.ts';
 import { formatDate } from '../../lib/users.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import { Bell, Plus } from '../../ui/icons.ts';
 import {
@@ -45,20 +47,25 @@ export function AlertsPage() {
   const { state, reload } = useLoad<AlertRecipientDto[]>(load);
   const [adding, setAdding] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<AlertRecipientDto | null>(null);
+  // The page needs alerts.manage (its guard); adding an address is a change, which a read-only
+  // organisation may not make, while removing one is allowed (licence spec 6.1;
+  // MIXED_KEY_REMOVALS['alerts.manage']).
+  const canAdd = useCan('alerts.manage');
 
-  const addButton = (size: 'md' | 'lg') => (
-    <Button
-      variant="primary"
-      size={size}
-      icon={Plus}
-      onClick={() => {
-        setAdding(true);
-      }}
-      data-testid="settings-alerts-add"
-    >
-      Add address
-    </Button>
-  );
+  const addButton = (size: 'md' | 'lg') =>
+    canAdd ? (
+      <Button
+        variant="primary"
+        size={size}
+        icon={Plus}
+        onClick={() => {
+          setAdding(true);
+        }}
+        data-testid="settings-alerts-add"
+      >
+        Add address
+      </Button>
+    ) : undefined;
 
   const columns: readonly DataTableColumn<AlertRecipientDto>[] = [
     {
@@ -121,7 +128,7 @@ export function AlertsPage() {
     body = (
       <Card flush>
         <EmptyState icon={Bell} title="No alert addresses yet" action={addButton('lg')} level={2}>
-          Add an address to receive an e-mail when a screen stops reporting.
+          {guidanceText(ALERT_ADDRESSES_EMPTY, canAdd)}
         </EmptyState>
       </Card>
     );

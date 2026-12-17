@@ -49,7 +49,14 @@ import {
   releasePublish,
 } from '../../scripts/lib/player-update.ts';
 import { setFeature } from '../../scripts/lib/org-feature.ts';
-import { fulfil, mfaReset } from '../../scripts/lib/provision.ts';
+import {
+  fulfil,
+  licenceEnd,
+  licenceGrant,
+  mfaReset,
+  sydneyDateOf,
+  type LicenceGrantArgs,
+} from '../../scripts/lib/provision.ts';
 import {
   actAsWorker,
   addAlertAddress,
@@ -263,6 +270,21 @@ function directory(accounts: Readonly<Record<string, IdpAccount>>): IdpDirectory
   return {
     findByUsername: (username) =>
       Promise.resolve(Object.hasOwn(accounts, username) ? (accounts[username] ?? null) : null),
+  };
+}
+
+/** licence-grant's arguments for `org`, named `name`: 2 screens for a year from now. */
+function licenceFor(org: TestOrg, name: string): LicenceGrantArgs {
+  return {
+    orgId: org.orgId,
+    orgName: name,
+    plan: 'essential',
+    screens: 2,
+    from: null,
+    until: sydneyDateOf(Date.now() + 365 * 86_400_000),
+    reason: 'contract',
+    requestRef: 'REQ-L1',
+    executedBy: STAFF,
   };
 }
 
@@ -555,6 +577,52 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
           }),
         ),
       state: () => rowOf('organization', switched.orgId),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  // The provisioning tool's licences (CMS-105): a licence and its row commit together or not at all.
+  'org.licence_grant': via(OFF_ROUTE, async () => {
+    const licensed = await createOrg('Licence grant, audit failure');
+    return {
+      attempt: () =>
+        command(() =>
+          licenceGrant(
+            provisioning,
+            directory({}),
+            licenceFor(licensed, 'Licence grant, audit failure'),
+          ),
+        ),
+      state: () => countOf('licence_grant', 'org_id', licensed.orgId),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  'org.licence_end': via(OFF_ROUTE, async () => {
+    const name = 'Licence end, audit failure';
+    const licensed = await createOrg(name);
+    const { licenceNumber } = await licenceGrant(
+      provisioning,
+      directory({}),
+      licenceFor(licensed, name),
+    );
+    const [row] = await administrator<{ id: string }>(
+      'SELECT id FROM public.licence_grant WHERE licence_number = $1',
+      [licenceNumber],
+    );
+    return {
+      attempt: () =>
+        command(() =>
+          licenceEnd(provisioning, directory({}), {
+            orgId: licensed.orgId,
+            orgName: name,
+            licenceNumber,
+            end: { how: 'until', until: sydneyDateOf(Date.now() + 730 * 86_400_000) },
+            requestRef: 'REQ-L2',
+            executedBy: STAFF,
+          }),
+        ),
+      state: () => rowOf('licence_grant', row?.id ?? ''),
       whenAuditFails: 'failed',
       whenAudited: 'committed',
     };

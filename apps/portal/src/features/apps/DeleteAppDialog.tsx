@@ -5,7 +5,12 @@ import { api } from '../../api/index.ts';
 import { inUsePlaylistNames } from '../../lib/apps.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
-import { InUseList, useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
+import {
+  InUseLicenceNote,
+  InUseList,
+  useRowFocusReturn,
+  type RowFocusSource,
+} from '../shared/index.ts';
 
 export interface DeleteAppDialogProps {
   /** The app to delete; null keeps the dialog closed. */
@@ -106,6 +111,7 @@ function inUseRefusal(error: unknown) {
         {error.message} <span className="tx-code">{error.code}</span>
       </p>
       <InUseList names={inUsePlaylistNames(error.details)} testId="apps-delete-playlists" />
+      <InUseLicenceNote />
     </Banner>
   );
 }

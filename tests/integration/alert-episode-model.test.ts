@@ -46,7 +46,9 @@ import {
   checkAlerts,
   confirmAlertAddress,
   createDisplay,
+  FIXTURE_LICENCE_SCREENS,
   heartbeatBody,
+  insertFixtureLicence,
   lastConfirmationToken,
   pairPlayer,
   sendHeartbeat,
@@ -151,6 +153,8 @@ class RealAlerts {
           ['owner', ...members.map(() => 'admin')],
         ],
       );
+      // Licensed, as createOrg's organisations are: the run's commands are writes of the API.
+      await insertFixtureLicence(client, org.orgId, FIXTURE_LICENCE_SCREENS);
     });
     checked = org.orgId;
     const owner = await signIn(t, org);

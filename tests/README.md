@@ -274,7 +274,7 @@ ran, also when the route answered 500 or product code caught the error.
   Every other write on those two tables is judged. The list, `EXEMPT_SHAPES`, is in the
   guard's file with its reasons.
 - **Not judged**: `tinnox_migrator` and the superuser, which is how test helpers arrange data,
-  and how the development seed writes (its `development_seed` reason has no backstop here).
+  and how the development seed writes its organisations (its `development_seed` reason has no backstop here; its licences go through `licence-grant` and are audited).
   A test that must write as `tinnox_app` itself (to try row-level security, a grant, a `sec.*`
   function, or to arrange what only that role can) uses a connection named by
   `unjudgedSql(why)`, and says what its SQL is: `appPool(why)` in `packages/db/test/support.ts`,
@@ -418,8 +418,13 @@ record's evidence was produced with `E2E_EVIDENCE_DIR=docs/evidence`). Traces an
 are off because they would record the sign-in form.
 
 The run uses its own database, `tinnox_e2e_test`, rebuilt from the migrations and the seed
+(which also gives each organisation a licence, with an `org.licence_grant` audit row)
 at the start (created once as the PostgreSQL superuser), so the development database gets
 no test rows. It still restarts the shared PostgreSQL container once (E2E 13).
+The seed's licences start at the database's `now()`, but the API judges them by its host's
+clock: when the database's clock runs ahead (a Docker VM after the machine sleeps), writes made
+right after seeding answer `409 licence_required` as a try-out until the host's clock passes the
+licence's start. Wait a moment, or check the Docker VM's clock against the host's.
 
 The E2E API's environment is an allow-list (`e2eApiEnvironment` in `e2e/support/stack.ts`):
 its addresses, database, media directory and the local Mailpit are set there, the secrets and

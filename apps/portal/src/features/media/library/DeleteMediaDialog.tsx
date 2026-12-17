@@ -15,11 +15,19 @@ import {
   deleteUsageWarning,
   deleteWording,
 } from '../../../lib/mediaLibraryActions.ts';
+import { isInUseRefusal } from '../../../lib/licence.ts';
 import { mediaDisplayName } from '../../../lib/mediaName.ts';
 import { ListVideo } from '../../../ui/icons.ts';
 import { deletedWords, isWriteUnconfirmed, writeFailureOf } from '../../../lib/writeFailure.ts';
-import { Banner, Button, Dialog, useToast, WriteErrorNotice } from '../../../ui/index.ts';
-import { useRowFocusReturn, type RowFocusSource } from '../../shared/index.ts';
+import {
+  Banner,
+  Button,
+  Dialog,
+  ErrorNotice,
+  useToast,
+  WriteErrorNotice,
+} from '../../../ui/index.ts';
+import { InUseLicenceNote, useRowFocusReturn, type RowFocusSource } from '../../shared/index.ts';
 import './mediaLibrary.css';
 
 // After a lost answer the library is read again; deleting again is harmless.
@@ -50,6 +58,19 @@ interface Progress {
 function namedAt(error: unknown, path: 'playlist' | 'webPage'): string[] {
   if (!isApiRequestError(error) || error.code !== 'media_in_use') return [];
   return error.details.filter((detail) => detail.path === path).map((d) => d.message);
+}
+
+/**
+ * A file still in use, refused (`media_in_use`): the standard notice, with the note of a
+ * read-only organisation inside it (InUseLicenceNote, which says nothing while it is active).
+ */
+function inUseRefusal(error: unknown) {
+  if (!isInUseRefusal(error)) return null;
+  return (
+    <ErrorNotice error={error} title={DELETE_WORDS.refused}>
+      <InUseLicenceNote />
+    </ErrorNotice>
+  );
 }
 
 function failureMessage(error: unknown): { message: string; code: string | null } {
@@ -207,6 +228,7 @@ export function DeleteMediaDialog({
         <WriteErrorNotice
           failure={singleFailure === undefined ? null : writeFailureOf(singleFailure.error)}
           {...DELETE_WORDS}
+          renderRefusal={inUseRefusal}
         />
 
         {attempted && single === undefined && failed.length > 0 && (
@@ -248,6 +270,7 @@ export function DeleteMediaDialog({
                 );
               })}
             </ul>
+            {failed.some((failure) => isInUseRefusal(failure.error)) && <InUseLicenceNote />}
           </Banner>
         )}
       </div>

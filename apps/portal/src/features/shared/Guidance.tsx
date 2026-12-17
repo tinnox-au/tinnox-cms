@@ -1,4 +1,5 @@
 import type { PermissionKey } from '@tinnox/contracts';
+import type { KeyUse } from '@tinnox/domain';
 import type { ReactNode } from 'react';
 import { guidanceText, type Guided } from '../../lib/guidance.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
@@ -9,9 +10,16 @@ export interface GuidanceProps {
   /** The key that decides who may take the step: the reader without it gets no action. */
   readonly permission: PermissionKey;
   /**
+   * What the step does with the key, for the read-only rule (useCan): an add or a change unless
+   * it says otherwise; `'look'` for a step that only opens a page, which a read-only organisation
+   * may still do.
+   */
+  readonly use?: KeyUse;
+  /**
    * Shown after the fact in place of `text.action` to a reader who has the key: a link or button
-   * where the table's sentence would only describe one. The reader without the key still gets
-   * `text.otherwise`.
+   * where the table's sentence would only describe one, or a further `<Guidance>` whose words
+   * depend on another key (the licence banner: whom to ask, by member.manage, after a line read
+   * by content.write). The reader without the key still gets `text.otherwise`.
    */
   readonly action?: ReactNode;
 }
@@ -22,8 +30,8 @@ export interface GuidanceProps {
  * (`otherwise`). It renders text only, so it sits wherever the sentence did. Where the page
  * already holds the answer (a `readOnly` flag, a prop), call `guidanceText` instead.
  */
-export function Guidance({ text, permission, action }: GuidanceProps) {
-  const mayAct = useCan(permission);
+export function Guidance({ text, permission, use, action }: GuidanceProps) {
+  const mayAct = useCan(permission, use);
   if (mayAct && action !== undefined) {
     return (
       <>

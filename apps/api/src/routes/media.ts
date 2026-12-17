@@ -9,6 +9,10 @@
  * runs inside changeAsOperator, which checks the member's role again first and writes the audit
  * rows the change returns on its transaction (auth/permissions.ts). An upload refused before
  * any row is written leaves only its audit row, through recordRefusal (auth/refusal.ts).
+ * An upload is refused while the organisation is in try-out or its licences have ended
+ * (docs/licence-phase-1-build-spec.md section 6.3): the read-only gate leaves it to this route
+ * (its rule is `route`), which refuses it before the body is read and again in its change, each
+ * time with its `media.upload` denied row.
  */
 import {
   ABSOLUTE,
@@ -34,12 +38,18 @@ import {
   type OrgReadTx,
 } from '@tinnox/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { abandonBody, changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
+import {
+  abandonBody,
+  changeAsOperator,
+  licenceRequired,
+  type ConstraintAnswers,
+} from '../auth/permissions.ts';
 import { recordRefusal } from '../auth/refusal.ts';
 import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { accept, refuse, type Decision } from '../db-helpers.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
+import { readLicenceState } from '../licence.ts';
 import {
   MEDIA_COLUMNS,
   PAGE_NAME_SQL,
@@ -155,7 +165,19 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
         );
       }
 
-      const used = await readOrg(db, session.orgId, usedBytes);
+      // Before any byte is read, after the role (the guard) and the request's shape: the
+      // organisation's licences, judged by the API's clock, then its storage, read in one
+      // transaction. The licence comes first because nothing may be uploaded until it is active,
+      // whatever the storage holds; the size and the type follow, from the body.
+      const { licence, used } = await readOrg(db, session.orgId, async (tx) => ({
+        licence: await readLicenceState(tx, ctx.now()),
+        used: await usedBytes(tx),
+      }));
+      if (licence.state !== 'active') {
+        await recordUploadRefusal(request, session, 'denied', { reason: 'licence_required' });
+        abandonBody(request, reply);
+        throw licenceRequired(licence.state);
+      }
       const remaining = limits.maxOrgStorageBytes - used;
       if (remaining <= 0) {
         await recordUploadRefusal(request, session, 'denied', { reason: 'storage_quota_exceeded' });
@@ -236,9 +258,28 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       }
 
       // The role is checked again first (a demotion during the upload refuses it), then the
-      // quota lock. A quota refusal is a decision, not a throw, so its audit row commits; it
-      // is thrown once the transaction has committed, and the stored file is discarded below.
+      // licences (a licence that ended while the body streamed refuses it), then the quota lock.
+      // A licence or quota refusal is a decision, not a throw, so its audit row commits; it is
+      // thrown once the transaction has committed, and the stored file is discarded below.
       const change = changeAsOperator<Decision<MediaDto>>(ctx, request, async (tx) => {
+        // Before the lock and with none (RES-136), as the pairing claim reads it
+        // (routes/displays.ts): no licence write takes the lock, so reading after it would order
+        // nothing.
+        const { state } = await readLicenceState(tx, ctx.now());
+        if (state !== 'active') {
+          return {
+            value: refuse(licenceRequired(state)),
+            audit: {
+              actorType: 'operator',
+              actorId: session.membershipId,
+              action: 'media.upload',
+              objectType: 'media',
+              objectId: null,
+              result: 'denied',
+              detail: { reason: 'licence_required', bytes: received.bytes },
+            },
+          };
+        }
         // Serialise uploads per organisation so concurrent requests cannot pass the quota together.
         return withCountedLimit<Change<Decision<MediaDto>>>(
           tx,

@@ -22,6 +22,11 @@ export const API_ERROR_CODES = [
   'schedule_in_use',
   'layout_in_use',
   'last_owner',
+  // 409s of the licence gate (docs/licence-phase-1-build-spec.md section 6.5): the organisation is
+  // in try-out or locked, so nothing can be added or changed; or every screen licence is in use.
+  // Never 403: the refusal is about the organisation's licence, not the caller's role.
+  'licence_required',
+  'licence_limit_reached',
   // 409 of a whole-document PUT (playlist, schedule, layout) whose `expectedUpdatedAt` is not the
   // stored version: someone saved the document after the edit started, and nothing was changed
   // (D24, adoption plan step 41c). The client keeps its draft and offers the current version.
@@ -86,6 +91,8 @@ export const STATUS_OF = Object.freeze({
   schedule_in_use: 409,
   layout_in_use: 409,
   last_owner: 409,
+  licence_required: 409,
+  licence_limit_reached: 409,
   stale: 409,
   publication_rejected: 422,
   report_too_large: 422,

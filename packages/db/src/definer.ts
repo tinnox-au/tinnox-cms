@@ -1,10 +1,10 @@
 // The one place that switches the database role (D25). tinnox_definer has BYPASSRLS, so it reads
 // every organisation; only tinnox_migrator may take it (infra/postgres/init/01-roles.sh), and
-// only TINNOX's provisioning, the staff update tool and the org-feature tool do (AGENTS.md
-// section 1). Exported from the '@tinnox/db/migrate'
-// entry, which lint keeps out of the API; lint also refuses role-switch SQL in any other file
-// (NO_ROLE_SWITCH in eslint.config.js). The incident scripts under scripts/*.sql are SQL, not
-// TypeScript, and carry their own SET LOCAL ROLE.
+// only TINNOX's provisioning (a member or invite, and for its licence commands an organization
+// row), the staff update tool and the org-feature tool do (AGENTS.md section 1). Exported from
+// the '@tinnox/db/migrate' entry, which lint keeps out of the API; lint also refuses role-switch
+// SQL in any other file (NO_ROLE_SWITCH in eslint.config.js). The incident scripts under
+// scripts/*.sql are SQL, not TypeScript, and carry their own SET LOCAL ROLE.
 import type { AuditAction } from '@tinnox/contracts';
 import type { MigratorPool } from './migrate.ts';
 import { readAsDefiner, type DefinerResult } from './org-id.ts';

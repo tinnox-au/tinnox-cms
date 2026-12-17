@@ -70,6 +70,7 @@ export {
   pairingPurge,
   playRecordPurge,
   playerUpdateTarget,
+  screensInUse,
   sessionByIdHash,
   sessionCreate,
   sessionPurgeExpired,

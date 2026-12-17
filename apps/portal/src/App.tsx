@@ -81,6 +81,7 @@ const audit = () => import('./features/audit/AuditPage.tsx');
 const emergency = () => import('./features/emergency/EmergencyPage.tsx');
 const users = () => import('./features/users/UsersPage.tsx');
 const playbackReport = () => import('./features/reports/PlaybackReportPage.tsx');
+const licence = () => import('./features/licence/LicencePage.tsx');
 const planned = () => import('./features/planned/PlannedPage.tsx');
 const webPages = () => import('./features/webPages/WebPagesPage.tsx');
 
@@ -157,6 +158,7 @@ const ELEMENTS = {
   '/audit': lazyPage(audit, (m) => <m.AuditPage />),
   '/emergency': lazyPage(emergency, (m) => <m.EmergencyPage />),
   '/reports/playback': lazyPage(playbackReport, (m) => <m.PlaybackReportPage />),
+  '/licence': lazyPage(licence, (m) => <m.LicencePage />),
 
   '/*': { element: <NotFoundPage /> },
 } satisfies { [P in RoutePath]: P extends PagePath ? LazyPage | EagerElement : EagerElement };
