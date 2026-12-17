@@ -36,9 +36,21 @@ describe('the level picker', () => {
     expect(LEVELS.map((level) => level.label)).toEqual(LEVELS.map((level) => level.name));
   });
 
-  it('opens on the outdoor level at ordinal 0, where a visitor arrives', () => {
-    expect(openingLevel(LEVELS)?.ref).toBe('outside');
-    expect(openingLevel(levelEntries(devChecked().map))?.name).toBe('Ground');
+  it("opens on a building's ground floor, not on the outdoor level beside it", () => {
+    const ground = openingLevel(LEVELS);
+    expect(ground).toMatchObject({ ref: 'g', ordinal: 0, outdoor: false });
+    expect(ground?.buildingRef).not.toBeNull();
+  });
+
+  it('opens a site with no indoor level (the truck yard) on its outdoor level, as before', () => {
+    const yard = levelEntries(devChecked().map);
+    expect(yard.every((level) => level.outdoor)).toBe(true);
+    expect(openingLevel(yard)).toMatchObject({ name: 'Ground', outdoor: true });
+    // The centre without its indoor levels: its outdoor level of ordinal 0.
+    expect(openingLevel(LEVELS.filter((level) => level.outdoor))?.ref).toBe('outside');
+  });
+
+  it('falls back to any level of ordinal 0, then to the lowest', () => {
     expect(openingLevel([])).toBeNull();
     const [lowest] = LEVELS;
     expect(openingLevel(LEVELS.filter((level) => level.ordinal !== 0))).toEqual(lowest);
