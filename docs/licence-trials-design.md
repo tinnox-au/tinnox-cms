@@ -17,7 +17,7 @@ Date: 2026-12-17. Branch: `claude/licence-trials-b2525e`, from `origin/main` at 
 7. **A trial stops counting the moment a real licence starts.** So a customer who buys during a trial moves onto the licence on its first day, the trial's screens never add to the licence's, and nobody has to end the trial by hand.
 8. **Staff grant one with the commands they already have:** `licence-grant ... --trial 30`, or `org-create ... --trial 30` for a new organisation. No new command.
 9. **The existing try-out does not change.** It stays read-only and never ends ("Try out will not end").
-10. **Sign-up and payment are not touched.** The design is built so that a later sign-up flow can start the same trial; how it does so is the Stripe session's to design (section 8).
+10. **Payment and sign-up are not touched.** The Stripe session's design (PROPOSED) has no sign-up and no Stripe trial: staff create every organisation and grant every trial. A paid licence stops a trial like any other licence. If an open sign-up is ever designed (PR #199), it can start the same trial through the same table (section 8).
 
 ## 1. What Michael said
 
@@ -56,7 +56,7 @@ This is also what PR #199 assumed: "a trial is a grant with the reason `trial`" 
 
 The trial gives the screens to the same pool as any licence. "3 of 3 in use" shows on the Screens page, and the 4th claim is refused with the trial's own words (section 3.4).
 
-When sign-up starts a trial later, the number comes from the server, never from the request (PR #199 section 6.6, item 1). Which number that is belongs to the sign-up design.
+No one but staff grants a trial: the Stripe session's design has no sign-up (section 8). If an open sign-up is ever designed, its trial's size must come from the server, never from the request (PR #199 section 6.6, item 1).
 
 ### 2.3 How long, and when exactly does it end?
 
@@ -91,14 +91,15 @@ In phase 1 the difference is only in words, because try-out and locked are both 
 - A trial for an organisation whose licence has ended (to win a customer back) is a normal licence with the reason `pilot` or `staff_exception`. Under the rule of section 2.6 a trial would not count there anyway.
 - An organisation in try-out with a licence that starts later may have a trial until that licence starts. This is useful: "the contract starts on 1 February, set up the screens now".
 - The database holds "one per organisation" with a unique index. The staff tool holds "only in try-out" and says why when it refuses.
-- **Not held: one trial per customer.** Staff can create a second organisation for the same customer, and it could have its own trial. While staff create every organisation, staff judge this. When sign-up can create organisations, the sign-up design must answer it (PR #199's one-address-one-account rule, its decision 39, is the start of that answer).
+- **Not held: one trial per customer.** Staff can create a second organisation for the same customer, and it could have its own trial. While staff create every organisation, staff judge this. If an open sign-up is ever designed, it must answer this (PR #199's one-address-one-account rule, its decision 39, is the start of that answer).
 
 ### 2.6 A trial and a licence at the same time
 
-**Recommended: a trial stops counting from the first moment any other licence starts.** This rule lives in the pure state function (section 3.3), so it holds whoever writes the licence: staff today, a Stripe payment or a code later.
+**Recommended: a trial stops counting from the first moment any other licence starts.** This rule lives in the pure state function (section 3.3), so it holds whoever writes the licence: staff today, and the Stripe session's paid licences (reason `payment`) later.
 
 - A customer who pays on day 10 of a 30-day trial is on the licence from the licence's first day. Its screens are the licence's, not the licence's plus the trial's.
-- Nobody has to end the trial by hand, and a later payment flow never has to write to the trial's row (the reason PR #199 section 6.2 gave for this rule: "So the sync never has to end a trial row, and the one-writer rule stays true").
+- A paid licence starts when it is paid, or at its offer's first day if that is later (the Stripe design's `not_before`). So staff who want the customer to keep the rest of the trial set the offer's first day to the day after the trial's last day; otherwise paying ends the trial at once.
+- Nobody has to end the trial by hand, and the payment flow never writes to the trial's row: the Stripe design's one write inserts one `payment` row per paid invoice and never reads or changes another row (its answer of 2026-12-17). PR #199 section 6.2 proposed the same rule for the same reason: "So the sync never has to end a trial row, and the one-writer rule stays true".
 - A licence granted ahead of time, starting after the trial ends, changes nothing: the trial runs to its last day, then the licence starts. If the licence starts the day after, the cover is unbroken and the organisation never locks.
 - The portal shows the trial's last day as the day before the licence started, and its status as ended, because that is when it stopped counting (section 3.4). The staff tool prints both the stored end and the effective one.
 
@@ -146,7 +147,7 @@ npm run provision -- org-create --org-name "<name>" --timezone Australia/Sydney 
 
 ### 3.1 Migration 0027
 
-The number is the next free one at merge. The Stripe, e-mail and parked-screens sessions may each add a migration too; whoever merges second renumbers (a new file is "numbered above `origin/main`'s", `npm run check:migrations`).
+The number is the next free one at merge. The Stripe design also names 0027 and reserves nothing; the e-mail and parked-screens sessions may add migrations too. Whoever builds first takes 0027 and the other renumbers (a new file is "numbered above `origin/main`'s", `npm run check:migrations`). **Both this migration and the Stripe design's replace `licence_grant_reason_known`:** whichever merges second must list both `trial` and `payment`. The Stripe design's other changes to the table (`offer_id`, `stripe_invoice_id`, and a check that the reason is `payment` exactly when both are set) let a `trial` row through unchanged: both are null on a trial.
 
 ```sql
 -- Locks: ACCESS EXCLUSIVE on licence_grant while its reason check is replaced and two checks are
@@ -245,7 +246,7 @@ What holds, each something a test or a reviewer can check:
 What it does not protect against:
 
 - **A trial's screens keep playing after it ends**, at no charge, until the e-mail phase's holding screen applies to them, and for ever on a screen that stays offline. Bounded by 5 screens and one trial per organisation. Proposed as a residual (item 12).
-- **One trial per organisation, not per customer.** While staff create every organisation, staff judge. Recorded here and in the runbook, not as a residual (item 15). Sign-up must answer it.
+- **One trial per organisation, not per customer.** While staff create every organisation, staff judge. Recorded here and in the runbook, not as a residual (item 15). An open sign-up, if one is ever designed, must answer it.
 - **The reason grant.** Phase 1 kept the reason from `tinnox_app` so that "a hijacked API process then cannot read them for any organisation" (0026 header). That process can already read every licence's reason through `audit_event` (control B26.5 says so), so reading the column adds nothing it could not read before. Control B26.4 and B26.5 are reworded (item 13).
 - **RES-136 does not grow.** A trial ends by the clock, not by a staff write, so there is no write to race; the read-only gate judges the clock inside the write's own transaction, as for any licence that reaches its last day.
 
@@ -265,7 +266,7 @@ Each slice is built, tested and reviewed alone, after Michael's yes to section 9
 |---|---|---|
 | T1 | Contracts and the state function's effective end | Items 1, 4 to 7 |
 | T2 | Migration 0027, the grant, the registers, the 0026 pin | T1; items 2, 3, 5 |
-| T3 | The staff tool: `--trial`, the extension bound, the report | T2; items 8 to 10 |
+| T3 | The staff tool: `--trial`, the extension bound, the report | T2; items 8 to 10; not while the Stripe session builds its commands in the same file |
 | T4 | The API: the reason read, the session fields, the messages | T3 |
 | T5 | The portal: banner, Licence page, words | T4; item 11 |
 | T6 | Documents: control B26, residual, runbook (operations checklist section 7.2), decision row | T5; items 12 to 14 |
@@ -276,7 +277,8 @@ Production has no customers yet. Migrate, then start the new API, as phase 1 did
 
 ## 8. Left to other sessions
 
-- **Sign-up and payment (the Stripe session).** How sign-up starts a trial, if it does: a no-card trial in this table (PR #199 option B) or a card-first trial held in Stripe (option A). Who writes the trial's row at sign-up, and how its size comes from the server. Whether a trial organisation started by a stranger may add alert e-mail addresses (PR #199 section 6.6, item 6). This design gives that flow three things it can lean on: the database's trial bounds and one-trial index, which hold for any writer; the effective-end rule, so a payment never writes to the trial's row; and the session's `trial` field. A question was sent to the Stripe session on 2026-12-17; its answer is not in this document yet. Nothing here is built that touches sign-up or payment.
+- **Payment (the Stripe session, `docs/licence-stripe-design.md` on branch `claude/licence-stripe-dd1572`, PROPOSED).** Its answer of 2026-12-17: this design fits it as written. There is no sign-up: staff create every organisation (DEC-50), and payment is a staff-written offer that the Owner pays. No Stripe trial and no `trialing` status is ever used. Nothing but staff writes a trial. A paid licence is a `licence_grant` row with the reason `payment`, written by one new `sec.*` function that inserts one row per paid invoice and never reads or changes another row. So the effective-end rule of 2.6 needs nothing from it. Its session summary gains `renewsAt` (read from its own renewal table, not from reasons), which the trial's banner leaves alone: a trial has no renewal. Three overlaps to manage: (1) both migrations replace the reason check (3.1); (2) both take the next migration number; (3) both add to `scripts/lib/provision.ts` (its `licence-offer` and `licence-offer-withdraw`; here `--trial`), so slice T3 is not built while its command slice is.
+- **An open sign-up (PR #199), if one is ever designed.** It would decide whether sign-up starts a trial, who writes the row, how its size comes from the server, one trial per customer, and whether a trial organisation started by a stranger may add alert e-mail addresses (PR #199 section 6.6, item 6). The database's trial bounds and one-trial index hold for any writer, so such a flow could start the same trial.
 - **The e-mail phase.** A warning e-mail before a trial ends, and the holding screen after it. An ended trial is locked, so the e-mail phase's lapse rules apply to it unless that design says otherwise.
 - **Parked screens.** A 5-screen trial followed by a 2-screen licence is over its limit on the licence's first day. Until parked screens are built, RES-138 applies: it can publish to all 5 and cannot connect a 6th.
 
@@ -312,15 +314,15 @@ The repository's rule: a migration, a closed-list change, a grant, an audit deta
 | 12 | A residual: a trial's screens keep playing their last content after it ends, at no charge, until the e-mail phase's holding screen applies to them (section 4). Owner Michael; review 2027-03-12, with RES-136 to RES-138 | Accept, as a residual | Treat it as covered by DEC-26 and DEC-50 ("screens keep playing"), with no residual; or wait to build trials until the holding screen exists |
 | 13 | Control B26 gains a part for trials (the bounds, one per organisation, the effective end) with tagged tests and mutations, and B26.4 and B26.5 are reworded for the reason grant | Yes | No control change: the trial is tested but not registered |
 | 14 | A decision-register row for trials, drafted in appendix A, written into `docs/decisions-2026-11.md` only on Michael's approval of its words | Draft as appendix A; apply after approval | No row: this document is the record |
-| 15 | One trial per organisation, not per customer: no residual while staff create every organisation; the runbook says to check for an earlier organisation of the same customer before granting a trial; sign-up must answer it | Yes | Register it as a residual now |
+| 15 | One trial per organisation, not per customer: no residual while staff create every organisation; the runbook says to check for an earlier organisation of the same customer before granting a trial; an open sign-up, if ever designed, must answer it | Yes | Register it as a residual now |
 
 **D. Not asked now.**
 
-- How sign-up starts a trial (section 8): after the Stripe session's design is approved.
+- How an open sign-up would start a trial (section 8): only if one is ever designed. The Stripe design has none.
 - Whether a trial gives different features from a licence of its plan: no limit differs by plan in phase 1; when plans gain features, a trial gives its plan's, unless a later decision makes a trial profile (PR #199 section 6.6, item 4).
 
 ## Appendix A. The decision row, DRAFT
 
 | ID | Decision | Source | Status | Affected docs |
 |---|---|---|---|---|
-| DEC-5x | **Licence trials: 7 or 30 days of full use, granted by TINNOX staff.** The number is assigned at merge. "Later on we can have a 7d 30d trial function"; "Try out will not end". A trial is a licence (DEC-50) with the reason `trial`: TINNOX staff grant it with the provisioning tool, with its audit row in the same transaction, and the running API can only read it. It gives 1 to 5 screens, starts when granted, and counts to the end of the 7th or the 30th day after the day it starts, in Sydney time; staff may extend it to 30 days, never further. An organisation has at most one trial that is not void, and only while it is in try-out. A trial stops counting from the first moment any other licence starts, so a customer who buys during a trial moves onto the licence and its screens never add to the licence's. When a trial ends with nothing after it, the organisation is locked (read-only), as when any licence ends, and the portal says the trial ended; the try-out is unchanged and still never ends. Screens keep playing after a trial, until the e-mail phase's holding screen applies (RES-1xx). How sign-up starts a trial is decided with the sign-up and payment design. | Michael, 16 December 2026 (DEC-50's words); `docs/licence-trials-design.md` and Michael's answers to its section 9 | On approval: DECIDED by Michael, with the date and his words | licence-trials-design, licence-phase-1-build-spec, control-matrix, operations-and-release-checklist |
+| DEC-5x | **Licence trials: 7 or 30 days of full use, granted by TINNOX staff.** The number is assigned at merge. "Later on we can have a 7d 30d trial function"; "Try out will not end". A trial is a licence (DEC-50) with the reason `trial`: TINNOX staff grant it with the provisioning tool, with its audit row in the same transaction, and the running API can only read it. It gives 1 to 5 screens, starts when granted, and counts to the end of the 7th or the 30th day after the day it starts, in Sydney time; staff may extend it to 30 days, never further. An organisation has at most one trial that is not void, and only while it is in try-out. A trial stops counting from the first moment any other licence starts, so a customer who buys during a trial moves onto the licence and its screens never add to the licence's. When a trial ends with nothing after it, the organisation is locked (read-only), as when any licence ends, and the portal says the trial ended; the try-out is unchanged and still never ends. Screens keep playing after a trial, until the e-mail phase's holding screen applies (RES-1xx). A paid licence ends a trial the moment it starts, like any licence; no trial is ever held in Stripe. | Michael, 16 December 2026 (DEC-50's words); `docs/licence-trials-design.md` and Michael's answers to its section 9 | On approval: DECIDED by Michael, with the date and his words | licence-trials-design, licence-phase-1-build-spec, control-matrix, operations-and-release-checklist |
