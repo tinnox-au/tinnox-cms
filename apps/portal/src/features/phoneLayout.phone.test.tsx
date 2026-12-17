@@ -9,7 +9,8 @@
  * - Playlist editor: stacked, the library follows the sequence it adds to; from 1100 px the
  *   side column is beside them.
  * - Screens: while the table is phone-narrow, from a 375 px window, it fits its card with its
- *   checkbox column and the longest report ages; the age wraps under its status.
+ *   checkbox column and the longest report ages; the age wraps under its status. Over the screen
+ *   limit, the sticky header is no taller and the warning sits in the page.
  *
  * Each page is opened in the real application frame, as in listFilterRow.phone.test.tsx.
  */
@@ -24,7 +25,7 @@ import { ID } from '../lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from '../pageScans.test-support.tsx';
 import { AuthenticatedProvider } from '../session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from '../session/SessionContext.tsx';
-import { sessionFor } from '../session/session.test-support.tsx';
+import { OVER_LIMIT_LICENCE, sessionFor } from '../session/session.test-support.tsx';
 import { LOBBY } from './reports/playback.test-support.ts';
 import '../styles/index.css';
 
@@ -49,6 +50,7 @@ vi.mock('../api/index.ts', () => {
     apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
     onUnauthenticated: noUnsubscribe,
     onForbidden: noUnsubscribe,
+    onLicenceRefused: noUnsubscribe,
     onSessionChanged: noUnsubscribe,
   };
 });
@@ -241,5 +243,26 @@ describe('phone-width layout', () => {
         })
         .toBeLessThanOrEqual(0);
     }
+  });
+
+  it('Screens over the screen limit: the sticky header keeps one licence sentence; the warning is in the page', async () => {
+    // The title's line stays as tall as an organisation within its limit sees it: the warning
+    // that no other screen can be paired would otherwise ride over the list in the header.
+    await page.viewport(375, 900);
+    const within = await open('/screens');
+    await expect.element(within.getByTestId('screens-licences')).toBeInTheDocument();
+    const usual = box(one('.tx-page-header')).height;
+    await cleanup();
+
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', { licence: OVER_LIMIT_LICENCE }),
+    );
+    const over = await open('/screens');
+    const notice = over.getByTestId('screens-over-limit');
+    await expect.element(notice).toBeVisible();
+    const header = one('.tx-page-header');
+    expect(header.contains(notice.element())).toBe(false);
+    expect(box(header).height).toBe(usual);
+    expect(box(notice.element()).top).toBeGreaterThanOrEqual(box(header).bottom);
   });
 });

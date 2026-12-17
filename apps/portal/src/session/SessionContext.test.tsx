@@ -1,7 +1,7 @@
 import type { SessionResponse } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
-import { ApiRequestError } from '../api/client.ts';
+import { ApiRequestError, type LicenceRefusal } from '../api/client.ts';
 import {
   addressNow,
   arriveAt,
@@ -12,16 +12,23 @@ import {
 } from '../lib/urlMarker.test-support.ts';
 import { leaveTo } from '../lib/urlMarker.ts';
 import { SESSION_REFRESH_MIN_MS, SessionProvider, useSessionState } from './SessionContext.tsx';
-import { sessionFor } from './session.test-support.tsx';
+import { sessionFor, TRYOUT_LICENCE } from './session.test-support.tsx';
 
-const { loadSession, clearSession, logout, forbiddenListeners, sessionChangedListeners } =
-  vi.hoisted(() => ({
-    loadSession: vi.fn<(signal: AbortSignal) => Promise<SessionResponse>>(),
-    clearSession: vi.fn(),
-    logout: vi.fn<() => Promise<{ redirectTo: string | null }>>(),
-    forbiddenListeners: new Set<() => void>(),
-    sessionChangedListeners: new Set<() => void>(),
-  }));
+const {
+  loadSession,
+  clearSession,
+  logout,
+  forbiddenListeners,
+  licenceRefusedListeners,
+  sessionChangedListeners,
+} = vi.hoisted(() => ({
+  loadSession: vi.fn<(signal: AbortSignal) => Promise<SessionResponse>>(),
+  clearSession: vi.fn(),
+  logout: vi.fn<() => Promise<{ redirectTo: string | null }>>(),
+  forbiddenListeners: new Set<() => void>(),
+  licenceRefusedListeners: new Set<(code: LicenceRefusal) => void>(),
+  sessionChangedListeners: new Set<() => void>(),
+}));
 vi.mock('../api/index.ts', () => ({
   api: { logout },
   apiClient: { loadSession, clearSession },
@@ -30,6 +37,12 @@ vi.mock('../api/index.ts', () => ({
     forbiddenListeners.add(listener);
     return () => {
       forbiddenListeners.delete(listener);
+    };
+  },
+  onLicenceRefused: (listener: (code: LicenceRefusal) => void) => {
+    licenceRefusedListeners.add(listener);
+    return () => {
+      licenceRefusedListeners.delete(listener);
     };
   },
   onSessionChanged: (listener: () => void) => {
@@ -50,6 +63,11 @@ const leaveToSpy = vi.mocked(leaveTo);
 /** What the API client does after a 403 `forbidden`. */
 function notifyForbidden() {
   for (const listener of forbiddenListeners) listener();
+}
+
+/** What the API client does after a refusal by the organisation's licence. */
+function notifyLicenceRefused(code: LicenceRefusal = 'licence_required') {
+  for (const listener of licenceRefusedListeners) listener(code);
 }
 
 /** What the API client does when a request met another member's session. */
@@ -239,6 +257,16 @@ function Member() {
   );
 }
 
+/** The organisation's licence state while signed in. */
+function LicenceProbe() {
+  const { state } = useSessionState();
+  return (
+    <p data-testid="licence">
+      {state.status === 'authenticated' ? state.session.licence.state : state.status}
+    </p>
+  );
+}
+
 /** As App.tsx's Gate: the signed-in part only while authenticated. */
 function Gate() {
   const { state } = useSessionState();
@@ -358,6 +386,70 @@ describe('SessionProvider: the silent refresh', () => {
     expect(loadSession).toHaveBeenCalledTimes(1);
     pending.resolve(VIEWER);
     await expect.element(screen.getByTestId('member')).toMatchTextContent(/^viewer:/);
+    expect(loadSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the session once on a refusal by the licence, and not again while it stays read-only', async () => {
+    const TRYOUT_EDITOR = sessionFor('editor', { licence: TRYOUT_LICENCE });
+    // Every load from now on answers the try-out: a loop would keep calling it.
+    loadSession.mockResolvedValue(EDITOR);
+    const screen = await render(
+      <SessionProvider>
+        <Gate />
+        <LicenceProbe />
+      </SessionProvider>,
+    );
+    await expect.element(screen.getByTestId('licence')).toHaveTextContent('active');
+    loadSession.mockClear();
+    loadSession.mockResolvedValue(TRYOUT_EDITOR);
+    const member = screen.getByTestId('member').element();
+    notifyLicenceRefused();
+    await expect.element(screen.getByTestId('licence')).toHaveTextContent('tryout');
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    // The signed-in tree stayed mounted, and nothing asked for the session again.
+    expect(screen.getByTestId('member').element()).toBe(member);
+    await settle();
+    await settle();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not load the session again for refusals that come after it already says read-only', async () => {
+    // A bulk change that meets the gate: the first refusal reads the session, which then says
+    // try-out; the refusals still arriving learn nothing new.
+    loadSession.mockResolvedValue(EDITOR);
+    const screen = await render(
+      <SessionProvider>
+        <Gate />
+        <LicenceProbe />
+      </SessionProvider>,
+    );
+    await expect.element(screen.getByTestId('licence')).toHaveTextContent('active');
+    loadSession.mockClear();
+    loadSession.mockResolvedValue(sessionFor('editor', { licence: TRYOUT_LICENCE }));
+    notifyLicenceRefused();
+    await expect.element(screen.getByTestId('licence')).toHaveTextContent('tryout');
+    await settle();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    notifyLicenceRefused();
+    notifyLicenceRefused();
+    await settle();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    // A refusal at the screen limit changes the screens in use: it is always read again.
+    notifyLicenceRefused('licence_limit_reached');
+    await settle();
+    expect(loadSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads the session once for licence and role refusals during one refresh', async () => {
+    const pending = deferred<SessionResponse>();
+    const screen = await signedIn(() => pending.promise);
+    notifyLicenceRefused();
+    notifyLicenceRefused();
+    notifyForbidden();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    pending.resolve(sessionFor('editor', { licence: TRYOUT_LICENCE }));
+    await expect.element(screen.getByTestId('member')).toMatchTextContent(/^editor:/);
+    await settle();
     expect(loadSession).toHaveBeenCalledTimes(1);
   });
 

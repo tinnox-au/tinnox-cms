@@ -20,6 +20,7 @@ import {
   ListVideo,
   Megaphone,
   Monitor,
+  MonitorCheck,
   ScrollText,
   Settings,
   Users,
@@ -126,6 +127,8 @@ export const ACCOUNT_NAV: readonly NavLinkItem[] = [
     permission: 'member.read',
   },
   { kind: 'link', id: 'account-audit', label: 'Audit log', to: '/audit', icon: ScrollText },
+  // The organisation's licences (licence spec 7): every role reads them, as the audit log.
+  { kind: 'link', id: 'account-licence', label: 'Licence', to: '/licence', icon: MonitorCheck },
   {
     kind: 'link',
     id: 'account-emergency',

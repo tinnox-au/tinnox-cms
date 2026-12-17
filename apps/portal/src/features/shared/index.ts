@@ -5,6 +5,7 @@
  */
 export { FolderSelect, type FolderSelectProps } from './FolderSelect.tsx';
 export { Guidance, type GuidanceProps } from './Guidance.tsx';
+export { InUseLicenceNote } from './InUseLicenceNote.tsx';
 export { InUseList, type InUseListProps } from './InUseList.tsx';
 export { LayoutPickerDialog, type LayoutPickerDialogProps } from './LayoutPickerDialog.tsx';
 export { MediaThumb, type MediaThumbProps } from './MediaThumb.tsx';

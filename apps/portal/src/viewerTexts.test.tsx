@@ -20,7 +20,12 @@ import { routes } from './App.tsx';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
-import { sessionFor } from './session/session.test-support.tsx';
+import {
+  endingSoonFrom,
+  LOCKED_LICENCE,
+  sessionFor,
+  TRYOUT_LICENCE,
+} from './session/session.test-support.tsx';
 import './styles/index.css';
 
 // Every endpoint is a mock. In `failing` mode each answers with the error the test sets; the
@@ -48,6 +53,7 @@ vi.mock('./api/index.ts', () => {
     apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
     onUnauthenticated: noUnsubscribe,
     onForbidden: noUnsubscribe,
+    onLicenceRefused: noUnsubscribe,
     onSessionChanged: noUnsubscribe,
   };
 });
@@ -302,4 +308,83 @@ describe('the Viewer reads the error notices of the pages (SCR-18 to SCR-20, FE-
       expect(verdict(at, main)).toEqual([]);
     },
   );
+});
+
+/**
+ * The licence banner as the Viewer reads it (licence spec section 7): the fact, and no
+ * instruction, since a Viewer changes nothing whatever the licence; and the Licence page, which
+ * every role opens. The Viewer walk's organisation is active, with no banner.
+ */
+describe('the Viewer reads the licence banner and the Licence page (licence spec 7)', () => {
+  beforeEach(serveNothing);
+
+  const BANNERS = [
+    {
+      state: 'try-out',
+      licence: () => TRYOUT_LICENCE,
+      says: /^This is a try-out\. You can look around; nothing can be changed yet\.$/,
+    },
+    {
+      state: 'locked',
+      licence: () => LOCKED_LICENCE,
+      says: /^Your licence ended on 30 June 2028\. Screens keep playing\. Nothing can be changed until it is renewed\.$/,
+    },
+    {
+      state: 'ending soon',
+      licence: () => endingSoonFrom(Date.now()),
+      says: /^Your licence ends on \d{1,2} [A-Z][a-z]+ \d{4}\. After that, screens keep playing, but nothing can be changed until it is renewed\.$/,
+    },
+  ] as const;
+
+  it.each(BANNERS)(
+    '$state: the banner states the fact only, and the page tells the Viewer nothing to do',
+    async ({ licence, says }) => {
+      vi.mocked(apiClient.loadSession).mockResolvedValue(
+        sessionFor('viewer', { licence: licence() }),
+      );
+      const screen = await render(
+        <SessionProvider>
+          <SignedIn at="/dashboard" />
+        </SessionProvider>,
+      );
+      await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+      const text = screen.getByTestId('licence-banner-text').element().textContent ?? '';
+      expect(text).toMatch(says);
+      expect(text).not.toMatch(/TINNOX|\bAsk\b/);
+      const main = document.querySelector('main');
+      if (main === null) throw new Error('/dashboard shows no main area');
+      expect(verdict('/dashboard', main)).toEqual([]);
+    },
+  );
+
+  it('an Editor is told who can switch it on, which the Viewer is not', async () => {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('editor', { licence: TRYOUT_LICENCE }),
+    );
+    const screen = await render(
+      <SessionProvider>
+        <SignedIn at="/dashboard" />
+      </SessionProvider>,
+    );
+    await expect
+      .element(screen.getByTestId('licence-banner-text'))
+      .toMatchTextContent(
+        / An Owner or an Admin of this organisation can ask TINNOX to switch it on\.$/,
+      );
+  });
+
+  it('the Licence page of a try-out states facts only', async () => {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('viewer', { licence: TRYOUT_LICENCE }),
+    );
+    const screen = await render(
+      <SessionProvider>
+        <SignedIn at="/licence" />
+      </SessionProvider>,
+    );
+    await expect.element(screen.getByText('No licences yet')).toBeVisible();
+    const main = document.querySelector('main');
+    if (main === null) throw new Error('/licence shows no main area');
+    expect(verdict('/licence', main)).toEqual([]);
+  });
 });

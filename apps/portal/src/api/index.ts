@@ -1,9 +1,10 @@
-import { createApiClient } from './client.ts';
+import { createApiClient, type LicenceRefusal } from './client.ts';
 import { createEndpoints } from './endpoints.ts';
 
 type Listener = () => void;
 const unauthenticatedListeners = new Set<Listener>();
 const forbiddenListeners = new Set<Listener>();
+const licenceRefusedListeners = new Set<(code: LicenceRefusal) => void>();
 const sessionChangedListeners = new Set<Listener>();
 const unreadableListeners = new Set<Listener>();
 
@@ -20,6 +21,17 @@ export function onForbidden(listener: Listener): () => void {
   forbiddenListeners.add(listener);
   return () => {
     forbiddenListeners.delete(listener);
+  };
+}
+
+/**
+ * The session provider subscribes here so that a refusal by the organisation's licence reloads
+ * the session: its licence summary, the banner and the controls it hides then catch up.
+ */
+export function onLicenceRefused(listener: (code: LicenceRefusal) => void): () => void {
+  licenceRefusedListeners.add(listener);
+  return () => {
+    licenceRefusedListeners.delete(listener);
   };
 }
 
@@ -53,6 +65,9 @@ export const apiClient = createApiClient({
   },
   onForbidden: () => {
     for (const listener of forbiddenListeners) listener();
+  },
+  onLicenceRefused: (code) => {
+    for (const listener of licenceRefusedListeners) listener(code);
   },
   onSessionChanged: () => {
     for (const listener of sessionChangedListeners) listener();

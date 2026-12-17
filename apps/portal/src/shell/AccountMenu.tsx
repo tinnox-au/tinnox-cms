@@ -9,7 +9,7 @@ import { useShell } from './ShellContext.ts';
 
 /**
  * The round initials button in the page header and its menu: who is signed in, then Settings, Users
- * (only with `member.read`), Audit log and Sign out.
+ * (only with `member.read`), Audit log, Licence, Emergency messages and Sign out.
  *
  * Signing out is started here and runs in `AppShell`, which outlives the menu: the button
  * shows that it is working, and a failure is reported by the page frame as an alert.

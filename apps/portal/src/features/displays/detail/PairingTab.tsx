@@ -47,8 +47,16 @@ export interface PairingTabProps {
   /** The revocation started from this tab, while its outcome is shown. */
   readonly revoke: RevokeState | null;
   readonly onDismissRevoke: () => void;
-  /** The role may not pair or revoke (`screen.pair`): only the player's state is shown. */
+  /**
+   * The member may not pair (`screen.pair` as an add: the role lacks it, or the organisation is
+   * read-only): no code form.
+   */
   readonly readOnly: boolean;
+  /**
+   * The member may revoke the player or cancel a pending pairing (`screen.pair` as a removal,
+   * which a read-only organisation may still make). Without it only the player's state is shown.
+   */
+  readonly canRevoke: boolean;
 }
 
 /**
@@ -63,6 +71,7 @@ export function PairingTab({
   revoke,
   onDismissRevoke,
   readOnly,
+  canRevoke,
 }: PairingTabProps) {
   const { limits } = useSession();
   const ttlMinutes = pairingTtlMinutes(limits.pairingCodeTtlSeconds);
@@ -188,7 +197,7 @@ export function PairingTab({
         </section>
       )}
 
-      {!readOnly && (
+      {canRevoke && (
         <section className="tx-screen-detail-section" aria-labelledby="screen-detail-revoke-title">
           <h3 id="screen-detail-revoke-title" className="tx-screen-detail-caption">
             {paired ? 'Revoke' : 'Pending pairing'}

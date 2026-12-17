@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { BackLink, ErrorNotice, IconButton, Truncate, VisuallyHidden } from '../ui/index.ts';
 import { cx } from '../ui/cx.ts';
 import { MenuIcon } from '../ui/icons.ts';
+import { LicenceBanner } from './LicenceBanner.tsx';
 import { useShell } from './ShellContext.ts';
 import { useDocumentTitle } from './useDocumentTitle.ts';
 
@@ -95,12 +96,14 @@ export function PageHeader({
 
 /**
  * The scrolling content column under the header: the `main` landmark the skip link targets.
- * A failed sign-out is reported here, at the top, as an alert.
+ * The licence banner opens it while the organisation is read-only or its licence ends soon; a
+ * failed sign-out is reported under it, as an alert.
  */
 export function PageMain({ children }: { readonly children: ReactNode }) {
   const { signOut } = useShell();
   return (
     <main id="main" className="tx-page-main" tabIndex={-1}>
+      <LicenceBanner />
       {signOut.error !== null && (
         <ErrorNotice
           error={signOut.error}

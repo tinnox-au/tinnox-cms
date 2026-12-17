@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { countOf, runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import { assignedScreensLabel } from '../../../lib/playlistsList.ts';
+import { isInUseRefusal } from '../../../lib/licence.ts';
 import { isWriteUnconfirmed } from '../../../lib/writeFailure.ts';
 import {
   deleteConfirmLabel,
@@ -16,7 +17,7 @@ import {
 } from '../../../lib/playlistsListActions.ts';
 import { Banner, Button, ButtonLink, Dialog, useToast } from '../../../ui/index.ts';
 import { CalendarDays, LayoutTemplate, Monitor } from '../../../ui/icons.ts';
-import { useRowFocusReturn, type RowFocusSource } from '../../shared/index.ts';
+import { InUseLicenceNote, useRowFocusReturn, type RowFocusSource } from '../../shared/index.ts';
 import './playlistsList.css';
 
 type DeleteOutcome = BulkOutcome<PlaylistSummaryDto, null>;
@@ -259,6 +260,7 @@ export function DeletePlaylistsDialog({
                 );
               })}
             </ul>
+            {failed.some((failure) => isInUseRefusal(failure.error)) && <InUseLicenceNote />}
           </Banner>
         )}
       </div>

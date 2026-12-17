@@ -86,7 +86,11 @@ type Show = 'current' | 'removed';
  */
 export function UsersPage() {
   const session = useSession();
+  // member.manage covers inviting and changing a role or a name (adds and changes, which a
+  // read-only organisation may not make) and signing out, removing and cancelling an invite
+  // (removals, which it may; licence spec 6.1; MIXED_KEY_REMOVALS['member.manage']).
   const canChange = useCan('member.manage');
+  const canRemove = useCan('member.manage', 'remove');
   const actor = { id: session.user.membershipId, role: session.user.role };
   const toast = useToast();
 
@@ -170,7 +174,7 @@ export function UsersPage() {
             media={<Avatar name={name} />}
             {...(own ? { metaNode: <span className="tx-users-you">You</span> } : {})}
           />
-          {canChange && managedByOwner(actor, member) && (
+          {canRemove && managedByOwner(actor, member) && (
             <VisuallyHidden>Managed by an Owner</VisuallyHidden>
           )}
         </>
@@ -217,7 +221,7 @@ export function UsersPage() {
         ];
 
   const rowActions = (member: MemberDto) => {
-    const actions = memberActions(actor, member);
+    const actions = memberActions(actor, member, canChange);
     if (actions.length === 0) return null;
     const name = memberLabel(member);
     return (
@@ -286,7 +290,7 @@ export function UsersPage() {
     : undefined;
   const searching = query.trim() !== '';
   // An Admin manages Editors and Viewers only; say so once, under the list.
-  const rankNote = canChange && !canManage(actor.role, 'admin') && show === 'current';
+  const rankNote = canRemove && !canManage(actor.role, 'admin') && show === 'current';
 
   let people;
   if (membersState.status === 'error') {
@@ -378,7 +382,7 @@ export function UsersPage() {
               setSort(next);
               setPage(1);
             }}
-            rowActions={canChange && show === 'current' ? rowActions : undefined}
+            rowActions={canRemove && show === 'current' ? rowActions : undefined}
             loading={membersState.status === 'loading'}
             loadingRows={4}
             empty={
@@ -452,7 +456,7 @@ export function UsersPage() {
           invites={invitesState}
           members={membersState.status === 'ready' ? members : null}
           actorRole={actor.role}
-          canChange={canChange}
+          canCancel={canRemove}
           onCancel={setCancelTarget}
           onRetry={reloadInvites}
         />

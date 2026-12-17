@@ -95,6 +95,23 @@ describe('memberActions', () => {
     expect(memberActions({ id: ACTOR_ID, role: 'owner' }, removed)).toEqual([]);
     expect(managedByOwner({ id: ACTOR_ID, role: 'admin' }, removed)).toBe(false);
   });
+
+  it('offers only the removals while the organisation is read-only (licence spec 6.1)', () => {
+    for (const actorRole of ROLES) {
+      for (const targetRole of ROLES) {
+        const actions = memberActions(
+          { id: ACTOR_ID, role: actorRole },
+          member(2, targetRole),
+          false,
+        );
+        const expected = MANAGES[actorRole].includes(targetRole) ? ['signOut', 'remove'] : [];
+        expect(actions, `${actorRole} on ${targetRole}`).toEqual(expected);
+      }
+    }
+    expect(
+      memberActions({ id: ACTOR_ID, role: 'owner' }, member(1, 'owner', { id: ACTOR_ID }), false),
+    ).toEqual([]);
+  });
 });
 
 describe('roleChoices', () => {

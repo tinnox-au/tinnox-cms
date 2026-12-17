@@ -18,10 +18,11 @@ import type {
   SiteDto,
   TagDto,
 } from '@tinnox/contracts';
-import type { Role, SessionFeatures } from '@tinnox/contracts';
+import type { LicenceSummary, Role, SessionFeatures } from '@tinnox/contracts';
 import { permissionsOf } from '@tinnox/domain';
 import { vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
+import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
 import {
   ALERT_RECIPIENT,
@@ -40,6 +41,12 @@ import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { report } from './features/reports/playback.test-support.ts';
 import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
+import {
+  endingSoonFrom,
+  LOCKED_LICENCE,
+  OVER_LIMIT_LICENCE,
+  TRYOUT_LICENCE,
+} from './session/session.test-support.tsx';
 
 const SITE: SiteDto = { id: ID(9), name: 'Main site', timezone: 'Australia/Melbourne' };
 
@@ -274,7 +281,7 @@ export function serveOrganisation(): void {
 /** What a scan's `ready` can query: the whole page. */
 export interface PageLocators {
   getByRole: (
-    role: 'heading' | 'main' | 'table' | 'list' | 'link' | 'button',
+    role: 'heading' | 'main' | 'table' | 'list' | 'link' | 'button' | 'menuitem',
     options?: { name?: string | RegExp; level?: number; disabled?: boolean },
   ) => Locator;
   getByText: (text: string | RegExp) => Locator;
@@ -512,11 +519,149 @@ export const PAGE_SCANS = {
     ready: (screen) => [heading('Playback report')(screen), screen.getByText('Welcome film')],
   },
 
+  // Fed from the session alone: the page has its data as soon as it draws.
+  '/licence': {
+    at: '/licence',
+    name: 'licence',
+    ready: (screen) => [heading('Licence')(screen), screen.getByText('TNX-7K3M-9QWZ')],
+  },
+
   '/*': { at: '/no-such-page', name: 'page not found', ready: heading('Page not found') },
 } satisfies { readonly [P in PagePath]: PageScan };
 
 const SCHEMES = ['light', 'dark'] as const;
 const scanOf = (path: PagePath): PageScan => PAGE_SCANS[path];
+
+/**
+ * A page scanned with the organisation's licence in another state than the active one every
+ * other scan has (docs/licence-phase-1-build-spec.md section 7): the banner in each state, with a
+ * different role each time, the Licence page with no licence and with an ended and a void one,
+ * and the screens count over the limit.
+ */
+export interface LicenceScan {
+  readonly name: string;
+  readonly at: string;
+  readonly role: Role;
+  /** The session's licence, made when the scan starts: the ending one is dated from the clock. */
+  readonly licence: () => LicenceSummary;
+  /** Answers the organisation does not serve (serveOrganisation), set after it. */
+  readonly serve?: () => void;
+  /** What a person does once the page is ready, before `ready` is waited for. */
+  readonly act?: (screen: PageLocators) => Promise<void>;
+  readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
+  /** The scan is of a dialog open over the page. */
+  readonly dialogOpen?: boolean;
+}
+
+/** What the page's own scan waits for, and `extra` too. */
+const alongside =
+  (path: PagePath, extra: (screen: PageLocators) => Locator) => (screen: PageLocators) => {
+    return [extra(screen), ...[scanOf(path).ready(screen)].flat()];
+  };
+
+const bannerOver = (path: PagePath) =>
+  alongside(path, (screen) => screen.getByTestId('licence-banner'));
+
+export const LICENCE_SCANS: readonly LicenceScan[] = [
+  {
+    name: 'dashboard, try-out',
+    at: '/dashboard',
+    role: 'owner',
+    licence: () => TRYOUT_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'screens, licence ended, as an Editor',
+    at: '/screens',
+    role: 'editor',
+    licence: () => LOCKED_LICENCE,
+    ready: bannerOver('/screens'),
+  },
+  {
+    name: 'dashboard, licence ending soon, as a Viewer',
+    at: '/dashboard',
+    role: 'viewer',
+    licence: () => endingSoonFrom(Date.now()),
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'licence, try-out, as a Viewer',
+    at: '/licence',
+    role: 'viewer',
+    licence: () => TRYOUT_LICENCE,
+    ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('No licences yet')],
+  },
+  {
+    name: 'licence, ended and void licences',
+    at: '/licence',
+    role: 'owner',
+    licence: () => LOCKED_LICENCE,
+    ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('TNX-2B4C-6D8E')],
+  },
+  // The note under an in-use refusal while read-only (Michael, 2026-12-17: "Explain it in the
+  // portal"), in the delete dialog's refusal.
+  {
+    name: 'schedules, a delete refused for being in use, try-out, as an Editor',
+    at: '/schedules',
+    role: 'editor',
+    licence: () => TRYOUT_LICENCE,
+    serve: () => {
+      vi.mocked(api.deleteSchedule).mockRejectedValue(
+        new ApiRequestError({
+          status: 409,
+          code: 'schedule_in_use',
+          message: 'Two screens still show this schedule. Assign other content to them first.',
+          details: [
+            { path: 'display', message: 'Lobby' },
+            { path: 'display', message: 'Reception' },
+          ],
+          requestId: 'req_in_use_0005',
+          fromApi: true,
+        }),
+      );
+    },
+    act: async (screen) => {
+      await screen.getByRole('button', { name: 'Actions for Schedule 1' }).click();
+      await screen.getByRole('menuitem', { name: 'Delete' }).click();
+      await screen.getByRole('button', { name: 'Delete schedule' }).click();
+    },
+    ready: (screen) => screen.getByTestId('in-use-licence-note'),
+    dialogOpen: true,
+  },
+  // A single file's delete refused while in use: the note inside the refusal's alert.
+  {
+    name: 'media, a delete refused for being in use, locked, as an Owner',
+    at: '/media',
+    role: 'owner',
+    licence: () => LOCKED_LICENCE,
+    serve: () => {
+      vi.mocked(api.deleteMedia).mockRejectedValue(
+        new ApiRequestError({
+          status: 409,
+          code: 'media_in_use',
+          message: 'A playlist still uses this file. Remove it from the playlist first.',
+          details: [{ path: 'playlist', message: 'Lobby loop' }],
+          requestId: 'req_in_use_0006',
+          fromApi: true,
+        }),
+      );
+    },
+    act: async (screen) => {
+      await screen.getByRole('button', { name: 'Actions for Breakfast menu' }).click();
+      await screen.getByRole('menuitem', { name: 'Delete' }).click();
+      await screen.getByTestId('media-library-delete-confirm').click();
+    },
+    ready: (screen) => screen.getByTestId('in-use-licence-note'),
+    dialogOpen: true,
+  },
+  {
+    name: 'screens, over the screen limit',
+    at: '/screens',
+    role: 'admin',
+    licence: () => OVER_LIMIT_LICENCE,
+    ready: alongside('/screens', (screen) => screen.getByTestId('screens-over-limit')),
+  },
+];
 
 /**
  * Every page scan's name, in both schemes, including the Editor and Viewer scans and the scans at
@@ -538,4 +683,6 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
   ...MID_WIDTH_PAGES.flatMap((path) =>
     SCHEMES.map((scheme) => pageScanName(scanOf(path), scheme, { width: MID_WIDTH })),
   ),
+  // The licence states (LICENCE_SCANS).
+  ...LICENCE_SCANS.flatMap((scan) => SCHEMES.map((scheme) => `page ${scan.name} (${scheme})`)),
 ];

@@ -10,6 +10,7 @@ import {
   wizardStepViews,
   type WizardStepId,
 } from '../../lib/screenWizard.ts';
+import { useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, Info, RefreshCw } from '../../ui/icons.ts';
 import {
@@ -53,6 +54,9 @@ export function DisplayWizardPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { displayId, step } = parseWizardLocation(location.search);
+  // The guard asks for screen.setup as a look (shell/RequirePermission.tsx), so a role that holds
+  // it opens the page in a read-only organisation too; adding a screen is a change.
+  const mayAdd = useCanAtMount('screen.setup');
   const screen = useWizardScreen(displayId);
 
   const loadSites = useCallback((signal: AbortSignal) => api.listSites(signal), []);
@@ -128,7 +132,19 @@ export function DisplayWizardPage() {
   });
 
   let body: ReactNode;
-  if (displayId !== null && screen.state.status === 'error') {
+  if (!mayAdd) {
+    // Reached by its address while the organisation is read-only: every step would be refused
+    // (creating, editing and pairing a screen, assigning its content; licence spec 6.1), so none
+    // is offered. The licence banner above says why. Decided when the page opens, so a refusal
+    // met on the way stays in view with what was typed.
+    body = (
+      <div className="tx-screen-wizard__panel" data-testid="screen-wizard-read-only">
+        <Banner tone="info" title="No screen can be added now">
+          This organisation is read-only, so a screen cannot be added, paired or given content.
+        </Banner>
+      </div>
+    );
+  } else if (displayId !== null && screen.state.status === 'error') {
     body = (
       <div className="tx-screen-wizard__panel">
         <ErrorNotice

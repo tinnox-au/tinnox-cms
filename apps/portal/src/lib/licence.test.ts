@@ -1,0 +1,259 @@
+import { type LicenceSummary } from '@tinnox/contracts';
+import { instructionsIn } from '@tinnox/domain';
+import { describe, expect, it } from 'vitest';
+import {
+  ACTIVE_LICENCE,
+  BOOKED_TRYOUT_LICENCE,
+  ENDING_SOON_LICENCE,
+  ENDING_SOON_NOW,
+  LOCKED_LICENCE,
+  OVER_LIMIT_LICENCE,
+  TRYOUT_LICENCE,
+  withUpcoming,
+} from '../session/session.test-support.tsx';
+import { guidanceText } from './guidance.ts';
+import {
+  ENDING_SOON_MS,
+  firstDayLabel,
+  inUseLicenceNote,
+  lastDayLabel,
+  LICENCE_PLAN_LABELS,
+  LICENCE_STATE_LABELS,
+  LICENCE_STATUS_LABELS,
+  licenceBanner,
+  licenceStateLine,
+  nextLicenceStart,
+  OVER_LIMIT_TEXT,
+  overScreenLimit,
+  screensInUseText,
+} from './licence.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The banner's words as each kind of reader reads them (LicenceBanner reads them by key). */
+function readings(licence: LicenceSummary, now: number) {
+  const words = licenceBanner(licence, now)?.words;
+  if (words === undefined) return null;
+  const line = guidanceText(words.line, true) ?? '';
+  const ask = (manager: boolean) =>
+    words.ask === null ? line : `${line} ${guidanceText(words.ask, manager) ?? ''}`;
+  return { manager: ask(true), editor: ask(false), viewer: guidanceText(words.line, false) };
+}
+
+describe('the Sydney days of a licence (licence spec 4.4)', () => {
+  it('names the last day a licence counts, as staff typed it with --until', () => {
+    // 2028-06-30T14:00Z is midnight starting 1 July in Sydney (AEST, UTC+10).
+    expect(lastDayLabel('2028-06-30T14:00:00.000Z')).toBe('30 June 2028');
+    // Summer time (AEDT, UTC+11): midnight starting 1 January 2028 is 2027-12-31T13:00Z.
+    expect(lastDayLabel('2027-12-31T13:00:00.000Z')).toBe('31 December 2027');
+  });
+
+  it('names the Sydney day, not the UTC one, of an end that is not a Sydney midnight', () => {
+    // Ended with licence-end --now at 06:00 on 1 July in Sydney: 2028-06-30T20:00Z, still the
+    // 30th in UTC. The last day it counted is 1 July.
+    expect(lastDayLabel('2028-06-30T20:00:00.000Z')).toBe('1 July 2028');
+    // 10:30 on 1 January in Sydney (AEDT) is 23:30 on 31 December in UTC.
+    expect(lastDayLabel('2027-12-31T23:30:00.000Z')).toBe('1 January 2028');
+  });
+
+  it('names the first day by the Sydney day that holds the start', () => {
+    expect(firstDayLabel('2027-06-30T14:00:00.000Z')).toBe('1 July 2027');
+    expect(firstDayLabel('2027-12-31T13:00:00.000Z')).toBe('1 January 2028');
+    // A start in the middle of a Sydney day (a licence that started "now").
+    expect(firstDayLabel('2026-12-17T03:15:00.000Z')).toBe('17 December 2026');
+  });
+});
+
+describe('the licence banner (licence spec section 7)', () => {
+  it('says the try-out to everyone, whom to ask to Owners and Admins, who can to an Editor, and nothing more to a Viewer', () => {
+    const fact = 'This is a try-out. You can look around; nothing can be changed yet.';
+    expect(readings(TRYOUT_LICENCE, ENDING_SOON_NOW)).toEqual({
+      manager: `${fact} Ask TINNOX to switch it on.`,
+      editor: `${fact} An Owner or an Admin of this organisation can ask TINNOX to switch it on.`,
+      viewer: fact,
+    });
+    expect(licenceBanner(TRYOUT_LICENCE, 0)).toMatchObject({
+      kind: 'tryout',
+      tone: 'info',
+      title: 'Try-out',
+    });
+  });
+
+  it('says when a locked licence ended, by its last day in Sydney', () => {
+    const fact =
+      'Your licence ended on 30 June 2028. Screens keep playing. Nothing can be changed until it is renewed.';
+    expect(readings(LOCKED_LICENCE, Date.parse('2028-08-01T00:00:00.000Z'))).toEqual({
+      manager: `${fact} Ask TINNOX to renew it.`,
+      editor: `${fact} An Owner or an Admin of this organisation can ask TINNOX to renew it.`,
+      viewer: fact,
+    });
+    expect(licenceBanner(LOCKED_LICENCE, 0)).toMatchObject({
+      kind: 'locked',
+      tone: 'warn',
+      title: 'Licence ended',
+    });
+  });
+
+  it('names the Sydney day a licence ended with licence-end --now, not the UTC one', () => {
+    const ended = { ...LOCKED_LICENCE, lockedSince: '2028-06-30T20:00:00.000Z' };
+    expect(readings(ended, Date.parse('2028-08-01T00:00:00.000Z'))?.viewer).toBe(
+      'Your licence ended on 1 July 2028. Screens keep playing. Nothing can be changed until it is renewed.',
+    );
+  });
+
+  it('says when it ends, from 60 days before the organisation would lock', () => {
+    const fact =
+      'Your licence ends on 30 June 2028. After that, screens keep playing, but nothing can be changed until it is renewed.';
+    expect(readings(ENDING_SOON_LICENCE, ENDING_SOON_NOW)).toEqual({
+      manager: `${fact} Ask TINNOX to renew it before then.`,
+      editor: `${fact} An Owner or an Admin of this organisation can ask TINNOX to renew it.`,
+      viewer: fact,
+    });
+    const until = Date.parse(ENDING_SOON_LICENCE.activeUntil ?? '');
+    expect(licenceBanner(ENDING_SOON_LICENCE, until - ENDING_SOON_MS)?.kind).toBe('ending');
+    expect(licenceBanner(ENDING_SOON_LICENCE, until - ENDING_SOON_MS - 1)).toBeNull();
+    expect(ENDING_SOON_MS).toBe(60 * DAY_MS);
+  });
+
+  it('names a licence on file that starts later, and asks nobody for one', () => {
+    // A try-out whose first licence was granted with a later first day (org-create --from).
+    const tryout = 'This is a try-out. You can look around; nothing can be changed yet.';
+    expect(readings(BOOKED_TRYOUT_LICENCE, ENDING_SOON_NOW)).toEqual({
+      manager: `${tryout} A licence starts on 15 July 2028.`,
+      editor: `${tryout} A licence starts on 15 July 2028.`,
+      viewer: `${tryout} A licence starts on 15 July 2028.`,
+    });
+    // Locked, with its renewal already granted.
+    const locked =
+      'Your licence ended on 30 June 2028. Screens keep playing. Nothing can be changed until it is renewed. The next licence starts on 15 July 2028.';
+    expect(readings(withUpcoming(LOCKED_LICENCE), Date.parse('2028-07-05T00:00:00.000Z'))).toEqual({
+      manager: locked,
+      editor: locked,
+      viewer: locked,
+    });
+    // Ending, with a renewal that starts after a gap.
+    const ending =
+      'Your licence ends on 30 June 2028. After that, screens keep playing, but nothing can be changed until it is renewed. The next licence starts on 15 July 2028.';
+    expect(readings(withUpcoming(ENDING_SOON_LICENCE), ENDING_SOON_NOW)).toEqual({
+      manager: ending,
+      editor: ending,
+      viewer: ending,
+    });
+  });
+
+  it('while ending, counts only a licence that starts after the end', () => {
+    // One that starts before the end is no renewal after it: had it run on, the API's
+    // activeUntil (the end of unbroken cover) would already be its end.
+    const inside = withUpcoming(ENDING_SOON_LICENCE, '2028-06-09T14:00:00.000Z');
+    expect(nextLicenceStart(inside, Date.parse(inside.activeUntil ?? ''))).toBeNull();
+    expect(readings(inside, ENDING_SOON_NOW)?.manager).toMatch(
+      /Ask TINNOX to renew it before then\.$/,
+    );
+    // The earliest of two that start later.
+    const two = withUpcoming(withUpcoming(LOCKED_LICENCE), '2028-07-31T14:00:00.000Z');
+    expect(nextLicenceStart(two, -Infinity)).toBe('15 July 2028');
+  });
+
+  it('shows nothing while the licence is active and not ending soon', () => {
+    expect(licenceBanner(ACTIVE_LICENCE, Date.parse('2026-12-17T00:00:00.000Z'))).toBe(null);
+    // Over the limit is not a banner: the Screens page and the Licence page say it.
+    expect(licenceBanner(OVER_LIMIT_LICENCE, Date.parse('2026-12-17T00:00:00.000Z'))).toBe(null);
+  });
+
+  it('gives a Viewer no instruction, and an Editor none the Viewer walk counts', () => {
+    for (const licence of [TRYOUT_LICENCE, LOCKED_LICENCE, ENDING_SOON_LICENCE]) {
+      const read = readings(licence, ENDING_SOON_NOW);
+      expect(instructionsIn([read?.viewer ?? ''])).toEqual([]);
+      expect(read?.viewer).not.toMatch(/\bAsk\b|TINNOX/);
+      expect(instructionsIn([read?.editor ?? ''])).toEqual([]);
+    }
+  });
+
+  it('is dated, in the test sessions, far from the real clock: no page test meets a banner it did not ask for', () => {
+    // ACTIVE_LICENCE is every test session's licence. The banner starts 60 days before its end
+    // by the real clock; this fails a year before that, so the fixture is dated again in time.
+    const until = Date.parse(ACTIVE_LICENCE.activeUntil ?? '');
+    expect(until - Date.now()).toBeGreaterThan(ENDING_SOON_MS + 365 * DAY_MS);
+    expect(licenceBanner(ACTIVE_LICENCE, Date.now())).toBeNull();
+  });
+});
+
+describe('the screens in use', () => {
+  it('reads "37 of 120 in use", as numbers over the limit too', () => {
+    expect(screensInUseText({ limit: 120, inUse: 37 })).toBe('37 of 120 in use');
+    expect(screensInUseText({ limit: 20, inUse: 37 })).toBe('37 of 20 in use');
+    expect(screensInUseText({ limit: 0, inUse: 3 })).toBe('3 of 0 in use');
+    // Grouped as the dashboard and the Screens page's count write numbers.
+    expect(screensInUseText({ limit: 10000, inUse: 1234 })).toBe('1,234 of 10,000 in use');
+  });
+
+  it('is over the limit only while active with more in use than licensed', () => {
+    expect(overScreenLimit(OVER_LIMIT_LICENCE)).toBe(true);
+    expect(overScreenLimit(ACTIVE_LICENCE)).toBe(false);
+    expect(overScreenLimit({ ...ACTIVE_LICENCE, screens: { limit: 10, inUse: 10 } })).toBe(false);
+    // Locked: no licence counts, and the banner says so.
+    expect(overScreenLimit(LOCKED_LICENCE)).toBe(false);
+  });
+});
+
+describe("the Licence page's line about the state", () => {
+  it('says what counts now', () => {
+    expect(licenceStateLine(TRYOUT_LICENCE)).toBe(
+      'No licence has started yet. The organisation is read-only.',
+    );
+    expect(licenceStateLine(LOCKED_LICENCE)).toBe(
+      'No licence counts now: the last one ended on 30 June 2028. The organisation is read-only.',
+    );
+    expect(licenceStateLine(ACTIVE_LICENCE)).toBe(
+      'A licence counts now, until the end of 30 June 2036.',
+    );
+  });
+});
+
+describe('the note under an in-use refusal (Michael, 2026-12-17: "Explain it in the portal")', () => {
+  it('says what a read-only organisation can delete, and what a licence brings back', () => {
+    expect(inUseLicenceNote('tryout')).toBe(
+      'While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. A licence lets it change the rest.',
+    );
+    expect(inUseLicenceNote('locked')).toBe(
+      'While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. A renewed licence lets it change the rest.',
+    );
+  });
+
+  it('says nothing while the organisation is active', () => {
+    expect(inUseLicenceNote('active')).toBeNull();
+  });
+});
+
+describe('the words in the product (licence spec section 10, item 20)', () => {
+  it('say "licence" and "licence number", never "key"', () => {
+    const licences = [
+      TRYOUT_LICENCE,
+      BOOKED_TRYOUT_LICENCE,
+      LOCKED_LICENCE,
+      withUpcoming(LOCKED_LICENCE),
+      ENDING_SOON_LICENCE,
+      withUpcoming(ENDING_SOON_LICENCE),
+      ACTIVE_LICENCE,
+      OVER_LIMIT_LICENCE,
+    ];
+    const texts = [
+      ...licences.flatMap((licence) => {
+        const read = readings(licence, ENDING_SOON_NOW);
+        return [
+          licenceStateLine(licence),
+          screensInUseText(licence.screens),
+          ...(read === null ? [] : [read.manager, read.editor, read.viewer ?? '']),
+        ];
+      }),
+      inUseLicenceNote('tryout') ?? '',
+      inUseLicenceNote('locked') ?? '',
+      OVER_LIMIT_TEXT,
+      ...Object.values(LICENCE_STATE_LABELS),
+      ...Object.values(LICENCE_STATUS_LABELS),
+      ...Object.values(LICENCE_PLAN_LABELS),
+    ];
+    expect(texts.length).toBeGreaterThan(30);
+    for (const text of texts) expect(text).not.toMatch(/\bkeys?\b/i);
+  });
+});

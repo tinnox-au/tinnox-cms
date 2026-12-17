@@ -1,16 +1,18 @@
 import { DEFAULT_LIMITS, DisplayListResponseSchema, HEADERS, ROUTES } from '@tinnox/contracts';
 import { permissionsOf } from '@tinnox/domain';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiRequestError,
   createApiClient,
   errorFromResponse,
+  isLicenceRefusal,
   isOutcomeUnknown,
   isRoleRefusal,
   parseRetryAfter,
   type FetchLike,
 } from './client.ts';
-import { settleUpload, type UploadOutcome } from './upload.ts';
+import { createEndpoints } from './endpoints.ts';
+import { settleUpload, uploadMedia, type UploadOutcome } from './upload.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const MEMBER = '22222222-2222-4222-8222-222222222222';
@@ -72,6 +74,7 @@ function harness(responder: (call: Call, index: number) => Response | Promise<Re
   const calls: Call[] = [];
   const onUnauthenticated = vi.fn();
   const onForbidden = vi.fn();
+  const onLicenceRefused = vi.fn();
   const onSessionChanged = vi.fn();
   const onUnreadableResponse = vi.fn();
   const fetch: FetchLike = async (path, init) => {
@@ -83,10 +86,19 @@ function harness(responder: (call: Call, index: number) => Response | Promise<Re
     fetch,
     onUnauthenticated,
     onForbidden,
+    onLicenceRefused,
     onSessionChanged,
     onUnreadableResponse,
   });
-  return { client, calls, onUnauthenticated, onForbidden, onSessionChanged, onUnreadableResponse };
+  return {
+    client,
+    calls,
+    onUnauthenticated,
+    onForbidden,
+    onLicenceRefused,
+    onSessionChanged,
+    onUnreadableResponse,
+  };
 }
 
 function header(call: Call | undefined, name: string): string | undefined {
@@ -381,6 +393,185 @@ describe('api client: refusals by role', () => {
     const { client, onForbidden } = harness(() => json(200, {}));
     client.notifyForbidden();
     expect(onForbidden).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
+  const TRYOUT =
+    'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.';
+  const LIMIT = 'All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen.';
+  const DISPLAY = '55555555-5555-4555-8555-555555555555';
+
+  /** A signed-in client whose every other request is answered `answer`. */
+  async function signedIn(answer: () => Response) {
+    const parts = harness((call) =>
+      call.path === ROUTES.session ? json(200, sessionBody(TOKEN_A)) : answer(),
+    );
+    await parts.client.loadSession();
+    return parts;
+  }
+
+  it.each([
+    ['licence_required', TRYOUT],
+    ['licence_limit_reached', LIMIT],
+  ])('reloads the session once for a 409 %s, then rethrows', async (code, message) => {
+    const { client, onLicenceRefused, onForbidden, onUnauthenticated } = await signedIn(() =>
+      json(409, apiErrorBody(code, message)),
+    );
+    const error = await rejection(
+      client.requestNoContent({ method: 'POST', path: ROUTES.playlists, body: { name: 'x' } }),
+    );
+    expect(error.code).toBe(code);
+    expect(error.message).toBe(message);
+    expect(isLicenceRefusal(error)).toBe(true);
+    expect(isRoleRefusal(error)).toBe(false);
+    expect(onLicenceRefused).toHaveBeenCalledTimes(1);
+    expect(onLicenceRefused).toHaveBeenCalledWith(code);
+    expect(onForbidden).not.toHaveBeenCalled();
+    expect(onUnauthenticated).not.toHaveBeenCalled();
+    expect(client.getCsrfToken()).toBe(TOKEN_A);
+  });
+
+  it('reloads it for a publish rejected for the licence, and not for one rejected for its content', async () => {
+    const rejected = (code: string) =>
+      json(422, {
+        error: {
+          code: 'publication_rejected',
+          message: 'The playlist cannot be published.',
+          details: [{ path: 'playlist', message: TRYOUT, code }],
+        },
+      });
+    const licence = await signedIn(() => rejected('licence_required'));
+    const error = await rejection(
+      licence.client.requestNoContent({ method: 'POST', path: ROUTES.push, body: {} }),
+    );
+    expect(isLicenceRefusal(error)).toBe(true);
+    expect(licence.onLicenceRefused).toHaveBeenCalledTimes(1);
+    expect(licence.onLicenceRefused).toHaveBeenCalledWith('licence_required');
+
+    const content = await signedIn(() => rejected('playlist_empty'));
+    const other = await rejection(
+      content.client.requestNoContent({ method: 'POST', path: ROUTES.push, body: {} }),
+    );
+    expect(isLicenceRefusal(other)).toBe(false);
+    expect(content.onLicenceRefused).not.toHaveBeenCalled();
+  });
+
+  it('does not take any other 409, or a 409 without the API envelope, for one', async () => {
+    for (const answer of [
+      () => json(409, apiErrorBody('playlist_in_use', 'A screen has the playlist assigned.')),
+      () => json(409, apiErrorBody('stale', 'Someone saved the playlist.')),
+      () => new Response('licence_required', { status: 409 }),
+    ]) {
+      const { client, onLicenceRefused } = await signedIn(answer);
+      const error = await rejection(client.requestNoContent({ method: 'DELETE', path: '/api/x' }));
+      expect(isLicenceRefusal(error)).toBe(false);
+      expect(onLicenceRefused).not.toHaveBeenCalled();
+    }
+  });
+
+  /** A push answered 200 with each screen's result. */
+  const pushAnswer = (...issues: (string | null)[]) =>
+    json(200, {
+      results: issues.map((code, index) => ({
+        displayId: `${DISPLAY.slice(0, -1)}${String(index)}`,
+        outcome: code === null ? 'published' : 'rejected',
+        publicationId: code === null ? '66666666-6666-4666-8666-666666666666' : null,
+        issues: code === null ? [] : [{ path: 'playlist', message: 'Not this time.', code }],
+      })),
+    });
+
+  it('reloads it once for a push whose screens were rejected for the licence (a 200)', async () => {
+    const { client, onLicenceRefused } = await signedIn(() =>
+      pushAnswer('licence_required', 'licence_required'),
+    );
+    const answer = await createEndpoints(client).push([DISPLAY], 'attempt-1');
+    expect(answer.results.map((result) => result.outcome)).toEqual(['rejected', 'rejected']);
+    expect(onLicenceRefused).toHaveBeenCalledTimes(1);
+    expect(onLicenceRefused).toHaveBeenCalledWith('licence_required');
+  });
+
+  it('does not reload it for a push whose screens were rejected for their content, or pushed', async () => {
+    const { client, onLicenceRefused } = await signedIn(() => pushAnswer('playlist_empty', null));
+    await createEndpoints(client).push([DISPLAY], 'attempt-2');
+    expect(onLicenceRefused).not.toHaveBeenCalled();
+  });
+
+  describe('an upload (uploadMedia, which talks to the API without `request`)', () => {
+    /** The answer the next upload gets. */
+    let answer = { status: 200, body: '' };
+
+    /** XMLHttpRequest as uploadMedia uses it: the body is sent, then `answer` arrives. */
+    class FakeXhr {
+      status = 0;
+      responseText = '';
+      responseType = '';
+      readonly upload: { onprogress: unknown; onload: (() => void) | null } = {
+        onprogress: null,
+        onload: null,
+      };
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      open(): void {}
+      setRequestHeader(): void {}
+      getResponseHeader(): string | null {
+        return null;
+      }
+      send(): void {
+        queueMicrotask(() => {
+          this.upload.onload?.();
+          this.status = answer.status;
+          this.responseText = answer.body;
+          this.onload?.();
+        });
+      }
+      abort(): void {}
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    async function upload(status: number, body: unknown) {
+      answer = { status, body: JSON.stringify(body) };
+      vi.stubGlobal('XMLHttpRequest', FakeXhr);
+      const parts = await signedIn(() => json(200, {}));
+      const file = new File(['x'], 'menu.png', { type: 'image/png' });
+      const outcome = await uploadMedia(parts.client, file, () => undefined).done;
+      return { ...parts, outcome };
+    }
+
+    it('reloads the session once for an upload refused with 409 licence_required', async () => {
+      const { outcome, onLicenceRefused, onForbidden, onUnauthenticated } = await upload(
+        409,
+        apiErrorBody('licence_required', TRYOUT),
+      );
+      expect(outcome).toMatchObject({ kind: 'refused', error: { code: 'licence_required' } });
+      expect(onLicenceRefused).toHaveBeenCalledTimes(1);
+      expect(onLicenceRefused).toHaveBeenCalledWith('licence_required');
+      expect(onForbidden).not.toHaveBeenCalled();
+      expect(onUnauthenticated).not.toHaveBeenCalled();
+    });
+
+    it('reloads it for a refusal by role through the role path, not the licence one', async () => {
+      const { onLicenceRefused, onForbidden } = await upload(
+        403,
+        apiErrorBody('forbidden', "Your role doesn't allow this."),
+      );
+      expect(onForbidden).toHaveBeenCalledTimes(1);
+      expect(onLicenceRefused).not.toHaveBeenCalled();
+    });
+
+    it('does not reload it for any other refusal of an upload', async () => {
+      const { outcome, onLicenceRefused, onForbidden } = await upload(
+        409,
+        apiErrorBody('storage_quota_exceeded', 'The storage limit is reached.'),
+      );
+      expect(outcome.kind).toBe('refused');
+      expect(onLicenceRefused).not.toHaveBeenCalled();
+      expect(onForbidden).not.toHaveBeenCalled();
+    });
   });
 });
 

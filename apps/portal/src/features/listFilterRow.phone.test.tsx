@@ -46,6 +46,7 @@ vi.mock('../api/index.ts', () => {
     apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
     onUnauthenticated: noUnsubscribe,
     onForbidden: noUnsubscribe,
+    onLicenceRefused: noUnsubscribe,
     onSessionChanged: noUnsubscribe,
   };
 });
