@@ -575,6 +575,9 @@ from: CMS-20
 ### CMS-103
 from: CMS-20
 
+**Notes**
+- 17 Dec: Parked 17 Dec: Michael chose the licence-key pathway and deferred open self sign-up ("we have decided to go for the other license key pathway and defer this self signup"). Design kept on draft PR 199
+
 ### CMS-104
 from: CMS-20
 
