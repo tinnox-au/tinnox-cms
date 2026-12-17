@@ -108,9 +108,8 @@ export function initialsOf(name: string): string {
 /** What a shop's marker shows at a zoom: nothing, the badge, or the badge and the name. */
 export type LabelDetail = 'none' | 'badge' | 'full';
 
-/** A shop's badge shows when the shop is at least this wide on screen, its name from the next. */
+/** A shop's badge shows when the shop is at least this wide and deep on screen. */
 export const BADGE_MIN_PX = 40;
-export const NAME_MIN_PX = 64;
 /** For a place in no area (a kiosk in a corridor): by zoom. */
 export const BADGE_ZOOM = 18;
 export const NAME_ZOOM = 19.5;
@@ -123,7 +122,8 @@ export function metresPerPixel(zoom: number, latitude: number): number {
 /**
  * What a shop's marker shows. `widthM` and `heightM` are the size of the area the place lies in,
  * east to west and south to north (null when it lies in none); the badge needs room both ways.
- * src/ui/map-view.ts then measures the name, and hides it when it does not fit in the shop. The name hides first, then the badge, so labels never pile up
+ * Where the badge fits, the answer is 'full': src/ui/map-view.ts then measures the name, and
+ * hides it only when it does not fit in the shop (nameFits). The name hides first, then the badge, so labels never pile up
  * when the map is zoomed out. A start or a destination (`marked`) always shows in full.
  */
 export function labelDetail(
@@ -138,8 +138,88 @@ export function labelDetail(
   const perPixel = metresPerPixel(zoom, latitude);
   const wide = widthM / perPixel;
   const high = (heightM ?? widthM) / perPixel;
-  if (Math.min(wide, high) < BADGE_MIN_PX) return 'none';
-  return wide >= NAME_MIN_PX ? 'full' : 'badge';
+  // With room for the badge, the name is tried: src/ui/map-view.ts measures it and keeps it
+  // only when it fits (nameFits).
+  return Math.min(wide, high) < BADGE_MIN_PX ? 'none' : 'full';
+}
+
+/** A label as the page measured it: its name's box, and the whole label's height. */
+export interface MeasuredLabel {
+  /** The name's content width (its longest word, when one is wider than its box). */
+  readonly scrollWidth: number;
+  /** The width the name was given. */
+  readonly clientWidth: number;
+  /** The label's height: badge, gap and name. */
+  readonly height: number;
+}
+
+/**
+ * True when a shop's name fits in its shop: no word wider than the room it was given (a pixel
+ * of rounding allowed) and the label, badge and name, no taller than the shop's room.
+ */
+export function nameFits(label: MeasuredLabel, roomHeightPx: number): boolean {
+  return label.scrollWidth <= label.clientWidth + 1 && label.height <= roomHeightPx;
+}
+
+/**
+ * Amenity kinds from the one shown first to the one shown last when two symbols would overlap;
+ * the other shows on zooming in, when they come apart. A kind not listed comes after these.
+ */
+export const AMENITY_PRIORITY: readonly WayfindingPlaceKindV2[] = [
+  'information',
+  'entrance',
+  'first_aid',
+  'aed',
+  'lift',
+  'escalator',
+  'stairs',
+  'accessible_toilet',
+  'toilet',
+  'atm',
+  'gate',
+  'dock',
+  'weighbridge',
+  'assembly_point',
+  'accessible_parking',
+  'parking',
+];
+
+/** A symbol on screen: where it is, in pixels, and its rank (lower shows first). */
+export interface Spot {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly rank: number;
+}
+
+/** Symbols closer than this, centre to centre, would overlap (28 px each, and a gap). */
+export const SYMBOL_GAP_PX = 32;
+
+/** The rank of an amenity: a start or a destination first, then by AMENITY_PRIORITY. */
+export function amenityRank(kind: WayfindingPlaceKindV2, marked: boolean): number {
+  if (marked) return -1;
+  const index = AMENITY_PRIORITY.indexOf(kind);
+  return index < 0 ? AMENITY_PRIORITY.length : index;
+}
+
+/**
+ * The symbols to hide so that none overlaps another: taken by rank (then by id, so the answer
+ * never depends on the order given), each kept unless it is within `gapPx` of one already kept.
+ */
+export function declutter(spots: readonly Spot[], gapPx = SYMBOL_GAP_PX): Set<string> {
+  const hidden = new Set<string>();
+  const kept: Spot[] = [];
+  const ordered = [...spots].sort(
+    (a, b) => a.rank - b.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  for (const spot of ordered) {
+    if (kept.some((other) => Math.hypot(other.x - spot.x, other.y - spot.y) < gapPx)) {
+      hidden.add(spot.id);
+    } else {
+      kept.push(spot);
+    }
+  }
+  return hidden;
 }
 
 /** What an amenity's marker shows: the same three steps, by zoom only. */

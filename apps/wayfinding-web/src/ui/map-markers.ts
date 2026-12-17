@@ -7,6 +7,7 @@ import {
   type AmenitySymbol,
   type GlyphShape,
   type LabelDetail,
+  type MeasuredLabel,
 } from '../core/map-symbols.ts';
 import { logoAddress } from '../platform/map-source.ts';
 import { el } from './dom.ts';
@@ -58,11 +59,8 @@ export interface PlaceMarker {
   setRoom(widthPx: number): void;
   /** Sets the name in a smaller size, for a shop it does not fit at its own. */
   setSmall(small: boolean): void;
-  /**
-   * True when the name does not fit: a word wider than the room, or the label taller than
-   * `heightPx`. Reads the layout.
-   */
-  overflows(heightPx: number): boolean;
+  /** The name's and the label's size as laid out, for nameFits. Reads the layout. */
+  measure(): MeasuredLabel;
 }
 
 interface PlaceFields {
@@ -73,19 +71,21 @@ interface PlaceFields {
   readonly logo?: string | undefined;
 }
 
-/** The badge's content: the logo, falling back to the initials when it does not load. */
+/**
+ * The badge's content: the initials at once, swapped for the logo once it has loaded, so a badge
+ * is never a blank circle while its image is on the way. A logo that fails leaves the initials.
+ */
 function badgeContent(name: string, logo: string | undefined): HTMLElement {
   const initials = el('span', { className: 'map-shop__initials', text: initialsOf(name) });
   if (logo === undefined) return initials;
   const image = el('img', { className: 'map-shop__logo' });
   image.alt = '';
   image.decoding = 'async';
-  image.loading = 'lazy';
   image.referrerPolicy = 'no-referrer';
   image.draggable = false;
-  image.addEventListener('error', () => image.replaceWith(initials), { once: true });
+  image.addEventListener('load', () => initials.replaceWith(image), { once: true });
   image.src = logoAddress(logo);
-  return image;
+  return initials;
 }
 
 /**
@@ -131,8 +131,12 @@ export function placeMarker(place: PlaceFields): PlaceMarker {
     setSmall(small) {
       root.classList.toggle('is-small', small);
     },
-    overflows(heightPx) {
-      return name.scrollWidth > name.clientWidth + 1 || root.offsetHeight > heightPx;
+    measure() {
+      return {
+        scrollWidth: name.scrollWidth,
+        clientWidth: name.clientWidth,
+        height: root.offsetHeight,
+      };
     },
     paint(colours) {
       if (colours === null) {

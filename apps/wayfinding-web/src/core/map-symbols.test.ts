@@ -1,14 +1,18 @@
 import { WAYFINDING_V2_PLACE_KINDS } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  AMENITY_PRIORITY,
   AMENITY_SYMBOLS,
   amenityDetail,
+  amenityRank,
   amenitySymbol,
+  declutter,
+  nameFits,
+  SYMBOL_GAP_PX,
   BADGE_MIN_PX,
   initialsOf,
   labelDetail,
   metresPerPixel,
-  NAME_MIN_PX,
 } from './map-symbols.ts';
 
 describe('initials for a badge with no logo', () => {
@@ -63,13 +67,11 @@ describe('amenity symbols', () => {
 describe('what a shop label shows at a zoom', () => {
   const latitude = -30;
 
-  it('hides the name, then the badge, as the shop gets smaller on screen', () => {
+  it('offers the name with the badge once the badge fits, and nothing before', () => {
     const widthM = 14;
     // The zoom at which the shop is `px` pixels wide.
     const zoomFor = (px: number) => Math.log2((px * metresPerPixel(0, latitude)) / widthM);
-    expect(labelDetail(zoomFor(NAME_MIN_PX) + 0.01, latitude, widthM, null, false)).toBe('full');
-    expect(labelDetail(zoomFor(NAME_MIN_PX) - 0.01, latitude, widthM, null, false)).toBe('badge');
-    expect(labelDetail(zoomFor(BADGE_MIN_PX) + 0.01, latitude, widthM, null, false)).toBe('badge');
+    expect(labelDetail(zoomFor(BADGE_MIN_PX) + 0.01, latitude, widthM, null, false)).toBe('full');
     expect(labelDetail(zoomFor(BADGE_MIN_PX) - 0.01, latitude, widthM, null, false)).toBe('none');
   });
 
@@ -94,5 +96,55 @@ describe('what a shop label shows at a zoom', () => {
   it('measures metres a pixel as MapLibre does: halving with each zoom', () => {
     expect(metresPerPixel(0, 0)).toBeCloseTo(78_271.5, 0);
     expect(metresPerPixel(19, 0) * 2).toBeCloseTo(metresPerPixel(18, 0), 9);
+  });
+});
+
+describe("whether a shop's name fits in its shop", () => {
+  it('fits when no word is wider than the room and the label is no taller than the shop', () => {
+    expect(nameFits({ scrollWidth: 80, clientWidth: 80, height: 50 }, 50)).toBe(true);
+    // A pixel of rounding is allowed.
+    expect(nameFits({ scrollWidth: 81, clientWidth: 80, height: 40 }, 50)).toBe(true);
+  });
+
+  it('does not fit with a word wider than the room, or a label taller than the shop', () => {
+    expect(nameFits({ scrollWidth: 96, clientWidth: 80, height: 40 }, 50)).toBe(false);
+    expect(nameFits({ scrollWidth: 80, clientWidth: 80, height: 51 }, 50)).toBe(false);
+  });
+});
+
+describe('amenity symbols that would overlap', () => {
+  const spot = (id: string, x: number, y: number, rank: number) => ({ id, x, y, rank });
+
+  it('shows the one with priority and hides the other: the accessible toilet before the toilet', () => {
+    const toilet = amenityRank('toilet', false);
+    const accessible = amenityRank('accessible_toilet', false);
+    expect(accessible).toBeLessThan(toilet);
+    const hidden = declutter([spot('wc', 100, 100, toilet), spot('acc', 110, 100, accessible)]);
+    expect([...hidden]).toEqual(['wc']);
+  });
+
+  it('shows both once zooming in has parted them', () => {
+    const hidden = declutter([
+      spot('wc', 100, 100, amenityRank('toilet', false)),
+      spot('acc', 100 + SYMBOL_GAP_PX, 100, amenityRank('accessible_toilet', false)),
+    ]);
+    expect(hidden.size).toBe(0);
+  });
+
+  it('keeps a start or a destination whatever its kind, and gives the same answer in any order', () => {
+    const spots = [
+      spot('atm', 0, 0, amenityRank('atm', true)),
+      spot('info', 5, 0, amenityRank('information', false)),
+      spot('lift', 10, 0, amenityRank('lift', false)),
+    ];
+    expect([...declutter(spots)].sort()).toEqual(['info', 'lift']);
+    expect([...declutter([...spots].reverse())].sort()).toEqual(['info', 'lift']);
+  });
+
+  it('ranks every amenity kind it lists, once', () => {
+    expect(new Set(AMENITY_PRIORITY).size).toBe(AMENITY_PRIORITY.length);
+    for (const kind of Object.keys(AMENITY_SYMBOLS)) {
+      expect(AMENITY_PRIORITY, kind).toContain(kind);
+    }
   });
 });
