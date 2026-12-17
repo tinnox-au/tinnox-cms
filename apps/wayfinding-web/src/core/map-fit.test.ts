@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIT_MARGIN, fitInsets } from './map-fit.ts';
+import { FIT_MARGIN, fitInsets, LEVEL_MAX_ZOOM, ROUTE_MAX_ZOOM } from './map-fit.ts';
 
 const MAP = { left: 0, top: 100, right: 400, bottom: 600 };
 
@@ -42,5 +42,32 @@ describe('what a fit keeps clear of', () => {
     const huge = { left: 0, top: 100, right: 400, bottom: 560 };
     const insets = fitInsets(MAP, [huge]);
     expect(500 - insets.top - insets.bottom).toBeGreaterThanOrEqual(0.4 * 500 - 1e-9);
+  });
+});
+
+describe('the part of the map off the screen', () => {
+  it('changes nothing when the map is all on screen', () => {
+    expect(fitInsets(MAP, [], { width: 400, height: 800 })).toEqual(fitInsets(MAP, []));
+  });
+
+  it('counts as covered, with the bar of buttons stuck above the fold', () => {
+    // A phone 812 high, the map from 300 running under the fold to 900, the bar from 750.
+    const map = { left: 0, top: 300, right: 375, bottom: 900 };
+    const bar = { left: 0, top: 750, right: 375, bottom: 812 };
+    const screen = { width: 375, height: 812 };
+    expect(fitInsets(map, [], screen).bottom).toBe(900 - 812 + FIT_MARGIN);
+    expect(fitInsets(map, [bar], screen).bottom).toBe(900 - 750 + FIT_MARGIN);
+  });
+
+  it('counts the part scrolled off the top', () => {
+    const map = { left: 0, top: -120, right: 375, bottom: 300 };
+    expect(fitInsets(map, [], { width: 375, height: 812 }).top).toBe(120 + FIT_MARGIN);
+  });
+});
+
+describe('how far a fit zooms in', () => {
+  it('zooms a short route in less far than a level, to keep the shops around it in view', () => {
+    expect(ROUTE_MAX_ZOOM).toBeLessThan(LEVEL_MAX_ZOOM);
+    expect(ROUTE_MAX_ZOOM).toBeLessThanOrEqual(19.5);
   });
 });

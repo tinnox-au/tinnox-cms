@@ -1,4 +1,8 @@
-import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
+import {
+  wayfindingRefKey,
+  type WayfindingCoordinate,
+  type WayfindingPlaceKindV2,
+} from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
 import {
   type GeoJSONSource,
@@ -39,12 +43,22 @@ import {
   wayfindingStyle,
   type Palette,
 } from '../core/map-style.ts';
-import { fitInsets, FIT_MARGIN, type Box } from '../core/map-fit.ts';
+import {
+  fitInsets,
+  FIT_MARGIN,
+  LEVEL_MAX_ZOOM,
+  ROUTE_MAX_ZOOM,
+  type Box,
+} from '../core/map-fit.ts';
 import {
   amenityDetail,
+  amenityRank,
+  declutter,
   labelDetail,
+  nameFits,
   metresPerPixel,
   type LabelDetail,
+  type Spot,
 } from '../core/map-symbols.ts';
 import type { MarkerView, SessionView } from '../core/session.ts';
 import { el } from './dom.ts';
@@ -90,9 +104,6 @@ export interface MapView {
   /** Fits the map to the chosen step's line, when it is on the level on screen. */
   focusStep(view: SessionView): void;
 }
-
-/** The most a fit zooms in: a level or a route fills the map, short of the map's own limit. */
-const FIT_MAX_ZOOM = 20.5;
 
 /** Room kept between a shop's label and its walls, in pixels. */
 const LABEL_INSET_PX = 8;
@@ -172,6 +183,7 @@ export function createMapView(
   interface Label {
     readonly marker: PlaceMarker;
     readonly levelKey: string;
+    readonly kind: WayfindingPlaceKindV2;
     /** The place itself, where the destination's pin stands. */
     readonly at: [number, number];
     readonly widthM: number | null;
@@ -196,6 +208,7 @@ export function createMapView(
     labels.set(wayfindingRefKey(place.properties.ref), {
       marker,
       levelKey: wayfindingRefKey(place.properties.level),
+      kind: place.properties.kind,
       at: [lon, lat],
       widthM: area === null ? null : widthEastWestM(area.geometry.coordinates),
       heightM: area === null ? null : heightNorthSouthM(area.geometry.coordinates),
@@ -227,9 +240,11 @@ export function createMapView(
   let latest: SessionView | null = null;
   let drawnLevel: string | null = null;
 
-  // What the page lays over the map: the level pills and the sheet pulled up over its lower
-  // edge. A fit keeps clear of them (src/core/map-fit.ts). The zoom buttons are small and sit in
-  // a corner, as in the mockup: keeping a whole edge clear for them would shrink every level.
+  // What covers the map: the level pills, the sheet pulled up over its lower edge, the trip card
+  // and the bar of buttons when the page is scrolled under them, and whatever part of the map is
+  // off the screen. A fit lands in the rest (src/core/map-fit.ts). The zoom buttons are small and
+  // sit in a corner, as in the mockup: keeping a whole edge clear for them would shrink every
+  // level.
   const padding = () => {
     const box = (node: Element): Box => {
       const r = node.getBoundingClientRect();
@@ -237,24 +252,51 @@ export function createMapView(
     };
     const covers = [
       document.getElementById('level-picker'),
-      document.querySelector('.sheet'),
+      document.getElementById('sheet'),
+      document.getElementById('trip'),
+      document.querySelector('.actions'),
     ].flatMap((node) =>
-      node instanceof HTMLElement && !node.hidden && node.offsetParent !== null ? [box(node)] : [],
+      node instanceof HTMLElement && !node.hidden && node.getClientRects().length > 0
+        ? [box(node)]
+        : [],
     );
-    return fitInsets(box(container), covers);
+    const mapBox = box(container);
+    const screen = document.documentElement;
+    return fitInsets(mapBox, covers, { width: screen.clientWidth, height: screen.clientHeight });
   };
-  const fitTo = (bounds: Bounds) => {
+  const fitTo = (bounds: Bounds, maxZoom: number) => {
     view.fitBounds(asLngLatBounds(bounds), {
       padding: padding(),
       bearing: 0,
-      maxZoom: FIT_MAX_ZOOM,
+      maxZoom,
       animate: !prefersReducedMotion(),
     });
   };
   // True while the view is the page's own fit, not one the visitor panned or zoomed: then a
   // change of the map's size fits again.
   let autoFitted = false;
-  const fit = (target: SessionView) => {
+  // A fit waits for the next frame, so that it measures the page after what moved it (a picker
+  // closing, the page scrolling to the map), and for the map to have a size and its style: the
+  // first fit on load is the one that matters most.
+  let pendingFit: (() => void) | null = null;
+  let fitFrame = 0;
+  const sized = () => container.clientWidth > 0 && container.clientHeight > 0;
+  const runPendingFit = () => {
+    if (pendingFit === null || !styleReady || !sized()) return;
+    const run = pendingFit;
+    pendingFit = null;
+    view.resize();
+    run();
+  };
+  const schedule = (run: () => void) => {
+    pendingFit = run;
+    if (fitFrame !== 0) return;
+    fitFrame = requestAnimationFrame(() => {
+      fitFrame = 0;
+      runPendingFit();
+    });
+  };
+  const fitNow = (target: SessionView) => {
     const dotAt: WayfindingCoordinate | null =
       target.marker === null ? null : [target.marker.lon, target.marker.lat];
     // The route with its destination's shop, so the shop is in view whole, not cut at its door.
@@ -270,9 +312,14 @@ export function createMapView(
         : (levelOutlineBounds(map, target.shownLevelRef) ?? levelBounds(map, target.shownLevelRef));
     const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole);
     if (bounds === null) return;
-    fitTo(bounds);
+    fitTo(bounds, route.length === 0 ? LEVEL_MAX_ZOOM : ROUTE_MAX_ZOOM);
     autoFitted = true;
   };
+  /**
+   * Fits the route's part on the level on screen, with its destination's shop and the dot, or
+   * the level's outline when there is no route there.
+   */
+  const fit = (target: SessionView) => schedule(() => fitNow(latest ?? target));
 
   const setLabels = (target: SessionView) => {
     const zoom = view.getZoom();
@@ -285,6 +332,9 @@ export function createMapView(
     // hidden, badge kept, when it does not fit even so. Writes and reads are batched, so the page
     // is laid out twice a frame at most, not once a label.
     const fitting: { label: Label; heightPx: number; marked: boolean }[] = [];
+    // Amenity symbols that would sit on one another (a toilet beside the accessible one): the
+    // first by AMENITY_PRIORITY shows, the other when zooming in parts them.
+    const spots: Spot[] = [];
     for (const [ref, label] of labels) {
       const marked = ref === destination || ref === start;
       const detail: LabelDetail =
@@ -293,6 +343,10 @@ export function createMapView(
           : label.marker.amenity !== null
             ? amenityDetail(label.marker.amenity, zoom, marked)
             : labelDetail(zoom, label.at[1], label.widthM, label.heightM, marked);
+      if (label.marker.amenity !== null && detail !== 'none') {
+        const point = view.project(label.at);
+        spots.push({ id: ref, x: point.x, y: point.y, rank: amenityRank(label.kind, marked) });
+      }
       if (detail === 'full' && label.widthM !== null && label.heightM !== null) {
         const perPixel = metresPerPixel(zoom, label.at[1]);
         label.marker.setRoom(Math.max(0, label.widthM / perPixel - LABEL_INSET_PX));
@@ -307,9 +361,19 @@ export function createMapView(
       label.marker.element.classList.toggle('is-destination', ref === destination);
       label.marker.element.classList.toggle('is-start', ref === start);
     }
-    const tooBig = fitting.filter(({ label, heightPx }) => label.marker.overflows(heightPx));
+    for (const ref of declutter(spots)) {
+      const label = labels.get(ref);
+      if (label === undefined) continue;
+      label.shown = 'none';
+      label.marker.show('none');
+    }
+    const tooBig = fitting.filter(
+      ({ label, heightPx }) => !nameFits(label.marker.measure(), heightPx),
+    );
     for (const { label } of tooBig) label.marker.setSmall(true);
-    const stillTooBig = tooBig.filter(({ label, heightPx }) => label.marker.overflows(heightPx));
+    const stillTooBig = tooBig.filter(
+      ({ label, heightPx }) => !nameFits(label.marker.measure(), heightPx),
+    );
     for (const { label, marked } of stillTooBig) {
       // A start or a destination keeps its name, small, whatever the room.
       if (marked) continue;
@@ -349,8 +413,10 @@ export function createMapView(
     if (event.originalEvent !== undefined) autoFitted = false;
   });
   new ResizeObserver(() => {
+    if (!sized()) return;
     view.resize();
-    if (autoFitted && latest !== null && styleReady) fit(latest);
+    if (pendingFit !== null) runPendingFit();
+    else if (autoFitted && latest !== null && styleReady) fit(latest);
   }).observe(container);
 
   view.once('load', () => {
@@ -360,6 +426,7 @@ export function createMapView(
       draw(latest);
       setLabels(latest);
     }
+    runPendingFit();
   });
   // Labels follow the zoom as it changes, once a frame, so they never pile up mid-pinch.
   let labelFrame = 0;
@@ -412,8 +479,10 @@ export function createMapView(
       if (step === null) return;
       const bounds = boundsOf(step.line.length > 0 ? step.line : [step.point]);
       if (bounds === null) return;
-      fitTo(bounds);
-      autoFitted = false;
+      schedule(() => {
+        fitTo(bounds, ROUTE_MAX_ZOOM);
+        autoFitted = false;
+      });
     },
   };
 }
