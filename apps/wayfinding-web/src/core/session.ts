@@ -672,7 +672,12 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         // to be on that level, whichever level is looked at afterwards.
         const level = gpsLevel(state.site);
         if (level === null) return state;
-        return withPlan({ ...state, start: { kind: 'gps', levelRef: level.ref } }, state);
+        // The map shows the level the position is on: the map opens indoors (openingLevel),
+        // where the dot is never drawn.
+        return withPlan(
+          { ...state, start: { kind: 'gps', levelRef: level.ref }, shownLevel: level.ref },
+          state,
+        );
       }
       const origin = placeOf(state.site, event.start.ref);
       return origin === null
@@ -728,8 +733,21 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       if (step === undefined) return state;
       return { ...state, selectedStep: event.index, shownLevel: step.level.ref };
     }
-    case 'tracking_requested':
-      return { ...state, tracking: 'on', positionTrouble: null };
+    case 'tracking_requested': {
+      // Asked for the first time with no route on screen, the map moves to the level the
+      // position is drawn on. Asked again (the page coming back) or with a route shown, the
+      // level stays where the person or the route put it.
+      const level =
+        state.tracking !== 'on' && state.plan.kind !== 'route' && state.site !== null
+          ? gpsLevel(state.site)
+          : null;
+      return {
+        ...state,
+        tracking: 'on',
+        positionTrouble: null,
+        shownLevel: level?.ref ?? state.shownLevel,
+      };
+    }
     case 'fix_received': {
       if (!isUsableFix(event.fix)) return state;
       // A fix older than the newest one came late (or from a clock that went back): dropped.

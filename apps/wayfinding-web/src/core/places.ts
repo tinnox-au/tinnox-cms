@@ -94,12 +94,15 @@ export function pickerLevels(levels: readonly LevelEntry[]): readonly LevelEntry
 }
 
 /**
- * The level the map opens on: an outdoor level of ordinal 0 (where a visitor arrives), else the
- * first with ordinal 0 (the lowest with access from the ground), else the lowest. `levels` is
- * never empty in a checked map.
+ * The level the map opens on, when nothing else decides it: a building's level of ordinal 0 (its
+ * ground floor: the outdoor level of a shopping centre shows only roads and the building's empty
+ * block), else an outdoor level of ordinal 0 (a truck yard, with no building), else the first
+ * with ordinal 0, else the lowest. `levels` is never empty in a checked map. A route's first
+ * step, and the position, still move the map to their own level (session.ts).
  */
 export function openingLevel(levels: readonly LevelEntry[]): LevelEntry | null {
   return (
+    levels.find((level) => level.ordinal === 0 && !level.outdoor && level.buildingRef !== null) ??
     levels.find((level) => level.ordinal === 0 && level.outdoor) ??
     levels.find((level) => level.ordinal === 0) ??
     levels[0] ??

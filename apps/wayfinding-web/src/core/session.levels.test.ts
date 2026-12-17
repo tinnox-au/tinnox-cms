@@ -8,7 +8,7 @@ import {
 } from './session.ts';
 import { checkSite } from './site.ts';
 import { partsText } from './steps.ts';
-import { refOf, shoppingCentre, shoppingCentreDocument } from './site.test-support.ts';
+import { devChecked, refOf, shoppingCentre, shoppingCentreDocument } from './site.test-support.ts';
 
 // The phone page on a map with levels: the shopping centre test site.
 
@@ -201,5 +201,37 @@ describe('a name that reads like an instruction', () => {
     expect(parts.filter((part) => part.kind === 'text' && part.text.includes('Then turn'))).toEqual(
       [],
     );
+  });
+});
+
+describe('the level the map opens on', () => {
+  it('is the ground floor of the building when nothing else decides it', () => {
+    const state = run([load]);
+    expect(state.shownLevel).toBe('g');
+    expect(viewSession(state, 0).shownLevelLabel).toBe('Ground');
+  });
+
+  it('is the outdoor level of a site with no building (the truck yard)', () => {
+    const yard = run([{ type: 'map_loaded', checked: devChecked() }]);
+    expect(yard.site?.opening?.outdoor).toBe(true);
+    expect(yard.shownLevel).toBe(yard.site?.opening?.ref);
+  });
+
+  it('gives way to a route, to the position chosen as the start, and to "Show my position"', () => {
+    // A route shows its first step's level: the car park, for a start there.
+    const route = run([load, from('Bay B1-01'), to('Delphine Dresses')]);
+    expect(route.plan.kind).toBe('route');
+    expect(route.shownLevel).toBe('b1');
+    // The position chosen as the start: the outdoor level, where the dot is drawn.
+    const gps = run([load, { type: 'start_chosen', start: { kind: 'gps' } }]);
+    expect(gps.shownLevel).toBe('outside');
+    // "Show my position" with no route on screen moves there too, once.
+    const shown = run([load, { type: 'tracking_requested' }]);
+    expect(shown.shownLevel).toBe('outside');
+    const looked = reduceSession(shown, { type: 'level_shown', ref: 'l1' });
+    // The page coming back asks again: the level the person chose stays.
+    expect(reduceSession(looked, { type: 'tracking_requested' }).shownLevel).toBe('l1');
+    // With a route on screen, the route's level stays.
+    expect(reduceSession(route, { type: 'tracking_requested' }).shownLevel).toBe('b1');
   });
 });
