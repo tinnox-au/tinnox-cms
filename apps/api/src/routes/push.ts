@@ -117,8 +117,9 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
             audit: unaudited('nothing_changed'),
           };
         }
-        // A try-out or locked organisation (licence spec 6.3) has every screen with content
-        // rejected with licence_required alone, whatever its push state: nothing is published.
+        // A try-out or locked organisation (licence spec 6.3, read without a lock: RES-136) has
+        // every screen with content rejected with licence_required alone, whatever its push
+        // state: nothing is published.
         const refusedByLicence = await readLicenceIssues(
           tx,
           ctx,

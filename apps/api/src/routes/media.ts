@@ -262,8 +262,9 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       // A licence or quota refusal is a decision, not a throw, so its audit row commits; it is
       // thrown once the transaction has committed, and the stored file is discarded below.
       const change = changeAsOperator<Decision<MediaDto>>(ctx, request, async (tx) => {
-        // Before the lock, as the pairing claim reads it (routes/displays.ts): no licence write
-        // takes the lock, so reading after it would order nothing.
+        // Before the lock and with none (RES-136), as the pairing claim reads it
+        // (routes/displays.ts): no licence write takes the lock, so reading after it would order
+        // nothing.
         const { state } = await readLicenceState(tx, ctx.now());
         if (state !== 'active') {
           return {

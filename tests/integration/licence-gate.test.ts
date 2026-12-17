@@ -529,7 +529,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
   });
 
   it.each(['fresh', 'lapsed'] as const)(
-    'refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row',
+    '[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row',
     async (which) => {
       const { org, owner, state } = which === 'fresh' ? fresh : lapsed;
       const before = await auditCount(org);
@@ -586,7 +586,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     }
   });
 
-  it('answers an own id exactly as an id never issued: the same 409, before any lookup', async () => {
+  it('[B26.1] answers an own id exactly as an id never issued: the same 409, before any lookup', async () => {
     for (const { org, owner, state, world } of filled) {
       const before = await auditCount(org);
       for (const [route, send] of Object.entries(ACTIVE)) {

@@ -390,6 +390,47 @@
       "proof": "test"
     },
     {
+      "id": "B26.1",
+      "title": "Licences, the read-only gate: every write marked 'active' is refused with 409 licence_required while the organisation is in try-out or locked, in the permit's re-check before the route looks anything up, so an own and an unknown id get the same answer; the table of rules is pinned",
+      "threats": [
+        "T23",
+        "T2"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.2",
+      "title": "Licences at the pairing claim: licence_required and a denied row while not active; the screen limit counted under the 'screen_licence' lock, a claim no player has collected counted, and a new player for a screen that already uses a licence free",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.3",
+      "title": "Licences at upload, publish and push: refused while not active, before an upload's body is read and again in its change, each attempt with its audit row, and nothing stored or published",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.4",
+      "title": "Licences are written only by the staff tool: the runtime role cannot insert, change, delete or lock a licence row",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.5",
+      "title": "Licences, the staff detail kept from the session summary: the runtime role's column grant on licence_grant leaves out the reason, the request reference and who wrote it, and the session's licence summary carries only the contract's keys, so an Editor or Viewer never sees them; the same three fields are in the org.licence_* audit rows, which Owners and Admins read (decided) and any tinnox_app process can read",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1793,7 +1834,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:689",
+      "source": "apps/api/src/routes/media.ts:690",
       "controls": [
         "B7"
       ],
@@ -2983,6 +3024,61 @@
       ],
       "threats": [
         "T17"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-136"
+      ],
+      "reason": "The licence is read without a lock in five places: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssues). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\" just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start). That acceptance covers the gate and the claim only. Upload, publish and push read the licence the same way since slice S8, so slice S11 named them here too, pending Michael's confirmation: until he confirms, those three places are recorded, not accepted",
+      "acceptedOn": "2026-12-17",
+      "source": "apps/api/src/auth/permissions.ts:625",
+      "controls": [
+        "B26.1",
+        "B26.2",
+        "B26.3"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-137"
+      ],
+      "reason": "A copied player uses no second licence and is not detected (docs/licence-phase-1-build-spec.md section 3.6, threat T7). A player's device credential is not tied to one device: a copy of a paired player (a copied browser profile, or a Linux device's token file) shows the same content on a second screen as the same registration, and the screen limit counts registrations (sec.screens_in_use), so a customer can pay for fewer screens than it shows content on. Revoking the player stops every copy. Detection, an alert when one player reports from two places, is its own later piece of work.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
+      "acceptedOn": "2026-12-16",
+      "source": "apps/api/src/licence.ts:201",
+      "controls": [
+        "B26.2",
+        "B6"
+      ],
+      "threats": [
+        "T7",
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-138"
+      ],
+      "reason": "Until parked screens are built (deferred by Michael on 2026-12-17 to a later phase with its own design and approvals; slice S10 of docs/licence-phase-1-build-spec.md is not designed), an active organisation with more screens connected than licensed (a licence ended, or was replaced by a smaller one, while its screens were connected) can still publish and push to every connected screen; it cannot connect another (spec sections 3.6 and 9). Publish and push judge the licence's state, not its count; a try-out or locked organisation publishes nothing (B26.3). Staff's tool prints a WARNING line after every licence change and in licence-list whenever more screens are connected than the limit, which is 0 in try-out and locked, so only a WARNING beside an active state is this residual; the portal's Screens page shows the count over the limit with a notice.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 18 of section 10 of docs/licence-phase-1-build-spec.md (until slice S10, an organisation over its limit can still publish to every connected screen; accept until S10), recorded at the start of that section; and Michael, 2026-12-17 chat, asked whether to design parked screens (slice S10) now: \"Ok defer it\", so S10 moves to a later phase with its own design and approvals and the limit stays accepted until then (the same record)",
+      "acceptedOn": "2026-12-16",
+      "source": "apps/api/src/publishing.ts:1158",
+      "controls": [
+        "B26.3"
+      ],
+      "threats": [
+        "T23"
       ],
       "reviewBy": "2027-03-12"
     }

@@ -178,7 +178,7 @@ const WRONG_CODES = ['22222222', '33333333', '44444444', '55555555', '66666666']
 
 describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
   it.each(['tryout', 'locked'] as const)(
-    'refuses a claim of a %s organisation with licence_required and one denied row, before the code: no wrong-code attempt is used and the code stays claimable',
+    '[B26.2] refuses a claim of a %s organisation with licence_required and one denied row, before the code: no wrong-code attempt is used and the code stays claimable',
     async (state) => {
       const org = await createOrg(`Licence claim, ${state}`);
       const owner = await signIn(t, org);
@@ -229,7 +229,7 @@ describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
     },
   );
 
-  it('connects screens up to the limit and refuses the next with licence_limit_reached, a denied row and a message that names the limit', async () => {
+  it('[B26.2] connects screens up to the limit and refuses the next with licence_limit_reached, a denied row and a message that names the limit', async () => {
     const { owner, displayIds } = await licensed('Licence claim, one screen', 1, 3);
     const [first = '', second = '', gone = ''] = displayIds;
     expect((await owner.fetch(`/api/displays/${gone}`, { method: 'DELETE' })).status).toBe(204);
@@ -264,7 +264,7 @@ describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
     expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 1 });
   });
 
-  it('counts a claim no player has collected: the last licence is not passed by holding players off the network', async () => {
+  it('[B26.2] counts a claim no player has collected: the last licence is not passed by holding players off the network', async () => {
     const { owner, displayIds } = await licensed('Licence claim, uncollected', 1, 2);
     const [first = '', second = ''] = displayIds;
     // Claimed, and its player never collects its credential.
@@ -291,7 +291,7 @@ describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
     expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 1 });
   });
 
-  it('lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before', async () => {
+  it('[B26.2] lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before', async () => {
     const { owner, displayIds } = await licensed('Licence claim, replacement', 1, 2);
     const [screen = '', spare = ''] = displayIds;
     const broken = await pairPlayer(t, owner, screen);
@@ -442,7 +442,7 @@ describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
     expect(await wrongCodesOf(org)).toBe(4);
   });
 
-  it("puts two claims for the last licence in order: the second waits for the first one's screen_licence lock, counts it, and is refused", async () => {
+  it("[B26.2] puts two claims for the last licence in order: the second waits for the first one's screen_licence lock, counts it, and is refused", async () => {
     const { org, owner, displayIds } = await licensed('Licence claim, race', 2, 3);
     const [paired = '', mine = '', theirs = ''] = displayIds;
     await pairPlayer(t, owner, paired);

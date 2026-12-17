@@ -4731,6 +4731,297 @@
       ],
       "failedOn": "2026-12-14",
       "digest": "4d6f8eaa609578563876c052b9ba54361a8d30a98d37f7e405a9bae4d5d9773c"
+    },
+    {
+      "id": "licence-gate-lets-writes-through",
+      "change": "The read-only rule reads the licence and lets every write through, so a try-out or locked organisation can change anything",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  if (state !== 'active') throw licenceRequired(state);",
+          "replace": "  if (String(state) === 'never') throw licenceRequired(state);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
+        },
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] answers an own id exactly as an id never issued: the same 409, before any lookup"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses an `active` row of a try-out organisation with 409 licence_required, recording nothing"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "98620cf4dcf69dbe55069efcf208b4a698488460599604dd43e29dfd5a58cdab"
+    },
+    {
+      "id": "licence-gate-after-the-lookup",
+      "change": "The read-only rule runs after the route's own work instead of in the permit's re-check, so a write looks its ids up first: an id never issued answers 404 while an own id answers 409, and the route ran before the refusal",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "      await assertLicenceAllows(tx, rule.licence, ctx.now());\n      return role;",
+          "replace": "      return role;"
+        },
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  const ended = await settle(changeOrg(ctx.db, session.orgId, permit, fn));",
+          "replace": "  const licence = ruleOf(routeKey(request.method, request.routeOptions.url ?? ''), ROUTE_PERMISSIONS)?.licence;\n  const ended = await settle(\n    changeOrg(ctx.db, session.orgId, permit, async (tx, role) => {\n      const done = await fn(tx, role);\n      await assertLicenceAllows(tx, licence, ctx.now());\n      return done;\n    }),\n  );"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
+        },
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] answers an own id exactly as an id never issued: the same 409, before any lookup"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses an `active` row of a try-out organisation with 409 licence_required, recording nothing"
+        },
+        {
+          "file": "apps/api/src/auth/write-permit.test.ts",
+          "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "c74b8d927f19e0fd8c9be8b5fb2b28adc50bfa880ff36f6d0281675f90abf59c"
+    },
+    {
+      "id": "licence-rule-of-a-write-loosened",
+      "change": "Creating a folder is marked 'always' instead of 'active' in ROUTE_PERMISSIONS, so a try-out or locked organisation can add folders",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "write(all('content.write'), 'active', 'folder.create')",
+          "replace": "write(all('content.write'), 'always', 'folder.create')"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/auth/permissions.test.ts",
+          "title": "[B26.1] refuses every other write unless the organisation is active"
+        },
+        {
+          "file": "tests/integration/licence-gate.test.ts",
+          "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "347bd933990292381f02d2044fab8782f4f6feed21490024f8eb064f7b0448b5"
+    },
+    {
+      "id": "claim-ignores-the-licence-state",
+      "change": "The pairing claim no longer refuses a try-out or locked organisation with licence_required and its own denied row; only the limit of 0 screens is left, which answers licence_limit_reached instead",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "          if (state !== 'active') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };",
+          "replace": "          if (String(state) === 'never') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] refuses a claim of a %s organisation with licence_required and one denied row, before the code: no wrong-code attempt is used and the code stays claimable"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "6ee053d089a338597d5de883b9df0559dadd723461205ba0f725f965fb059a72"
+    },
+    {
+      "id": "claim-limit-unchecked",
+      "change": "The pairing claim counts the screens in use but compares them with no limit, so an organisation connects more screens than its licences give",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    max: limit,",
+          "replace": "    max: Number.MAX_SAFE_INTEGER,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] connects screens up to the limit and refuses the next with licence_limit_reached, a denied row and a message that names the limit"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "94563e53787475a409052a58c718d6b0bad80ef864535ce781edf1957268f045"
+    },
+    {
+      "id": "claim-count-skips-uncollected-claims",
+      "change": "sec.screens_in_use counts live players only, not claims whose player has not collected its credential, so claims made while the players are held off the network pass the last licence",
+      "function": "sec.screens_in_use(uuid)",
+      "find": "    WHERE ps.org_id = v_org AND ps.status = 'claimed'",
+      "replace": "    WHERE ps.org_id = v_org AND ps.status = 'claimed' AND false",
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] counts a claim no player has collected: the last licence is not passed by holding players off the network"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "867a6b9d08ae7a4ea3cd44d53aa6cced82db032b70c6098af0e75d50e037d728"
+    },
+    {
+      "id": "claim-counts-the-claimed-screen",
+      "change": "The pairing claim counts the screen being claimed among the screens in use, so a new player for a broken one on a screen at the limit is refused instead of being free",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    count: (tx) => screensInUse(tx, displayId),",
+          "replace": "    count: (tx) => screensInUse(tx, null),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "1b21f6067dbdd324c17abf8842a24c001431ada5c47821e4d67ae0c18b8991f3"
+    },
+    {
+      "id": "claim-without-the-screen-licence-lock",
+      "change": "The 'screen_licence' lock is not taken (by the claim or by what ends a screen's player), so two claims for the last licence count at once and both connect",
+      "edits": [
+        {
+          "file": "packages/db/src/counted-limit.ts",
+          "find": "  if (lock === 'membership') return lockOrgMembership(tx);",
+          "replace": "  if (lock === 'membership') return lockOrgMembership(tx);\n  if (lock === 'screen_licence') return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-claim.test.ts",
+          "title": "[B26.2] puts two claims for the last licence in order: the second waits for the first one's screen_licence lock, counts it, and is refused"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "d3ad0ac11e5753ceb42725a5be143f21e9d864ba38e6c91e2baaa8d7dcaea033"
+    },
+    {
+      "id": "upload-licence-unchecked-before-the-body",
+      "change": "An upload no longer judges the licence before its body is read, so a try-out or locked organisation's file is received in full before the second check in its change refuses it",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/media.ts",
+          "find": "      if (licence.state !== 'active') {",
+          "replace": "      if (String(licence.state) === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-content.test.ts",
+          "title": "[B26.3] refuses an upload of a %s organisation before its body is read: 409 licence_required, one denied row, and no media row or received bytes"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "c3878bed069fd2f2683d04780a1c8801bd78cd50c741fc955a3c6d0f56e1e1c8"
+    },
+    {
+      "id": "upload-licence-unchecked-in-its-change",
+      "change": "An upload no longer judges the licence again in the change that writes its row, so a licence that ends while the body streams still stores the media",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/media.ts",
+          "find": "        if (state !== 'active') {",
+          "replace": "        if (String(state) === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-content.test.ts",
+          "title": "[B26.3] refuses an upload whose licence ends while its body streams, in the change that would write its row, and keeps no bytes"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "176823458cb797aec090b624c04051b7b7817d131055fb971a06dda056b290a2"
+    },
+    {
+      "id": "publish-licence-unchecked",
+      "change": "Publish and push find no licence issue in any state, so a try-out or locked organisation publishes",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "  if (state === 'active') return [];",
+          "replace": "  if (String(state) !== 'never') return [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-content.test.ts",
+          "title": "[B26.3] rejects every screen with content that a %s organisation publishes or pushes to with licence_required alone, audits each attempt, and publishes nothing"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "271b7cdef0a3a502108721977ce3f10e724772126fbc0e2e6f458e59522984c0"
+    },
+    {
+      "id": "runtime-role-writes-licences",
+      "change": "The runtime role is granted INSERT, UPDATE and DELETE on licence_grant, so a fault in the API could hand out, lengthen or remove a licence",
+      "migration": "GRANT INSERT, UPDATE, DELETE ON public.licence_grant TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0026.integration.test.ts",
+          "title": "[B26.4] cannot write one: no insert, no change of any column, no delete, no row lock"
+        },
+        {
+          "file": "packages/db/test/catalogue.integration.test.ts",
+          "title": "[B4] grants"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "94553b41f24471e567f7f4679d65facc1ef2378c858ef4ee369654c6faa24365"
+    },
+    {
+      "id": "runtime-role-reads-staff-columns",
+      "change": "The runtime role is granted SELECT on licence_grant's staff columns (reason, request_ref, created_by), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same three fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
+      "migration": "GRANT SELECT (reason, request_ref, created_by) ON public.licence_grant TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0026.integration.test.ts",
+          "title": "[B26.5] cannot read why, against which request or by whom it was written, in any clause"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "327e4337ba55d03ec484db2104e33e4105bace5576b36fcb195cdbcc21d7a5aa"
+    },
+    {
+      "id": "session-licence-passes-rows-through",
+      "change": "The session's licence summary hands each licence row on as the API read it, so every column the read takes (and a staff column, were the read ever widened) reaches every member's session. The column grant, the other layer, is left: under it no staff column can be read, so the tests see columns the contract does not name",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "      return {\n        number: row.licence_number,",
+          "replace": "      return {\n        ...row,\n        number: row.licence_number,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/licence.test.ts",
+          "title": "[B26.5] carries no staff field: exactly the keys of the contract"
+        },
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.5] carries no staff column: exactly the keys of the contract"
+        }
+      ],
+      "failedOn": "2026-12-17",
+      "digest": "081cef8f81ccfd83eef6a2b619528de833425ada530a8c857f5e1d51c6a18032"
     }
   ]
 }

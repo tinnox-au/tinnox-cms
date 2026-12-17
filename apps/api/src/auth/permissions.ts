@@ -622,7 +622,7 @@ export async function assertLicenceAllows(
   now: Date,
 ): Promise<void> {
   if (licence === 'always' || licence === 'route') return;
-  // No lock: tinnox_app holds SELECT alone on licence_grant (0026), so a write that reads
+  // No lock (RES-136): tinnox_app holds SELECT alone on licence_grant (0026), so a write that reads
   // "active" just before a staff licence-end commits may itself commit just after it. The web
   // pages switch is read the same way (webPagesSwitchedOn, ../web-page-rows.ts).
   const { state } = await readLicenceState(tx, now);

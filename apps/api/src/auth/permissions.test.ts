@@ -226,7 +226,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     expect(withRule('route')).toEqual([...ROUTE].sort());
   });
 
-  it('refuses every other write unless the organisation is active', () => {
+  it('[B26.1] refuses every other write unless the organisation is active', () => {
     const named = new Set([...ALWAYS, ...ROUTE]);
     const active = rows
       .filter(([key]) => !key.startsWith('GET ') && !named.has(key))

@@ -525,12 +525,12 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    *    denied row. So a new player for a screen that already uses a licence is never refused
    *    for the limit, over it too (a licence ended while more screens were connected; spec 6.2,
    *    Michael's "Yes, allow it"), while an organisation at or over its limit cannot connect a
-   *    screen that uses none yet. The state is read before the lock: no licence write takes it
-   *    (staff's tool writes licence_grant as the migrator), so a read after it would not order a
-   *    claim against a licence change either; the lock orders claims against claims, and
-   *    against what ends a screen's player (a revocation, a delete, a player's reset), which
-   *    takes it too (lockScreenLicences), so a screen judged to use a licence still uses it when
-   *    its player is replaced.
+   *    screen that uses none yet. The state is read before the lock, with none (RES-136): no
+   *    licence write takes it (staff's tool writes licence_grant as the migrator), so a read
+   *    after it would not order a claim against a licence change either; the lock orders claims
+   *    against claims, and against what ends a screen's player (a revocation, a delete, a
+   *    player's reset), which takes it too (lockScreenLicences), so a screen judged to use a
+   *    licence still uses it when its player is replaced.
    * Both refusals come before pairingClaim, which is where wrong codes are counted, so neither
    * uses a wrong-code attempt and the code stays claimable.
    */

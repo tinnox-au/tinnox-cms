@@ -197,6 +197,8 @@ export const licenceLimitReached = (inUse: number, limit: number): HttpError =>
  * time changes the count (a claim leaves it a minute after its expiry, which no lock holds off),
  * and it only lowers it: between the two reads, that can refuse a new player for a screen, never
  * let a new screen pass the limit.
+ * The count is of registrations, not devices: a copy of a paired player shows content on a
+ * second screen and uses no second licence, and nothing detects it (RES-137).
  * `whenFull` gets the screens in use, for the refusal, which the claim returns with its audit
  * row.
  */

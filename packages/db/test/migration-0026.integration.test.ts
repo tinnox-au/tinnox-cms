@@ -370,7 +370,7 @@ describe('what the runtime role can do with a licence', () => {
     expect(String(rows[0]?.['licence_number'])).toMatch(/^TNX-/);
   });
 
-  it('cannot read why, against which request or by whom it was written, in any clause', async () => {
+  it('[B26.5] cannot read why, against which request or by whom it was written, in any clause', async () => {
     for (const column of STAFF_ONLY) {
       for (const statement of [
         `SELECT ${column} FROM licence_grant`,
@@ -393,7 +393,7 @@ describe('what the runtime role can do with a licence', () => {
     }
   });
 
-  it('cannot write one: no insert, no change of any column, no delete, no row lock', async () => {
+  it('[B26.4] cannot write one: no insert, no change of any column, no delete, no row lock', async () => {
     const insert = (columns: string, values: string) =>
       pgCode(asApp(a, `INSERT INTO licence_grant (${columns}) VALUES (${values})`));
     // Not even with the columns it may read alone, nor a row of defaults.

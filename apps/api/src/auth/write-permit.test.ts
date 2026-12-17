@@ -263,7 +263,7 @@ describe('the read-only rule of a write (licence spec 6.1)', () => {
   const folderCreated = (): Promise<Change<number>> =>
     Promise.resolve({ value: 1, audit: CREATED });
 
-  it('refuses an `active` row of a try-out organisation with 409 licence_required, recording nothing', async () => {
+  it('[B26.1] refuses an `active` row of a try-out organisation with 409 licence_required, recording nothing', async () => {
     const { pool, transactions } = fakePool('editor', []);
     const refused: unknown = await changeAsOperator(
       contextOn(pool),
@@ -282,7 +282,7 @@ describe('the read-only rule of a write (licence spec 6.1)', () => {
     ]);
   });
 
-  it('refuses it in a locked organisation, saying the licence has ended', async () => {
+  it('[B26.1] refuses it in a locked organisation, saying the licence has ended', async () => {
     const { pool, transactions } = fakePool('editor', [ENDED]);
     await expect(
       changeAsOperator(contextOn(pool), requestTo('POST', ROUTES.folders), mustNotRun),

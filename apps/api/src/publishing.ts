@@ -1154,8 +1154,10 @@ export async function createPublication(
  * (docs/licence-phase-1-build-spec.md section 6.3): nothing while the organisation is active, and
  * otherwise one issue, `licence_required` with the read-only rule's sentence for its state. A
  * try-out or locked organisation publishes nothing whatever its content, so the content is not
- * judged and this is the only issue. `path` names what was to be published, a playlist, or a
- * schedule or a layout as a whole (the paths of PushIssueSchema).
+ * judged and this is the only issue. The state alone decides, not the screen count: an
+ * organisation over its screen limit still publishes to every connected screen (RES-138).
+ * `path` names what was to be published, a playlist, or a schedule or a layout as a whole (the
+ * paths of PushIssueSchema).
  */
 export function licenceIssuesOf(
   state: LicenceState,
@@ -1172,7 +1174,7 @@ export function licenceIssuesOf(
  * pairing claim judge it. Read inside the publication's own change, after the key's replay (a
  * repeat of a publication already made answers as before) and after the display and its content
  * were found under row-level security (404 first, so a refusal row names only the organisation's
- * own objects). No lock: tinnox_app holds SELECT alone on licence_grant (0026).
+ * own objects). No lock (RES-136): tinnox_app holds SELECT alone on licence_grant (0026).
  */
 export async function readLicenceIssues(
   tx: OrgReadTx,

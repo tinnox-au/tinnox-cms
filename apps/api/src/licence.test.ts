@@ -214,7 +214,7 @@ describe('licenceSummaryOfRows', () => {
     });
   });
 
-  it('carries no staff field: exactly the keys of the contract', () => {
+  it('[B26.5] carries no staff field: exactly the keys of the contract', () => {
     const summary = licenceSummaryOfRows([row({ from: -1, to: 1 })], NOW, 0);
     expect(Object.keys(summary).sort()).toEqual([
       'activeUntil',

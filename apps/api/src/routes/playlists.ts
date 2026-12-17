@@ -777,9 +777,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             (await loadPlaylistDrafts(tx, [playlistId], true)).get(playlistId),
             'The playlist',
           );
-          // The licences, once both were found (spec 6.3): a try-out or locked organisation's
-          // publish is rejected with licence_required and its failed publication.create row,
-          // before the content is judged.
+          // The licences, read without a lock (RES-136), once both were found (spec 6.3): a
+          // try-out or locked organisation's publish is rejected with licence_required and its
+          // failed publication.create row, before the content is judged.
           const refusedByLicence = await readLicenceIssues(tx, ctx, 'playlist');
           if (refusedByLicence.length > 0) {
             return {

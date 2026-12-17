@@ -268,7 +268,7 @@ describe('GET /api/session: the licence summary', () => {
     expect(fields[0]?.state).toBe('active');
   });
 
-  it('carries no staff column: exactly the keys of the contract', async () => {
+  it('[B26.5] carries no staff column: exactly the keys of the contract', async () => {
     const org = await createOrg('Licence summary, staff columns', { tryOut: true });
     const now = Date.now();
     await arrange(org, [

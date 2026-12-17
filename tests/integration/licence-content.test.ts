@@ -171,7 +171,7 @@ async function answerOf(response: Response): Promise<unknown> {
 
 describe('the licence at an upload (licence spec 6.3)', () => {
   it.each(['tryout', 'locked'] as const)(
-    'refuses an upload of a %s organisation before its body is read: 409 licence_required, one denied row, and no media row or received bytes',
+    '[B26.3] refuses an upload of a %s organisation before its body is read: 409 licence_required, one denied row, and no media row or received bytes',
     async (state) => {
       const { org, owner } = await organisation(`Licence upload, ${state}`, state);
       const kept = await inbox();
@@ -194,7 +194,7 @@ describe('the licence at an upload (licence spec 6.3)', () => {
     },
   );
 
-  it('refuses an upload whose licence ends while its body streams, in the change that would write its row, and keeps no bytes', async () => {
+  it('[B26.3] refuses an upload whose licence ends while its body streams, in the change that would write its row, and keeps no bytes', async () => {
     const org = await createOrg('Licence upload, ending meanwhile');
     const owner = await signIn(t, org);
     const kept = await inbox();
@@ -262,7 +262,7 @@ describe('the licence at an upload (licence spec 6.3)', () => {
 
 describe('the licence at publish and push (licence spec 6.3)', () => {
   it.each(['tryout', 'locked'] as const)(
-    'rejects every screen with content that a %s organisation publishes or pushes to with licence_required alone, audits each attempt, and publishes nothing',
+    '[B26.3] rejects every screen with content that a %s organisation publishes or pushes to with licence_required alone, audits each attempt, and publishes nothing',
     async (state) => {
       let playlistId = '';
       let emptyPlaylistId = '';
