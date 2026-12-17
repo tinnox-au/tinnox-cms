@@ -1,14 +1,21 @@
 import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
-import { circleRing } from './geometry.ts';
+import { CATEGORY_COLOURS } from './categories.ts';
+import { circleRing, smallestAreaAt } from './geometry.ts';
 import type { SessionView } from './session.ts';
 
-// The map style, written in code: a background, the areas, the paths (casing and fill, one-way
-// paths marked with a dashed centre line), the route, the chosen step, the trail and accuracy
-// circle, and the places as circles. The map shows one level at a time: the sources start empty
-// and `levelFeatures` fills them with the level on screen. Nothing in the style names a URL: no
-// tiles, no sprite, no glyphs, so MapLibre has nothing to fetch. Place names and the position
-// dot are DOM markers (src/ui/map-view.ts), which need no glyphs either.
+// The map style, written in code: a background, the level's floor inside its outline (on an
+// indoor level) or the buildings' footprints (outdoors), the areas (a shop filled by its
+// category, with a gap between shops, an anchor tenant as a dark block), the paths that are
+// streets (casing and fill, one-way paths marked with a dashed centre line; walking paths indoors
+// are not drawn: the corridors are the floor), the route (a blue line in a white casing, with
+// arrows along it, and a ring at its start), the chosen step, the trail and accuracy circle, and
+// the outline of the destination's shop. Places are DOM markers only, never circles. The map
+// shows one level at a time: the sources start empty and `levelFeatures` fills them with the
+// level on screen. Nothing in the style names a URL: no tiles, no sprite, no glyphs, so MapLibre
+// has nothing to fetch. The arrow is an image src/ui/map-view.ts draws in code and adds by the
+// name ROUTE_ARROW_IMAGE. Shop badges and names, amenity symbols, the destination pin and the
+// position dot are DOM markers (src/ui/map-view.ts), which need no glyphs either.
 //
 // This module does not import maplibre-gl, so it is unit-tested in Node; src/ui/map-view.ts gives
 // the style to MapLibre typed as its StyleSpecification.
@@ -17,13 +24,17 @@ export type Palette = 'light' | 'dark';
 
 interface Colours {
   readonly background: string;
+  readonly floor: string;
   readonly building: string;
   readonly yard: string;
   readonly parking: string;
   readonly room: string;
+  readonly amenityArea: string;
   readonly corridor: string;
   readonly otherArea: string;
   readonly areaOutline: string;
+  readonly gap: string;
+  readonly destination: string;
   readonly roadCasing: string;
   readonly road: string;
   readonly oneway: string;
@@ -33,52 +44,54 @@ interface Colours {
   readonly stepCasing: string;
   readonly trail: string;
   readonly accuracy: string;
-  readonly place: string;
-  readonly placeStroke: string;
 }
 
 const COLOURS: Readonly<Record<Palette, Colours>> = {
   light: {
-    background: '#eef0e8',
-    building: '#c9c4bc',
+    background: '#e3e6e2',
+    floor: '#f8f6f1',
+    building: '#d3cfc6',
     yard: '#dcdccf',
     parking: '#d6dbe3',
     room: '#e7e0d2',
-    corridor: '#f6f4ee',
+    amenityArea: '#d9dce2',
+    corridor: '#f8f6f1',
     otherArea: '#e2e2da',
-    areaOutline: '#8d877d',
+    areaOutline: '#9aa0ab',
+    gap: '#ffffff',
+    destination: '#d81b60',
     roadCasing: '#6b6b6b',
     road: '#ffffff',
     oneway: '#6b6b6b',
     routeCasing: '#ffffff',
-    route: '#0047b3',
+    route: '#1f5eff',
     step: '#c2410c',
     stepCasing: '#ffffff',
     trail: '#7a2e8e',
     accuracy: '#0047b3',
-    place: '#b3261e',
-    placeStroke: '#ffffff',
   },
   dark: {
-    background: '#151719',
-    building: '#3a3835',
+    background: '#101214',
+    floor: '#232528',
+    building: '#34363a',
     yard: '#25272a',
     parking: '#232a33',
     room: '#2f2c27',
-    corridor: '#1d1f21',
+    amenityArea: '#33373e',
+    corridor: '#232528',
     otherArea: '#202224',
     areaOutline: '#6d6a65',
+    gap: '#0b0c0e',
+    destination: '#ff5c9a',
     roadCasing: '#8a8a8a',
     road: '#45484c',
     oneway: '#c8c8c8',
-    routeCasing: '#000000',
-    route: '#5ea8ff',
+    routeCasing: '#ffffff',
+    route: '#4d8bff',
     step: '#ffb35c',
     stepCasing: '#000000',
     trail: '#e29cf2',
     accuracy: '#5ea8ff',
-    place: '#ff8a80',
-    placeStroke: '#000000',
   },
 };
 
@@ -103,7 +116,7 @@ function width([at14, at19]: readonly [number, number]): unknown[] {
 }
 
 /** The sources of the level on screen, filled by `levelFeatures`. */
-export const LEVEL_SOURCES = ['areas', 'paths', 'places'] as const;
+export const LEVEL_SOURCES = ['level', 'areas', 'paths'] as const;
 
 /** The source of what the phone draws over the map: route, step, trail and accuracy circle. */
 export const LIVE_SOURCE = 'live';
@@ -120,7 +133,17 @@ export const EMPTY_COLLECTION = Object.freeze({
  */
 interface LiveFeature {
   type: 'Feature';
-  properties: { role: 'route' | 'trail' | 'accuracy' | 'step-line' | 'step-point' | 'change' };
+  properties: {
+    role:
+      | 'route'
+      | 'trail'
+      | 'accuracy'
+      | 'step-line'
+      | 'step-point'
+      | 'change'
+      | 'start'
+      | 'destination-area';
+  };
   geometry:
     | { type: 'LineString'; coordinates: WayfindingCoordinate[] }
     | { type: 'Point'; coordinates: WayfindingCoordinate }
@@ -137,12 +160,74 @@ const pointCopy = (point: Readonly<WayfindingCoordinate>): WayfindingCoordinate 
   point[1],
 ];
 
+type PublicMap = CheckedWayfindingMap['map'];
+
+/** Areas that are never a destination's shop: what a shop stands in, or beside. */
+export const NOT_A_SHOP: ReadonlySet<string> = new Set([
+  'building',
+  'yard',
+  'parking',
+  'corridor',
+  'lobby',
+]);
+
+/**
+ * How far a place may stand outside its shop and still be the shop's: a shop's place is often its
+ * door, on the corridor.
+ */
+export const SHOP_DOOR_M = 3;
+
+/** The place of `ref` when it is on the level on screen, else null. */
+function placeOnLevel(map: PublicMap, ref: string | null, levelRef: string | null) {
+  if (ref === null || levelRef === null) return null;
+  const key = wayfindingRefKey(ref);
+  const level = wayfindingRefKey(levelRef);
+  return (
+    map.places.features.find(
+      ({ properties }) =>
+        wayfindingRefKey(properties.ref) === key && wayfindingRefKey(properties.level) === level,
+    ) ?? null
+  );
+}
+
+/**
+ * The destination's shop on the level on screen, outlined on the map: the area its place lies in,
+ * or touches within SHOP_DOOR_M. Null when the destination is elsewhere, or in no area but a
+ * corridor, a lobby, a yard, a car park or a building.
+ */
+export function destinationArea(map: PublicMap, view: SessionView) {
+  const place = placeOnLevel(map, view.destinationRef, view.shownLevelRef);
+  if (place === null) return null;
+  return smallestAreaAt(
+    map,
+    place.properties.level,
+    place.geometry.coordinates,
+    NOT_A_SHOP,
+    SHOP_DOOR_M,
+  );
+}
+
 /**
  * The live layer's data for a view: the route and the chosen step on the level on screen, where
- * the route changes level, the trail, and the circle around the dot.
+ * the route changes level, the trail, and the circle around the dot. With the map, also the
+ * outline of the destination's shop and the ring at the start, when they are on that level and
+ * there is a route.
  */
-export function liveFeatures(view: SessionView): LiveCollection {
+export function liveFeatures(view: SessionView, map?: PublicMap): LiveCollection {
   const features: LiveFeature[] = [];
+  const routed = view.drawing.routeLines.length > 0;
+  const shop =
+    map === undefined || view.destinationRef === null ? null : destinationArea(map, view);
+  if (shop !== null) {
+    features.push({
+      type: 'Feature',
+      properties: { role: 'destination-area' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: shop.geometry.coordinates.map((ring) => ring.map(pointCopy)),
+      },
+    });
+  }
   if (view.marker !== null && view.marker.accuracyM > 0) {
     features.push({
       type: 'Feature',
@@ -183,6 +268,15 @@ export function liveFeatures(view: SessionView): LiveCollection {
       geometry: { type: 'Point', coordinates: pointCopy(point) },
     });
   }
+  const start =
+    map === undefined || !routed ? null : placeOnLevel(map, view.startRef, view.shownLevelRef);
+  if (start !== null) {
+    features.push({
+      type: 'Feature',
+      properties: { role: 'start' },
+      geometry: { type: 'Point', coordinates: pointCopy(start.geometry.coordinates) },
+    });
+  }
   if (view.trail.length >= 2) {
     features.push({
       type: 'Feature',
@@ -193,16 +287,18 @@ export function liveFeatures(view: SessionView): LiveCollection {
   return { type: 'FeatureCollection', features };
 }
 
-type PublicMap = CheckedWayfindingMap['map'];
-
 export interface LevelCollection {
   type: 'FeatureCollection';
   features: unknown[];
 }
 
 /**
- * One level's areas, paths and places as GeoJSON for the three sources, with only what is drawn
- * (a kind, whether a path is one-way): names are DOM markers, never map text.
+ * One level as GeoJSON for the three sources, with only what is drawn (a role, a kind, an area's
+ * category, whether a path is one-way): names are DOM markers, never map text.
+ *
+ * - `level`: on an indoor level its outline, as the floor; outdoors, the buildings' footprints.
+ * - `paths`: outdoors every path; indoors only those vehicles take (a car park's lanes and
+ *   ramps). A walking path indoors runs along a corridor, which is drawn as floor already.
  */
 export function levelFeatures(
   map: PublicMap,
@@ -210,14 +306,42 @@ export function levelFeatures(
 ): Record<(typeof LEVEL_SOURCES)[number], LevelCollection> {
   const key = wayfindingRefKey(levelRef);
   const here = (level: string) => wayfindingRefKey(level) === key;
+  const level = map.levels.features.find(({ properties }) => here(properties.ref));
+  const outdoor = level?.properties.outdoor ?? true;
+  const polygon = (rings: readonly (readonly Readonly<WayfindingCoordinate>[])[]) => ({
+    type: 'Polygon',
+    coordinates: rings.map((ring) => ring.map(pointCopy)),
+  });
   return {
+    level: {
+      type: 'FeatureCollection',
+      features:
+        level === undefined
+          ? []
+          : outdoor
+            ? map.buildings.features.map(({ geometry }) => ({
+                type: 'Feature',
+                properties: { role: 'building' },
+                geometry: polygon(geometry.coordinates),
+              }))
+            : [
+                {
+                  type: 'Feature',
+                  properties: { role: 'floor' },
+                  geometry: polygon(level.geometry.coordinates),
+                },
+              ],
+    },
     areas: {
       type: 'FeatureCollection',
       features: map.areas.features
         .filter(({ properties }) => here(properties.level))
         .map(({ geometry, properties }) => ({
           type: 'Feature',
-          properties: { kind: properties.kind },
+          properties:
+            properties.category === undefined
+              ? { kind: properties.kind }
+              : { kind: properties.kind, category: properties.category },
           geometry: {
             type: 'Polygon',
             coordinates: geometry.coordinates.map((ring) => ring.map(pointCopy)),
@@ -227,21 +351,13 @@ export function levelFeatures(
     paths: {
       type: 'FeatureCollection',
       features: map.paths.features
-        .filter(({ properties }) => here(properties.level))
+        .filter(
+          ({ properties }) => here(properties.level) && (outdoor || properties.modes !== 'walk'),
+        )
         .map(({ geometry, properties }) => ({
           type: 'Feature',
           properties: { oneway: properties.oneway },
           geometry: { type: 'LineString', coordinates: geometry.coordinates.map(pointCopy) },
-        })),
-    },
-    places: {
-      type: 'FeatureCollection',
-      features: map.places.features
-        .filter(({ properties }) => here(properties.level))
-        .map(({ geometry, properties }) => ({
-          type: 'Feature',
-          properties: { kind: properties.kind },
-          geometry: { type: 'Point', coordinates: pointCopy(geometry.coordinates) },
         })),
     },
   };
@@ -249,29 +365,86 @@ export function levelFeatures(
 
 const ROLE = (role: LiveFeature['properties']['role']) => ['==', ['get', 'role'], role];
 
+/** The name of the arrow image src/ui/map-view.ts adds to the map, drawn along the route. */
+export const ROUTE_ARROW_IMAGE = 'route-arrow';
+
+/** The colours src/ui/map-view.ts gives what it draws itself: the arrow, the pin and the ring. */
+export function routeColours(palette: Palette): {
+  readonly route: string;
+  readonly casing: string;
+  readonly destination: string;
+} {
+  const c = COLOURS[palette];
+  return { route: c.route, casing: c.routeCasing, destination: c.destination };
+}
+
+/**
+ * The fill of an area: its category's colour (src/core/categories.ts, the same table as the
+ * panel's swatches) when it has one, else the colour of its kind.
+ */
+function areaFill(palette: Palette): unknown[] {
+  const c = COLOURS[palette];
+  const byKind = [
+    'match',
+    ['get', 'kind'],
+    'building',
+    c.building,
+    'yard',
+    c.yard,
+    'parking',
+    c.parking,
+    ['room', 'shop'],
+    c.room,
+    ['toilet', 'stairs', 'lift', 'escalator'],
+    c.amenityArea,
+    ['corridor', 'lobby'],
+    c.corridor,
+    c.otherArea,
+  ];
+  const byCategory = Object.entries(CATEGORY_COLOURS[palette]).flatMap(([category, colours]) => [
+    category,
+    colours.fill,
+  ]);
+  return ['match', ['coalesce', ['get', 'category'], ''], ...byCategory, byKind];
+}
+
+/** Gap between shops in pixels at zoom 16 and zoom 20, interpolated between. */
+export const GAP_WIDTHS = Object.freeze([0.5, 4] as const);
+
 /** The paint of every layer for a palette, keyed by layer id (also used to switch palettes). */
 export function layerPaint(palette: Palette): Record<string, Record<string, unknown>> {
   const c = COLOURS[palette];
+  const isBuilding = ['==', ['get', 'kind'], 'building'];
+  const isFloor = ['in', ['get', 'kind'], ['literal', ['corridor', 'lobby']]];
   return {
     background: { 'background-color': c.background },
-    'area-fill': {
-      'fill-color': [
-        'match',
-        ['get', 'kind'],
-        'building',
-        c.building,
-        'yard',
-        c.yard,
-        'parking',
-        c.parking,
-        ['room', 'shop', 'toilet', 'stairs', 'lift', 'escalator'],
-        c.room,
-        ['corridor', 'lobby'],
-        c.corridor,
-        c.otherArea,
+    'level-fill': {
+      'fill-color': ['match', ['get', 'role'], 'floor', c.floor, c.building],
+    },
+    // The building's edge, as in the mockup: over the shops' gaps where they meet it.
+    'level-outline': {
+      'line-color': c.areaOutline,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 16, 1.5, 20, 3],
+    },
+    'area-fill': { 'fill-color': areaFill(palette) },
+    // A building's outline, and a gap between everything inside it, as in the mockup.
+    'area-outline': {
+      'line-color': ['case', isBuilding, c.areaOutline, c.gap],
+      // None between pieces of floor: a corridor meets a lobby with no line, as in the mockup.
+      'line-width': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        16,
+        ['case', isBuilding, 1.5, isFloor, 0, GAP_WIDTHS[0]],
+        20,
+        ['case', isBuilding, 3, isFloor, 0, GAP_WIDTHS[1]],
       ],
     },
-    'area-outline': { 'line-color': c.areaOutline, 'line-width': 1 },
+    'destination-outline': {
+      'line-color': c.destination,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 16, 2, 20, 4],
+    },
     'path-casing': { 'line-color': c.roadCasing, 'line-width': width(LINE_WIDTHS.pathCasing) },
     'path-fill': { 'line-color': c.road, 'line-width': width(LINE_WIDTHS.path) },
     'path-oneway': {
@@ -288,6 +461,13 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
     },
     'route-casing': { 'line-color': c.routeCasing, 'line-width': width(LINE_WIDTHS.routeCasing) },
     'route-line': { 'line-color': c.route, 'line-width': width(LINE_WIDTHS.route) },
+    'route-arrows': { 'icon-opacity': 1 },
+    'route-start': {
+      'circle-color': c.routeCasing,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 6, 19, 12],
+      'circle-stroke-color': c.route,
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 14, 3, 19, 5],
+    },
     'step-casing': { 'line-color': c.stepCasing, 'line-width': width(LINE_WIDTHS.stepCasing) },
     'step-line': { 'line-color': c.step, 'line-width': width(LINE_WIDTHS.step) },
     'step-point': {
@@ -301,12 +481,6 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
       'circle-radius': 9,
       'circle-stroke-color': c.routeCasing,
       'circle-stroke-width': 3,
-    },
-    'place-circle': {
-      'circle-color': c.place,
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 5, 19, 10],
-      'circle-stroke-color': c.placeStroke,
-      'circle-stroke-width': 2,
     },
   };
 }
@@ -337,15 +511,18 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
     version: 8,
     name: 'Wayfinding',
     sources: {
+      level: { type: 'geojson', data: EMPTY_COLLECTION },
       areas: { type: 'geojson', data: EMPTY_COLLECTION },
       paths: { type: 'geojson', data: EMPTY_COLLECTION },
-      places: { type: 'geojson', data: EMPTY_COLLECTION },
       [LIVE_SOURCE]: { type: 'geojson', data: EMPTY_COLLECTION },
     },
     layers: [
       layer('background', { type: 'background' }),
+      layer('level-fill', { type: 'fill', source: 'level' }),
       layer('area-fill', { type: 'fill', source: 'areas' }),
-      layer('area-outline', { type: 'line', source: 'areas' }),
+      layer('area-outline', { type: 'line', source: 'areas', layout: ROUND }),
+      layer('level-outline', { type: 'line', source: 'level', layout: ROUND }),
+      live('destination-outline', 'line', 'destination-area', ROUND),
       layer('path-casing', { type: 'line', source: 'paths', layout: ROUND }),
       layer('path-fill', { type: 'line', source: 'paths', layout: ROUND }),
       layer('path-oneway', {
@@ -359,8 +536,17 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
       live('route-line', 'line', 'route', ROUND),
       live('step-casing', 'line', 'step-line', ROUND),
       live('step-line', 'line', 'step-line', ROUND),
+      live('route-arrows', 'symbol', 'route', {
+        'symbol-placement': 'line',
+        'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 16, 60, 20, 90],
+        'icon-image': ROUTE_ARROW_IMAGE,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 19, 1],
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      }),
       live('trail-line', 'line', 'trail', ROUND),
-      layer('place-circle', { type: 'circle', source: 'places' }),
+      live('route-start', 'circle', 'start'),
       live('change-circle', 'circle', 'change'),
       live('step-point', 'circle', 'step-point'),
     ],

@@ -19,83 +19,70 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <header class="masthead">
-      <h1>Wayfinding</h1>
-      <p class="safety">
-        Set your destination before you drive. Keep the phone in a cradle. Site signs and staff come
-        first.
-      </p>
-    </header>
-    <main>
-      <!--
-        The status, then the map right under it (its level picker above it), then the steps, then
-        the choices: choosing a destination scrolls the status to the top, so the route and the
-        dot are in view with what the page says. Everything the map shows is also in the steps and
-        the lists, so the page works with no map.
-      -->
-      <section id="status-panel" class="status-panel" aria-labelledby="status-heading">
-        <h2 id="status-heading" class="visually-hidden">Status</h2>
-        <div aria-live="polite" aria-atomic="true">
-          <p id="status" class="status">Loading the map…</p>
-          <p id="status-detail" class="status-detail" hidden></p>
+    <!--
+      One order for every width: the start and the destination, the ways of travelling, the map,
+      then the sheet (what the page says, the pickers or the route), then the two position
+      buttons. A phone shows them top to bottom; from 56.25rem the map fills the right and the
+      rest is a panel on the left. Everything the map shows is also in the sheet, so the page works
+      with no map.
+    -->
+    <div class="app" id="app">
+      <header id="masthead" class="masthead">
+        <h1 class="visually-hidden">Wayfinding</h1>
+        <p id="safety" class="safety" hidden>
+          Set your destination before you drive. Keep the phone in a cradle. Site signs and staff
+          come first.
+        </p>
+      </header>
+
+      <section id="trip" class="trip" aria-labelledby="trip-heading" hidden>
+        <h2 id="trip-heading" class="visually-hidden">Your route</h2>
+        <div class="trip-card">
+          <button
+            id="start-field"
+            class="trip-field"
+            type="button"
+            aria-expanded="false"
+            aria-controls="choose-panel"
+          >
+            <span class="trip-dot trip-dot--start" aria-hidden="true"></span>
+            <span class="trip-text">
+              <span class="trip-label">From</span>
+              <span id="start-name" class="trip-name">Choose where you are</span>
+              <span id="start-detail" class="trip-detail" hidden></span>
+            </span>
+          </button>
+          <button
+            id="destination-field"
+            class="trip-field"
+            type="button"
+            aria-expanded="false"
+            aria-controls="choose-panel"
+          >
+            <span class="trip-dot trip-dot--end" aria-hidden="true"></span>
+            <span class="trip-text">
+              <span class="trip-label">To</span>
+              <span id="destination-name" class="trip-name">Choose where you are going</span>
+              <span id="destination-detail" class="trip-detail" hidden></span>
+            </span>
+          </button>
+          <button id="swap" class="swap" type="button" aria-label="Swap start and destination">
+            <span id="swap-icon" class="swap-icon"></span>
+          </button>
         </div>
-        <!-- Not live: the length changes with almost every fix. -->
-        <p id="route-length" class="route-length" hidden></p>
-        <p id="position-alert" class="position-alert" aria-live="polite" hidden></p>
-        <p id="position-detail" class="position-detail" hidden></p>
-        <p id="wake-note" class="wake-note" hidden></p>
-      </section>
-
-      <section id="problems" class="problems" aria-labelledby="problems-heading" hidden>
-        <h2 id="problems-heading">The map cannot be shown</h2>
-        <p id="problem-intro"></p>
-        <div id="problem-list"></div>
-      </section>
-
-      <details id="warnings" class="warnings" hidden>
-        <summary id="warning-summary">Warnings about the map files</summary>
-        <div id="warning-list"></div>
-      </details>
-
-      <section id="map-panel" class="map-panel" aria-labelledby="map-heading">
-        <h2 id="map-heading" class="visually-hidden">Map</h2>
-        <div
-          id="level-picker"
-          class="level-picker"
-          role="group"
-          aria-labelledby="level-heading"
-          hidden
-        >
-          <h3 id="level-heading" class="level-heading">Level</h3>
-          <div id="level-buttons" class="level-buttons"></div>
-        </div>
-        <p id="level-shown" class="level-shown" aria-live="polite" hidden></p>
-        <div id="level-notes" class="level-notes"></div>
-        <div id="map" class="map"></div>
-        <p id="map-message" class="map-message" hidden></p>
-      </section>
-
-      <section id="steps-panel" class="steps-panel" aria-labelledby="steps-heading" hidden>
-        <h2 id="steps-heading">Directions</h2>
-        <p class="steps-intro">Choose a step to see where it is on the map.</p>
-        <ol id="steps" class="steps"></ol>
-      </section>
-
-      <section id="choose-panel" class="choose-panel" aria-labelledby="choose-heading">
-        <h2 id="choose-heading" class="visually-hidden">Choose your route</h2>
-        <div id="start-picker"></div>
-        <div id="destination-picker"></div>
         <fieldset id="mode" class="mode">
-          <legend>How are you travelling?</legend>
-          <label class="choice"
-            ><input type="radio" name="mode" value="walk" checked /><span>Walking</span></label
-          >
-          <label class="choice"
-            ><input type="radio" name="mode" value="step_free" /><span>Avoid steps</span></label
-          >
-          <label class="choice"
-            ><input type="radio" name="mode" value="vehicle" /><span>Vehicle</span></label
-          >
+          <legend class="visually-hidden">How are you travelling?</legend>
+          <div class="chips">
+            <label class="chip" data-mode="walk"
+              ><input type="radio" name="mode" value="walk" checked /><span>Walking</span></label
+            >
+            <label class="chip" data-mode="step_free"
+              ><input type="radio" name="mode" value="step_free" /><span>Avoid steps</span></label
+            >
+            <label class="chip" data-mode="vehicle"
+              ><input type="radio" name="mode" value="vehicle" /><span>Vehicle</span></label
+            >
+          </div>
           <div id="height-field" class="height-field" hidden>
             <label for="height">Vehicle height in metres</label>
             <input id="height" type="text" inputmode="decimal" autocomplete="off" />
@@ -106,11 +93,71 @@
           </div>
         </fieldset>
       </section>
-    </main>
-    <nav class="actions" aria-label="Position and map">
-      <button id="locate" type="button" class="action action--primary">Show my position</button>
-      <button id="recentre" type="button" class="action">Recentre</button>
-    </nav>
+
+      <section id="map-panel" class="map-panel" aria-labelledby="map-heading">
+        <h2 id="map-heading" class="visually-hidden">Map</h2>
+        <div
+          id="level-picker"
+          class="level-picker"
+          role="group"
+          aria-labelledby="level-heading"
+          hidden
+        >
+          <h3 id="level-heading" class="visually-hidden">Level</h3>
+          <div id="level-buttons" class="level-buttons"></div>
+        </div>
+        <p id="level-shown" class="visually-hidden" aria-live="polite" hidden></p>
+        <div id="map" class="map"></div>
+        <p id="map-message" class="map-message" hidden></p>
+      </section>
+
+      <section id="sheet" class="sheet" aria-labelledby="sheet-heading">
+        <h2 id="sheet-heading" class="visually-hidden">Directions and places</h2>
+        <div id="status-panel" class="status-panel">
+          <div aria-live="polite" aria-atomic="true">
+            <p id="status" class="status">Loading the map…</p>
+            <p id="status-detail" class="status-detail" hidden></p>
+          </div>
+          <p id="position-alert" class="position-alert" aria-live="polite" hidden></p>
+          <p id="position-detail" class="position-detail" hidden></p>
+          <p id="wake-note" class="wake-note" hidden></p>
+        </div>
+
+        <section id="problems" class="problems" aria-labelledby="problems-heading" hidden>
+          <h2 id="problems-heading">The map cannot be shown</h2>
+          <p id="problem-intro"></p>
+          <div id="problem-list"></div>
+        </section>
+
+        <details id="warnings" class="warnings" hidden>
+          <summary id="warning-summary">Warnings about the map files</summary>
+          <div id="warning-list"></div>
+        </details>
+
+        <div id="choose-panel" class="choose-panel">
+          <div id="start-picker" hidden></div>
+          <div id="destination-picker" hidden></div>
+        </div>
+
+        <section id="steps-panel" class="steps-panel" aria-labelledby="steps-heading" hidden>
+          <h2 id="steps-heading" class="visually-hidden">Directions</h2>
+          <!-- Not live: the length changes with almost every fix. -->
+          <p id="route-summary" class="route-summary" hidden>
+            <span id="summary-distance" class="summary-distance"></span>
+            <span id="summary-detail" class="summary-detail"></span>
+          </p>
+          <p id="summary-pace" class="summary-pace" hidden></p>
+          <div id="level-notes" class="level-notes"></div>
+          <p class="steps-intro">Choose a step to see where it is on the map.</p>
+          <ol id="steps" class="steps"></ol>
+        </section>
+      </section>
+
+      <nav class="actions" aria-label="Position and map">
+        <button id="locate" type="button" class="action action--primary">Show my position</button>
+        <button id="recentre" type="button" class="action">Recentre</button>
+      </nav>
+    </div>
     <noscript>Wayfinding needs JavaScript.</noscript>
     <script type="module" src="/src/index.ts"></script>
   </body>

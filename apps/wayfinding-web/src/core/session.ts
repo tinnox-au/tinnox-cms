@@ -37,6 +37,7 @@ import {
   type StepView,
   type TextPart,
 } from './steps.ts';
+import { routeSummary, type RouteSummary } from './summary.ts';
 
 // Every decision of the phone page, with no DOM and no map library: a reducer over the events the
 // page sees (map loaded or failed, a start, a destination, a way of travelling, a level or a step
@@ -135,6 +136,11 @@ export interface Site {
   readonly opening: LevelEntry | null;
   /** True when any path is for walking: a map of roads alone (format 1) has none. */
   readonly walkable: boolean;
+  /**
+   * True when any path or connector takes vehicles: only then does the page offer a vehicle's
+   * route and say what to do before driving.
+   */
+  readonly drivable: boolean;
   /** The footprints of the public buildings: a position inside one, or touching one, is indoors. */
   readonly buildings: readonly { readonly ref: string; readonly rings: Rings }[];
   /** The outlines of the outdoor levels, with the level each belongs to. */
@@ -222,6 +228,8 @@ export type SessionEvent =
   | { readonly type: 'map_failed' }
   | { readonly type: 'start_chosen'; readonly start: StartChoice | null }
   | { readonly type: 'destination_chosen'; readonly ref: string | null }
+  /** The start and the destination change places (only when `canSwap`). */
+  | { readonly type: 'swap_requested' }
   | { readonly type: 'mode_chosen'; readonly mode: TravelMode }
   /** The vehicle's height as typed; null or anything but a usable height clears it. */
   | { readonly type: 'height_set'; readonly heightM: number | null }
@@ -270,6 +278,9 @@ export function siteOf(checked: CheckedWayfindingMap): Site {
     kiosk: kiosks.length === 1 ? (kiosks[0] ?? null) : null,
     opening: openingLevel(levels),
     walkable: checked.map.paths.features.some(({ properties }) => properties.modes !== 'vehicle'),
+    drivable:
+      checked.map.paths.features.some(({ properties }) => properties.modes !== 'walk') ||
+      checked.map.connectors.features.some(({ properties }) => properties.modes !== 'walk'),
     buildings: checked.map.buildings.features.map(({ geometry, properties }) => ({
       ref: properties.ref,
       rings: geometry.coordinates,
@@ -614,6 +625,19 @@ function positionFailed(state: SessionState, reason: PositionFailure): SessionSt
   }
 }
 
+/**
+ * Whether the start and the destination can change places: there is a map, at least one of them
+ * is chosen, the start is a place and not the position (a route never ends at the position), and
+ * that place is one a person can ask to go to (a kiosk is a start only).
+ */
+export function canSwap(state: SessionState): boolean {
+  if (state.site === null) return false;
+  if (state.start?.kind === 'gps') return false;
+  if (state.start === null) return state.destinationRef !== null;
+  const startKey = wayfindingRefKey(state.start.ref);
+  return state.site.destinations.some((place) => wayfindingRefKey(place.ref) === startKey);
+}
+
 export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
   switch (event.type) {
     case 'map_loaded': {
@@ -648,7 +672,12 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         // to be on that level, whichever level is looked at afterwards.
         const level = gpsLevel(state.site);
         if (level === null) return state;
-        return withPlan({ ...state, start: { kind: 'gps', levelRef: level.ref } }, state);
+        // The map shows the level the position is on: the map opens indoors (openingLevel),
+        // where the dot is never drawn.
+        return withPlan(
+          { ...state, start: { kind: 'gps', levelRef: level.ref }, shownLevel: level.ref },
+          state,
+        );
       }
       const origin = placeOf(state.site, event.start.ref);
       return origin === null
@@ -666,6 +695,20 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       return chosen === undefined
         ? state
         : withPlan({ ...state, destinationRef: chosen.ref }, state);
+    }
+    case 'swap_requested': {
+      if (!canSwap(state)) return state;
+      const from = state.start?.kind === 'place' ? state.start.ref : null;
+      const to = state.destinationRef;
+      return withPlan(
+        {
+          ...state,
+          start: to === null ? null : { kind: 'place', ref: to },
+          fallbackRef: to ?? state.fallbackRef,
+          destinationRef: from,
+        },
+        state,
+      );
     }
     case 'mode_chosen':
       return event.mode === state.mode ? state : withPlan({ ...state, mode: event.mode }, state);
@@ -690,8 +733,21 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       if (step === undefined) return state;
       return { ...state, selectedStep: event.index, shownLevel: step.level.ref };
     }
-    case 'tracking_requested':
-      return { ...state, tracking: 'on', positionTrouble: null };
+    case 'tracking_requested': {
+      // Asked for the first time with no route on screen, the map moves to the level the
+      // position is drawn on. Asked again (the page coming back) or with a route shown, the
+      // level stays where the person or the route put it.
+      const level =
+        state.tracking !== 'on' && state.plan.kind !== 'route' && state.site !== null
+          ? gpsLevel(state.site)
+          : null;
+      return {
+        ...state,
+        tracking: 'on',
+        positionTrouble: null,
+        shownLevel: level?.ref ?? state.shownLevel,
+      };
+    }
     case 'fix_received': {
       if (!isUsableFix(event.fix)) return state;
       // A fix older than the newest one came late (or from a clock that went back): dropped.
@@ -756,6 +812,10 @@ export interface SessionView {
    * every fix, and would drown out the position alerts.
    */
   readonly routeLength: string | null;
+  /** How far, about how long and whether there are steps, for the same route; null with none. */
+  readonly summary: RouteSummary | null;
+  /** True when the start and the destination can change places. */
+  readonly canSwap: boolean;
   /** A problem with the position, announced when it changes; null when there is none. */
   readonly positionAlert: string | null;
   /** Accuracy and age of the last fix. Not announced: it changes every second. */
@@ -1137,6 +1197,11 @@ export function viewSession(state: SessionState, now: number): SessionView {
     statusDetail: detail === null ? null : partsText(detail),
     statusDetailParts: detail,
     routeLength: route !== null && !route.offMap ? formatMetres(route.route.lengthM) : null,
+    summary:
+      route !== null && !route.offMap && site !== null
+        ? routeSummary(route.route, site.checked.map)
+        : null,
+    canSwap: canSwap(state),
     positionAlert:
       position.alert ??
       (state.tracking === 'on' && indoors && state.fix !== null && !isStale(state.fix, now)

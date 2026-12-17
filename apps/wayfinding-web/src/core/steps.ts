@@ -26,7 +26,39 @@ export function partsText(parts: readonly TextPart[]): string {
   return parts.map((part) => part.text).join('');
 }
 
+/** The picture beside a step: which way it goes, a change of level, or the arrival. */
+export type StepIcon = 'straight' | 'left' | 'right' | 'around' | 'level' | 'arrive';
+
+/**
+ * The step's picture, from its kind and its turn: a change of level for a lift, stairs and the
+ * like; the arrival; otherwise the way the step turns (a start says which way to turn on reaching
+ * the path), straight on when it turns neither way. A door is gone through straight on.
+ */
+export function stepIcon(step: Pick<WayfindingStepV2, 'kind' | 'turn'>): StepIcon {
+  if (step.kind === 'change_level') return 'level';
+  if (step.kind === 'arrive') return 'arrive';
+  switch (step.turn) {
+    case 'slight_left':
+    case 'left':
+    case 'sharp_left':
+    case 'keep_left':
+      return 'left';
+    case 'slight_right':
+    case 'right':
+    case 'sharp_right':
+    case 'keep_right':
+      return 'right';
+    case 'around':
+    case 'follow_back':
+      return 'around';
+    case 'keep_middle':
+    case null:
+      return 'straight';
+  }
+}
+
 export interface StepView {
+  readonly icon: StepIcon;
   readonly parts: readonly TextPart[];
   /** `parts` joined: the sentence, for comparing one list of steps with another. */
   readonly text: string;
@@ -52,6 +84,7 @@ export function stepViews(
   return steps.map((step, index) => {
     const parts = stepParts(step);
     return {
+      icon: stepIcon(step),
       parts,
       text: partsText(parts),
       levelRef: step.level.ref,
@@ -65,7 +98,9 @@ export function stepViews(
 
 /** The steps on one list, as one string: what the page compares to know the list changed. */
 export function stepsSignature(steps: readonly StepView[]): string {
-  return steps.map((step) => `${step.levelRef}|${step.needsMap ? 1 : 0}|${step.text}`).join('\n');
+  return steps
+    .map((step) => `${step.levelRef}|${step.icon}|${step.needsMap ? 1 : 0}|${step.text}`)
+    .join('\n');
 }
 
 const CONNECTOR_WORDS: Readonly<Record<string, string>> = {

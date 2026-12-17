@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wayfinding look: mockup</title>
+<style>
+  :root { --ink:#1d2330; --muted:#5b6474; --line:#dfe3ea; --accent:#1f5eff; --panel:#ffffff; --page:#eceef2; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px; background:var(--page); color:var(--ink); font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.note { margin:0 0 24px; color:var(--muted); max-width:70ch; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+  .row { display:flex; gap:36px; flex-wrap:wrap; align-items:flex-start; }
+  svg text { font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+
+  /* phone */
+  .phone { width:390px; height:800px; background:var(--panel); border-radius:36px; border:10px solid #151821; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+  .card { margin:12px; padding:10px 12px; border:1px solid var(--line); border-radius:16px; background:#fff; box-shadow:0 2px 8px rgba(20,30,50,.08); position:relative; }
+  .field { display:flex; align-items:center; gap:10px; padding:7px 0; }
+  .field + .field { border-top:1px solid var(--line); }
+  .dot { width:12px; height:12px; border-radius:50%; border:3px solid var(--accent); flex:none; }
+  .dot.end { background:#d81b60; border-color:#d81b60; }
+  .field small { display:block; color:var(--muted); font-size:12px; }
+  .swap { position:absolute; right:12px; top:50%; transform:translateY(-50%); width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:#fff; display:grid; place-items:center; font-size:16px; }
+  .chips { display:flex; gap:8px; padding:0 12px 10px; }
+  .chip { padding:7px 14px; border-radius:999px; border:1px solid var(--line); background:#fff; font-size:14px; }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .mapwrap { flex:1; position:relative; min-height:0; }
+  .mapwrap svg { width:100%; height:100%; display:block; }
+  .levels { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
+  .levels.h { flex-direction:row; left:16px; top:16px; }
+  .lv { min-width:44px; height:44px; padding:0 12px; border-radius:22px; background:#fff; border:1px solid var(--line); display:grid; place-items:center; font-weight:600; font-size:14px; box-shadow:0 1px 4px rgba(20,30,50,.12); }
+  .lv.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .sheet { border-top:1px solid var(--line); padding:12px 16px 18px; background:#fff; border-radius:18px 18px 0 0; box-shadow:0 -4px 14px rgba(20,30,50,.10); }
+  .sum { display:flex; align-items:baseline; gap:10px; margin-bottom:8px; }
+  .sum b { font-size:22px; }
+  .sum span { color:var(--muted); }
+  ol.steps { margin:0; padding:0; list-style:none; }
+  ol.steps li { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  ol.steps li.now { font-weight:600; }
+  .ic { width:28px; height:28px; border-radius:50%; background:#e8eeff; color:var(--accent); display:grid; place-items:center; flex:none; font-size:15px; }
+  li.now .ic { background:var(--accent); color:#fff; }
+
+  /* kiosk */
+  .kiosk { width:1120px; height:640px; background:#fff; border-radius:14px; border:10px solid #151821; overflow:hidden; display:flex; position:relative; }
+  .side { width:320px; padding:18px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:14px; }
+  .search { padding:13px 16px; border-radius:999px; background:#f1f3f6; color:var(--muted); font-size:16px; }
+  .cats { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .cat { padding:12px; border:1px solid var(--line); border-radius:12px; display:flex; align-items:center; gap:10px; font-size:15px; }
+  .sw { width:16px; height:16px; border-radius:5px; flex:none; }
+  .pop { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .tile { border:1px solid var(--line); border-radius:12px; padding:10px 6px; text-align:center; font-size:12px; }
+  .badge { width:44px; height:44px; border-radius:50%; margin:0 auto 6px; display:grid; place-items:center; color:#fff; font-weight:700; font-size:15px; }
+  .zoom { position:absolute; right:16px; bottom:16px; display:flex; flex-direction:column; gap:6px; }
+  .here { margin-top:auto; padding:12px; background:#e8eeff; border-radius:12px; font-size:14px; }
+</style>
+</head>
+<body>
+<h1>Wayfinding look: mockup for approval</h1>
+<p class="note">A picture only, not the working page. The shopping centre and its brands are invented. Everything outside the building is drawn from our own map, with no outside map supplier.</p>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="floor" viewBox="0 0 1000 620">
+      <!-- outside -->
+      <rect width="1000" height="620" fill="#eef1ea"/>
+      <rect x="0" y="548" width="1000" height="52" fill="#fff"/>
+      <text x="500" y="580" text-anchor="middle" font-size="13" fill="#8a909c" letter-spacing="3">STATION STREET</text>
+      <rect x="18" y="0" width="46" height="548" fill="#fff"/>
+      <text transform="translate(46 300) rotate(-90)" text-anchor="middle" font-size="13" fill="#8a909c" letter-spacing="3">MILL LANE</text>
+      <rect x="300" y="18" width="400" height="66" rx="6" fill="#dcdfe4"/>
+      <g stroke="#fff" stroke-width="2"><path d="M330 18v26M360 18v26M390 18v26M420 18v26M450 18v26M550 18v26M580 18v26M610 18v26M640 18v26M670 18v26M330 58v26M360 58v26M390 58v26M420 58v26M450 58v26M550 58v26M580 58v26M610 58v26M640 58v26M670 58v26"/></g>
+      <circle cx="500" cy="51" r="14" fill="#2d6cdf"/><text x="500" y="56" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">P</text>
+      <rect x="90" y="20" width="180" height="60" rx="20" fill="#cfe5c2"/>
+      <rect x="730" y="20" width="200" height="60" rx="20" fill="#cfe5c2"/>
+      <rect x="90" y="490" width="330" height="40" rx="16" fill="#cfe5c2"/>
+      <rect x="580" y="490" width="330" height="40" rx="16" fill="#cfe5c2"/>
+      <rect x="440" y="470" width="120" height="78" fill="#e4e1d8"/>
+      <rect x="470" y="84" width="60" height="26" fill="#e4e1d8"/>
+      <!-- taxi and bus -->
+      <g font-size="11" fill="#5b6474"><circle cx="610" cy="566" r="11" fill="#1d2330"/><text x="610" y="570" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">T</text><text x="628" y="570">Taxi rank</text>
+      <circle cx="330" cy="566" r="11" fill="#1d2330"/><text x="330" y="570" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">B</text><text x="348" y="570">Bus stop</text></g>
+      <!-- building -->
+      <rect x="120" y="110" width="760" height="360" rx="6" fill="#f8f6f1" stroke="#9aa0ab" stroke-width="2.5"/>
+      <circle cx="500" cy="290" r="52" fill="#fff" stroke="#e3dfd4" stroke-width="2"/>
+      <text x="500" y="324" text-anchor="middle" font-size="9.5" fill="#8a909c">Centre Court</text>
+      <g stroke="#fff" stroke-width="3">
+        <!-- anchors -->
+        <rect x="120" y="110" width="150" height="360" fill="#343947"/>
+        <rect x="730" y="110" width="150" height="360" fill="#343947"/>
+        <!-- top row -->
+        <rect x="270" y="110" width="70" height="140" fill="#cdbff0"/>
+        <rect x="340" y="110" width="65" height="140" fill="#cdbff0"/>
+        <rect x="405" y="110" width="65" height="140" fill="#a8dcd3"/>
+        <rect x="530" y="110" width="70" height="140" fill="#f7c58a"/>
+        <rect x="600" y="110" width="65" height="140" fill="#f7c58a"/>
+        <rect x="665" y="110" width="65" height="140" fill="#b9cfe8"/>
+        <!-- bottom row -->
+        <rect x="270" y="330" width="80" height="140" fill="#f7c58a"/>
+        <rect x="350" y="330" width="60" height="140" fill="#cdbff0"/>
+        <rect x="410" y="330" width="60" height="140" fill="#dcdfe4"/>
+        <rect x="530" y="330" width="60" height="140" fill="#dcdfe4"/>
+        <rect x="590" y="330" width="70" height="140" fill="#f4b8cf"/>
+        <rect x="660" y="330" width="70" height="140" fill="#b9cfe8"/>
+      </g>
+      <!-- anchor names -->
+      <text x="195" y="286" text-anchor="middle" font-size="19" font-weight="700" fill="#fff" font-family="Georgia,serif">Harlow</text>
+      <text x="195" y="308" text-anchor="middle" font-size="19" font-weight="700" fill="#fff" font-family="Georgia,serif">&amp; Finch</text>
+      <text x="805" y="286" text-anchor="middle" font-size="17" font-weight="800" fill="#9be28c">GREENWAY</text>
+      <text x="805" y="306" text-anchor="middle" font-size="12" fill="#fff" letter-spacing="3">MARKET</text>
+      <!-- badges and names -->
+      <g font-size="10.5" fill="#1d2330" text-anchor="middle">
+        <g><circle cx="305" cy="165" r="15" fill="#fff"/><text x="305" y="169" font-weight="800" fill="#5b3fc4" font-size="11">Lo</text><text x="305" y="200">Loom</text></g>
+        <g><circle cx="372" cy="165" r="15" fill="#fff"/><text x="372" y="169" font-weight="800" fill="#5b3fc4" font-size="11">SS</text><text x="372" y="198">Sole</text><text x="372" y="211">Street</text></g>
+        <g><circle cx="437" cy="165" r="15" fill="#fff"/><text x="437" y="170" font-weight="800" fill="#0f8a78" font-size="14">+</text><text x="437" y="198">Bright</text><text x="437" y="211">Pharmacy</text></g>
+        <g><circle cx="565" cy="165" r="15" fill="#fff"/><text x="565" y="169" font-weight="800" fill="#c7641a" font-size="11">BT</text><text x="565" y="198">Bean</text><text x="565" y="211">Theory</text></g>
+        <g><circle cx="632" cy="165" r="15" fill="#fff"/><text x="632" y="169" font-weight="800" fill="#c7641a" font-size="11">Ko</text><text x="632" y="198">Koto</text><text x="632" y="211">Sushi</text></g>
+        <g><circle cx="697" cy="165" r="15" fill="#fff"/><text x="697" y="169" font-weight="800" fill="#2c5c9c" font-size="11">V</text><text x="697" y="198">Volt</text><text x="697" y="211">Mobile</text></g>
+        <g><circle cx="310" cy="395" r="15" fill="#fff"/><text x="310" y="399" font-weight="800" fill="#c7641a" font-size="11">MG</text><text x="310" y="428">Mesa Grill</text></g>
+        <g><circle cx="380" cy="395" r="15" fill="#fff"/><text x="380" y="399" font-weight="800" fill="#5b3fc4" font-size="11">Ti</text><text x="380" y="428">Tidal</text><text x="380" y="441">Swim</text></g>
+        <g><circle cx="625" cy="395" r="15" fill="#fff"/><text x="625" y="399" font-weight="800" fill="#b8245f" font-size="11">Or</text><text x="625" y="428">Orbit</text><text x="625" y="441">Toys</text></g>
+        <g><circle cx="695" cy="395" r="15" fill="#fff"/><text x="695" y="399" font-weight="800" fill="#2c5c9c" font-size="11">NB</text><text x="695" y="428">Northside</text><text x="695" y="441">Books</text></g>
+      </g>
+      <!-- amenities -->
+      <g text-anchor="middle" font-size="10" fill="#fff" font-weight="700">
+        <circle cx="440" cy="375" r="12" fill="#1d2330"/><text x="440" y="379">WC</text>
+        <circle cx="440" cy="425" r="12" fill="#1d2330"/><text x="440" y="429">♿</text>
+        <circle cx="560" cy="375" r="12" fill="#1d2330"/><text x="560" y="379">Lift</text>
+        <circle cx="560" cy="425" r="12" fill="#1d2330"/><text x="560" y="429">Esc</text>
+        <circle cx="500" cy="290" r="13" fill="#1f5eff"/><text x="500" y="295" font-size="14">i</text>
+      </g>
+      <!-- entrances -->
+      <g font-size="10" fill="#5b6474" text-anchor="middle">
+        <path d="M486 470h28" stroke="#f8f6f1" stroke-width="5"/><path d="M486 110h28" stroke="#f8f6f1" stroke-width="5"/>
+        <text x="500" y="488">South entrance</text><text x="500" y="102">North entrance</text>
+      </g>
+    </symbol>
+
+    <symbol id="route" viewBox="0 0 1000 620">
+      <path d="M500 462 L500 318 Q500 300 518 300 L614 300 Q632 300 632 282 L632 256" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M500 462 L500 318 Q500 300 518 300 L614 300 Q632 300 632 282 L632 256" fill="none" stroke="#1f5eff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M496 432l4-5 4 5M496 400l4-5 4 5M496 368l4-5 4 5M496 336l4-5 4 5"/>
+        <path d="M540 296l5 4-5 4M572 296l5 4-5 4M602 296l5 4-5 4"/>
+      </g>
+      <circle cx="500" cy="462" r="9" fill="#fff" stroke="#1f5eff" stroke-width="4"/>
+      <path d="M632 222c-10 0-17 7-17 16 0 12 17 26 17 26s17-14 17-26c0-9-7-16-17-16z" fill="#d81b60" stroke="#fff" stroke-width="2"/>
+      <circle cx="632" cy="238" r="5" fill="#fff"/>
+      <rect x="600" y="110" width="65" height="140" fill="none" stroke="#d81b60" stroke-width="3"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="row">
+  <div>
+    <h2>Phone: a route is showing</h2>
+    <div class="phone">
+      <div class="card">
+        <div class="field"><span class="dot"></span><div>South entrance<small>Ground</small></div></div>
+        <div class="field"><span class="dot end"></span><div>Koto Sushi<small>Ground · Food</small></div></div>
+        <div class="swap" aria-label="Swap">⇅</div>
+      </div>
+      <div class="chips"><span class="chip on">Walking</span><span class="chip">Avoid steps</span></div>
+      <div class="mapwrap">
+        <svg viewBox="395 142 330 330" preserveAspectRatio="xMidYMid slice"><use href="#floor" x="0" y="0" width="1000" height="620"/><use href="#route" x="0" y="0" width="1000" height="620"/></svg>
+        <div class="levels"><span class="lv">L2</span><span class="lv">L1</span><span class="lv on">G</span><span class="lv">B1</span></div>
+      </div>
+      <div class="sheet">
+        <div class="sum"><b>85 m</b><span>about 1 min · no steps</span></div>
+        <ol class="steps">
+          <li class="now"><span class="ic">↑</span><span>From the South entrance, go straight for 45 m</span></li>
+          <li><span class="ic">↱</span><span>Turn right at Centre Court</span></li>
+          <li><span class="ic">●</span><span>Koto Sushi is on your left after 35 m</span></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <h2>Kiosk and wide screens: browsing</h2>
+    <div class="kiosk">
+      <div class="side">
+        <div class="search">🔍  Search shops and services</div>
+        <div class="cats">
+          <div class="cat"><span class="sw" style="background:#cdbff0"></span>Fashion</div>
+          <div class="cat"><span class="sw" style="background:#f7c58a"></span>Food</div>
+          <div class="cat"><span class="sw" style="background:#a8dcd3"></span>Health</div>
+          <div class="cat"><span class="sw" style="background:#b9cfe8"></span>Services</div>
+          <div class="cat"><span class="sw" style="background:#f4b8cf"></span>Kids</div>
+          <div class="cat"><span class="sw" style="background:#dcdfe4"></span>Amenities</div>
+        </div>
+        <h2 style="margin:4px 0 0">Popular</h2>
+        <div class="pop">
+          <div class="tile"><div class="badge" style="background:#c7641a">BT</div>Bean Theory</div>
+          <div class="tile"><div class="badge" style="background:#5b3fc4">Lo</div>Loom</div>
+          <div class="tile"><div class="badge" style="background:#b8245f">Or</div>Orbit Toys</div>
+        </div>
+        <div class="here"><b>You are here:</b> Centre Court, Ground</div>
+      </div>
+      <div class="mapwrap">
+        <svg viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice"><use href="#floor" x="0" y="0" width="1000" height="620"/></svg>
+        <div class="levels h"><span class="lv">Level 2</span><span class="lv">Level 1</span><span class="lv on">Ground</span><span class="lv">Car park</span><span class="lv">Outside</span></div>
+        <div class="zoom"><span class="lv">+</span><span class="lv">−</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

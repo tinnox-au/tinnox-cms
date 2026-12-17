@@ -1,10 +1,20 @@
-import { wayfindingRefKey } from '@tinnox/contracts';
-import { categoryGroups, searchPlaces, SEARCH_LIMIT, type PlaceEntry } from '../core/places.ts';
+import { wayfindingRefKey, type WayfindingCategoryV2 } from '@tinnox/contracts';
+import { CATEGORY_COLOURS } from '../core/categories.ts';
+import {
+  categoryChoices,
+  categoryGroups,
+  placeDetail,
+  searchPlaces,
+  SEARCH_LIMIT,
+  type PlaceEntry,
+} from '../core/places.ts';
 import { el } from './dom.ts';
+import { icon } from './icons.ts';
 
-// A place picker: a search box, its results, and the places by category. Everything is a real
-// button, list or details element, so it works with a keyboard and a screen reader and with no
-// map. Names and codes are set as text only.
+// A place picker: a search box and its results, the categories of the map's look (plan 5.2.1)
+// as buttons with their colour, and the places by type. Everything is a real button, list or
+// details element, so it works with a keyboard and a screen reader and with no map. Names and
+// codes are set as text only.
 
 export interface PlacePickerOptions {
   /** Prefix of the element ids of this picker, so each label points at its own input. */
@@ -19,6 +29,8 @@ export interface PlacePickerOptions {
     readonly note: string;
     readonly onChoose: () => void;
   };
+  /** Called when the person closes the picker without choosing; no close button without it. */
+  readonly onClose?: () => void;
 }
 
 export interface PlacePicker {
@@ -32,13 +44,16 @@ export interface PlacePicker {
     readonly extraChosen: boolean;
     readonly chosenName: string | null;
   }): void;
+  /** Whether the close button is offered (there is something to go back to). */
+  setClosable(closable: boolean): void;
+  /** Moves the focus to the search box. */
+  focus(): void;
 }
 
 function placeButton(place: PlaceEntry, onChoose: (ref: string) => void): HTMLLIElement {
-  const meta = [place.levelLabel, place.code].filter((part): part is string => part !== null);
   const button = el('button', { className: 'place' }, [
     el('span', { className: 'place-name', text: place.name }),
-    el('span', { className: 'place-meta', text: meta.join(' · ') }),
+    el('span', { className: 'place-meta', text: placeDetail(place) }),
   ]);
   button.type = 'button';
   button.dataset['ref'] = place.ref;
@@ -47,11 +62,32 @@ function placeButton(place: PlaceEntry, onChoose: (ref: string) => void): HTMLLI
   return el('li', {}, [button]);
 }
 
+/**
+ * A swatch in the category's colour, light and dark, through CSSOM custom properties (the content
+ * policy refuses a style attribute; it allows the object model). The stylesheet picks the one for
+ * the palette in use, so the colours stay in the one table of categories.ts.
+ */
+export function swatch(category: WayfindingCategoryV2): HTMLSpanElement {
+  const node = el('span', { className: 'swatch' });
+  node.setAttribute('aria-hidden', 'true');
+  node.style.setProperty('--swatch-light', CATEGORY_COLOURS.light[category].fill);
+  node.style.setProperty('--swatch-dark', CATEGORY_COLOURS.dark[category].fill);
+  return node;
+}
+
 export function placePicker(options: PlacePickerOptions): PlacePicker {
   const { id, places, onChoose } = options;
   let chosenKey: string | null = null;
 
   const heading = el('h2', { className: 'picker-heading', text: options.heading });
+  heading.id = `${id}-heading`;
+  const close = el('button', { className: 'picker-close' }, [
+    icon('close'),
+    el('span', { text: 'Close' }),
+  ]);
+  close.type = 'button';
+  close.hidden = true;
+  if (options.onClose !== undefined) close.addEventListener('click', options.onClose);
   const chosen = el('p', { className: 'picker-chosen' });
 
   const mark = () => {
@@ -62,10 +98,6 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
         String(ref !== undefined && chosenKey !== null && wayfindingRefKey(ref) === chosenKey),
       );
     }
-  };
-
-  const choose = (ref: string) => {
-    onChoose(ref);
   };
 
   let extraButton: HTMLButtonElement | null = null;
@@ -85,16 +117,74 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.enterKeyHint = 'search';
-  const label = el('label', { className: 'picker-label', text: 'Search by name or code' });
+  input.placeholder = 'Search by name or code';
+  const label = el('label', { className: 'visually-hidden', text: 'Search by name or code' });
   label.htmlFor = input.id;
+  const searchField = el('div', { className: 'search-field' }, [
+    icon('search', 'icon search-icon'),
+    input,
+  ]);
   const count = el('p', { className: 'picker-count' });
   count.setAttribute('role', 'status');
   const results = el('ul', { className: 'place-list' });
+  // A category's places go under the buttons, so choosing one moves none of them.
+  const categoryResults = el('ul', { className: 'place-list' });
+
+  // The categories of the map's look, as buttons; none for a map that has none.
+  const choices = categoryChoices(places);
+  let chosenCategory: WayfindingCategoryV2 | null = null;
+  const categoryButtons = new Map<WayfindingCategoryV2, HTMLButtonElement>();
+  const categoryHeading = el('h3', { className: 'picker-subheading', text: 'Categories' });
+  categoryHeading.id = `${id}-categories`;
+  const categoryGrid = el(
+    'div',
+    { className: 'category-grid' },
+    choices.map((choice) => {
+      const button = el('button', { className: 'category-button' }, [
+        swatch(choice.category),
+        el('span', { text: choice.name }),
+      ]);
+      button.type = 'button';
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => {
+        showCategory(chosenCategory === choice.category ? null : choice.category);
+      });
+      categoryButtons.set(choice.category, button);
+      return button;
+    }),
+  );
+  categoryGrid.setAttribute('role', 'group');
+  const categoryCount = el('p', { className: 'picker-count' });
+  categoryCount.setAttribute('role', 'status');
+  categoryGrid.setAttribute('aria-labelledby', categoryHeading.id);
+
+  const showCategory = (category: WayfindingCategoryV2 | null) => {
+    chosenCategory = category;
+    for (const [key, button] of categoryButtons) {
+      button.setAttribute('aria-pressed', String(key === category));
+    }
+    const choice = choices.find((entry) => entry.category === category);
+    if (choice === undefined) {
+      categoryResults.replaceChildren();
+      categoryCount.textContent = '';
+      return;
+    }
+    if (input.value !== '') {
+      input.value = '';
+      results.replaceChildren();
+      count.textContent = '';
+    }
+    categoryResults.replaceChildren(...choice.places.map((place) => placeButton(place, onChoose)));
+    const n = choice.places.length;
+    categoryCount.textContent = `${n} place${n === 1 ? '' : 's'} in ${choice.name}.`;
+    mark();
+  };
 
   const showResults = () => {
     const query = input.value;
+    if (chosenCategory !== null) showCategory(null);
     const { matches, total } = searchPlaces(places, query);
-    results.replaceChildren(...matches.map((place) => placeButton(place, choose)));
+    results.replaceChildren(...matches.map((place) => placeButton(place, onChoose)));
     if (query.trim() === '') count.textContent = '';
     else if (total === 0)
       count.textContent = 'No place matches that. Check the spelling, or browse below.';
@@ -105,8 +195,11 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
   };
   input.addEventListener('input', showResults);
 
-  const browse = el('h3', { className: 'picker-subheading', text: 'Or browse by type' });
-  const categories = el(
+  const browse = el('h3', {
+    className: 'picker-subheading',
+    text: choices.length > 0 ? 'More places' : 'Or browse by type',
+  });
+  const groups = el(
     'div',
     { className: 'category-list' },
     categoryGroups(places).map((group) => {
@@ -118,7 +211,7 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
       // The list is built when the group is first opened: a large map has hundreds of places.
       details.addEventListener('toggle', () => {
         if (details.open && list.childElementCount === 0) {
-          list.replaceChildren(...group.places.map((place) => placeButton(place, choose)));
+          list.replaceChildren(...group.places.map((place) => placeButton(place, onChoose)));
           mark();
         }
       });
@@ -127,18 +220,18 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
   );
 
   const root = el('section', { className: 'picker' }, [
-    heading,
+    el('div', { className: 'picker-head' }, [heading, close]),
     chosen,
     ...extraBlock,
     label,
-    input,
+    searchField,
     count,
     results,
+    ...(choices.length > 0 ? [categoryHeading, categoryGrid, categoryCount, categoryResults] : []),
     browse,
-    categories,
+    groups,
   ]);
-  root.setAttribute('aria-labelledby', `${id}-heading`);
-  heading.id = `${id}-heading`;
+  root.setAttribute('aria-labelledby', heading.id);
 
   return {
     element: root,
@@ -154,6 +247,12 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
       );
       extraButton?.setAttribute('aria-pressed', String(state.extraChosen));
       mark();
+    },
+    setClosable(closable) {
+      close.hidden = !closable || options.onClose === undefined;
+    },
+    focus() {
+      input.focus();
     },
   };
 }

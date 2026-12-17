@@ -1009,6 +1009,9 @@ describe('describeWayfindingRouteV2: properties', () => {
       }),
       { numRuns: 600 },
     );
-    expect(merged).toBeGreaterThan(200);
+    // That the property was not empty. Every run draws a fresh seed, and the share of clusters
+    // that pass the filters varies with it: CI once counted 195 of 600. The floor is far under
+    // what any seed gives, and still far above none.
+    expect(merged).toBeGreaterThan(100);
   });
 });

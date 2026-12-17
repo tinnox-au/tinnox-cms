@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   boundsOf,
+  boxCentre,
   circleRing,
   distanceBetweenM,
+  heightNorthSouthM,
   levelBounds,
+  levelOutlineBounds,
   mapBounds,
+  pointInPolygon,
   recentreBounds,
+  smallestAreaAt,
+  widthEastWestM,
 } from './geometry.ts';
 import { at, devChecked, shoppingCentre } from './site.test-support.ts';
 
@@ -97,5 +103,95 @@ describe('circleRing', () => {
     for (const radius of [0, -3, Number.NaN, Number.POSITIVE_INFINITY]) {
       for (const point of circleRing(at(0, 0), radius, 8)) expect(point).toEqual(at(0, 0));
     }
+  });
+});
+
+describe('pointInPolygon', () => {
+  const square = [at(0, 0), at(10, 0), at(10, 10), at(0, 10), at(0, 0)];
+  const hole = [at(4, 4), at(6, 4), at(6, 6), at(4, 6), at(4, 4)];
+
+  it('is true inside a ring and false outside it', () => {
+    expect(pointInPolygon(at(5, 5), [square])).toBe(true);
+    expect(pointInPolygon(at(0.1, 9.9), [square])).toBe(true);
+    expect(pointInPolygon(at(11, 5), [square])).toBe(false);
+    expect(pointInPolygon(at(5, -0.1), [square])).toBe(false);
+  });
+
+  it('counts a point in a hole as outside, and one between the hole and the edge as inside', () => {
+    expect(pointInPolygon(at(5, 5), [square, hole])).toBe(false);
+    expect(pointInPolygon(at(2, 5), [square, hole])).toBe(true);
+  });
+
+  it('takes a concave ring: a point in the notch of an L is outside', () => {
+    const ell = [at(0, 0), at(10, 0), at(10, 4), at(4, 4), at(4, 10), at(0, 10), at(0, 0)];
+    expect(pointInPolygon(at(2, 8), [ell])).toBe(true);
+    expect(pointInPolygon(at(8, 8), [ell])).toBe(false);
+  });
+
+  it('is false for an empty polygon', () => {
+    expect(pointInPolygon(at(0, 0), [])).toBe(false);
+    expect(pointInPolygon(at(0, 0), [[]])).toBe(false);
+  });
+});
+
+describe('the area a place lies in', () => {
+  const centre = shoppingCentre();
+  const placeOf = (ref: string) => {
+    const found = centre.map.places.features.find(({ properties }) => properties.ref === ref);
+    if (found === undefined) throw new Error(ref);
+    return found;
+  };
+
+  const door = placeOf('shop-g-s01').geometry.coordinates;
+  const notShops = new Set(['corridor', 'lobby', 'building']);
+
+  it('finds the smallest area a point lies in, leaving out the kinds it is told to', () => {
+    // The shop's place is its door, on the corridor.
+    expect(smallestAreaAt(centre.map, 'g', door)?.properties.kind).toBe('corridor');
+    const inside = boxCentre(
+      centre.map.areas.features.find(({ properties }) => properties.ref === 'shop-g-s01')?.geometry
+        .coordinates ?? [],
+    );
+    if (inside === null) throw new Error('no box');
+    expect(smallestAreaAt(centre.map, 'g', inside, notShops)?.properties.ref).toBe('shop-g-s01');
+  });
+
+  it('takes the nearest area within a few metres when the point lies in none of the rest', () => {
+    expect(smallestAreaAt(centre.map, 'g', door, notShops)).toBeNull();
+    expect(smallestAreaAt(centre.map, 'g', door, notShops, 3)?.properties.ref).toBe('shop-g-s01');
+    expect(smallestAreaAt(centre.map, 'g', door, notShops, 0.5)).toBeNull();
+  });
+
+  it('looks on the level it is given only', () => {
+    expect(smallestAreaAt(centre.map, 'l2', door, notShops, 3)?.properties.level).toBe('l2');
+    expect(smallestAreaAt(centre.map, 'no-such-level', door, notShops, 3)).toBeNull();
+  });
+
+  it('measures a polygon east to west in metres', () => {
+    const square = [at(0, 0), at(14, 0), at(14, 9), at(0, 9), at(0, 0)];
+    expect(widthEastWestM([square])).toBeCloseTo(14, 1);
+    expect(widthEastWestM([])).toBe(0);
+  });
+});
+
+describe("a level's outline", () => {
+  const centre = shoppingCentre();
+
+  it('is the box of the outline, reaching past what the level holds', () => {
+    const outline = levelOutlineBounds(centre.map, 'G');
+    const contents = levelBounds(centre.map, 'g');
+    const level = centre.map.levels.features.find(({ properties }) => properties.ref === 'g');
+    expect(outline).toEqual(boundsOf(level?.geometry.coordinates[0] ?? []));
+    if (outline === null || contents === null) throw new Error('no box');
+    expect(outline[0][0]).toBeLessThanOrEqual(contents[0][0]);
+    expect(outline[1][0]).toBeGreaterThanOrEqual(contents[1][0]);
+    expect(levelOutlineBounds(centre.map, 'no-such-level')).toBeNull();
+  });
+
+  it('measures a polygon south to north in metres', () => {
+    expect(heightNorthSouthM([[at(0, 0), at(14, 0), at(14, 9), at(0, 9), at(0, 0)]])).toBeCloseTo(
+      9,
+      1,
+    );
   });
 });

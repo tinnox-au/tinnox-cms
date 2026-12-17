@@ -46,9 +46,20 @@ as it is; the page does not fall back then. In `vite dev` and `vite preview` the
   (an **absolute** path to a directory; the file must be a regular file, and a symbolic link
   there is refused at start-up with an error), and a 404 when that is not set. `npm run
   dev:shopping-centre` and `preview:shopping-centre` copy `dev-map-v2/shopping-centre.json`, the
-  invented shopping centre (five levels, sixty shops, lifts, escalators, a car park ramp; `npm
-  run wayfinding:demo-site` writes it), into a temporary directory as `site.json`, point the
-  variable at it, and remove it when the server stops.
+  invented shopping centre (five levels, fifty-seven shops in the categories of the look step,
+  with two anchor tenants on each shop level, lifts, escalators, a car park ramp; `npm run
+  wayfinding:demo-site` writes it), into a temporary directory as `site.json`, and
+  `dev-map-v2/logos/*.svg` into its `logos/` folder, point the variable at it, and remove it
+  when the server stops.
+- `/map/logos/<ref>.svg` from the folder `logos` inside that same directory
+  (`build/wayfinding-logos.mjs`, listed before the plugin in `vite.config.ts`), as `image/svg+xml`.
+  `<ref>` is a map reference (letters, digits, dots, hyphens, underscores, starting with a
+  letter or a digit), read from the raw request path: no other path, no `%` escape and no
+  subfolder names a file. A missing file, a symbolic link or one over 16 kB is a 404, any
+  method but GET and HEAD a 405, and nothing is served when `WAYFINDING_DEV_SITE_DIR` is unset.
+  The demo's fifty-two logos are generated with the map from the shop tables (a coloured shape
+  and one or two letters, or a plain mark, each under 2 kB, with nothing active in it); a few
+  shops have none, so that the page's fallback is shown.
 - the three format 1 files from `WAYFINDING_DEV_MAP_DIR`, when set: an **absolute** path to a
   directory holding them (process environment or `apps/wayfinding-web/.env.local`); or from
   `apps/wayfinding-web/dev-map/`, an invented site around longitude 135, latitude -30. **This is
@@ -300,7 +311,9 @@ certificate from Caddy's own local authority, and proxies nothing.
      ```
 
      Remove `$SITE_DIR` afterwards. The page asks for `site.json` first, so with the variable set
-     it shows the shopping centre; without it, the three files.
+     it shows the shopping centre; without it, the three files. This edge does not serve logos
+     (`/map/logos/...` is a 404 there, as every other name is), so the shops show the fallback
+     mark; `npm run dev:shopping-centre` serves them.
 
    In both, the request never names a file: Caddy serves the fixed names only, from the
    directories the two variables name. Keep no symbolic link in either (`file_server` follows

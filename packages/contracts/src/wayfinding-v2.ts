@@ -176,6 +176,26 @@ export const WAYFINDING_V2_PLACE_KINDS = [
 export const WayfindingPlaceKindV2Schema = z.enum(WAYFINDING_V2_PLACE_KINDS);
 export type WayfindingPlaceKindV2 = z.infer<typeof WayfindingPlaceKindV2Schema>;
 
+/**
+ * What a shop or a service trades in. A closed list: each surface draws one fill for each, in
+ * colours it chose for contrast, and names each in the visitor's language; a document never
+ * carries a colour or a category's name. `major` is an anchor tenant (a department store, a
+ * supermarket), drawn as a block of its own.
+ */
+export const WAYFINDING_V2_CATEGORIES = [
+  'fashion',
+  'food',
+  'health',
+  'services',
+  'leisure',
+  'home',
+  'technology',
+  'groceries',
+  'major',
+] as const;
+export const WayfindingCategoryV2Schema = z.enum(WAYFINDING_V2_CATEGORIES);
+export type WayfindingCategoryV2 = z.infer<typeof WayfindingCategoryV2Schema>;
+
 /** Who may use a path or a connector: people on foot, vehicles, or both. */
 export const WAYFINDING_MODES = ['walk', 'vehicle', 'both'] as const;
 export const WayfindingModesSchema = z.enum(WAYFINDING_MODES);
@@ -298,7 +318,10 @@ export const WayfindingBuildingV2Schema = feature(
 );
 export type WayfindingBuildingV2 = z.infer<typeof WayfindingBuildingV2Schema>;
 
-/** A shape that is drawn on its level: a room, a corridor, a yard. Never routed on. */
+/**
+ * A shape that is drawn on its level: a room, a corridor, a yard. Never routed on. `category`
+ * is left out when the area has none (see `WayfindingPlaceV2Schema` on why it is not null).
+ */
 export const WayfindingAreaV2Schema = feature(
   polygon,
   z
@@ -308,6 +331,7 @@ export const WayfindingAreaV2Schema = feature(
       kind: WayfindingAreaKindV2Schema,
       name: optionalName('area name'),
       audience: WayfindingAudienceSchema,
+      category: WayfindingCategoryV2Schema.optional(),
     })
     .strict(),
 );
@@ -317,6 +341,12 @@ export type WayfindingAreaV2 = z.infer<typeof WayfindingAreaV2Schema>;
  * Somewhere a person can ask to go, or start from. A place is found by its reference; its name
  * need not be unique (every level may have its "Toilets"), so a list of places shows the level
  * beside the name. `code` is what the door shows, when it shows something ("3.14").
+ *
+ * `category` and `logo` came after the first format 2 maps, so a place with none leaves the
+ * member out (null is refused): every earlier document is still a document, unchanged.
+ * `logo` names an image the map's publisher keeps beside the document. It is a reference and
+ * never an address: whoever shows the map decides where a logo is fetched from, and shows the
+ * place without one when it has none by that name.
  */
 export const WayfindingPlaceV2Schema = feature(
   z.object({ type: z.literal('Point'), coordinates: WayfindingCoordinateSchema }).strict(),
@@ -328,6 +358,8 @@ export const WayfindingPlaceV2Schema = feature(
       name: requiredName('place name'),
       code: wayfindingOptionalLabelSchema(WAYFINDING_V2_LIMITS.maxCodeLength, 'place code'),
       audience: WayfindingAudienceSchema,
+      category: WayfindingCategoryV2Schema.optional(),
+      logo: WayfindingRefSchema.optional(),
     })
     .strict(),
 );

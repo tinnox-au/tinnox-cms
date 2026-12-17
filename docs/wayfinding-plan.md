@@ -207,10 +207,19 @@ A second study, 15 December 2026, of the signage products that sell wayfinding t
 |---|---|---|
 | levels | Polygon (the floor's outline) | `ref`, `ordinal` (IMDF rule), `name`, `short_name`, `building` (ref or none), `outdoor`, `audience` |
 | buildings | Polygon (footprint) | `ref`, `name`, `audience` |
-| areas | Polygon | `ref`, `level`, `kind` (room, shop, corridor, lobby, toilet, stairs, lift, escalator, building, yard, parking, other), `name`, `audience` |
-| places | Point | `ref`, `level`, `kind` (closed list: room, shop, food, ATM, escalator, entrance, toilet, accessible toilet, lift, stairs, AED, first aid, assembly point, information, café, library, parking, accessible parking, gate, dock, weighbridge, office, kiosk), `name`, `code`, `audience` |
+| areas | Polygon | `ref`, `level`, `kind` (room, shop, corridor, lobby, toilet, stairs, lift, escalator, building, yard, parking, other), `name`, `audience`, `category` (optional; section 5.2.1) |
+| places | Point | `ref`, `level`, `kind` (closed list: room, shop, food, ATM, escalator, entrance, toilet, accessible toilet, lift, stairs, AED, first aid, assembly point, information, café, library, parking, accessible parking, gate, dock, weighbridge, office, kiosk), `name`, `code`, `audience`, `category` and `logo` (both optional; section 5.2.1) |
 | paths | LineString | `ref` (needed where a closure or a deep link names the path), `level`, `name`, `modes` (walk, vehicle or both), `step_free`, `oneway` (no; vehicles, where people still walk either way; all, for a turnstile lane or a flat travelator), `max_height_m`, `audience`; ends snapped on the same level, as in stage 1A |
 | connectors | MultiPoint, one point per level it joins | `ref`, `kind` (lift, stairs, escalator, ramp, travelator, entrance between an outdoor level and a building's level), `name`, `levels` (lowest first), `modes` (only a ramp or an entrance may take vehicles: a car park ramp), `step_free`, `direction` (both, forward or backward along `levels`, so an up escalator and an exit-only door are both written), `max_height_m`, `audience` |
+
+#### 5.2.1 Category and logo (added 2026-12-17, the look step)
+
+Michael compared the phase 1 demo with two shopping centre products and asked for their look: shops as filled shapes coloured by what they trade in, with a logo and a name. The format gained two optional members for that. A feature with none leaves the member out, so every earlier document is still a document.
+
+- **`category`** (areas and places) is one of a closed list: fashion, food, health, services, leisure, home, technology, groceries, major. A `major` is an anchor tenant, drawn as a block of its own. The document carries no colour and no category name: each surface chooses its colours for contrast and names each category in the visitor's language. A list the customer writes, and brand colours, are left for when a customer asks.
+- **`logo`** (places only) is a reference, held to the rules of every other reference, to an image the map's publisher keeps beside the document. It is never an address, so a document cannot make a phone fetch from anywhere. Whoever shows the map decides where logos come from: the demo serves files of its own; phase 2 decides how a customer uploads one (W-new, to be numbered), and until then no customer image is shown.
+
+Not kept by the IMDF export: IMDF's own occupant categories are a different list, and it has no logo.
 
 Closures are not part of a version (section 6.2): they come and go faster than versions.
 

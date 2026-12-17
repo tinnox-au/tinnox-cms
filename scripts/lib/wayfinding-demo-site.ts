@@ -2,6 +2,7 @@ import {
   WAYFINDING_FORMAT_V2,
   type WayfindingAreaKindV2,
   type WayfindingAreaV2,
+  type WayfindingCategoryV2,
   type WayfindingConnectorKind,
   type WayfindingConnectorV2,
   type WayfindingCoordinate,
@@ -24,26 +25,23 @@ import { format, resolveConfig } from 'prettier';
 // coordinate twice. Deterministic: no randomness, no clock.
 //
 // Decisions the format left open:
-// - Each level's corridor is a rectangle loop; its junctions are every connector point on it,
-//   the corners and the spurs (doors, the service corridor). Shops line the outside of the loop.
-// - A shop's place is 1.5 m off the corridor's centre line, at its door; so is every other place
-//   on a corridor. A path is straight between two junctions, so each has two points.
+// - A shop level is laid out as the approved mockup draws it (see `CELLS`): a concourse through
+//   the middle, a row of deep shops each side, a cross corridor with the centre court where it
+//   crosses the concourse, two anchor tenants as the largest blocks, and a service block (stairs,
+//   lifts, toilets) in each row. Every piece of floor is an area; shops are inset a quarter of a
+//   metre, so thin white lines show between them. The basement keeps the corridor loop below.
+// - Paths run along the concourse and the cross corridor, with a short stub from the concourse to
+//   each shop's frontage (to the middle of a major's block) and to each lift and stairs. A shop's
+//   place is 1 m inside its frontage, at the middle of it; a major's is at the middle of its block.
 // - Outdoors the main entrance is reached from a one-way vehicle loop by a footpath; the car
 //   park's footpath reaches the east entrance. The basement is entered by a vehicle-only ramp.
 // - The staff door, the service corridor, the plant room and the paths to them are hidden. They
-//   lie behind the north shops, off a gap in their row: no hidden path crosses, joins or runs
-//   along a public one on a level (outside, the hidden spur ends on the service road), so no
-//   public place has a hidden path as its nearest.
+//   lie behind the shop on the ground's north row that fronts the plant room, off the public paths.
 // - The exit-only west door has steps outside it ON PURPOSE: with the other two doors closed
 //   there is no step-free way out, and the tests hold that.
-// - Each shop level has a cross corridor at x = 380, in line with the main entrance and the
-//   escalators, so the way across the centre is not round the ring.
-// - References come from what a thing is and where: a shop's from its level and the id fixed
+// - References come from what a thing is and where: a shop's from its level and the cell id fixed
 //   in the table (`shop-g-s03`), a path's from its stretch (`g-316_14-336_14`), a bay's or a
-//   space's from its position. None is counted, so adding a shop or a junction renumbers nothing.
-// - The four corners of each shop level are storage rooms, so that every shop's door is on its
-//   own frontage and the nearest path to a place is the one in front of it. They are hidden: a
-//   room called "Storage" is not one to show visitors (the checker's `sensitive_name_public`).
+//   space's from its position. None is counted, so changing a tenant renumbers nothing.
 
 /** Metres east and north of the origin. */
 export type Metres = readonly [east: number, north: number];
@@ -71,7 +69,6 @@ export function metresOf(point: readonly [number, number]): Metres {
 const BUILDING = { west: 300, south: 0, east: 460, north: 80 } as const;
 /** The corridor's centre line, a rectangle loop; it is 6 m wide. */
 const LOOP = { west: 316, south: 14, east: 444, north: 66 } as const;
-const HALF_CORRIDOR = 3;
 /** How far off the centre line a place at a door stands. */
 const DOOR_OFFSET = 1.5;
 
@@ -81,113 +78,95 @@ export type ShopLevel = (typeof SHOP_LEVELS)[number];
 type LevelRef = 'outside' | 'b1' | ShopLevel;
 
 type ShopKind = 'shop' | 'food' | 'cafe';
-type GapKind = 'main' | 'east' | 'exit' | 'service';
-type Slot =
-  | { readonly id: string; readonly width: number; readonly name: string; readonly kind: ShopKind }
-  | { readonly width: number; readonly gap: GapKind };
-const shop = (id: string, width: number, name: string, kind: ShopKind = 'shop'): Slot => ({
-  id,
-  width,
-  name,
-  kind,
-});
-const gap = (width: number, what: GapKind): Slot => ({ width, gap: what });
+/** How a shop's logo is drawn (`logoSvg`): its letters, or one of two plain marks, or none. */
+type Mark = 'letters' | 'cross' | 'wave' | 'none';
 
-export interface Sides {
-  readonly south: readonly Slot[];
-  readonly north: readonly Slot[];
-  readonly west: readonly Slot[];
-  readonly east: readonly Slot[];
+/** Who trades in a cell of a row. */
+export interface Tenant {
+  readonly name: string;
+  readonly category: WayfindingCategoryV2;
+  readonly kind: ShopKind;
+  readonly mark: Mark;
 }
+const tenant = (
+  name: string,
+  category: WayfindingCategoryV2,
+  options: { kind?: ShopKind; mark?: Mark } = {},
+): Tenant => ({ name, category, kind: options.kind ?? 'shop', mark: options.mark ?? 'letters' });
 
 /**
- * Along each side: south and north from x = 313 eastward, west and east from y = 11 northward,
- * between the corner rooms. Every shop has an id fixed here ("s03": south, third when written),
- * which its reference and code are made of: inserting a shop or reordering them changes no
- * other shop's reference. The widths of a side add up to the stretch between the corner rooms.
+ * The floor plan of every shop level, as the approved mockup draws it: a concourse through the
+ * middle (y 32 to 48), a row of deep shops on each side of it (south 0 to 32, north 48 to 80),
+ * the cross corridor at x = 380 (the main entrance's lobby to the south, an escalator hall to
+ * the north) with the centre court where it crosses the concourse, and two anchor tenants (the
+ * `major` cells) as the largest blocks, one at each end of a row. The stairs, lifts and
+ * toilets are in a service block that is part of a row at each end (`SW_BLOCK`, `NE_BLOCK`).
+ * A cell's id is fixed here ("s03": south, third from the west) and its reference and code are
+ * made of it, so changing who trades in a cell changes no other reference.
  */
-export const SHOPS: Record<ShopLevel, Sides> = {
+export type CellId =
+  's01' | 's02' | 's03' | 's04' | 's05' | 'n01' | 'n02' | 'n03' | 'n04' | 'n05' | 'n06';
+export interface Cell {
+  readonly id: CellId;
+  readonly row: 'south' | 'north';
+  readonly from: number;
+  readonly to: number;
+  readonly major?: true;
+}
+export const CELLS: readonly Cell[] = [
+  { id: 's01', row: 'south', from: 350, to: 362 },
+  { id: 's02', row: 'south', from: 362, to: 374 },
+  { id: 's03', row: 'south', from: 386, to: 398 },
+  { id: 's04', row: 'south', from: 398, to: 410 },
+  { id: 's05', row: 'south', from: 410, to: 460, major: true },
+  { id: 'n01', row: 'north', from: 300, to: 350, major: true },
+  { id: 'n02', row: 'north', from: 350, to: 362 },
+  { id: 'n03', row: 'north', from: 362, to: 374 },
+  { id: 'n04', row: 'north', from: 386, to: 398 },
+  { id: 'n05', row: 'north', from: 398, to: 410 },
+  { id: 'n06', row: 'north', from: 410, to: 422 },
+];
+export type Tenants = Record<ShopLevel, Record<CellId, Tenant>>;
+
+export const SHOPS: Tenants = {
   g: {
-    south: [
-      shop('s01', 14, 'Marlow Threads'),
-      shop('s02', 14, 'Gwindle Gifts'),
-      shop('s03', 14, 'Kestrel Footwear'),
-      shop('s04', 15, 'Lantern Lane Pharmacy'),
-      gap(20, 'main'),
-      shop('s05', 14, 'Wren & Willow Books'),
-      shop('s06', 15, 'Copper Kettle Cafe', 'cafe'),
-      shop('s07', 14, 'Juniper Optical'),
-      shop('s08', 14, 'Saltbush Sports'),
-    ],
-    north: [
-      shop('n01', 16, 'Nimbus Phones'),
-      shop('n02', 16, 'Ochre Home & Garden'),
-      shop('n03', 15, 'Thistle Toys'),
-      shop('n04', 14, 'Quill & Ink Stationery'),
-      shop('n05', 14, 'Fennel Bakehouse', 'food'),
-      gap(24, 'service'),
-      shop('n06', 12, 'Hobbleby Furniture'),
-      shop('n07', 12, 'Harbourlight Jewellers'),
-      shop('n08', 11, 'Zimbly Kids Wear'),
-    ],
-    west: [
-      shop('w01', 24, 'Tidewater Travel'),
-      gap(10, 'exit'),
-      shop('w02', 24, 'Bramble Florist'),
-    ],
-    east: [
-      shop('e01', 24, 'Cobble Lane Shoes'),
-      gap(10, 'east'),
-      shop('e02', 24, 'Brillox Electronics'),
-    ],
+    s01: tenant('Sole Street', 'fashion'),
+    s02: tenant('Bright Pharmacy', 'health', { mark: 'cross' }),
+    s03: tenant('Wren & Willow Books', 'leisure'),
+    s04: tenant('Bean Theory', 'food', { kind: 'cafe' }),
+    s05: tenant('Greenway Market', 'major'),
+    n01: tenant('Harlow & Finch', 'major'),
+    n02: tenant('Volt Mobile', 'technology'),
+    n03: tenant('Orbit Toys', 'leisure'),
+    n04: tenant('Koto Sushi', 'food', { kind: 'food' }),
+    n05: tenant('Quill & Ink Stationery', 'services', { mark: 'none' }),
+    n06: tenant('Juniper Optical', 'health'),
   },
   l1: {
-    south: [
-      shop('s01', 16, 'Alder Outfitters'),
-      shop('s02', 12, 'Pebble Pets'),
-      shop('s03', 18, 'Moss & Cedar Skincare'),
-      shop('s04', 18, 'Orchard Fresh Juice', 'food'),
-      shop('s05', 12, 'Ironbark Tools'),
-      shop('s06', 16, 'Linen & Lark'),
-      shop('s07', 16, 'Sparrow Games'),
-      shop('s08', 26, 'Quartz Watches'),
-    ],
-    north: [
-      shop('n01', 14, 'Larkspur Ladies Wear'),
-      shop('n02', 14, 'Bellbird Baby'),
-      shop('n03', 18, 'Rowan Menswear'),
-      shop('n04', 16, 'Tansy Tea House', 'cafe'),
-      shop('n05', 14, 'Cinder Pizza Bar', 'food'),
-      shop('n06', 18, 'Mosaic Crafts'),
-      shop('n07', 20, 'Pewter & Plum Homewares'),
-      shop('n08', 20, 'Zephyr Cycles'),
-    ],
-    west: [shop('w01', 31, "Gilly's Music"), shop('w02', 27, 'Hollow Oak Antiques')],
-    east: [shop('e01', 27, 'Sunfern Beauty'), shop('e02', 31, 'Tern Phone Repair')],
+    s01: tenant('Alder Outfitters', 'fashion'),
+    s02: tenant('Moss & Cedar Skincare', 'health'),
+    s03: tenant('Sparrow Games', 'leisure'),
+    s04: tenant('Orchard Fresh Juice', 'food', { kind: 'food' }),
+    s05: tenant('Halcyon Cinemas', 'major'),
+    n01: tenant('Ashgrove Department Store', 'major'),
+    n02: tenant('Loom', 'fashion'),
+    n03: tenant('Rowan Menswear', 'fashion'),
+    n04: tenant('Tansy Tea House', 'food', { kind: 'cafe' }),
+    n05: tenant('Pewter & Plum Homewares', 'home'),
+    n06: tenant("Gilly's Music", 'leisure'),
   },
   l2: {
-    south: [
-      shop('s01', 20, 'Delphine Dresses'),
-      shop('s02', 14, 'Kite Hobby Shop'),
-      shop('s03', 16, 'Bluegum Outdoors'),
-      shop('s04', 16, 'Rivet Denim'),
-      shop('s05', 14, 'Lumen Lighting'),
-      shop('s06', 18, 'Cornflower Cards'),
-      shop('s07', 14, "Poppy's Pretzels", 'food'),
-      shop('s08', 22, 'Teal Tea Bar', 'cafe'),
-    ],
-    north: [
-      shop('n01', 14, 'Marigold Maternity'),
-      shop('n02', 20, 'Basalt Bags'),
-      shop('n03', 16, 'Quorra Spice Kitchen', 'food'),
-      shop('n04', 14, 'Opal Gym Wear'),
-      shop('n05', 18, 'Skylark Sleep Shop'),
-      shop('n06', 18, 'Gumnut Gifts'),
-      shop('n07', 14, 'Ripple Swimwear'),
-      shop('n08', 20, 'Parlour Hair Studio'),
-    ],
-    west: [shop('w01', 24, 'Nook Cushions'), shop('w02', 34, 'Cask & Crumb Bakery', 'food')],
-    east: [shop('e01', 34, 'Willet & Co. Tailors'), shop('e02', 24, 'Bayleaf Bistro', 'food')],
+    s01: tenant('Delphine Dresses', 'fashion'),
+    s02: tenant('Kite Hobby Shop', 'leisure'),
+    s03: tenant('Teal Tea Bar', 'food', { kind: 'cafe' }),
+    s04: tenant("Poppy's Pretzels", 'food', { kind: 'food' }),
+    s05: tenant('Corvid Electronics Superstore', 'major'),
+    n01: tenant('Ironwood Fitness', 'major'),
+    n02: tenant('Tidal Swim', 'fashion', { mark: 'wave' }),
+    n03: tenant('Gwindle Gifts', 'home'),
+    n04: tenant('Mesa Grill', 'food', { kind: 'food' }),
+    n05: tenant('Gumnut Gifts', 'home', { mark: 'none' }),
+    n06: tenant('Parlour Hair Studio', 'services'),
   },
 };
 
@@ -219,20 +198,21 @@ const stack = (levels: readonly LevelRef[], at: Metres): Join[] =>
   levels.map((level): Join => [level, at]);
 const ALL_INDOOR: readonly LevelRef[] = ['b1', 'g', 'l1', 'l2'];
 /**
- * Escalator pairs: up, and down 8 m along, between neighbouring levels. Named plainly, by a
- * letter and their way ("Escalator A up"): directions add the level they reach, so a name that
- * held it read twice ("Take Escalator down to Ground down to Ground").
+ * Escalator pairs: up at the first point, down at the second, 6 m along, between neighbouring
+ * levels. Named plainly, by a letter and their way ("Escalator A up"): directions add the level
+ * they reach, so a name that held it read twice ("Take Escalator down to Ground down to Ground").
+ * A sits in the main entrance's lobby, B and C in the escalator hall north of the centre court.
  */
 const ESCALATORS = [
-  ['esc-bg', 'A', 'b1', 'g', 350],
-  ['esc-gl1', 'B', 'g', 'l1', 380],
-  ['esc-l1l2', 'C', 'l1', 'l2', 410],
+  ['esc-bg', 'A', 'b1', 'g', [377, 14], [383, 14]],
+  ['esc-gl1', 'B', 'g', 'l1', [377, 54], [383, 54]],
+  ['esc-l1l2', 'C', 'l1', 'l2', [377, 62], [383, 62]],
 ] as const;
 
-/** Vertical connectors sit on the corridor loop at the same spot on every level they serve. */
+/** Vertical connectors stand at the same spot on every level they serve. */
 const CONNECTORS: readonly ConnectorSpec[] = [
   { ref: 'lift-a', kind: 'lift', name: 'Lift A', joins: stack(ALL_INDOOR, [336, 14]) },
-  { ref: 'lift-b', kind: 'lift', name: 'Lift B', joins: stack(ALL_INDOOR, [436, 66]) },
+  { ref: 'lift-b', kind: 'lift', name: 'Lift B', joins: stack(ALL_INDOOR, [432, 66]) },
   {
     ref: 'stairs-a',
     kind: 'stairs',
@@ -247,19 +227,19 @@ const CONNECTORS: readonly ConnectorSpec[] = [
     joins: stack(ALL_INDOOR, [444, 55]),
     props: { step_free: false },
   },
-  ...ESCALATORS.flatMap(([ref, letter, lower, upper, east]): ConnectorSpec[] => [
+  ...ESCALATORS.flatMap(([ref, letter, lower, upper, upAt, downAt]): ConnectorSpec[] => [
     {
       ref: `${ref}-up`,
       kind: 'escalator',
       name: `Escalator ${letter} up`,
-      joins: stack([lower, upper], [east, 66]),
+      joins: stack([lower, upper], upAt),
       props: { step_free: false, direction: 'forward' },
     },
     {
       ref: `${ref}-down`,
       kind: 'escalator',
       name: `Escalator ${letter} down`,
-      joins: stack([lower, upper], [east + 8, 66]),
+      joins: stack([lower, upper], downAt),
       props: { step_free: false, direction: 'backward' },
     },
   ]),
@@ -316,23 +296,12 @@ const CONNECTORS: readonly ConnectorSpec[] = [
 
 /** Extra junctions on a level's loop, beside the connector points on it. */
 const LOOP_JUNCTIONS: Partial<Record<LevelRef, readonly Metres[]>> = {
-  g: [
-    [444, 40],
-    [316, 40],
-  ],
   b1: [
     [316, 40],
     [444, 40],
     [444, 25],
   ],
 };
-
-/** The cross corridor of each shop level joins the loop here, in line with the main entrance. */
-const CROSS_X = 380;
-const CROSS_ENDS: readonly Metres[] = [
-  [CROSS_X, LOOP.south],
-  [CROSS_X, LOOP.north],
-];
 
 const BAY_SPACING_M = 10;
 
@@ -373,11 +342,13 @@ class Builder {
     name: string | null,
     rings: readonly Corners[],
     audience: 'public' | 'hidden' = 'public',
+    category?: WayfindingCategoryV2,
   ): void {
     this.areas.push({
       type: 'Feature',
       geometry: { type: 'Polygon', coordinates: rings.map(ringOf) },
-      properties: { ref, level, kind, name, audience },
+      // A feature with no category leaves the member out: the format refuses null.
+      properties: { ref, level, kind, name, audience, ...(category && { category }) },
     });
   }
 
@@ -387,7 +358,12 @@ class Builder {
     kind: WayfindingPlaceKindV2,
     name: string,
     at: Metres,
-    extra: { code?: string; audience?: 'public' | 'hidden' } = {},
+    extra: {
+      code?: string;
+      audience?: 'public' | 'hidden';
+      category?: WayfindingCategoryV2;
+      logo?: string;
+    } = {},
   ): void {
     this.places.push({
       type: 'Feature',
@@ -399,6 +375,8 @@ class Builder {
         name,
         code: extra.code ?? null,
         audience: extra.audience ?? 'public',
+        ...(extra.category && { category: extra.category }),
+        ...(extra.logo && { logo: extra.logo }),
       },
     });
   }
@@ -484,160 +462,256 @@ const PLACE_KIND: Partial<Record<WayfindingConnectorKind, WayfindingPlaceKindV2>
   lift: 'lift',
   stairs: 'stairs',
 };
-const GAP_NAME: Record<Exclude<GapKind, 'service'>, string> = {
-  main: 'Main entrance lobby',
-  east: 'East entrance lobby',
-  exit: 'West exit lobby',
-};
+/** The gap left white between neighbouring shops, and between a shop and the outer wall. */
+const SHOP_GAP = 0.25;
+const inset = (west: number, south: number, east: number, north: number): Corners =>
+  box(west + SHOP_GAP, south + SHOP_GAP, east - SHOP_GAP, north - SHOP_GAP);
 
-/** One band of shops along a side of the corridor. */
-interface Band {
-  readonly slots: readonly Slot[];
-  readonly start: number;
-  readonly rect: (from: number, to: number) => Corners;
-  readonly door: (middle: number) => Metres;
+/** The concourse's centre line, the row depths either side of it, and the cross corridor. */
+const MID = 40;
+const SOUTH_FRONT = 32;
+const NORTH_FRONT = 48;
+const CROSS_X = 380;
+const COURT = { west: 366, east: 394 } as const;
+
+/** The footprint of a vertical connector on a shop level: it stands in its stub's last metres. */
+function connectorBox(kind: WayfindingConnectorKind, [x, y]: Metres): Corners {
+  if (kind === 'escalator') return box(x - 2, y - 2, x + 2, y + 2);
+  if (kind === 'lift') return box(x - 4, y - 4, x + 4, y + 4);
+  return box(x - 4, y - 3, x + 4, y + 3);
 }
 
-/** The shops and the gaps of one shop level, side by side along the corridor. */
-function shopsOf(b: Builder, level: ShopLevel, shops: Record<ShopLevel, Sides>): void {
-  const code = level.toUpperCase();
-  const south = LOOP.south - HALF_CORRIDOR;
-  const north = LOOP.north + HALF_CORRIDOR;
-  const west = LOOP.west - HALF_CORRIDOR;
-  const east = LOOP.east + HALF_CORRIDOR;
-  const bands: Band[] = [
-    {
-      slots: shops[level].south,
-      start: west,
-      rect: (a, z) => box(a, BUILDING.south, z, south),
-      door: (m) => [m, LOOP.south - DOOR_OFFSET],
-    },
-    {
-      slots: shops[level].north,
-      start: west,
-      rect: (a, z) => box(a, north, z, BUILDING.north),
-      door: (m) => [m, LOOP.north + DOOR_OFFSET],
-    },
-    {
-      slots: shops[level].west,
-      start: south,
-      rect: (a, z) => box(BUILDING.west, a, west, z),
-      door: (m) => [LOOP.west - DOOR_OFFSET, m],
-    },
-    {
-      slots: shops[level].east,
-      start: south,
-      rect: (a, z) => box(east, a, BUILDING.east, z),
-      door: (m) => [LOOP.east + DOOR_OFFSET, m],
-    },
-  ];
-  // The four corner rooms, where the bands of shops do not reach the corridor.
-  const corners = {
-    sw: box(BUILDING.west, BUILDING.south, west, south),
-    se: box(east, BUILDING.south, BUILDING.east, south),
-    nw: box(BUILDING.west, north, west, BUILDING.north),
-    ne: box(east, north, BUILDING.east, BUILDING.north),
-  };
-  for (const [where, rect] of Object.entries(corners)) {
-    b.area(`corner-${level}-${where}`, level, 'room', 'Storage', [rect], 'hidden');
-  }
-  for (const band of bands) {
-    let cursor = band.start;
-    for (const slot of band.slots) {
-      const [from, to] = [cursor, cursor + slot.width];
-      cursor = to;
-      if ('gap' in slot) {
-        if (slot.gap === 'service') {
-          // The plant room and the way to it, behind the shops and off the public corridor.
-          b.area(
-            'plant-room',
-            level,
-            'room',
-            'Plant room',
-            [box(from, north, to, north + 7)],
-            'hidden',
-          );
-          const middle = (from + to) / 2;
-          b.area(
-            'service-corridor',
-            level,
-            'corridor',
-            'Service corridor',
-            [box(middle - 2, north + 7, middle + 2, BUILDING.north)],
-            'hidden',
-          );
-          b.place('plant-room', level, 'room', 'Plant Room', [middle, north + 4.5], {
-            audience: 'hidden',
-          });
-        } else {
-          b.area(`lobby-${slot.gap}`, level, 'lobby', GAP_NAME[slot.gap], [band.rect(from, to)]);
-        }
-        continue;
-      }
-      const ref = `shop-${level}-${slot.id}`;
-      b.area(ref, level, 'shop', slot.name, [band.rect(from, to)]);
-      b.place(ref, level, slot.kind, slot.name, band.door((from + to) / 2), {
-        code: `${code}.${slot.id.toUpperCase()}`,
-      });
+/** A shop level's connectors that stand in the service block `inside` (x from, x to). */
+function blockConnectors(level: ShopLevel, from: number, to: number) {
+  return onLevel(level).filter(
+    ({ spec, at }) => spec.kind !== 'escalator' && at[0] > from && at[0] < to,
+  );
+}
+
+/** The stairs, lifts and escalators of a shop level: an area each, and a place for lift and stairs. */
+function connectorsOf(b: Builder, level: ShopLevel): void {
+  for (const { spec, at } of onLevel(level)) {
+    const kind = AREA_KIND[spec.kind];
+    if (kind === undefined) continue;
+    b.area(
+      `${spec.ref}-${level}`,
+      level,
+      kind,
+      spec.name,
+      [connectorBox(spec.kind, at)],
+      'public',
+      'services',
+    );
+    const placeKind = PLACE_KIND[spec.kind];
+    if (placeKind !== undefined) {
+      // 1.5 m beside the stub that reaches it, 2 m back from its end.
+      const at2: Metres = [at[0] + 1.5, at[1] + 2 * Math.sign(MID - at[1])];
+      b.place(`${spec.ref}-${level}`, level, placeKind, spec.name, at2, { category: 'services' });
     }
   }
 }
 
-/** Corridor, shops, services and paths of one of the three shop levels. */
-function shopLevel(b: Builder, level: ShopLevel, shops: Record<ShopLevel, Sides>): void {
-  const h = HALF_CORRIDOR;
-  b.area(`corridor-${level}`, level, 'corridor', 'Corridor', [
-    box(LOOP.west - h, LOOP.south - h, LOOP.east + h, LOOP.north + h),
-    box(LOOP.west + h, LOOP.south + h, LOOP.east - h, LOOP.north - h),
+/** A hall: one area of public floor with the rooms and shafts standing in it cut out. */
+function hall(
+  b: Builder,
+  ref: string,
+  level: ShopLevel,
+  kind: WayfindingAreaKindV2,
+  name: string,
+  outer: Corners,
+  holes: readonly Corners[],
+): void {
+  b.area(ref, level, kind, name, [outer, ...holes]);
+}
+
+/** The shops, halls, concourse and paths of one of the three shop levels. */
+function shopLevel(b: Builder, level: ShopLevel, tenants: Tenants): void {
+  const code = level.toUpperCase();
+  const services = { category: 'services' } as const;
+  const here = onLevel(level);
+  const escalatorYs = [
+    ...new Set(
+      here.filter((c) => c.spec.kind === 'escalator' && c.at[0] === 377).map((c) => c.at[1]),
+    ),
+  ];
+  const northYs = escalatorYs.filter((y) => y > MID).sort((p, q) => p - q);
+  const stubs: number[] = [];
+
+  // The concourse, and the centre court where the cross corridor crosses it.
+  b.area(`concourse-${level}-west`, level, 'corridor', 'Concourse', [
+    box(300, SOUTH_FRONT, COURT.west, NORTH_FRONT),
   ]);
-  shopsOf(b, level, shops);
+  b.area(`concourse-${level}-east`, level, 'corridor', 'Concourse', [
+    box(COURT.east, SOUTH_FRONT, 460, NORTH_FRONT),
+  ]);
+  const court = level === 'l2' ? 'food-court' : `court-${level}`;
+  b.area(
+    court,
+    level,
+    level === 'l2' ? 'other' : 'lobby',
+    level === 'l2' ? 'Food Court' : 'Centre Court',
+    [box(COURT.west, SOUTH_FRONT, COURT.east, NORTH_FRONT)],
+    'public',
+    level === 'l2' ? 'food' : undefined,
+  );
+  if (level === 'l2') {
+    b.place('food-court', 'l2', 'food', 'Food Court', [381.5, 43], { category: 'food' });
+  }
 
-  b.area(`toilets-${level}`, level, 'toilet', 'Toilets', [box(350, 17, 362, 27)]);
-  b.place(`toilets-${level}`, level, 'toilet', 'Toilets', [356, 15.5]);
-  b.area(`toilets-acc-${level}`, level, 'toilet', 'Accessible toilet', [box(364, 17, 372, 27)]);
-  b.place(`toilets-acc-${level}`, level, 'accessible_toilet', 'Accessible Toilet', [368, 15.5]);
-
+  // The shops and the two majors: a door stub from the concourse to each, a place inside.
+  for (const cell of CELLS) {
+    const t = tenants[level][cell.id];
+    const ref = `shop-${level}-${cell.id}`;
+    const south = cell.row === 'south';
+    const plant = level === 'g' && cell.id === 'n05';
+    const [from, to] = south ? [0, SOUTH_FRONT] : [NORTH_FRONT, plant ? 69 : 80];
+    b.area(ref, level, 'shop', t.name, [inset(cell.from, from, cell.to, to)], 'public', t.category);
+    const mid = (cell.from + cell.to) / 2;
+    const centre = (from + to) / 2;
+    let end: Metres = [mid, south ? SOUTH_FRONT : NORTH_FRONT];
+    let at: Metres = [mid, south ? SOUTH_FRONT - 1 : NORTH_FRONT + 1];
+    if (cell.major) {
+      end = [mid, south ? centre + 2 : centre - 2];
+      at = [mid, south ? centre + 0.5 : centre - 0.5];
+    }
+    b.path(level, [mid, MID], end);
+    stubs.push(mid);
+    b.place(ref, level, t.kind, t.name, at, {
+      code: `${code}.${cell.id.toUpperCase()}`,
+      category: t.category,
+      ...(t.mark !== 'none' && { logo: logoRef(t.name) }),
+    });
+  }
   if (level === 'g') {
-    b.place('info-g', 'g', 'information', 'Information Desk', [381.5, 8]);
-    b.place('atm-g-1', 'g', 'atm', 'ATM 1', [394, 15.5]);
-    b.place('atm-g-2', 'g', 'atm', 'ATM 2', [402, 15.5]);
-    b.place('aed-g', 'g', 'aed', 'Defibrillator (AED)', [420, 15.5]);
-    b.place('first-aid-g', 'g', 'first_aid', 'First Aid', [428, 15.5]);
+    // Behind the shop that fronts the plant room: the room, its corridor and the storage beside it.
+    b.area('plant-room', 'g', 'room', 'Plant room', [box(398, 69, 410, 76)], 'hidden');
+    b.area(
+      'service-corridor',
+      'g',
+      'corridor',
+      'Service corridor',
+      [box(398, 76, 402, 80)],
+      'hidden',
+    );
+    b.area('plant-storage', 'g', 'room', 'Storage', [box(402, 76, 410, 80)], 'hidden');
+    b.place('plant-room', 'g', 'room', 'Plant Room', [401.5, 74], { audience: 'hidden' });
+  }
+
+  // The service blocks at the two ends: stairs, lifts and toilets, in a row.
+  const southWest = blockConnectors(level, 300, 350).map(({ spec, at }) =>
+    connectorBox(spec.kind, at),
+  );
+  hall(
+    b,
+    `hall-${level}-sw`,
+    level,
+    'lobby',
+    'Lifts and toilets',
+    inset(300, 0, 350, SOUTH_FRONT),
+    [...southWest, box(324, 20, 335, 30), box(337, 20, 348, 30)],
+  );
+  b.area(
+    `toilets-${level}`,
+    level,
+    'toilet',
+    'Toilets',
+    [box(337, 20, 348, 30)],
+    'public',
+    'services',
+  );
+  b.place(`toilets-${level}`, level, 'toilet', 'Toilets', [337.5, 25], services);
+  b.area(
+    `toilets-acc-${level}`,
+    level,
+    'toilet',
+    'Accessible toilet',
+    [box(324, 20, 335, 30)],
+    'public',
+    'services',
+  );
+  b.place(
+    `toilets-acc-${level}`,
+    level,
+    'accessible_toilet',
+    'Accessible Toilet',
+    [334.5, 25],
+    services,
+  );
+  const northEast = blockConnectors(level, 422, 460).map(({ spec, at }) =>
+    connectorBox(spec.kind, at),
+  );
+  hall(
+    b,
+    `hall-${level}-ne`,
+    level,
+    'lobby',
+    'Lifts and stairs',
+    inset(422, NORTH_FRONT, 460, 80),
+    northEast,
+  );
+
+  // The cross corridor: the main entrance's lobby (the atrium on the floors above) to the south,
+  // the escalator hall to the north.
+  const arm = (ys: readonly number[]): Corners[] =>
+    ys.flatMap((y) => [box(375, y - 2, 379, y + 2), box(381, y - 2, 385, y + 2)]);
+  if (level === 'g') {
+    b.area('lobby-main', 'g', 'lobby', 'Main entrance lobby', [
+      inset(374, 0, 386, SOUTH_FRONT),
+      ...arm([14]),
+    ]);
+  } else {
+    b.area(`atrium-${level}`, level, 'other', 'Atrium', [inset(374, 0, 386, SOUTH_FRONT)]);
+  }
+  b.area(`cross-${level}`, level, 'corridor', 'Escalator hall', [
+    inset(374, NORTH_FRONT, 386, 80),
+    ...arm(northYs),
+  ]);
+
+  // Ground: the information desk at the court, and the services along the concourse.
+  if (level === 'g') {
+    b.place('info-g', 'g', 'information', 'Information Desk', [381.5, 43], services);
+    b.place('atm-g-1', 'g', 'atm', 'ATM 1', [398, 41.5], services);
+    b.place('atm-g-2', 'g', 'atm', 'ATM 2', [410, 41.5], services);
+    b.place('aed-g', 'g', 'aed', 'Defibrillator (AED)', [422, 41.5]);
+    b.place('first-aid-g', 'g', 'first_aid', 'First Aid', [426, 41.5], { category: 'health' });
     b.place('entrance-main', 'g', 'entrance', 'Main Entrance', [380, 1.5]);
     b.place('entrance-east', 'g', 'entrance', 'East Entrance', [458.5, 40]);
     b.place('entrance-exit', 'g', 'entrance', 'West Exit', [301.5, 40]);
   }
-  if (level === 'l2') {
-    b.area('food-court', 'l2', 'other', 'Food Court', [box(384, 17, 430, 45)]);
-    b.place('food-court', 'l2', 'food', 'Food Court', [400, 15.5]);
-  }
 
-  // The cross corridor, in line with the main entrance; the loop is cut where it joins.
-  b.area(`cross-${level}`, level, 'corridor', 'Cross corridor', [
-    box(
-      CROSS_X - HALF_CORRIDOR,
-      LOOP.south + HALF_CORRIDOR,
-      CROSS_X + HALF_CORRIDOR,
-      LOOP.north - HALF_CORRIDOR,
-    ),
-  ]);
-  const junctions = [
-    ...onLevel(level).map((c) => c.at),
-    ...CROSS_ENDS,
-    ...(LOOP_JUNCTIONS[level] ?? []),
-  ];
-  b.loop(level, junctions, {});
-  const [crossFrom, crossTo] = CROSS_ENDS;
-  if (crossFrom !== undefined && crossTo !== undefined) {
-    b.path(level, crossFrom, crossTo, { name: 'Cross corridor' });
+  // Paths: the concourse, cut at every stub; the cross corridor; the stubs to the connectors.
+  const stubAt = (x: number): number => {
+    stubs.push(x);
+    return x;
+  };
+  for (const { spec, at } of here) {
+    if (spec.kind === 'lift' || spec.kind === 'stairs') {
+      b.path(level, [stubAt(at[0]), MID], at);
+    }
   }
-  // On the ground level, the spurs to the doors and the hidden way to the plant room.
+  const spine: number[] = [MID, ...northYs];
+  b.chain(
+    level,
+    spine.map((y): Metres => [CROSS_X, y]),
+    { name: 'Cross corridor' },
+  );
+  for (const y of escalatorYs) {
+    b.path(level, [CROSS_X, y], [377, y]);
+    b.path(level, [CROSS_X, y], [383, y]);
+  }
   if (level === 'g') {
-    b.path('g', [380, 14], [380, 0], { name: 'Main entrance' });
-    b.path('g', [444, 40], [460, 40], { name: 'East entrance' });
-    b.path('g', [316, 40], [300, 40], { name: 'West exit' });
+    b.path('g', [CROSS_X, 0], [CROSS_X, 14], { name: 'Main entrance' });
+    b.path('g', [CROSS_X, 14], [CROSS_X, MID], { name: 'Cross corridor' });
+    b.path('g', [444, MID], [460, MID], { name: 'East entrance' });
+    b.path('g', [316, MID], [300, MID], { name: 'West exit' });
     b.path('g', [400, 80], [400, 75], { name: 'Service corridor', audience: 'hidden' });
   }
+  const along = [...new Set([316, 444, CROSS_X, ...stubs])].sort((p, q) => p - q);
+  b.chain(
+    level,
+    along.map((x): Metres => [x, MID]),
+    { name: 'Concourse' },
+  );
 }
 
 /** The basement car park: a loop of aisles, a middle aisle and bays along it. */
@@ -795,23 +869,106 @@ function levelFeature(spec: LevelSpec): WayfindingLevelV2 {
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Logos: one small invented mark per shop, drawn here from its name, so that the tables above stay
+// the only place a shop is written down. A logo is a square SVG of shapes and at most two letters
+// of plain text, with no script, link, image, font file or style sheet: it is shown in an <img>.
+
+/** The reference of a shop's logo: its name in lower case, in letters, digits and hyphens. */
+export function logoRef(name: string): string {
+  return name
+    .toLowerCase()
+    .replaceAll("'", '')
+    .replaceAll('&', ' and ')
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    .replaceAll(/^-|-$/g, '');
+}
+
+/** Dark enough to hold white letters at 30 px. */
+const LOGO_COLOURS = [
+  '#5b3fc4',
+  '#b4430c',
+  '#0f766e',
+  '#1d4ed8',
+  '#be123c',
+  '#4d7c0f',
+  '#a16207',
+  '#334155',
+  '#0e7490',
+  '#9d174d',
+] as const;
+
+/** One or two letters: the first two of a one-word name, else the first of the first two words. */
+function lettersOf(name: string): string {
+  const words = name.split(/[^A-Za-z0-9]+/).filter((w) => w !== '' && w !== 'Co');
+  const [first = '?', second] = words;
+  return second === undefined
+    ? first.slice(0, 2)
+    : `${first.slice(0, 1)}${second.slice(0, 1)}`.toUpperCase();
+}
+
+/** The SVG of one logo: a coloured shape and its letters, or a plain mark. */
+export function logoSvg(name: string, mark: Exclude<Mark, 'none'> = 'letters'): string {
+  const seed = [...name].reduce((sum, c) => sum + c.charCodeAt(0), 0);
+  const colour = LOGO_COLOURS[seed % LOGO_COLOURS.length] ?? '#334155';
+  const shapes = ['circle', 'square', 'diamond', 'hexagon', 'tab'] as const;
+  // The plain marks fill a circle; letters sit in any shape.
+  const shape = mark === 'letters' ? shapes[seed % shapes.length] : 'circle';
+  const body = {
+    circle: `<circle cx="32" cy="32" r="30" fill="${colour}"/>`,
+    square: `<rect x="3" y="3" width="58" height="58" rx="12" fill="${colour}"/>`,
+    diamond: `<polygon points="32,2 62,32 32,62 2,32" fill="${colour}"/>`,
+    hexagon: `<polygon points="32,3 58,17.5 58,46.5 32,61 6,46.5 6,17.5" fill="${colour}"/>`,
+    tab: `<rect x="3" y="12" width="58" height="40" rx="20" fill="${colour}"/>`,
+  }[shape ?? 'circle'];
+  let inside: string;
+  if (mark === 'cross') {
+    inside = '<path d="M26 14h12v12h12v12H38v12H26V38H14V26h12z" fill="#fff"/>';
+  } else if (mark === 'wave') {
+    inside =
+      '<path d="M12 28q5-8 10 0t10 0t10 0t10 0M12 40q5-8 10 0t10 0t10 0t10 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>';
+  } else {
+    const letters = lettersOf(name);
+    const size = letters.length > 1 ? 24 : 30;
+    inside = `<text x="32" y="${32 + size * 0.36}" font-family="Helvetica,Arial,sans-serif" font-size="${size}" font-weight="700" text-anchor="middle" fill="#fff">${letters}</text>`;
+  }
+  const colourOf = mark === 'cross' ? '#0f766e' : mark === 'wave' ? '#1d4ed8' : colour;
+  const filled = body.replace(colour, colourOf);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${filled}${inside}</svg>\n`;
+}
+
+/** Every logo of the shops, by reference: the files of dev-map-v2/logos. */
+export function buildWayfindingDemoLogos(shops: Tenants = SHOPS): ReadonlyMap<string, string> {
+  const logos = new Map<string, string>();
+  for (const cells of Object.values(shops)) {
+    for (const t of Object.values(cells)) {
+      if (t.mark !== 'none') logos.set(logoRef(t.name), logoSvg(t.name, t.mark));
+    }
+  }
+  return logos;
+}
+
 /** The demo shopping centre as a format 2 document. */
-export function buildWayfindingDemoSite(shops: Record<ShopLevel, Sides> = SHOPS): WayfindingMapV2 {
+export function buildWayfindingDemoSite(shops: Tenants = SHOPS): WayfindingMapV2 {
   const b = new Builder();
   outside(b);
   basement(b);
   for (const level of SHOP_LEVELS) shopLevel(b, level, shops);
 
-  // Lifts, stairs and escalators are drawn on each level they serve.
-  for (const level of ALL_INDOOR) {
+  // Lifts, stairs and escalators are drawn on each level they serve: on the shop levels where
+  // the floor plan puts them, in the basement inside its loop.
+  for (const level of SHOP_LEVELS) connectorsOf(b, level);
+  for (const level of ['b1'] as const) {
     for (const { spec, at } of onLevel(level)) {
       const kind = AREA_KIND[spec.kind];
       if (kind === undefined) continue;
       const { area, door } = insideLoop(at);
-      b.area(`${spec.ref}-${level}`, level, kind, spec.name, [area]);
+      b.area(`${spec.ref}-${level}`, level, kind, spec.name, [area], 'public', 'services');
       const placeKind = PLACE_KIND[spec.kind];
       if (placeKind !== undefined) {
-        b.place(`${spec.ref}-${level}`, level, placeKind, spec.name, door);
+        b.place(`${spec.ref}-${level}`, level, placeKind, spec.name, door, {
+          category: 'services',
+        });
       }
     }
   }

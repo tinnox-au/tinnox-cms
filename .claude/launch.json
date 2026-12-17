@@ -14,6 +14,12 @@
       "port": 5175
     },
     {
+      "name": "wayfinding-shopping-centre",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:shopping-centre", "-w", "@tinnox/wayfinding-web"],
+      "port": 5175
+    },
+    {
       "name": "wayfinding-web-built",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "preview", "-w", "@tinnox/wayfinding-web"],
