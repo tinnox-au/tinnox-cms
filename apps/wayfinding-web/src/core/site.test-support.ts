@@ -113,7 +113,10 @@ export function devChecked(): CheckedWayfindingMap {
   return checkedOf(devMap());
 }
 
-const SHOPPING_CENTRE = new URL('../../dev-map-v2/shopping-centre.json', import.meta.url);
+// A copy of the demo centre as it was before the look step, kept for the tests: they name its
+// shops and count its features, and the demo itself (dev-map-v2/, held by
+// scripts/lib/wayfinding-demo-site.test.ts) is free to change without them.
+const SHOPPING_CENTRE = new URL('../../test-site/shopping-centre.json', import.meta.url);
 
 /** The raw format 2 document of the shopping centre test site. */
 export function shoppingCentreDocument(): unknown {
@@ -123,7 +126,7 @@ export function shoppingCentreDocument(): unknown {
 /** The shopping centre test site, checked as the page checks it (its public part). */
 export function shoppingCentre(): CheckedWayfindingMap {
   const checked = checkSite({ kind: 'v2', document: shoppingCentreDocument() });
-  if (!checked.ok) throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
+  if (!checked.ok) throw new Error('test-site/shopping-centre.json no longer passes the checker');
   return checked.checked;
 }
 
