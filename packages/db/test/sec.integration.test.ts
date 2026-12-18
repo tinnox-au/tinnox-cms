@@ -2,7 +2,7 @@
  * The SECURITY DEFINER functions in schema `sec`, called as the runtime role
  * tinnox_app through the typed wrappers: sessions, login state, pairing
  * (expiry, single use, concurrent claims, attempt limits), the count of screens
- * that use a licence, and device tokens.
+ * that use a licence and which screens they are, and device tokens.
  */
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';

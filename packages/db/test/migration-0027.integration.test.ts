@@ -9,8 +9,11 @@
  * Then it applies 0027 with the real migration runner and checks that nothing that existed
  * changed, that the function returns exactly the displays the count counts for every
  * organisation those levels left, its definition and grant, and that it refuses to run without
- * an organisation. What it returns case by case (claims, lapses, replacements, deletes) is in
- * sec.integration.test.ts, beside the same cases of sec.screens_in_use.
+ * an organisation. The levels leave no claim that is still counted (0012 cancelled every claim
+ * that could complete, and seed-0011's lapsed claim is past its minute), so here the function
+ * returns live players only. What it returns case by case (claims, lapses, replacements,
+ * deletes) is in sec.integration.test.ts, where every count of sec.screens_in_use is checked
+ * against it.
  *
  * The database is this file's own, dropped in `afterAll`: neither the shared integration-test
  * database nor the migrate-forward chain's is touched.

@@ -117,7 +117,7 @@
     {
       "file": "0027_displays_in_use.sql",
       "test": "packages/db/test/migration-0027.integration.test.ts",
-      "reason": "It changes no row, column, constraint or grant on a table: it adds one read-only function, sec.displays_in_use. The test upgrades a database at 0026 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation, player registration or pairing session changed, that the new function returns exactly the displays sec.screens_in_use counts for each organisation those levels left, and then judges its definition and grant."
+      "reason": "It changes no row, column, constraint or grant on a table: it adds one read-only function, sec.displays_in_use. The test upgrades a database at 0026 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation, display, player registration or pairing session changed, that the new function returns exactly the displays sec.screens_in_use counts for each organisation those levels left (live players only: migration 0012 cancelled every claim the levels could still complete, so no claim of theirs is counted), and then judges its definition and grant. Claims, case by case, are held by packages/db/test/sec.integration.test.ts, where every count of sec.screens_in_use is also checked against it."
     }
   ]
 }
