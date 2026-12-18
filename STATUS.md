@@ -118,10 +118,6 @@ None.
 | CMS-48 | 6 Dec | Release gate applied 6 Dec: player-image-release (owner reviews, no admin bypass, tags only), tag rulesets, immutable releases, variables set | #109 |
 | CMS-40 | 6 Dec | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | #108 |
 | CMS-29 | 6 Dec | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | #107 |
-| CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
-| CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
-| CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
-| CMS-54 | 4 Dec | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | #86 |
 
 ## Parked
 
@@ -302,23 +298,6 @@ from: CMS-32
 ### CMS-48
 from: CMS-42
 
-### CMS-54
-from: CMS-42
-
-**Notes**
-- 3 Dec: Three stacked local branches until the first boot on the Pi: feat/linux-player-kiosk, feat/linux-player-hardening, feat/linux-player-supervisor-image. Pairing on the last waits on CMS-58.
-- 3 Dec: Checks for the device: infra/player-image/README.md, the check lists of the kiosk, hardening and supervisor sections.
-- 3 Dec: All three steps are committed on their local branches, and a test image of each is built for the first boot: step 3, step 4, step 11.
-
-**Evidence**
-Steps 3, 4 and 11 merged (PRs 84, 85, 86); booted and checked on the Pi 5 on 3 Dec; pairing waits on CMS-58
-
-### CMS-58
-from: CMS-42
-
-**Evidence**
-Parameter set and main released to test on 4 Dec; the API answers the device origin and the Pi shows a pairing code
-
 ### CMS-59
 from: CMS-42
 
@@ -337,20 +316,6 @@ from: CMS-42
 - 7 Dec: Downloads: the cause was memory, not free space (one blob took 4-5x the file). PR 122 sends them to the supervisor in parts; not yet on the Pi.
 - 8 Dec: 8 Dec: release 4 on the Pi: card writes 45 to 2 MiB/min (PR 121, measured in PR 128).
 
-### CMS-62
-from: CMS-42
-
-**Notes**
-- 4 Dec: Found on the Pi on 4 Dec: paired and downloaded 4 files, then stayed on Waiting for content; the page logged media read: the supervisor cannot be reached.
-- 4 Dec: Cause shown by experiment: the supervisor serves the 58 MB video fine; with the profile on /data it plays in 12 s. Removing the cache cap alone did not help.
-- 4 Dec: Plan 1: in kiosk-browser, keep the profile and cache on /data/kiosk for the loopback address too, emptied at each start; drop the RAM profile and XDG_CONFIG_HOME move.
-- 4 Dec: Plan 2: guard, inspection, ci.sh and README 17.5, 17.10 to match; record the SD write cost that the RAM profile was meant to avoid as an open point.
-- 4 Dec: Plan 3: a check that plays a large video through the image's Chromium, so this cannot return unseen; then a clean flash and README 17.9 check 3 on the Pi.
-- 4 Dec: The Pi plays now only through a change in its RAM overlay; it is lost at the next restart. Screen in the test portal: Pi 5 Linux player.
-- 4 Dec: Branch fix/cms-62-kiosk-profile-on-data (2e5364b): profile and cache on /data, guard, inspection, ci.sh and README to match.
-- 4 Dec: Container, image's Chromium: a 64 MiB blob read fails with any tmpfs profile (800 MiB, 4 GiB, /data on tmpfs), reads whole on disk. New check-large-media.sh, run by ci.sh: fails on the 4 Dec image, passes with the fix.
-- 4 Dec: Cost, open in README 17.10: each large asset the player reads is written again to blob_storage on /data (53 MB for a 60 MB video).
-
 ### CMS-63
 from: CMS-59
 
@@ -361,6 +326,7 @@ from: CMS-59
 - 18 Dec: 18 Dec, Michael: root keys made on each YubiKey, never exported, no backup copies (2 of 3 is the backup). Michael holds all three, each in a separate place, PINs apart. KMS key's only environment: https://app.tinnox-one.com.au.
 - 18 Dec: 18 Dec: three root keys made in PIV slot 9c of YubiKeys A, B, C (Ed25519, PIN and touch always); each attestation checked against the key's own F9 certificate. Public halves and attestations in ~/tinnox-keys/roots. Next: YubiKey signing in the release tool.
 - 18 Dec: 18 Dec, Michael: accepts RES-139 (what the YubiKey roots leave, design 18.7), review 18 Mar 2027; NFC off on all three keys; before the real key set, find a USB setup that sees two YubiKeys at once and test a two-key run. B and C signed through the tool; wrong PIN and missed touch shown.
+- 19 Dec: 19 Dec: two-key run shown on hardware. Michael chose key set version 1 (the test host keeps the dev root's keyset-1) and OTP off on all three keys. PR 213 puts the hardware roots and the signed set in infra/player-image/trust. Then: reflash pilots, destroy pilot-root.pem (ends RES-110).
 
 ### CMS-65
 from: CMS-45
