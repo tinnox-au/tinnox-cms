@@ -624,6 +624,11 @@ from: CMS-110
 - 18 Dec: SendEmergencyDialog focuses its Heading field on open, which raises the keyboard on a touch screen; decide whether it should.
 - 18 Dec: /licence arrived from main after the CMS-110 audit: check it at 320-430 and 768-1180 px.
 
+### CMS-112
+
+**Notes**
+- 18 Dec: Michael's decisions before phase 2 (W3, W4, W8, W11, W17, W10's test name) are recorded in the plan's section 14.8, in pull request 211, open. Phase 2 waits on his go.
+
 ### CMS-113
 from: CMS-112
 
