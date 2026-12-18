@@ -604,3 +604,4 @@ from: CMS-110
 
 **Notes**
 - 18 Dec: Playback report on phones: show the time note as a full-width second line under the row (needs a DataTable row option); item names are still cut at 320 px.
+- 18 Dec: iPhone notch: add viewport-fit=cover only together with safe-area insets for the shell, drawer, centred dialogs (dialog.css) and selection bar (table.css).
