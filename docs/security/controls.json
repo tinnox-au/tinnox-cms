@@ -289,6 +289,14 @@
       "proof": "test"
     },
     {
+      "id": "B19.11",
+      "title": "Linux device key sets: the release tool signs with a root on a YubiKey only when the key was made on it and needs the PIN and a touch at every use, only after the set passes every check a device makes before a signature, and writes no signature that does not verify; the PIN goes from the terminal to the YubiKey, is asked only for the expected key and is tried once",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B20",
       "title": "Emergency messages: Admin and Owner only, the organisation's own screens, an hourly limit, every attempt audited",
       "threats": [
