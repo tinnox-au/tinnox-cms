@@ -70,7 +70,6 @@ None.
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
 | CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | Michael 16 Dec | - | 16 Dec |
-| CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | - | 18 Dec |
 | CMS-112 | Wayfinding milestone: indoor and outdoor maps on touch kiosks, phones and screens (docs/wayfinding-plan.md, decisions W1 to W17) | Michael 18 Dec | - | 18 Dec |
 | CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
 | CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
@@ -82,6 +81,7 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
+| CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
 
 ## Done, last 14 days
 
