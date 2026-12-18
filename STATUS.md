@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 111
+next_id: 112
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -55,6 +55,7 @@ None.
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | Michael 9 Dec | - | 9 Dec |
+| CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | - | 18 Dec |
 
 ## In progress
 
@@ -597,3 +598,6 @@ from: CMS-20
 
 **Evidence**
 Live on app.test after the 17 Dec deploy: a screen opened from the list, scrolled to its tabs, keeps its position when Pairing is clicked (it went to the top before), and the shell makes no scroll call
+
+### CMS-111
+from: CMS-110
