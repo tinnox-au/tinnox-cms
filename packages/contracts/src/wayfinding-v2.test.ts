@@ -446,6 +446,52 @@ describe('places, paths and areas', () => {
     expect(named('x'.repeat(WAYFINDING_V2_LIMITS.maxNameLength + 1)).success).toBe(false);
   });
 
+  // The database keeps a map's document as JSON text and refuses a string escape it cannot read
+  // (migration 0027, wayfinding_map_version_document_json): a NUL, and half a surrogate pair,
+  // which JSON.stringify writes as an escape. No label of an accepted map holds either, so an
+  // accepted map is always text the database takes.
+  it('refuse a NUL and half a surrogate pair in every label of a map', () => {
+    const labels: readonly [string, (map: WayfindingMapV2, text: string) => void][] = [
+      ['level name', (map, text) => (first(map.levels.features).properties.name = text)],
+      [
+        'level short name',
+        (map, text) => (first(map.levels.features).properties.short_name = text),
+      ],
+      ['building name', (map, text) => (first(map.buildings.features).properties.name = text)],
+      ['area name', (map, text) => (first(map.areas.features).properties.name = text)],
+      ['place name', (map, text) => (first(map.places.features).properties.name = text)],
+      ['place code', (map, text) => (first(map.places.features).properties.code = text)],
+      ['path name', (map, text) => (first(map.paths.features).properties.name = text)],
+      ['connector name', (map, text) => (first(map.connectors.features).properties.name = text)],
+    ];
+    for (const [what, set] of labels) {
+      for (const broken of ['\ud800', 'G\ud8003', '\udc00x', 'x\udbff', '\ude00\ud83d']) {
+        // A name that is nothing but the half is also told that it shows nothing.
+        const refused = messages(changed((map) => set(map, broken)));
+        expect(refused.length, `${what}: ${JSON.stringify(broken)}`).toBeGreaterThan(0);
+        expect(refused[0]).toMatch(/ contains a broken character$/);
+      }
+      for (const nul of ['\u0000', 'G\u00003']) {
+        const refused = messages(changed((map) => set(map, nul)));
+        expect(refused.length, `${what}: ${JSON.stringify(nul)}`).toBeGreaterThan(0);
+        expect(refused[0]).toMatch(/ must not contain control characters$/);
+      }
+    }
+    // Every label at once with a whole pair in it: accepted, and written out with no escape
+    // the database would refuse.
+    const whole = parse(
+      changed((map) => {
+        for (const [, set] of labels) set(map, 'G \ud83d\ude00');
+      }),
+    );
+    expect(whole.success).toBe(true);
+    const text = JSON.stringify(whole.data);
+    expect(text).toContain('G \ud83d\ude00');
+    expect(text).not.toMatch(/\\u(?:0000|d[89a-f][0-9a-f]{2})/i);
+    // What the rule keeps out, shown on the text itself.
+    expect(JSON.stringify({ name: 'G\ud8003' })).toMatch(/\\ud800/);
+  });
+
   it('let two places share a name: a place is found by its reference', () => {
     const toilets = changed((map) => {
       map.places.features = [

@@ -1229,6 +1229,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'heartbeatLogPurge',
     'playRecordPurge',
     'membershipByOidcSub',
+    'wayfindingLinkByTokenHash',
   ];
   const CROSS_ORG_MESSAGE =
     'is restricted from being used by a pattern\\. This sec\\.\\* wrapper reads or changes every organisation \\(SEC-2\\): it names an OrgId the caller did not prove, or deletes across organisations with no audit row\\. A route reads its own organisation with readOrg\\(ctx\\.db, operatorOf\\(request\\)\\.orgId, fn\\), and a player route resolves its device with verifyDeviceCredential \\(apps/api/src/auth/device\\.ts\\)\\. Only the files of UNSCOPED_HELPER_FILES in eslint\\.config\\.js call these: .* A new caller is added there with its reason, in its pull request\\.$';

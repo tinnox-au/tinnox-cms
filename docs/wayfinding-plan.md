@@ -264,16 +264,18 @@ Site size (W1): up to 20,000 features and 100,000 coordinates in a version, 8 Mi
 
 ### 6.1 Data
 
-All tables have `org_id`, forced row-level security, the tenant policy and composite foreign keys, as every tenant table (AGENTS.md section 2). One migration in phase 2, numbered above `origin/main`'s at the time.
+All tables have `org_id`, forced row-level security, the tenant policy and composite foreign keys, as every tenant table (AGENTS.md section 2). One migration in phase 2, numbered above `origin/main`'s at the time: `db/migrations/0027_wayfinding_maps.sql` (step 2.1), whose header gives each grant its reason. The table below is as that migration built it; where it differs from this plan's first wording, Michael agreed on 19 December 2026 ("Yes, go ahead").
 
 | Table | Holds | Who writes |
 |---|---|---|
 | `wayfinding_map` | Name, public title (shown to visitors), optional site, the published version shown now | Members (`map.write`), the publish route |
-| `wayfinding_map_version` | The document (JSONB), its SHA-256 and size, the checker's version, warning codes (no names), who imported it and when; set once on publish: the public document, its SHA-256, who published it, when, and their confirmation | Insert-only; a trigger allows the publish columns to be set once and nothing else to change |
+| `wayfinding_map_version` | The document, kept as the exact bytes of its JSON text and not as JSONB, so that the database works out its SHA-256 and size itself and they are of the bytes a phone or a player gets, the checker's version, warning codes (no names), who imported it and when; set once on publish: the public document, its SHA-256, who published it, when, and their confirmation | Insert-only; a trigger allows the publish columns to be set once and nothing else to change |
 | `wayfinding_link` | Label (for example "Gate 3 screen"), optional starting place by reference, the token's SHA-256 (for the lookup), the token itself (section 7.3, item 4), who made it, revoked at and by | Members (`map.link`) |
-| `wayfinding_closure` | Path or connector references, or an area; a reason from a closed list (works, cleaning, event, hazard, lift out of service), never free text; start and end; who | Members (`map.write`) |
+| `wayfinding_closure` | Path and connector references (an area has no column: phase 5 turns an area into the paths inside it, or adds the column); a reason from a closed list (works, cleaning, event, hazard, lift out of service), never free text; start and end; who | Members (`map.write`), from phase 5; until then the API only reads it |
 | `wayfinding_link_day` (W8, b) | Opens per link per day | A job, from the counts the public route keeps in memory (section 6.3) |
 
+- The switch of W16 is `organization.wayfinding_enabled`, false until TINNOX staff set it. Switching it off also stops the organisation's public links at once, because the lookup of section 6.3 finds no link of an organisation that is switched off; switching it on again brings them back. (A web page on a screen differs: a screen keeps its page until the next push.)
+- A map can only show a version of itself that has been published: the keys hold this, not only the route. The API has no DELETE on any of these tables.
 - Deleting a map hides it (`deleted_at`) while a publication uses one of its versions, as media are hidden (prototype-m0 D12 and the media deletion rule); its links stop answering at once.
 - Retention of old versions is decided with the data lifecycle work (TR-86); until then they are kept.
 
@@ -800,3 +802,24 @@ The step 1.2 round that Fable could not finish was completed by Opus, so that ro
 9. to 17. The nine decisions the director took on the phase 1 reviews (section 14.7, 1 to 9) are confirmed as written.
 
 Still Michael's: the phone walk (step 0.4), the measurements (step 1.7), a look at the page on an iPhone in Safari, the production host name, and the word to start phase 2.
+
+### 14.9 Phase 2, step 2.1: the migration, its review and the fixes (2026-12-19)
+
+**Start.** Michael agreed card CMS-116 on 18 December 2026 ("agree CMS-116, start phase 2"). Step 2.1 was built by Fable 5.2 as migration 0027 with its tests and registers; an Opus 5.5 agent wired the five tables into the shared test lists. Four choices that differ from this plan's first wording were put to Michael on 19 December and agreed ("Yes, go ahead"): documents as bytes, not JSONB; the W16 switch as a column of this migration; a switched-off organisation's public links stop at once; closures name paths and connectors only (section 6.1).
+
+**Review.** Opus 5.5, reading and running the change (pull request 214). No Critical or High finding. Michael's word on its four findings, the same day: "Yes, fix them".
+
+1. Medium: the document rule (`IS JSON OBJECT WITH UNIQUE KEYS`) also refuses a `\u0000` escape and half a surrogate pair in any string, which the map format accepted in a name, so an import would have failed in the database. **Fixed:** every wayfinding label refuses half a surrogate pair (`packages/contracts/src/wayfinding.ts`; a NUL was refused already), the migration and the twins register say what the rule refuses, and both sides are tested.
+2. Low: `wayfindingLinkByTokenHash` was open to every file, though its token is a printed address and the `OrgId` it returns reads anything of the organisation. **Fixed:** it is in `CROSS_ORG_WRAPPERS`; step 2.3 adds the public map route to `UNSCOPED_HELPER_FILES` with its reason, which is Michael's to accept then.
+3. Low: the key of `wayfinding_link_day` let a write that named another organisation's link tell whether it was opened that day. **Fixed:** the organisation leads the key, so that write is refused by the foreign key either way.
+4. Low: the header said nothing can be published on a deleted map, but only the map's own row is guarded. **Fixed in words, and tested:** a version or link written for a deleted map is kept, never shown and never answered; the routes of step 2.2 name a map `WHERE deleted_at IS NULL`.
+
+Also taken from its observations: a closure is cleared at or after it was made (a new CHECK), and the comments on the list rules say that their test for NULL is not needed for the rule.
+
+**Left for the steps that write the tables** (the review's observations, none blocked by this migration):
+
+- Step 2.2: a cap on versions and a limit on imports, because nothing is deleted; the version list names its columns and never selects a document; the publish, the revocation and the deletion stamp their times with the database's clock (`now()`), not a time from the request; the import refuses a document nested too deeply before the database reads it (PostgreSQL answers a stack depth error, not a rule); `scripts/org-feature.ts` learns the wayfinding switch; each name of `NEVER_MAPPED` and `CHECK_TWINS` that says "the step that adds the write confirms this" is confirmed or moved.
+- Step 2.3: the exemption of `wayfinding_link_day` from the audit-debt guard (telemetry, D3), put to Michael; the public route never shows a link's id.
+- Step 2.7: the residual for the link token that `tinnox_app` can read (section 7.3, item 4), with an owner and a date.
+- Phase 5: the grants, the guard's pinned columns and the request contract of closures.
+- A screen keeps its pushed code and map when its organisation is switched off, until the next push; only the phone link stops at once.
