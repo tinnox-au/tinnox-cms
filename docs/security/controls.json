@@ -289,6 +289,14 @@
       "proof": "test"
     },
     {
+      "id": "B19.11",
+      "title": "Linux device key sets: the release tool signs with a root on a YubiKey only when the key was made on it and needs the PIN and a touch at every use, only after the set passes every check a device makes before a signature, and writes no signature that does not verify; the PIN goes from the terminal to the YubiKey, is asked only for the expected key and is tried once",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B20",
       "title": "Emergency messages: Admin and Owner only, the organisation's own screens, an hourly limit, every attempt audited",
       "threats": [
@@ -2604,7 +2612,7 @@
       "findings": [
         "RES-110"
       ],
-      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything.",
+      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything. Since 19 December 2026 the committed roots are the three hardware roots of U2 and no development root, so no image built since carries it; the residual ends when the pilot's devices are reflashed with such an image and the key file is destroyed (docs/linux-player-update-design.md 18.7).",
       "owner": "Michael",
       "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the pilot's field images trusting the development root, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. No field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root in infra/player-image/trust/roots.json (board card CMS-64). Before that, DEC-39 (pull request 90) recorded the development root as a refinement of U2 agreed with Michael on 2026-12-04; the switch that lets a field build trust it was added by the fix round of piece 12 (docs/reviews/2026-12-05-step15/review-12.md, H2).",
       "acceptedOn": "2026-12-05",
@@ -2785,7 +2793,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-09 chat, asked to accept or refuse RES-121 as worded in pull request 133: \"accept\"",
       "acceptedOn": "2026-12-09",
-      "source": "infra/aws/README.md:364",
+      "source": "infra/aws/README.md:370",
       "controls": [
         "B19.10"
       ],
@@ -3081,6 +3089,24 @@
         "T23"
       ],
       "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-139"
+      ],
+      "reason": "What the hardware roots of board card CMS-64 leave (docs/linux-player-update-design.md 18.7). One person, Michael, holds the three YubiKeys and their PINs, with no backup of any key: two of three guards against the loss or theft of one key, not against the holder, and two keys lost, or locked with PIN and PUK both blocked, leave no quorum, so only a new image gives new roots. The Mac and the toolchain that sign are trusted: a YubiKey has no screen and signs whatever message the host sends after the PIN and a touch, so code running as the owner at signing time (Node, npm dependencies, YubiKey Manager's Python and yubikit, chosen by the PATH or TINNOX_YKMAN_PYTHON) could learn a PIN, have a touch sign its own key set while reporting a failure, or overwrite slot 9c, which loses a root but forges nothing; the tool prints the interpreter it gives the PIN to and cannot prove the host clean. The attestations were checked against each YubiKey's own F9 certificate, not up to Yubico's root, and the tool does not check them, so a counterfeit or altered YubiKey could report falsely; they are kept in one place, on the signing Mac. YubiKey Manager and yubikit come from Homebrew, unpinned and outside the lockfile, and the 3045-byte bound is yubikit 5.9.2's; firmware 5.8.0 cannot be updated, so a flaw in it means new roots through a new image. A hardware-signed key set holds 12 or 13 records. The helper's terminal code is tested on a pseudo-terminal, but SIGQUIT and SIGKILL during the PIN prompt leave echo off. Not shown on hardware: one keyset run with two YubiKeys plugged in at once (the signing Mac saw one of two).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/linux-player-update-design.md:1158",
+      "controls": [
+        "B19.11"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-18",
+      "round": "2026-12-18-cms-64-yubikey"
     }
   ]
 }

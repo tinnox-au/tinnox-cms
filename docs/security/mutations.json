@@ -3426,6 +3426,380 @@
       "digest": "40b5bc805d23447b02e41346dcc46f93726dbb9280792837753ff86cbf2391ca"
     },
     {
+      "id": "yubikey-imported-key",
+      "change": "The release tool takes a root key that was imported into the YubiKey, of which a copy may exist, as if it had been made on it",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (about['generated'] !== true) {",
+          "replace": "  if (false) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        },
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] keyset --root-yubikey and yubikey-key"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "52643532f974a01638ebbfb337218ad5ce1e5ddfc5814e88e8083df2a5a01121"
+    },
+    {
+      "id": "yubikey-policy-not-always",
+      "change": "The release tool takes a root key that the YubiKey uses without the PIN or without a touch at every signature",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (about['pinPolicy'] !== 'ALWAYS' || about['touchPolicy'] !== 'ALWAYS') {",
+          "replace": "  if (about['pinPolicy'] === 'NEVER' && about['touchPolicy'] === 'NEVER') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "7169383a752cfa07d16e4f6f57b077742d502ae3212a7093a253b4a878b02590"
+    },
+    {
+      "id": "yubikey-not-ed25519",
+      "change": "The release tool takes a key of another type in slot 9c as a root",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (about['keyType'] !== 'ED25519') throw new ToolError(`${name} is not an Ed25519 key`);",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "378576056d6d51eea09a1b51bd35badf2a9525a57c7c2d3dba8ddf5ea3518a11"
+    },
+    {
+      "id": "yubikey-same-key-twice",
+      "change": "The release tool takes the same YubiKey twice, so one key could count as two roots; the check of yubikeySigners that refuses the same key twice, and that of signKeySet, are left, so only the wording of the refusal changes",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (new Set(serials).size !== serials.length) {\n    throw new ToolError('the same YubiKey is given twice');\n  }",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "c68e8780f158062d0ffa3845ad6c391cc7a5af2dc99e3e05c4731a62bcc1199e"
+    },
+    {
+      "id": "yubikey-signs-before-threshold",
+      "change": "The release tool asks the YubiKeys to sign a key set before it knows that enough roots are given; the device check after signing still refuses the set, but the PINs and touches are spent",
+      "edits": [
+        {
+          "file": "scripts/player-release/trust.ts",
+          "find": "  if (counted < read.roots.threshold) {",
+          "replace": "  if (counted < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "155c0aec26ff7ecc055f2cba972b16a460f13abe8c1968b5a24d55660c28b686"
+    },
+    {
+      "id": "yubikey-signs-for-non-root",
+      "change": "The release tool asks a YubiKey whose key is not a root to sign a key set; the device check after signing still refuses the set, but the PIN and touch are spent",
+      "edits": [
+        {
+          "file": "scripts/player-release/trust.ts",
+          "find": "    if (!read.roots.roots.has(key.keyId)) {",
+          "replace": "    if (read.roots.roots.size === 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "d34b29f2b7ec5df26d1b4f0db90e6061fb31ad1eab34f1888dadf2598f848bd7"
+    },
+    {
+      "id": "yubikey-signature-unchecked",
+      "change": "The release tool uses a YubiKey's signature without checking it with the public key the YubiKey reported; the device check of the whole set after signing is left, and refuses it for another reason",
+      "edits": [
+        {
+          "file": "scripts/player-release/common.ts",
+          "find": "    if (sig.length !== 64 || !verify(null, message, signer.publicKey, sig)) {",
+          "replace": "    if (sig.length !== 64 && !verify(null, message, signer.publicKey, sig)) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        },
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] keyset --root-yubikey and yubikey-key"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "334b779aef7d955c648b262cf099f9e4594eb5083590a7252f064019e9b2e607"
+    },
+    {
+      "id": "yubikey-not-isolated",
+      "change": "The helper is run without Python's isolated mode, so a module in the working directory or PYTHONPATH could load before yubikit and read the PIN",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "      const child = spawn(python, ['-I', YUBIKEY_HELPER, ...args], {",
+          "replace": "      const child = spawn(python, [YUBIKEY_HELPER, ...args], {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the YubiKey helper and how it is run"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "2038d3ae4b78008a6e722cee2d7b0d5875784638c6dcf614554ac03355e2b4d5"
+    },
+    {
+      "id": "yubikey-full-env",
+      "change": "The helper is given the tool's whole environment, the release tool's credentials and Python's start-up variables included",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "        env: { LANG: 'C.UTF-8' },",
+          "replace": "        env: { ...env, LANG: 'C.UTF-8' },"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the YubiKey helper and how it is run"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "5571b026f161c5744b523819bb985f9da854e15062d9a89822848029a2512d2f"
+    },
+    {
+      "id": "yubikey-pin-before-key-check",
+      "change": "The helper asks for the PIN, and spends a try of it, on a YubiKey whose slot 9c holds another key than the root the tool expects",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "    if about[\"keyType\"] != \"ED25519\" or raw != expected:",
+          "replace": "    if about[\"keyType\"] != \"ED25519\":"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "878bab0be6ef6bef06f0b4893f1b30d57bdbf93361af4e7d06e974b56abf9f9f"
+    },
+    {
+      "id": "yubikey-stand-in-skipped",
+      "change": "The release tool asks the YubiKeys to sign a key set before the stand-in set has shown that a device would read it; the device check after signing refuses the set with the same words, but the PINs and touches are spent",
+      "edits": [
+        {
+          "file": "scripts/player-release/trust.ts",
+          "find": "  if (!tried.ok) {\n    throw new ToolError(`the device would refuse this key set (${tried.reason})`);\n  }\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "d070379516deb4054a71823eac5ebd1e6d2e0b3b0e633b519c6c08e46ef276fb"
+    },
+    {
+      "id": "yubikey-message-unbounded",
+      "change": "A message longer than a YubiKey signs is sent to it: both halves taken out, the bound signFile checks before any signer and the one the YubiKey signer checks itself",
+      "edits": [
+        {
+          "file": "scripts/player-release/common.ts",
+          "find": "    if (signer.maxMessageBytes !== undefined && message.length > signer.maxMessageBytes) {",
+          "replace": "    if (signer.maxMessageBytes === -1) {"
+        },
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "    if (message.length > YUBIKEY_MESSAGE_MAX_BYTES) {",
+          "replace": "    if (message.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "490c5829cd3ed1579c8b6b434044e2293d872caabff77519f47caa14967760e2"
+    },
+    {
+      "id": "yubikey-signs-when-out-unwritable",
+      "change": "keyset asks the YubiKeys for their PINs and touches when the key set cannot be written where --out says",
+      "edits": [
+        {
+          "file": "scripts/player-release/cli.ts",
+          "find": "  await refuseUnwritable(target);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] keyset --root-yubikey and yubikey-key"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "154f9986c3fc6ebe80ff8cdc8c1ee3efd86b3d9d62cec8ed235623be726fc6a6"
+    },
+    {
+      "id": "yubikey-ykman-in-node-modules",
+      "change": "The Python that is given the PIN may be named by a package's ykman, which npm run puts first on the PATH",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "    if (directory.split(sep).includes('node_modules')) continue;",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the YubiKey helper and how it is run"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "cc290d95edd57aebd5f5f9a06000ebaee1ffe15f57802cc6e59588b134adbca8"
+    },
+    {
+      "id": "yubikey-pin-length-unchecked",
+      "change": "The helper sends a PIN of the wrong length, an empty one included, to the YubiKey, which spends one of its three tries",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "        if not PIN_BYTES[0] <= len(pin.encode(\"utf-8\")) <= PIN_BYTES[1]:",
+          "replace": "        if False:"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "c2d9528f5c1ae6ce53b1b65b4f52906b3c606159fb0ec3c44ca12ebe5e9b6010"
+    },
+    {
+      "id": "yubikey-nfc-allowed",
+      "change": "The helper uses a YubiKey on an NFC reader, where a tap may stand for the touch",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "    if connection.transport != TRANSPORT.USB:",
+          "replace": "    if False:"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "ff88792915856b16d489ef31898e819dea96e7601fc918eb118f88509871080b"
+    },
+    {
+      "id": "yubikey-helper-policy-unchecked",
+      "change": "The helper asks for the PIN for a key that was imported or that needs no PIN or touch at every use, as long as it is the key the tool expects; the tool's own check of the same, before it runs the helper to sign, is left",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "        not about[\"generated\"]\n        or about[\"pinPolicy\"] != \"ALWAYS\"\n        or about[\"touchPolicy\"] != \"ALWAYS\"",
+          "replace": "        False"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "2278595ad19db6a9309a9eb6d88daa9203f150203a9b486986c3e900d0d7d273"
+    },
+    {
+      "id": "yubikey-pin-from-stdin",
+      "change": "The helper reads the PIN from its standard input, which the release tool fills with the message, instead of the terminal",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "        fd = os.open(\"/dev/tty\", os.O_RDWR | os.O_NOCTTY)",
+          "replace": "        fd = os.dup(0)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "3258cde73e32346973ceb4b99ab74d9d4333090479b3f45cda8aa78b8881584b"
+    },
+    {
+      "id": "yubikey-echo-left-off",
+      "change": "The helper leaves SIGTERM and SIGHUP to Python's own handling, which ends it without its finally, so the terminal is left without echo after the tool's time limit or a closed window",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "    signal.signal(signal.SIGTERM, stop)\n    signal.signal(signal.SIGHUP, stop)\n",
+          "replace": "    pass\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "52fb11fbbac60a149481520b62c8c9cbba44478c7ca04d17c7a954b1706073a0"
+    },
+    {
       "id": "play-record-zone-unchecked",
       "change": "A play record is no longer held to the zone its item plays in: a record of a layout's band item that says it played in the main zone, or in a zone the layout does not have, is stored as sent",
       "edits": [

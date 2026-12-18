@@ -92,6 +92,11 @@ export interface Signer {
   readonly keyId: string;
   /** The plain Ed25519 signature of `message`: 64 bytes. */
   readonly sign: (message: Buffer) => Promise<Buffer>;
+  /**
+   * The longest message this key can sign, when it is bounded (a root on a YubiKey, yubikey.ts).
+   * signFile refuses a longer one before any key signs.
+   */
+  readonly maxMessageBytes?: number;
 }
 
 /** An Ed25519 private key held in this process, with its public half. */
@@ -198,6 +203,14 @@ export async function signFile(
     signers.map((signer) => signer.keyId),
   );
   const message = signedMessage(kind, body);
+  // Before any key signs: a root on a YubiKey costs a PIN and a touch.
+  for (const signer of signers) {
+    if (signer.maxMessageBytes !== undefined && message.length > signer.maxMessageBytes) {
+      throw new ToolError(
+        `the signed message is ${message.length} bytes; key ${signer.keyId} signs at most ${signer.maxMessageBytes}, so line 2 must be shorter`,
+      );
+    }
+  }
   const signatures: EnvelopeSignature[] = [];
   for (const signer of signers) {
     const sig = await signer.sign(message);

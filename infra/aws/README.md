@@ -23,7 +23,7 @@ four images pushed, sixteen migrations applied on RDS, three containers healthy,
 host names answer over https with Let's Encrypt certificates. The organisation "TINNOX Internal" and its first Owner exist (created with
 `provision.sh` on 25 November); the Owner has signed in. `release-files.yml` was written on
 6 December (board card CMS-69); its stack `tinnox-cms-test-release-files` was created the
-same day, and `https://player-releases.test.tinnox-one.com.au` serves release 2 and key set 1. Section 9 lists what is unverified pending runtime.
+same day, and `https://player-releases.test.tinnox-one.com.au` serves release 2 and key set 1. That key set is the pilot's development root's; the images built since 19 December 2026 carry the hardware roots' own version 1 instead (`infra/player-image/trust/README.md`), which is not published there, since a published file never changes. Section 9 lists what is unverified pending runtime.
 
 ## 1. The account
 
@@ -337,6 +337,12 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
    set's spec with the production API's origin as its only environment, a range of
    sequences that starts above every other key's, and sign the set with the roots, offline
    (`infra/player-image/trust/README.md`). Publish the set to the production file host.
+   **Done on 19 December 2026**, except the publishing: `kms-key` printed key id
+   `5c8ef53280076e70`, the one seen on 9 December, and `infra/player-image/trust/keyset.json`
+   is version 1, signed by two of the YubiKey roots, naming this key for
+   `https://app.tinnox-one.com.au` only, sequences 1000000 to 1999999. Publish it as
+   `keyset-1` once the production file host exists; the run of step 5 then takes key set
+   version 1 and a sequence in that range.
 5. **The first signing run.** Actions, Player release, Run workflow on `main`, with the
    sequence, the oldest sequence devices may go back to, and the key set's version. The
    run refuses a commit whose code has not passed CI, builds with no credential, then waits
