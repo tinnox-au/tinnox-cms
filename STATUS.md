@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 113
+next_id: 114
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -69,6 +69,7 @@ None.
 | CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | Michael 16 Dec | - | 16 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | - | 18 Dec |
 | CMS-112 | Wayfinding milestone: indoor and outdoor maps on touch kiosks, phones and screens (docs/wayfinding-plan.md, decisions W1 to W17) | Michael 18 Dec | - | 18 Dec |
+| CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
 
 ## In review
 
@@ -617,3 +618,6 @@ from: CMS-110
 - 18 Dec: iPhone notch: add viewport-fit=cover only together with safe-area insets for the shell, drawer, centred dialogs (dialog.css) and selection bar (table.css).
 - 18 Dec: SendEmergencyDialog focuses its Heading field on open, which raises the keyboard on a touch screen; decide whether it should.
 - 18 Dec: /licence arrived from main after the CMS-110 audit: check it at 320-430 and 768-1180 px.
+
+### CMS-113
+from: CMS-112
