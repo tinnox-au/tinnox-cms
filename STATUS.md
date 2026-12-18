@@ -34,7 +34,6 @@ None.
 | CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | proposed | - | 24 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
-| CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | proposed | - | 9 Dec |
@@ -68,6 +67,7 @@ None.
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
 | CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | Michael 16 Dec | - | 16 Dec |
+| CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | - | 18 Dec |
 
 ## In review
 
