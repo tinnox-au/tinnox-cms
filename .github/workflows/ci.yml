@@ -29,7 +29,9 @@ jobs:
   quality:
     name: Lint, types, unit tests, build, audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A passing run takes 12 to 14.5 minutes; at 15 a slow runner was cut off in the component
+    # tests with nothing failing (17 December 2026).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
