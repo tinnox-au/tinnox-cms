@@ -3589,7 +3589,7 @@
         "type": "Feature",
         "geometry": {
           "type": "Point",
-          "coordinates": [135.0039617, -29.9996133]
+          "coordinates": [135.0039876, -29.9996295]
         },
         "properties": {
           "ref": "info-g",
