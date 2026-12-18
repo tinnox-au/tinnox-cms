@@ -180,17 +180,21 @@ describe('the licence banner (licence spec section 7)', () => {
 
 describe('the screens in use', () => {
   it('reads "37 of 120 in use", as numbers over the limit too', () => {
-    expect(screensInUseText({ limit: 120, inUse: 37 })).toBe('37 of 120 in use');
-    expect(screensInUseText({ limit: 20, inUse: 37 })).toBe('37 of 20 in use');
-    expect(screensInUseText({ limit: 0, inUse: 3 })).toBe('3 of 0 in use');
+    expect(screensInUseText({ limit: 120, inUse: 37, drop: null })).toBe('37 of 120 in use');
+    expect(screensInUseText({ limit: 20, inUse: 37, drop: null })).toBe('37 of 20 in use');
+    expect(screensInUseText({ limit: 0, inUse: 3, drop: null })).toBe('3 of 0 in use');
     // Grouped as the dashboard and the Screens page's count write numbers.
-    expect(screensInUseText({ limit: 10000, inUse: 1234 })).toBe('1,234 of 10,000 in use');
+    expect(screensInUseText({ limit: 10000, inUse: 1234, drop: null })).toBe(
+      '1,234 of 10,000 in use',
+    );
   });
 
   it('is over the limit only while active with more in use than licensed', () => {
     expect(overScreenLimit(OVER_LIMIT_LICENCE)).toBe(true);
     expect(overScreenLimit(ACTIVE_LICENCE)).toBe(false);
-    expect(overScreenLimit({ ...ACTIVE_LICENCE, screens: { limit: 10, inUse: 10 } })).toBe(false);
+    expect(
+      overScreenLimit({ ...ACTIVE_LICENCE, screens: { limit: 10, inUse: 10, drop: null } }),
+    ).toBe(false);
     // Locked: no licence counts, and the banner says so.
     expect(overScreenLimit(LOCKED_LICENCE)).toBe(false);
   });

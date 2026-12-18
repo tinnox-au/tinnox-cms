@@ -90,6 +90,8 @@ function view(displayId: string, change: Partial<DeliveryStatusView> = {}): Deli
     staleAfterSeconds: 60,
     errors: [],
     summary: 'in_sync',
+    parked: false,
+    parkedFrom: null,
     asOf: '2026-11-14T03:10:00.000Z',
     ...change,
   };

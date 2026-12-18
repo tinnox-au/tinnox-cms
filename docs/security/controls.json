@@ -2285,7 +2285,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:666",
+      "source": "scripts/lib/provision.ts:667",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2496,7 +2496,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:431",
+      "source": "apps/portal/src/pageScans.test-support.tsx:433",
       "reviewBy": "2027-02-19"
     },
     {
@@ -3054,7 +3054,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:201",
+      "source": "apps/api/src/licence.ts:226",
       "controls": [
         "B26.2",
         "B6"
@@ -3073,7 +3073,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 18 of section 10 of docs/licence-phase-1-build-spec.md (until slice S10, an organisation over its limit can still publish to every connected screen; accept until S10), recorded at the start of that section; and Michael, 2026-12-17 chat, asked whether to design parked screens (slice S10) now: \"Ok defer it\", so S10 moves to a later phase with its own design and approvals and the limit stays accepted until then (the same record)",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/publishing.ts:1158",
+      "source": "apps/api/src/licence.ts:295",
       "controls": [
         "B26.3"
       ],

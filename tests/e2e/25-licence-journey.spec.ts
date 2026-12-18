@@ -220,7 +220,7 @@ test('staff make the second organisation a try-out: its Owner reads the banner, 
   }
   const tryout = await sessionLicence();
   expect(tryout.state).toBe('tryout');
-  expect(tryout.screens).toEqual({ limit: 0, inUse: 0 });
+  expect(tryout.screens).toEqual({ limit: 0, inUse: 0, drop: null });
 
   // The Screens page: the banner, the count, and no "Add screen" or push.
   await page.goto(`${PORTAL_URL}/screens`);
@@ -350,7 +350,7 @@ test('staff grant 2 screens: after a reload the banner is gone, two players pair
 
   await page.goto(`${PORTAL_URL}/screens`);
   await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 2 of 2 in use.');
-  expect((await sessionLicence()).screens).toEqual({ limit: 2, inUse: 2 });
+  expect((await sessionLicence()).screens).toEqual({ limit: 2, inUse: 2, drop: null });
 });
 
 test('staff end the licence now: the Owner reads the locked banner with its last day, the controls go again, and the Licence page lists each licence with its status', async () => {

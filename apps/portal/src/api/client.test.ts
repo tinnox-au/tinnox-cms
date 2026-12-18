@@ -37,7 +37,7 @@ function sessionBody(csrfToken: string, as: { member?: string; org?: string } = 
     features: { webPages: false },
     licence: {
       state: 'active',
-      screens: { limit: 10, inUse: 0 },
+      screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
       licences: [

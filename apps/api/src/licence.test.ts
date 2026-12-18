@@ -113,7 +113,7 @@ describe('licenceSummaryOfRows', () => {
     const summary = licenceSummaryOfRows([ended, current, voided, upcoming], NOW, 4);
     expect(summary).toEqual({
       state: 'active',
-      screens: { limit: 12, inUse: 4 },
+      screens: { limit: 12, inUse: 4, drop: null },
       // The upcoming licence starts where the current one ends, so the cover runs on to its end.
       activeUntil: at(700).toISOString(),
       lockedSince: null,
@@ -196,7 +196,7 @@ describe('licenceSummaryOfRows', () => {
   it('says tryout with no licence, and locked since the latest end once all have ended', () => {
     expect(licenceSummaryOfRows([], NOW, 0)).toEqual({
       state: 'tryout',
-      screens: { limit: 0, inUse: 0 },
+      screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: null,
       licences: [],
@@ -208,10 +208,30 @@ describe('licenceSummaryOfRows', () => {
     );
     expect(summary).toMatchObject({
       state: 'locked',
-      screens: { limit: 0, inUse: 3 },
+      screens: { limit: 0, inUse: 3, drop: null },
       activeUntil: null,
       lockedSince: at(-10).toISOString(),
     });
+  });
+
+  it('announces a drop of the limit that would park screens, from 14 days before it (parked screens, section 3.10)', () => {
+    const base = row({ from: -100, to: 300, screens: 20 });
+    const topUp = (to: number) => row({ from: -10, to, screens: 5 });
+    // 25 in use on 25 licences: the top-up's end parks 5.
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 25).screens).toEqual({
+      limit: 25,
+      inUse: 25,
+      drop: { at: at(14).toISOString(), limit: 20 },
+    });
+    // 15 days ahead is past the notice: nothing yet.
+    expect(licenceSummaryOfRows([base, topUp(15)], NOW, 25).screens.drop).toBeNull();
+    // Screens that still fit: no drop to announce.
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 20).screens.drop).toBeNull();
+    // The end of all cover is the lock, which activeUntil announces.
+    expect(licenceSummaryOfRows([topUp(10)], NOW, 5).screens.drop).toBeNull();
+    expect(
+      LicenceSummarySchema.safeParse(licenceSummaryOfRows([base, topUp(14)], NOW, 25)).success,
+    ).toBe(true);
   });
 
   it('[B26.5] carries no staff field: exactly the keys of the contract', () => {

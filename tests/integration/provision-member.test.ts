@@ -2201,6 +2201,43 @@ describe('provision-member licences', () => {
     expect(await everywhere()).toEqual(before);
   });
 
+  it('warns when a coming end of a licence would park screens, with its Sydney day, at any distance', async () => {
+    const name = `Licence drop ${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name, { licenceScreens: 2 });
+    const [fixture] = await licences(org.orgId);
+    const owner = await signIn(t, org);
+    for (const label of ['Drop one', 'Drop two']) {
+      await pairPlayer(t, owner, (await createDisplay(owner, org, label)).id);
+    }
+    // Staff replace the fixture by a base licence of 1 screen for a year and a top-up of 1 screen
+    // that ends in 200 days: 2 of 2 in use now, and the top-up's end parks one.
+    await licenceEnd(pool, directory(), {
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber: fixture?.licence_number ?? '',
+      end: { how: 'void' },
+      requestRef: 'REQ-D0',
+      executedBy: STAFF,
+    });
+    await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 1,
+      requestRef: 'REQ-D1',
+    });
+    const granted = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 1,
+      until: sydneyDay(200),
+      requestRef: 'REQ-D2',
+    });
+    const warning = `WARNING: from ${sydneyDay(201)} (Sydney) the limit will be 1 screen and 2 are connected: the one added last will be parked then, unless screens are disconnected or another licence is granted.`;
+    // Printed with the grant that leaves the customer over the limit later, and by licence-list.
+    expect(granted.lines.at(-1)).toBe(warning);
+    const listed = await cli(['licence-list', '--org', org.orgId]);
+    expect(listed.out.slice(-2)).toEqual(['Screens connected: 2.', warning]);
+    expect(listed.out.some((line) => line.includes('more than the limit'))).toBe(false);
+  });
+
   it('warns when more screens are connected than the limit', async () => {
     // Its screens are paired under a two-screen licence, as pairing is a licensed write; then the
     // licence is voided and a smaller one granted, so more screens are connected than the limit.
@@ -2231,9 +2268,11 @@ describe('provision-member licences', () => {
     ]);
     await licenceGrant(pool, directory(), { ...licenceArgs(org, name), screens: 1 });
     const over = await cli(['licence-list', '--org', org.orgId]);
+    // Active and over: the screen added last is parked (docs/licence-parked-screens-design.md
+    // section 3.10). Its licence then simply ends, which is the lock: no drop line.
     expect(over.out.slice(-2)).toEqual([
       'Screens connected: 2.',
-      'WARNING: 2 screens connected, more than the limit of 1.',
+      'WARNING: 2 screens connected, more than the limit of 1: the one added last is parked.',
     ]);
     // A revoked player is no longer connected: it leaves the count, and the warning goes.
     const revoked = await owner.fetch(`/api/displays/${second.id}/revoke-player`, {

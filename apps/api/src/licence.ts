@@ -17,6 +17,7 @@
  * the session and the gate judge by one clock and a test moves both with advanceClock.
  */
 import {
+  LICENCE_DROP_NOTICE_DAYS,
   LICENCE_SUMMARY_MAX,
   LicencePlanSchema,
   type LicencePlan,
@@ -26,10 +27,11 @@ import {
 import {
   licenceStateOf,
   licenceStatusOf,
+  nextLimitDropOf,
   type LicenceGrant,
   type LicenceStateResult,
 } from '@tinnox/domain';
-import { screensInUse, type CountedLimit, type OrgReadTx } from '@tinnox/db';
+import { displaysInUse, screensInUse, type CountedLimit, type OrgReadTx } from '@tinnox/db';
 import { HttpError } from './errors.ts';
 
 /** One row of licence_grant, as far as tinnox_app may read it and the summary needs it. */
@@ -113,11 +115,29 @@ const isoOf = (epochMs: number): string => new Date(epochMs).toISOString();
 const isoOrNullOf = (epochMs: number | null): string | null =>
   epochMs === null ? null : isoOf(epochMs);
 
+/** How far ahead a drop of the limit that would park screens is announced (section 3.10). */
+export const DROP_NOTICE_MS = LICENCE_DROP_NOTICE_DAYS * 24 * 60 * 60 * 1000;
+
+/**
+ * The next drop of the screen limit that would park more screens than are parked at `at`
+ * (nextLimitDropOf), when it comes within DROP_NOTICE_MS; null otherwise
+ * (docs/licence-parked-screens-design.md section 3.10; shared decision 8).
+ */
+function announcedDrop(
+  grants: readonly LicenceGrant[],
+  at: number,
+  inUse: number,
+): { readonly at: number; readonly limit: number } | null {
+  const drop = nextLimitDropOf(grants, at, inUse);
+  return drop !== null && drop.at - at <= DROP_NOTICE_MS ? drop : null;
+}
+
 /**
  * The session's `licence` at `now` (spec 6.4): the state, limit, `activeUntil` and
  * `lockedSince` over every row, and the LICENCE_SUMMARY_MAX newest rows (newestFirst), each with
- * its status. `inUse` is the count of screens in use, which the caller reads. No staff id,
- * request reference or reason: the row type has none.
+ * its status. `inUse` is the count of screens in use, which the caller reads; the next drop that
+ * would park screens within the notice window is worked out from it and every row (parked
+ * screens, section 3.10). No staff id, request reference or reason: the row type has none.
  */
 export function licenceSummaryOfRows(
   rows: readonly LicenceRow[],
@@ -126,6 +146,7 @@ export function licenceSummaryOfRows(
 ): LicenceSummary {
   const at = nowOf(now);
   const result = licenceStateOf(rows.map(licenceGrantOf), at);
+  const drop = announcedDrop(rows.map(licenceGrantOf), at, inUse);
   const licences = [...rows]
     .sort(newestFirst)
     .slice(0, LICENCE_SUMMARY_MAX)
@@ -142,7 +163,11 @@ export function licenceSummaryOfRows(
     });
   return {
     state: result.state,
-    screens: { limit: result.limit, inUse },
+    screens: {
+      limit: result.limit,
+      inUse,
+      drop: drop === null ? null : { at: isoOf(drop.at), limit: drop.limit },
+    },
     activeUntil: isoOrNullOf(result.activeUntil),
     lockedSince: isoOrNullOf(result.lockedSince),
     licences,
@@ -224,4 +249,92 @@ export function screenLimitOfClaim<T>(
 export async function readLicenceSummary(tx: OrgReadTx, now: Date): Promise<LicenceSummary> {
   const rows = await licenceRows(tx);
   return licenceSummaryOfRows(rows, now, await screensInUse(tx, null));
+}
+
+/**
+ * The organisation's screens that use a licence now, in the Screens list's order (by when each
+ * was added, then its id): the order parked screens are chosen in
+ * (docs/licence-parked-screens-design.md section 3.1). Two statements on `tx`: which displays use
+ * a licence (displaysInUse, sec.displays_in_use of 0027, which sees a claim no player has
+ * collected yet as well as a live player), then their order, from rows tinnox_app reads under
+ * row-level security. A display's created_at never changes once written (tinnox_app holds no
+ * UPDATE on it), and a display in use is never deleted (the delete ends its player and its
+ * claims), so the second statement only orders what the first found.
+ */
+export async function screensInUseInOrder(tx: OrgReadTx): Promise<string[]> {
+  const ids = await displaysInUse(tx);
+  if (ids.length === 0) return [];
+  const { rows } = await tx.query<{ id: string }>(
+    `SELECT id FROM display
+     WHERE org_id = app_org_id() AND deleted_at IS NULL AND id = ANY($1::uuid[])
+     ORDER BY created_at, id`,
+    [ids],
+  );
+  return rows.map((row) => row.id);
+}
+
+/** Which screens of an organisation are parked, and which a coming drop of its limit will park. */
+export interface Parking {
+  readonly state: LicenceStateResult;
+  /** The screens in use, in the Screens list's order; empty unless the organisation is active. */
+  readonly inUse: readonly string[];
+  /** Parked now: the screens in use after the first `state.limit`, while active (section 3.1). */
+  readonly parked: ReadonlySet<string>;
+  /** The next drop within the notice window that would park more screens (section 3.10). */
+  readonly drop: { readonly at: number; readonly limit: number } | null;
+  /** The screens that drop would park and that are not parked now; empty when there is none. */
+  readonly parkedFrom: ReadonlySet<string>;
+}
+
+/**
+ * The parking of an organisation at `now`, from its licence rows and its screens in use in the
+ * Screens list's order (screensInUseInOrder). Pure. Nothing is parked unless the organisation is
+ * active: in try-out or locked every publication is refused with licence_required instead (B26.3).
+ * A parked screen keeps playing its last publication, as it plays: a web page item shows the page
+ * as it is now, and until the e-mail phase holds a parked screen it keeps that content with no end
+ * date (RES-138, narrowed; docs/licence-parked-screens-design.md section 4).
+ */
+export function parkingOf(
+  rows: readonly LicenceRow[],
+  inUse: readonly string[],
+  now: Date,
+): Parking {
+  const at = nowOf(now);
+  const grants = rows.map(licenceGrantOf);
+  const state = licenceStateOf(grants, at);
+  if (state.state !== 'active') {
+    return { state, inUse: [], parked: new Set(), drop: null, parkedFrom: new Set() };
+  }
+  const parked = new Set(inUse.slice(state.limit));
+  const drop = announcedDrop(grants, at, inUse.length);
+  const parkedFrom = new Set(
+    drop === null ? [] : inUse.slice(drop.limit).filter((id) => !parked.has(id)),
+  );
+  return { state, inUse, parked, drop, parkedFrom };
+}
+
+/**
+ * The parking of the organisation of `tx` at `now`, by the API's clock, as the read-only gate
+ * judges the state. The screens in use are read only while the organisation is active. No lock
+ * (RES-136, accepted for the parked decision by Michael on 2026-12-18, shared decision 10): under
+ * a limit that holds still a screen can leave the parked set but never enter it (design section
+ * 3.8), so only a licence change racing a write can be missed.
+ */
+export async function readParking(tx: OrgReadTx, now: Date): Promise<Parking> {
+  const rows = await licenceRows(tx);
+  const state = licenceStateOfRows(rows, now);
+  return parkingOf(rows, state.state === 'active' ? await screensInUseInOrder(tx) : [], now);
+}
+
+/**
+ * What the person who publishes or pushes to a parked screen reads
+ * (docs/licence-parked-screens-design.md section 3.3): the same for every role, because an Editor
+ * may push. `inUse` screens are in use and `limit` licences count, with `inUse > limit >= 1`.
+ */
+export function screenParkedMessage(inUse: number, limit: number): string {
+  const licences = limit === 1 ? '1 screen licence' : `${String(limit)} screen licences`;
+  const over = inUse - limit;
+  const which =
+    over === 1 ? 'so the one added last is parked' : `so the ${String(over)} added last are parked`;
+  return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.`;
 }

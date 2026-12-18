@@ -1,0 +1,373 @@
+/**
+ * Parked screens, through the API (docs/licence-parked-screens-design.md; licences slice S10,
+ * approved by Michael on 2026-12-18: "Approve all"). While an active organisation has more
+ * screens in use than its licences give, the screens it added last, as many as it is over, are
+ * parked:
+ * - publish and push refuse each of them with the one issue `screen_parked`, whatever its push
+ *   state, after the 404s and before the content, each with its `publication.create` failure
+ *   row; nothing is published, and the screen keeps what it plays;
+ * - the push plan shows a parked screen with content as `blocked` by `screen_parked` alone, so it
+ *   is not pending, and the status view says `parked`;
+ * - nobody chooses and nothing is stored: disconnecting a live screen unparks the next, more
+ *   licences unpark them all, and a replacement player waiting to collect moves nothing;
+ * - from 14 days before a licence change would park screens, the session announces the drop and
+ *   the status view names the screens it will park.
+ * A try-out or locked organisation is refused with licence_required as before
+ * (licence-content.test.ts); the pairing claim's limit is licence-claim.test.ts.
+ *
+ * Organisations are put over their limit as TINNOX's staff tool would leave them, by their
+ * licence rows written as the migrator.
+ */
+import { randomUUID } from 'node:crypto';
+import type {
+  DeliveryStatusListResponse,
+  LicenceSummary,
+  PushPlanResponse,
+  PushResponse,
+} from '@tinnox/contracts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  appItem,
+  asMigratorIn,
+  assignPlaylist,
+  auditEvents,
+  createApp,
+  createDisplay,
+  createOrg,
+  createPlaylist,
+  desiredPublicationId,
+  expectError,
+  fixtureLicenceNumber,
+  newPairing,
+  pairPlayer,
+  pollPairing,
+  push,
+  signIn,
+  startTestApp,
+  versionOf,
+  type Operator,
+  type PairedPlayer,
+  type TestApp,
+  type TestOrg,
+} from './support.ts';
+
+/** What the person who pushes reads (section 3.3), written out: the API's words would test themselves. */
+const parkedSays = (inUse: number, limit: number): string => {
+  const licences = limit === 1 ? '1 screen licence' : `${String(limit)} screen licences`;
+  const over = inUse - limit;
+  const which =
+    over === 1 ? 'so the one added last is parked' : `so the ${String(over)} added last are parked`;
+  return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.`;
+};
+const LOCKED_SAYS =
+  "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.";
+
+let t: TestApp;
+
+beforeAll(async () => {
+  t = await startTestApp({}, 1000);
+});
+afterAll(async () => {
+  await t.close();
+});
+
+/** Arranging only: every licence of the organisation ends an hour ago, by the database's clock. */
+async function endLicences(org: TestOrg): Promise<void> {
+  await asMigratorIn(org.orgId, (client) =>
+    client.query("UPDATE licence_grant SET ends_at = now() - interval '1 hour' WHERE org_id = $1", [
+      org.orgId,
+    ]),
+  );
+}
+
+/** Arranging only: one more licence of `screens`, from `from` to `to` (SQL intervals from now()). */
+async function addLicence(
+  org: TestOrg,
+  screens: number,
+  from = '-1 day',
+  to = '3000 days',
+): Promise<void> {
+  await asMigratorIn(org.orgId, (client) =>
+    client.query(
+      `INSERT INTO licence_grant
+         (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
+          created_by)
+       VALUES ($1, $2, 'professional', $3, now() + $4::interval, now() + $5::interval,
+               'contract', $6, 'api-test')`,
+      [org.orgId, fixtureLicenceNumber(), screens, from, to, `parked-${randomUUID()}`],
+    ),
+  );
+}
+
+interface Fleet {
+  readonly org: TestOrg;
+  readonly owner: Operator;
+  /** In the order they were added, which is the Screens list's. */
+  readonly displayIds: string[];
+  readonly players: PairedPlayer[];
+  readonly playlistId: string;
+}
+
+/**
+ * An active organisation licensed for `screens` screens, with that many screens added one after
+ * another, each with a paired player and a playlist of one clock app assigned.
+ */
+async function fleet(name: string, screens: number): Promise<Fleet> {
+  const org = await createOrg(name, { licenceScreens: screens });
+  const owner = await signIn(t, org);
+  const app = await createApp(owner);
+  const playlistId = await createPlaylist(owner, `${name} playlist`, [appItem(app.id)]);
+  const displayIds: string[] = [];
+  const players: PairedPlayer[] = [];
+  for (let n = 1; n <= screens; n += 1) {
+    const display = await createDisplay(owner, org, `${name} ${String(n)}`);
+    displayIds.push(display.id);
+    players.push(await pairPlayer(t, owner, display.id));
+    await assignPlaylist(owner, display.id, playlistId);
+  }
+  return { org, owner, displayIds, players, playlistId };
+}
+
+/** Staff end the organisation's licences and grant one of `limit` screens (spec 9: "37 of 20"). */
+async function shrinkTo(org: TestOrg, limit: number): Promise<void> {
+  await endLicences(org);
+  await addLicence(org, limit);
+}
+
+async function json<T>(operator: Operator, path: string): Promise<T> {
+  const response = await operator.fetch(path);
+  expect(response.status, path).toBe(200);
+  return (await response.json()) as T;
+}
+
+const licenceOf = async (operator: Operator): Promise<LicenceSummary> =>
+  (await json<{ licence: LicenceSummary }>(operator, '/api/session')).licence;
+
+/** Each display's `parked` and `parkedFrom`, in the Screens list's order. */
+async function parkedOf(
+  operator: Operator,
+): Promise<{ id: string; parked: boolean; parkedFrom: string | null }[]> {
+  const { items } = await json<DeliveryStatusListResponse>(operator, '/api/displays/status');
+  return items.map((view) => ({
+    id: view.displayId,
+    parked: view.parked,
+    parkedFrom: view.parkedFrom,
+  }));
+}
+
+/** The ids of the parked displays, in the Screens list's order. */
+const parkedIds = async (operator: Operator): Promise<string[]> =>
+  (await parkedOf(operator)).filter((view) => view.parked).map((view) => view.id);
+
+async function pushed(operator: Operator, displayIds: readonly string[], key = randomUUID()) {
+  const response = await push(operator, displayIds, key);
+  expect(response.status).toBe(200);
+  return ((await response.json()) as PushResponse).results;
+}
+
+/** The organisation's `publication.create` failure rows about `displayId`, newest first. */
+async function rejections(operator: Operator, displayId: string) {
+  return (await auditEvents(operator))
+    .filter(
+      (row) =>
+        row.action === 'publication.create' &&
+        row.result === 'failure' &&
+        row.detail?.['displayId'] === displayId,
+    )
+    .map((row) => row.detail);
+}
+
+function claim(operator: Operator, displayId: string, code: string): Promise<Response> {
+  return operator.fetch(`/api/displays/${displayId}/claim`, { method: 'POST', json: { code } });
+}
+
+describe('parked screens', () => {
+  it('parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish', async () => {
+    const { org, owner, displayIds, players, playlistId } = await fleet('Parked: push', 4);
+    const [a = '', b = '', c = '', d = ''] = displayIds;
+    // Pushed while licensed for all four: every screen has a publication.
+    const firstKey = randomUUID();
+    const first = await pushed(owner, displayIds, firstKey);
+    expect(first.map((r) => r.outcome)).toEqual([
+      'published',
+      'published',
+      'published',
+      'published',
+    ]);
+    const before = await Promise.all(displayIds.map((id) => desiredPublicationId(owner, id)));
+
+    await shrinkTo(org, 2);
+    expect((await licenceOf(owner)).screens).toEqual({ limit: 2, inUse: 4, drop: null });
+    expect(await parkedOf(owner)).toEqual([
+      { id: a, parked: false, parkedFrom: null },
+      { id: b, parked: false, parkedFrom: null },
+      { id: c, parked: true, parkedFrom: null },
+      { id: d, parked: true, parkedFrom: null },
+    ]);
+
+    // The push plan: up to date for the live two; blocked by screen_parked alone for the parked
+    // two, which are not pending.
+    const issue = { path: 'playlist', code: 'screen_parked', message: parkedSays(4, 2) };
+    const plan = await json<PushPlanResponse>(owner, '/api/push');
+    expect(plan.items.map((row) => [row.display.id, row.state, row.issues])).toEqual([
+      [a, 'up_to_date', []],
+      [b, 'up_to_date', []],
+      [c, 'blocked', [issue]],
+      [d, 'blocked', [issue]],
+    ]);
+    expect(plan.pendingCount).toBe(0);
+
+    // Up to date and parked: still refused, with a failure row each.
+    const again = await pushed(owner, displayIds);
+    expect(again.map((r) => [r.outcome, r.issues])).toEqual([
+      ['unchanged', []],
+      ['unchanged', []],
+      ['rejected', [issue]],
+      ['rejected', [issue]],
+    ]);
+    for (const id of [c, d]) {
+      expect(await rejections(owner, id)).toEqual([
+        { displayId: id, reasons: ['screen_parked'], via: 'push' },
+      ]);
+    }
+    expect(await rejections(owner, a)).toEqual([]);
+
+    // New content: the live two get it, the parked two keep what they play.
+    const app = await createApp(owner, undefined, 'Second clock');
+    const saved = await owner.fetch(`/api/playlists/${playlistId}`, {
+      method: 'PUT',
+      json: {
+        name: 'Parked: push playlist',
+        items: [appItem(app.id, 20)],
+        expectedUpdatedAt: await versionOf(owner, `/api/playlists/${playlistId}`),
+      },
+    });
+    expect(saved.status).toBe(200);
+    const third = await pushed(owner, displayIds);
+    expect(third.map((r) => r.outcome)).toEqual(['published', 'published', 'rejected', 'rejected']);
+    const after = await Promise.all(displayIds.map((id) => desiredPublicationId(owner, id)));
+    expect(after[0]).not.toBe(before[0]);
+    expect(after[1]).not.toBe(before[1]);
+    expect(after.slice(2)).toEqual(before.slice(2));
+
+    // The parked screen's player still gets the publication it had.
+    const manifest = await fetch(`${t.url}/player/manifest`, { headers: players[2]?.headers });
+    expect(manifest.status).toBe(200);
+    expect(manifest.headers.get('etag')).toBe(`"${before[2] ?? ''}"`);
+
+    // Publish (scripts and tests): 422 with the one issue, a failure row, nothing assigned.
+    const published = await owner.fetch(`/api/playlists/${playlistId}/publish`, {
+      method: 'POST',
+      json: { displayId: c },
+      headers: { 'idempotency-key': randomUUID() },
+    });
+    const refused = await expectError(published, 'publication_rejected');
+    expect(refused).toMatchObject({ message: parkedSays(4, 2), details: [issue] });
+    expect((await rejections(owner, c))[0]).toEqual({
+      displayId: c,
+      reasons: ['screen_parked'],
+      via: 'publish',
+    });
+    expect(await desiredPublicationId(owner, c)).toBe(before[2]);
+
+    // A repeat of the first push under its key answers as it did, and creates nothing.
+    const replay = await pushed(owner, [c], firstKey);
+    expect(replay).toEqual([
+      { displayId: c, outcome: 'published', publicationId: first[2]?.publicationId, issues: [] },
+    ]);
+    expect(await desiredPublicationId(owner, c)).toBe(before[2]);
+  });
+
+  it('moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)', async () => {
+    const { org, owner, displayIds } = await fleet('Parked: rotation', 3);
+    const [a = '', b = '', c = ''] = displayIds;
+    await shrinkTo(org, 1);
+    expect(await parkedIds(owner)).toEqual([b, c]);
+
+    // A new player for the live screen: free over the limit (DEC-50), and its claim revokes the
+    // old registration at once. The screen still uses a licence through its claim.
+    const replacement = await newPairing(t);
+    expect((await claim(owner, a, replacement.code)).status).toBe(200);
+    expect(await parkedIds(owner)).toEqual([b, c]);
+    expect((await pushed(owner, [b])).map((r) => r.outcome)).toEqual(['rejected']);
+
+    // Collected: a live player again, and still the same screens parked.
+    const collected = (await (await pollPairing(t, replacement)).json()) as { status: string };
+    expect(collected.status).toBe('claimed');
+    expect(await parkedIds(owner)).toEqual([b, c]);
+    expect((await licenceOf(owner)).screens).toMatchObject({ limit: 1, inUse: 3 });
+  });
+
+  it('unparks the next screen when a live one is disconnected and every screen when TINNOX adds licences; nothing is written when it happens', async () => {
+    const { org, owner, displayIds } = await fleet('Parked: unpark', 3);
+    const [a = '', b = '', c = ''] = displayIds;
+    await shrinkTo(org, 1);
+    expect(await parkedIds(owner)).toEqual([b, c]);
+    const rows = (await auditEvents(owner)).length;
+
+    const revoked = await owner.fetch(`/api/displays/${a}/revoke-player`, { method: 'POST' });
+    expect(revoked.status).toBe(200);
+    expect(await parkedIds(owner)).toEqual([c]);
+    expect((await pushed(owner, [b, c])).map((r) => r.outcome)).toEqual(['published', 'rejected']);
+    // One row for the revocation, one for the publication, one for the rejection.
+    expect((await auditEvents(owner)).length).toBe(rows + 3);
+
+    // The disconnected screen uses no licence now: over the limit it cannot come back.
+    const back = await newPairing(t);
+    await expectError(await claim(owner, a, back.code), 'licence_limit_reached');
+
+    await addLicence(org, 5);
+    expect(await parkedIds(owner)).toEqual([]);
+    const plan = await json<PushPlanResponse>(owner, '/api/push');
+    expect(plan.items.find((row) => row.display.id === c)?.state).toBe('never_pushed');
+    expect((await pushed(owner, [c])).map((r) => r.outcome)).toEqual(['published']);
+  });
+
+  it('parks nothing in a locked organisation: every screen is refused with licence_required instead', async () => {
+    const { org, owner, displayIds } = await fleet('Parked: locked', 2);
+    await endLicences(org);
+    expect(await parkedIds(owner)).toEqual([]);
+    const results = await pushed(owner, displayIds);
+    expect(results.map((r) => r.issues)).toEqual([
+      [{ path: 'playlist', code: 'licence_required', message: LOCKED_SAYS }],
+      [{ path: 'playlist', code: 'licence_required', message: LOCKED_SAYS }],
+    ]);
+  });
+
+  // Last in the file: it moves the API's clock, and puts it back.
+  it('announces a top-up end that will park screens, names them, and parks exactly those when it comes', async () => {
+    const org = await createOrg('Parked: notice', { licenceScreens: 2 });
+    const owner = await signIn(t, org);
+    // A top-up of one screen that ends in an hour, while the base licence of two carries on.
+    await addLicence(org, 1, '-1 day', '1 hour');
+    const displayIds: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const display = await createDisplay(owner, org, `Notice ${String(n)}`);
+      displayIds.push(display.id);
+      await pairPlayer(t, owner, display.id);
+    }
+    const [a = '', b = '', c = ''] = displayIds;
+    const { screens } = await licenceOf(owner);
+    expect(screens).toMatchObject({ limit: 3, inUse: 3 });
+    const at = screens.drop?.at ?? '';
+    expect(screens.drop).toEqual({ at, limit: 2 });
+    expect(Date.parse(at) - Date.now()).toBeGreaterThan(30 * 60 * 1000);
+    expect(await parkedOf(owner)).toEqual([
+      { id: a, parked: false, parkedFrom: null },
+      { id: b, parked: false, parkedFrom: null },
+      { id: c, parked: false, parkedFrom: at },
+    ]);
+
+    t.advanceClock(2 * 60 * 60 * 1000);
+    try {
+      expect((await licenceOf(owner)).screens).toEqual({ limit: 2, inUse: 3, drop: null });
+      expect(await parkedOf(owner)).toEqual([
+        { id: a, parked: false, parkedFrom: null },
+        { id: b, parked: false, parkedFrom: null },
+        { id: c, parked: true, parkedFrom: null },
+      ]);
+    } finally {
+      t.advanceClock(-2 * 60 * 60 * 1000);
+    }
+  });
+});

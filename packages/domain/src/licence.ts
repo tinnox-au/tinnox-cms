@@ -129,6 +129,47 @@ function endOfCover(grants: readonly LicenceGrant[], now: number): number {
   }
 }
 
+/**
+ * When the screen limit next drops so that more screens would be parked than are parked at `now`
+ * (docs/licence-parked-screens-design.md section 3.10), if staff write nothing more and
+ * `inUse` screens stay in use: the first instant after `now` at which a licence starts or ends
+ * and the sum of the licences that count from it leaves more than `inUse − limit` screens over.
+ * Null when the organisation is not active at `now`, when no such instant comes before the last
+ * licence ends, and when cover runs out first: a drop to no licence at all is the lock, which
+ * `activeUntil` announces, and a drop after a lock is not counted. The order of `grants` does not
+ * matter, and a void licence never counts.
+ */
+export function nextLimitDropOf(
+  grants: readonly LicenceGrant[],
+  now: number,
+  inUse: number,
+): { readonly at: number; readonly limit: number } | null {
+  assertInstant(now, 'now');
+  if (!Number.isInteger(inUse) || inUse < 0) {
+    throw new RangeError(`inUse must be a whole number of at least 0, got ${String(inUse)}`);
+  }
+  for (const grant of grants) assertGrant(grant);
+  const limitAt = (t: number): number =>
+    grants.filter((grant) => countsAt(grant, t)).reduce((sum, grant) => sum + grant.screens, 0);
+  const limitNow = limitAt(now);
+  if (limitNow === 0) return null;
+  const parkedNow = Math.max(0, inUse - limitNow);
+  const changes = [
+    ...new Set(
+      grants
+        .filter((grant) => !voidAt(grant))
+        .flatMap((grant) => [grant.startsAt, grant.endsAt])
+        .filter((t) => t > now),
+    ),
+  ].sort((x, y) => x - y);
+  for (const at of changes) {
+    const limit = limitAt(at);
+    if (limit === 0) return null;
+    if (inUse - limit > parkedNow) return { at, limit };
+  }
+  return null;
+}
+
 /** One licence's status at `now`, as the session summary lists it (spec 6.4). */
 export function licenceStatusOf(grant: LicenceGrant, now: number): LicenceStatus {
   assertGrant(grant);

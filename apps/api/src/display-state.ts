@@ -16,6 +16,7 @@ import { buildDeliveryStatusView, type ReportedState } from '@tinnox/domain';
 import { z } from 'zod';
 import type { AppContext } from './context.ts';
 import { bigintToNumber, iso, isoOrNull } from './db-helpers.ts';
+import { readParking } from './licence.ts';
 
 export function contentRectOf(row: {
   content_x: number | null;
@@ -106,6 +107,9 @@ type StatusRow = DeliveryRow & { display_id: string; registration_id: string | n
  * the organisation (null), in the order of the display list. One query either
  * way; a display that never had a publication or a report simply has no
  * delivery columns. At most `ABSOLUTE.maxListItems` displays are returned.
+ * Each view also says whether the display is parked, and from when a coming drop of the
+ * organisation's limit will park it (readParking; docs/licence-parked-screens-design.md sections
+ * 3.7 and 3.10).
  */
 export async function loadStatusViews(
   tx: OrgReadTx,
@@ -128,6 +132,8 @@ export async function loadStatusViews(
     [displayId, ABSOLUTE.maxListItems],
   );
   const now = ctx.now();
+  const parking = await readParking(tx, now);
+  const parkedFrom = parking.drop === null ? null : iso(new Date(parking.drop.at));
   return rows.map((row) =>
     buildDeliveryStatusView({
       displayId: row.display_id,
@@ -139,6 +145,8 @@ export async function loadStatusViews(
       reported: reportedStateOf(row),
       now,
       staleAfterSeconds: ctx.config.limits.heartbeatStaleAfterSeconds,
+      parked: parking.parked.has(row.display_id),
+      parkedFrom: parking.parkedFrom.has(row.display_id) ? parkedFrom : null,
     }),
   );
 }

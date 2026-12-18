@@ -79,6 +79,8 @@ function status(displayId: string, change: Partial<DeliveryStatusView> = {}): De
     staleAfterSeconds: 120,
     errors: [],
     summary: 'in_sync',
+    parked: false,
+    parkedFrom: null,
     asOf: T,
     ...change,
   };

@@ -274,7 +274,7 @@ describe('an active organisation as its Owner', () => {
     vi.mocked(api.listDisplays).mockResolvedValue(many);
     const screen = await open('/screens', {
       ...ACTIVE_LICENCE,
-      screens: { limit: 1000, inUse: 1000 },
+      screens: { limit: 1000, inUse: 1000, drop: null },
     });
     await expect
       .element(screen.getByTestId('screens-count'))

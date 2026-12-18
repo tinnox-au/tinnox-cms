@@ -98,6 +98,8 @@ function view(n: number, change: Partial<DeliveryStatusView> = {}): DeliveryStat
     staleAfterSeconds: 60,
     errors: [],
     summary: 'in_sync',
+    parked: false,
+    parkedFrom: null,
     asOf: T,
     ...change,
   };
