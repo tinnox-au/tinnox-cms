@@ -21,11 +21,11 @@ export function PushButton() {
   if (!canPush) {
     if (pendingCount === null || pendingCount === 0) return null;
     // "3 screens waiting"; on a phone the words are visually hidden like the push button's, so
-    // the header's second line keeps its room.
+    // the title keeps its room on the header's first line.
     return (
       <ButtonLink icon={Clock} to={HOME_PATH} data-testid="push-waiting">
         <span className="tx-num">{pendingCount}</span>
-        <span className="tx-push-button__text">
+        <span className="tx-visually-hidden-phone">
           {' '}
           {pendingCount === 1 ? 'screen' : 'screens'} waiting
         </span>
@@ -42,7 +42,7 @@ export function PushButton() {
         openPush();
       }}
     >
-      <span className="tx-push-button__text">Push to screens</span>
+      <span className="tx-visually-hidden-phone">Push to screens</span>
       {pendingCount !== null && (
         <Badge count={pendingCount} variant="inverse" label={pendingLabel(pendingCount)} />
       )}

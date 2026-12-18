@@ -5,7 +5,7 @@
 #
 #   infra/aws/provision.sh test --help
 #   infra/aws/provision.sh test org-create --org-name 'Example' --timezone Australia/Sydney \
-#       --owner 'pat@example.com=Pat Example' --request-ref R-1 --executed-by pat
+#       --owner 'pat@example.com=Pat Example' --request-ref R-1 --executed-by pat --try-out
 #
 #   infra/aws/provision.sh test player-update --help
 #   infra/aws/provision.sh test org-feature --help

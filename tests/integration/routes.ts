@@ -1,6 +1,7 @@
 /**
- * The /api routes of the operator API, and which role may use each, written out by hand as the
- * oracle of the role tests (roles-matrix.test.ts, cross-org.test.ts). Not read from the API's
+ * The /api routes of the operator API, which role may use each and what each asks of the
+ * organisation's licence, written out by hand as the oracle of the role and licence tests
+ * (roles-matrix.test.ts, cross-org.test.ts, licence-gate.test.ts). Not read from the API's
  * own tables on purpose: session-csrf.test.ts compares this list with the routes the
  * application registers, so a route the API adds or drops shows up there as a test failure.
  */
@@ -113,6 +114,55 @@ const EMERGENCY_TRIGGER = new Set([
   'POST /api/emergency-messages',
   'POST /api/emergency-messages/:id/clear',
 ]);
+
+/**
+ * The writes the read-only rule never refuses (docs/licence-phase-1-build-spec.md section 6.1,
+ * approvals 6 and 7: "look and remove"): every removal, and sending or clearing an emergency
+ * message.
+ */
+const LICENCE_ALWAYS = new Set([
+  'POST /api/displays/:id/revoke-player',
+  'DELETE /api/displays/:id',
+  'DELETE /api/media/:id',
+  'DELETE /api/apps/:id',
+  'DELETE /api/web-pages/:id',
+  'DELETE /api/schedules/:id',
+  'DELETE /api/layouts/:id',
+  'DELETE /api/tags/:id',
+  'DELETE /api/folders/:id',
+  'DELETE /api/playlists/:id',
+  'POST /api/members/:id/remove',
+  'POST /api/members/:id/sign-out',
+  'POST /api/invites/:id/cancel',
+  'DELETE /api/alert-recipients/:id',
+  'POST /api/emergency-messages',
+  'POST /api/emergency-messages/:id/clear',
+]);
+
+/** The writes whose route decides the licence itself, with an audit row (spec 6.2 and 6.3). */
+const LICENCE_ROUTE = new Set([
+  'POST /api/displays/:id/claim',
+  'POST /api/media',
+  'POST /api/playlists/:id/publish',
+  'POST /api/push',
+]);
+
+/**
+ * What the read-only rule asks of an operator route, written from the spec (section 6.1), not
+ * read from the API's table: `read` for a GET, `always` and `route` as above, and `active`, refused
+ * with 409 licence_required unless the organisation is active, for every other write.
+ * licence-gate.test.ts and the try-out pass of cross-org.test.ts take their answers from it.
+ */
+export function licenceRule(
+  method: string,
+  pattern: string,
+): 'read' | 'active' | 'always' | 'route' {
+  const route = `${method} ${pattern}`;
+  if (method === 'GET') return 'read';
+  if (LICENCE_ALWAYS.has(route)) return 'always';
+  if (LICENCE_ROUTE.has(route)) return 'route';
+  return 'active';
+}
 
 /**
  * Whether a role may use an operator route, written from the decision (CMS-13, DEC-35; see

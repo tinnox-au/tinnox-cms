@@ -100,16 +100,19 @@ describe('an image that web pages fall back to (CMS-18)', () => {
           )
         : Promise.resolve(),
     );
+    // Signed in as an Editor, who holds media.delete: the dialog reads the session's licence.
     const screen = await render(
-      <ToastProvider>
-        <MemoryRouter>
-          <DeleteMediaDialog
-            targets={[IMAGE, OTHER]}
-            onClose={() => undefined}
-            onDeleted={() => undefined}
-          />
-        </MemoryRouter>
-      </ToastProvider>,
+      <AuthenticatedProvider session={sessionFor('editor')}>
+        <ToastProvider>
+          <MemoryRouter>
+            <DeleteMediaDialog
+              targets={[IMAGE, OTHER]}
+              onClose={() => undefined}
+              onDeleted={() => undefined}
+            />
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthenticatedProvider>,
     );
     await screen.getByTestId('media-library-delete-confirm').click();
     const failures = screen.getByTestId('media-library-delete-failures');

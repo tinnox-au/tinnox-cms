@@ -85,6 +85,42 @@ export function isRoleRefusal(value: unknown): value is ApiRequestError {
   );
 }
 
+/** The API's codes of a refusal by the organisation's licence (licence spec 6.5). */
+const LICENCE_REFUSALS: ReadonlySet<ClientErrorCode> = new Set([
+  'licence_required',
+  'licence_limit_reached',
+]);
+
+/**
+ * The API refused the request because of the organisation's licence: a 409 `licence_required`
+ * or `licence_limit_reached`, or a publish refused with 422 `publication_rejected` whose issues
+ * carry `licence_required` (docs/licence-phase-1-build-spec.md sections 6.3 and 6.5). Never a
+ * 403: the session's licence summary says why, so the portal reads it again.
+ */
+export function isLicenceRefusal(value: unknown): value is ApiRequestError {
+  return licenceRefusalOf(value) !== null;
+}
+
+/**
+ * Why the licence refused the request (`isLicenceRefusal`): `licence_limit_reached` (the pairing
+ * claim of an active organisation at its screen limit) or `licence_required` (the organisation
+ * is in try-out or locked); null for any other answer.
+ */
+export function licenceRefusalOf(value: unknown): LicenceRefusal | null {
+  if (!isApiRequestError(value) || !value.fromApi) return null;
+  if (value.status === 409 && LICENCE_REFUSALS.has(value.code)) {
+    return value.code === 'licence_limit_reached' ? 'licence_limit_reached' : 'licence_required';
+  }
+  return value.status === 422 &&
+    value.code === 'publication_rejected' &&
+    value.details.some((detail) => detail.code === 'licence_required')
+    ? 'licence_required'
+    : null;
+}
+
+/** The code of a refusal by the licence: whether the organisation is not active, or at its limit. */
+export type LicenceRefusal = 'licence_required' | 'licence_limit_reached';
+
 /**
  * True when the request may or may not have been carried out by the server:
  * no response, an unreadable response, a server fault or throttling.
@@ -159,6 +195,12 @@ export interface ApiClientDeps {
   /** Called when the API refuses a request by role (403 `forbidden`); the session reloads. */
   readonly onForbidden?: () => void;
   /**
+   * Called when the API refuses a request by the organisation's licence (`isLicenceRefusal`, or
+   * a push whose screens it rejected for it), with the refusal's code; the session reloads, so
+   * its licence summary, the banner and the controls it hides catch up.
+   */
+  readonly onLicenceRefused?: (code: LicenceRefusal) => void;
+  /**
    * Called when a request made for one member met another member's session (someone signed in
    * as another person in this browser); the session reloads and the portal starts again.
    */
@@ -226,6 +268,11 @@ export interface ApiClient {
   notifyUnauthenticated(): void;
   /** For callers that talk to the API without `request` (uploads) and receive a 403 `forbidden`. */
   notifyForbidden(): void;
+  /**
+   * For a refusal by the licence that `request` does not see: an upload's (no `request`), and a
+   * push answered 200 whose screens were rejected with `licence_required`.
+   */
+  notifyLicenceRefused(code: LicenceRefusal): void;
 }
 
 const STATE_CHANGING: ReadonlySet<HttpMethod> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -263,7 +310,11 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     deps.onForbidden?.();
   }
 
-  /** A 401 returns the person to sign-in; a refusal by role reloads the session. */
+  function notifyLicenceRefused(code: LicenceRefusal): void {
+    deps.onLicenceRefused?.(code);
+  }
+
+  /** A 401 returns the person to sign-in; a refusal by role or by licence reloads the session. */
   function noticeRefusal(error: ApiRequestError, options: RequestOptions): void {
     const { path } = options;
     if (
@@ -276,6 +327,9 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       if (path !== ROUTES.session) notifyUnauthenticated();
     } else if (isRoleRefusal(error)) {
       notifyForbidden();
+    } else {
+      const licence = licenceRefusalOf(error);
+      if (licence !== null) notifyLicenceRefused(licence);
     }
   }
 
@@ -467,5 +521,6 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     },
     notifyUnauthenticated,
     notifyForbidden,
+    notifyLicenceRefused,
   };
 }

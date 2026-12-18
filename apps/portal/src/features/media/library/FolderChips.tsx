@@ -158,124 +158,130 @@ export function FolderChips({
       aria-label="Folder"
       data-testid="media-library-folders"
     >
-      <span className="tx-media-library__chip" data-testid="media-library-folder-all">
-        <Chip
-          icon={FolderOpen}
-          title="All"
-          selected={value === null}
-          onToggle={() => {
-            onChange(null);
-          }}
-        >
-          <ChipLabel name="All" count={counts?.all} />
-        </Chip>
-      </span>
-      {list.length > 0 && (
-        <span className="tx-media-library__chip" data-testid="media-library-folder-root">
+      {/*
+        On a phone the folders keep one line that scrolls sideways (the kit's chip rail);
+        from 640 px the rail is no box and they wrap in this row.
+      */}
+      <div className="tx-chip-rail">
+        <span className="tx-media-library__chip" data-testid="media-library-folder-all">
           <Chip
-            title="Not in a folder"
-            selected={value === LIBRARY_ROOT_FILTER}
+            icon={FolderOpen}
+            title="All"
+            selected={value === null}
             onToggle={() => {
-              pick(LIBRARY_ROOT_FILTER);
+              onChange(null);
             }}
           >
-            <ChipLabel name="Not in a folder" count={counts?.root} />
+            <ChipLabel name="All" count={counts?.all} />
           </Chip>
         </span>
-      )}
-      {inline.map((folder) => (
-        <span
-          key={folder.id}
-          className="tx-media-library__chip"
-          data-testid="media-library-folder"
-          data-folder-id={folder.id}
-        >
-          <Chip
-            icon={Folder}
-            title={folder.name}
-            selected={value === folder.id}
-            onToggle={() => {
-              pick(folder.id);
-            }}
-          >
-            <ChipLabel name={folder.name} count={counts?.byFolder.get(folder.id) ?? 0} />
-          </Chip>
-        </span>
-      ))}
-      {overflow.length > 0 && (
-        <Menu
-          label="More folders"
-          trigger={(props) => (
-            <Button
-              {...props}
-              size="sm"
-              variant="ghost"
-              trailingIcon={ChevronDown}
-              data-testid="media-library-folder-more"
-            >
-              More folders ({overflow.length})
-            </Button>
-          )}
-        >
-          {overflow.map((folder) => (
-            <MenuItem
-              key={folder.id}
-              icon={Folder}
-              hint={String(counts?.byFolder.get(folder.id) ?? 0)}
-              onSelect={() => {
-                onChange(folder.id);
+        {list.length > 0 && (
+          <span className="tx-media-library__chip" data-testid="media-library-folder-root">
+            <Chip
+              title="Not in a folder"
+              selected={value === LIBRARY_ROOT_FILTER}
+              onToggle={() => {
+                pick(LIBRARY_ROOT_FILTER);
               }}
             >
-              {folder.name}
-            </MenuItem>
-          ))}
-        </Menu>
-      )}
-      {/*
-        "New folder" follows the chips in the same wrapping row. The chosen folder's menu comes
-        last, in a slot of fixed width that is empty while no folder is chosen, so choosing one
-        moves nothing.
-      */}
-      {newFolder}
-      <span className="tx-media-library__folder-actions">
-        {chosen !== undefined && (onRename !== undefined || onDelete !== undefined) && (
+              <ChipLabel name="Not in a folder" count={counts?.root} />
+            </Chip>
+          </span>
+        )}
+        {inline.map((folder) => (
+          <span
+            key={folder.id}
+            className="tx-media-library__chip"
+            data-testid="media-library-folder"
+            data-folder-id={folder.id}
+          >
+            <Chip
+              icon={Folder}
+              title={folder.name}
+              selected={value === folder.id}
+              onToggle={() => {
+                pick(folder.id);
+              }}
+            >
+              <ChipLabel name={folder.name} count={counts?.byFolder.get(folder.id) ?? 0} />
+            </Chip>
+          </span>
+        ))}
+        {overflow.length > 0 && (
           <Menu
-            placement="bottom-end"
+            label="More folders"
             trigger={(props) => (
-              <IconButton
+              <Button
                 {...props}
                 size="sm"
-                icon={Ellipsis}
-                label={`Actions for folder ${chosen.name}`}
-                data-testid="media-library-folder-actions"
-              />
+                variant="ghost"
+                trailingIcon={ChevronDown}
+                data-testid="media-library-folder-more"
+              >
+                More folders ({overflow.length})
+              </Button>
             )}
           >
-            {onRename !== undefined && (
+            {overflow.map((folder) => (
               <MenuItem
-                icon={Pencil}
+                key={folder.id}
+                icon={Folder}
+                hint={String(counts?.byFolder.get(folder.id) ?? 0)}
                 onSelect={() => {
-                  onRename(chosen);
+                  onChange(folder.id);
                 }}
               >
-                Rename folder
+                {folder.name}
               </MenuItem>
-            )}
-            {onRename !== undefined && onDelete !== undefined && <MenuSeparator />}
-            {onDelete !== undefined && (
-              <MenuItem
-                icon={Trash}
-                tone="danger"
-                onSelect={() => {
-                  onDelete(chosen);
-                }}
-              >
-                Delete folder
-              </MenuItem>
-            )}
+            ))}
           </Menu>
         )}
-      </span>
+        {/*
+          "New folder" follows the chips in the same wrapping row. The chosen folder's menu comes
+          last, in a slot of fixed width that is empty while no folder is chosen, so choosing one
+          moves nothing.
+        */}
+        {newFolder}
+        <span className="tx-media-library__folder-actions">
+          {chosen !== undefined && (onRename !== undefined || onDelete !== undefined) && (
+            <Menu
+              placement="bottom-end"
+              trigger={(props) => (
+                <IconButton
+                  {...props}
+                  size="sm"
+                  icon={Ellipsis}
+                  label={`Actions for folder ${chosen.name}`}
+                  data-testid="media-library-folder-actions"
+                />
+              )}
+            >
+              {onRename !== undefined && (
+                <MenuItem
+                  icon={Pencil}
+                  onSelect={() => {
+                    onRename(chosen);
+                  }}
+                >
+                  Rename folder
+                </MenuItem>
+              )}
+              {onRename !== undefined && onDelete !== undefined && <MenuSeparator />}
+              {onDelete !== undefined && (
+                <MenuItem
+                  icon={Trash}
+                  tone="danger"
+                  onSelect={() => {
+                    onDelete(chosen);
+                  }}
+                >
+                  Delete folder
+                </MenuItem>
+              )}
+            </Menu>
+          )}
+        </span>
+      </div>
     </div>
   );
 }

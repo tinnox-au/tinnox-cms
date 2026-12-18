@@ -675,7 +675,7 @@ function PushRow({
             <StatusPill tone={view.pill.tone}>{view.pill.label}</StatusPill>
           )}
         </span>
-        {content !== null && view.issues.length > 0 && (
+        {content !== null && view.openContent && (
           <ButtonLink
             variant="secondary"
             size="sm"

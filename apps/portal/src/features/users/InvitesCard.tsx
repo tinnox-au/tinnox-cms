@@ -23,8 +23,11 @@ export interface InvitesCardProps {
   /** The people as last loaded, to name who requested each invite; null while unknown. */
   readonly members: readonly MemberDto[] | null;
   readonly actorRole: Role;
-  /** The signed-in member holds `member.manage`. */
-  readonly canChange: boolean;
+  /**
+   * The signed-in member may cancel an invite: `member.manage`, used to remove, which a
+   * read-only organisation may still do (licence spec 6.1).
+   */
+  readonly canCancel: boolean;
   readonly onCancel: (invite: InviteDto) => void;
   readonly onRetry: () => void;
 }
@@ -38,7 +41,7 @@ export function InvitesCard({
   invites,
   members,
   actorRole,
-  canChange,
+  canCancel,
   onCancel,
   onRetry,
 }: InvitesCardProps) {
@@ -56,10 +59,13 @@ export function InvitesCard({
         <NameCell name={invite.name} meta={{ text: invite.email, translate: 'no' }} />
       ),
     },
+    // On a phone the name, the status with its reference and Cancel fill the row, so the role
+    // leaves with Expires rather than push Cancel out of the card.
     {
       id: 'role',
       header: 'Role',
       width: '96px',
+      priority: 2,
       cell: (invite) => ROLE_LABELS[invite.role],
     },
     {
@@ -99,7 +105,7 @@ export function InvitesCard({
   ];
 
   const cancelButton = (invite: InviteDto) =>
-    canChange && canManage(actorRole, invite.role) ? (
+    canCancel && canManage(actorRole, invite.role) ? (
       <Button
         variant="ghost"
         size="sm"
@@ -139,7 +145,7 @@ export function InvitesCard({
         columns={columns}
         rows={invites.status === 'ready' ? invites.data : []}
         rowId={(invite) => invite.id}
-        rowActions={canChange ? cancelButton : undefined}
+        rowActions={canCancel ? cancelButton : undefined}
         loading={invites.status === 'loading'}
         loadingRows={2}
         rowTestId={(invite) => `users-invite-row-${invite.id}`}

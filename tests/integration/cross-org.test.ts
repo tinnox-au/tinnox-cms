@@ -3,7 +3,7 @@
  * (and its own paired player) gets nothing from the first organisation, through direct
  * API requests with known ids and, underneath, through the database policies.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
@@ -40,7 +40,14 @@ import {
   type TestApp,
   type TestOrg,
 } from './support.ts';
-import { allowed, OPERATOR_ROUTE_PATTERNS } from './routes.ts';
+import { allowed, licenceRule, OPERATOR_ROUTE_PATTERNS } from './routes.ts';
+
+/** A random licence number in the shape licence_grant takes (0026): TNX-XXXX-XXXX, Crockford Base32. */
+function licenceNumber(): string {
+  const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const eight = Array.from(randomBytes(8), (byte) => alphabet[byte % alphabet.length]).join('');
+  return `TNX-${eight.slice(0, 4)}-${eight.slice(4)}`;
+}
 
 describe('organisation isolation through the API', () => {
   let t: TestApp;
@@ -945,6 +952,9 @@ describe('organisation isolation through the API', () => {
    * here under any role: the foreign row is invisible, so both ids answer the lookup's 404. That a
    * role refusal comes before the lookup is held by lint (NO_API_403 and the ban on importing
    * ROLE_REFUSALS outside apps/api/src/auth/, in eslint.config.js), not by this test.
+   *
+   * The operator writes run a third time as B's Owner with B in try-out (licence spec section 8),
+   * where the read-only rule answers an `active` write before any lookup.
    */
   it('[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)', async () => {
     interface Ids {
@@ -1772,6 +1782,58 @@ describe('organisation isolation through the API', () => {
     expect(wrong).toEqual([]);
     expect(probedAsEditor).toBeGreaterThan(50);
 
+    // Again as B's Owner with B in try-out (docs/licence-phase-1-build-spec.md section 8), on
+    // every operator write. B's licence is voided as staff's tool voids one (its end set to its
+    // start, so it never counted: try-out, spec 4.2), and put back after. The read-only rule
+    // refuses an `active` write before any lookup, so A's id and an id never issued must both get
+    // its 409 with the try-out sentence; every other write answers as its probe says. The rule of
+    // each route is the oracle's (`licenceRule` in routes.ts), not the API's table.
+    const writes = new Set(
+      OPERATOR_ROUTE_PATTERNS.filter(([method]) => method !== 'GET').map(
+        ([method, pattern]) => `${method} ${pattern}`,
+      ),
+    );
+    expect([...writes].filter((route) => !(route in cases))).toEqual([]);
+    const TRY_OUT =
+      'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.';
+    let endOfB: Date | undefined;
+    await asMigratorIn(orgB.orgId, async (client) => {
+      const { rows } = await client.query<{ ends_at: Date }>(
+        'SELECT ends_at FROM licence_grant WHERE org_id = $1',
+        [orgB.orgId],
+      );
+      expect(rows).toHaveLength(1);
+      endOfB = rows[0]?.ends_at;
+      await client.query('UPDATE licence_grant SET ends_at = starts_at WHERE org_id = $1', [
+        orgB.orgId,
+      ]);
+    });
+    caller = bob;
+    let probedInTryOut = 0;
+    try {
+      for (const [route, c] of Object.entries(cases)) {
+        if ('none' in c || !writes.has(route)) continue;
+        const [method = '', pattern = ''] = route.split(' ');
+        const refusedFirst = licenceRule(method, pattern) === 'active';
+        for (const [index, p] of c.probes.entries()) {
+          probedInTryOut += 1;
+          await probe(
+            `${route} probe ${index + 1} in a try-out organisation`,
+            refusedFirst ? ['licence_required', p[1], undefined, TRY_OUT] : p,
+          );
+        }
+      }
+    } finally {
+      await asMigratorIn(orgB.orgId, (client) =>
+        client.query('UPDATE licence_grant SET ends_at = $2 WHERE org_id = $1', [
+          orgB.orgId,
+          endOfB,
+        ]),
+      );
+    }
+    expect(wrong).toEqual([]);
+    expect(probedInTryOut).toBeGreaterThan(60);
+
     // A's display and player still answer. The one probe that changes something of A's is B's
     // poll of A's claimed pairing with its own polling token: a counted wrong attempt
     // (routes/player.ts), one of the five before a lock, so A's pairing is still waiting for its
@@ -1848,6 +1910,21 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
+    // No route writes licence_grant: TINNOX's staff tool grants a licence (0026). One in each
+    // organisation, written as that tool writes them: as the migrator inside the organisation.
+    for (const org of [orgA, orgB]) {
+      await asMigratorIn(org.orgId, (migrator) =>
+        migrator.query(
+          `INSERT INTO licence_grant
+             (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
+              created_by)
+           VALUES ($1, $2, 'essential', 1, now(), now() + interval '1 year', 'pilot',
+                   'CROSS-ORG-1', 'cross.org')
+           ON CONFLICT (org_id, request_ref) DO NOTHING`,
+          [org.orgId, licenceNumber()],
+        ),
+      );
+    }
     // Each organisation's player has stored a batch with one record of its own publication
     // (POST /player/plays, CMS-16), so both play record tables hold rows of both.
     for (const world of [a, b]) {
@@ -1865,19 +1942,33 @@ describe('organisation isolation through the API', () => {
       // Every table the runtime role can read, asked of the database: a typed list once left
       // `app` out. packages/db/test/catalogue.integration.test.ts holds that these are exactly
       // the tenant tables.
-      const readable = await client.query<{ name: string }>(
-        `SELECT c.oid::regclass::text AS name
+      const readable = await client.query<{ name: string; whole: boolean }>(
+        `SELECT c.oid::regclass::text AS name, has_table_privilege(c.oid, 'SELECT') AS whole
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
            AND (has_table_privilege(c.oid, 'SELECT') OR has_any_column_privilege(c.oid, 'SELECT'))
          ORDER BY 1`,
       );
       const tables = readable.rows.map((row) => row.name);
-      expect(tables).toEqual(expect.arrayContaining(['organization', 'app', 'audit_event']));
+      expect(tables).toEqual(
+        expect.arrayContaining(['organization', 'app', 'audit_event', 'licence_grant']),
+      );
+      // The one table the runtime role reads by column, not whole (0026): its staff columns
+      // are not the API's to read.
+      expect(readable.rows.filter((row) => !row.whole).map((row) => row.name)).toEqual([
+        'licence_grant',
+      ]);
 
       // No WHERE clause anywhere below: only the policies decide what comes back.
-      for (const table of tables) {
-        const none = await client.query(`SELECT * FROM ${table}`);
+      for (const { name: table, whole } of readable.rows) {
+        if (!whole) {
+          // SELECT * names columns the role may not read, so the database refuses it before
+          // any policy is asked; the organisation column, which it may read, shows no row.
+          await expect(client.query(`SELECT * FROM ${table}`)).rejects.toMatchObject({
+            code: '42501',
+          });
+        }
+        const none = await client.query(`SELECT ${whole ? '*' : 'org_id'} FROM ${table}`);
         expect(none.rowCount, `${table} without context`).toBe(0);
       }
       for (const [mine, theirs] of [

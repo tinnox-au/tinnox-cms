@@ -6,7 +6,13 @@ import {
   type MediaDto,
 } from '@tinnox/contracts';
 import { isWriteUnconfirmed } from '../lib/writeFailure.ts';
-import { ApiRequestError, errorFromResponse, isRoleRefusal, type ApiClient } from './client.ts';
+import {
+  ApiRequestError,
+  errorFromResponse,
+  isRoleRefusal,
+  licenceRefusalOf,
+  type ApiClient,
+} from './client.ts';
 
 /**
  * How one upload ended (UTX-04; adoption plan step 41a, D21). Never a rejected promise: the
@@ -150,6 +156,11 @@ export function uploadMedia(
       } else if (outcome.kind === 'refused' && isRoleRefusal(outcome.error)) {
         // The queue item shows the API's message ("Your role doesn't allow this.").
         client.notifyForbidden();
+      } else if (outcome.kind === 'refused') {
+        // 409 licence_required: the queue item shows the API's message; the session is read
+        // again, so the banner shows and "Add media" is hidden.
+        const licence = licenceRefusalOf(outcome.error);
+        if (licence !== null) client.notifyLicenceRefused(licence);
       }
       resolve(outcome);
     };

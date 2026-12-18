@@ -264,3 +264,74 @@ export const PUSH_CARD = {
       'An editor assigns a playlist, a schedule or a layout to a screen. Its changes then wait here until an editor pushes.',
   },
 } as const satisfies Record<string, Guided>;
+
+// ---------------------------------------------------------------------------
+// The organisation's licence (docs/licence-phase-1-build-spec.md section 7).
+
+/** Who can ask TINNOX about the licence, as an Editor reads it. */
+const LICENCE_MANAGERS = 'An Owner or an Admin of this organisation';
+
+/**
+ * The licence banner's words (shell/LicenceBanner.tsx, which reads them with `<Guidance>`):
+ * - `line` is every reader's: the state, and the last licensed day in Sydney ("30 June 2028").
+ * - `ask` follows it for a reader whose changes read-only stops, a holder of content.write: its
+ *   `action`, whom to ask, for an Owner or an Admin, who deal with TINNOX (member.manage); its
+ *   `otherwise`, who can, for an Editor. A Viewer, who changes nothing in any state, reads the
+ *   line alone.
+ * - When a licence is already on file to start later (staff granted it with a first day), the
+ *   line says when it starts and there is nobody to ask: `ask` is null.
+ */
+export interface LicenceBannerWords {
+  readonly line: Guided;
+  readonly ask: Guided | null;
+}
+
+const askTinnox = (to: string): Guided => ({
+  fact: '',
+  action: `Ask TINNOX to ${to}.`,
+  otherwise: `${LICENCE_MANAGERS} can ask TINNOX to ${to}.`,
+});
+
+/** The sentence of a licence on file that starts later, or nothing. */
+const startsOn = (sentence: string, starts: string | null): string =>
+  starts === null ? '' : ` ${sentence} ${starts}.`;
+
+/**
+ * The banner of each state. `starts` is the first day of a licence on file that has not started
+ * yet (and, while ending, starts after the end), or null.
+ */
+export const licenceBannerWords = {
+  tryout: (starts: string | null): LicenceBannerWords => ({
+    line: {
+      fact: `This is a try-out. You can look around; nothing can be changed yet.${startsOn('A licence starts on', starts)}`,
+    },
+    ask: starts === null ? askTinnox('switch it on') : null,
+  }),
+  /** `lastDay` is null only if the summary names no end (it always does when locked). */
+  locked: (lastDay: string | null, starts: string | null): LicenceBannerWords => ({
+    line: {
+      fact: `${lastDay === null ? 'Your licence has ended.' : `Your licence ended on ${lastDay}.`} Screens keep playing. Nothing can be changed until it is renewed.${startsOn('The next licence starts on', starts)}`,
+    },
+    ask: starts === null ? askTinnox('renew it') : null,
+  }),
+  ending: (lastDay: string, starts: string | null): LicenceBannerWords => ({
+    line: {
+      fact: `Your licence ends on ${lastDay}. After that, screens keep playing, but nothing can be changed until it is renewed.${startsOn('The next licence starts on', starts)}`,
+    },
+    ask:
+      starts === null
+        ? {
+            fact: '',
+            action: 'Ask TINNOX to renew it before then.',
+            otherwise: `${LICENCE_MANAGERS} can ask TINNOX to renew it.`,
+          }
+        : null,
+  }),
+} as const;
+
+/** The empty list of alert addresses: the add button is the step, while a licence lets one add. */
+export const ALERT_ADDRESSES_EMPTY: Guided = {
+  fact: '',
+  action: 'Add an address to receive an e-mail when a screen stops reporting.',
+  otherwise: 'An address added here receives an e-mail when a screen stops reporting.',
+};

@@ -12,17 +12,15 @@
  * Each page is opened in the real application frame, as in pages.a11y.test.tsx, so the shell's
  * own padding counts in what fits.
  */
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { cleanup, render } from 'vitest-browser-react';
+import { cleanup } from 'vitest-browser-react';
 import { api, apiClient } from '../api/index.ts';
-import { routes } from '../App.tsx';
+import { box, open } from '../appFrame.test-support.tsx';
 import { MEMBER, T } from '../dialogScans.test-support.tsx';
 import { serveOrganisation } from '../pageScans.test-support.tsx';
-import { AuthenticatedProvider } from '../session/AuthenticatedSession.tsx';
-import { SessionProvider, useSessionState } from '../session/SessionContext.tsx';
 import { sessionFor } from '../session/session.test-support.tsx';
+import { setPageWidth } from '../testFrame.test-support.ts';
 import '../styles/index.css';
 
 // Every endpoint is a mock that serveOrganisation gives an answer (see pages.a11y.test.tsx).
@@ -46,6 +44,7 @@ vi.mock('../api/index.ts', () => {
     apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
     onUnauthenticated: noUnsubscribe,
     onForbidden: noUnsubscribe,
+    onLicenceRefused: noUnsubscribe,
     onSessionChanged: noUnsubscribe,
   };
 });
@@ -55,27 +54,6 @@ const PHONE_WIDTHS = [320, 390] as const;
 const WIDER_WIDTHS = [640, 720, 768] as const;
 /** The least the search keeps from 640 px up, where it shares its line (section 7.1). */
 const SEARCH_FLOOR = 200;
-
-/** What App.tsx's Gate does once the session is read: the signed-in provider, then the router. */
-function SignedIn({ at }: { readonly at: string }) {
-  const { state } = useSessionState();
-  if (state.status !== 'authenticated') return null;
-  return (
-    <AuthenticatedProvider session={state.session}>
-      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />
-    </AuthenticatedProvider>
-  );
-}
-
-function open(at: string) {
-  return render(
-    <SessionProvider>
-      <SignedIn at={at} />
-    </SessionProvider>,
-  );
-}
-
-const box = (element: Element) => element.getBoundingClientRect();
 
 function filterRow(): HTMLElement {
   const row = document.querySelector('.tx-filter-row');
@@ -96,8 +74,7 @@ function cutOff(width: number): number {
 /** At each width: no sideways scroll, every control of the row in view, and the search's floor. */
 async function expectRowFits(widths: readonly number[]): Promise<void> {
   for (const width of widths) {
-    await page.viewport(width, 900);
-    expect(window.innerWidth).toBe(width);
+    await setPageWidth(width);
     const at = `at ${String(width)} px`;
     // Polled: what the page measures for itself (a table's columns) settles after a resize.
     await expect
@@ -130,7 +107,7 @@ afterEach(async () => {
 
 describe("a list page's filter row fits the screen", () => {
   it('Playlists in grid view: sort, view toggle, refresh and New playlist stay in view', async () => {
-    await page.viewport(PHONE_WIDTHS[0], 900);
+    await setPageWidth(PHONE_WIDTHS[0]);
     const screen = await open('/playlists');
     await expect.element(screen.getByText('Playlist 8')).toBeInTheDocument();
     await screen.getByRole('radio', { name: 'Grid' }).click();
@@ -146,7 +123,7 @@ describe("a list page's filter row fits the screen", () => {
       MEMBER(2, 'Edie Editor', 'editor'),
       { ...MEMBER(3, 'Rae Removed', 'viewer'), removedAt: T },
     ]);
-    await page.viewport(PHONE_WIDTHS[0], 900);
+    await setPageWidth(PHONE_WIDTHS[0]);
     const screen = await open('/users');
     await expect.element(screen.getByText('Edie Editor')).toBeInTheDocument();
     const show = screen.getByTestId('users-show');
@@ -159,7 +136,7 @@ describe("a list page's filter row fits the screen", () => {
   });
 
   it('Screens: on a phone Add screen shares the search line and follows the search in the tab order', async () => {
-    await page.viewport(PHONE_WIDTHS[0], 900);
+    await setPageWidth(PHONE_WIDTHS[0]);
     const screen = await open('/screens');
     await expect.element(screen.getByTestId('screens-add')).toBeVisible();
 
@@ -176,7 +153,7 @@ describe("a list page's filter row fits the screen", () => {
       (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
     for (const width of PHONE_WIDTHS) {
-      await page.viewport(width, 900);
+      await setPageWidth(width);
       const at = `at ${String(width)} px`;
       await expect
         .poll(() => box(parts().add).top, { message: `Add screen's top ${at}` })
@@ -193,14 +170,14 @@ describe("a list page's filter row fits the screen", () => {
     }
 
     // Up to 639 px the status track keeps a line of its own, and the search its width.
-    await page.viewport(639, 900);
+    await setPageWidth(639);
     await expect
       .poll(() => box(parts().add).top, { message: "Add screen's top at 639 px" })
       .toBe(box(parts().search).top);
     expect(box(parts().status).top).toBeGreaterThan(box(parts().search).bottom);
 
     // From 640 px Add screen ends the row again, after the filters.
-    await page.viewport(WIDER_WIDTHS[0], 900);
+    await setPageWidth(WIDER_WIDTHS[0]);
     await expect
       .poll(() => parts().add.closest('.tx-filter-row__end'), { message: 'Add screen at 640 px' })
       .not.toBeNull();
@@ -209,7 +186,7 @@ describe("a list page's filter row fits the screen", () => {
 
   it('Screens for a Viewer: under 640 px the search has the first line to itself', async () => {
     vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor('viewer'));
-    await page.viewport(PHONE_WIDTHS[0], 900);
+    await setPageWidth(PHONE_WIDTHS[0]);
     const screen = await open('/screens');
     await expect.element(screen.getByTestId('screens-search')).toBeVisible();
     expect(document.querySelector('[data-testid="screens-add"]')).toBeNull();
@@ -217,7 +194,7 @@ describe("a list page's filter row fits the screen", () => {
     await expectRowFits([...PHONE_WIDTHS, ...WIDER_WIDTHS]);
     // 600 to 639 px is where the status track could otherwise join the search's line.
     for (const width of [...PHONE_WIDTHS, 600, 620, 639]) {
-      await page.viewport(width, 900);
+      await setPageWidth(width);
       const at = `at ${String(width)} px`;
       const search = () => box(filterRow().querySelector('.tx-search') ?? filterRow());
       const status = () =>

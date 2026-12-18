@@ -14,6 +14,7 @@ import {
   type AuditInput,
   type Database,
   type OrgId,
+  type OrgReadTx,
   type OrgTx,
   type PreOrgTx,
   type StandaloneAuditEvent,
@@ -300,7 +301,7 @@ type Taking<M, H> = {
 type Wrappers = typeof sec & typeof members;
 
 describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
-  // A new wrapper lands in one of the three lists below, by what it needs.
+  // A new wrapper lands in one of the four lists below, by what it needs.
   it('what needs the organisation takes an OrgTx: the scoped audit writer, the claim, the cancel, the member revocation and the member SQL', () => {
     expectTypeOf<Taking<Wrappers, OrgTx>>().toEqualTypeOf<
       | 'auditScoped'
@@ -310,6 +311,12 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       | 'lockOrgMembership'
       | 'membershipForCheck'
     >();
+  });
+
+  // It belongs in this one only when it needs the organisation and changes nothing: the handle
+  // of readOrg serves it, and so does an OrgTx, which is one too (SCR-34).
+  it('what needs the organisation and only reads takes an OrgReadTx: the count of screens in use', () => {
+    expectTypeOf<Taking<Wrappers, OrgReadTx>>().toEqualTypeOf<'screensInUse'>();
   });
 
   it('what changes data before the organisation is known, and the unscoped audit writer, take a PreOrgTx', () => {
@@ -352,7 +359,7 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
 
   it('a wrapper refuses the handle of the other scope', () => {
     // Never called: these lines are for the type checker.
-    const cases = async (org: OrgTx, pre: PreOrgTx): Promise<void> => {
+    const cases = async (org: OrgTx, pre: PreOrgTx, read: OrgReadTx): Promise<void> => {
       const claim = {
         code: 'ABCD2345',
         displayId: 'a-display-id',
@@ -377,6 +384,12 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       // A lookup takes either.
       await sec.deviceByTokenHash(org, Buffer.alloc(32));
       await sec.deviceByTokenHash(pre, Buffer.alloc(32));
+
+      // The count of screens in use reads inside the organisation, on a change or on a read.
+      await sec.screensInUse(org, null);
+      await sec.screensInUse(read, 'a-display-id');
+      // @ts-expect-error and not before the organisation is known
+      await sec.screensInUse(pre, null);
     };
     expect(cases).toBeTypeOf('function');
   });
@@ -390,6 +403,8 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       await sec.sessionRevoke(autocommit, Buffer.alloc(32));
       // @ts-expect-error and one that needs the organisation takes an OrgTx
       await sec.sessionRevokeMembership(autocommit, 'a-member-id');
+      // @ts-expect-error nor the count of screens in use: no organisation is set on it
+      await sec.screensInUse(autocommit, null);
     };
     expect(cases).toBeTypeOf('function');
   });

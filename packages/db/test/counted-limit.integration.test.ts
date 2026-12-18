@@ -45,6 +45,8 @@ const OLD_KEYS: Record<CountedLock, (org: string) => string> = {
   membership: (org) => `tinnox.membership:${org}`,
   // New with the emergency trigger (CMS-14): no older release took it.
   emergency_trigger_count: (org) => `tinnox.emergency_trigger_count:${org}`,
+  // New with the screen limit of a licence (0026; the pairing claim): no older release took it.
+  screen_licence: (org) => `tinnox.screen_licence:${org}`,
 };
 
 describe('withCountedLimit lock keys (SCX-05)', () => {

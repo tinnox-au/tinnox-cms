@@ -85,6 +85,16 @@ export function pairingCode(): string {
   return Array.from(randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join('');
 }
 
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+/**
+ * A random licence number in the shape licence_grant takes (0026): TNX-XXXX-XXXX in Crockford
+ * Base32. Forty random bits, so two of a run do not meet at the table's unique key.
+ */
+export function licenceNumber(): string {
+  const eight = Array.from(randomBytes(8), (b) => CROCKFORD[b % CROCKFORD.length]).join('');
+  return `TNX-${eight.slice(0, 4)}-${eight.slice(4)}`;
+}
+
 /**
  * Creates a complete organisation as the migrator: site, member, display, ready media in a
  * folder, playlist (assigned to the display), publication, audit row, one tag of each

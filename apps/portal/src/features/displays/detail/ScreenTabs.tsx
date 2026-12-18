@@ -55,8 +55,13 @@ export interface ScreenTabsProps {
   readonly onRevoke: () => void;
   readonly revoke: RevokeState | null;
   readonly onDismissRevoke: () => void;
-  /** The role may only look at the Pairing tab (`screen.pair`, decided when the page opened). */
+  /**
+   * The member may not pair a player (`screen.pair` as an add, decided when the page opened):
+   * the Pairing tab shows no code form.
+   */
   readonly pairingReadOnly: boolean;
+  /** The member may revoke the player or cancel a pending pairing (a removal). */
+  readonly canRevoke: boolean;
 }
 
 function isOpenTab(id: ScreenDetailTabId): id is ScreenDetailOpenTabId {
@@ -84,7 +89,7 @@ export function ScreenTabs(props: ScreenTabsProps) {
         onChange={(id) => {
           if (isOpenTab(id)) onTab(id);
         }}
-        className="tx-screen-detail-tabs__list"
+        className="tx-screen-detail-tabs__tabs"
       />
       <TabPanel tabs="screen-detail" tab={tab} className="tx-screen-detail-tabs__panel">
         <TabContent {...props} />
@@ -115,6 +120,7 @@ function TabContent(props: ScreenTabsProps) {
           revoke={props.revoke}
           onDismissRevoke={props.onDismissRevoke}
           readOnly={props.pairingReadOnly}
+          canRevoke={props.canRevoke}
         />
       );
     case 'tags':

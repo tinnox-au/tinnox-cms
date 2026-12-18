@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AppType } from './app.ts';
 import type { EmergencyScope, EmergencySeverity } from './emergency.ts';
 import { UtcTimestampSchema } from './ids.ts';
+import type { LicenceEndAuditDetail, LicenceGrantAuditDetail } from './licence.ts';
 import type { Transition } from './manifest.ts';
 import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
@@ -73,6 +74,8 @@ export const AUDIT_ACTIONS = [
   'emergency.trigger',
   'emergency.clear',
   'org.feature_set',
+  'org.licence_grant',
+  'org.licence_end',
   'security.csrf_rejected',
   'security.permission_denied',
 ] as const;
@@ -326,12 +329,25 @@ export interface AuditEventShapes {
     readonly objectType: 'pairing_session';
     readonly detail: null;
   };
+  /**
+   * A refusal names its reason only, never the code. `licence_required` and
+   * `licence_limit_reached` are the screen limit of the organisation's licences, decided before
+   * the code is checked (docs/licence-phase-1-build-spec.md section 6.2), so neither uses a
+   * wrong-code attempt.
+   */
   'pairing.claim': {
     readonly actorType: 'operator';
     readonly objectType: 'display';
     readonly detail:
       | { readonly pairingId: string; readonly cancelledPairingIds: readonly string[] }
-      | { readonly reason: 'invalid_code' | 'display_not_found' | 'rate_limited' };
+      | {
+          readonly reason:
+            | 'invalid_code'
+            | 'display_not_found'
+            | 'rate_limited'
+            | 'licence_required'
+            | 'licence_limit_reached';
+        };
   };
   'pairing.complete': {
     readonly actorType: 'anonymous' | 'player';
@@ -380,6 +396,11 @@ export interface AuditEventShapes {
       readonly throttled: boolean;
     };
   };
+  /**
+   * `licence_required`: the organisation is in try-out or its licences have ended
+   * (docs/licence-phase-1-build-spec.md section 6.3), refused before the body is read and again
+   * in the change that would write the row, as the storage limit is.
+   */
   'media.upload': {
     readonly actorType: 'operator';
     readonly objectType: 'media';
@@ -389,7 +410,11 @@ export interface AuditEventShapes {
       | { readonly bytes: number; readonly sniffedType: string }
       | {
           readonly reason:
-            'storage_quota_exceeded' | 'too_large' | 'empty_file' | 'unrecognised_type';
+            | 'storage_quota_exceeded'
+            | 'too_large'
+            | 'empty_file'
+            | 'unrecognised_type'
+            | 'licence_required';
           readonly bytes?: number;
           readonly declaredBytes?: number;
         };
@@ -702,6 +727,30 @@ export interface AuditEventShapes {
       readonly feature: OrgFeature;
       readonly enabled: boolean;
     };
+  };
+  /**
+   * A licence TINNOX staff gave the organisation (docs/licence-phase-1-build-spec.md sections 4
+   * and 5). Written by provisioning alone (`org-create` with the licence options, and
+   * `licence-grant`; scripts/lib/provision.ts), in the transaction that inserts the licence. The
+   * object is the organisation, as for `org.feature_set`. The detail is closed and strict
+   * (LicenceGrantAuditDetailSchema): the public licence number, plan, screens, the instants it
+   * counts between, the reason code and the run's references; never a name, no free text.
+   */
+  'org.licence_grant': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceGrantAuditDetail;
+  };
+  /**
+   * A licence's end set again by `licence-end` (scripts/lib/provision.ts), in the transaction of
+   * its one conditional UPDATE; a run that finds the end already so writes none
+   * (`nothing_changed`). The detail (LicenceEndAuditDetailSchema) names the licence, its end
+   * before and after, how it was set and the run's references.
+   */
+  'org.licence_end': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceEndAuditDetail;
   };
   'security.csrf_rejected': {
     readonly actorType: 'operator';

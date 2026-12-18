@@ -26,6 +26,7 @@ import {
 import { apiClient } from './api/index.ts';
 import { routes } from './App.tsx';
 import {
+  LICENCE_SCANS,
   MID_WIDTH,
   MID_WIDTH_PAGES,
   PAGE_SCANS,
@@ -69,6 +70,7 @@ vi.mock('./api/index.ts', () => {
     apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
     onUnauthenticated: noUnsubscribe,
     onForbidden: noUnsubscribe,
+    onLicenceRefused: noUnsubscribe,
     onSessionChanged: noUnsubscribe,
   };
 });
@@ -231,6 +233,38 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
         expect(scan, `no scan for ${path}`).toBeDefined();
         if (scan === undefined) return;
         await scanPage(scan, scheme, { width: MID_WIDTH });
+      });
+    }
+  }
+
+  // The organisation's licence in each state but active (licence spec section 7): the banner,
+  // read by a different role each time, the Licence page with no licence and with an ended and a
+  // void one, and the screens count over the limit.
+  for (const scheme of SCHEMES) {
+    for (const scan of LICENCE_SCANS) {
+      it(`licence: ${scan.name} (${scheme})`, async () => {
+        await emulateColorScheme(scheme);
+        vi.mocked(apiClient.loadSession).mockResolvedValue(
+          sessionFor(scan.role, { licence: scan.licence() }),
+        );
+        scan.serve?.();
+        const screen = await render(
+          <SessionProvider>
+            <SignedIn at={scan.at} />
+          </SessionProvider>,
+        );
+        await scan.act?.(screen);
+        const ready = scan.ready(screen);
+        for (const locator of Array.isArray(ready) ? ready : [ready]) {
+          await expect.element(locator).toBeInTheDocument();
+        }
+        // The words in the product are "licence" and "licence number", never "key" (licence
+        // spec section 10, item 20): not in the banner, the page, a dialog or a note.
+        expect(document.body.textContent ?? '').not.toMatch(/\bkeys?\b/i);
+        await expectAccessible(
+          `page ${scan.name} (${scheme})`,
+          scan.dialogOpen === true ? { dialogOpen: true } : {},
+        );
       });
     }
   }

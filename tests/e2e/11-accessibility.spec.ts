@@ -165,6 +165,7 @@ const SCANS = {
   '/audit': { name: 'audit', heading: /Activity|Audit/ },
   '/emergency': { name: 'emergency messages', heading: 'Emergency messages' },
   '/reports/playback': { name: 'playback report', heading: 'Playback report' },
+  '/licence': { name: 'licence', heading: 'Licence' },
   '/*': { name: 'page not found', heading: 'Page not found', at: `/no-page-here-${runId}` },
 } satisfies Record<PagePath, PageScan>;
 
@@ -312,6 +313,8 @@ const VIEWER_WALK = {
   '/emergency': 'the page',
   // report.read is every role's (CMS-16 decision A).
   '/reports/playback': 'the page',
+  // Every role reads the organisation's licences (licence spec section 7).
+  '/licence': 'the page',
   '/*': 'the page',
 } satisfies Record<PagePath, ViewerMeets>;
 

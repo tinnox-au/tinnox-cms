@@ -807,9 +807,10 @@ describe('upload limits and validation results', () => {
   });
 
   // Every refusal of an upload that is recorded in a transaction of its own (recordUploadRefusal,
-  // routes/media.ts), six cases for the six sites: the empty file, content of an unrecognised
-  // type, a declared length far above the limit, a body cut off at the file limit, a full quota
-  // refused before the body is read, and a body cut off at the quota that is left. Step 33 of the
+  // routes/media.ts), seven cases for the seven sites: the empty file, content of an unrecognised
+  // type, a declared length far above the limit, a body cut off at the file limit, an
+  // organisation without an active licence and a full quota, both refused before the body is
+  // read (licence spec 6.3), and a body cut off at the quota that is left. Step 33 of the
   // adoption plan; until then only the empty file was driven.
   describe('an upload refused before any row was written, whose refusal row lost the answer to its COMMIT', () => {
     let lossy: TestApp;
@@ -857,6 +858,7 @@ describe('upload limits and validation results', () => {
     it.each([
       {
         refused: 'an empty file',
+        tryOut: false,
         used: [],
         file: () => Buffer.alloc(0),
         answer: 'bad_request',
@@ -865,6 +867,7 @@ describe('upload limits and validation results', () => {
       },
       {
         refused: 'content that is not JPEG, PNG or MP4',
+        tryOut: false,
         used: [],
         file: () => Buffer.from('just text pretending to be a photo'),
         answer: 'unsupported_media_type',
@@ -874,6 +877,7 @@ describe('upload limits and validation results', () => {
       },
       {
         refused: 'a declared size far above the limit',
+        tryOut: false,
         used: [],
         file: () => fakePng(4 * 1024 * 1024),
         answer: 'payload_too_large',
@@ -886,6 +890,7 @@ describe('upload limits and validation results', () => {
       },
       {
         refused: 'a file one byte over the limit, cut off while it is received',
+        tryOut: false,
         used: [],
         file: () => fakePng(UPLOAD_LIMIT + 1),
         answer: 'payload_too_large',
@@ -893,7 +898,18 @@ describe('upload limits and validation results', () => {
         row: { result: 'denied', detail: { reason: 'too_large' } },
       },
       {
+        refused: 'an organisation in try-out, before the body is read',
+        tryOut: true,
+        used: [],
+        file: () => fakePng(1024),
+        answer: 'licence_required',
+        message:
+          'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
+        row: { result: 'denied', detail: { reason: 'licence_required' } },
+      },
+      {
         refused: 'a full quota, before the body is read',
+        tryOut: false,
         used: [60, 60, 60, 20],
         file: () => fakePng(1024),
         answer: 'storage_quota_exceeded',
@@ -902,6 +918,7 @@ describe('upload limits and validation results', () => {
       },
       {
         refused: 'a file larger than the quota that is left, cut off while it is received',
+        tryOut: false,
         used: [60, 60, 60],
         file: () => fakePng(30 * 1024),
         answer: 'storage_quota_exceeded',
@@ -910,8 +927,8 @@ describe('upload limits and validation results', () => {
       },
     ] as const)(
       'keeps the refusal of $refused ($answer), not commit_outcome_unknown: nothing of the upload was saved (SEC-1 of the group C review)',
-      async ({ used, file, answer, message, row }) => {
-        const refusedOrg = await createOrg('Upload refusal unconfirmed');
+      async ({ tryOut, used, file, answer, message, row }) => {
+        const refusedOrg = await createOrg('Upload refusal unconfirmed', { tryOut });
         await fill(refusedOrg, used);
         const before = await mediaCount(refusedOrg);
         const owner = await signIn(lossy, refusedOrg);

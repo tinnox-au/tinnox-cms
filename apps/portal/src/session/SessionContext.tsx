@@ -9,7 +9,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { api, apiClient, onForbidden, onSessionChanged, onUnauthenticated } from '../api/index.ts';
+import {
+  api,
+  apiClient,
+  onForbidden,
+  onLicenceRefused,
+  onSessionChanged,
+  onUnauthenticated,
+} from '../api/index.ts';
 import { takeAuthError } from '../lib/authError.ts';
 import { consumeUrlMarker, leaveTo } from '../lib/urlMarker.ts';
 import type { AuthenticatedSession } from './AuthenticatedSession.tsx';
@@ -49,7 +56,7 @@ interface SessionContextValue {
 
 /**
  * Focus and visibility refresh the session at most this often: each load records activity
- * on the server. A refusal by role always refreshes.
+ * on the server. A refusal by role or by the organisation's licence always refreshes.
  */
 export const SESSION_REFRESH_MIN_MS = 10_000;
 
@@ -189,11 +196,29 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       if (document.visibilityState === 'visible') triggerIfDue();
     };
     const stopForbidden = onForbidden(trigger);
+    // A refusal by the licence (409 licence_required or licence_limit_reached, a publish or push
+    // rejected with licence_required): the session's licence summary is read again, once. Not
+    // for `licence_required` once the session already says the organisation is not active: the
+    // banner and the hidden controls have caught up, and a run of refusals (a bulk change, an
+    // upload queue) would otherwise read it again for each. `licence_limit_reached` always reads
+    // it, since it changes the screens in use.
+    const stopLicenceRefused = onLicenceRefused((code) => {
+      const current = stateRef.current;
+      if (
+        code === 'licence_required' &&
+        current.status === 'authenticated' &&
+        current.session.licence.state !== 'active'
+      ) {
+        return;
+      }
+      trigger();
+    });
     const stopSessionChanged = onSessionChanged(trigger);
     window.addEventListener('focus', triggerIfDue);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stopForbidden();
+      stopLicenceRefused();
       stopSessionChanged();
       window.removeEventListener('focus', triggerIfDue);
       document.removeEventListener('visibilitychange', onVisibility);

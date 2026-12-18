@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { BackLink, ErrorNotice, IconButton, Truncate, VisuallyHidden } from '../ui/index.ts';
 import { cx } from '../ui/cx.ts';
 import { MenuIcon } from '../ui/icons.ts';
+import { LicenceBanner } from './LicenceBanner.tsx';
 import { useShell } from './ShellContext.ts';
 import { useDocumentTitle } from './useDocumentTitle.ts';
 
@@ -19,8 +20,8 @@ export interface PageHeaderProps {
   /** A back link above the title: editor pages, and sub-pages such as Settings > Tags. */
   readonly back?: PageBackLink | undefined;
   /**
-   * The editor frame: the title may shorten with an ellipsis and a phone gets the two-line
-   * editor layout. Set by EditorPage only.
+   * The editor frame: the title (an object's name) may shorten with an ellipsis, after two
+   * lines on a phone, where a plain page's title wraps instead. Set by EditorPage only.
    */
   readonly editor?: boolean;
   /** Page-level actions, between the title and the global controls. */
@@ -70,7 +71,11 @@ export function PageHeader({
           />
         )}
         <div className="tx-page-header__heading">
-          {back !== undefined && <BackLink to={back.to}>{back.label}</BackLink>}
+          {back !== undefined && (
+            <BackLink to={back.to} className="tx-page-header__back">
+              {back.label}
+            </BackLink>
+          )}
           <Truncate as="h1" className="tx-page-header__title">
             {title}
           </Truncate>
@@ -95,12 +100,14 @@ export function PageHeader({
 
 /**
  * The scrolling content column under the header: the `main` landmark the skip link targets.
- * A failed sign-out is reported here, at the top, as an alert.
+ * The licence banner opens it while the organisation is read-only or its licence ends soon; a
+ * failed sign-out is reported under it, as an alert.
  */
 export function PageMain({ children }: { readonly children: ReactNode }) {
   const { signOut } = useShell();
   return (
     <main id="main" className="tx-page-main" tabIndex={-1}>
+      <LicenceBanner />
       {signOut.error !== null && (
         <ErrorNotice
           error={signOut.error}

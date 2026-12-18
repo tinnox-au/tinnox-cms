@@ -217,9 +217,13 @@
   color: var(--danger);
 }
 
-/* A block, not a grid: the message may be plain text with inline pieces (a code, a link). */
+/*
+ * A block, not a grid: the message may be plain text with inline pieces (a code, a link). It
+ * asks for 220 px, so the actions wrap under it when both do not fit, but never more than the
+ * line leaves beside the 20 px icon: the icon stays on the text's line, also in a phone's sheet.
+ */
 .tx-banner__body {
-  flex: 1 1 220px;
+  flex: 1 1 min(220px, 100% - 20px - var(--s-3));
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -248,9 +252,13 @@
 
 /* ---------- Facts: a definition list of label and value pairs ---------- */
 
+/*
+ * The label column is up to 168 px, and at most a third of the list: in a phone's card a 168 px
+ * label left the value a strip about 56 px wide, which broke a time between its digits.
+ */
 .tx-facts {
   display: grid;
-  grid-template-columns: minmax(96px, 168px) minmax(0, 1fr);
+  grid-template-columns: minmax(96px, min(168px, 100% / 3)) minmax(0, 1fr);
   gap: var(--s-3) var(--s-4);
   margin: 0;
 }
@@ -263,6 +271,11 @@
   min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* A `time` fact: the date and the time are each kept on one line where they fit (ui/Facts.tsx). */
+.tx-facts__time > span {
+  display: inline-block;
 }
 
 .tx-facts--stacked {

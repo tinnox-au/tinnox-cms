@@ -392,7 +392,9 @@
   background: var(--surface-2);
 }
 
-.tx-screen-wizard__rect .tx-field-group__controls {
+/* Pixel fields come in pairs (width and height, left and top) and stay side by side on a phone:
+   two columns of at most the small field's 160 px, which narrow together. */
+.tx-screen-wizard__pixels .tx-field-group__controls {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 160px));
 }

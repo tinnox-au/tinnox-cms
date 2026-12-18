@@ -248,6 +248,17 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Feature switch by TINNOX',
     icon: 'security',
   },
+  // CMS-105: TINNOX staff write the organisation's licences with the provisioning tool.
+  'org.licence_grant': {
+    done: 'Licence added by TINNOX',
+    attempt: 'Adding a licence',
+    icon: 'security',
+  },
+  'org.licence_end': {
+    done: 'Licence end changed by TINNOX',
+    attempt: 'Changing a licence end',
+    icon: 'security',
+  },
   'security.csrf_rejected': {
     done: 'Security token check recorded',
     attempt: 'Request without a valid security token',
@@ -603,6 +614,8 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'player_update.pin':
     case 'player_update.unpin':
     case 'org.feature_set':
+    case 'org.licence_grant':
+    case 'org.licence_end':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':

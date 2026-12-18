@@ -205,6 +205,7 @@ export function LibraryCard({
         <Select
           size="sm"
           aria-label="Folder"
+          className="tx-playlist-editor-library__folder"
           value={filters.folder}
           disabled={folders.status === 'loading' || appsOnly}
           aria-describedby={appsOnly ? appsNoteId : undefined}

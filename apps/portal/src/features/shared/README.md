@@ -5,6 +5,7 @@ Parts that several portal v2 pages need: tags, folders, media thumbnails, playli
 ```tsx
 import {
   FolderSelect,
+  InUseLicenceNote,
   InUseList,
   MediaThumb,
   MoveToFolderDialog,
@@ -620,6 +621,15 @@ For delete dialogs (media, playlists, tags, layouts, schedules, apps, folders, a
 
 The list of what still uses the thing being deleted, in the layout, schedule and app delete dialogs: the names a `layout_in_use`, `schedule_in_use` or `app_in_use` refusal lists, in its order. Renders nothing when there are none. Names repeat (two screens may both be "Lobby") and the refusal carries no ids, so rows are keyed by position, never by name (LYX-04; the lint refuses `key={name}`).
 
+## InUseLicenceNote
+
+```tsx
+<InUseLicenceNote /> // inside the in-use refusal's alert, after what it names
+{failed.some((failure) => isInUseRefusal(failure.error)) && <InUseLicenceNote />}
+```
+
+Under an in-use refusal (`media_in_use`, `playlist_in_use`, `app_in_use`, `schedule_in_use`, `layout_in_use`) while the organisation is in try-out or locked: one paragraph saying that a read-only organisation can delete only what is not in use, because taking something out of use is a change too, and that a licence (or a renewed one) lets it change the rest (`docs/licence-phase-1-build-spec.md` section 7). Renders nothing while the organisation is active. It takes no props and shows no part of the error: the place that shows the refusal puts it inside that refusal's alert, and only under an in-use refusal (its code, or `isInUseRefusal` of `src/lib/licence.ts`, which a lost answer never satisfies). In every delete dialog that shows an in-use refusal.
+
 ## ReadOnlyNote
 
 ```tsx
@@ -648,7 +658,7 @@ import {
 hint={guidanceText(CANVAS_RECT_HINT, !readOnly)} // where the page already holds the answer
 ```
 
-Words that depend on what the reader can do (SCR-18 to SCR-20). Each is an entry `{ fact, action?, otherwise? }` of a table in `src/lib/guidance.ts` (or beside its domain: `MEDIA_ERROR_GUIDANCE`, `contrastGuidance`): the fact is for every reader, the action only for a role that can take the step, and `otherwise` says who can, in the action's place, to a role that cannot. `<Guidance permission>` reads `useCan` and renders text only; `guidanceText(entry, mayAct)` is the same decision where a page has the flag already (`readOnly`, a prop). A sentence written as one branch of a test on `readOnly`, `mayAct`, `can.<key>` or `useCan(...)` (a string, or the text of a JSX element on either side of `?:`) is refused by lint (`NO_ROLE_TEXT` in `eslint.config.js`). The unit test of `guidance.test.ts` judges every entry by the Viewer walk's rules (`packages/domain/src/viewer-wording.ts`), and `src/viewerTexts.test.tsx` renders the empty and error states of the pages as the Viewer. `ReadOnlyNote` stays the one shape of a read-only line.
+Words that depend on what the reader can do (SCR-18 to SCR-20). Each is an entry `{ fact, action?, otherwise? }` of a table in `src/lib/guidance.ts` (or beside its domain: `MEDIA_ERROR_GUIDANCE`, `contrastGuidance`): the fact is for every reader, the action only for a role that can take the step, and `otherwise` says who can, in the action's place, to a role that cannot. `<Guidance permission>` reads `useCan` (as an add or a change, or as `use="look"` for a step that only opens a page, which a read-only organisation may still do) and renders text only; `guidanceText(entry, mayAct)` is the same decision where a page has the flag already (`readOnly`, a prop). A sentence written as one branch of a test on `readOnly`, `mayAct`, `can.<key>` or `useCan(...)` (a string, or the text of a JSX element on either side of `?:`) is refused by lint (`NO_ROLE_TEXT` in `eslint.config.js`). The unit test of `guidance.test.ts` judges every entry by the Viewer walk's rules (`packages/domain/src/viewer-wording.ts`), and `src/viewerTexts.test.tsx` renders the empty and error states of the pages as the Viewer. `ReadOnlyNote` stays the one shape of a read-only line.
 
 ---
 

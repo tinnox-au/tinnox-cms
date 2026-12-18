@@ -515,63 +515,14 @@
   container-type: inline-size;
 }
 
-/* The tab row reaches the card's edges so its underline runs the full width. */
-.tx-screen-detail-tabs__list {
+/*
+ * The tabs reach the card's edges so their hairline runs the full width; in a narrow card the
+ * seven tabs scroll sideways on one row (the kit's narrow-container rule, styles/controls.css).
+ */
+.tx-screen-detail-tabs__tabs {
   margin-block-start: calc(-1 * var(--s-3));
   margin-inline: calc(-1 * var(--s-6));
   padding-inline: var(--s-6);
-}
-
-/*
- * Seven tabs are wider than the card at most window sizes. They stay on one line and scroll
- * sideways (the kit default), so the underline and hairline stay a single row. Where the
- * browser can tie an animation to scrolling, the edge with more tabs behind it fades out;
- * a row that fits has no scroll timeline and no fade.
- */
-@property --tx-screen-tabs-fade-start {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-
-@property --tx-screen-tabs-fade-end {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-
-@keyframes tx-screen-tabs-fade {
-  0% {
-    --tx-screen-tabs-fade-start: 0px;
-    --tx-screen-tabs-fade-end: 40px;
-  }
-
-  8% {
-    --tx-screen-tabs-fade-start: 40px;
-  }
-
-  92% {
-    --tx-screen-tabs-fade-end: 40px;
-  }
-
-  100% {
-    --tx-screen-tabs-fade-start: 40px;
-    --tx-screen-tabs-fade-end: 0px;
-  }
-}
-
-@supports (animation-timeline: scroll()) {
-  .tx-screen-detail-tabs__list {
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      #000 var(--tx-screen-tabs-fade-start),
-      #000 calc(100% - var(--tx-screen-tabs-fade-end)),
-      transparent 100%
-    );
-    animation: tx-screen-tabs-fade linear both;
-    animation-timeline: scroll(self inline);
-  }
 }
 
 .tx-screen-detail-section {

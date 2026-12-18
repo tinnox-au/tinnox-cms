@@ -1,0 +1,319 @@
+/**
+ * The controls a read-only organisation would be refused, hidden in the real application frame
+ * (docs/licence-phase-1-build-spec.md sections 6.1 and 7): adds and changes go, removals stay.
+ * Upload, pairing and push are hidden while not active; deleting a screen, revoking a player,
+ * removing a person, cancelling an invite, removing an alert address and deleting a tag stay,
+ * though each shares its key with an add. Hiding is a convenience: the API decides every request
+ * (apps/api/src/auth/permissions.ts, and the pin of KEY_LICENCE in
+ * apps/api/src/auth/licence-keys.test.ts).
+ */
+import type { LicenceSummary, Role } from '@tinnox/contracts';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { cleanup, render } from 'vitest-browser-react';
+import { usePortalDocument } from './a11y.test-support.ts';
+import { api, apiClient } from './api/index.ts';
+import { routes } from './App.tsx';
+import { display, tag } from './dialogScans.test-support.tsx';
+import { ID } from './lib/mediaLibrary.test-support.ts';
+import { serveOrganisation } from './pageScans.test-support.tsx';
+import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
+import {
+  ACTIVE_LICENCE,
+  LOCKED_LICENCE,
+  OVER_LIMIT_LICENCE,
+  sessionFor,
+  TRYOUT_LICENCE,
+} from './session/session.test-support.tsx';
+import './styles/index.css';
+
+vi.mock('./api/index.ts', () => {
+  const endpoints = new Map<string | symbol, ReturnType<typeof vi.fn>>();
+  const noUnsubscribe = () => () => undefined;
+  return {
+    api: new Proxy(
+      {},
+      {
+        get: (_target, name) => {
+          let endpoint = endpoints.get(name);
+          if (endpoint === undefined) {
+            endpoint = vi.fn();
+            endpoints.set(name, endpoint);
+          }
+          return endpoint;
+        },
+      },
+    ),
+    apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
+    onUnauthenticated: noUnsubscribe,
+    onForbidden: noUnsubscribe,
+    onLicenceRefused: noUnsubscribe,
+    onSessionChanged: noUnsubscribe,
+  };
+});
+
+function SignedIn({ at }: { readonly at: string }) {
+  const { state } = useSessionState();
+  if (state.status !== 'authenticated') return null;
+  return (
+    <AuthenticatedProvider session={state.session}>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />
+    </AuthenticatedProvider>
+  );
+}
+
+let before = '';
+const FRAME = { width: window.innerWidth, height: window.innerHeight };
+
+beforeEach(async () => {
+  before = window.location.href;
+  usePortalDocument();
+  serveOrganisation();
+  // A desktop width: the header's push button and the list's controls show in full.
+  await page.viewport(1280, 900);
+});
+
+afterEach(async () => {
+  await cleanup();
+  await page.viewport(FRAME.width, FRAME.height);
+  vi.resetAllMocks();
+  window.history.replaceState(null, '', before);
+});
+
+async function open(at: string, licence: LicenceSummary, role: Role = 'owner') {
+  vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor(role, { licence }));
+  return render(
+    <SessionProvider>
+      <SignedIn at={at} />
+    </SessionProvider>,
+  );
+}
+
+type Screen = Awaited<ReturnType<typeof open>>;
+
+/** The names of the open menu's items. */
+async function menuItems(screen: Screen): Promise<string[]> {
+  const menu = screen.getByRole('menu');
+  await expect.element(menu).toBeVisible();
+  return menu
+    .getByRole('menuitem')
+    .elements()
+    .map((item) => (item.textContent ?? '').trim());
+}
+
+const READ_ONLY = [
+  ['try-out', TRYOUT_LICENCE],
+  ['locked', LOCKED_LICENCE],
+] as const;
+
+describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, licence) => {
+  it('hides upload in the media library, and keeps deleting a file', async () => {
+    const screen = await open('/media', licence);
+    await expect.element(screen.getByText('Breakfast menu').first()).toBeInTheDocument();
+    await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+    expect(screen.getByTestId('media-library-add').query()).toBeNull();
+    expect(screen.getByTestId('push-button').query()).toBeNull();
+    // Deleting is a removal (media.delete is `always`): the row's menu keeps it, and a selection
+    // still offers it; adding to a playlist, moving and tagging go.
+    await screen.getByRole('checkbox', { name: 'Select Breakfast menu' }).click();
+    await expect.element(screen.getByTestId('media-library-bulk-delete')).toBeVisible();
+    await cleanup();
+
+    const again = await open('/media', licence);
+    await again.getByRole('button', { name: 'Actions for Breakfast menu' }).click();
+    expect(await menuItems(again)).toEqual(['Open', 'Delete']);
+  });
+
+  it('keeps deleting a playlist and a schedule, and hides what changes them', async () => {
+    const playlists = await open('/playlists', licence);
+    await playlists.getByRole('button', { name: 'Actions for Playlist 8' }).click();
+    expect(await menuItems(playlists)).toEqual(['Open', 'Delete']);
+    await cleanup();
+
+    const schedules = await open('/schedules', licence);
+    await schedules.getByRole('button', { name: 'Actions for Schedule 1' }).click();
+    expect(await menuItems(schedules)).toContain('Delete');
+  });
+
+  it('keeps the Settings rows of the alert addresses and the licence, with its state', async () => {
+    const screen = await open('/settings', licence);
+    // Opening the address list is a look: removing an address stays allowed there.
+    await expect.element(screen.getByTestId('settings-row-alerts')).toBeVisible();
+    await expect.element(screen.getByTestId('settings-row-licence')).toBeVisible();
+    expect(screen.getByTestId('settings-row-licence').element().textContent).toBe(
+      `Licence${'The organisation’s licences and the screens they cover. TINNOX writes them.'}${
+        licence.state === 'tryout' ? 'Try-out' : 'Locked'
+      }`,
+    );
+    await expect
+      .element(screen.getByTestId('settings-row-licence'))
+      .toHaveAttribute('href', '/licence');
+  });
+
+  it('opens the add-screen wizard by its address with nothing to fill in, and says why', async () => {
+    const screen = await open('/screens/new', licence);
+    await expect.element(screen.getByTestId('screen-wizard-read-only')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('screen-wizard-read-only'))
+      .toHaveTextContent(
+        'No screen can be added nowThis organisation is read-only, so a screen cannot be added, paired or given content.',
+      );
+    expect(screen.getByRole('textbox').query()).toBeNull();
+    await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+  });
+
+  it('hides adding, assigning and pushing on the Screens page, and keeps revoking and deleting', async () => {
+    const screen = await open('/screens', licence);
+    await expect.element(screen.getByText('Reception')).toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId('screens-licences'))
+      .toHaveTextContent(`Screen licences: ${String(licence.screens.inUse)} of 0 in use.`);
+    expect(screen.getByTestId('screens-add').query()).toBeNull();
+    await screen.getByRole('button', { name: 'Actions for Reception' }).click();
+    // Open, then the removals; no Assign content, Push now or Edit tags.
+    expect(await menuItems(screen)).toEqual(['Open', 'Revoke player', 'Delete']);
+  });
+
+  it("hides pairing and pushing on a screen's page, and keeps revoking and deleting it", async () => {
+    const screen = await open(`/screens/${ID(1)}?tab=pairing`, licence);
+    await expect.element(screen.getByRole('heading', { level: 1, name: 'Lobby' })).toBeVisible();
+    await expect.element(screen.getByTestId('screen-detail-revoke')).toBeVisible();
+    expect(screen.getByTestId('screen-detail-pairing-code').query()).toBeNull();
+    expect(screen.getByTestId('screen-detail-push').query()).toBeNull();
+    await screen.getByTestId('screen-detail-menu').click();
+    // No "Pair player": Lobby has no player, so revoking is offered and held back.
+    expect(await menuItems(screen)).toEqual([
+      'Refresh status',
+      'Revoke player, Not paired',
+      'Delete screen',
+    ]);
+  });
+
+  it("keeps the link to the alert addresses on a screen's Alerts tab: opening a page is a look", async () => {
+    const screen = await open(`/screens/${ID(1)}?tab=alerts`, licence);
+    await expect.element(screen.getByTestId('screen-detail-alerts-addresses')).toBeVisible();
+  });
+
+  it('hides inviting and changing a role or a name, and keeps signing out, removing and cancelling', async () => {
+    const screen = await open('/users', licence);
+    await expect.element(screen.getByText('Edie Editor')).toBeInTheDocument();
+    expect(screen.getByTestId('users-invite').query()).toBeNull();
+    await expect.element(screen.getByTestId('users-invite-row-cancel')).toBeVisible();
+    await screen.getByRole('button', { name: 'Actions for Edie Editor' }).click();
+    expect(await menuItems(screen)).toEqual(['Sign out everywhere', 'Remove']);
+  });
+
+  it('hides adding an alert address, and keeps removing one', async () => {
+    const screen = await open('/settings/alerts', licence);
+    await expect.element(screen.getByText('ops@example.com').first()).toBeInTheDocument();
+    expect(screen.getByTestId('settings-alerts-add').query()).toBeNull();
+    await expect.element(screen.getByTestId('settings-alerts-row-remove')).toBeVisible();
+  });
+
+  it('hides a new screen tag and renaming one, and keeps deleting it', async () => {
+    vi.mocked(api.listTags).mockResolvedValue([{ ...tag(52, 'Ground floor'), scope: 'display' }]);
+    const screen = await open('/settings/tags?scope=display', licence);
+    await expect.element(screen.getByText('Ground floor')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-tags-new').query()).toBeNull();
+    await screen.getByRole('button', { name: 'Actions for tag Ground floor' }).click();
+    expect(await menuItems(screen)).toEqual(['Delete']);
+  });
+});
+
+describe('an active organisation as its Owner', () => {
+  it('offers every control the read-only one hides', async () => {
+    const media = await open('/media', ACTIVE_LICENCE);
+    await expect.element(media.getByTestId('media-library-add')).toBeVisible();
+    await expect.element(media.getByTestId('push-button')).toBeVisible();
+    expect(media.getByTestId('licence-banner').query()).toBeNull();
+    await cleanup();
+
+    const screens = await open('/screens', ACTIVE_LICENCE);
+    await expect.element(screens.getByTestId('screens-add').first()).toBeVisible();
+    await expect
+      .element(screens.getByTestId('screens-licences'))
+      .toHaveTextContent('Screen licences: 0 of 10 in use.');
+    await cleanup();
+
+    const detail = await open(`/screens/${ID(1)}?tab=pairing`, ACTIVE_LICENCE);
+    await expect.element(detail.getByTestId('screen-detail-pairing-code')).toBeVisible();
+    await expect.element(detail.getByTestId('screen-detail-push')).toBeVisible();
+    await detail.getByTestId('screen-detail-menu').click();
+    expect(await menuItems(detail)).toEqual([
+      'Refresh status',
+      'Pair player',
+      'Revoke player, Not paired',
+      'Delete screen',
+    ]);
+    await cleanup();
+
+    const users = await open('/users', ACTIVE_LICENCE);
+    await expect.element(users.getByTestId('users-invite')).toBeVisible();
+    await users.getByRole('button', { name: 'Actions for Edie Editor' }).click();
+    expect(await menuItems(users)).toEqual([
+      'Change role',
+      'Correct name',
+      'Sign out everywhere',
+      'Remove',
+    ]);
+    await cleanup();
+
+    const alerts = await open('/settings/alerts', ACTIVE_LICENCE);
+    await expect.element(alerts.getByTestId('settings-alerts-add')).toBeVisible();
+    await cleanup();
+
+    const wizard = await open('/screens/new', ACTIVE_LICENCE);
+    await expect.element(wizard.getByRole('textbox').first()).toBeVisible();
+    expect(wizard.getByTestId('screen-wizard-read-only').query()).toBeNull();
+  });
+
+  it('writes the screens and the licences the same way, grouped, in the Screens page title', async () => {
+    const many = Array.from({ length: 1000 }, (_, index) => display(index + 1));
+    vi.mocked(api.listDisplays).mockResolvedValue(many);
+    const screen = await open('/screens', {
+      ...ACTIVE_LICENCE,
+      screens: { limit: 1000, inUse: 1000 },
+    });
+    await expect
+      .element(screen.getByTestId('screens-count'))
+      .toHaveTextContent('1,000 screens, as each player last reported.');
+    await expect
+      .element(screen.getByTestId('screens-licences'))
+      .toHaveTextContent('Screen licences: 1,000 of 1,000 in use.');
+  });
+
+  it('over its screen limit, keeps the title to the numbers and says it in the page', async () => {
+    const screen = await open('/screens', OVER_LIMIT_LICENCE);
+    await expect.element(screen.getByTestId('screens-over-limit')).toBeVisible();
+    expect(screen.getByTestId('screens-licences').element().textContent).toBe(
+      'Screen licences: 37 of 20 in use.',
+    );
+    await expect
+      .element(screen.getByTestId('screens-over-limit'))
+      .toHaveTextContent(
+        'Over the screen limitMore screens are connected than the licences cover, so no other screen can be paired.',
+      );
+    // Not in the sticky header: in the page's main column.
+    expect(
+      screen.getByTestId('screens-over-limit').element().closest('.tx-page-header'),
+    ).toBeNull();
+  });
+});
+
+describe('a read-only organisation as an Editor', () => {
+  it('hides upload, pairing and push, and keeps deleting a screen', async () => {
+    const screen = await open(`/screens/${ID(1)}?tab=pairing`, TRYOUT_LICENCE, 'editor');
+    await expect.element(screen.getByRole('heading', { level: 1, name: 'Lobby' })).toBeVisible();
+    expect(screen.getByTestId('screen-detail-pairing-code').query()).toBeNull();
+    expect(screen.getByTestId('screen-detail-push').query()).toBeNull();
+    expect(screen.getByTestId('push-button').query()).toBeNull();
+    await screen.getByTestId('screen-detail-menu').click();
+    expect(await menuItems(screen)).toEqual([
+      'Refresh status',
+      'Revoke player, Not paired',
+      'Delete screen',
+    ]);
+  });
+});

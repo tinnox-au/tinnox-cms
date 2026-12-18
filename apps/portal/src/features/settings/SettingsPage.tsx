@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
+import { LICENCE_STATE_LABELS, LICENCE_STATE_TONES } from '../../lib/licence.ts';
 import {
   folderCountLabel,
   PLANNED_SETTINGS,
@@ -24,6 +25,7 @@ import {
   Folder,
   KeyRound,
   Monitor,
+  MonitorCheck,
   ScrollText,
   ShieldCheck,
   Tags,
@@ -173,7 +175,8 @@ function PeopleGroup() {
 export function SettingsPage() {
   const session = useSession();
   const canReadPeople = useCan('member.read');
-  const canManageAlerts = useCan('alerts.manage');
+  // The page lists the addresses and removes them while read-only too; adding one is its own control.
+  const canManageAlerts = useCan('alerts.manage', 'look');
   const fullLog = useCan('audit.read');
   const loadTags = useCallback((signal: AbortSignal) => api.listTags(undefined, signal), []);
   const loadFolders = useCallback((signal: AbortSignal) => api.listFolders(signal), []);
@@ -212,6 +215,18 @@ export function SettingsPage() {
               </span>
             }
             testId="settings-row-organisation"
+          />
+          <SettingsRow
+            icon={MonitorCheck}
+            title="Licence"
+            description="The organisation’s licences and the screens they cover. TINNOX writes them."
+            value={
+              <StatusPill tone={LICENCE_STATE_TONES[session.licence.state]}>
+                {LICENCE_STATE_LABELS[session.licence.state]}
+              </StatusPill>
+            }
+            to="/licence"
+            testId="settings-row-licence"
           />
         </SettingsGroup>
 

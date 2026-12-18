@@ -33,16 +33,20 @@ import {
   pairingClaim,
   readOrg,
   unaudited,
+  withCountedLimit,
   type AuditInput,
+  type Change,
   type OrgReadTx,
+  type OrgTx,
 } from '@tinnox/db';
 import type { FastifyInstance } from 'fastify';
-import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
+import { changeAsOperator, licenceRequired, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { accept, iso, refuse, type Decision } from '../db-helpers.ts';
 import { contentRectOf, loadStatusViews } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
+import { licenceLimitReached, readLicenceState, screenLimitOfClaim } from '../licence.ts';
 import { updateTags, UNKNOWN_TAG } from '../tags.ts';
 
 interface DisplayRow {
@@ -471,9 +475,10 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
   /**
    * Deletes a screen (CMS-41). The row is kept with `deleted_at` (its publications are
    * immutable and refer to it) and every later request for it answers 404. In the order of
-   * revoke-player: claims cancelled before the row is locked (SCX-01), then the active
-   * registration revoked, so the player answers to `device_revoked`; its tags and assignments
-   * are taken off, so tag counts and playlist, schedule and layout deletes no longer see it.
+   * revoke-player: the 'screen_licence' lock, claims cancelled before the row is locked
+   * (SCX-01), then the active registration revoked, so the player answers to `device_revoked`;
+   * its tags and assignments are taken off, so tag counts and playlist, schedule and layout
+   * deletes no longer see it.
    * Its open alert episode, if any, is closed by the next alert check (alerts.ts).
    */
   app.delete(ROUTES.displayPattern, async (request, reply) => {
@@ -502,7 +507,33 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
     return reply.code(204).send();
   });
 
-  // D9: the operator claims a pairing code for one of the organisation's displays.
+  /**
+   * D9: the operator claims a pairing code for one of the organisation's displays. Before the
+   * code, the organisation's licences decide (docs/licence-phase-1-build-spec.md section 6.2), in
+   * this order, inside the claim's own change:
+   * 1. The screen, read under row-level security and with no lock: an unknown, another
+   *    organisation's or a deleted id answers 404 and writes no row, so a refusal row below only
+   *    ever names a screen of this organisation. sec.pairing_claim reads it again under the
+   *    screen's pairing lock, so a delete that commits in between still answers 404.
+   * 2. Not active, by the API's clock, as the session and the read-only gate judge it: 409
+   *    licence_required and a `pairing.claim` denied row.
+   * 3. Active: the 'screen_licence' lock, then the screens in use with this one left out
+   *    (sec.screens_in_use: live players, and claims no player has collected yet), then the
+   *    claim when one more screen still fits under the limit, or when this screen already uses
+   *    a licence (its own player, or its own claim no player collected yet), so the claim adds
+   *    none (screenLimitOfClaim, through withCountedLimit); else 409 licence_limit_reached and a
+   *    denied row. So a new player for a screen that already uses a licence is never refused
+   *    for the limit, over it too (a licence ended while more screens were connected; spec 6.2,
+   *    Michael's "Yes, allow it"), while an organisation at or over its limit cannot connect a
+   *    screen that uses none yet. The state is read before the lock, with none (RES-136): no
+   *    licence write takes it (staff's tool writes licence_grant as the migrator), so a read
+   *    after it would not order a claim against a licence change either; the lock orders claims
+   *    against claims, and against what ends a screen's player (a revocation, a delete, a
+   *    player's reset), which takes it too (lockScreenLicences), so a screen judged to use a
+   *    licence still uses it when its player is replaced.
+   * Both refusals come before pairingClaim, which is where wrong codes are counted, so neither
+   * uses a wrong-code attempt and the code stays claimable.
+   */
   app.post(
     ROUTES.displayClaimPattern,
     { config: { rateLimit: perMinute(ctx, 20) } },
@@ -510,87 +541,110 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
       const session = operatorOf(request);
       const { id } = parseInput(IdParamSchema, request.params, 'address');
       const { code } = parseInput(PairingClaimRequestSchema, request.body, 'pairing code');
-      // A refused code is a decision, not a throw, so its audit row and the wrong-attempt count
-      // commit with it; the refusal is thrown once the transaction has committed.
-      const decision = await changeAsOperator<Decision<PairingClaimResponse>>(
-        ctx,
-        request,
-        async (tx) => {
-          const result = await pairingClaim(tx, {
-            code,
-            displayId: id,
-            membershipId: session.membershipId,
-            maxFailures: config.limits.pairingMaxWrongAttempts,
-            windowSeconds: config.limits.pairingSessionWindowSeconds,
-          });
-          if (result.outcome === 'display_not_found') throw notFound('The screen');
-          if (result.outcome === 'claimed') {
-            const claimed: AuditInput = {
-              actorType: 'operator',
-              actorId: session.membershipId,
-              action: 'pairing.claim',
-              objectType: 'display',
-              objectId: id,
-              result: 'success',
-              // Older claims of this screen that were never collected; they can no longer complete.
-              detail: {
-                pairingId: result.pairingId,
-                cancelledPairingIds: result.cancelledPairingIds,
-              },
-            };
-            return {
-              value: accept({
-                displayId: id,
-                pairingId: result.pairingId,
-                replacedRegistrationId: result.replacedRegistrationId,
-              }),
-              audit:
-                result.replacedRegistrationId === null
-                  ? claimed
-                  : [
-                      claimed,
-                      {
-                        actorType: 'operator',
-                        actorId: session.membershipId,
-                        action: 'player.revoke',
-                        objectType: 'player_registration',
-                        objectId: result.replacedRegistrationId,
-                        result: 'success',
-                        detail: { reason: 'replaced', displayId: id },
-                      },
-                    ],
-            };
-          }
-          // The code itself is never written to the audit trail.
-          const denied: AuditInput = {
+      const denied = (
+        reason: 'invalid_code' | 'rate_limited' | 'licence_required' | 'licence_limit_reached',
+      ): AuditInput => ({
+        actorType: 'operator',
+        actorId: session.membershipId,
+        action: 'pairing.claim',
+        objectType: 'display',
+        objectId: id,
+        result: 'denied',
+        // The code itself is never written to the audit trail.
+        detail: { reason },
+      });
+      // The code, once the screen and the licences allow one more (step 3's insert).
+      const claimCode = async (tx: OrgTx): Promise<Change<Decision<PairingClaimResponse>>> => {
+        const result = await pairingClaim(tx, {
+          code,
+          displayId: id,
+          membershipId: session.membershipId,
+          maxFailures: config.limits.pairingMaxWrongAttempts,
+          windowSeconds: config.limits.pairingSessionWindowSeconds,
+        });
+        if (result.outcome === 'display_not_found') throw notFound('The screen');
+        if (result.outcome === 'claimed') {
+          const claimed: AuditInput = {
             actorType: 'operator',
             actorId: session.membershipId,
             action: 'pairing.claim',
             objectType: 'display',
             objectId: id,
-            result: 'denied',
-            detail: { reason: result.outcome },
+            result: 'success',
+            // Older claims of this screen that were never collected; they can no longer complete.
+            detail: {
+              pairingId: result.pairingId,
+              cancelledPairingIds: result.cancelledPairingIds,
+            },
           };
-          if (result.outcome === 'rate_limited') {
-            return {
-              value: refuse(
-                new HttpError(
-                  'pairing_locked',
-                  'Too many incorrect pairing codes. Wait a few minutes before trying again.',
-                ),
-              ),
-              audit: denied,
-            };
-          }
+          return {
+            value: accept({
+              displayId: id,
+              pairingId: result.pairingId,
+              replacedRegistrationId: result.replacedRegistrationId,
+            }),
+            audit:
+              result.replacedRegistrationId === null
+                ? claimed
+                : [
+                    claimed,
+                    {
+                      actorType: 'operator',
+                      actorId: session.membershipId,
+                      action: 'player.revoke',
+                      objectType: 'player_registration',
+                      objectId: result.replacedRegistrationId,
+                      result: 'success',
+                      detail: { reason: 'replaced', displayId: id },
+                    },
+                  ],
+          };
+        }
+        if (result.outcome === 'rate_limited') {
           return {
             value: refuse(
               new HttpError(
-                'pairing_code_invalid',
-                'That pairing code is not valid. It may have expired or already been used; ask the player for a new code.',
+                'pairing_locked',
+                'Too many incorrect pairing codes. Wait a few minutes before trying again.',
               ),
             ),
-            audit: denied,
+            audit: denied(result.outcome),
           };
+        }
+        return {
+          value: refuse(
+            new HttpError(
+              'pairing_code_invalid',
+              'That pairing code is not valid. It may have expired or already been used; ask the player for a new code.',
+            ),
+          ),
+          audit: denied(result.outcome),
+        };
+      };
+      // A refused claim is a decision, not a throw, so its audit row (and a wrong code's count)
+      // commits with it; the refusal is thrown once the transaction has committed.
+      const decision = await changeAsOperator<Decision<PairingClaimResponse>>(
+        ctx,
+        request,
+        async (tx) => {
+          const { rows: screens } = await tx.query<{ id: string }>(
+            `SELECT id FROM display
+             WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL`,
+            [id],
+          );
+          found(screens[0], 'The screen');
+          const { state, limit } = await readLicenceState(tx, ctx.now());
+          if (state !== 'active') {
+            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };
+          }
+          return withCountedLimit(
+            tx,
+            screenLimitOfClaim(id, limit, (inUse): Change<Decision<PairingClaimResponse>> => ({
+              value: refuse(licenceLimitReached(inUse, limit)),
+              audit: denied('licence_limit_reached'),
+            })),
+            () => claimCode(tx),
+          );
         },
       );
       if (!decision.ok) throw decision.error;
@@ -602,8 +656,9 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
     return changeAsOperator(ctx, request, async (tx) => {
-      // After the role check: the claims first, then the row, then the registration
-      // (revokeDisplayPlayer, SCX-01). An unknown, foreign or deleted id changes nothing: 404.
+      // After the role check: the 'screen_licence' lock, the claims, then the row, then the
+      // registration (revokeDisplayPlayer, SCX-01). An unknown, foreign or deleted id changes
+      // nothing: 404.
       const revoked = await revokeDisplayPlayer(tx, id);
       if (revoked === null) throw notFound('The screen');
       const { cancelledPairingIds } = revoked;

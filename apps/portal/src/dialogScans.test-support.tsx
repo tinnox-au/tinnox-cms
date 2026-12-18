@@ -1463,3 +1463,12 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
 export const DIALOG_SCAN_NAMES: readonly string[] = Object.values(DIALOG_SCANS).flatMap((entry) =>
   entry.scans.flatMap((scan) => [`${scan.name} (light)`, `${scan.name} (dark)`]),
 );
+
+/** The scan of that name, wherever in the table it is. */
+export function scanNamed(name: string): DialogScan {
+  for (const entry of Object.values(DIALOG_SCANS)) {
+    const found = entry.scans.find((scan) => scan.name === name);
+    if (found !== undefined) return found;
+  }
+  throw new Error(`no dialog scan is named ${name}`);
+}

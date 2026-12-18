@@ -34,7 +34,6 @@ import {
   type AppDraft,
   type AppErrors,
 } from '../../lib/apps.ts';
-import { formatTimestamp } from '../../lib/format.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
@@ -640,8 +639,8 @@ export function AppEditor({ initial }: AppEditorProps) {
               <Fact label="Used in" testId="app-editor-fact-used">
                 {usedInLabel(saved.usageCount)}
               </Fact>
-              <Fact label="Created">{formatTimestamp(saved.createdAt)}</Fact>
-              <Fact label="Updated">{formatTimestamp(saved.updatedAt)}</Fact>
+              <Fact label="Created" time={saved.createdAt} />
+              <Fact label="Updated" time={saved.updatedAt} />
             </Facts>
           </Card>
 

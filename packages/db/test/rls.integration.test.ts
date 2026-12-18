@@ -67,14 +67,15 @@ const TENANT_TABLES = [
   'emergency_delivery',
   'play_batch',
   'play_record',
+  'licence_grant',
 ] as const;
 /**
  * Rows that `createOrg` gives one organisation, where that is not exactly one:
  * registrations and heartbeats come from a player, there is one tag per scope, the
  * layout has two zones, invites are requests nobody has made yet, alert episodes and
  * addresses come from the alert check and an Admin, TINNOX staff assign a display to an
- * update channel, emergency messages are sent by an Admin and acknowledged by a player, and
- * play batches and their records come from a player.
+ * update channel, emergency messages are sent by an Admin and acknowledged by a player,
+ * play batches and their records come from a player, and TINNOX staff grant a licence.
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   player_registration: 0,
@@ -90,6 +91,7 @@ const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   emergency_delivery: 0,
   play_batch: 0,
   play_record: 0,
+  licence_grant: 0,
 };
 const LOCKED_TABLES = [
   'session',

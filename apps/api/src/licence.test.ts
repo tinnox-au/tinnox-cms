@@ -1,0 +1,458 @@
+/**
+ * The pure part of the licence service (./licence.ts): rows mapped to the domain's grants, the
+ * order and cap of the session's list, the state over every row, and instants as UTC strings.
+ * The rules themselves are packages/domain's and tested there; the reads on a real database are
+ * apps/api/test/licence-session.integration.test.ts. Also the screen limit of a pairing claim
+ * (spec 6.2 and 6.5): its rule, lock and counts on a fake connection, and its words; the claim
+ * through the API is tests/integration/licence-claim.test.ts.
+ */
+import { LICENCE_SUMMARY_MAX, LicenceSummarySchema, UtcTimestampSchema } from '@tinnox/contracts';
+import { licenceStateOf, licenceStatusOf } from '@tinnox/domain';
+import { readOrg, withCountedLimit, type OrgReadTx, type OrgTx } from '@tinnox/db';
+import { databaseOn, testOrgId, withOrg, type Pool } from '@tinnox/db/testing';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { HttpError } from './errors.ts';
+import {
+  licenceGrantOf,
+  licenceLimitReached,
+  licenceStateOfRows,
+  licenceSummaryOfRows,
+  newestFirst,
+  readLicenceState,
+  readLicenceSummary,
+  screenLimitMessage,
+  screenLimitOfClaim,
+  type LicenceRow,
+} from './licence.ts';
+
+const DAY = 86_400_000;
+const NOW = new Date('2027-03-15T02:30:00.000Z');
+const at = (days: number): Date => new Date(NOW.getTime() + days * DAY);
+
+let drawn = 0;
+/** A licence number of its own for each row, counted (the order's last key compares it). */
+function number(): string {
+  drawn += 1;
+  const digits = String(drawn).padStart(8, '0');
+  return `TNX-${digits.slice(0, 4)}-${digits.slice(4)}`;
+}
+
+function row(o: Partial<LicenceRow> & { from: number; to: number }): LicenceRow {
+  const { from, to, ...rest } = o;
+  return {
+    licence_number: number(),
+    plan: 'professional',
+    screens: 20,
+    starts_at: at(from),
+    ends_at: at(to),
+    created_at: at(Math.min(from, 0)),
+    ...rest,
+  };
+}
+
+describe('licenceGrantOf', () => {
+  it('maps a row to epoch milliseconds and its screens', () => {
+    const r = row({ from: -10, to: 20, screens: 7 });
+    expect(licenceGrantOf(r)).toEqual({
+      screens: 7,
+      startsAt: at(-10).getTime(),
+      endsAt: at(20).getTime(),
+    });
+  });
+
+  it('refuses a column that is not a timestamp', () => {
+    const r = { ...row({ from: 0, to: 1 }), ends_at: new Date(Number.NaN) };
+    expect(() => licenceGrantOf(r)).toThrow(/ends_at/);
+    expect(() =>
+      licenceGrantOf({ ...r, starts_at: '2027-01-01' as unknown as Date, ends_at: at(1) }),
+    ).toThrow(/starts_at/);
+  });
+});
+
+describe('newestFirst', () => {
+  it('orders by start, then by when written, then by number, newest first', () => {
+    const late = row({ from: 30, to: 60 });
+    const sameStartOlder = row({ from: 10, to: 40, created_at: at(-5) });
+    const sameStartNewer = row({ from: 10, to: 40, created_at: at(-1) });
+    const tieA = { ...sameStartNewer, licence_number: 'TNX-AAAA-0000' };
+    const tieB = { ...sameStartNewer, licence_number: 'TNX-BBBB-0000' };
+    const early = row({ from: -100, to: 100 });
+    const sorted = [early, tieB, sameStartOlder, late, tieA].sort(newestFirst);
+    expect(sorted).toEqual([late, tieA, tieB, sameStartOlder, early]);
+  });
+
+  it('puts the later start first even when it was written earlier', () => {
+    // A renewal written ahead of time, and a licence written today with an earlier --from.
+    const renewal = row({ from: 30, to: 395, created_at: at(-10) });
+    const backdated = row({ from: -400, to: -35, created_at: at(0) });
+    expect([backdated, renewal].sort(newestFirst)).toEqual([renewal, backdated]);
+    expect([renewal, backdated].sort(newestFirst)).toEqual([renewal, backdated]);
+  });
+
+  it('is a total order: any arrangement of the rows sorts the same', () => {
+    const [a, b, c, d, e] = [
+      row({ from: 0, to: 0 }),
+      row({ from: 0, to: 0 }),
+      row({ from: 5, to: 9 }),
+      row({ from: -3, to: 9 }),
+      row({ from: -3, to: 9, created_at: at(-4) }),
+    ];
+    const once = [a, b, c, d, e].sort(newestFirst);
+    expect(once).toEqual([c, a, b, d, e]);
+    expect([e, d, c, b, a].sort(newestFirst)).toEqual(once);
+    expect([c, a, e, b, d].sort(newestFirst)).toEqual(once);
+  });
+});
+
+describe('licenceSummaryOfRows', () => {
+  it('lists each licence with its status and its instants as UTC strings', () => {
+    const current = row({ from: -30, to: 335, plan: 'essential', screens: 12 });
+    const upcoming = row({ from: 335, to: 700, plan: 'custom', screens: 30 });
+    const ended = row({ from: -400, to: -30 });
+    const voided = row({ from: 2, to: 2 });
+    const summary = licenceSummaryOfRows([ended, current, voided, upcoming], NOW, 4);
+    expect(summary).toEqual({
+      state: 'active',
+      screens: { limit: 12, inUse: 4 },
+      // The upcoming licence starts where the current one ends, so the cover runs on to its end.
+      activeUntil: at(700).toISOString(),
+      lockedSince: null,
+      licences: [
+        {
+          number: upcoming.licence_number,
+          plan: 'custom',
+          screens: 30,
+          startsAt: at(335).toISOString(),
+          endsAt: at(700).toISOString(),
+          status: 'upcoming',
+        },
+        {
+          number: voided.licence_number,
+          plan: 'professional',
+          screens: 20,
+          startsAt: at(2).toISOString(),
+          endsAt: at(2).toISOString(),
+          status: 'void',
+        },
+        {
+          number: current.licence_number,
+          plan: 'essential',
+          screens: 12,
+          startsAt: at(-30).toISOString(),
+          endsAt: at(335).toISOString(),
+          status: 'current',
+        },
+        {
+          number: ended.licence_number,
+          plan: 'professional',
+          screens: 20,
+          startsAt: at(-400).toISOString(),
+          endsAt: at(-30).toISOString(),
+          status: 'ended',
+        },
+      ],
+    });
+    expect(LicenceSummarySchema.safeParse(summary).success).toBe(true);
+    for (const item of summary.licences) {
+      expect(UtcTimestampSchema.safeParse(item.startsAt).success).toBe(true);
+      expect(item.endsAt.endsWith('Z')).toBe(true);
+    }
+  });
+
+  it("gives each listed licence the domain's status at the same now", () => {
+    const rows = [row({ from: -5, to: 5 }), row({ from: -9, to: -5 }), row({ from: 9, to: 9 })];
+    const summary = licenceSummaryOfRows(rows, NOW, 0);
+    const byNumber = new Map(rows.map((r) => [r.licence_number, r]));
+    for (const item of summary.licences) {
+      const source = byNumber.get(item.number);
+      if (source === undefined) throw new Error('a listed licence that was not given');
+      expect(item.status).toBe(licenceStatusOf(licenceGrantOf(source), NOW.getTime()));
+    }
+  });
+
+  it('works the state out from every row while it lists only the newest 50', () => {
+    // The one licence that counts now started before every other: it is not listed.
+    const counting = row({ from: -3000, to: 600, screens: 45 });
+    const voids = Array.from({ length: LICENCE_SUMMARY_MAX + 5 }, (_, i) =>
+      row({ from: -2000 + i, to: -2000 + i }),
+    );
+    const summary = licenceSummaryOfRows([counting, ...voids], NOW, 0);
+    expect(summary.licences).toHaveLength(LICENCE_SUMMARY_MAX);
+    expect(summary.licences.map((item) => item.number)).not.toContain(counting.licence_number);
+    expect(summary.licences.map((item) => item.number)).toEqual(
+      [...voids]
+        .reverse()
+        .slice(0, LICENCE_SUMMARY_MAX)
+        .map((r) => r.licence_number),
+    );
+    expect(summary).toMatchObject({
+      state: 'active',
+      screens: { limit: 45 },
+      activeUntil: at(600).toISOString(),
+    });
+    expect(LicenceSummarySchema.safeParse(summary).success).toBe(true);
+  });
+
+  it('says tryout with no licence, and locked since the latest end once all have ended', () => {
+    expect(licenceSummaryOfRows([], NOW, 0)).toEqual({
+      state: 'tryout',
+      screens: { limit: 0, inUse: 0 },
+      activeUntil: null,
+      lockedSince: null,
+      licences: [],
+    });
+    const summary = licenceSummaryOfRows(
+      [row({ from: -90, to: -10 }), row({ from: -200, to: -60 }), row({ from: 5, to: 5 })],
+      NOW,
+      3,
+    );
+    expect(summary).toMatchObject({
+      state: 'locked',
+      screens: { limit: 0, inUse: 3 },
+      activeUntil: null,
+      lockedSince: at(-10).toISOString(),
+    });
+  });
+
+  it('[B26.5] carries no staff field: exactly the keys of the contract', () => {
+    const summary = licenceSummaryOfRows([row({ from: -1, to: 1 })], NOW, 0);
+    expect(Object.keys(summary).sort()).toEqual([
+      'activeUntil',
+      'licences',
+      'lockedSince',
+      'screens',
+      'state',
+    ]);
+    expect(Object.keys(summary.licences[0] ?? {}).sort()).toEqual([
+      'endsAt',
+      'number',
+      'plan',
+      'screens',
+      'startsAt',
+      'status',
+    ]);
+  });
+
+  it('refuses a plan this build does not know rather than list it', () => {
+    expect(() => licenceSummaryOfRows([row({ from: -1, to: 1, plan: 'gold' })], NOW, 0)).toThrow(
+      /plan/,
+    );
+  });
+});
+
+describe('licenceStateOfRows', () => {
+  it("is the domain's state over every row, judged at the clock it is given", () => {
+    const rows = [row({ from: -10, to: 1, screens: 3 }), row({ from: -4, to: 2, screens: 5 })];
+    expect(licenceStateOfRows(rows, NOW)).toEqual(
+      licenceStateOf(rows.map(licenceGrantOf), NOW.getTime()),
+    );
+    expect(licenceStateOfRows(rows, NOW)).toMatchObject({ state: 'active', limit: 8 });
+    expect(licenceStateOfRows(rows, at(3))).toEqual({
+      state: 'locked',
+      limit: 0,
+      activeUntil: null,
+      lockedSince: at(2).getTime(),
+    });
+    expect(() => licenceStateOfRows(rows, new Date(Number.NaN))).toThrow(RangeError);
+  });
+});
+
+describe('the handle the reads take (SCR-34)', () => {
+  it('is the read-only one, so the session and a write both call them', () => {
+    expectTypeOf(readLicenceState).parameter(0).toEqualTypeOf<OrgReadTx>();
+    expectTypeOf(readLicenceSummary).parameter(0).toEqualTypeOf<OrgReadTx>();
+    const inAChange = async (write: OrgTx): Promise<void> => {
+      await readLicenceState(write, NOW);
+    };
+    expect(inAChange).toBeTypeOf('function');
+  });
+});
+
+describe('the reads on a connection', () => {
+  const ORG = testOrgId('00000000-0000-4000-8000-000000000001');
+
+  /** A pool whose transaction answers the licence read with `rows` and the count with `inUse`. */
+  function poolAnswering(rows: readonly LicenceRow[], inUse: number) {
+    const sent: string[] = [];
+    const pool = {
+      connect: () =>
+        Promise.resolve({
+          on: () => undefined,
+          removeListener: () => undefined,
+          release: () => undefined,
+          query: (text: string) => {
+            sent.push(text);
+            if (text.includes('FROM licence_grant')) return Promise.resolve({ rows: [...rows] });
+            if (text.includes('sec.screens_in_use'))
+              return Promise.resolve({ rows: [{ in_use: inUse }] });
+            return Promise.resolve({ rows: [] });
+          },
+        }),
+    } as unknown as Pool;
+    return { db: databaseOn(pool), sent };
+  }
+
+  // The licence that counts now is not the first row the database gives, nor the newest.
+  const rows = [
+    row({ from: -900, to: -500, screens: 2 }),
+    row({ from: 400, to: 400 }),
+    row({ from: -60, to: 3, screens: 9 }),
+  ];
+  // NOW is not the wall clock: at the wall clock (December 2026) the licence that counts at NOW
+  // has not started, so a read that judged by the wall clock would not answer active.
+  const later = at(5);
+
+  it('readLicenceState judges every row by the clock it is given', async () => {
+    const { db, sent } = poolAnswering(rows, 0);
+    const state = await readOrg(db, ORG, (tx) => readLicenceState(tx, NOW));
+    expect(state).toEqual(licenceStateOfRows(rows, NOW));
+    expect(state).toMatchObject({ state: 'active', limit: 9, activeUntil: at(3).getTime() });
+    expect(await readOrg(db, ORG, (tx) => readLicenceState(tx, later))).toEqual({
+      state: 'locked',
+      limit: 0,
+      activeUntil: null,
+      lockedSince: at(3).getTime(),
+    });
+    const reads = sent.filter((text) => text.includes('licence_grant'));
+    expect(reads).toHaveLength(2);
+    for (const text of reads) {
+      expect(text).toMatch(/WHERE org_id = app_org_id\(\)/);
+      expect(text).not.toMatch(/reason|request_ref|created_by/);
+    }
+  });
+
+  it('readLicenceSummary gives the same state, the count read on the same handle, and the list', async () => {
+    const { db, sent } = poolAnswering(rows, 6);
+    const summary = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, NOW));
+    expect(summary).toEqual(licenceSummaryOfRows(rows, NOW, 6));
+    expect(summary).toMatchObject({ state: 'active', screens: { limit: 9, inUse: 6 } });
+    expect(sent.some((text) => text.includes('sec.screens_in_use'))).toBe(true);
+    const lockedLater = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, later));
+    expect(lockedLater).toMatchObject({ state: 'locked', lockedSince: at(3).toISOString() });
+  });
+});
+
+describe('the screen limit of a pairing claim (spec 6.2)', () => {
+  const ORG = testOrgId('00000000-0000-4000-8000-000000000002');
+  const DISPLAY = '00000000-0000-4000-8000-0000000000d1';
+
+  /**
+   * A claim of DISPLAY under `limit` on a fake connection whose count of screens in use is
+   * `others` with DISPLAY left out and `all` with nothing left out (one more when DISPLAY
+   * already uses a licence): what it decided, and the statements it sent besides the
+   * transaction's own.
+   */
+  async function claimAt(
+    others: number,
+    limit: number,
+    all = others,
+  ): Promise<{ decided: string; sent: { text: string; values: unknown }[] }> {
+    const sent: { text: string; values: unknown }[] = [];
+    const pool = {
+      connect: () =>
+        Promise.resolve({
+          on: () => undefined,
+          removeListener: () => undefined,
+          release: () => undefined,
+          query: (text: string, values?: unknown) => {
+            if (!/^(BEGIN|COMMIT|ROLLBACK)$|set_config/.test(text)) sent.push({ text, values });
+            if (text.includes('AS in_org')) return Promise.resolve({ rows: [{ in_org: true }] });
+            if (text.includes('sec.screens_in_use')) {
+              const leftOut = (values as unknown[] | undefined)?.[0];
+              return Promise.resolve({ rows: [{ in_use: leftOut === null ? all : others }] });
+            }
+            return Promise.resolve({ rows: [] });
+          },
+        }),
+    } as unknown as Pool;
+    const decided = await withOrg(pool, ORG, (tx) =>
+      withCountedLimit(
+        tx,
+        screenLimitOfClaim(DISPLAY, limit, (inUse) => `refused, ${String(inUse)} in use`),
+        () => Promise.resolve('claimed'),
+      ),
+    );
+    return { decided, sent };
+  }
+
+  it('claims a screen that uses no licence while one more fits under the limit, and refuses it once the screens in use fill the limit or pass it', async () => {
+    expect((await claimAt(0, 1)).decided).toBe('claimed');
+    expect((await claimAt(1, 1)).decided).toBe('refused, 1 in use');
+    expect((await claimAt(119, 120)).decided).toBe('claimed');
+    expect((await claimAt(120, 120)).decided).toBe('refused, 120 in use');
+    // Over the limit: a licence ended while more screens were connected (spec section 9).
+    expect((await claimAt(37, 20)).decided).toBe('refused, 37 in use');
+  });
+
+  it('never refuses a claim of a screen that already uses a licence: under, at and over the limit, it adds none', async () => {
+    expect((await claimAt(0, 1, 1)).decided).toBe('claimed');
+    expect((await claimAt(1, 2, 2)).decided).toBe('claimed');
+    expect((await claimAt(1, 1, 2)).decided).toBe('claimed');
+    expect((await claimAt(2, 1, 3)).decided).toBe('claimed');
+    expect((await claimAt(36, 20, 37)).decided).toBe('claimed');
+  });
+
+  it("takes the 'screen_licence' lock, then counts with the claimed screen left out, then claims while one more fits", async () => {
+    const { sent } = await claimAt(0, 1);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.text).toContain('pg_advisory_xact_lock');
+    expect(sent[0]?.values).toEqual(['screen_licence']);
+    expect(sent[1]).toEqual({ text: 'SELECT sec.screens_in_use($1) AS in_use', values: [DISPLAY] });
+  });
+
+  it('when one more does not fit, counts again under the lock with nothing left out, after the first count, to see whether the screen already uses a licence', async () => {
+    for (const [others, limit, all] of [
+      [1, 1, 1],
+      [2, 1, 3],
+    ] as const) {
+      const { sent } = await claimAt(others, limit, all);
+      expect(sent.map((statement) => statement.values)).toEqual([
+        ['screen_licence'],
+        [DISPLAY],
+        [null],
+      ]);
+      expect(sent[2]?.text).toBe('SELECT sec.screens_in_use($1) AS in_use');
+    }
+  });
+
+  it('names what the customer reads (spec 6.5): at the limit that every licence is in use, over it both numbers, one licence in the singular', () => {
+    expect(screenLimitMessage(120, 120)).toBe(
+      'All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
+    );
+    expect(screenLimitMessage(2, 2)).toBe(
+      'All 2 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
+    );
+    expect(screenLimitMessage(1, 1)).toBe(
+      "This organisation's 1 screen licence is in use. Ask TINNOX for more, or disconnect a screen.",
+    );
+    expect(screenLimitMessage(3, 1)).toBe(
+      '3 screens are connected and this organisation has 1 screen licence. Ask TINNOX for more, or disconnect screens.',
+    );
+    expect(screenLimitMessage(3, 2)).toBe(
+      '3 screens are connected and this organisation has 2 screen licences. Ask TINNOX for more, or disconnect screens.',
+    );
+    expect(screenLimitMessage(37, 20)).toBe(
+      '37 screens are connected and this organisation has 20 screen licences. Ask TINNOX for more, or disconnect screens.',
+    );
+    // Under the limit no claim is refused; the words would still be the limit's, never a count
+    // below it.
+    expect(screenLimitMessage(0, 1)).toBe(screenLimitMessage(1, 1));
+    expect(screenLimitMessage(5, 120)).toBe(screenLimitMessage(120, 120));
+  });
+
+  it('refuses with 409 licence_limit_reached and those words', () => {
+    const refusal = licenceLimitReached(120, 120);
+    expect(refusal).toBeInstanceOf(HttpError);
+    expect(refusal).toMatchObject({
+      statusCode: 409,
+      code: 'licence_limit_reached',
+      message: 'All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
+    });
+    expect(licenceLimitReached(3, 1)).toMatchObject({
+      statusCode: 409,
+      code: 'licence_limit_reached',
+      message:
+        '3 screens are connected and this organisation has 1 screen licence. Ask TINNOX for more, or disconnect screens.',
+    });
+  });
+});

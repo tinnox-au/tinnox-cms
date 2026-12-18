@@ -1,17 +1,34 @@
+import type * as crypto from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { settle, termsOfStatement } from '@tinnox/db';
 import { withOrg, testOrgId, type Pool } from '@tinnox/db/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { keycloakDirectory } from './idp.ts';
+import { LICENCE_NUMBER_PATTERN } from '@tinnox/contracts';
+import { endOfSydneyDay, startOfSydneyDay } from '@tinnox/domain';
 import {
+  LICENCE_TERM_MAX_MS,
   OUTCOME_UNKNOWN,
   PROVISION_COMMANDS,
+  READ_ONLY_PROVISION_COMMANDS,
   RefusedError,
   UsageError,
+  drawLicenceNumber,
+  licencePeriod,
+  USAGE,
   parseInvocation,
+  plannedEnd,
   provisionStatement,
   reportEnd,
+  sydneyDateOf,
   type Result,
 } from './provision.ts';
+
+// node:crypto's randomBytes, watched but unchanged: the licence number's default source is pinned.
+vi.mock('node:crypto', async (importOriginal) => {
+  const actual = await importOriginal<typeof crypto>();
+  return { ...actual, randomBytes: vi.fn(actual.randomBytes) };
+});
 
 const INVITE = '3f9a12c4-1111-4222-8333-444455556666';
 const MEMBER = '0b7e1a2c-aaaa-4bbb-8ccc-dddddddddddd';
@@ -62,6 +79,7 @@ describe('provision-member arguments', () => {
         'REQ-1',
         '--executed-by',
         'sam',
+        '--try-out',
       ]),
     ).toEqual({
       command: 'org-create',
@@ -75,6 +93,7 @@ describe('provision-member arguments', () => {
         ],
         requestRef: 'REQ-1',
         executedBy: 'sam',
+        licence: 'try-out',
       },
     });
     expect(
@@ -367,9 +386,517 @@ describe('what the CLI reports for how a command ended (step 27)', () => {
     expect(reportEnd(ended, t)).toBe(1);
     expect(t.err).toEqual([OUTCOME_UNKNOWN]);
     expect(OUTCOME_UNKNOWN).toBe(
-      'outcome unknown: run `pending` or read the audit log before running again',
+      'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant and licence-end may be run again unchanged (a repeat that finds its change made writes nothing)',
     );
     // The lines of a command that may not have been applied are not printed as done.
     expect(t.out).toEqual([]);
+  });
+});
+
+// Staff-approved licences (docs/licence-phase-1-build-spec.md sections 4.3, 4.4 and 5; approvals
+// 8 to 13 of section 10).
+const ORG = '7c1d2e3f-4a5b-4c6d-8e7f-901234567890';
+const GRANT = [
+  'licence-grant',
+  '--org',
+  ORG,
+  '--org-name',
+  'Example Signage',
+  '--plan',
+  'professional',
+  '--screens',
+  '120',
+  '--until',
+  '2028-06-30',
+  '--reason',
+  'contract',
+  '--request-ref',
+  'Q-2027-001',
+  '--executed-by',
+  'sam',
+];
+const OWNER = ['--owner', 'alex=Alex Example', '--request-ref', 'REQ-1', '--executed-by', 'sam'];
+const ORG_CREATE = ['org-create', '--org-name', 'Org', '--timezone', 'UTC', ...OWNER];
+const LICENCE = [
+  '--plan',
+  'essential',
+  '--screens',
+  '5',
+  '--until',
+  '2027-12-31',
+  '--reason',
+  'pilot',
+];
+const END = [
+  'licence-end',
+  '--org',
+  ORG,
+  '--org-name',
+  'Example Signage',
+  '--licence',
+  'TNX-7K3M-9QWZ',
+  '--request-ref',
+  'Q-2027-002',
+  '--executed-by',
+  'sam',
+];
+
+/** `argv` without the option `name` and its value. */
+function without(argv: readonly string[], name: string): string[] {
+  const at = argv.indexOf(name);
+  return at < 0 ? [...argv] : [...argv.slice(0, at), ...argv.slice(at + 2)];
+}
+
+/** `argv` with the value of `name` replaced. */
+function withValue(argv: readonly string[], name: string, value: string): string[] {
+  const at = argv.indexOf(name);
+  return [...argv.slice(0, at + 1), value, ...argv.slice(at + 2)];
+}
+
+function refusal(work: () => unknown): string {
+  try {
+    work();
+  } catch (error) {
+    expect(error).toBeInstanceOf(RefusedError);
+    return (error as Error).message;
+  }
+  throw new Error('not refused');
+}
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+/** 2027-01-15 14:00 in Sydney (daylight time). */
+const NOW = Date.parse('2027-01-15T03:00:00.000Z');
+
+describe('the licence commands: arguments', () => {
+  it('parses licence-grant, with and without --from', () => {
+    expect(parseInvocation(GRANT)).toEqual({
+      command: 'licence-grant',
+      args: {
+        orgId: ORG,
+        orgName: 'Example Signage',
+        plan: 'professional',
+        screens: 120,
+        from: null,
+        until: '2028-06-30',
+        reason: 'contract',
+        requestRef: 'Q-2027-001',
+        executedBy: 'sam',
+      },
+    });
+    expect(parseInvocation([...GRANT, '--from', '2027-07-01']).args).toMatchObject({
+      from: '2027-07-01',
+    });
+  });
+
+  it('takes --org-name exactly as typed: no trimming, so it is compared with the stored name as is', () => {
+    expect(
+      parseInvocation(withValue(GRANT, '--org-name', ' Example  Signage ')).args,
+    ).toMatchObject({
+      orgName: ' Example  Signage ',
+    });
+    expect(usage(withValue(GRANT, '--org-name', ''))).toMatch(/--org-name/);
+  });
+
+  it('parses each form of licence-end, and licence-list', () => {
+    expect(parseInvocation([...END, '--until', '2028-12-31'])).toEqual({
+      command: 'licence-end',
+      args: {
+        orgId: ORG,
+        orgName: 'Example Signage',
+        licenceNumber: 'TNX-7K3M-9QWZ',
+        end: { how: 'until', until: '2028-12-31' },
+        requestRef: 'Q-2027-002',
+        executedBy: 'sam',
+      },
+    });
+    expect(parseInvocation([...END, '--now']).args).toMatchObject({ end: { how: 'now' } });
+    expect(parseInvocation([...END, '--void']).args).toMatchObject({ end: { how: 'void' } });
+    expect(parseInvocation(['licence-list', '--org', ORG])).toEqual({
+      command: 'licence-list',
+      args: { orgId: ORG },
+    });
+  });
+
+  it('refuses every missing option', () => {
+    for (const option of [
+      '--org',
+      '--org-name',
+      '--plan',
+      '--screens',
+      '--until',
+      '--reason',
+      '--request-ref',
+      '--executed-by',
+    ]) {
+      expect(usage(without(GRANT, option)), option).toBe(`${option} is required`);
+    }
+    for (const option of ['--org', '--org-name', '--licence', '--request-ref', '--executed-by']) {
+      expect(usage([...without(END, option), '--now']), option).toBe(`${option} is required`);
+    }
+    expect(usage(['licence-list'])).toBe('--org is required');
+  });
+
+  it('refuses an option given twice, even with the same value', () => {
+    expect(usage([...GRANT, '--plan', 'professional'])).toBe('--plan is given more than once');
+    expect(usage([...GRANT, '--from', '2027-07-01', '--from', '2027-07-02'])).toBe(
+      '--from is given more than once',
+    );
+    expect(usage([...ORG_CREATE, '--try-out', '--try-out'])).toBe(
+      '--try-out is given more than once',
+    );
+    expect(usage([...END, '--now', '--now'])).toBe('--now is given more than once');
+    expect(usage(['licence-list', '--org', ORG, '--org', ORG])).toBe(
+      '--org is given more than once',
+    );
+    // --owner is the one option that may repeat.
+    expect(
+      parseInvocation([...ORG_CREATE, '--owner', 'kim=Kim Sample', '--try-out']).args,
+    ).toMatchObject({ owners: [{ username: 'alex' }, { username: 'kim' }] });
+  });
+
+  it('org-create takes exactly one of --try-out and the first licence (approval 13)', () => {
+    expect(parseInvocation([...ORG_CREATE, '--try-out']).args).toMatchObject({
+      licence: 'try-out',
+    });
+    expect(parseInvocation([...ORG_CREATE, ...LICENCE, '--from', '2027-02-01']).args).toMatchObject(
+      {
+        licence: {
+          plan: 'essential',
+          screens: 5,
+          from: '2027-02-01',
+          until: '2027-12-31',
+          reason: 'pilot',
+        },
+      },
+    );
+    expect(usage(ORG_CREATE)).toMatch(/give --try-out .* or its first licence/);
+    expect(usage([...ORG_CREATE, '--try-out', ...LICENCE])).toMatch(/not both/);
+    // Any one licence option is the licence form: the rest are then required.
+    expect(usage([...ORG_CREATE, '--try-out', '--from', '2027-02-01'])).toMatch(/not both/);
+    expect(usage([...ORG_CREATE, '--plan', 'essential'])).toBe('--screens is required');
+    expect(usage([...ORG_CREATE, '--try-out=yes'])).toMatch(/--try-out/);
+  });
+
+  it('refuses a plan or a reason outside the closed lists', () => {
+    for (const plan of ['Professional', 'enterprise', '', 'essential ']) {
+      expect(usage(withValue(GRANT, '--plan', plan)), plan).toBe(
+        '--plan must be one of essential, professional, custom',
+      );
+    }
+    for (const reason of ['Contract', 'trial', 'hardware-included', '']) {
+      expect(usage(withValue(GRANT, '--reason', reason)), reason).toBe(
+        '--reason must be one of contract, pilot, demo, hardware_included, staff_exception',
+      );
+    }
+  });
+
+  it('takes 1 to 10000 screens in plain digits, and nothing else', () => {
+    for (const [value, count] of [
+      ['1', 1],
+      ['10000', 10000],
+      ['37', 37],
+    ] as const) {
+      expect(parseInvocation(withValue(GRANT, '--screens', value)).args).toMatchObject({
+        screens: count,
+      });
+    }
+    for (const value of ['0', '10001', '1.5', '1e3', ' 5', '5 ', '+5', '05', '0x10', '', '99999']) {
+      expect(usage(withValue(GRANT, '--screens', value)), value).toBe(
+        '--screens must be a whole number from 1 to 10000, written in digits',
+      );
+    }
+    // A leading dash is read as a missing value; refused all the same.
+    expect(usage(withValue(GRANT, '--screens', '-1'))).toMatch(/--screens/);
+  });
+
+  it('takes a staff date only as a real calendar day YYYY-MM-DD', () => {
+    for (const value of [
+      '2027-02-30',
+      '2027-13-01',
+      '2027-2-3',
+      '27-02-03',
+      '2027-02-28T00:00',
+      '2027/02/28',
+      ' 2027-02-28',
+      '',
+    ]) {
+      expect(usage(withValue(GRANT, '--until', value)), value).toBe(
+        '--until must be a real calendar day written YYYY-MM-DD',
+      );
+      expect(usage([...GRANT, '--from', value]), value).toBe(
+        '--from must be a real calendar day written YYYY-MM-DD',
+      );
+    }
+    expect(usage([...END, '--until', '2028-02-30'])).toBe(
+      '--until must be a real calendar day written YYYY-MM-DD',
+    );
+    expect(parseInvocation(withValue(GRANT, '--until', '2028-02-29')).args).toMatchObject({
+      until: '2028-02-29',
+    });
+  });
+
+  it('licence-end takes exactly one of --until, --now and --void', () => {
+    for (const extra of [
+      [],
+      ['--now', '--void'],
+      ['--until', '2028-01-01', '--now'],
+      ['--until', '2028-01-01', '--void'],
+    ]) {
+      expect(usage([...END, ...extra]), extra.join(' ')).toBe(
+        'give exactly one of --until <date>, --now or --void',
+      );
+    }
+    expect(usage([...END, '--void=1'])).toMatch(/--void/);
+  });
+
+  it('takes a licence number only in its own shape, and an organisation id only as a UUID', () => {
+    for (const number of [
+      'tnx-7k3m-9qwz',
+      'TNX-7K3M-9QWI',
+      'TNX-7K3M9QWZ',
+      'TNX-7K3M-9QWZ-',
+      '7K3M-9QWZ',
+    ]) {
+      expect(usage([...withValue(END, '--licence', number), '--now']), number).toMatch(
+        /--licence must be a licence number/,
+      );
+    }
+    expect(usage(withValue(GRANT, '--org', ORG.toUpperCase()))).toMatch(
+      /--org must be a lower-case UUID/,
+    );
+    expect(usage(['licence-list', '--org', 'Example'])).toMatch(/--org must be a lower-case UUID/);
+  });
+
+  it('licence-list takes --org alone: no staff id, reference or licence option', () => {
+    expect(usage(['licence-list', '--org', ORG, '--executed-by', 'sam'])).toMatch(/--executed-by/);
+    expect(usage(['licence-list', '--org', ORG, '--plan', 'essential'])).toMatch(/--plan/);
+    expect(usage(['licence-list', ORG])).toMatch(/positional/);
+  });
+
+  it('says "licence" and "licence number" in its usage, never "key" (approval 20)', () => {
+    expect(USAGE).toMatch(/licence-grant/);
+    expect(USAGE).toMatch(/licence number/);
+    expect(USAGE).not.toMatch(/\bkey\b/i);
+    expect(OUTCOME_UNKNOWN).not.toMatch(/\bkey\b/i);
+  });
+});
+
+describe('the period of a new licence', () => {
+  it('ends after the last instant of --until in Sydney: the day is included', () => {
+    const period = licencePeriod({ from: null, until: '2028-06-30' }, NOW);
+    expect(period).toEqual({ startsAt: NOW, endsAt: Date.parse('2028-06-30T14:00:00.000Z') });
+    // 2027-12-31 is in daylight time: the next day begins at 13:00 UTC.
+    expect(licencePeriod({ from: null, until: '2027-12-31' }, NOW).endsAt).toBe(
+      Date.parse('2027-12-31T13:00:00.000Z'),
+    );
+    expect(sydneyDateOf(period.endsAt - 1)).toBe('2028-06-30');
+    expect(sydneyDateOf(period.endsAt)).toBe('2028-07-01');
+  });
+
+  it('starts at now without --from, and at the first instant of --from in Sydney with it', () => {
+    expect(licencePeriod({ from: '2027-07-01', until: '2028-06-30' }, NOW)).toEqual({
+      startsAt: Date.parse('2027-06-30T14:00:00.000Z'),
+      endsAt: Date.parse('2028-06-30T14:00:00.000Z'),
+    });
+  });
+
+  it('takes --from today in Sydney, and refuses any earlier day (the history reads as it happened)', () => {
+    // NOW is 14:00 on 2027-01-15 in Sydney, and still 2027-01-15 03:00 in UTC.
+    expect(licencePeriod({ from: '2027-01-15', until: '2027-06-30' }, NOW).startsAt).toBe(
+      startOfSydneyDay('2027-01-15'),
+    );
+    expect(refusal(() => licencePeriod({ from: '2027-01-14', until: '2027-06-30' }, NOW))).toMatch(
+      /--from 2027-01-14 is before today in Sydney \(2027-01-15\)/,
+    );
+    // Just after midnight in Sydney the day before is past, although UTC still calls it today.
+    const justAfterMidnight = startOfSydneyDay('2027-01-16') + 1;
+    expect(new Date(justAfterMidnight).toISOString().slice(0, 10)).toBe('2027-01-15');
+    expect(() =>
+      licencePeriod({ from: '2027-01-15', until: '2027-06-30' }, justAfterMidnight),
+    ).toThrow(RefusedError);
+  });
+
+  it('refuses an end at or before the start', () => {
+    expect(refusal(() => licencePeriod({ from: '2027-07-01', until: '2027-06-30' }, NOW))).toMatch(
+      /at or before its start .* licence-end --void/,
+    );
+    // Without --from the start is now: an --until of yesterday ends before it.
+    expect(() => licencePeriod({ from: null, until: '2027-01-14' }, NOW)).toThrow(RefusedError);
+    // --until today ends tonight, after now.
+    expect(licencePeriod({ from: null, until: '2027-01-15' }, NOW).endsAt).toBe(
+      endOfSydneyDay('2027-01-15'),
+    );
+  });
+
+  it('bounds the term in elapsed time, as the database CHECK does, also across a change of clocks', () => {
+    // Daylight time at the start, standard time at the end: 3660 calendar days are an hour more
+    // than 3660 days of 24 hours, which the database would refuse, so the tool refuses first.
+    const longer = { from: '2027-03-30', until: '2037-04-05' };
+    const daysLonger = licencePeriodUnjudged(longer);
+    expect(daysLonger.endsAt - daysLonger.startsAt).toBe(LICENCE_TERM_MAX_MS + HOUR);
+    expect(refusal(() => licencePeriod(longer, NOW))).toMatch(/more than 3660 days of 24 hours/);
+    // One calendar day fewer is inside the bound.
+    expect(() => licencePeriod({ from: '2027-03-30', until: '2037-04-04' }, NOW)).not.toThrow();
+    // Standard time at the start, daylight time at the end: 3660 calendar days are an hour less.
+    const shorter = { from: '2027-09-30', until: '2037-10-06' };
+    const daysShorter = licencePeriodUnjudged(shorter);
+    expect(daysShorter.endsAt - daysShorter.startsAt).toBe(LICENCE_TERM_MAX_MS - HOUR);
+    expect(() => licencePeriod(shorter, NOW)).not.toThrow();
+    expect(() => licencePeriod({ from: '2027-09-30', until: '2037-10-07' }, NOW)).toThrow(
+      /more than 3660 days/,
+    );
+    // Exactly the bound is accepted, as the database CHECK accepts it (both in standard time).
+    const exact = licencePeriod({ from: '2027-05-01', until: '2037-05-07' }, NOW);
+    expect(exact.endsAt - exact.startsAt).toBe(LICENCE_TERM_MAX_MS);
+    // Without --from the bound runs from now, to the millisecond.
+    const limit = NOW + LICENCE_TERM_MAX_MS;
+    expect(sydneyDateOf(limit)).toBe('2037-01-22');
+    expect(() => licencePeriod({ from: null, until: '2037-01-21' }, NOW)).not.toThrow();
+    expect(() => licencePeriod({ from: null, until: '2037-01-22' }, NOW)).toThrow(RefusedError);
+  });
+});
+
+function licencePeriodUnjudged(dates: { from: string; until: string }) {
+  return { startsAt: startOfSydneyDay(dates.from), endsAt: endOfSydneyDay(dates.until) };
+}
+
+describe('the new end of a licence', () => {
+  const current = { startsAt: NOW - 30 * DAY, endsAt: NOW + 300 * DAY };
+  const upcoming = { startsAt: NOW + 10 * DAY, endsAt: NOW + 300 * DAY };
+  const ended = { startsAt: NOW - 300 * DAY, endsAt: NOW - DAY };
+  const voided = { startsAt: NOW - 30 * DAY, endsAt: NOW - 30 * DAY };
+
+  it('--until extends and shortens, to the end of the Sydney day', () => {
+    expect(plannedEnd(current, { how: 'until', until: '2028-06-30' }, NOW)).toEqual({
+      change: true,
+      endsAt: endOfSydneyDay('2028-06-30'),
+    });
+    expect(plannedEnd(current, { how: 'until', until: '2027-02-28' }, NOW)).toEqual({
+      change: true,
+      endsAt: endOfSydneyDay('2027-02-28'),
+    });
+    expect(plannedEnd(upcoming, { how: 'until', until: '2027-06-30' }, NOW)).toMatchObject({
+      change: true,
+    });
+  });
+
+  it('--until that is already the end changes nothing', () => {
+    const atEnd = { startsAt: current.startsAt, endsAt: endOfSydneyDay('2027-06-30') };
+    expect(plannedEnd(atEnd, { how: 'until', until: '2027-06-30' }, NOW)).toMatchObject({
+      change: false,
+    });
+  });
+
+  it('--until refuses an end at or before the start, before now, or over the bound, and an ended licence', () => {
+    expect(
+      refusal(() =>
+        plannedEnd(upcoming, { how: 'until', until: sydneyDateOf(upcoming.startsAt - DAY) }, NOW),
+      ),
+    ).toMatch(/at or before its start.*--void/);
+    expect(refusal(() => plannedEnd(current, { how: 'until', until: '2027-01-14' }, NOW))).toMatch(
+      /before now.*--now/,
+    );
+    expect(refusal(() => plannedEnd(current, { how: 'until', until: '2037-12-31' }, NOW))).toMatch(
+      /more than 3660 days/,
+    );
+    expect(refusal(() => plannedEnd(ended, { how: 'until', until: '2028-06-30' }, NOW))).toMatch(
+      /ended licence is not given a new end.*new licence/,
+    );
+  });
+
+  it('--until takes a term of exactly the bound, and refuses one a millisecond longer', () => {
+    const target = endOfSydneyDay('2037-05-07');
+    const atBound = { startsAt: target - LICENCE_TERM_MAX_MS, endsAt: NOW + 300 * DAY };
+    expect(plannedEnd(atBound, { how: 'until', until: '2037-05-07' }, NOW)).toEqual({
+      change: true,
+      endsAt: atBound.startsAt + LICENCE_TERM_MAX_MS,
+    });
+    const overBound = { ...atBound, startsAt: atBound.startsAt - 1 };
+    expect(
+      refusal(() => plannedEnd(overBound, { how: 'until', until: '2037-05-07' }, NOW)),
+    ).toMatch(/more than 3660 days of 24 hours/);
+  });
+
+  it('--now ends a current licence now, refuses one that has not started, and leaves an ended one', () => {
+    expect(plannedEnd(current, { how: 'now' }, NOW)).toEqual({ change: true, endsAt: NOW });
+    expect(refusal(() => plannedEnd(upcoming, { how: 'now' }, NOW))).toMatch(
+      /has not started.*use --void/,
+    );
+    expect(plannedEnd(ended, { how: 'now' }, NOW)).toMatchObject({ change: false });
+  });
+
+  it('--void sets the end to the start; a void licence is never changed again', () => {
+    for (const licence of [current, upcoming, ended]) {
+      expect(plannedEnd(licence, { how: 'void' }, NOW)).toEqual({
+        change: true,
+        endsAt: licence.startsAt,
+      });
+    }
+    expect(plannedEnd(voided, { how: 'void' }, NOW)).toMatchObject({ change: false });
+    for (const end of [{ how: 'now' }, { how: 'until', until: '2028-06-30' }] as const) {
+      expect(refusal(() => plannedEnd(voided, end, NOW))).toMatch(/void.*never changed again/);
+    }
+  });
+});
+
+describe('the licence number', () => {
+  it('is TNX-XXXX-XXXX in Crockford Base32, over many draws, from every character', () => {
+    const seen = new Set<string>();
+    for (let draw = 0; draw < 4000; draw += 1) {
+      const number = drawLicenceNumber();
+      expect(number).toMatch(LICENCE_NUMBER_PATTERN);
+      for (const character of number.slice(4).replace('-', '')) seen.add(character);
+    }
+    expect([...seen].sort().join('')).toBe('0123456789ABCDEFGHJKMNPQRSTVWXYZ');
+  });
+
+  it("takes each byte's low five bits, so every character is equally likely (32 divides 256)", () => {
+    const sizes: number[] = [];
+    const bytes = (values: number[]) => (size: number) => {
+      sizes.push(size);
+      return Uint8Array.from(values);
+    };
+    expect(drawLicenceNumber(bytes([0, 1, 31, 32, 33, 63, 224, 255]))).toBe('TNX-01Z0-1Z0Z');
+    expect(drawLicenceNumber(bytes([18, 19, 20, 21, 22, 23, 24, 25]))).toBe('TNX-JKMN-PQRS');
+    expect(sizes).toEqual([8, 8]);
+    // Each of the 32 characters takes exactly 8 of the 256 byte values.
+    const counts = new Map<string, number>();
+    for (let byte = 0; byte < 256; byte += 1) {
+      const character = drawLicenceNumber(() => Uint8Array.from(new Array(8).fill(byte))).charAt(4);
+      counts.set(character, (counts.get(character) ?? 0) + 1);
+    }
+    expect([...counts.values()]).toEqual(new Array(32).fill(8));
+  });
+
+  it("draws its bytes from node:crypto's randomBytes, never another source", () => {
+    // The overload drawLicenceNumber calls: a size in, a Buffer out.
+    const source = vi.mocked(randomBytes as (size: number) => Buffer);
+    source.mockClear();
+    source.mockReturnValueOnce(Buffer.from([18, 19, 20, 21, 22, 23, 24, 25]));
+    expect(drawLicenceNumber()).toBe('TNX-JKMN-PQRS');
+    expect(source.mock.calls).toEqual([[8]]);
+  });
+});
+
+describe('the commands that only read', () => {
+  it('are licence-list alone, and state no audit action; every other command states one', () => {
+    expect(READ_ONLY_PROVISION_COMMANDS).toEqual(['licence-list']);
+    const silent = Object.entries(PROVISION_COMMANDS)
+      .filter(([, row]) => row.audits.length === 0)
+      .map(([command]) => command);
+    expect(silent).toEqual([...READ_ONLY_PROVISION_COMMANDS]);
+    expect(termsOfStatement('a test', provisionStatement('licence-list')).stated).toEqual({
+      actions: [],
+    });
+  });
+
+  it('pins the licence actions of the commands that write a licence', () => {
+    expect(PROVISION_COMMANDS['org-create'].audits).toEqual([
+      'membership.create',
+      'org.licence_grant',
+    ]);
+    expect(PROVISION_COMMANDS['licence-grant'].audits).toEqual(['org.licence_grant']);
+    expect(PROVISION_COMMANDS['licence-end'].audits).toEqual(['org.licence_end']);
   });
 });

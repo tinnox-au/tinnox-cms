@@ -50,6 +50,8 @@ export function AlertsTab({ display, form }: AlertsTabProps) {
         <Guidance
           text={SCREEN_ALERT_ADDRESSES}
           permission="alerts.manage"
+          // The link opens the list of addresses, which a read-only organisation still reads.
+          use="look"
           action={
             <Link to="/settings/alerts" data-testid="screen-detail-alerts-addresses">
               Alert addresses

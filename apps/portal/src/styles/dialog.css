@@ -204,8 +204,44 @@ html:has(.tx-dialog[open]) {
     border-end-end-radius: 0;
   }
 
+  /*
+   * The title is one step smaller and shares its row with the close button; the description
+   * goes under both, across the sheet's whole width, so it does not lose the button's column
+   * on a narrow screen. The heading's own box steps aside so its parts join the header's grid;
+   * they are placed, and the close button takes the cell left beside the title. The header's
+   * gap parts the title from the button only: between the rows, the description keeps its own
+   * small margin, as it does under the title on a wider screen.
+   */
   .tx-dialog__header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+    align-items: start;
     padding-inline-start: var(--s-5);
+  }
+
+  .tx-dialog__heading {
+    display: contents;
+  }
+
+  /*
+   * The padding centres a one-line title on the 40 px close button, as the heading's does, and
+   * keeps the same space under a title of two lines, so the description is as far below either.
+   */
+  .tx-dialog__title {
+    --_line: 24px;
+
+    grid-area: 1 / 1;
+    padding-block: calc((var(--h-md) - var(--_line)) / 2);
+    font-size: 19px;
+    line-height: var(--_line);
+  }
+
+  /* It ends on the body's line: the header's end padding is narrower, for the close button. */
+  .tx-dialog__description {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-inline-end: calc(var(--s-5) - var(--s-4));
   }
 
   .tx-dialog__body {
@@ -220,7 +256,19 @@ html:has(.tx-dialog[open]) {
     padding-block-start: var(--s-3);
   }
 
+  /* A footer note takes a line of its own, so the buttons stay a pair under it. */
+  .tx-dialog__footer-start {
+    flex-basis: 100%;
+    margin-inline-end: 0;
+  }
+
+  /*
+   * The buttons share the line in equal halves. Each is at least as wide as its label, so a
+   * label that does not fit in half keeps its width, and when the labels together do not fit
+   * the buttons stack, each the full width.
+   */
   .tx-dialog__footer > .tx-button {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-inline-size: max-content;
   }
 }

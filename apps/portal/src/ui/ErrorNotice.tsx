@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { isApiRequestError, isRoleRefusal } from '../api/client.ts';
 import { Banner } from './Banner.tsx';
 import { Button } from './Button.tsx';
@@ -13,6 +14,11 @@ export interface ErrorNoticeProps {
   /** Adds a close button, for an error that is about one finished attempt. */
   readonly onDismiss?: () => void;
   readonly className?: string;
+  /**
+   * Said inside the alert after the error and its details: what the refusal means here (the
+   * in-use note of a read-only organisation), so it is announced and seen with it.
+   */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -20,7 +26,14 @@ export interface ErrorNoticeProps {
  * text, the field details and the request reference. Text only; nothing is rendered as HTML.
  * The portal v2 form of the M0 `ErrorNotice`.
  */
-export function ErrorNotice({ error, title, onRetry, onDismiss, className }: ErrorNoticeProps) {
+export function ErrorNotice({
+  error,
+  title,
+  onRetry,
+  onDismiss,
+  className,
+  children,
+}: ErrorNoticeProps) {
   const api = isApiRequestError(error) ? error : null;
   const message =
     api?.message ?? (error instanceof Error ? error.message : 'An unexpected error occurred.');
@@ -53,6 +66,7 @@ export function ErrorNotice({ error, title, onRetry, onDismiss, className }: Err
           ))}
         </ul>
       )}
+      {children}
       {api !== null && api.requestId !== null && (
         <p className="tx-small tx-muted">
           Request reference <span className="tx-mono">{api.requestId}</span>

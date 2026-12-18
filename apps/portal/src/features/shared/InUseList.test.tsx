@@ -4,6 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { app, ID } from '../../lib/mediaLibrary.test-support.ts';
+import {
+  ACTIVE_LICENCE,
+  LOCKED_LICENCE,
+  TRYOUT_LICENCE,
+  WithSession,
+} from '../../session/session.test-support.tsx';
 import { DeleteAppDialog } from '../apps/DeleteAppDialog.tsx';
 import { DeleteLayoutDialog } from '../layouts/DeleteLayoutDialog.tsx';
 import { DeleteScheduleDialog } from '../schedules/DeleteScheduleDialog.tsx';
@@ -114,11 +120,73 @@ describe('the in-use list of the delete dialogs (LYX-04)', () => {
     async ({ testId, list, refuse, dialog }) => {
       const keyErrors = watchKeyErrors();
       refuse();
-      const screen = await render(dialog);
+      // Signed in as an Editor of an active organisation, as in the application.
+      const screen = await render(<WithSession role="editor">{dialog}</WithSession>);
       await screen.getByTestId(`${testId}-confirm`).click();
       await expect.element(screen.getByTestId(list).getByRole('listitem').nth(2)).toBeVisible();
       expect(rowsOf(screen, list)).toEqual(NAMES);
       expect(keyErrors()).toEqual([]);
+    },
+  );
+});
+
+/**
+ * While the organisation is read-only, an in-use refusal says what it can delete, since taking
+ * the item out of use is a change too (licence spec 7; Michael, 2026-12-17: "Explain it in the
+ * portal"). Only then: an active organisation can take it out of use.
+ */
+describe('the in-use refusal of a read-only organisation (licence spec 7)', () => {
+  const NOTE_TRYOUT =
+    'While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. A licence lets it change the rest.';
+  const NOTE_LOCKED =
+    'While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. A renewed licence lets it change the rest.';
+
+  it.each(DIALOGS)(
+    'the $what dialog says so in a try-out',
+    async ({ testId, list, refuse, dialog }) => {
+      refuse();
+      const screen = await render(
+        <WithSession role="editor" licence={TRYOUT_LICENCE}>
+          {dialog}
+        </WithSession>,
+      );
+      await screen.getByTestId(`${testId}-confirm`).click();
+      await expect.element(screen.getByTestId(list)).toBeVisible();
+      await expect
+        .element(screen.getByTestId('in-use-licence-note'))
+        .toHaveTextContent(NOTE_TRYOUT);
+    },
+  );
+
+  it.each(DIALOGS)(
+    'the $what dialog says so when locked',
+    async ({ testId, list, refuse, dialog }) => {
+      refuse();
+      const screen = await render(
+        <WithSession role="editor" licence={LOCKED_LICENCE}>
+          {dialog}
+        </WithSession>,
+      );
+      await screen.getByTestId(`${testId}-confirm`).click();
+      await expect.element(screen.getByTestId(list)).toBeVisible();
+      await expect
+        .element(screen.getByTestId('in-use-licence-note'))
+        .toHaveTextContent(NOTE_LOCKED);
+    },
+  );
+
+  it.each(DIALOGS)(
+    'the $what dialog says nothing of it while the organisation is active',
+    async ({ testId, list, refuse, dialog }) => {
+      refuse();
+      const screen = await render(
+        <WithSession role="editor" licence={ACTIVE_LICENCE}>
+          {dialog}
+        </WithSession>,
+      );
+      await screen.getByTestId(`${testId}-confirm`).click();
+      await expect.element(screen.getByTestId(list)).toBeVisible();
+      expect(screen.getByTestId('in-use-licence-note').query()).toBeNull();
     },
   );
 });

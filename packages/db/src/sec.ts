@@ -13,7 +13,14 @@ import { listingOf, type Listing } from './listing.ts';
 import { mintOrgId } from './org-id.ts';
 import type { Database } from './database.ts';
 import { statementsOf } from './pre-org.ts';
-import { poolAsTx, type Autocommit, type OrgId, type OrgTx, type PreOrgTx } from './tx.ts';
+import {
+  poolAsTx,
+  type Autocommit,
+  type OrgId,
+  type OrgReadTx,
+  type OrgTx,
+  type PreOrgTx,
+} from './tx.ts';
 
 /**
  * What a lookup takes: any handle. It reads before the organisation is known, or its one
@@ -400,6 +407,31 @@ export async function pairingCancelClaims(tx: OrgTx, displayId: string): Promise
     [displayId],
   );
   return rows[0]?.ids ?? [];
+}
+
+/**
+ * How many displays of the transaction's organisation use a licence now (0026;
+ * docs/licence-phase-1-build-spec.md section 6.2): those with a live player, and those that
+ * were claimed and whose player has not collected its credential yet, each once. A claim is
+ * counted until a minute after its expiry: a collection that began before the expiry may still
+ * commit, and a count in between would otherwise see neither the claim nor the registration.
+ * `exceptDisplayId` is left out of the count: the display a claim is for, so that replacing its
+ * player is not counted against it. Null leaves nothing out.
+ *
+ * It needs the organisation and only reads, so it takes the handle of a read, which the handle
+ * of a change also is. It takes no lock and does not see a claim that has not committed: a
+ * caller that holds a limit to this count takes the 'screen_licence' lock first
+ * (withCountedLimit, ./counted-limit.ts). It throws when the function returns no count, so a
+ * missing answer is never read as "none in use".
+ */
+export async function screensInUse(tx: OrgReadTx, exceptDisplayId: string | null): Promise<number> {
+  const { rows } = await tx.query<{ in_use: number | null }>(
+    'SELECT sec.screens_in_use($1) AS in_use',
+    [exceptDisplayId],
+  );
+  const inUse = rows[0]?.in_use;
+  if (typeof inUse !== 'number') throw new Error('sec.screens_in_use returned no count');
+  return inUse;
 }
 
 export type PairingCompleteResult =

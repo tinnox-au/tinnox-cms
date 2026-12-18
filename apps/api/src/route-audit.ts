@@ -44,15 +44,22 @@ import type { RouteOptions } from 'fastify';
 // for the tables below.
 export { NO_AUDIT_REASONS, type NoAuditReason };
 
+/** What a route that writes audit rows states: at least one action. */
+export interface ActionsAudit {
+  readonly actions: readonly [AuditAction, ...AuditAction[]];
+}
 /** What a route's own work audits: at least one action, or none with a reason. */
-export type RouteAudit =
-  { readonly actions: readonly [AuditAction, ...AuditAction[]] } | { readonly none: NoAuditReason };
+export type RouteAudit = ActionsAudit | { readonly none: NoAuditReason };
 
 /** The actions the route's handler writes, on the transaction of the change they record. */
-export const audits = (...actions: [AuditAction, ...AuditAction[]]): RouteAudit =>
+export const audits = (...actions: [AuditAction, ...AuditAction[]]): ActionsAudit =>
   Object.freeze({ actions: Object.freeze(actions) });
-/** The route writes no audit row, for a reason of NO_AUDIT_REASONS. */
-export const noAudit = (none: NoAuditReason): RouteAudit => Object.freeze({ none });
+/**
+ * The route writes no audit row, for a reason of NO_AUDIT_REASONS. The type keeps the reason, so
+ * the operator table can tell a read row from a write row by it (auth/permissions.ts).
+ */
+export const noAudit = <Reason extends NoAuditReason>(none: Reason): { readonly none: Reason } =>
+  Object.freeze({ none });
 
 /**
  * The reasons of GRANTED_UNAUDITED_REASONS (packages/contracts/src/audit.ts) a route outside the
@@ -182,6 +189,10 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
   'player_update.unpin': 'player-update display-unpin (scripts/lib/player-update.ts)',
   'org.feature_set':
     'org-feature set (scripts/lib/org-feature.ts), in the transaction that sets the flag of the organisation',
+  'org.licence_grant':
+    'provision-member org-create with the licence options and licence-grant (scripts/lib/provision.ts), in the transaction that inserts the licence',
+  'org.licence_end':
+    'provision-member licence-end (scripts/lib/provision.ts), in the transaction that sets the end of the licence',
   'media.validate':
     "the media pipeline, when the worker's verdict arrives or a job times out (apps/api/src/media/pipeline.ts)",
   'membership.create':

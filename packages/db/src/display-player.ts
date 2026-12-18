@@ -3,6 +3,7 @@
 // one place so the two routes cannot drift apart and the race tests run the code the routes run
 // (SDC-07). Both take an OrgTx: row-level security limits every statement to the organisation.
 
+import { lockScreenLicences } from './counted-limit.ts';
 import { pairingCancelClaims } from './sec.ts';
 import type { OrgTx } from './tx.ts';
 
@@ -15,7 +16,10 @@ export interface RevokedPlayer {
 }
 
 /**
- * Ends the player of a live screen of the organisation. First the screen's claims that no player
+ * Ends the player of a live screen of the organisation. First the organisation's
+ * 'screen_licence' lock (lockScreenLicences), which a pairing claim holds while it decides that
+ * the screen uses a licence and replaces its player: the screen stops using one before the claim
+ * counts or after it has committed, never in between. Then the screen's claims that no player
  * has collected are cancelled, under the display's pairing lock and before the display row is
  * locked (round 3, SCX-01): a claim or a collection holds that lock or a pairing row and then
  * needs the display row, so the other order can deadlock, and a claim cancelled first cannot
@@ -31,6 +35,7 @@ export async function revokeDisplayPlayer(
   tx: OrgTx,
   displayId: string,
 ): Promise<RevokedPlayer | null> {
+  await lockScreenLicences(tx);
   const cancelledPairingIds = await pairingCancelClaims(tx, displayId);
   const live = await tx.query(
     `SELECT 1 FROM display

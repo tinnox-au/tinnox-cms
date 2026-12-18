@@ -3,7 +3,10 @@
  * setup run it. It connects through connectMigrator, so before it writes it refuses a
  * connection whose session does not act as tinnox_migrator (session_user and current_user;
  * poteto adoption plan, D4), and it writes each organisation in one changeOrgAsMigrator
- * transaction under seedStatement(), with no audit row (development_seed; D25, step 20).
+ * transaction under seedStatement(), with no audit row (development_seed; D25, step 20). Each
+ * organisation then gets one licence through licence-grant's own code, with its org.licence_grant
+ * audit row (docs/licence-phase-1-build-spec.md section 8): the development_seed exemption does
+ * not cover licences.
  *
  * Each case uses its own database, tinnox_seedcheck_test, never the shared integration-test
  * database: the seed's organisation ids are fixed and membership.oidc_sub is unique, so its
@@ -13,15 +16,25 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { runMigrations } from '@tinnox/db/migrate';
+import { LicenceGrantAuditDetailSchema } from '@tinnox/contracts';
+import { connectMigrator, runMigrations } from '@tinnox/db/migrate';
+import { licenceStateOf } from '@tinnox/domain';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { IdpDirectory } from '../../scripts/lib/idp.ts';
+import { licenceEnd } from '../../scripts/lib/provision.ts';
 import { repoRoot } from './support.ts';
 
 const SEED_DB = 'tinnox_seedcheck_test';
 /** The seed's fixed organisation ids (scripts/seed.ts, SEED). */
 const PRIMARY_ORG = '10000000-0000-4000-8000-000000000001';
 const SECOND_ORG = '20000000-0000-4000-8000-000000000001';
+/**
+ * The end of the seeded licences: the end of 30 June 2036 in Sydney (AEST, UTC+10), as
+ * SEED_LICENCE_UNTIL of scripts/seed.ts names it. Fixed, never taken from the day of a run, or a
+ * re-run on a later day would differ from what is written.
+ */
+const SEED_LICENCE_ENDS = new Date('2036-06-30T14:00:00.000Z');
 
 function need(name: string): string {
   const value = process.env[name];
@@ -91,12 +104,13 @@ interface SeededRows {
   readonly sites: number;
   readonly members: number;
   readonly audits: number;
+  readonly licences: number;
 }
 
 /**
  * Counts the seed's rows as the superuser, who bypasses row-level security. The audit rows are
- * every row of this database's audit_event, scoped or not: the seed writes none (development_seed,
- * kept as built at step 20), and nothing else writes here.
+ * every row of this database's audit_event, scoped or not: the seed's organisations write none
+ * (development_seed, kept as built at step 20); only its licences do, and nothing else writes here.
  */
 async function seededRows(): Promise<SeededRows> {
   const client = new pg.Client({ connectionString: superuserUrl(SEED_DB).toString() });
@@ -106,10 +120,11 @@ async function seededRows(): Promise<SeededRows> {
       `SELECT (SELECT count(*)::int FROM organization WHERE id = ANY($1)) AS orgs,
               (SELECT count(*)::int FROM site WHERE org_id = ANY($1)) AS sites,
               (SELECT count(*)::int FROM membership WHERE org_id = ANY($1)) AS members,
-              (SELECT count(*)::int FROM audit_event) AS audits`,
+              (SELECT count(*)::int FROM audit_event) AS audits,
+              (SELECT count(*)::int FROM licence_grant WHERE org_id = ANY($1)) AS licences`,
       [[PRIMARY_ORG, SECOND_ORG]],
     );
-    return rows[0] ?? { orgs: -1, sites: -1, members: -1, audits: -1 };
+    return rows[0] ?? { orgs: -1, sites: -1, members: -1, audits: -1, licences: -1 };
   } finally {
     await client.end();
   }
@@ -138,6 +153,67 @@ async function seededMembers(): Promise<SeededMember[]> {
     await client.end();
   }
 }
+
+interface SeededLicence {
+  readonly org_id: string;
+  readonly licence_number: string;
+  readonly screens: number;
+  readonly starts_at: Date;
+  readonly ends_at: Date;
+  readonly request_ref: string;
+  readonly now: Date;
+}
+
+/** Every licence of the seeded organisations, with the database's now() of the same statement. */
+async function seededLicences(): Promise<SeededLicence[]> {
+  const client = new pg.Client({ connectionString: superuserUrl(SEED_DB).toString() });
+  await client.connect();
+  try {
+    const { rows } = await client.query<SeededLicence>(
+      `SELECT org_id, licence_number, screens, starts_at, ends_at, request_ref, now() AS now
+       FROM licence_grant WHERE org_id = ANY($1) ORDER BY org_id`,
+      [[PRIMARY_ORG, SECOND_ORG]],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+interface SeededAudit {
+  readonly org_id: string | null;
+  readonly action: string;
+  readonly object_id: string | null;
+  readonly detail: unknown;
+}
+
+/** Every audit row of the database, which is the seed's alone. */
+async function seededAudits(): Promise<SeededAudit[]> {
+  const client = new pg.Client({ connectionString: superuserUrl(SEED_DB).toString() });
+  await client.connect();
+  try {
+    const { rows } = await client.query<SeededAudit>(
+      'SELECT org_id, action, object_id, detail FROM audit_event ORDER BY org_id',
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** One statement in the seed's database as the superuser, who bypasses row-level security. */
+async function inSeedDatabase(sql: string, values: unknown[]): Promise<void> {
+  const client = new pg.Client({ connectionString: superuserUrl(SEED_DB).toString() });
+  await client.connect();
+  try {
+    await client.query(sql, values);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The seeded subjects, the same for every run of the seed after the first case's refusals. */
+const seededSubjects = subjects();
 
 beforeAll(async () => {
   await asSuperuser(
@@ -171,21 +247,83 @@ describe('scripts/seed.ts', () => {
       expect(outcome.code).toBe(1);
       expect(outcome.stderr).toMatch(/must log in and act as role tinnox_migrator/);
     }
-    expect(await seededRows()).toEqual({ orgs: 0, sites: 0, members: 0, audits: 0 });
+    expect(await seededRows()).toEqual({
+      orgs: 0,
+      sites: 0,
+      members: 0,
+      audits: 0,
+      licences: 0,
+    });
   });
 
-  it('as the migrator writes both organisations once with no audit row, and a second run adds nothing (D25, D3)', async () => {
-    const env = subjects();
+  it('as the migrator writes both organisations once, each with one licence and its audit row, and a second run adds nothing (D25, D3)', async () => {
+    const env = seededSubjects;
     const first = await seed(migratorUrl().toString(), env);
     expect(first).toMatchObject({ code: 0, stderr: '' });
     expect(first.stdout).toMatch(/TINNOX Internal: .*owner membership created/);
     expect(first.stdout).toMatch(/Isolation Test Organisation: .*owner membership created/);
-    expect(await seededRows()).toEqual({ orgs: 2, sites: 2, members: 5, audits: 0 });
+    // The licence lines the command returns: the new number, then the organisation's state.
+    expect(first.stdout).toMatch(/Licence TNX-[0-9A-Z]{4}-[0-9A-Z]{4} written\./);
+    expect(first.stdout).toMatch(/State: active, limit 1000 screens/);
+    expect(first.stdout).toMatch(/State: active, limit 100 screens/);
+    const expected = { orgs: 2, sites: 2, members: 5, audits: 2, licences: 2 };
+    expect(await seededRows()).toEqual(expected);
+    const written = await seededLicences();
 
     const again = await seed(migratorUrl().toString(), env);
     expect(again).toMatchObject({ code: 0, stderr: '' });
     expect(again.stdout).not.toMatch(/created/);
-    expect(await seededRows()).toEqual({ orgs: 2, sites: 2, members: 5, audits: 0 });
+    expect(again.stdout).toMatch(/was already written for request reference seed-primary/);
+    expect(again.stdout).toMatch(/was already written for request reference seed-second/);
+    expect(await seededRows()).toEqual(expected);
+    // Not one licence changed: the same rows, the same numbers, the same instants.
+    const unchanged = (await seededLicences()).map(({ now: _now, ...row }) => row);
+    expect(unchanged).toEqual(written.map(({ now: _now, ...row }) => row));
+
+    // Each organisation has exactly one licence, and it is active at the database's clock.
+    const limits = new Map([
+      [PRIMARY_ORG, 1000],
+      [SECOND_ORG, 100],
+    ]);
+    expect(written.map((row) => [row.org_id, row.request_ref, row.ends_at])).toEqual([
+      [PRIMARY_ORG, 'seed-primary', SEED_LICENCE_ENDS],
+      [SECOND_ORG, 'seed-second', SEED_LICENCE_ENDS],
+    ]);
+    for (const row of written) {
+      // More than a year left: this fails first, so the date (and with it the request references,
+      // scripts/seed.ts) is moved before a fresh database refuses the licence.
+      expect(row.ends_at.getTime() - row.now.getTime()).toBeGreaterThan(365 * 86_400_000);
+      const state = licenceStateOf(
+        [
+          {
+            screens: row.screens,
+            startsAt: row.starts_at.getTime(),
+            endsAt: row.ends_at.getTime(),
+          },
+        ],
+        row.now.getTime(),
+      );
+      expect(state).toMatchObject({ state: 'active', limit: limits.get(row.org_id) });
+    }
+
+    // Exactly one org.licence_grant audit row per organisation after two runs, in the closed shape.
+    const audits = await seededAudits();
+    expect(audits.map((row) => [row.org_id, row.action, row.object_id])).toEqual([
+      [PRIMARY_ORG, 'org.licence_grant', PRIMARY_ORG],
+      [SECOND_ORG, 'org.licence_grant', SECOND_ORG],
+    ]);
+    for (const [index, audit] of audits.entries()) {
+      const licence = written[index];
+      const detail = LicenceGrantAuditDetailSchema.parse(audit.detail);
+      expect(detail).toMatchObject({
+        licenceNumber: licence?.licence_number,
+        screens: licence?.screens,
+        startsAt: licence?.starts_at.toISOString(),
+        endsAt: licence?.ends_at.toISOString(),
+        requestRef: licence?.request_ref,
+        executedBy: 'dev-seed',
+      });
+    }
 
     // Each subject landed in its organisation with its role.
     expect(await seededMembers()).toEqual(
@@ -199,5 +337,54 @@ describe('scripts/seed.ts', () => {
         .map(([org_id, oidc_sub, role]) => ({ org_id, oidc_sub, role }))
         .sort(bySubject),
     );
+  });
+
+  it('leaves a seeded licence ended since with licence-end as it is, and still fails on any other difference', async () => {
+    // After the case above: both organisations hold their seeded licence.
+    const strip = (rows: SeededLicence[]) => rows.map(({ now: _now, ...row }) => row);
+    const [primary] = await seededLicences();
+    if (primary === undefined) throw new Error('the seed wrote no licence');
+    // A developer voids the first organisation's licence, as staff would, to try it unlicensed.
+    // A void licence is never changed again, so no staff command could make the seed's repeat pass.
+    const idp: IdpDirectory = {
+      findByUsername: () => Promise.reject(new Error('licence-end reads no identity provider')),
+    };
+    const pool = await connectMigrator(migratorUrl().toString(), { applicationName: 'seed-test' });
+    try {
+      const ended = await licenceEnd(pool, idp, {
+        orgId: PRIMARY_ORG,
+        orgName: 'TINNOX Internal',
+        licenceNumber: primary.licence_number,
+        end: { how: 'void' },
+        requestRef: 'seed-test-void',
+        executedBy: 'dev-tester',
+      });
+      expect(ended.written).toBe(true);
+    } finally {
+      await pool.end();
+    }
+    const voided = strip(await seededLicences());
+    expect(voided[0]).toMatchObject({ ends_at: primary.starts_at });
+    const rows = { orgs: 2, sites: 2, members: 5, audits: 3, licences: 2 };
+    expect(await seededRows()).toEqual(rows);
+
+    // The seed runs to the end, leaves that licence as it is and changes nothing.
+    const again = await seed(migratorUrl().toString(), seededSubjects);
+    expect(again).toMatchObject({ code: 0, stderr: '' });
+    expect(again.stdout).toContain(
+      `Licence ${primary.licence_number} of request reference seed-primary is already written, and its end was changed since (licence-end); left as is, nothing changed.`,
+    );
+    expect(again.stdout).toMatch(/was already written for request reference seed-second/);
+    expect(strip(await seededLicences())).toEqual(voided);
+    expect(await seededRows()).toEqual(rows);
+
+    // A licence that differs in more than its end is not the seed's to leave: the run fails.
+    await inSeedDatabase('UPDATE licence_grant SET screens = 99 WHERE org_id = $1', [SECOND_ORG]);
+    const differs = await seed(migratorUrl().toString(), seededSubjects);
+    expect(differs.code).toBe(1);
+    expect(differs.stderr).toMatch(
+      /request reference seed-second already has licence TNX-[0-9A-Z]{4}-[0-9A-Z]{4} \(custom, 99 screens, .*\), which differs from this command; nothing was written/,
+    );
+    expect(await seededRows()).toEqual(rows);
   });
 });

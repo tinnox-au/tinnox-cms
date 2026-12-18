@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MembershipIdSchema, OrgIdSchema, UtcTimestampSchema } from './ids.ts';
+import { LicenceSummarySchema } from './licence.ts';
 import { ABSOLUTE, LimitsSchema } from './limits.ts';
 import { SessionFeaturesSchema } from './web-page.ts';
 
@@ -78,6 +79,11 @@ export const SessionResponseSchema = z.discriminatedUnion('authenticated', [
       limits: LimitsSchema,
       /** Features switched on for the organisation (CMS-18 section 4.2). */
       features: SessionFeaturesSchema,
+      /**
+       * The organisation's licence now: its state, screens licensed and in use, and its newest
+       * licences, with no staff id, request reference or reason (licence spec section 6.4).
+       */
+      licence: LicenceSummarySchema,
     })
     .strict(),
 ]);

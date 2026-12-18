@@ -217,6 +217,20 @@ which `launchWebBrowser` (`e2e/support/web-fixtures.ts`) starts with Chromium's
 one JSON line per request, is `tests/.run/web-fixtures.log`; the specs read what the framed page
 asked and reported there. `openssl` must be on the path (it is on the runners and on macOS). The hostile fixture always probes `127.0.0.1:7421`, the device supervisor's port; `24-web-pages-player.spec.ts` stops with a message when something listens there (a supervisor left running on a development machine), because it would turn a probe `allowed`.
 
+Licences, phase 1 (`docs/licence-phase-1-build-spec.md` sections 5 to 7) added
+`e2e/25-licence-journey.spec.ts`: the staff tool (`scripts/provision-member.ts`, run against the
+run's database as `setWebPagesWithStaffTool` runs `scripts/org-feature.ts`) voids the second
+organisation's seeded licence, and its Owner reads the try-out banner and finds no "Add screen",
+upload or push; staff grant 2 screens, and after a reload the banner is gone, two players pair in
+the wizard and a third is refused at the limit; staff end the licence now, and the locked banner
+names the last day in Sydney while the Licence page lists each licence with its status. Its
+`beforeAll` first disconnects the player `20-emergency-journey.spec.ts` leaves paired in the
+second organisation (that spec only closes its browser), so the counts start at 0;
+`21-playback-report-journey.spec.ts` also adds a screen there, with no player, which counts
+nothing. It runs last, and its `afterAll` grants the seed's licence again (100 screens until the
+seed's last day, under a request reference of the run) and deletes the screens it added, whatever
+failed.
+
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
 service and is run by the stackless layout config as well as the full suite. Every method of
@@ -274,7 +288,7 @@ ran, also when the route answered 500 or product code caught the error.
   Every other write on those two tables is judged. The list, `EXEMPT_SHAPES`, is in the
   guard's file with its reasons.
 - **Not judged**: `tinnox_migrator` and the superuser, which is how test helpers arrange data,
-  and how the development seed writes (its `development_seed` reason has no backstop here).
+  and how the development seed writes its organisations (its `development_seed` reason has no backstop here; its licences go through `licence-grant` and are audited).
   A test that must write as `tinnox_app` itself (to try row-level security, a grant, a `sec.*`
   function, or to arrange what only that role can) uses a connection named by
   `unjudgedSql(why)`, and says what its SQL is: `appPool(why)` in `packages/db/test/support.ts`,
@@ -418,8 +432,13 @@ record's evidence was produced with `E2E_EVIDENCE_DIR=docs/evidence`). Traces an
 are off because they would record the sign-in form.
 
 The run uses its own database, `tinnox_e2e_test`, rebuilt from the migrations and the seed
+(which also gives each organisation a licence, with an `org.licence_grant` audit row)
 at the start (created once as the PostgreSQL superuser), so the development database gets
 no test rows. It still restarts the shared PostgreSQL container once (E2E 13).
+The seed's licences start at the database's `now()`, but the API judges them by its host's
+clock: when the database's clock runs ahead (a Docker VM after the machine sleeps), writes made
+right after seeding answer `409 licence_required` as a try-out until the host's clock passes the
+licence's start. Wait a moment, or check the Docker VM's clock against the host's.
 
 The E2E API's environment is an allow-list (`e2eApiEnvironment` in `e2e/support/stack.ts`):
 its addresses, database, media directory and the local Mailpit are set there, the secrets and

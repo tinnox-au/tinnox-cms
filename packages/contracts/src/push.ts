@@ -46,6 +46,9 @@ const MAX_ISSUES = 100;
  * `zones[n].playlist`, `zones[n].items[k]`, `zones[n]` (the zone is too small on this screen, or
  * overlaps an earlier zone) or `layout` (n is the zone, from 0; item numbers count inside that
  * zone's playlist; `layout` is a problem of all its playlists together, or of its zone count).
+ * The code `licence_required` is no fault of the content: the organisation may not publish at
+ * all (in try-out, or its licences have ended; docs/licence-phase-1-build-spec.md section 6.3).
+ * It is then the one issue, at `playlist`, `schedule` or `layout` by what is assigned.
  */
 export const PushIssueSchema = z
   .object({
@@ -176,7 +179,9 @@ export type PushRequest = z.infer<typeof PushRequestSchema>;
  * - published: a publication exists for this display under this Idempotency-Key,
  *   created by this call or by an earlier call with the same key
  * - unchanged: the display's current publication already equals what would be built
- * - rejected: the assigned content cannot be published; the previous publication stays current
+ * - rejected: the assigned content cannot be published, or the organisation may not publish
+ *   (`licence_required`, then for every display with content, an up-to-date one too); the
+ *   previous publication stays current
  * - skipped: nothing is assigned
  */
 export const PUSH_OUTCOMES = ['published', 'unchanged', 'rejected', 'skipped'] as const;
