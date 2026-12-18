@@ -610,6 +610,7 @@ from: CMS-112
 
 **Notes**
 - 19 Dec: Step 2.1 (migration 0027: the map tables and the link lookup) is up for review as PR 214. Steps 2.2 to 2.8 are not started.
+- 19 Dec: Step 2.1 is merged (PR 214), with its Opus review and fixes. Next: steps 2.2 (operator routes) and 2.3 (the public route).
 
 ### CMS-117
 from: CMS-112
