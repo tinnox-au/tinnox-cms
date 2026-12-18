@@ -1,6 +1,6 @@
 # Copied players: detection design
 
-Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-copied-players-635ddc`. Board: none yet (the work that residual RES-137 and section 3.6 of `docs/licence-phase-1-build-spec.md` leave for later). Status: **PROPOSED**. Nothing is built. Section 8 lists what Michael must approve before anything is.
+Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-copied-players-635ddc`. Board: none yet (the work that residual RES-137 and section 3.6 of `docs/licence-phase-1-build-spec.md` leave for later). Status: **APPROVED** by Michael on 2026-12-18 ("Approve all"; section 8). Nothing is built yet. Step 1 is built after the e-mail phase has merged to `main`, since that phase changes the heartbeat first. Step 2 waits for his word after the pilot.
 
 **Place in the licence phases.** Michael set the build order on 2026-12-18 ("Yes, that order"): parked screens, trials, the e-mail phase, then this design, step 1 only, then Stripe. So this design takes migration 0030 and control part B26.9, and builds on the e-mail phase's heartbeat change (section 6.1). The revision of 2026-12-18 follows an independent review of the five licence designs side by side: it words the advice by licence state, keeps the heartbeat's audit rule as it is, builds in two steps, shows copies to staff before mail runs, and uses the shared address lists. The same day Michael approved all sixteen shared decisions of the later licence phases ("Approve all"); what they settle here is marked in section 8.
 
@@ -516,7 +516,15 @@ After step 2, the sentence on the customer becomes: "The organisation's licence 
 
 ## 8. What needs Michael's yes
 
-Each item has a recommendation. Nothing is built until he answers. Items 6 to 9 are step 1's own; items 11 to 14 are step 2's.
+**APPROVED by Michael, 2026-12-18.** He was asked: "Approve copied players' open items as recommended (step 1 now, step 2 after the pilot)?" He answered: "Approve all". With the shared decisions recorded below, every item of this section is decided as recommended. Three conditions come with it:
+
+- **Item 2.** The version is 3. DEC-40, DEC-46 and `docs/player-protocol-v1.md` are reworded, in words he approves, when the single pass over the decision register reaches them.
+- **Item 13.** The staff e-mail and the step 1 activity-log words are approved. Step 2's words (the customer e-mail, the portal notice and the activity-log line it shows) come back to him before step 2 is built.
+- **Item 20.** Later work is recorded, with board cards only on his word.
+
+The build order is parked screens, trials, the e-mail phase, then step 1 of this design. Step 2 is built after the pilot, on his word.
+
+Each item has a recommendation. Items 6 to 9 are step 1's own; items 11 to 14 are step 2's.
 
 **Shared decisions.** On 2026-12-18 Michael approved all sixteen shared decisions of the later licence phases, each as the cross-design decision sheet recommends: first 1, 2, 3, 11, 12, 13 and 15, then the other nine, each time with "Approve all". Seven of them touch this design:
 
