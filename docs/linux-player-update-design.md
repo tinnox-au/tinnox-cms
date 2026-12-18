@@ -856,7 +856,7 @@ The workflow (`.github/workflows/player-release.yml`) is started by hand on `mai
 
 The stack was created on 9 December 2026 from CloudShell (`infra/aws/README.md`, the production release key, with what was seen): AWS validated the template; Sydney created the `ECC_NIST_EDWARDS25519` key (key id `5c8ef53280076e70`); and `kms:Sign` as the account's administrator was refused, so the key's Deny on every principal but the role holds. Unverified until the first signing run: that KMS's signature is plain Ed25519 (the tool refuses it if not); the role's trust and the conditions on the algorithm and message type as AWS evaluates them for the role; the job on GitHub's runner with the AWS CLI it has. No linter has read the template.
 
-For the owner, in this order (`infra/aws/README.md`, the production release key): create the environment `player-release-signing` with its protections (done on 9 December 2026); create the stack (done the same day); set the environment's two variables (done) and the repository's two; print the key's public half with `kms-key` and make a key set that names it for production only (with the roots, offline); then the first signing run. The account's administrators can change the key's policy or the role's trust and then sign, or disable or delete the key, and nothing alerts on it (RES-121, accepted by Michael on 9 December 2026); the test key stays a file (U6). The review round of this change is `docs/reviews/2026-12-09-cms-68-kms/`.
+For the owner, in this order (`infra/aws/README.md`, the production release key): create the environment `player-release-signing` with its protections (done on 9 December 2026); create the stack (done the same day); set the environment's two variables (done) and the repository's two; print the key's public half with `kms-key` and make a key set that names it for production only (with the roots, offline: done on 19 December 2026, 18.7); then the first signing run. The account's administrators can change the key's policy or the role's trust and then sign, or disable or delete the key, and nothing alerts on it (RES-121, accepted by Michael on 9 December 2026); the test key stays a file (U6). The review round of this change is `docs/reviews/2026-12-09-cms-68-kms/`.
 
 ## 17. Image features: a release says what it needs of the image (board card CMS-82)
 
@@ -1117,7 +1117,7 @@ The helper receives the serial number, the root's public key as the tool expects
 - the PIN is blocked;
 - the message is over the bound (18.5).
 
-Otherwise it opens `/dev/tty`, turns echo off, and only then shows the prompt and reads the PIN. Echo is restored on return, on Ctrl-C, and on SIGTERM and SIGHUP, which Python's own handling would end without it; SIGQUIT and SIGKILL leave it off, as they leave any program that turned it off. A PIN that is not 6 to 8 characters is not sent, so it costs no try. Any other PIN is tried once: a wrong one stops the run and says how many tries are left. It then asks for a touch, and the YubiKey signs. No touch within the YubiKey's time limit is reported as such, and the tool's own limit of five minutes as no answer in time. The helper prints the signature as JSON, and a refusal as one line on standard error, which the tool shows cleaned and capped at 300 characters.
+Otherwise it opens `/dev/tty`, turns echo off (which also throws away anything typed before it: `TCSAFLUSH`), and only then shows the prompt and reads the PIN. Echo is restored on return, on Ctrl-C, and on SIGTERM and SIGHUP, which Python's own handling would end without it; SIGQUIT and SIGKILL leave it off, as they leave any program that turned it off. A PIN that is not 6 to 8 characters is not sent, so it costs no try. Any other PIN is tried once: a wrong one stops the run and says how many tries are left. It then asks for a touch, and the YubiKey signs. No touch within the YubiKey's time limit is reported as such, and the tool's own limit of five minutes as no answer in time. The helper prints the signature as JSON, and a refusal as one line on standard error, which the tool shows cleaned and capped at 300 characters.
 
 ### 18.5 The bound
 
@@ -1147,9 +1147,10 @@ Shown on real YubiKeys on 18 December 2026, with throwaway key sets whose releas
 - on B and on C, a wrong PIN was tried once and the tool stopped with "2 tries left", and a correct PIN with no touch ended in "no touch in time" (status 6982); in both cases nothing was written;
 - B and C signed the same line 2. Their two signatures, put into one envelope by hand, were accepted under throwaway roots that needed two of the three, and each one alone was refused (`threshold`).
 
+Shown on 19 December 2026, with A and B in ports on either side of the Mac (both in one place, the Mac had seen only one of them): one `keyset` run signed a set with both, under throwaway roots that needed two of the three. Both signatures are valid Ed25519 over the prefix and line 2, the device reader took the set, and each signature alone was refused (`threshold`). In that run a touch on the key not being asked typed two Yubico OTP codes into the terminal; the second PIN prompt threw them away, so neither was read as a PIN.
+
 Not run on hardware:
 
-- one run of `keyset` with two YubiKeys plugged in at once, the way the tool signs a set with two roots: with two plugged in, this Mac saw only one of them (`ykman list` and macOS alike);
 - a YubiKey on an NFC reader, which only the helper tests cover.
 
 The helper needs a POSIX terminal, so it runs on macOS or Linux, not on Windows or in CI.
@@ -1163,13 +1164,13 @@ What the keys and the tool leave is RES-139, accepted by Michael on 18 December 
 - a hardware-signed key set holds 12 or 13 records;
 - the helper's terminal code is tested on a pseudo-terminal, but SIGQUIT and SIGKILL leave echo off;
 
-NFC was turned off on the three keys on 18 December 2026, at Michael's choice (`ykman --device <serial> config nfc --disable-all`; `ykman info` shows every application disabled over NFC), so they answer over USB only; the tool also refuses NFC.
+NFC was turned off on the three keys on 18 December 2026, at Michael's choice (`ykman --device <serial> config nfc --disable-all`; `ykman info` shows every application disabled over NFC), so they answer over USB only; the tool also refuses NFC. Yubico OTP was turned off over USB on the three on 19 December 2026, also at Michael's choice (`ykman --device <serial> config usb --disable OTP`; `ykman list` shows `[FIDO+CCID]`), so a touch on a key that is not being asked types nothing.
 
 Then, in this order:
 
-1. A USB setup (another port, or a hub) on which the Mac sees two YubiKeys at once, and one `keyset` run with two of them under throwaway roots that need two (Michael, 18 December 2026).
-2. `roots.json` with the three roots and threshold 2, and a first key set signed by two YubiKeys. That set names the test release key for the test environment only and the KMS release key for `https://app.tinnox-one.com.au` only (16.6), with a range above every other key's.
-3. Choose its version against the development root's set on the test file host.
+1. Done on 19 December 2026 (above): a USB setup on which the Mac sees two YubiKeys at once, and one `keyset` run with two of them.
+2. Done on 19 December 2026: `infra/player-image/trust/roots.json` holds the three roots, threshold 2, and no development root; `keyset.json` is a first key set signed by A and B. It names the test release key for `https://app.test.tinnox-one.com.au` only (sequences 1 to 999999) and the KMS release key for `https://app.tinnox-one.com.au` only (1000000 to 1999999; 16.6). `kms-key` printed key id `5c8ef53280076e70`, the one seen on 9 December. Both signatures are valid Ed25519, the device reader took the set, each signature alone was refused, and the device's readers admit exactly one key for each of the two origins and none for any other.
+3. Done on 19 December 2026: version 1, Michael's choice. The test file host keeps the development root's `keyset-1`, because a published file never changes; the hardware set's version 1 is in the images and goes to the production file host. A device never fetches the version it holds, and version 2 follows the hardware set, so nothing reads the old file again; a version 2 now would have needed the tool to take a first set above 1 with no held set.
 4. Reflash the pilot's devices.
 5. Destroy `pilot-root.pem`.
 
