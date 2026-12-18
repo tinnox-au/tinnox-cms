@@ -173,9 +173,10 @@ async function seed(client: SqlClient): Promise<void> {
     await q(
       `INSERT INTO wayfinding_closure
          (id, org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by,
-          cleared_at, cleared_by)
+          created_at, cleared_at, cleared_by)
        VALUES ($1, $2, $3, $4, '{}', 'cleaning', now() - interval '2 days',
-               now() + interval '2 days', $5, now() - interval '1 day', $6)`,
+               now() + interval '2 days', $5, now() - interval '2 days',
+               now() - interval '1 day', $6)`,
       [
         CLOSURES.cleared,
         BEFORE_ALERTS_A.org,

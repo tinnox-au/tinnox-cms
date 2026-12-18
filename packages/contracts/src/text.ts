@@ -50,7 +50,12 @@ export function clearableLabelSchema(max: number, what: string) {
     .nullable();
 }
 
-const WELL_FORMED = /^(?:[^\ud800-\udfff]|[\ud800-\udbff][\udc00-\udfff])*$/;
+/**
+ * No half of a surrogate pair by itself. Such text is not Unicode: it has no UTF-8 form, a QR
+ * encoder throws on it, and PostgreSQL refuses its JSON escape (`"\ud800"`) wherever it reads
+ * the string, as the map document rule of migration 0027 does.
+ */
+export const WELL_FORMED_TEXT = /^(?:[^\ud800-\udfff]|[\ud800-\udbff][\udc00-\udfff])*$/;
 
 /**
  * Operator text inside a built-in app's settings: trimmed, at most `max` characters, no control
@@ -69,7 +74,7 @@ export function appTextSchema(
       .regex(multiLine ? MULTI_LINE : SINGLE_LINE, `${what} must not contain control characters`)
       .regex(NO_DIRECTION_CONTROLS, `${what} must not contain text-direction characters`)
       // A lone surrogate cannot be encoded as UTF-8, so the QR encoder would throw on the screen.
-      .regex(WELL_FORMED, `${what} contains a broken character`)
+      .regex(WELL_FORMED_TEXT, `${what} contains a broken character`)
   );
 }
 

@@ -639,8 +639,11 @@ export interface WayfindingLinkLookup {
  * wayfinding is switched off. The public route then reads the map in the organisation with
  * readOrg, and answers every null the same way (threat T24).
  *
- * The token is an address printed on a code, not a credential: the organisation it names is the
- * one whose public map the holder may see, and nothing else of that organisation is theirs.
+ * The token is an address printed on a code, not a credential, and the OrgId returned here is
+ * the ordinary one: readOrg with it reads anything of that organisation. So only the public map
+ * route may call this, and it reads the published public document and nothing else: lint holds
+ * the caller (CROSS_ORG_WRAPPERS and UNSCOPED_HELPER_FILES in eslint.config.js), and what the
+ * route reads is its review's to hold.
  */
 export async function wayfindingLinkByTokenHash(
   db: AnyScope,

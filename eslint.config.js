@@ -1761,9 +1761,12 @@ const UNSCOPED_HELPERS = ['poolAsTx'];
 // any of them from a route; the four purges delete in every organisation with no audit row;
 // membershipByOidcSub reads a member of any organisation by a subject the caller chose. A lookup
 // by the hash of a secret (sessionByIdHash, deviceByTokenHash, alertRecipientByTokenHash) proves
-// the caller holds that secret, and stays open to every file. So does wayfindingLinkByTokenHash
-// (0027): its token is the public address of a map, and the organisation it names is the one
-// whose public map that address shows.
+// the caller holds that secret, and stays open to every file. wayfindingLinkByTokenHash (0027)
+// is a lookup by a hash too, but its token is no secret: it is the public address of a map,
+// printed on a code, and the OrgId it names lets readOrg read anything of that organisation, not
+// only its public map. So it is held here, as deviceByRegistrationId is: nothing calls it yet,
+// and the public map route of wayfinding step 2.3 is added to UNSCOPED_HELPER_FILES with its
+// reason when it is built (review of step 2.1, docs/wayfinding-plan.md section 14.9).
 const CROSS_ORG_WRAPPERS = [
   'displayAlertOrgs',
   'mediaProcessingJobs',
@@ -1773,6 +1776,7 @@ const CROSS_ORG_WRAPPERS = [
   'heartbeatLogPurge',
   'playRecordPurge',
   'membershipByOidcSub',
+  'wayfindingLinkByTokenHash',
 ];
 
 // SCR-34 (adoption plan steps 19 and 20): changeOrg of @tinnox/db runs no change without a
@@ -2491,7 +2495,7 @@ const IMPORT_FACETS = [
         regex: '^@tinnox/db$',
         importNames: CROSS_ORG_WRAPPERS,
         message:
-          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). A new caller is added there with its reason, in its pull request.',
+          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has no caller yet: the public map route will be its one. A new caller is added there with its reason, in its pull request.',
       },
     ],
   },

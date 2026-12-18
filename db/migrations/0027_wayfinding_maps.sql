@@ -23,7 +23,11 @@
 --     the hash and the size itself (generated columns): neither is a claim the API makes. jsonb
 --     keeps a value, not its bytes, and its text form is PostgreSQL's to choose. Each document
 --     must still parse as one JSON object with no key twice in any object (IS JSON, checked on
---     the bytes), at most 8 MiB. Nothing in SQL reads inside a document.
+--     the bytes), at most 8 MiB. Nothing in SQL reads inside a document. To tell that no key
+--     is there twice, PostgreSQL reads every string of the document, so the rule also refuses
+--     two escapes that are JSON and that PostgreSQL cannot hold as text: \u0000, and half a
+--     surrogate pair (\ud800 with no second half). The map format refuses both in every label
+--     (packages/contracts/src/wayfinding.ts), so no checked map holds either.
 --   - "Published" is a fact the keys hold. A version's publish columns are set once, together,
 --     and wayfinding_map.published_version_id can only name a version of the same map that has
 --     them: the generated column `published` is carried into the key, as media.is_page is
@@ -91,7 +95,9 @@
 -- Held by the application, not here: that a document is a checked format 2 map and that the
 -- public document is the one derived from it (the checker and deriveWayfindingPublicMap; the
 -- database holds JSON, size and hash only); that a link's starting place and a closure's
--- references exist in the map (a reference the map lacks starts or closes nothing); who may
+-- references exist in the map (a reference the map lacks starts or closes nothing); that
+-- nothing is added to a deleted map (the guard holds the map's own row: a version or a link
+-- added to a deleted map is kept, never shown and never answered); who may
 -- publish (W4) and the stale-publish answer (the publish writes WHERE published_version_id is
 -- what the member saw); how many maps, versions and links an organisation may have; which
 -- calendar wayfinding_link_day.day is on (the counting job's: the day at the map's site, or
@@ -155,8 +161,11 @@ CREATE INDEX wayfinding_map_live_idx ON public.wayfinding_map (org_id, created_a
 CREATE TRIGGER wayfinding_map_set_updated_at BEFORE UPDATE ON public.wayfinding_map
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
--- A deleted map is final: no write may bring it back, rename it or publish on it. The API
--- never reaches this: its writes name a map WHERE deleted_at IS NULL and answer 404 otherwise.
+-- A deleted map is final: no write may bring it back, rename it, or show or withdraw a version
+-- on it. The guard holds the map's own row and no other: a version or a link can still be
+-- written for a deleted map, and it changes nothing a visitor sees, because the map can no
+-- longer name the version and section 8 finds no link of a deleted map. The API never reaches
+-- either: its writes name a map WHERE deleted_at IS NULL and answer 404 otherwise.
 CREATE FUNCTION public.wayfinding_map_guard() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, pg_temp
@@ -213,7 +222,8 @@ CREATE TABLE public.wayfinding_map_version (
   CONSTRAINT wayfinding_map_version_document_size
     CHECK (octet_length(document) BETWEEN 2 AND 8388608),
   -- One JSON object, in UTF-8, with no key twice in any object: two readers of the same bytes
-  -- then never see two different maps (threat T27).
+  -- then never see two different maps (threat T27). Also no \u0000 and no half of a surrogate
+  -- pair as an escape in any string, key or value: WITH UNIQUE KEYS reads them all (header).
   CONSTRAINT wayfinding_map_version_document_json
     CHECK (document IS JSON OBJECT WITH UNIQUE KEYS),
   CONSTRAINT wayfinding_map_version_public_document_size
@@ -221,10 +231,11 @@ CREATE TABLE public.wayfinding_map_version (
   CONSTRAINT wayfinding_map_version_public_document_json
     CHECK ((public_document IS NULL OR public_document IS JSON OBJECT WITH UNIQUE KEYS) IS TRUE),
   CONSTRAINT wayfinding_map_version_checker_version_range CHECK (checker_version >= 1),
-  -- At most 100 codes (WAYFINDING_VERSION_MAX_WARNING_CODES) in one dimension, none NULL
-  -- (array_to_string would skip it), each a lower-case identifier of at most 64 characters
-  -- (WAYFINDING_WARNING_CODE_PATTERN). The codes are joined by commas to be matched, and split
-  -- again to be counted, so a code with a comma in it is not taken for two.
+  -- At most 100 codes (WAYFINDING_VERSION_MAX_WARNING_CODES) in one dimension, none NULL, each
+  -- a lower-case identifier of at most 64 characters (WAYFINDING_WARNING_CODE_PATTERN). The
+  -- codes are joined by commas to be matched, and split again to be counted, so a code with a
+  -- comma in it is not taken for two. The count also refuses a NULL, which the join skips; the
+  -- test for NULL before it says so by name and is not needed for it.
   CONSTRAINT wayfinding_map_version_warning_codes_shape CHECK (
     cardinality(warning_codes) = 0
     OR (
@@ -405,9 +416,10 @@ CREATE TABLE public.wayfinding_closure (
   -- The member who ended it early; any holder of map.write may.
   cleared_by     uuid,
   UNIQUE (id, org_id),
-  -- Each list: one dimension, no NULL (array_to_string would skip it), every entry a
-  -- reference. The entries are joined by commas to be matched, and split again to be counted,
-  -- so an entry with a comma in it is not taken for two references.
+  -- Each list: one dimension, no NULL, every entry a reference. The entries are joined by
+  -- commas to be matched, and split again to be counted, so an entry with a comma in it is not
+  -- taken for two references. The count also refuses a NULL, which the join skips; the test
+  -- for NULL before it says so by name and is not needed for it.
   CONSTRAINT wayfinding_closure_path_refs_shape CHECK (
     cardinality(path_refs) = 0
     OR (
@@ -437,6 +449,9 @@ CREATE TABLE public.wayfinding_closure (
   CONSTRAINT wayfinding_closure_period_order CHECK (ends_at > starts_at),
   CONSTRAINT wayfinding_closure_clear_pair CHECK (
     ((cleared_at IS NULL) = (cleared_by IS NULL)) IS TRUE
+  ),
+  CONSTRAINT wayfinding_closure_cleared_after_creation CHECK (
+    (cleared_at IS NULL OR cleared_at >= created_at) IS TRUE
   ),
   CONSTRAINT wayfinding_closure_map_fk FOREIGN KEY (map_id, org_id)
     REFERENCES public.wayfinding_map (id, org_id),
@@ -472,13 +487,16 @@ REVOKE ALL ON FUNCTION public.wayfinding_closure_guard() FROM PUBLIC;
 
 -- W8 (b): how many times a link was opened on a day, and nothing about who opened it: no
 -- address, no identifier, no time within the day. The public route counts in memory and a job
--- adds the counts here once a minute, with ON CONFLICT on the primary key.
+-- adds the counts here once a minute, with ON CONFLICT on the primary key. The organisation
+-- leads the key, so a write that names another organisation's link never meets that
+-- organisation's row: it is refused by the foreign key whether or not the link was opened that
+-- day, and so tells nothing about it.
 CREATE TABLE public.wayfinding_link_day (
   link_id uuid NOT NULL,
   day     date NOT NULL,
   org_id  uuid NOT NULL,
   opens   integer NOT NULL,
-  PRIMARY KEY (link_id, day),
+  PRIMARY KEY (org_id, link_id, day),
   CONSTRAINT wayfinding_link_day_opens_positive CHECK (opens >= 1),
   CONSTRAINT wayfinding_link_day_link_fk FOREIGN KEY (link_id, org_id)
     REFERENCES public.wayfinding_link (id, org_id)

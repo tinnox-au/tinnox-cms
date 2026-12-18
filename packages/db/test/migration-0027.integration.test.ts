@@ -372,7 +372,7 @@ const count = (org: Org, linkId: string, day: string, opens: number, orgId: stri
   asApp(
     org,
     `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (link_id, day)
+     ON CONFLICT (org_id, link_id, day)
      DO UPDATE SET opens = wayfinding_link_day.opens + EXCLUDED.opens`,
     [linkId, day, orgId, opens],
   );
@@ -770,6 +770,37 @@ describe('what the runtime role can do with a map', () => {
         [mapId],
       ),
     ).toEqual([{ deleted: true, published_version_id: versionId }]);
+  });
+
+  it('keeps what is written for a deleted map, and never shows or answers it', async () => {
+    // The guard holds the map's own row. The routes name a map WHERE deleted_at IS NULL, so
+    // they add nothing to a deleted one; a write that did would change nothing a visitor sees.
+    const { mapId, versionId } = await publishedMap(a);
+    await asApp(a, 'UPDATE wayfinding_map SET deleted_at = now() WHERE id = $1', [mapId]);
+    const later = await newVersion(a, mapId);
+    expect((await publish(a, later)).rowCount).toBe(1);
+    const token = newToken();
+    await newLink(a, mapId, { token });
+    // The map cannot name the new version, or any other.
+    expect(await pgViolation(show(a, mapId, later))).toEqual(guarded('wayfinding_map_guard'));
+    expect(
+      await asAdministrator('SELECT published_version_id FROM wayfinding_map WHERE id = $1', [
+        mapId,
+      ]),
+    ).toEqual([{ published_version_id: versionId }]);
+    // And its new link answers no more than its old ones, with wayfinding switched on.
+    await asOwnerIn(a, 'UPDATE organization SET wayfinding_enabled = true WHERE id = $1', [
+      a.orgId,
+    ]);
+    try {
+      expect(
+        await wayfindingLinkByTokenHash(poolAsTx(databaseOn(clients().pool)), sha256(token)),
+      ).toBeNull();
+    } finally {
+      await asOwnerIn(a, 'UPDATE organization SET wayfinding_enabled = false WHERE id = $1', [
+        a.orgId,
+      ]);
+    }
   });
 
   it('cannot delete a row of any of the five tables, or empty one', async () => {
@@ -1236,6 +1267,39 @@ describe('the rules of a document', () => {
     // The same key in two different objects is not a duplicate.
     expect(await violation({ document: Buffer.from('{"a":{"k":1},"b":{"k":2}}') })).toBeNull();
     expect(await violation({ document: Buffer.from('{"a":[{"k":1},{"k":2}]}') })).toBeNull();
+  });
+
+  // To tell that no key is there twice PostgreSQL reads every string, so two escapes that are
+  // JSON and that it cannot hold as text are refused too, in a key or in a value. The map format
+  // refuses both in every label (packages/contracts/src/wayfinding-v2.test.ts), so no checked
+  // map holds one: this is where the database would refuse a document the checker let through.
+  it('holds no NUL escape and no half of a surrogate pair, in any key or value', async () => {
+    for (const document of [
+      '{"a":"\\u0000"}',
+      '{"\\u0000":1}',
+      '{"a":{"b":["x\\u0000y"]}}',
+      '{"a":"\\ud800"}',
+      '{"a":"Gate\\ud8003"}',
+      '{"a":"\\udc00x"}',
+      '{"a":"\\ude00\\ud83d"}',
+      '{"\\ud800":1}',
+    ]) {
+      expect(await violation({ document: Buffer.from(document) }), document).toEqual(json);
+    }
+    // A whole pair, as an escape or as its four bytes, and the other control escapes are text.
+    for (const document of [
+      '{"a":"\\ud83d\\ude00"}',
+      '{"a":"\u{1f600}"}',
+      '{"a":"\\u0001\\n\\u2028"}',
+      '{"a":"\\\\u0000"}',
+    ]) {
+      expect(await violation({ document: Buffer.from(document, 'utf8') }), document).toBeNull();
+    }
+    // The public document is held to the same.
+    const id = await newVersion(a, mapId);
+    expect(
+      await pgViolation(publish(a, id, { publicDocument: Buffer.from('{"a":"\\ud800"}') })),
+    ).toEqual(refused('wayfinding_map_version_public_document_json'));
   });
 
   it('is UTF-8: bytes that are not are refused before any rule is asked', async () => {
@@ -1748,7 +1812,7 @@ describe('a closure', () => {
     );
   });
 
-  it('is cleared with its member and its time together, once', async () => {
+  it('is cleared with its member and its time together, at or after it was made, once', async () => {
     const id = await newClosure(a, mapId);
     const set = (change: string, values: unknown[] = []) =>
       pgViolation(
@@ -1760,6 +1824,9 @@ describe('a closure', () => {
     expect(await set('cleared_at = now(), cleared_by = $2', [b.owner])).toEqual(
       key('wayfinding_closure_cleared_by_fk'),
     );
+    expect(
+      await set("cleared_at = created_at - interval '1 microsecond', cleared_by = $2", [a.owner]),
+    ).toEqual(refused('wayfinding_closure_cleared_after_creation'));
     // Before it is cleared its period may still be changed.
     expect(await set("ends_at = ends_at + interval '1 day'")).toBeNull();
     expect(await set('cleared_at = now(), cleared_by = $2', [a.editor])).toBeNull();
@@ -1850,6 +1917,26 @@ describe('a count of opens', () => {
       key('wayfinding_link_day_link_fk'),
     );
     expect(await of(theirs)).toEqual([]);
+  });
+
+  it("tells nothing about another organisation's link: the same refusal whether or not it was opened that day", async () => {
+    const theirs = await newLink(b, (await publishedMap(b)).mapId);
+    expect((await count(b, theirs, '2026-12-18', 9)).rowCount).toBe(1);
+    // The organisation leads the key, so A's row for B's link would be another row, which the
+    // foreign key refuses: A never meets B's row, on the day it exists or on any other.
+    const refusal = key('wayfinding_link_day_link_fk');
+    expect(await pgViolation(count(a, theirs, '2026-12-18', 1))).toEqual(refusal);
+    expect(await pgViolation(count(a, theirs, '2026-12-19', 1))).toEqual(refusal);
+    expect(
+      await pgViolation(
+        asApp(
+          a,
+          'INSERT INTO wayfinding_link_day (link_id, day, org_id, opens) VALUES ($1, $2, $3, 1)',
+          [theirs, '2026-12-18', a.orgId],
+        ),
+      ),
+    ).toEqual(refusal);
+    expect(await of(theirs)).toEqual([{ day: '2026-12-18', opens: 9 }]);
   });
 });
 
@@ -2004,7 +2091,11 @@ describe('an organisation reaches only its own maps', () => {
     expect(await pgViolation(show(a, mine.mapId, theirs.versionId))).toEqual(
       key('wayfinding_map_published_version_fk'),
     );
+    // On a day their link has no count, and on the day it has one.
     expect(await pgViolation(count(a, theirs.linkId, '2026-12-02', 1))).toEqual(
+      key('wayfinding_link_day_link_fk'),
+    );
+    expect(await pgViolation(count(a, theirs.linkId, '2026-12-18', 1))).toEqual(
       key('wayfinding_link_day_link_fk'),
     );
   });
@@ -2217,6 +2308,9 @@ describe('what the catalogue holds', () => {
     );
     expect(definition('wayfinding_closure_active_idx')).toBe(
       'CREATE INDEX wayfinding_closure_active_idx ON public.wayfinding_closure USING btree (map_id, ends_at) WHERE (cleared_at IS NULL)',
+    );
+    expect(definition('wayfinding_link_day_pkey')).toBe(
+      'CREATE UNIQUE INDEX wayfinding_link_day_pkey ON public.wayfinding_link_day USING btree (org_id, link_id, day)',
     );
     expect(definition('wayfinding_map_version_published_key')).toBe(
       'CREATE UNIQUE INDEX wayfinding_map_version_published_key ON public.wayfinding_map_version USING btree (id, map_id, org_id, published)',
