@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 114
+next_id: 115
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -70,6 +70,7 @@ None.
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | - | 18 Dec |
 | CMS-112 | Wayfinding milestone: indoor and outdoor maps on touch kiosks, phones and screens (docs/wayfinding-plan.md, decisions W1 to W17) | Michael 18 Dec | - | 18 Dec |
 | CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
+| CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
 
 ## In review
 
@@ -620,4 +621,7 @@ from: CMS-110
 - 18 Dec: /licence arrived from main after the CMS-110 audit: check it at 320-430 and 768-1180 px.
 
 ### CMS-113
+from: CMS-112
+
+### CMS-114
 from: CMS-112
