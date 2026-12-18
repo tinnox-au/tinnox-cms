@@ -1,6 +1,8 @@
 # Copied players: detection design
 
-Date: 2026-12-17. Branch: `claude/licence-copied-players-635ddc`. Board: none yet (the work that residual RES-137 and section 3.6 of `docs/licence-phase-1-build-spec.md` leave for later). Status: **PROPOSED**. Nothing is built. Section 8 lists what Michael must approve before anything is.
+Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-copied-players-635ddc`. Board: none yet (the work that residual RES-137 and section 3.6 of `docs/licence-phase-1-build-spec.md` leave for later). Status: **PROPOSED**. Nothing is built. Section 8 lists what Michael must approve before anything is.
+
+**Place in the licence phases.** Michael set the build order on 2026-12-18 ("Yes, that order"): parked screens, trials, the e-mail phase, then this design, step 1 only, then Stripe. So this design takes migration 0030 and control part B26.9, and builds on the e-mail phase's heartbeat change (section 6.1). The revision of 2026-12-18 follows an independent review of the five licence designs side by side: it words the advice by licence state, keeps the heartbeat's audit rule as it is, builds in two steps, shows copies to staff before mail runs, and uses the shared address lists.
 
 **How to read this.** Section 0 is the whole thing in plain words. Section 1 is the problem, and section 2 is what the code does today. Section 3 compares the ways to detect or stop a copy. Section 4 compares what to do when one is found. Section 5 is the recommendation, and section 6 is its design, for the engineers and the reviewer. Section 7 is what it still does not catch. Section 8 lists what needs Michael's yes, and section 9 what was not researched.
 
@@ -11,10 +13,11 @@ Date: 2026-12-17. Branch: `claude/licence-copied-players-635ddc`. Board: none ye
 1. **A copy of a paired player works.** A player's credential is a random token in its storage. Copy the storage (a Chrome profile, or a Linux device's card) and the copy shows the same screen's content on a second screen. The licence counts registrations, so the copy uses no second licence (RES-137).
 2. **Nothing notices today.** A copy's reports are either accepted in turn with the original's, or ignored, and neither leaves a trace. A player's sequence number is its own clock time, so two browser copies take turns and both are accepted. On the Linux device the number can run up to an hour ahead of the clock after a restart, so the other copy's reports are ignored for up to an hour, and an ignored report stores nothing. The only sign is a warning in the log when play records of one screen overlap.
 3. **Recommended: each run of the player gets a random id, and the server watches for two runs that take turns.** A run is one start of the player page. The id is drawn at start and kept only in memory, so a copied profile or card does not carry it. A restart gives a new run, and the old one never comes back. A copy is a second run that keeps coming back. One new field in the heartbeat, and a few new columns in an existing table. No new table, no grant and no `sec.*` function.
-4. **On detection: tell people, do not cut anyone off.** E-mail the organisation's alert addresses and TINNOX staff once, show a notice on the screen's page in the portal, and write an audit row. Revoking stays a person's act. Automatic revocation would also stop the real screen, and could do so at a site nobody visits.
-5. **What it cannot catch.** A player someone has changed, or whose reports someone blocks (with a browser extension, say). Copies where both run software older than the release that sends the id. A copy that only runs while the original is off. Catching a changed player needs the credential bound to the device. The browser player cannot have that; the Raspberry Pi could, with its one-time-programmable key and secure boot. That belongs with the Linux plan's phase 4, not here.
-6. **Rejected for now.** Rotating the credential on every heartbeat would also stop a changed copy that never reports. But a player whose storage lost its newest token (a power cut, a restored backup) would wipe itself and show a pairing code. It also needs a `sec.*` change, a change to the guard that keeps a credential fixed, and either an exemption from auditing or thousands of audit rows per screen per day.
-7. **RES-137 narrows, it does not go.** After the build it says what is detected and what is not (section 7).
+4. **Two steps.** Step 1 records each copy with an audit row and shows it to TINNOX staff: in the staff tool's `licence-list`, in the API's log, and by e-mail once mail runs in production. Step 2 tells the customer, by e-mail to the organisation's licence contacts and with a notice on the screen's page. It is built only after a pilot shows that the threshold makes no false alarms, because a false alarm would tell a paying customer in writing that they copied a player.
+5. **Do not cut anyone off.** Revoking stays a person's act. Automatic revocation would also stop the real screen, perhaps at a site nobody visits. And the advice to revoke and pair again is given only to an organisation that can pair again. A locked organisation, or one with every licence in use, is told to contact TINNOX first: a revoked screen there would stay without content.
+6. **What it cannot catch.** A player someone has changed, or whose reports someone blocks (with a browser extension, say). Copies where both run software older than the release that sends the id. A copy that only runs while the original is off. Catching a changed player needs the credential bound to the device. The browser player cannot have that; the Raspberry Pi could, with its one-time-programmable key and secure boot. That belongs with the Linux plan's phase 4, not here.
+7. **Rejected for now.** Rotating the credential on every heartbeat would also stop a changed copy that never reports. But a player whose storage lost its newest token (a power cut, a restored backup) would wipe itself and show a pairing code. It also needs a `sec.*` change, a change to the guard that keeps a credential fixed, and either an exemption from auditing or thousands of audit rows per screen per day.
+8. **RES-137 narrows, it does not go.** After the build it says what is detected and what is not (section 7).
 
 ## 1. The problem
 
@@ -48,10 +51,14 @@ Each fact below decides something in sections 3 to 6.
 | Play records that share more than a second in one zone of one display are counted and logged as a warning, and stored | `apps/api/src/routes/player.ts:978-986`; `apps/api/src/player-plays.ts:204-234`; threat model section 19 | The only sign of a copy today; RES-123 accepts that a copy doubles counts |
 | The Linux device's page sends the heartbeat; its bundle comes with each signed release, not with the image | `apps/player-web/src/platform/device-platform.ts:14-20`, `:155-160` | A heartbeat change reaches devices by a release, with no new image |
 | The machine identity of a Linux device is a hash of the board's serial number, derived at every boot; the serial is not secret | `infra/player-image/README.md:598-603` | A copied card on another board has another identity, but anything can claim any serial |
-| Customer alerts: confirmed `alert_recipient` addresses, claimed and audited in the display alerts job about once a minute, mailed after the commit | `apps/api/src/alerts.ts:94-155`, `:204-311` | The copy alert can reuse the job, the claim pattern and the recipients |
+| Customer alerts: confirmed `alert_recipient` addresses, claimed and audited in the display alerts job about once a minute, mailed after the commit | `apps/api/src/alerts.ts:94-155`, `:204-311` | The copy jobs can reuse its claim pattern, and step 2 can be a step of the job itself |
 | Staff alerts: `PLAYER_UPDATE_ALERT_EMAILS`, the player update alert | `apps/api/src/config.ts:228`; `apps/api/src/alerts.ts:322-406` | The pattern for a TINNOX staff list |
 | The alert job runs only with a mail server, and production refuses one until `REVIEWED_SMTP_HOSTS` lists it | RES-114; `docs/linux-player-update-design.md:674` | Until then a copy alert would not run in production (section 7) |
 | Revoking is "Revoke player", for Owners and Admins (`screen.pair`) | `apps/api/src/auth/permissions.ts:166-170`; `packages/domain/src/permissions.ts:41-45` | The action the alert points to |
+| A pairing claim needs an active organisation and a free licence. A revoked screen no longer counts as in use, so pairing it again counts it again | `docs/licence-phase-1-build-spec.md` section 6.2; `docs/player-protocol-v1.md` section 3 | "Revoke and pair again" leaves a screen without content in a locked organisation or one over its limit (section 6.4) |
+| A route or job states either the audit actions it writes or one reason it writes none, never both. The heartbeat states none, for telemetry, and the change refuses an action its statement does not name | `apps/api/src/route-audit.ts:47-52`, `:165`; `packages/db/src/change.ts:327-343` | The heartbeat cannot write an audit row on some of its runs without a change to that rule (section 6.4) |
+| The staff tool's `licence-list` reads the licences inside the one organisation it names | `scripts/lib/provision.ts:1385-1409` | It can show that organisation's copies too, with no new grant |
+| The session's licence summary gives every role the state and the screens in use against the limit | `packages/contracts/src/licence.ts:124-134` | The portal notice can choose its advice by licence state |
 
 ## 3. The ways to detect or stop a copy
 
@@ -196,10 +203,10 @@ Read on 17 December 2026, vendors' and standards bodies' own pages only.
 
 | Response | For | Against | Recommended |
 |---|---|---|---|
-| E-mail the organisation's confirmed alert addresses | A customer who did not copy the player learns of it; the e-mail says what to do | A customer who copied on purpose ignores it; needs mail in production (RES-114) | **Yes** |
-| E-mail TINNOX staff | Licences are TINNOX's business; staff can contact the customer; it reaches staff for every organisation, which no staff command can list today | Staff work; staff addresses are configuration | **Yes** |
-| A notice on the screen's page in the portal | Visible without mail; stays while copies run | A portal change, and a role-dependent sentence | **Yes** |
-| An audit row | The record of each episode, read by Owners and Admins in the activity log, with or without mail | Two more actions: one at detection, one for the e-mail | **Yes** (D3) |
+| An audit row | The record of each episode, with or without mail | Owners and Admins read it in the activity log, so its words must accuse nobody | **Yes, step 1** (D3) |
+| Show TINNOX staff | Licences are TINNOX's business, and staff can contact the customer | Until mail runs in production, only the staff tool and the API's log can show it | **Yes, step 1**: `licence-list`, the log, and the staff list's e-mail once mail runs |
+| E-mail the organisation's licence contacts | A customer who did not copy the player learns of it, and the e-mail says what to do | A false alarm accuses a paying customer in writing; a customer who copied on purpose ignores it; needs mail in production (RES-114) | **Yes, step 2**, after a pilot confirms the threshold |
+| A notice on the screen's page in the portal | Visible without mail, and stays while copies run | The same risk as the e-mail; a role-dependent sentence | **Yes, step 2** |
 | Revoke automatically | Stops every copy at once | Also stops the real screen, which shows a pairing code, perhaps at a site nobody visits. The customer must pair again, and may copy again. A false alarm costs a dark screen | **No**. A person revokes |
 | Count a detected copy as a screen in use | A copy then uses a licence, for new claims | A change to `sec.screens_in_use`, and it does not stop publishing to an organisation over its limit (RES-138) | **Not now**. Decide with real cases |
 | Refuse the copy | Stops it | Only C1 or D can do this | Not with B |
@@ -207,19 +214,21 @@ Read on 17 December 2026, vendors' and standards bodies' own pages only.
 ## 5. Recommendation
 
 1. **Build option B**: a run id in the heartbeat, and the server counts returns (section 6).
-2. **On detection**: one e-mail per episode to the organisation's confirmed alert addresses and to TINNOX staff, one audit row, and a notice on the screen's page. No automatic revocation, and no automatic licence charge.
-3. **Keep A4**, the play record overlap, as the log line it is. Build no A1, A2 or A3.
-4. **Do not build C or D now.** Record D3b and D4 for the Linux plan's phase 4, beside encryption at rest (RES-104) and the hardware roots (CMS-64): it is the one measure that stops a changed copy of a Linux device. Revisit C1 only if changed copies are found.
-5. **Narrow RES-137** to what B does not see (section 7), with the same owner and review date.
+2. **Step 1, on detection**: one audit row per episode, written by a job that runs with or without mail; the episode in `licence-list` and in the API's log; one e-mail to the TINNOX staff list once mail runs.
+3. **Step 2, after a pilot confirms the threshold**: one e-mail per episode to the organisation's licence contacts, and a notice on the screen's page, each worded by licence state. No automatic revocation in either step, and no automatic licence charge.
+4. **Keep A4**, the play record overlap, as the log line it is. Build no A1, A2 or A3.
+5. **Do not build C or D now.** Record D3b and D4 for the Linux plan's phase 4, beside encryption at rest (RES-104) and the hardware roots (CMS-64): it is the one measure that stops a changed copy of a Linux device. Revisit C1 only if changed copies are found.
+6. **Narrow RES-137** to what B does not see (section 7), with the same owner and review date.
 
-Why B. It catches every copy made by copying, which is all a customer needs to do to save a licence, on both players and on any network. Its false alarms need events that do not happen in practice. It needs one heartbeat field, a few columns on a table the heartbeat already writes, and no new table, grant, lock name or `sec.*` function. It never refuses a report and never touches the credential, so it cannot unpair a real screen.
+Why B. It catches every copy made by copying, which is all a customer needs to do to save a licence, on both players and on any network. Its false alarms need events that do not happen in practice. It needs one heartbeat field, a few columns on a table the heartbeat already writes, and one small job, with no new table, grant or `sec.*` function. It never refuses a report and never touches the credential, so it cannot unpair a real screen.
 
 ## 6. Design of option B
 
 ### 6.1 The protocol
 
 - **The field.** `run`: a UUID, the id the page drew when it started. Required in the new version.
-- **The version.** A new heartbeat version: version 2 plus `run`. DEC-40 says "the Linux player's telemetry becomes heartbeat version 3", and that work is deferred (`docs/linux-player-build-plan.md` section "Phase 4"). Two ways (item 2 of section 8): number this version 3, and give the telemetry the next free number when it is designed, which changes one clause of DEC-40; or number this version 4 and leave 3 to the telemetry, with no change to DEC-40.
+- **The version.** A new heartbeat version: version 2 plus `run`. The e-mail phase, built before this, changes the heartbeat without a new version: where a report names a publication, it also accepts the screen's holding id (its design, on branch `claude/licence-email-phase-76f996`, section 6.5). DEC-40 says "the Linux player's telemetry becomes heartbeat version 3", DEC-46 puts the LED output report in heartbeat version 3 (CMS-85), and both are deferred. Two ways (item 2 of section 8): number this version 3, and give the later work the next free number, which changes a clause of DEC-40 and of DEC-46; or number this version 4 and leave 3 reserved.
+- **"Version 2 or later".** Every test of the version that means "a report that can carry an emergency message" reads "2 or later", not "2": `apps/api/src/routes/player.ts:798` and `claimedEmergencyId` (`packages/domain/src/delivery-state.ts:128-131`) today, and any the e-mail phase adds.
 - **The reply** is the version 2 reply, unchanged. The new version carries `emergency` as version 2 does, and `reported_schema_version` stores it with no migration (0020 made it a bound, not a list). Two places test for version 2 exactly and must test for 2 or more: `apps/api/src/routes/player.ts:798` and `claimedEmergencyId` (`packages/domain/src/delivery-state.ts:128-131`). Otherwise a report in the new version would get the version 1 reply, with no `emergency`, which the player refuses.
 - **Ignored reports.** A report ignored for a stale `seq` still records its run (section 6.3). It still changes nothing else, and its answer is unchanged.
 - **Every other rule** of versions 1 and 2 holds unchanged: sequence, display, publications, shape, lock wait, rate limit, emergency messages.
@@ -244,18 +253,19 @@ Why B. It catches every copy made by copying, which is all a customer needs to d
 | `run_returns_since` | `timestamptz` | Start of the current 10-minute window |
 | `copies_first_seen_at` | `timestamptz` | Start of the current episode |
 | `copies_last_seen_at` | `timestamptz` | Latest time the threshold was met |
-| `copies_alerted_for` | `timestamptz` | The `copies_first_seen_at` of the episode the alert job claimed (section 6.4) |
+| `copies_recorded_for` | `timestamptz` | The `copies_first_seen_at` of the episode the `copy_episodes` job recorded (step 1, section 6.4) |
+| `copies_alerted_for` | `timestamptz` | The `copies_first_seen_at` of the episode the display alerts job mailed to the customer (step 2; unused until then) |
 
 With checks that NULL cannot pass (written `IS TRUE`, or on `NOT NULL` columns), or the catalogue test asks for entries in `packages/db/test/catalogue/null-passing-checks.ts` (CX-02): the two arrays of equal length, at most 16; `run_returns` `NOT NULL DEFAULT 0`, 0 or more. One partial index, on `(org_id)` where `copies_first_seen_at` is set, so the alert job's claim reads only displays with an episode (`display_delivery` has no index on `org_id` today).
 
-**The rule**, a pure function in `packages/domain` (beside `reduceHeartbeat`), run on every report that passed the credential, the display check, the publication check and the schema, accepted or ignored as stale:
+**The rule**, a pure function in `packages/domain` (beside `reduceHeartbeat`), run on every report that passed every check that can refuse it: the credential, the schema, the display, and the publications, which since the e-mail phase accept the screen's holding id. It runs for a report accepted or ignored as stale:
 
 1. A report of a registration other than `reporting_registration_id` (a new pairing) starts afresh: every run column is cleared, and so are the three `copies_*` columns.
 2. Entries of `recent_runs` older than 10 minutes are dropped.
 3. The report's run is X (`null` for a report without one). The previous report's run is the first entry of `recent_runs`.
 4. **A return**: X differs from the previous run, and X is in `recent_runs`. Then, if `run_returns_since` is more than 10 minutes ago or empty, the window restarts (`run_returns = 1`, `run_returns_since = now`); otherwise `run_returns` goes up by one.
 5. X moves to the front of `recent_runs`, with its time in `recent_runs_at` set to now, and the oldest entry beyond 16 is dropped.
-6. **Copies seen**: `run_returns` reaches 10 within its window. A new episode starts (`copies_first_seen_at = now`) if `copies_first_seen_at` is empty, or the previous `copies_last_seen_at` is more than 24 hours old. Then `copies_last_seen_at = now`. The report that starts an episode also writes one audit row (below).
+6. **Copies seen**: `run_returns` reaches 10 within its window. A new episode starts (`copies_first_seen_at = now`) if `copies_first_seen_at` is empty, or the previous `copies_last_seen_at` is more than 24 hours old. Then `copies_last_seen_at = now`. The `copy_episodes` job records the new episode (section 6.4).
 7. "Now" is the API's clock at receipt, as `last_heartbeat_at` is. No player time takes part.
 
 **The numbers, checked.**
@@ -269,71 +279,41 @@ With checks that NULL cannot pass (written `IS TRUE`, or on `NOT NULL` columns),
 
 - An accepted report: the existing `UPDATE` (`apps/api/src/routes/player.ts:844-869`) also writes the run columns, under the same condition that the registration is still active.
 - An ignored report: one new `UPDATE` of the run columns only, under the same condition. Today such a report writes nothing.
-- Audit: the heartbeat stays telemetry (D3), except for the report that starts an episode. That change writes one `display.copies_seen` row (actor the player's registration, object the display, detail the return count), so a copy is on record without mail. The heartbeat's statement in `OTHER_ROUTE_AUDIT` (`apps/api/src/route-audit.ts:165`, today `noAudit('telemetry')`) gains that action.
+- Audit: none. The heartbeat stays telemetry (D3), and its statement is unchanged. The `copy_episodes` job records each episode (section 6.4), as the offline alert's job records a screen that stopped reporting.
 - No log line per report. One `warn` line, with the display, the registration and the count, when an episode starts.
 
-**The status view.** `GET /api/displays/:id/status` gains `copies: { firstSeenAt, lastSeenAt } | null`, set while `copies_last_seen_at` is less than 24 hours old and belongs to the active registration. It is a contract change (`DeliveryStatusViewSchema`, `packages/contracts/src/status.ts:36`). The schema is also the item of `GET /api/displays/status` (`packages/contracts/src/status.ts:80-83`), and the portal checks responses against it strictly (`apps/portal/src/api/endpoints.ts`, `apps/portal/src/api/client.ts`). So a portal tab opened before the release shows errors on the screen pages until it is reloaded: a release note, as licence phase 1 had.
+**The status view (step 2).** `GET /api/displays/:id/status` gains `copies: { firstSeenAt, lastSeenAt } | null`, set while `copies_last_seen_at` is less than 24 hours old and belongs to the active registration. It is a contract change (`DeliveryStatusViewSchema`, `packages/contracts/src/status.ts:36`). The schema is also the item of `GET /api/displays/status` (`packages/contracts/src/status.ts:80-83`), and the portal checks responses against it strictly (`apps/portal/src/api/endpoints.ts`, `apps/portal/src/api/client.ts`). So a portal tab opened before the release shows errors on the screen pages until it is reloaded: a release note, as licence phase 1 had.
 
-### 6.4 The alert
+### 6.4 Recording, staff and customers
 
-**The claim.** A new step of the display alerts job (`apps/api/src/alerts.ts`), in a change of its own after the update alerts, so its failure costs only itself:
+#### Step 1: record every episode, and show it to staff
+
+**Why a job, not the heartbeat.** A route or job states either the audit actions it writes or one reason it writes none, never both (`apps/api/src/route-audit.ts:47-52`). The heartbeat states none, for telemetry (`:165`). The change refuses an action its statement does not name, and refuses "telemetry" from a route whose statement is not that reason (`packages/db/src/change.ts:327-343`). So the heartbeat cannot write an audit row on the runs that start an episode without changing that rule. Instead, a job records the episode, as the offline alert's job records a screen that stopped reporting. The rule is unchanged. Changing it is the other way, in item 5 of section 8.
+
+**The job.** `copy_episodes`, a new row of `JOB_AUDIT` (`apps/api/src/route-audit.ts:223`) that states `display.copies_seen`.
+
+- **When it runs.** About once a minute, from `apps/api/src/main.ts`, beside housekeeping, **whether or not a mail server is configured**. The display alerts loop starts only with one (`apps/api/src/main.ts:196-197`, RES-114), so in production today it never runs.
+- **How it runs.** Under a session lock of its own, a new name `copy_episodes` in `SessionLock` (`packages/db/src/session-lock.ts:24`), so that several API processes do not make the same pass. It goes over every organisation that `sec.display_alert_orgs` lists, an existing function whose register entry gains this caller. For each organisation it makes one change (`changeAsJob`):
 
 ```sql
-UPDATE display_delivery dd SET copies_alerted_for = dd.copies_first_seen_at
+UPDATE display_delivery dd SET copies_recorded_for = dd.copies_first_seen_at
 WHERE dd.org_id = app_org_id()
   AND dd.copies_first_seen_at IS NOT NULL
-  AND dd.copies_alerted_for IS DISTINCT FROM dd.copies_first_seen_at
-  AND dd.copies_last_seen_at > now() - interval '24 hours'
+  AND dd.copies_recorded_for IS DISTINCT FROM dd.copies_first_seen_at
   AND EXISTS (SELECT 1 FROM player_registration pr
               WHERE pr.id = dd.reporting_registration_id AND pr.org_id = dd.org_id
                 AND pr.revoked_at IS NULL)
-RETURNING dd.display_id
+RETURNING dd.display_id, dd.copies_first_seen_at
 ```
 
-One claim per episode, so one e-mail per episode. The claim compares the episode's own time with itself, not with the job's clock, so two servers whose clocks differ cannot claim one episode twice (the offline alert claims by `offline_since` the same way). It claims only an episode seen in the last 24 hours, by the database's clock. So when mail is first turned on in production, episodes recorded before then are not all mailed at once. A revocation that commits while the claim runs can still let one e-mail go, as the offline alert's own shortcut says. The claim takes row locks on `display_delivery`, the first job to do so: heartbeats wait behind its short transaction (5 s at most, then 503). An episode that goes on raises nothing more, and the notice stays in the portal.
+- **One claim per episode.** The claim compares the episode's own time with itself, not with the job's clock, so two servers whose clocks differ cannot claim one episode twice. The offline alert claims by `offline_since` the same way.
+- **The audit row.** Each claim writes one `display.copies_seen` row before `COMMIT`: actor `system`, object the display, result `success`, detail `{ staff }` (the number of staff addresses mailed, 0 without mail). Owners and Admins read it in the activity log. Its words there accuse nobody: "Two running copies of this screen's player were seen" (item 8).
+- **The log.** One `warn` line per claim, with the organisation id, the display id and the first-seen time. Until mail runs in production, this is the one place where staff can see every organisation's copies.
+- **Staff e-mail.** Once mail is configured: after the commit, one e-mail to each address of the TINNOX staff list for licence matters (shared decision 7). The e-mail phase proposes `LICENCE_STAFF_EMAILS`; this design adds no setting of its own. With no mail server, nothing is sent, and the claim and its row still commit.
+- **Locks.** The claim takes row locks on `display_delivery`, the first job to do so. Heartbeats wait behind its short transaction, for at most 5 s, then answer 503.
+- **A concurrent revocation.** One that commits while the claim runs can still let the claim through, as the offline alert's own shortcut says. The cost is one stray row and one staff e-mail.
 
-**The audit rows.** Two new actions (item 6 of section 8):
-
-- `display.copies_seen`, written by the heartbeat's change that starts an episode (section 6.3). It is on record without mail.
-- `display.copy_alert`, written by `changeAsJob` before `COMMIT`, with the claim: actor `system`, object the display, result `success`, detail `{ recipients, staff }` (two counts, no address, no run id).
-
-Each needs:
-
-- its name in `AUDIT_ACTIONS` and a closed detail type (`packages/contracts/src/audit.ts`);
-- its statement: the heartbeat's entry in `OTHER_ROUTE_AUDIT`, or `OFF_ROUTE_AUDIT` and `JOB_AUDIT.display_alerts` (`apps/api/src/route-audit.ts:165`, `:181`, `:223`);
-- its words in the portal's activity log (`apps/portal/src/lib/activity.ts`);
-- a case in `tests/integration/audit-failure.test.ts`.
-
-No migration: the action column's check is a pattern.
-
-**The e-mails**, sent after the commit, at most once, unretried, as the other alerts:
-
-- To each confirmed `alert_recipient` address of the organisation, whatever the screen's own alert settings: those are for "not reporting", and a copy is another matter.
-- To each address of a new staff list, `PLAYER_COPY_ALERT_EMAILS` (item 7). With no staff list, the customer's e-mail still goes, and the job logs one error per organisation, as the update alert does.
-
-**Draft: to the organisation.**
-
-```
-Subject: Screen player running twice: <screen name>
-
-Screen: <screen name>
-Site: <site name>
-Organisation: <organisation name>
-First seen: <time at the site>
-
-Two copies of this screen's player have been reporting at the same time. They share
-one pairing, so the second copy shows this screen's content on another device or
-browser without being paired as a screen of its own.
-
-If you meant to add a screen, add it in TINNOX CMS and pair it there: each screen
-needs its own pairing, and uses one of your licences.
-If nobody copied the player on purpose, an Owner or Admin can open the screen and
-choose "Revoke player", then pair the screen again. Revoking stops every copy.
-
-Open the screen: <link>
-
-<the usual footer>
-```
+**The staff tool.** `licence-list --org <id>` (`scripts/lib/provision.ts:1385-1409`) also prints the organisation's copy episodes from the last 30 days: screen, site, first seen and last seen. It reads them inside the named organisation, as it reads the licences: no grant, no audit row, no new command.
 
 **Draft: to TINNOX staff.**
 
@@ -347,68 +327,216 @@ First seen: <UTC time>
 
 Two runs of this screen's player have been reporting in turn. Both use one
 registration, which uses one licence. The reports are the player's own:
-nothing on the server confirms what a panel shows.
+nothing on the server confirms what a panel shows. The customer has not
+been told.
 ```
 
-The subject of the staff e-mail names no customer text, as the update alert's does (`apps/api/src/alerts.ts:501-509`).
+The subject names no customer text, as the update alert's does (`apps/api/src/alerts.ts:501-509`). "The customer has not been told" becomes "The organisation's licence contacts have been told" in step 2.
 
-### 6.5 The portal
+#### Step 2: tell the customer
 
-On the screen's Overview tab (`apps/portal/src/features/displays/detail/OverviewTab.tsx`), while `copies` is set:
+**When.** After a pilot has run step 1 long enough to show that the threshold (item 4) raises no false alarm. Until then, no customer e-mail and no portal notice, because a false alarm would tell a paying customer in writing that they copied a player. The other way is to build step 2 now behind a runtime setting that starts off (item 11).
 
-- For Owners and Admins: "Two copies of this screen's player have been reporting at the same time (first seen \<time\>, last seen \<time\>). If nobody copied it on purpose, revoke the player and pair the screen again. Revoking stops every copy."
-- For Editors and Viewers: the same first sentence, then "If nobody copied it on purpose, ask an Owner or Admin to revoke the player."
+**The claim.** A new step of the display alerts job (`apps/api/src/alerts.ts`), in a change of its own after the update alerts, so its failure costs only itself. That job runs only with mail.
 
-A role-dependent sentence, which section 5 of `AGENTS.md` asks a reviewer to check. Under the dialog and page scans, with a Viewer case.
+```sql
+UPDATE display_delivery dd SET copies_alerted_for = dd.copies_first_seen_at
+WHERE dd.org_id = app_org_id()
+  AND dd.copies_first_seen_at IS NOT NULL
+  AND dd.copies_alerted_for IS DISTINCT FROM dd.copies_first_seen_at
+  AND dd.copies_last_seen_at > now() - interval '24 hours'
+  AND EXISTS (SELECT 1 FROM player_registration pr
+              WHERE pr.id = dd.reporting_registration_id AND pr.org_id = dd.org_id
+                AND pr.revoked_at IS NULL)
+RETURNING dd.display_id
+```
+
+- **Recent episodes only.** It claims an episode seen in the last 24 hours, by the database's clock. So when mail is first turned on in production, older episodes are not all mailed at once.
+- **The audit row.** Each claim writes one `display.copy_alert` row: actor `system`, object the display, result `success`, detail `{ recipients }`.
+- **Who gets it.** The organisation's licence contacts (shared decision 6: one address list for every licence matter, which TINNOX staff record from the order; built by the e-mail phase). Not the screen alert addresses: those are for "not reporting". With no licence contact, nothing is sent. The claim and its row still commit, with `recipients: 0`, and staff have the episode from step 1.
+- **One per episode.** An episode that goes on raises nothing more, and the notice stays in the portal.
+
+**The advice depends on the licence state.** The job works the state out when it sends (`licenceStateOf`, `packages/domain/src/licence.ts`), from the screens in use against the limit. A pairing claim needs an active organisation and a free licence, and a revoked screen no longer counts as in use (section 2). So:
+
+- **Active, with a licence free** (screens in use below the limit): revoke the player and pair the screen again.
+- **Try-out, locked, or every licence in use:** contact TINNOX before revoking. Pairing again would be refused: in try-out or locked for want of a licence, over the limit for want of a free one. At the limit, another claim could take the licence the revocation frees. The screen would stay without content until TINNOX helps.
+
+**Draft: to the organisation's licence contacts.**
+
+```
+Subject: Screen player running twice: <screen name>
+
+Screen: <screen name>
+Site: <site name>
+Organisation: <organisation name>
+First seen: <time at the site>
+
+Two copies of this screen's player have been reporting at the same time. They
+share one pairing, so the second copy shows this screen's content on another
+device or browser without being paired as a screen of its own. Each screen
+needs its own pairing, and uses one of your licences.
+
+[Active, with a licence free:]
+If nobody copied the player on purpose, an Owner or Admin can open the screen
+and choose "Revoke player", then pair the screen again. Revoking stops every
+copy.
+
+[Otherwise:]
+If nobody copied the player on purpose, contact TINNOX before you revoke it.
+Your organisation cannot pair a screen again at the moment, so a revoked
+screen would stay without content until it can.
+
+Open the screen: <link>
+
+You receive this because TINNOX has this address as a licence contact of
+<organisation name>. To change it, ask TINNOX.
+```
+
+The footer is the e-mail phase's footer for licence contacts.
+
+**Audit actions, both steps** (item 7). Each needs:
+
+- its name in `AUDIT_ACTIONS` and a closed detail type (`packages/contracts/src/audit.ts`);
+- its row in `OFF_ROUTE_AUDIT` and its job's row of `JOB_AUDIT` (`apps/api/src/route-audit.ts:181`, `:223`);
+- its words in the portal's activity log (`apps/portal/src/lib/activity.ts`);
+- a case in `tests/integration/audit-failure.test.ts`.
+
+No migration: the action column's check is a pattern. The names follow shared decision 11. If that settles on `org.licence_*`, they are `org.licence_copies_seen` and `org.licence_copy_alert`, with the display as their object.
+
+### 6.5 The portal (step 2)
+
+On the screen's Overview tab (`apps/portal/src/features/displays/detail/OverviewTab.tsx`), while `copies` is set. Every role sees the first sentence:
+
+> Two copies of this screen's player have been reporting at the same time (first seen ⟨time⟩, last seen ⟨time⟩).
+
+Then one sentence, by role and licence state, read from the session's licence summary (`packages/contracts/src/licence.ts:124-134`):
+
+- **Owners and Admins, active with a licence free:** "If nobody copied it on purpose, revoke the player and pair the screen again. Revoking stops every copy."
+- **Owners and Admins, otherwise:** "If nobody copied it on purpose, contact TINNOX before revoking: your organisation cannot pair a screen again at the moment, so this screen would stay without content."
+- **Editors and Viewers:** "If nobody copied it on purpose, tell an Owner or Admin."
+
+This is a role- and state-dependent sentence, which section 5 of `AGENTS.md` asks a reviewer to check. It is covered by the dialog and page scans, with a Viewer case and one case per state. Parked screens, built first, may change what "in use" means; the notice follows whatever the summary says.
 
 ### 6.6 Tests
 
-- **Domain, unit and property tests** of the rule: alternating runs reach the threshold; restarts, crash loops and one late report never do; "none" counts as a run; a new registration starts afresh; the window and the 24-hour episode; 16 runs.
-- **API, integration** (a private database, never the shared `tinnox_test`): two runs sending in turn open an episode within the threshold, with one `display.copies_seen` row; reports ignored as stale count, as two Linux copies after a restart send them; a restart opens none; a revoked registration's report writes nothing; a re-pairing clears the state; versions 1 and 2 still answer as before; a report in the new version gets the version 2 reply with `emergency`; the new version's 400 for a missing or malformed `run`.
-- **Alert, integration**: one claim, one audit row, one e-mail per address and per staff address, once per episode; a new episode after 24 hours; nothing for an episode last seen more than 24 hours ago; nothing for a revoked registration; no staff list.
-- **Portal, component and accessibility**: the notice for each role.
-- **End to end**: the test T7 has always named, "two contexts with one token": two browser contexts with one copied player storage, and the alert e-mail in the test mailer.
-- **Mutations** (`docs/security/mutations.json`): the rule ignores returns; ignored reports do not count; a new registration keeps the old state; the claim ignores the episode.
+**Step 1.**
+
+- **Domain, unit and property tests** of the rule:
+  - alternating runs reach the threshold;
+  - restarts, crash loops and late reports never do;
+  - "none" counts as a run;
+  - a new registration starts afresh;
+  - the window and the 24-hour episode;
+  - 16 runs.
+- **API, integration**, on a private database (never the shared `tinnox_test`):
+  - two runs sending in turn open an episode within the threshold;
+  - reports ignored as stale count, as two Linux copies send them after a restart;
+  - a restart opens none;
+  - a revoked registration's report writes nothing;
+  - a re-pairing clears the state;
+  - versions 1 and 2 still answer as before;
+  - a report in the new version gets the version 2 reply with `emergency`;
+  - a report naming the screen's holding id still counts its run;
+  - the new version's 400 for a missing or malformed `run`.
+- **The job, integration:**
+  - one claim and one `display.copies_seen` row per episode, with or without a mailer;
+  - one staff e-mail per address once mail is configured;
+  - a new episode after 24 hours;
+  - nothing for a revoked registration.
+- **The staff tool:** `licence-list` prints the episodes of the named organisation only.
+- **End to end:** the test T7 has always named, "two contexts with one token". Two browser contexts run with one copied player storage, and the job's audit row appears.
+- **Mutations** (`docs/security/mutations.json`):
+  - the rule ignores returns;
+  - ignored reports do not count;
+  - a new registration keeps the old state;
+  - the job claims an episode twice;
+  - the job needs a mailer.
+
+**Step 2.**
+
+- **Integration:**
+  - one claim, one `display.copy_alert` row and one e-mail per licence contact, once per episode;
+  - nothing for an episode last seen more than 24 hours ago;
+  - the advice by licence state: active with a licence free, at the limit, over it, locked, try-out;
+  - no licence contact.
+- **Portal, component and accessibility:** the notice for each role and state.
+- **Mutation:** the advice ignores the licence state.
 
 ### 6.7 Build slices
 
-1. **Contracts and domain**: the new heartbeat version, the rule, the status field. No behaviour change.
-2. **Migration and API**: the columns (migration number: the next free one when the slice merges; sibling licence branches may take 0027 first), the writes, `display.copies_seen`, the version tests that become "2 or more", the status view.
-3. **The alert**: the claim, the audit action, the staff list, the e-mails.
-4. **The portal notice.**
-5. **The player**: the run and the new version, a `player-web` release, then a device release.
-6. **Registers**: the protocol document (section 8 of `docs/player-protocol-v1.md`), T7 and T23, a control part (item 11), RES-137 narrowed, and the acceptance and end-to-end tests.
+**Step 1** (fourth in the build order, after the e-mail phase):
 
-The API (slices 1 to 4) ships before any player that sends the new version (slice 5).
+1. **Contracts and domain**: the new heartbeat version and the rule. No behaviour change.
+2. **Migration 0030 and the heartbeat**:
+   - the columns and the writes, ignored reports included;
+   - the version tests that become "2 or later";
+   - the run counted after the holding-id check.
+3. **The job**:
+   - `copy_episodes`, its loop in `apps/api/src/main.ts` that needs no mailer, and its lock;
+   - `display.copies_seen`;
+   - the staff e-mail;
+   - the log line;
+   - the episodes in `licence-list`.
+4. **The player**: the run and the new version. A `player-web` release, then a device release.
+5. **Registers for step 1**:
+   - the protocol document (section 8 of `docs/player-protocol-v1.md`);
+   - T7 and T23;
+   - control part B26.9;
+   - RES-137 narrowed to its step 1 text;
+   - RES-114 widened;
+   - the acceptance and end-to-end tests.
+
+The API (slices 1 to 3) ships before any player that sends the new version (slice 4).
+
+**The pilot.** Step 1 runs at the pilot's sites. The returns of every registration are logged, and the episodes are read with staff. Step 2 starts only on Michael's word that the threshold held.
+
+**Step 2:**
+
+6. **The customer claim**, `display.copy_alert`, the texts by state, the status field and the portal notice, with the release note to reload open portal tabs (grouped with other releases, shared decision 13). RES-137 then takes its step 2 text.
 
 ## 7. What it still does not catch: RES-137 narrowed
 
-Proposed text of RES-137 after the build (item 10):
+Proposed text of RES-137 after step 1 (item 16):
 
-> A copied player uses no second licence. A copy is detected when both copies run a release that sends a run id, or one does and the other runs an older release, and both report at the same time (docs/licence-copied-players-design.md section 6). The detection is audited, and the organisation's alert addresses and TINNOX staff are e-mailed once. Not detected: a changed player (one that sends no heartbeat, or a new run with every report); a browser extension or filtering proxy that blocks the heartbeats; a copy that is offline; two copies that both run a release older than the run id; a copy that runs only while the original is off; more than 16 copies of one registration reporting in a strict cycle. A detected copy keeps working until a person revokes the player. Until the alert job runs in production (RES-114), no e-mail goes: a copy shows in the portal, the audit log and the API's log. Binding the credential to the device would close the gap of a changed player on the Linux device (the Raspberry Pi's one-time-programmable key with secure boot, or a TPM, phase 4 of docs/linux-player-build-plan.md); the browser player cannot be bound.
+> A copied player uses no second licence. A copy is detected when both copies run a release that sends a run id, or one does and the other runs an older release, and both report at the same time (docs/licence-copied-players-design.md section 6). Each episode is recorded with an audit row, which Owners and Admins read in the activity log, and shown to TINNOX staff: in licence-list, in the API's log, and by e-mail once mail runs in production (RES-114). The customer is not e-mailed, and no notice is shown, until step 2. Not detected:
+> - a changed player (one that sends no heartbeat, or a new run with every report);
+> - a browser extension or filtering proxy that blocks the heartbeats;
+> - a copy that is offline;
+> - two copies that both run a release older than the run id;
+> - a copy that runs only while the original is off;
+> - more than 16 copies of one registration reporting in a strict cycle.
+>
+> A detected copy keeps working until a person revokes the player. Binding the credential to the device would close the gap of a changed player on the Linux device (the Raspberry Pi's one-time-programmable key with secure boot, or a TPM, phase 4 of docs/linux-player-build-plan.md). The browser player cannot be bound.
+
+After step 2, the sentence on the customer becomes: "The organisation's licence contacts are e-mailed once per episode, and the screen's page shows a notice; both advise revoking only when the organisation can pair the screen again."
 
 ## 8. What needs Michael's yes
 
-Each item has a recommendation. Nothing is built until he answers.
+Each item has a recommendation. Nothing is built until he answers. Items 6 to 9 are step 1's own; items 11 to 14 are step 2's.
 
 | # | Item | Recommended | The other way |
 |---|---|---|---|
-| 1 | **The approach**: option B, two runs taking turns (sections 3.2 and 5) | Yes | C1 (rotate the token: stops changed copies, risks unpairing real screens); A4 as an alert (no protocol change, weaker); nothing (keep RES-137 as it is) |
-| 2 | **Protocol amendment**: a new heartbeat version, version 2 plus `run`, reply unchanged, fallback to 2 then 1; an ignored report records its run (section 6.1) | Yes, as version 3. Two decided rows already name version 3 for later work: DEC-40 ("the Linux player's telemetry becomes heartbeat version 3") and DEC-46 (the LED output report, CMS-85), and so does `docs/player-protocol-v1.md:454`. All three would then say "a later heartbeat version", in words Michael approves. A later version carries `run` either way | Version 4, leaving 3 reserved and the decisions unchanged. The later version 3 must then carry `run` too, or devices that send it lose detection |
-| 3 | **Migration**: seven columns, their checks (none that NULL passes) and one partial index on `display_delivery` (section 6.3), with a `-- Locks:` line and a `db/upgrade-tests.json` entry. No new table, no grant (`tinnox_app` already holds table-wide `INSERT`, `SELECT` and `UPDATE` on it), no `sec.*` function, no trigger | Yes | A table of its own, which needs grants |
-| 4 | **The numbers**: 10 returns in 10 minutes; up to 16 runs remembered; an episode ends after 24 hours without copies seen | Yes, to be tuned from what the pilot shows | Other numbers |
-| 5 | **On detection** (section 4): e-mail the organisation's confirmed alert addresses, whatever the screen's alert settings, and TINNOX staff; a portal notice; no automatic revocation; no licence counted | Yes | Staff only; or revoke automatically (not recommended) |
-| 6 | **Two new audit actions** (section 6.4): `display.copies_seen`, written by the heartbeat that starts an episode (detail: the return count), and `display.copy_alert`, written by the display alerts job (system; detail: the two recipient counts). With their contract types, statements, activity-log words and audit-failure cases. The heartbeat's statement changes from "telemetry, no audit" to "telemetry, and this one action" | Yes | `display.copy_alert` alone: then nothing is on record until mail runs in production (RES-114) |
-| 7 | **New runtime setting** `PLAYER_COPY_ALERT_EMAILS`, a name in `RUNTIME_ENV_NAMES`, for the staff addresses | Yes, a list of its own, which may hold the same addresses as `PLAYER_UPDATE_ALERT_EMAILS` | Reuse `PLAYER_UPDATE_ALERT_EMAILS` |
-| 8 | **The words**: the two e-mails (section 6.4), the portal notice (section 6.5), and the activity-log lines of the two new actions, including whether a customer's Owners and Admins see that TINNOX staff were told | Approve the drafts, or change them. Show the staff count: there is nothing to hide | Show only the customer's own count |
-| 9 | **The status contract**: `copies` in `DeliveryStatusView`, which is also the item of the screens list's status; a release note to reload open portal tabs | Yes | No portal notice: e-mail only |
-| 10 | **RES-137 narrowed** to the text of section 7, owner Michael, review date kept (2027-03-12) | Yes | Retire it (not honest: section 7's gaps stay) |
-| 11 | **Control and threats**: a new part of control B26 (B26.6, copies detected and reported) with tagged tests and mutations; T7 and T23 updated; the T7 test "two contexts with one token" run at last | Yes | A part of B6 instead |
-| 12 | **A decision-register row** for this design: an agent drafts it in a separate file, Michael approves the words, nobody edits `docs/decisions-2026-11.md` without his ask | Draft it in the last slice | No row: the design document is enough |
-| 13 | **What a detected copy means commercially**: staff contact the customer; counting a copy against the licence (`sec.screens_in_use`) is decided later, with real cases | Yes | Count it now (a `sec.*` change) |
-| 14 | **Later work, recorded not built**: D3b (the Pi's board key with secure boot) or D4 (a TPM board), in one design with the Linux plan's phase 4 (encryption at rest) and CMS-64; C1, or a durable C2, if changed copies are found; A4 (overlapping play records) as a sign in the same episode, if copies that block only the heartbeat are found | Yes. Board cards only on Michael's words | Build C1 now |
-| 15 | **RES-114 widened** to name the copy alert: without a mail server nothing is claimed or mailed for it. The detection's own audit row (item 6) still commits | Yes | |
-| 16 | **AGENTS.md**: no change | Agree | |
+| 1 | **The approach**: option B, two runs taking turns (sections 3.2 and 5), built in two steps: step 1 records copies and shows them to staff; step 2 tells the customer | Yes | C1 (rotate the token: stops changed copies, risks unpairing real screens); A4 as a sign (no protocol change, weaker); nothing (keep RES-137 as it is) |
+| 2 | **Protocol amendment**: a new heartbeat version, version 2 plus `run`, reply unchanged, fallback to 2 then 1; every version test that means "can carry an emergency message" reads "2 or later"; the run is counted only after every check that can refuse the report, the e-mail phase's holding id included; an ignored report records its run (section 6.1) | Yes, as version 3. DEC-40 (the telemetry), DEC-46 (the LED output report, CMS-85) and `docs/player-protocol-v1.md:454` then say "a later heartbeat version", in words Michael approves. A later version carries `run` either way | Version 4, leaving 3 reserved and the decisions unchanged. The later version 3 must then carry `run` too, or devices that send it lose detection |
+| 3 | **Migration 0030**: eight columns on `display_delivery` (section 6.3), checks that NULL cannot pass, and one partial index, with a `-- Locks:` line and a `db/upgrade-tests.json` entry. No new table, no grant (`tinnox_app` already holds table-wide `INSERT`, `SELECT` and `UPDATE` on it), no `sec.*` function, no trigger. `copies_alerted_for` stays unused until step 2 | Yes | Step 2's column in a migration of its own |
+| 4 | **The numbers**: 10 returns in 10 minutes; up to 16 runs remembered; an episode ends after 24 hours without copies seen. The pilot logs returns before step 2 | Yes | Other numbers |
+| 5 | **The audit rule stays as it is.** The heartbeat keeps its statement "none: telemetry", and the detection is recorded by the job of item 6 | Yes | Change the rule so a route may state actions and also a reason for runs that write none: `packages/db/src/change.ts:327-343`, the statement types and `OTHER_ROUTE_AUDIT` in `apps/api/src/route-audit.ts`, their tests (`apps/api/src/route-audit.test.ts`, the change's tests, `tests/integration/audit-failure.test.ts`) and a mutation. Then the heartbeat writes the row in the same transaction as the detection |
+| 6 | **A new job, `copy_episodes`** (section 6.4): a `JOB_AUDIT` row, a loop in `apps/api/src/main.ts` that runs with or without a mail server, a new session lock name `copy_episodes`, and `sec.display_alert_orgs` called by a second job (its register entry names it) | Yes | One loop for both jobs, which would change when the display alerts loop runs |
+| 7 | **Two new audit actions**: `display.copies_seen` (step 1, by the job; detail: the staff count) and `display.copy_alert` (step 2, by the display alerts job; detail: the recipient count), with their contract types, statements, activity-log words and audit-failure cases. Names per shared decision 11 (`org.licence_copies_seen`, `org.licence_copy_alert` if it settles on that prefix) | Yes | |
+| 8 | **Step 1's row in the customer's activity log**: shown, in words that accuse nobody ("Two running copies of this screen's player were seen") | Yes: Owners and Admins see every audit row of their organisation | Withhold it from the activity log until step 2, which needs a filter on the activity route |
+| 9 | **Staff see copies before mail runs**: `licence-list` prints the organisation's episodes of the last 30 days, read inside the named organisation; the API logs one warning per episode with the organisation and display ids | Yes | |
+| 10 | **The staff address list**: the one TINNOX staff list for licence matters of shared decision 7 (`LICENCE_STAFF_EMAILS` of the e-mail phase, if it is one list). This design adds no setting of its own | Yes | A list of its own, `PLAYER_COPY_ALERT_EMAILS` |
+| 11 | **Step 2 waits for the pilot**: built only after Michael says the threshold held | Yes | Build it now behind a runtime setting that starts off (a new name in `RUNTIME_ENV_NAMES`) |
+| 12 | **Step 2's recipients**: the organisation's licence contacts (shared decision 6), not the screen alert addresses | Yes | The confirmed alert addresses |
+| 13 | **The words**: the staff e-mail; the customer e-mail and the portal notice, whose advice depends on licence state (revoke and pair again only when active with a licence free, otherwise contact TINNOX first); the activity-log lines of both actions (sections 6.4 and 6.5) | Approve the drafts, or change them | |
+| 14 | **The status contract**: `copies` in `DeliveryStatusView` (step 2), also the item of the screens list's status; a release note to reload open portal tabs, grouped with other releases (shared decision 13) | Yes | No portal notice: e-mail only |
+| 15 | **On detection**: no automatic revocation, no licence counted; staff contact the customer. Counting a copy against the licence (`sec.screens_in_use`) is decided later, with real cases | Yes | Count it now (a `sec.*` change) |
+| 16 | **RES-137 narrowed** to the text of section 7 after step 1, and again after step 2; owner Michael; review date 2027-03-12 (shared decision 15) | Yes | Retire it (not honest: section 7's gaps stay) |
+| 17 | **RES-114 widened** to name the copy e-mails: without a mail server none is sent. One approval turns on production mail for notices, holds and copy alerts together (shared decision 16). Step 1's record commits without mail | Yes | |
+| 18 | **Control and threats**: control part B26.9 (copies detected and recorded) with tagged tests and mutations; T7 and T23 updated; the T7 test "two contexts with one token" run at last | Yes | A part of B6 instead |
+| 19 | **A decision-register row**, drafted in the one pass of shared decision 12 for Michael's words. Nobody edits `docs/decisions-2026-11.md` without his ask | Yes | No row: the design document is enough |
+| 20 | **Later work, recorded not built**: <ul><li>D3b (the Pi's board key with secure boot) or D4 (a TPM board), in one design with the Linux plan's phase 4 (encryption at rest) and CMS-64;</li><li>C1, or a durable C2, if changed copies are found;</li><li>A4 (overlapping play records) as a sign in the same episode, if copies that block only the heartbeat are found.</li></ul> | Yes. Board cards only on Michael's words | Build C1 now |
+| 21 | **AGENTS.md**: no change | Agree | |
 
 ## 9. Not researched, or not confirmed
 
