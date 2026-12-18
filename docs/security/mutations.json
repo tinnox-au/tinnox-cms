@@ -3444,7 +3444,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] keyset --root-yubikey and yubikey-key"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "52643532f974a01638ebbfb337218ad5ce1e5ddfc5814e88e8083df2a5a01121"
     },
     {
       "id": "yubikey-policy-not-always",
@@ -3461,7 +3463,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] a root key on a YubiKey"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "7169383a752cfa07d16e4f6f57b077742d502ae3212a7093a253b4a878b02590"
     },
     {
       "id": "yubikey-not-ed25519",
@@ -3478,7 +3482,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] a root key on a YubiKey"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "378576056d6d51eea09a1b51bd35badf2a9525a57c7c2d3dba8ddf5ea3518a11"
     },
     {
       "id": "yubikey-same-key-twice",
@@ -3495,7 +3501,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] a root key on a YubiKey"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "c68e8780f158062d0ffa3845ad6c391cc7a5af2dc99e3e05c4731a62bcc1199e"
     },
     {
       "id": "yubikey-signs-before-threshold",
@@ -3512,7 +3520,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] a root key on a YubiKey"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "155c0aec26ff7ecc055f2cba972b16a460f13abe8c1968b5a24d55660c28b686"
     },
     {
       "id": "yubikey-signs-for-non-root",
@@ -3529,7 +3539,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] a root key on a YubiKey"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "d34b29f2b7ec5df26d1b4f0db90e6061fb31ad1eab34f1888dadf2598f848bd7"
     },
     {
       "id": "yubikey-signature-unchecked",
@@ -3550,7 +3562,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] keyset --root-yubikey and yubikey-key"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "334b779aef7d955c648b262cf099f9e4594eb5083590a7252f064019e9b2e607"
     },
     {
       "id": "yubikey-not-isolated",
@@ -3567,7 +3581,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the YubiKey helper and how it is run"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "2038d3ae4b78008a6e722cee2d7b0d5875784638c6dcf614554ac03355e2b4d5"
     },
     {
       "id": "yubikey-full-env",
@@ -3584,7 +3600,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the YubiKey helper and how it is run"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "5571b026f161c5744b523819bb985f9da854e15062d9a89822848029a2512d2f"
     },
     {
       "id": "yubikey-pin-before-key-check",
@@ -3601,7 +3619,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "878bab0be6ef6bef06f0b4893f1b30d57bdbf93361af4e7d06e974b56abf9f9f"
     },
     {
       "id": "yubikey-stand-in-skipped",
@@ -3618,7 +3638,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] a root key on a YubiKey"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "d070379516deb4054a71823eac5ebd1e6d2e0b3b0e633b519c6c08e46ef276fb"
     },
     {
       "id": "yubikey-message-unbounded",
@@ -3640,7 +3662,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] a root key on a YubiKey"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "490c5829cd3ed1579c8b6b434044e2293d872caabff77519f47caa14967760e2"
     },
     {
       "id": "yubikey-signs-when-out-unwritable",
@@ -3657,7 +3681,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] keyset --root-yubikey and yubikey-key"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "154f9986c3fc6ebe80ff8cdc8c1ee3efd86b3d9d62cec8ed235623be726fc6a6"
     },
     {
       "id": "yubikey-ykman-in-node-modules",
@@ -3674,7 +3700,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the YubiKey helper and how it is run"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "cc290d95edd57aebd5f5f9a06000ebaee1ffe15f57802cc6e59588b134adbca8"
     },
     {
       "id": "yubikey-pin-length-unchecked",
@@ -3691,7 +3719,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "c2d9528f5c1ae6ce53b1b65b4f52906b3c606159fb0ec3c44ca12ebe5e9b6010"
     },
     {
       "id": "yubikey-nfc-allowed",
@@ -3708,7 +3738,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "ff88792915856b16d489ef31898e819dea96e7601fc918eb118f88509871080b"
     },
     {
       "id": "yubikey-helper-policy-unchecked",
@@ -3725,7 +3757,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "2278595ad19db6a9309a9eb6d88daa9203f150203a9b486986c3e900d0d7d273"
     },
     {
       "id": "yubikey-pin-from-stdin",
@@ -3742,7 +3776,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "3258cde73e32346973ceb4b99ab74d9d4333090479b3f45cda8aa78b8881584b"
     },
     {
       "id": "yubikey-echo-left-off",
@@ -3759,7 +3795,9 @@
           "file": "scripts/player-release/yubikey.test.ts",
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
-      ]
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "52fb11fbbac60a149481520b62c8c9cbba44478c7ca04d17c7a954b1706073a0"
     },
     {
       "id": "play-record-zone-unchecked",
