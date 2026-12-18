@@ -2,7 +2,7 @@
 
 Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-copied-players-635ddc`. Board: none yet (the work that residual RES-137 and section 3.6 of `docs/licence-phase-1-build-spec.md` leave for later). Status: **PROPOSED**. Nothing is built. Section 8 lists what Michael must approve before anything is.
 
-**Place in the licence phases.** Michael set the build order on 2026-12-18 ("Yes, that order"): parked screens, trials, the e-mail phase, then this design, step 1 only, then Stripe. So this design takes migration 0030 and control part B26.9, and builds on the e-mail phase's heartbeat change (section 6.1). The revision of 2026-12-18 follows an independent review of the five licence designs side by side: it words the advice by licence state, keeps the heartbeat's audit rule as it is, builds in two steps, shows copies to staff before mail runs, and uses the shared address lists.
+**Place in the licence phases.** Michael set the build order on 2026-12-18 ("Yes, that order"): parked screens, trials, the e-mail phase, then this design, step 1 only, then Stripe. So this design takes migration 0030 and control part B26.9, and builds on the e-mail phase's heartbeat change (section 6.1). The revision of 2026-12-18 follows an independent review of the five licence designs side by side: it words the advice by licence state, keeps the heartbeat's audit rule as it is, builds in two steps, shows copies to staff before mail runs, and uses the shared address lists. The same day Michael approved shared decisions 1, 2, 3, 11, 12, 13 and 15 ("Approve all"); what they settle here is marked in section 8.
 
 **How to read this.** Section 0 is the whole thing in plain words. Section 1 is the problem, and section 2 is what the code does today. Section 3 compares the ways to detect or stop a copy. Section 4 compares what to do when one is found. Section 5 is the recommendation, and section 6 is its design, for the engineers and the reviewer. Section 7 is what it still does not catch. Section 8 lists what needs Michael's yes, and section 9 what was not researched.
 
@@ -290,7 +290,7 @@ With checks that NULL cannot pass (written `IS TRUE`, or on `NOT NULL` columns),
 
 **Why a job, not the heartbeat.** A route or job states either the audit actions it writes or one reason it writes none, never both (`apps/api/src/route-audit.ts:47-52`). The heartbeat states none, for telemetry (`:165`). The change refuses an action its statement does not name, and refuses "telemetry" from a route whose statement is not that reason (`packages/db/src/change.ts:327-343`). So the heartbeat cannot write an audit row on the runs that start an episode without changing that rule. Instead, a job records the episode, as the offline alert's job records a screen that stopped reporting. The rule is unchanged. Changing it is the other way, in item 5 of section 8.
 
-**The job.** `copy_episodes`, a new row of `JOB_AUDIT` (`apps/api/src/route-audit.ts:223`) that states `display.copies_seen`.
+**The job.** `copy_episodes`, a new row of `JOB_AUDIT` (`apps/api/src/route-audit.ts:223`) that states `org.licence_copies_seen`.
 
 - **When it runs.** About once a minute, from `apps/api/src/main.ts`, beside housekeeping, **whether or not a mail server is configured**. The display alerts loop starts only with one (`apps/api/src/main.ts:196-197`, RES-114), so in production today it never runs.
 - **How it runs.** Under a session lock of its own, a new name `copy_episodes` in `SessionLock` (`packages/db/src/session-lock.ts:24`), so that several API processes do not make the same pass. It goes over every organisation that `sec.display_alert_orgs` lists, an existing function whose register entry gains this caller. For each organisation it makes one change (`changeAsJob`):
@@ -307,7 +307,7 @@ RETURNING dd.display_id, dd.copies_first_seen_at
 ```
 
 - **One claim per episode.** The claim compares the episode's own time with itself, not with the job's clock, so two servers whose clocks differ cannot claim one episode twice. The offline alert claims by `offline_since` the same way.
-- **The audit row.** Each claim writes one `display.copies_seen` row before `COMMIT`: actor `system`, object the display, result `success`, detail `{ staff }` (the number of staff addresses mailed, 0 without mail). Owners and Admins read it in the activity log. Its words there accuse nobody: "Two running copies of this screen's player were seen" (item 8).
+- **The audit row.** Each claim writes one `org.licence_copies_seen` row before `COMMIT`: actor `system`, object the display, result `success`, detail `{ staff }` (the number of staff addresses mailed, 0 without mail). Owners and Admins read it in the activity log. Its words there accuse nobody: "Two running copies of this screen's player were seen" (item 8).
 - **The log.** One `warn` line per claim, with the organisation id, the display id and the first-seen time. Until mail runs in production, this is the one place where staff can see every organisation's copies.
 - **Staff e-mail.** Once mail is configured: after the commit, one e-mail to each address of the TINNOX staff list for licence matters (shared decision 7). The e-mail phase proposes `LICENCE_STAFF_EMAILS`; this design adds no setting of its own. With no mail server, nothing is sent, and the claim and its row still commit.
 - **Locks.** The claim takes row locks on `display_delivery`, the first job to do so. Heartbeats wait behind its short transaction, for at most 5 s, then answer 503.
@@ -352,7 +352,7 @@ RETURNING dd.display_id
 ```
 
 - **Recent episodes only.** It claims an episode seen in the last 24 hours, by the database's clock. So when mail is first turned on in production, older episodes are not all mailed at once.
-- **The audit row.** Each claim writes one `display.copy_alert` row: actor `system`, object the display, result `success`, detail `{ recipients }`.
+- **The audit row.** Each claim writes one `org.licence_copy_alert` row: actor `system`, object the display, result `success`, detail `{ recipients }`.
 - **Who gets it.** The organisation's licence contacts (shared decision 6: one address list for every licence matter, which TINNOX staff record from the order; built by the e-mail phase). Not the screen alert addresses: those are for "not reporting". With no licence contact, nothing is sent. The claim and its row still commit, with `recipients: 0`, and staff have the episode from step 1.
 - **One per episode.** An episode that goes on raises nothing more, and the notice stays in the portal.
 
@@ -401,7 +401,7 @@ The footer is the e-mail phase's footer for licence contacts.
 - its words in the portal's activity log (`apps/portal/src/lib/activity.ts`);
 - a case in `tests/integration/audit-failure.test.ts`.
 
-No migration: the action column's check is a pattern. The names follow shared decision 11. If that settles on `org.licence_*`, they are `org.licence_copies_seen` and `org.licence_copy_alert`, with the display as their object.
+No migration: the action column's check is a pattern. The names follow shared decision 11, which Michael approved on 2026-12-18 ("Approve all"): every licence audit name takes the prefix `org.licence_*`. So the two actions are `org.licence_copies_seen` and `org.licence_copy_alert`, with the display as their object.
 
 ### 6.5 The portal (step 2)
 
@@ -439,7 +439,7 @@ This is a role- and state-dependent sentence, which section 5 of `AGENTS.md` ask
   - a report naming the screen's holding id still counts its run;
   - the new version's 400 for a missing or malformed `run`.
 - **The job, integration:**
-  - one claim and one `display.copies_seen` row per episode, with or without a mailer;
+  - one claim and one `org.licence_copies_seen` row per episode, with or without a mailer;
   - one staff e-mail per address once mail is configured;
   - a new episode after 24 hours;
   - nothing for a revoked registration.
@@ -455,7 +455,7 @@ This is a role- and state-dependent sentence, which section 5 of `AGENTS.md` ask
 **Step 2.**
 
 - **Integration:**
-  - one claim, one `display.copy_alert` row and one e-mail per licence contact, once per episode;
+  - one claim, one `org.licence_copy_alert` row and one e-mail per licence contact, once per episode;
   - nothing for an episode last seen more than 24 hours ago;
   - the advice by licence state: active with a licence free, at the limit, over it, locked, try-out;
   - no licence contact.
@@ -473,7 +473,7 @@ This is a role- and state-dependent sentence, which section 5 of `AGENTS.md` ask
    - the run counted after the holding-id check.
 3. **The job**:
    - `copy_episodes`, its loop in `apps/api/src/main.ts` that needs no mailer, and its lock;
-   - `display.copies_seen`;
+   - `org.licence_copies_seen`;
    - the staff e-mail;
    - the log line;
    - the episodes in `licence-list`.
@@ -492,7 +492,7 @@ The API (slices 1 to 3) ships before any player that sends the new version (slic
 
 **Step 2:**
 
-6. **The customer claim**, `display.copy_alert`, the texts by state, the status field and the portal notice, with the release note to reload open portal tabs (grouped with other releases, shared decision 13). RES-137 then takes its step 2 text.
+6. **The customer claim**, `org.licence_copy_alert`, the texts by state, the status field and the portal notice, with the release note to reload open portal tabs (grouped with other releases, shared decision 13). RES-137 then takes its step 2 text.
 
 ## 7. What it still does not catch: RES-137 narrowed
 
@@ -514,6 +514,15 @@ After step 2, the sentence on the customer becomes: "The organisation's licence 
 
 Each item has a recommendation. Nothing is built until he answers. Items 6 to 9 are step 1's own; items 11 to 14 are step 2's.
 
+**Shared decisions.** On 2026-12-18 Michael approved seven shared decisions of the later licence phases ("Approve all"), each as the cross-design decision sheet recommends. Four of them touch this design:
+
+- 11: licence audit names take `org.licence_*`;
+- 12: one pass over the decision register, in build order;
+- 13: releases that change what the portal reads are grouped, with one reload note each;
+- 15: every new residual is reviewed on 2027-03-12.
+
+They settle item 19 and parts of items 7, 14 and 16, marked **DECIDED** below. Decisions 1, 2 and 3 (trials, voiding, warnings over the limit) do not touch it. Items 10, 12 and 17 wait on shared decisions 7, 6 and 16, which are still open.
+
 | # | Item | Recommended | The other way |
 |---|---|---|---|
 | 1 | **The approach**: option B, two runs taking turns (sections 3.2 and 5), built in two steps: step 1 records copies and shows them to staff; step 2 tells the customer | Yes | C1 (rotate the token: stops changed copies, risks unpairing real screens); A4 as a sign (no protocol change, weaker); nothing (keep RES-137 as it is) |
@@ -522,19 +531,19 @@ Each item has a recommendation. Nothing is built until he answers. Items 6 to 9 
 | 4 | **The numbers**: 10 returns in 10 minutes; up to 16 runs remembered; an episode ends after 24 hours without copies seen. The pilot logs returns before step 2 | Yes | Other numbers |
 | 5 | **The audit rule stays as it is.** The heartbeat keeps its statement "none: telemetry", and the detection is recorded by the job of item 6 | Yes | Change the rule so a route may state actions and also a reason for runs that write none: `packages/db/src/change.ts:327-343`, the statement types and `OTHER_ROUTE_AUDIT` in `apps/api/src/route-audit.ts`, their tests (`apps/api/src/route-audit.test.ts`, the change's tests, `tests/integration/audit-failure.test.ts`) and a mutation. Then the heartbeat writes the row in the same transaction as the detection |
 | 6 | **A new job, `copy_episodes`** (section 6.4): a `JOB_AUDIT` row, a loop in `apps/api/src/main.ts` that runs with or without a mail server, a new session lock name `copy_episodes`, and `sec.display_alert_orgs` called by a second job (its register entry names it) | Yes | One loop for both jobs, which would change when the display alerts loop runs |
-| 7 | **Two new audit actions**: `display.copies_seen` (step 1, by the job; detail: the staff count) and `display.copy_alert` (step 2, by the display alerts job; detail: the recipient count), with their contract types, statements, activity-log words and audit-failure cases. Names per shared decision 11 (`org.licence_copies_seen`, `org.licence_copy_alert` if it settles on that prefix) | Yes | |
+| 7 | **Two new audit actions**: `org.licence_copies_seen` (step 1, by the job; detail: the staff count) and `org.licence_copy_alert` (step 2, by the display alerts job; detail: the recipient count), with their contract types, statements, activity-log words and audit-failure cases. The names are **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 11: `org.licence_*`). The actions themselves still need his yes | Yes | |
 | 8 | **Step 1's row in the customer's activity log**: shown, in words that accuse nobody ("Two running copies of this screen's player were seen") | Yes: Owners and Admins see every audit row of their organisation | Withhold it from the activity log until step 2, which needs a filter on the activity route |
 | 9 | **Staff see copies before mail runs**: `licence-list` prints the organisation's episodes of the last 30 days, read inside the named organisation; the API logs one warning per episode with the organisation and display ids | Yes | |
-| 10 | **The staff address list**: the one TINNOX staff list for licence matters of shared decision 7 (`LICENCE_STAFF_EMAILS` of the e-mail phase, if it is one list). This design adds no setting of its own | Yes | A list of its own, `PLAYER_COPY_ALERT_EMAILS` |
+| 10 | **The staff address list**: the one TINNOX staff list for licence matters of shared decision 7 (`LICENCE_STAFF_EMAILS` of the e-mail phase, if it is one list). This design adds no setting of its own. Waits on shared decision 7, still open | Yes | A list of its own, `PLAYER_COPY_ALERT_EMAILS` |
 | 11 | **Step 2 waits for the pilot**: built only after Michael says the threshold held | Yes | Build it now behind a runtime setting that starts off (a new name in `RUNTIME_ENV_NAMES`) |
-| 12 | **Step 2's recipients**: the organisation's licence contacts (shared decision 6), not the screen alert addresses | Yes | The confirmed alert addresses |
+| 12 | **Step 2's recipients**: the organisation's licence contacts (shared decision 6, still open), not the screen alert addresses | Yes | The confirmed alert addresses |
 | 13 | **The words**: the staff e-mail; the customer e-mail and the portal notice, whose advice depends on licence state (revoke and pair again only when active with a licence free, otherwise contact TINNOX first); the activity-log lines of both actions (sections 6.4 and 6.5) | Approve the drafts, or change them | |
-| 14 | **The status contract**: `copies` in `DeliveryStatusView` (step 2), also the item of the screens list's status; a release note to reload open portal tabs, grouped with other releases (shared decision 13) | Yes | No portal notice: e-mail only |
+| 14 | **The status contract**: `copies` in `DeliveryStatusView` (step 2), also the item of the screens list's status; a release note to reload open portal tabs, grouped with other releases. The grouping, one reload note for each group, is **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 13). The field itself still needs his yes | Yes | No portal notice: e-mail only |
 | 15 | **On detection**: no automatic revocation, no licence counted; staff contact the customer. Counting a copy against the licence (`sec.screens_in_use`) is decided later, with real cases | Yes | Count it now (a `sec.*` change) |
-| 16 | **RES-137 narrowed** to the text of section 7 after step 1, and again after step 2; owner Michael; review date 2027-03-12 (shared decision 15) | Yes | Retire it (not honest: section 7's gaps stay) |
-| 17 | **RES-114 widened** to name the copy e-mails: without a mail server none is sent. One approval turns on production mail for notices, holds and copy alerts together (shared decision 16). Step 1's record commits without mail | Yes | |
+| 16 | **RES-137 narrowed** to the text of section 7 after step 1, and again after step 2; owner Michael. The review date, 2027-03-12, is **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 15). The text still needs his yes | Yes | Retire it (not honest: section 7's gaps stay) |
+| 17 | **RES-114 widened** to name the copy e-mails: without a mail server none is sent. One approval turns on production mail for notices, holds and copy alerts together (shared decision 16, still open). Step 1's record commits without mail | Yes | |
 | 18 | **Control and threats**: control part B26.9 (copies detected and recorded) with tagged tests and mutations; T7 and T23 updated; the T7 test "two contexts with one token" run at last | Yes | A part of B6 instead |
-| 19 | **A decision-register row**, drafted in the one pass of shared decision 12 for Michael's words. Nobody edits `docs/decisions-2026-11.md` without his ask | Yes | No row: the design document is enough |
+| 19 | **A decision-register row**, for Michael's words, drafted in one pass over the register in build order. The single pass is **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 12). Nobody edits `docs/decisions-2026-11.md` without his ask | **DECIDED** | |
 | 20 | **Later work, recorded not built**: <ul><li>D3b (the Pi's board key with secure boot) or D4 (a TPM board), in one design with the Linux plan's phase 4 (encryption at rest) and CMS-64;</li><li>C1, or a durable C2, if changed copies are found;</li><li>A4 (overlapping play records) as a sign in the same episode, if copies that block only the heartbeat are found.</li></ul> | Yes. Board cards only on Michael's words | Build C1 now |
 | 21 | **AGENTS.md**: no change | Agree | |
 
