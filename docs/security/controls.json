@@ -3089,6 +3089,24 @@
         "T23"
       ],
       "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-139"
+      ],
+      "reason": "What the hardware roots of board card CMS-64 leave (docs/linux-player-update-design.md 18.7). One person, Michael, holds the three YubiKeys and their PINs, with no backup of any key: two of three guards against the loss or theft of one key, not against the holder, and two keys lost, or locked with PIN and PUK both blocked, leave no quorum, so only a new image gives new roots. The Mac and the toolchain that sign are trusted: a YubiKey has no screen and signs whatever message the host sends after the PIN and a touch, so code running as the owner at signing time (Node, npm dependencies, YubiKey Manager's Python and yubikit, chosen by the PATH or TINNOX_YKMAN_PYTHON) could learn a PIN, have a touch sign its own key set while reporting a failure, or overwrite slot 9c, which loses a root but forges nothing; the tool prints the interpreter it gives the PIN to and cannot prove the host clean. The attestations were checked against each YubiKey's own F9 certificate, not up to Yubico's root, and the tool does not check them, so a counterfeit or altered YubiKey could report falsely; they are kept in one place, on the signing Mac. YubiKey Manager and yubikit come from Homebrew, unpinned and outside the lockfile, and the 3045-byte bound is yubikit 5.9.2's; firmware 5.8.0 cannot be updated, so a flaw in it means new roots through a new image. A hardware-signed key set holds 12 or 13 records. The helper's terminal code is tested on a pseudo-terminal, but SIGQUIT and SIGKILL during the PIN prompt leave echo off. Not shown on hardware: one keyset run with two YubiKeys plugged in at once (the signing Mac saw one of two).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/linux-player-update-design.md:1157",
+      "controls": [
+        "B19.11"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-18",
+      "round": "2026-12-18-cms-64-yubikey"
     }
   ]
 }

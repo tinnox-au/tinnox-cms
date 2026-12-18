@@ -1142,29 +1142,35 @@ Shown on real YubiKeys on 18 December 2026, with throwaway key sets whose releas
 
 - YubiKey A signed through the tool, and the device reader took the set;
 - the bound held at 3045 and 3046 bytes;
-- a set of 16 records failed in yubikit after the PIN and touch.
+- a set of 16 records failed in yubikit after the PIN and touch;
+- B and C each signed through the tool, under throwaway roots that needed any one of the three, and the device reader took each set;
+- on B and on C, a wrong PIN was tried once and the tool stopped with "2 tries left", and a correct PIN with no touch ended in "no touch in time" (status 6982); in both cases nothing was written;
+- B and C signed the same line 2. Their two signatures, put into one envelope by hand, were accepted under throwaway roots that needed two of the three, and each one alone was refused (`threshold`).
 
 Not run on hardware:
 
-- B and C signing through the tool (each one's key and attestation were checked when it was made);
-- a wrong PIN, a missed touch, and an NFC reader, which only the helper tests cover;
-- a set signed with two YubiKeys, the way production will be.
+- one run of `keyset` with two YubiKeys plugged in at once, the way the tool signs a set with two roots: with two plugged in, this Mac saw only one of them (`ykman list` and macOS alike);
+- a YubiKey on an NFC reader, which only the helper tests cover.
 
 The helper needs a POSIX terminal, so it runs on macOS or Linux, not on Windows or in CI.
 
-What the keys and the tool leave is RES-139, for Michael to accept or refuse:
+What the keys and the tool leave is RES-139, accepted by Michael on 18 December 2026 ("Accept", to be reviewed by 18 March 2027):
 
-- one person holds all three keys and their PINs;
-- the Mac and the toolchain that sign are trusted, because a YubiKey has no screen and signs whatever message it is given after the PIN and touch;
-- the attestations were checked by hand against each YubiKey's own F9 certificate, not up to Yubico's root, and the tool does not check them;
-- YubiKey Manager and yubikit come from Homebrew, unpinned;
-- the bound of 12 or 13 records.
+- one person holds all three keys and their PINs. There is no backup of any key: two YubiKeys lost, or locked with both PIN and PUK blocked, leave no quorum, and only a new image gives new roots;
+- the Mac and the toolchain that sign are trusted, because a YubiKey has no screen and signs whatever message it is given after the PIN and touch. Code running as the owner at signing time (Node, npm dependencies, YubiKey Manager's Python and yubikit, chosen by the PATH or `TINNOX_YKMAN_PYTHON`) could learn a PIN, have a touch sign its own key set while reporting a failure, or overwrite slot 9c, which loses a root but forges nothing;
+- the attestations were checked against each YubiKey's own F9 certificate, not up to Yubico's root, and the tool does not check them: a counterfeit or altered YubiKey could report falsely. The attestations and F9 certificates are kept in one place, on the signing Mac;
+- YubiKey Manager and yubikit come from Homebrew, unpinned, outside the lockfile; the 3045-byte bound is yubikit 5.9.2's and may move with another version. Firmware 5.8.0 cannot be updated, so a flaw in it means new roots through a new image;
+- a hardware-signed key set holds 12 or 13 records;
+- the helper's terminal code is tested on a pseudo-terminal, but SIGQUIT and SIGKILL leave echo off;
+
+Michael chose on 18 December 2026 to turn NFC off on the three keys (`ykman --device <serial> config nfc --disable-all`), so they answer over USB only; the tool also refuses NFC.
 
 Then, in this order:
 
-1. `roots.json` with the three roots and threshold 2, and a first key set signed by two YubiKeys. That set names the test release key for the test environment only and the KMS release key for `https://app.tinnox-one.com.au` only (16.6), with a range above every other key's.
-2. Choose its version against the development root's set on the test file host.
-3. Reflash the pilot's devices.
-4. Destroy `pilot-root.pem`.
+1. A USB setup (another port, or a hub) on which the Mac sees two YubiKeys at once, and one `keyset` run with two of them under throwaway roots that need two (Michael, 18 December 2026).
+2. `roots.json` with the three roots and threshold 2, and a first key set signed by two YubiKeys. That set names the test release key for the test environment only and the KMS release key for `https://app.tinnox-one.com.au` only (16.6), with a range above every other key's.
+3. Choose its version against the development root's set on the test file host.
+4. Reflash the pilot's devices.
+5. Destroy `pilot-root.pem`.
 
 RES-110 ends only then. The review round of this change is `docs/reviews/2026-12-18-cms-64-yubikey/`.

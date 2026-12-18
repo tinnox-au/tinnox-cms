@@ -46,6 +46,7 @@ Each root is an Ed25519 key made inside a YubiKey 5 (firmware 5.7 or later), in 
 **Making a root on a new YubiKey** (also the way to replace a lost one). On the Mac, with YubiKey Manager (`brew install ykman`), and only that YubiKey plugged in. Its serial number is printed on it and by `ykman list`. Each command asks for what it needs on the terminal; nothing is typed on the command line.
 
 ```sh
+ykman --device <serial> config nfc --disable-all                            # USB only: the root never answers a tap
 ykman --device <serial> piv access change-pin                               # from the factory PIN, 6 to 8 characters
 ykman --device <serial> piv access change-puk                               # the PUK unblocks a PIN typed wrong three times
 ykman --device <serial> piv access change-management-key --generate --protect   # a new random management key, kept on the YubiKey behind the PIN
