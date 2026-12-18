@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 117
+next_id: 118
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -48,6 +48,7 @@ None.
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | proposed | - | 18 Dec |
+| CMS-117 | Wayfinding phase 3: maps on screens | proposed | - | 18 Dec |
 
 ## To do
 
@@ -632,4 +633,7 @@ from: CMS-112
 from: CMS-112
 
 ### CMS-116
+from: CMS-112
+
+### CMS-117
 from: CMS-112
