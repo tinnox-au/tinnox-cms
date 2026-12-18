@@ -608,6 +608,9 @@ from: CMS-112
 ### CMS-116
 from: CMS-112
 
+**Notes**
+- 19 Dec: Step 2.1 (migration 0027: the map tables and the link lookup) is up for review as PR 214. Steps 2.2 to 2.8 are not started.
+
 ### CMS-117
 from: CMS-112
 
