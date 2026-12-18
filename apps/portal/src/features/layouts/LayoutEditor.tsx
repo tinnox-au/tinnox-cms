@@ -6,7 +6,6 @@ import { api } from '../../api/index.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
-import { formatTimestamp } from '../../lib/format.ts';
 import {
   BAND_PERCENT,
   draftZones,
@@ -361,8 +360,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                 <Fact label="Screens" testId="layout-fact-screens">
                   {assignedScreensLabel(saved.assignedDisplayCount)}
                 </Fact>
-                <Fact label="Created">{formatTimestamp(saved.createdAt)}</Fact>
-                <Fact label="Updated">{formatTimestamp(saved.updatedAt)}</Fact>
+                <Fact label="Created" time={saved.createdAt} />
+                <Fact label="Updated" time={saved.updatedAt} />
               </Facts>
             </div>
           </Card>

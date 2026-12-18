@@ -7,7 +7,6 @@ import {
   type ScreenDetailsErrors,
   type ScreenDetailsValues,
 } from '../../../lib/screenDetail.ts';
-import { formatTimestamp } from '../../../lib/format.ts';
 import { savedWords } from '../../../lib/writeFailure.ts';
 import { Copy } from '../../../ui/icons.ts';
 import {
@@ -170,7 +169,7 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
         <Fact label="Delivery route">
           {display.route === 'browser' ? 'Browser player' : display.route}
         </Fact>
-        <Fact label="Added">{formatTimestamp(display.createdAt)}</Fact>
+        <Fact label="Added" time={display.createdAt} />
         <Fact label="Screen ID">
           <span className="tx-screen-detail-idrow">
             <span className="tx-screen-detail-id" data-testid="screen-detail-id">

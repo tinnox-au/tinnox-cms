@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -39,6 +40,8 @@ export interface DataTableColumn<T> {
   /**
    * A CSS width for the column, for example "160px". It is also the least the column gets,
    * which keeps wrapping content (a row of tag chips) from being squeezed by the `grow` column.
+   * When the columns that always stay still do not fit, every such least width gives up the same
+   * share, down to what the cell's content needs, before the table scrolls sideways.
    */
   readonly width?: string;
   /**
@@ -91,15 +94,38 @@ const SKELETON_WIDTHS = ['62%', '44%', '70%', '36%', '54%'] as const;
 const MAX_DROP = 3;
 
 /**
+ * Overflow up to this many pixels is sub-pixel rounding: too little to drop a column for or to
+ * make the scroller a tab stop (`scrolls`). The squeeze does not use it: it gives back width in
+ * fractions of a pixel, so it clears that last pixel too, and the scroller is left with none.
+ */
+const ROUNDING_PX = 1;
+
+/**
+ * The custom property that scales every column's least width (`width`) from 1 down to 0. The
+ * header cell's `min-width` multiplies by it; a cell whose content needs more keeps that.
+ */
+const FIT_PROPERTY = '--tx-table-fit';
+
+/**
+ * A guard on the squeeze's passes only: it ends sooner, when the table fits, the fit is 0 or a
+ * pass gives nothing back, which takes about one pass per column that reaches its content's
+ * width on the way.
+ */
+const MAX_SQUEEZE_PASSES = 8;
+
+/**
  * Fits the columns to the width there is. While the table is wider than its scroller, the
  * lowest priority step still showing is dropped (`data-drop` on the table; the rules are in
- * styles/table.css), and a step returns as soon as the table fits with it. `scrolls` is true
- * when even the columns that always stay do not fit, so the scroller scrolls sideways.
+ * styles/table.css), and a step returns as soon as the table fits with it. When even the
+ * columns that always stay do not fit (a phone), they are squeezed (`squeeze`): first the
+ * columns with a `width`, then the name. `scrolls` is true when the table is still
+ * too wide after that, so the scroller scrolls sideways.
  *
  * The fit is measured, not guessed from breakpoints, because what fits depends on the
  * content: the same columns need more room with long dates or four tags in a cell.
- * `data-drop` is written straight to the element: React does not render that attribute, and
- * a fit must finish before the browser paints, with no frame showing the wrong columns.
+ * `data-drop` and the squeeze are written straight to the element: React does not render
+ * them, and a fit must finish before the browser paints, with no frame showing the wrong
+ * columns.
  */
 function useColumnFit(): {
   readonly scrollRef: RefObject<HTMLDivElement | null>;
@@ -114,11 +140,15 @@ function useColumnFit(): {
     const scroller = scrollRef.current;
     const table = tableRef.current;
     if (scroller === null || table === null) return;
-    const overflows = (): boolean => scroller.scrollWidth > scroller.clientWidth + 1;
+    const overflow = (): number => scroller.scrollWidth - scroller.clientWidth;
+    const overflows = (): boolean => overflow() > ROUNDING_PX;
     const apply = (level: number): void => {
       if (level === 0) delete table.dataset.drop;
       else table.dataset.drop = String(level);
     };
+    // Columns are dropped at their full widths, so the same columns show as without a squeeze.
+    table.style.removeProperty(FIT_PROPERTY);
+    delete table.dataset.tight;
     let level = Math.min(MAX_DROP, Math.max(0, Number(table.dataset.drop ?? 0) || 0));
     while (level < MAX_DROP && overflows()) {
       level += 1;
@@ -132,6 +162,7 @@ function useColumnFit(): {
       }
       level -= 1;
     }
+    squeeze(table, overflow);
     setScrolls(overflows());
   }, []);
 
@@ -161,6 +192,46 @@ function useColumnFit(): {
   }, [fit]);
 
   return { scrollRef, tableRef, scrolls };
+}
+
+/**
+ * The last steps before a table scrolls, once every column that may leave has left:
+ *
+ * 1. The shown columns with a `width` give up the same share of their least width, each down to
+ *    what its content needs (a status breaks between its words on a phone), until the table
+ *    fits. Their least widths are read while the fit is 1 (`useColumnFit` clears it first).
+ * 2. If it still does not fit, `data-tight` lets the name give up its least width too, down to a
+ *    third of the card (styles/table.css), so the row's checkbox, its short column and its menu
+ *    stay in the card. The name goes last because it is what the row is.
+ *
+ * A column held by its content gives up less than its share, so one pass may close only part of
+ * the overflow. Each pass therefore steps by what the last one actually gave back per unit of
+ * fit (at first, every declared width), and the passes go on until the table fits, the fit is 0
+ * or a pass gives nothing back; a pass that gives nothing back is undone. Only then is the name
+ * asked.
+ */
+function squeeze(table: HTMLTableElement, overflow: () => number): void {
+  let over = overflow();
+  if (over <= 0) return;
+  const fixed = [...(table.tHead?.rows[0]?.cells ?? [])].filter(
+    (cell) => cell.classList.contains('tx-table__cell--fixed') && cell.offsetWidth > 0,
+  );
+  let perFit = fixed.reduce((sum, cell) => sum + parseFloat(getComputedStyle(cell).minWidth), 0);
+  let fit = 1;
+  for (let pass = 0; pass < MAX_SQUEEZE_PASSES && over > 0 && fit > 0 && perFit > 0; pass += 1) {
+    const next = Math.max(0, fit - over / perFit);
+    table.style.setProperty(FIT_PROPERTY, String(next));
+    const left = overflow();
+    if (left >= over) {
+      if (fit === 1) table.style.removeProperty(FIT_PROPERTY);
+      else table.style.setProperty(FIT_PROPERTY, String(fit));
+      break;
+    }
+    perFit = (over - left) / (fit - next);
+    fit = next;
+    over = left;
+  }
+  if (overflow() > 0) table.dataset.tight = '';
 }
 
 /**
@@ -213,6 +284,7 @@ export function DataTable<T>({
       column.numeric === true && 'tx-table__cell--numeric',
       column.nowrap === true && 'tx-table__cell--nowrap',
       column.grow === true && 'tx-table__cell--grow',
+      column.width !== undefined && 'tx-table__cell--fixed',
     );
 
   const priorityOf = (column: DataTableColumn<T>): number | undefined =>
@@ -263,7 +335,10 @@ export function DataTable<T>({
                     style={
                       column.width === undefined
                         ? undefined
-                        : { width: column.width, minWidth: column.width }
+                        : {
+                            width: column.width,
+                            minWidth: `calc(${column.width} * var(${FIT_PROPERTY}, 1))`,
+                          }
                     }
                   >
                     {canSort ? (
@@ -411,6 +486,12 @@ export interface NameCellProps {
    * not both given.
    */
   readonly metaNode?: ReactNode;
+  /**
+   * The facts of the row's priority 3 columns, in their order, as a line under the second line
+   * (`.tx-list-summary` in styles/layout.css). It shows only once the table has dropped those
+   * columns, so nothing is said twice; give it only where all of them have priority 3.
+   */
+  readonly summary?: readonly string[];
 }
 
 /** Plain second-line text with a class or an attribute of its own. */
@@ -422,7 +503,7 @@ export interface NameCellMetaText {
 }
 
 /** The first data cell of a row: thumbnail, the name as the row's link, an optional second line. */
-export function NameCell({ name, to, media, meta, metaNode }: NameCellProps) {
+export function NameCell({ name, to, media, meta, metaNode, summary }: NameCellProps) {
   const metaText = typeof meta === 'string' ? { text: meta } : meta;
   return (
     <div className="tx-namecell">
@@ -446,7 +527,36 @@ export function NameCell({ name, to, media, meta, metaNode }: NameCellProps) {
         {metaNode !== undefined && (
           <span className="tx-namecell__meta tx-namecell__meta--node">{metaNode}</span>
         )}
+        {summary !== undefined && <SummaryLine facts={summary} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * A row's summary line: each fact with the dot that follows it is one piece, so a narrow cell
+ * wraps between facts, never inside one. A fact longer than the whole line (a long playlist
+ * name) is cut with an ellipsis, its tooltip holding the fact alone. The dot is decoration and
+ * hidden from assistive technology, which hears a comma in its place instead.
+ */
+function SummaryLine({ facts }: { readonly facts: readonly string[] }) {
+  return (
+    <span className="tx-namecell__meta tx-list-summary">
+      {facts.map((fact, index) => (
+        <Fragment key={index}>
+          {index > 0 && ' '}
+          <span className="tx-list-summary__part">
+            <Truncate className="tx-list-summary__fact">{fact}</Truncate>
+            {index < facts.length - 1 && (
+              <>
+                <span aria-hidden="true">{'\u00a0·'}</span>
+                {/* Keeps the facts apart when they are read aloud. */}
+                <span className="tx-visually-hidden">, </span>
+              </>
+            )}
+          </span>
+        </Fragment>
+      ))}
+    </span>
   );
 }

@@ -137,6 +137,24 @@
   text-decoration: underline;
 }
 
+/*
+ * On a touch screen the whole row is its screen's link, not only the 20 px line of its name: a
+ * tap on the caption or the status opens the screen too, as a name cell does in a table
+ * (table.css). The row holds no other control. A mouse keeps the text link, and the name's
+ * tooltip with it.
+ */
+@media (pointer: coarse) {
+  .tx-dashboard-row {
+    position: relative;
+  }
+
+  .tx-dashboard-row__title::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}
+
 .tx-dashboard-row__caption {
   color: var(--ink-2);
 }
@@ -310,14 +328,19 @@
   }
 }
 
-.tx-dashboard-counters > li {
+/*
+ * A card's label, number and hint are three rows shared with the cards beside it (subgrid), so
+ * the numbers stay level when one label wraps onto a second line and its neighbour's does not.
+ */
+.tx-dashboard-counters > li,
+.tx-dashboard-counter {
   display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
 }
 
 .tx-dashboard-counter {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
+  row-gap: var(--s-1);
   min-inline-size: 0;
   padding: var(--s-5) var(--s-6);
   border-radius: var(--r-lg);
@@ -337,8 +360,10 @@ a.tx-dashboard-counter:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
+/* At the top of its row: beside a label on two lines, one on one line starts level with it. */
 .tx-dashboard-counter__label {
   display: flex;
+  align-self: start;
   align-items: center;
   gap: var(--s-2);
   min-inline-size: 0;
@@ -596,14 +621,27 @@ a.tx-dashboard-activity__object:focus-visible {
     max-inline-size: 100%;
   }
 
-  /* Title and its text action stay on one line; a long description wraps under the title. */
+  /*
+   * Title and its text action stay on one line, and the description runs under both across the
+   * card: in the title's column beside the action it was a strip about 110 px wide on a phone.
+   */
   .tx-dashboard-card > .tx-card__header {
-    flex-wrap: nowrap;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    row-gap: 0;
   }
 
   .tx-dashboard-card > .tx-card__header > .tx-card__heading {
-    flex: 1 1 auto;
+    display: contents;
+  }
+
+  .tx-dashboard-card > .tx-card__header > .tx-card__actions {
+    grid-area: 1 / 2;
+  }
+
+  .tx-dashboard-card > .tx-card__header .tx-card__description {
+    grid-column: 1 / -1;
   }
 
   .tx-dashboard-row__end {

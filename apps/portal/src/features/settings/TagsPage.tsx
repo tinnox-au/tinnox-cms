@@ -181,7 +181,9 @@ export function TagsPage() {
       sortable: true,
       numeric: true,
       align: 'end',
-      width: '140px',
+      // As wide as Colour on a wider table; in a phone's card it gives up the width it does not
+      // need ("Not used", "12 files"), so whether a tag is in use still shows beside its name.
+      width: 'min(140px, 30cqi)',
       priority: 2,
       cell: (tag) => {
         const label = tagUsageLabel(tag.scope, tag.usageCount);

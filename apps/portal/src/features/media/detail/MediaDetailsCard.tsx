@@ -2,7 +2,6 @@ import type { MediaDto, MediaUsageResponse } from '@tinnox/contracts';
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { LoadState } from '../../../hooks/useLoad.ts';
-import { formatTimestamp } from '../../../lib/format.ts';
 import { countLabel } from '../../../lib/listView.ts';
 import {
   codecLabel,
@@ -129,9 +128,7 @@ function MediaFacts({ media }: { readonly media: MediaDto }) {
           <span className="tx-num">{size}</span>
         </Fact>
       )}
-      <Fact label="Uploaded" testId="media-detail-fact-uploaded">
-        {formatTimestamp(media.createdAt)}
-      </Fact>
+      <Fact label="Uploaded" testId="media-detail-fact-uploaded" time={media.createdAt} />
       {media.sha256 !== null && (
         <Fact label="SHA-256" testId="media-detail-fact-sha256">
           <CopyValue

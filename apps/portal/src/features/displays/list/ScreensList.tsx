@@ -225,9 +225,10 @@ export function ScreensList() {
   const toast = useToast();
   const canSetup = useCan('screen.setup');
   // On a phone Add screen follows the search in the markup, so it shares the search's line
-  // and comes next in the tab order too (screensList.css); from 640 px it ends the row. The
-  // link is drawn anew when the window crosses 640 px, so if it has focus just then (a phone
-  // turned on its side), focus goes back to the page: accepted, as rare and recoverable.
+  // and comes next in the tab order too (styles/layout.css, the filter row); from 640 px it
+  // ends the row. The link is drawn anew when the window crosses 640 px, so if it has focus
+  // just then (a phone turned on its side), focus goes back to the page: accepted, as rare and
+  // recoverable.
   const phone = useMediaQuery(PHONE_QUERY);
   const canSendEmergency = useCan('emergency.trigger');
   const canAssign = useCan('screen.assign');
@@ -668,12 +669,13 @@ export function ScreensList() {
     },
     // A fixed width: the age text ('Last report 59 minutes ago') changes length while the page is
     // open, and the measured fit must not flip Site and Canvas with it. On a phone the age wraps
-    // (shared.css), so it cannot widen the column.
+    // (shared.css), so it cannot widen the column, and the column gives up width with the
+    // table's other fixed columns before the table scrolls (ui/DataTable.tsx).
     {
       id: 'status',
       header: 'Status',
       sortable: true,
-      width: 'min(184px, 40cqi)',
+      width: '184px',
       cell: statusCell,
     },
     {

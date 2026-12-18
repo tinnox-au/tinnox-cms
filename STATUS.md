@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 110
+next_id: 111
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -75,6 +75,7 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
+| CMS-110 | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | Michael 17 Dec | #210 | 18 Dec |
 
 ## Done, last 14 days
 
@@ -113,12 +114,6 @@ None.
 | CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
 | CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
 | CMS-54 | 4 Dec | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | #86 |
-| CMS-60 | 3 Dec | CI once per pull request and never cancelled on main; secret scan on every push; board-only pushes skip full CI; supervisor signal tests fixed (#80, #82) | #81 |
-| CMS-53 | 3 Dec | Device image never updates the Pi bootloader by itself; flashing steps corrected for the built-in card slot | #76 |
-| CMS-52 | 3 Dec | Device images built in CI, with a draft release on a player-image tag (plan step 13) | #75 |
-| CMS-51 | 3 Dec | Linux player: clock survives a restart with no network; watchdog ladder in the supervisor (plan steps 16, 12) | #74 |
-| CMS-50 | 3 Dec | Linux image recipe with a separate /data partition; booted and checked on the Pi 5 on 2 Dec (plan step 2) | #73 |
-| CMS-49 | 3 Dec | Linux player: supervisor, state file, media files, device player build and the API's device origin (plan steps 1, 5 to 10) | #72 |
 
 ## Parked
 

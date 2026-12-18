@@ -62,7 +62,10 @@
   letter-spacing: -0.01em;
 }
 
-/* The raw action as recorded: small, monospace, readable (never --ink-3). */
+/*
+ * The raw action as recorded: small, monospace, readable (never --ink-3). It breaks after a dot
+ * or an underscore (AuditPage.tsx), and at any letter only when one part is wider than the column.
+ */
 .tx-audit-raw {
   overflow-wrap: anywhere;
   color: var(--ink-2);
@@ -86,6 +89,17 @@ a.tx-audit-object__name {
 
 a.tx-audit-object__name:hover {
   color: var(--link-hover);
+}
+
+/*
+ * On a touch screen the object's link reaches 10 px above and below its 20 px line, a 40 px
+ * target in the 64 px row; the margins give the room back, so the cell's lines do not move.
+ */
+@media (pointer: coarse) {
+  a.tx-audit-object__name {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
 }
 
 .tx-audit-object__name--gone {
@@ -134,11 +148,19 @@ a.tx-audit-object__name:hover {
 
 /*
  * Action labels are short: the column may narrow to 200 px before Object has to leave, so a
- * 1024 px window still shows what an event was about. A phone keeps the kit's 112 px.
+ * 1024 px window still shows what an event was about. A phone keeps the kit's 112 px; on the
+ * narrowest phones the label and the code wrap rather than cut, so beside Time, the result and
+ * Details the action gives up to a quarter of the card, not the third a name keeps.
  */
 @container tx-table (min-width: 480px) {
-  .tx-audit-table .tx-table__cell--grow {
-    min-inline-size: 200px;
+  .tx-audit-table .tx-table {
+    --tx-table-name-least: 200px;
+  }
+}
+
+@container tx-table (max-width: 479px) {
+  .tx-audit-table .tx-table[data-tight] .tx-table__cell--grow {
+    min-inline-size: min(var(--tx-table-name-least), 100cqi / 4);
   }
 }
 

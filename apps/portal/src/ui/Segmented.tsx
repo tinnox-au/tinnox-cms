@@ -55,6 +55,8 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={label}
       data-empty={index === -1 ? '' : undefined}
+      // A four-way choice is laid out as two rows of two on the narrowest phones (controls.css).
+      data-count={options.length}
       // The sliding thumb is placed from these two numbers (styles/controls.css).
       style={cssVars({ '--tx-seg-count': options.length, '--tx-seg-index': Math.max(0, index) })}
     >
