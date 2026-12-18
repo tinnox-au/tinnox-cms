@@ -352,6 +352,7 @@ from: CMS-59
 
 **Notes**
 - 18 Dec: 18 Dec, Michael: root keys made on each YubiKey, never exported, no backup copies (2 of 3 is the backup). Michael holds all three, each in a separate place, PINs apart. KMS key's only environment: https://app.tinnox-one.com.au.
+- 18 Dec: 18 Dec: three root keys made in PIV slot 9c of YubiKeys A, B, C (Ed25519, PIN and touch always); each attestation checked against the key's own F9 certificate. Public halves and attestations in ~/tinnox-keys/roots. Next: YubiKey signing in the release tool.
 
 ### CMS-65
 from: CMS-45
