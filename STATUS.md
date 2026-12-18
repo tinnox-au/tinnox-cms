@@ -606,3 +606,4 @@ from: CMS-110
 - 18 Dec: Playback report on phones: show the time note as a full-width second line under the row (needs a DataTable row option); item names are still cut at 320 px.
 - 18 Dec: iPhone notch: add viewport-fit=cover only together with safe-area insets for the shell, drawer, centred dialogs (dialog.css) and selection bar (table.css).
 - 18 Dec: SendEmergencyDialog focuses its Heading field on open, which raises the keyboard on a touch screen; decide whether it should.
+- 18 Dec: /licence arrived from main after the CMS-110 audit: check it at 320-430 and 768-1180 px.
