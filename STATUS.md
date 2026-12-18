@@ -350,6 +350,9 @@ from: CMS-59
 ### CMS-64
 from: CMS-59
 
+**Notes**
+- 18 Dec: 18 Dec, Michael: root keys made on each YubiKey, never exported, no backup copies (2 of 3 is the backup). Michael holds all three, each in a separate place, PINs apart. KMS key's only environment: https://app.tinnox-one.com.au.
+
 ### CMS-65
 from: CMS-45
 
