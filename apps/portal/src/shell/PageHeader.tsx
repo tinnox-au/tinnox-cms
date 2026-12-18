@@ -20,8 +20,8 @@ export interface PageHeaderProps {
   /** A back link above the title: editor pages, and sub-pages such as Settings > Tags. */
   readonly back?: PageBackLink | undefined;
   /**
-   * The editor frame: the title may shorten with an ellipsis and a phone gets the two-line
-   * editor layout. Set by EditorPage only.
+   * The editor frame: the title (an object's name) may shorten with an ellipsis, after two
+   * lines on a phone, where a plain page's title wraps instead. Set by EditorPage only.
    */
   readonly editor?: boolean;
   /** Page-level actions, between the title and the global controls. */
@@ -71,7 +71,11 @@ export function PageHeader({
           />
         )}
         <div className="tx-page-header__heading">
-          {back !== undefined && <BackLink to={back.to}>{back.label}</BackLink>}
+          {back !== undefined && (
+            <BackLink to={back.to} className="tx-page-header__back">
+              {back.label}
+            </BackLink>
+          )}
           <Truncate as="h1" className="tx-page-header__title">
             {title}
           </Truncate>

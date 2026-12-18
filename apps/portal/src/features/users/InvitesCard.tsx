@@ -59,10 +59,13 @@ export function InvitesCard({
         <NameCell name={invite.name} meta={{ text: invite.email, translate: 'no' }} />
       ),
     },
+    // On a phone the name, the status with its reference and Cancel fill the row, so the role
+    // leaves with Expires rather than push Cancel out of the card.
     {
       id: 'role',
       header: 'Role',
       width: '96px',
+      priority: 2,
       cell: (invite) => ROLE_LABELS[invite.role],
     },
     {

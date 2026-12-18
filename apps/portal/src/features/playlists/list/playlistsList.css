@@ -20,21 +20,6 @@
   color: var(--ink-2);
 }
 
-/*
- * The second line of the name cell repeats Items, Length and Screens. It shows once the
- * table has dropped those columns for want of room (all three leave together at
- * `data-drop="2"`, Modified at "3"; set by the kit's DataTable when it measures what fits),
- * so a narrow window and a phone still read them, and never while the columns show them.
- */
-.tx-playlists-list__summary {
-  display: none;
-}
-
-.tx-playlists-list .tx-table[data-drop='2'] .tx-playlists-list__summary,
-.tx-playlists-list .tx-table[data-drop='3'] .tx-playlists-list__summary {
-  display: inline;
-}
-
 /* ---------- Toolbar ---------- */
 
 .tx-playlists-list__sort {
@@ -45,22 +30,6 @@
   font-size: 13px;
   line-height: 18px;
 }
-
-/* On a phone the words leave the row (they stay the select's name) so the controls fit on one line. */
-@media (max-width: 479px) {
-  .tx-playlists-list__sort-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
 /* ---------- Grid view ---------- */
 
 /* Caption line (items and length), then the screens as a dot status. */

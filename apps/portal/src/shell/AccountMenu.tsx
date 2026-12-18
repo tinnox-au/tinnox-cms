@@ -25,8 +25,8 @@ export function AccountMenu() {
     displayName: session.user.displayName,
   });
   const permissions = session.user.permissions;
-  // The role and the organisation under the name. The page header hides its organisation capsule between
-  // 760 and 1439 px, so the menu heading carries the name at every width.
+  // The role and the organisation under the name. The page header shows its organisation capsule
+  // only from 1440 px up, so the menu heading carries the name at every width.
   const meta = `${role} · ${session.organization.name}`;
 
   return (
