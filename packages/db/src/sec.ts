@@ -434,6 +434,24 @@ export async function screensInUse(tx: OrgReadTx, exceptDisplayId: string | null
   return inUse;
 }
 
+/**
+ * Which displays of the transaction's organisation use a licence now (0027;
+ * docs/licence-parked-screens-design.md section 3.6): the ids screensInUse counts, by the same
+ * definition (a live player, or a claim no player has collected yet, until a minute after its
+ * expiry), each once and in no order, with nothing left out. The parked screens are worked out
+ * from these (apps/api/src/licence.ts), so a screen whose replacement player has not collected
+ * yet keeps its place.
+ *
+ * It needs the organisation and only reads, so it takes the handle of a read, which the handle
+ * of a change also is. It takes no lock and does not see a claim that has not committed.
+ */
+export async function displaysInUse(tx: OrgReadTx): Promise<string[]> {
+  const { rows } = await tx.query<{ display_id: string }>(
+    'SELECT display_id FROM sec.displays_in_use() AS display_id',
+  );
+  return rows.map((row) => row.display_id);
+}
+
 export type PairingCompleteResult =
   | {
       readonly outcome: 'completed';

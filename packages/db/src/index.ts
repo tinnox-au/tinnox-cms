@@ -55,6 +55,7 @@ export {
   deviceByRegistrationId,
   deviceByTokenHash,
   displayAlertOrgs,
+  displaysInUse,
   heartbeatLogPurge,
   loginStatePut,
   loginStateTake,

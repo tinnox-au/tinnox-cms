@@ -113,6 +113,11 @@
       "file": "0026_licence_grant.sql",
       "test": "packages/db/test/migration-0026.integration.test.ts",
       "reason": "It changes no existing row, column, constraint or grant: it adds one empty tenant table, licence_grant, with a column-limited SELECT for tinnox_app, and one read-only function, sec.screens_in_use. The test upgrades a database at 0025 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation gains a licence and that the new function counts the players and claims those levels left, and then judges the table's grants, isolation and constraints."
+    },
+    {
+      "file": "0027_displays_in_use.sql",
+      "test": "packages/db/test/migration-0027.integration.test.ts",
+      "reason": "It changes no row, column, constraint or grant on a table: it adds one read-only function, sec.displays_in_use. The test upgrades a database at 0026 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation, player registration or pairing session changed, that the new function returns exactly the displays sec.screens_in_use counts for each organisation those levels left, and then judges its definition and grant."
     }
   ]
 }
