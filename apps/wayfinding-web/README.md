@@ -145,7 +145,8 @@ keyboard, or a screen reader.
   kiosks); then "How are you travelling?": Walking, Avoid steps (step-free), or Vehicle, which
   asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone (format 1) opens on Vehicle. The page
   never routes a vehicle of unknown height. With exactly one kiosk it is the start until another
-  is chosen. The driving safety notice stays at the top of the page.
+  is chosen. The driving safety notice is at the top of the page while Vehicle is the way of
+  travelling, and hidden from someone on foot.
 - Buttons are at least 3.5 rem tall; page zoom is on; with reduced motion the map does not
   animate and the page scrolls by jumps.
 - **Show my position** starts `watchPosition` with high accuracy, from the tap (Safari asks for
