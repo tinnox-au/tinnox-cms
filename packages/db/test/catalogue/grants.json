@@ -81,6 +81,9 @@
       "function sec.session_revoke_membership(uuid)": {
         "privileges": ["EXECUTE"]
       },
+      "function sec.wayfinding_link_by_token_hash(bytea)": {
+        "privileges": ["EXECUTE"]
+      },
       "schema public": {
         "privileges": ["USAGE"]
       },
@@ -280,6 +283,61 @@
       },
       "table public.tag": {
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE (colour)", "UPDATE (name)"]
+      },
+      "table public.wayfinding_closure": {
+        "privileges": ["SELECT"]
+      },
+      "table public.wayfinding_link": {
+        "privileges": [
+          "INSERT (created_by)",
+          "INSERT (label)",
+          "INSERT (map_id)",
+          "INSERT (org_id)",
+          "INSERT (start_ref)",
+          "INSERT (token)",
+          "SELECT",
+          "UPDATE (revoked_at)",
+          "UPDATE (revoked_by)"
+        ]
+      },
+      "table public.wayfinding_link_day": {
+        "privileges": [
+          "INSERT (day)",
+          "INSERT (link_id)",
+          "INSERT (opens)",
+          "INSERT (org_id)",
+          "SELECT",
+          "UPDATE (opens)"
+        ]
+      },
+      "table public.wayfinding_map": {
+        "privileges": [
+          "INSERT (name)",
+          "INSERT (org_id)",
+          "INSERT (public_title)",
+          "INSERT (site_id)",
+          "SELECT",
+          "UPDATE (deleted_at)",
+          "UPDATE (name)",
+          "UPDATE (public_title)",
+          "UPDATE (published_version_id)",
+          "UPDATE (site_id)"
+        ]
+      },
+      "table public.wayfinding_map_version": {
+        "privileges": [
+          "INSERT (checker_version)",
+          "INSERT (document)",
+          "INSERT (imported_by)",
+          "INSERT (map_id)",
+          "INSERT (org_id)",
+          "INSERT (warning_codes)",
+          "SELECT",
+          "UPDATE (public_document)",
+          "UPDATE (publish_confirmation)",
+          "UPDATE (published_at)",
+          "UPDATE (published_by)"
+        ]
       }
     },
     "tinnox_definer": {
@@ -345,7 +403,7 @@
       },
       "table public.organization": {
         "privileges": ["SELECT"],
-        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, provision-member pending prints the organisation of each invite, and the player-update tool's display commands (scripts/lib/player-update.ts) print the name of the display's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the org-feature tool (scripts/lib/org-feature.ts, CMS-18) and provisioning's licence commands (scripts/lib/provision.ts licence-grant, licence-end and licence-list, CMS-105) read the id and name of the one organisation their command names, to learn that it exists before they enter it; licence-grant and licence-end match the name too, in the statement."
+        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, provision-member pending prints the organisation of each invite, and the player-update tool's display commands (scripts/lib/player-update.ts) print the name of the display's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the org-feature tool (scripts/lib/org-feature.ts, CMS-18) and provisioning's licence commands (scripts/lib/provision.ts licence-grant, licence-end and licence-list, CMS-105) read the id and name of the one organisation their command names, to learn that it exists before they enter it; licence-grant and licence-end match the name too, in the statement. sec.wayfinding_link_by_token_hash (0027) reads wayfinding_enabled of the organisation of the link it found, and answers nothing while it is false."
       },
       "table public.pairing_claim_failure": {
         "privileges": ["DELETE", "INSERT", "SELECT"],
@@ -378,6 +436,25 @@
       "table public.session": {
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE"],
         "why": "The sec.session_* functions are the only way to it: session_create inserts, session_by_id_hash, session_revoke and session_revoke_membership update, session_purge_expired updates and deletes. scripts/revoke-all-sessions.sql updates it under SET LOCAL ROLE tinnox_definer; scripts/revoke-subject-sessions.sql calls sec.session_revoke_membership (0015). tinnox_app has no rights on the table."
+      },
+      "table public.wayfinding_link": {
+        "privileges": [
+          "SELECT (id)",
+          "SELECT (map_id)",
+          "SELECT (org_id)",
+          "SELECT (revoked_at)",
+          "SELECT (token_sha256)"
+        ],
+        "why": "sec.wayfinding_link_by_token_hash (0027) resolves the public address of a map, which a visitor's phone opens with no session: it finds the link by token_sha256, requires revoked_at to be NULL, joins its map by map_id and org_id, and returns org_id, id and map_id. Never the token, the label or the starting place."
+      },
+      "table public.wayfinding_map": {
+        "privileges": [
+          "SELECT (deleted_at)",
+          "SELECT (id)",
+          "SELECT (org_id)",
+          "SELECT (published_version_id)"
+        ],
+        "why": "sec.wayfinding_link_by_token_hash (0027) answers only for a map that is not deleted and has a published version: it joins the link's map by id and org_id and reads deleted_at and published_version_id. Never the name, the title visitors see or the site."
       }
     }
   }

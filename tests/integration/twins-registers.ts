@@ -93,6 +93,13 @@ const PLAY_BATCH =
   'Holds the counts the server writes for a stored play batch (records stored, records dropped, whether the display was over its daily limit), or the bound of the batch contract of packages/contracts/src/playback.ts (PLAY_BATCH_MAX_RECORDS; `lost` from zero), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side.';
 const LICENCE =
   "Holds what TINNOX's staff licence commands write (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; a later slice, so nothing writes the table yet), never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); the two lengths are those of --request-ref and --executed-by in scripts/lib/provision.ts; an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
+const WAYFINDING_MAP =
+  'Twin of a limit, pattern or closed list of packages/contracts/src/wayfinding-map.ts (WAYFINDING_MAP_NAME_MAX_LENGTH, WAYFINDING_PUBLIC_TITLE_MAX_LENGTH, WAYFINDING_LINK_LABEL_MAX_LENGTH, WAYFINDING_PUBLISH_CONFIRMATIONS) or of the reference rule of packages/contracts/src/wayfinding-v2.ts (WayfindingRefSchema), which the operator routes of step 2.2 (docs/wayfinding-plan.md section 9; no route writes these tables yet) will parse before they write. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/wayfinding-map.test.ts. The contract counts UTF-16 code units and the database characters, and the trimmed rules of the database name only the space, so the database is never the stricter.';
+const WAYFINDING_DOCUMENT =
+  "Holds what the server produces from an import, never a request field stored as it came: the normalised document the checker passed and the public document derived from it, as JSON text of at most WAYFINDING_V2_LIMITS.maxDocumentBytes (packages/contracts/src/wayfinding-v2.ts) in which no object has a key twice; the checker's version; and the codes of its warnings (WAYFINDING_V2_WARNING_CODES of packages/domain, held to WAYFINDING_WARNING_CODE_PATTERN and WAYFINDING_VERSION_MAX_WARNING_CODES by packages/domain/src/wayfinding-check-v2.test.ts). The import route of step 2.2 (no route writes this table yet) refuses an upload over the limit before it parses it. A violation is a bug in that code, a 500.";
+const WAYFINDING_CLOSURE =
+  'Holds the rules of a closure, which no route writes: tinnox_app cannot write wayfinding_closure, and phase 5 of docs/wayfinding-plan.md brings the routes, their grants and their request contract. That contract will be built on what the database holds here: lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts, and an end after its start. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-map.test.ts pins the list and the count.';
+
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
 
@@ -306,4 +313,54 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.tag.tag_name_length': { reason: LABEL },
   'public.tag.tag_name_trimmed': { reason: LABEL },
   'public.tag.tag_scope_known': { reason: CLOSED_LIST },
+
+  'public.wayfinding_closure.wayfinding_closure_clear_pair': { reason: ROW_STATE },
+  'public.wayfinding_closure.wayfinding_closure_connector_refs_shape': {
+    reason: WAYFINDING_CLOSURE,
+  },
+  'public.wayfinding_closure.wayfinding_closure_path_refs_shape': { reason: WAYFINDING_CLOSURE },
+  'public.wayfinding_closure.wayfinding_closure_period_order': { reason: WAYFINDING_CLOSURE },
+  'public.wayfinding_closure.wayfinding_closure_reason_known': { reason: WAYFINDING_CLOSURE },
+  'public.wayfinding_closure.wayfinding_closure_refs_count': { reason: WAYFINDING_CLOSURE },
+
+  'public.wayfinding_link.wayfinding_link_label_length': { reason: WAYFINDING_MAP },
+  'public.wayfinding_link.wayfinding_link_label_trimmed': { reason: WAYFINDING_MAP },
+  'public.wayfinding_link.wayfinding_link_revoke_pair': { reason: ROW_STATE },
+  'public.wayfinding_link.wayfinding_link_revoked_after_creation': { reason: ROW_STATE },
+  'public.wayfinding_link.wayfinding_link_start_ref_shape': { reason: WAYFINDING_MAP },
+  'public.wayfinding_link.wayfinding_link_token_shape': { reason: SERVER_VALUE },
+
+  'public.wayfinding_link_day.wayfinding_link_day_opens_positive': { reason: SERVER_VALUE },
+
+  'public.wayfinding_map.wayfinding_map_name_length': { reason: WAYFINDING_MAP },
+  'public.wayfinding_map.wayfinding_map_name_trimmed': { reason: WAYFINDING_MAP },
+  'public.wayfinding_map.wayfinding_map_public_title_length': { reason: WAYFINDING_MAP },
+  'public.wayfinding_map.wayfinding_map_public_title_one_line': { reason: WAYFINDING_MAP },
+  'public.wayfinding_map.wayfinding_map_public_title_trimmed': { reason: WAYFINDING_MAP },
+
+  'public.wayfinding_map_version.wayfinding_map_version_checker_version_range': {
+    reason: WAYFINDING_DOCUMENT,
+  },
+  'public.wayfinding_map_version.wayfinding_map_version_document_json': {
+    reason: WAYFINDING_DOCUMENT,
+  },
+  'public.wayfinding_map_version.wayfinding_map_version_document_size': {
+    reason: WAYFINDING_DOCUMENT,
+  },
+  'public.wayfinding_map_version.wayfinding_map_version_public_document_json': {
+    reason: WAYFINDING_DOCUMENT,
+  },
+  'public.wayfinding_map_version.wayfinding_map_version_public_document_size': {
+    reason: WAYFINDING_DOCUMENT,
+  },
+  'public.wayfinding_map_version.wayfinding_map_version_publish_confirmation_known': {
+    reason: WAYFINDING_MAP,
+  },
+  'public.wayfinding_map_version.wayfinding_map_version_publish_together': { reason: ROW_STATE },
+  'public.wayfinding_map_version.wayfinding_map_version_published_after_import': {
+    reason: ROW_STATE,
+  },
+  'public.wayfinding_map_version.wayfinding_map_version_warning_codes_shape': {
+    reason: WAYFINDING_DOCUMENT,
+  },
 };

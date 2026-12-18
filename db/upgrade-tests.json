@@ -113,6 +113,11 @@
       "file": "0026_licence_grant.sql",
       "test": "packages/db/test/migration-0026.integration.test.ts",
       "reason": "It changes no existing row, column, constraint or grant: it adds one empty tenant table, licence_grant, with a column-limited SELECT for tinnox_app, and one read-only function, sec.screens_in_use. The test upgrades a database at 0025 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation gains a licence and that the new function counts the players and claims those levels left, and then judges the table's grants, isolation and constraints."
+    },
+    {
+      "file": "0027_wayfinding_maps.sql",
+      "test": "packages/db/test/migration-0027.integration.test.ts",
+      "reason": "It changes no existing row, constraint or grant: it adds one column to organization, wayfinding_enabled, false for every organisation, five empty tenant tables (wayfinding_map, wayfinding_map_version, wayfinding_link, wayfinding_closure and wayfinding_link_day) and one read-only function, sec.wayfinding_link_by_token_hash. The test upgrades a database at 0026 seeded by every level (organisations with sites and members), checks that no organisation, site or member changed and that no organisation is switched on, and then judges the grants, isolation and constraints of the new tables and which addresses the function answers."
     }
   ]
 }

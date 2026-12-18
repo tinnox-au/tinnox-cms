@@ -595,6 +595,12 @@ describe('forced row-level security after migration 0005', () => {
         'play_record',
         // 0026, applied with the rest.
         'licence_grant',
+        // 0027, applied with the rest.
+        'wayfinding_map',
+        'wayfinding_map_version',
+        'wayfinding_link',
+        'wayfinding_closure',
+        'wayfinding_link_day',
         'session',
         'site',
         'tag',

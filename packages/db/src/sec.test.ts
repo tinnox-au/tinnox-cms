@@ -348,6 +348,7 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       | 'displayAlertOrgs'
       | 'alertRecipientByTokenHash'
       | 'playerUpdateTarget'
+      | 'wayfindingLinkByTokenHash'
     >();
   });
 
@@ -435,6 +436,7 @@ describe('the organisation a lookup names is an OrgId (AG-2.3)', () => {
     >().toEqualTypeOf<OrgId>();
     expectTypeOf<Resolved<typeof sec.displayAlertOrgs>>().toEqualTypeOf<OrgId[]>();
     expectTypeOf<Resolved<typeof sec.alertRecipientByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
+    expectTypeOf<Resolved<typeof sec.wayfindingLinkByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
   });
 
   it('a lookup by a subject the caller names proves no credential, and returns a plain string', () => {
@@ -449,5 +451,25 @@ describe('the organisation a lookup names is an OrgId (AG-2.3)', () => {
       orgId: ORG,
       displayId: 'd',
     });
+  });
+
+  it('the wayfinding link lookup sends the hash alone and hands back the three ids it was given', async () => {
+    const ORG = '00000000-0000-4000-8000-000000000002';
+    const hash = Buffer.alloc(32, 7);
+    const found = recordingPool([{ org_id: ORG, link_id: 'l', map_id: 'm' }]);
+    expect(await sec.wayfindingLinkByTokenHash(poolAsTx(databaseOn(found.pool)), hash)).toEqual({
+      orgId: ORG,
+      linkId: 'l',
+      mapId: 'm',
+    });
+    expect(found.onPool).toEqual([
+      {
+        text: 'SELECT org_id, link_id, map_id FROM sec.wayfinding_link_by_token_hash($1)',
+        values: [hash],
+      },
+    ]);
+    // No row is no link: the route answers it as it answers every address that does not answer.
+    const none = recordingPool([]);
+    expect(await sec.wayfindingLinkByTokenHash(poolAsTx(databaseOn(none.pool)), hash)).toBeNull();
   });
 });

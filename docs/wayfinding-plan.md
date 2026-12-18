@@ -264,16 +264,18 @@ Site size (W1): up to 20,000 features and 100,000 coordinates in a version, 8 Mi
 
 ### 6.1 Data
 
-All tables have `org_id`, forced row-level security, the tenant policy and composite foreign keys, as every tenant table (AGENTS.md section 2). One migration in phase 2, numbered above `origin/main`'s at the time.
+All tables have `org_id`, forced row-level security, the tenant policy and composite foreign keys, as every tenant table (AGENTS.md section 2). One migration in phase 2, numbered above `origin/main`'s at the time: `db/migrations/0027_wayfinding_maps.sql` (step 2.1), whose header gives each grant its reason. The table below is as that migration built it; where it differs from this plan's first wording, Michael agreed on 19 December 2026 ("Yes, go ahead").
 
 | Table | Holds | Who writes |
 |---|---|---|
 | `wayfinding_map` | Name, public title (shown to visitors), optional site, the published version shown now | Members (`map.write`), the publish route |
-| `wayfinding_map_version` | The document (JSONB), its SHA-256 and size, the checker's version, warning codes (no names), who imported it and when; set once on publish: the public document, its SHA-256, who published it, when, and their confirmation | Insert-only; a trigger allows the publish columns to be set once and nothing else to change |
+| `wayfinding_map_version` | The document, kept as the exact bytes of its JSON text and not as JSONB, so that the database works out its SHA-256 and size itself and they are of the bytes a phone or a player gets, the checker's version, warning codes (no names), who imported it and when; set once on publish: the public document, its SHA-256, who published it, when, and their confirmation | Insert-only; a trigger allows the publish columns to be set once and nothing else to change |
 | `wayfinding_link` | Label (for example "Gate 3 screen"), optional starting place by reference, the token's SHA-256 (for the lookup), the token itself (section 7.3, item 4), who made it, revoked at and by | Members (`map.link`) |
-| `wayfinding_closure` | Path or connector references, or an area; a reason from a closed list (works, cleaning, event, hazard, lift out of service), never free text; start and end; who | Members (`map.write`) |
+| `wayfinding_closure` | Path and connector references (an area has no column: phase 5 turns an area into the paths inside it, or adds the column); a reason from a closed list (works, cleaning, event, hazard, lift out of service), never free text; start and end; who | Members (`map.write`), from phase 5; until then the API only reads it |
 | `wayfinding_link_day` (W8, b) | Opens per link per day | A job, from the counts the public route keeps in memory (section 6.3) |
 
+- The switch of W16 is `organization.wayfinding_enabled`, false until TINNOX staff set it. Switching it off also stops the organisation's public links at once, because the lookup of section 6.3 finds no link of an organisation that is switched off; switching it on again brings them back. (A web page on a screen differs: a screen keeps its page until the next push.)
+- A map can only show a version of itself that has been published: the keys hold this, not only the route. The API has no DELETE on any of these tables.
 - Deleting a map hides it (`deleted_at`) while a publication uses one of its versions, as media are hidden (prototype-m0 D12 and the media deletion rule); its links stop answering at once.
 - Retention of old versions is decided with the data lifecycle work (TR-86); until then they are kept.
 

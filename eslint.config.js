@@ -1761,7 +1761,9 @@ const UNSCOPED_HELPERS = ['poolAsTx'];
 // any of them from a route; the four purges delete in every organisation with no audit row;
 // membershipByOidcSub reads a member of any organisation by a subject the caller chose. A lookup
 // by the hash of a secret (sessionByIdHash, deviceByTokenHash, alertRecipientByTokenHash) proves
-// the caller holds that secret, and stays open to every file.
+// the caller holds that secret, and stays open to every file. So does wayfindingLinkByTokenHash
+// (0027): its token is the public address of a map, and the organisation it names is the one
+// whose public map that address shows.
 const CROSS_ORG_WRAPPERS = [
   'displayAlertOrgs',
   'mediaProcessingJobs',

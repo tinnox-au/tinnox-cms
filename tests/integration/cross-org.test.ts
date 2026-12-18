@@ -1925,6 +1925,47 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
+    // No route writes the wayfinding tables yet (0027; steps 2.2 and 2.3), and tinnox_app may
+    // not write a closure at all. In each organisation a map with a published version, a link,
+    // a closure and a day of opens, written as the migrator inside the organisation.
+    for (const org of [orgA, orgB]) {
+      await asMigratorIn(org.orgId, async (migrator) => {
+        const map = await migrator.query<{ id: string }>(
+          `INSERT INTO wayfinding_map (org_id, name, public_title)
+           VALUES ($1, 'Cross-org map', 'Cross-org map') RETURNING id`,
+          [org.orgId],
+        );
+        const mapId = map.rows[0]?.id;
+        const version = await migrator.query<{ id: string }>(
+          `INSERT INTO wayfinding_map_version
+             (org_id, map_id, document, checker_version, warning_codes, imported_by,
+              public_document, published_by, published_at, publish_confirmation)
+           VALUES ($1, $2, convert_to('{}', 'UTF8'), 1, '{}', $3,
+                   convert_to('{}', 'UTF8'), $3, now(), 'public_and_safe_1') RETURNING id`,
+          [org.orgId, mapId, org.membershipId],
+        );
+        await migrator.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
+          mapId,
+          version.rows[0]?.id,
+        ]);
+        const link = await migrator.query<{ id: string }>(
+          `INSERT INTO wayfinding_link (org_id, map_id, label, token, created_by)
+           VALUES ($1, $2, 'Cross-org screen', $3, $4) RETURNING id`,
+          [org.orgId, mapId, randomBytes(32).toString('base64url'), org.membershipId],
+        );
+        await migrator.query(
+          `INSERT INTO wayfinding_closure
+             (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+           VALUES ($1, $2, '{p-1}', '{}', 'works', now(), now() + interval '1 day', $3)`,
+          [org.orgId, mapId, org.membershipId],
+        );
+        await migrator.query(
+          `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
+           VALUES ($1, current_date, $2, 1)`,
+          [link.rows[0]?.id, org.orgId],
+        );
+      });
+    }
     // Each organisation's player has stored a batch with one record of its own publication
     // (POST /player/plays, CMS-16), so both play record tables hold rows of both.
     for (const world of [a, b]) {
@@ -1951,7 +1992,17 @@ describe('organisation isolation through the API', () => {
       );
       const tables = readable.rows.map((row) => row.name);
       expect(tables).toEqual(
-        expect.arrayContaining(['organization', 'app', 'audit_event', 'licence_grant']),
+        expect.arrayContaining([
+          'organization',
+          'app',
+          'audit_event',
+          'licence_grant',
+          'wayfinding_map',
+          'wayfinding_map_version',
+          'wayfinding_link',
+          'wayfinding_closure',
+          'wayfinding_link_day',
+        ]),
       );
       // The one table the runtime role reads by column, not whole (0026): its staff columns
       // are not the API's to read.

@@ -2,9 +2,9 @@
  * The SECURITY DEFINER functions in schema `sec`, called as the runtime role
  * tinnox_app through the typed wrappers: sessions, login state, pairing
  * (expiry, single use, concurrent claims, attempt limits), the count of screens
- * that use a licence, and device tokens.
+ * that use a licence, device tokens, and the public address of a wayfinding map.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -35,6 +35,7 @@ import {
   sessionRevokeUnaudited,
   sha256,
   softDeleteDisplay,
+  wayfindingLinkByTokenHash,
   withCountedLimit,
   type Autocommit,
   type OrgTx,
@@ -1679,5 +1680,204 @@ describe('play record retention', () => {
     expect(await pgCode(playRecordPurge(db, NINE_DAYS, 10_001))).toBe('22023');
     // Nothing in this database is 366 days old: both counts, as numbers.
     expect(await playRecordPurge(db, 366 * 86_400, 10_000)).toEqual({ batches: 0, records: 0 });
+  });
+});
+
+// What each rule of the tables refuses is in migration-0027.integration.test.ts; here the lookup
+// is called as the public route of step 2.3 will call it (docs/wayfinding-plan.md section 6.3).
+describe('the public address of a wayfinding map (0027)', () => {
+  const PUBLIC_DOCUMENT = Buffer.from('{"format":2,"places":[{"ref":"gate-3"}]}');
+  const newToken = (): string => randomBytes(32).toString('base64url');
+
+  /** TINNOX staff switch wayfinding on or off: as the migrator inside the organisation. */
+  async function switchWayfinding(org: TestOrg, on: boolean): Promise<void> {
+    await migrator.query('BEGIN');
+    try {
+      await migrator.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
+      await migrator.query('UPDATE organization SET wayfinding_enabled = $2 WHERE id = $1', [
+        org.orgId,
+        on,
+      ]);
+      await migrator.query('COMMIT');
+    } catch (error) {
+      await migrator.query('ROLLBACK');
+      throw error;
+    }
+  }
+
+  /** A map with one published version shown and one link, written as the runtime role writes them. */
+  async function address(org: TestOrg) {
+    const token = newToken();
+    const ids = await withOrg(pool, org.orgId, async (tx) => {
+      const one = async (text: string, values: unknown[]): Promise<string> => {
+        const { rows } = await tx.query<{ id: string }>(text, values);
+        const id = rows[0]?.id;
+        if (id === undefined) throw new Error(`no row: ${text}`);
+        return id;
+      };
+      const mapId = await one(
+        `INSERT INTO wayfinding_map (org_id, name, public_title)
+         VALUES (app_org_id(), 'Sec campus', 'Sec Campus') RETURNING id`,
+        [],
+      );
+      const versionId = await one(
+        `INSERT INTO wayfinding_map_version
+           (org_id, map_id, document, checker_version, warning_codes, imported_by)
+         VALUES (app_org_id(), $1, $2, 1, '{}', $3) RETURNING id`,
+        [
+          mapId,
+          Buffer.from('{"format":2,"places":[{"ref":"gate-3"},{"ref":"plant-room"}]}'),
+          org.membershipId,
+        ],
+      );
+      await tx.query(
+        `UPDATE wayfinding_map_version
+         SET public_document = $2, published_by = $3, published_at = now(),
+             publish_confirmation = 'public_and_safe_1'
+         WHERE id = $1 AND published_at IS NULL`,
+        [versionId, PUBLIC_DOCUMENT, org.membershipId],
+      );
+      await tx.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
+        mapId,
+        versionId,
+      ]);
+      const linkId = await one(
+        `INSERT INTO wayfinding_link (org_id, map_id, label, token, created_by)
+         VALUES (app_org_id(), $1, 'Gate 3 screen', $2, $3) RETURNING id`,
+        [mapId, token, org.membershipId],
+      );
+      return { mapId, versionId, linkId };
+    });
+    return { ...ids, token };
+  }
+
+  const inOrg = (org: TestOrg, text: string, values: unknown[]) =>
+    withOrg(pool, org.orgId, (tx) => tx.query(text, values));
+
+  it('names nothing until TINNOX switches the organisation on, then the organisation, link and map', async () => {
+    const org = await createOrg(migrator, 'Wayfinding: switch');
+    const { mapId, linkId, token } = await address(org);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toBeNull();
+    await switchWayfinding(org, true);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toEqual({
+      orgId: org.orgId,
+      linkId,
+      mapId,
+    });
+    // A lookup takes either handle.
+    expect(await withoutOrg(pool, (tx) => wayfindingLinkByTokenHash(tx, sha256(token)))).toEqual({
+      orgId: org.orgId,
+      linkId,
+      mapId,
+    });
+    await switchWayfinding(org, false);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toBeNull();
+  });
+
+  it('lets the route read the public document inside the organisation it named, and no other', async () => {
+    const org = await createOrg(migrator, 'Wayfinding: open');
+    await switchWayfinding(org, true);
+    const { token } = await address(org);
+    const found = await wayfindingLinkByTokenHash(db, sha256(token));
+    if (found === null) throw new Error('the link did not answer');
+    const open = (orgId: typeof found.orgId) =>
+      readOrg(databaseOn(pool), orgId, async (tx) => {
+        const { rows } = await tx.query<{ public_title: string; public_document: Buffer }>(
+          `SELECT m.public_title, v.public_document
+           FROM wayfinding_map m
+           JOIN wayfinding_map_version v ON v.id = m.published_version_id
+           WHERE m.id = $1`,
+          [found.mapId],
+        );
+        return rows;
+      });
+    expect(await open(found.orgId)).toEqual([
+      { public_title: 'Sec Campus', public_document: PUBLIC_DOCUMENT },
+    ]);
+    // The same read inside another organisation finds no map: the policy, not the route.
+    expect(await open(a.orgId)).toEqual([]);
+  });
+
+  it('is found by the hash of the token alone', async () => {
+    const org = await createOrg(migrator, 'Wayfinding: hash');
+    await switchWayfinding(org, true);
+    const { token } = await address(org);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).not.toBeNull();
+    for (const notTheHash of [
+      Buffer.from(token, 'ascii'),
+      Buffer.from(token, 'base64url'),
+      sha256(newToken()),
+      sha256(`${token} `),
+      Buffer.alloc(32),
+      Buffer.alloc(0),
+    ]) {
+      expect(await wayfindingLinkByTokenHash(db, notTheHash)).toBeNull();
+    }
+  });
+
+  it('stops naming a revoked link at once, and another organisation cannot revoke it', async () => {
+    const org = await createOrg(migrator, 'Wayfinding: revoke');
+    await switchWayfinding(org, true);
+    const { linkId, token } = await address(org);
+    const revoke = (as: TestOrg) =>
+      inOrg(
+        as,
+        'UPDATE wayfinding_link SET revoked_at = now(), revoked_by = $2 WHERE id = $1 AND revoked_at IS NULL',
+        [linkId, as.membershipId],
+      );
+    expect((await revoke(a)).rowCount).toBe(0);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).not.toBeNull();
+    expect((await revoke(org)).rowCount).toBe(1);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toBeNull();
+    // And a revocation cannot be undone.
+    expect(
+      await pgCode(
+        inOrg(
+          org,
+          'UPDATE wayfinding_link SET revoked_at = NULL, revoked_by = NULL WHERE id = $1',
+          [linkId],
+        ),
+      ),
+    ).toBe(PG.restrict);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toBeNull();
+  });
+
+  it('stops naming a link when its map is withdrawn, names it again when one is shown, and never after the map is deleted', async () => {
+    const org = await createOrg(migrator, 'Wayfinding: withdraw');
+    await switchWayfinding(org, true);
+    const { mapId, versionId, token } = await address(org);
+    const show = (version: string | null) =>
+      inOrg(org, 'UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
+        mapId,
+        version,
+      ]);
+    await show(null);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toBeNull();
+    await show(versionId);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).not.toBeNull();
+    await inOrg(org, 'UPDATE wayfinding_map SET deleted_at = now() WHERE id = $1', [mapId]);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toBeNull();
+    expect(
+      await pgCode(
+        inOrg(org, 'UPDATE wayfinding_map SET deleted_at = NULL WHERE id = $1', [mapId]),
+      ),
+    ).toBe(PG.restrict);
+    expect(await wayfindingLinkByTokenHash(db, sha256(token))).toBeNull();
+  });
+
+  it('only reads: it answers in a read-only transaction', async () => {
+    const org = await createOrg(migrator, 'Wayfinding: read only');
+    await switchWayfinding(org, true);
+    const { mapId, linkId, token } = await address(org);
+    // The handle of a read is a read-only transaction; a function that wrote would be refused.
+    expect(
+      await readOrg(databaseOn(pool), a.orgId, async (tx) => {
+        const { rows } = await tx.query<{ org_id: string; link_id: string; map_id: string }>(
+          'SELECT org_id, link_id, map_id FROM sec.wayfinding_link_by_token_hash($1)',
+          [sha256(token)],
+        );
+        return rows;
+      }),
+    ).toEqual([{ org_id: org.orgId, link_id: linkId, map_id: mapId }]);
   });
 });

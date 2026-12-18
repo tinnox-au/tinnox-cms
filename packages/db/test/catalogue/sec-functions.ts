@@ -147,4 +147,9 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     crossOrg: false,
     why: 'Refuses to run without an organisation context and changes only a member of that organisation. A sec function because tinnox_app has no rights on session and no UPDATE on sessions_valid_after.',
   },
+  'sec.wayfinding_link_by_token_hash(bytea)': {
+    returns: 'TABLE(org_id uuid, link_id uuid, map_id uuid)',
+    crossOrg: true,
+    why: "A visitor's phone opens a map's public address with the link's token and no session, so the organisation is unknown until the token's hash is found (0027; docs/wayfinding-plan.md sections 6.3 and 7.3). Takes only the SHA-256 of a 256-bit token and returns the organisation, link and map of the one link with that hash, and only while the link is not revoked, its map is not deleted and has a published version, and the organisation's wayfinding is switched on: every other case returns no row, so the route answers them all alike (threat T24). It reads five columns of wayfinding_link and four of wayfinding_map, never the token, a label, a title or a document; the API then reads the public document under row-level security inside the organisation named.",
+  },
 };
