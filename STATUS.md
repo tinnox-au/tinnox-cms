@@ -601,3 +601,6 @@ Live on app.test after the 17 Dec deploy: a screen opened from the list, scrolle
 
 ### CMS-111
 from: CMS-110
+
+**Notes**
+- 18 Dec: Playback report on phones: show the time note as a full-width second line under the row (needs a DataTable row option); item names are still cut at 320 px.
