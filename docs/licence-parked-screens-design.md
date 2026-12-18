@@ -1,6 +1,6 @@
 # Parked screens: design (licences, slice S10)
 
-Date: 2026-12-17. Revised 2026-12-18 after the independent review of the five later licence designs, and again after Michael decided all 16 of its shared decisions. Branch: `claude/licence-parked-screens-503fe4`, from `origin/main` at `24e2171` (licence phase 1 merged, pull request 206). Status: **PROPOSED**. Nothing is built. Section 9 lists what is decided and what still needs Michael's yes, each with a recommendation.
+Date: 2026-12-17. Revised 2026-12-18 after the independent review of the five later licence designs, and again after Michael decided all 16 of its shared decisions. Branch: `claude/licence-parked-screens-503fe4`, from `origin/main` at `24e2171` (licence phase 1 merged, pull request 206). Status: **APPROVED by Michael, 2026-12-18** ("Approve all", section 9): every item of section 9 is decided, and the build follows section 7.
 
 **Where this sits.** On 2026-12-18 Michael set the order of the later licence work ("Yes, that order"): parked screens first, then trials, the e-mail phase, copied players and Stripe. So this design's numbers are fixed:
 - migration **0027**;
@@ -495,7 +495,9 @@ By the repository's rules, the owner approves each of these:
 - an allow-list entry;
 - a decision-register row.
 
-Items 1 to 12 and 25 to 26 are product choices. Items 13 to 24 are the repository approvals that follow from them. Rows marked **DECIDED** were settled by the shared decisions on 2026-12-18 ("Approve all"). Every other row has a recommendation and is still open.
+**APPROVED by Michael, 2026-12-18.** Asked "Approve the open parked-screens items as recommended, so its build can start?", he answered: "Approve all". That covers items 1, 2, 4, 5, 6, 8, 9, 10 (the API works out the warning), 13 to 18 and 20 to 26, each as the Recommended column says: 24, no browser test; 26, the try-out and locked emergency limit is built in this slice too; 22, the decision row is drafted now and applied to `docs/decisions-2026-11.md` only on his later word. Items 3, 7, 11, 12 and 19 were already decided by the shared decisions the same day ("Approve all"). So every "Recommended" below is what is built. Anything the approval does not cover (a new allow-list entry, an `AGENTS.md` change, another residual or grant) stops the build and goes to Michael as a question.
+
+Items 1 to 12 and 25 to 26 are product choices. Items 13 to 24 are the repository approvals that follow from them.
 
 **A. What parked screens do.**
 
