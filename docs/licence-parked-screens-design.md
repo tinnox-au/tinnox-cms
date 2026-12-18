@@ -14,6 +14,18 @@ Date: 2026-12-17, revised 2026-12-18 after the independent review of the five la
 - RES-136 as its own explicit question, apart from RES-138 (section 9, items 18 and 19);
 - audit names and the order of screen badges (sections 3.9 and 8).
 
+**Already decided.** On 2026-12-18 Michael approved seven of the review's shared decisions as recommended: "Approve all". Five of them settle parts of this design. Each part is marked "DECIDED" where it appears:
+
+| Shared decision | What it settles here |
+|---|---|
+| 3: staff's tool warns whenever a change leaves the customer over the limit, and the portal says in advance which screens will be parked | Items 10 and 11 in principle (section 3.10). Staff's tool warns and does not refuse. The 60-day window and the wording remain this design's proposal |
+| 11: every licence audit name starts `org.licence_*` | The naming clause of item 17. This design adds no audit action |
+| 12: one pass over the decision register, in build order | How item 22's row is applied. The row's text still needs Michael's yes |
+| 13: releases that change what the portal reads are grouped, so customers reload as few times as possible | How this slice's contract changes ship (section 5) |
+| 15: every new accepted risk is reviewed on 2027-03-12 | The review date in item 18 |
+
+Shared decision 2 (only a licence that was never used may be voided; after first use staff end it with `--now`) changes one sentence of section 3.10. Shared decisions 4 and 10 are still open, and so are items 12 and 19 here.
+
 **How to read this.** Section 0 is the whole design in plain words. Sections 1 and 2 give the problem and the facts in the code that the design rests on. Section 3 is the design. Sections 4 to 8 are for the engineers and the reviewer. Section 9 is the list of approvals. Section 10 has the wording drafted for the registers.
 
 **Evidence.** A path such as `apps/api/src/routes/push.ts:123` is a file and line at commit `24e2171`. "Unverified pending runtime" marks something read in the code and not yet run.
@@ -246,7 +258,7 @@ These are Guided entries of `guidance.ts`, as the licence banner's words are. Th
 
 ### 3.10 A warning before screens are parked
 
-Today a limit can drop with no warning. For example, a top-up licence ends while the base licence carries on (section 1). The review's shared decision 3 asks for a warning both in the portal and in staff's tool.
+Today a limit can drop with no warning. For example, a top-up licence ends while the base licence carries on (section 1). Shared decision 3, DECIDED by Michael, 2026-12-18 ("Approve all"): staff's tool warns whenever a grant, offer or trial would leave the customer over the limit, and the portal says in advance which screens will be parked. This section is how. The 60-day window and the wording are still this design's proposal (section 9, item 10).
 
 **When the limit drops** (fact 8).
 - One pure function in `packages/domain`, `nextLimitDropOf(grants, now, inUse)`, finds the first moment after `now` at which a licence starts or ends and more screens would be parked than are parked now.
@@ -279,9 +291,10 @@ The day is the Sydney day that holds `at`, as the licence dates are shown (spec 
 
 **Staff's tool.** `licenceReport` (`scripts/lib/provision.ts:985-1042`) prints after every `licence-grant` and `licence-end` and for `licence-list`. Two changes:
 - **Now.** The current `WARNING:` line, shown when the organisation is over its limit, adds "(the N screens added last are parked)".
-- **Later.** A new line, with no window: "WARNING: from 3 March (Sydney) the limit will be 20 screens and 25 are connected: the 5 added last will be parked then, unless screens are disconnected or another licence is granted." So staff see the drop when they write the change that causes it, and can void or correct it.
+- **Later.** A new line, with no window: "WARNING: from 3 March (Sydney) the limit will be 20 screens and 25 are connected: the 5 added last will be parked then, unless screens are disconnected or another licence is granted." So staff see the drop when they write the change that causes it, and can correct it before the day: move the end, or grant another licence. Only a licence that never counted may be voided; after first use staff end it with `--now` (shared decision 2, decided 2026-12-18).
 - The tool counts connected screens as live player registrations, as it does today (`scripts/lib/provision.ts:996-1003`), so it needs no new grant and names no screens.
-- The other way is to refuse such a grant or end unless staff add `--over-limit-ok`. That is safer against a slip, but it adds a flag to learn for a change staff usually mean to make.
+- The later designs' trial and offer commands print the same report, so they warn the same way, as shared decision 3 asks for every grant, offer and trial.
+- The tool warns and does not refuse. Shared decision 3 says "warns", so refusing such a change unless staff add `--over-limit-ok` is no longer offered.
 
 ### 3.11 The holding screen for a parked screen: PR 199's decision 6(d), open
 
@@ -327,7 +340,7 @@ It also needs a stored "parked since" for each screen, because the parked set he
 - `PUBLISH_REJECTION_CODES` gains `screen_parked`. `PushIssueSchema`'s comment names it beside `licence_required`.
 - `DeliveryStatusViewSchema` (`packages/contracts/src/status.ts:36`) gains `parked: boolean` and `parkedFrom: UtcTimestamp | null`.
 - `LicenceSummarySchema` gains `screens.drop: { at: UtcTimestamp, limit: number } | null`.
-- **Strict schemas.** These schemas are strict, so a portal tab opened before the release fails to read the new session and status view. The release notes repeat phase 1's line: reload open portal tabs after the release. Shared decision 13 asks for such releases to be grouped.
+- **Strict schemas.** These schemas are strict, so a portal tab opened before the release fails to read the new session and status view. Shared decision 13, DECIDED by Michael, 2026-12-18 ("Approve all"): releases that change what the portal reads are grouped, so customers reload open tabs as few times as possible. So this slice ships with the next such release the build order allows, under one reload note for that release.
 - **No player-facing change.** The manifest, heartbeat and pairing are untouched.
 - **Rolling back.** Rolling back the API to before this slice lifts parking, and RES-138 is open again. Rolling back the migration is not needed, because an API that does not call the function is unaffected by it.
 
@@ -400,7 +413,7 @@ Each slice is built, tested and reviewed before the next one starts.
 - **The pairing claim and `sec.screens_in_use`.** The free replacement over the limit and both refusal messages stay.
 - **The read-only gate (B26.1) and upload (B26.3).**
 - **No player route reads a licence.** The holding screen, for a locked organisation and, if 6(d) stands, for a parked screen, belongs to the e-mail phase.
-- **No new audit action.** `publication.create` failure rows carry the new reason. If any later piece of parked screens needs an audit action of its own, it is named under `org.licence_*`, as the review's shared decision 11 asks.
+- **No new audit action.** `publication.create` failure rows carry the new reason. If any later piece of parked screens needs an audit action of its own, it is named under `org.licence_*` (shared decision 11, DECIDED by Michael, 2026-12-18 ("Approve all")).
 - **`AGENTS.md`.** `sec.displays_in_use` fits the existing rule for `sec.*` functions (section 1): it reads a table with no tenant policy, `pairing_session`, for the caller's own organisation only. So the reviewer's existing questions cover it.
 - **`docs/decisions-2026-11.md` and `STATUS.md`.** Neither is edited without Michael's word (section 9, item 22).
 
@@ -430,8 +443,8 @@ Items 1 to 12 are the product choices. Items 13 to 24 are the repository approva
 | 7 | Emergency messages | Reach parked screens (section 3.2). A cap on how long they last is shared decision 5, with the e-mail phase | Hold them back, which puts safety behind licensing |
 | 8 | Editing a parked screen and assigning content to it | Allowed. Nothing changes on the screen until a push, and a push is refused while the screen is parked | Refuse them, which adds a per-screen rule to the read-only gate |
 | 9 | The portal | The notice with both numbers and instructions by role; a badge; parked screens unselectable in push; the dashboard sentence; "(N parked)" on the Licence page; badges in the order Held, Parked, Copies (section 3.9) | Only the notice |
-| 10 | Warning in the portal before screens are parked (shared decision 3) | From 60 days before a drop, the Screens page and the Licence page say when, how many and which screens. The API works out the drop over every licence row (`licence.screens.drop`, the status view's `parkedFrom`). No e-mail until the e-mail phase (section 3.10) | The portal works it out from the session's licence list. That needs no change to the session, but is wrong for an organisation with more than 50 licences, and names no screens without the status field |
-| 11 | Warning in staff's tool (shared decision 3) | After every grant and end, and in `licence-list`, two lines: over the limit now (with how many are parked), and the next drop that would park screens, with its day (section 3.10) | Also refuse such a change unless staff add `--over-limit-ok` |
+| 10 | Warning in the portal before screens are parked. **In principle DECIDED by Michael, 2026-12-18 ("Approve all"), shared decision 3**; the window and the way it is worked out remain open | From 60 days before a drop, the Screens page and the Licence page say when, how many and which screens. The API works out the drop over every licence row (`licence.screens.drop`, the status view's `parkedFrom`). No e-mail until the e-mail phase (section 3.10) | The portal works it out from the session's licence list. That needs no change to the session, but is wrong for an organisation with more than 50 licences, and names no screens without the status field |
+| 11 | Warning in staff's tool. **DECIDED by Michael, 2026-12-18 ("Approve all"), shared decision 3: it warns** | After every grant and end, and in `licence-list`, two lines: over the limit now (with how many are parked), and the next drop that would park screens, with its day (section 3.10) | None now: refusing without `--over-limit-ok` is set aside by "warns" |
 | 12 | The holding screen for a parked screen: does PR 199's decision 6(d), accepted for now on 16 December, still stand? (shared decision 4; section 3.11) | Yes, as the plan, built by the e-mail phase once the holding screen, licence contacts and the notice job exist, with its own approvals. Until then a parked screen keeps its old content with no end date, recorded in RES-138 | Withdraw 6(d). A parked screen keeps its old content with no end date for good, recorded in RES-138 as accepted |
 
 **B. The database (needed before slice P1).**
@@ -447,12 +460,12 @@ Items 1 to 12 are the product choices. Items 13 to 24 are the repository approva
 
 | # | Item | Recommended | The other way |
 |---|---|---|---|
-| 17 | The rejection code `screen_parked`: a new value in the `reasons` of `publication.create` failure rows. No new action or field. Any later audit action is named under `org.licence_*` (shared decision 11) | Yes | A new audit action for a refused publication to a parked screen |
-| 18 | RES-138 narrowed, not retired, to what stays open: no end date until item 12 is built, a live web page, and emergency messages (section 4, items 1 to 3; text in 10.2). Owner Michael, review on 2027-03-12 | Yes | Retire RES-138 and register the three as new residuals |
+| 17 | The rejection code `screen_parked`: a new value in the `reasons` of `publication.create` failure rows. No new action or field. Any later audit action is named under `org.licence_*` (**that clause DECIDED by Michael, 2026-12-18 ("Approve all"), shared decision 11**) | Yes | A new audit action for a refused publication to a parked screen |
+| 18 | RES-138 narrowed, not retired, to what stays open: no end date until item 12 is built, a live web page, and emergency messages (section 4, items 1 to 3; text in 10.2). Owner Michael. Review on 2027-03-12 (**the date DECIDED by Michael, 2026-12-18 ("Approve all"), shared decision 15**) | Yes | Retire RES-138 and register the three as new residuals |
 | 19 | RES-136, apart from RES-138 (shared decision 10). Michael accepted it for the gate and the claim. For upload, publish and push it is recorded, not accepted, and the parked decision would be a fifth read of the same kind (section 3.8). One explicit answer for all four (text in 10.3) | Accept for upload, publish, push and the parked decision, with the runbook's check after a `licence-end`. `tinnox_app` cannot lock a licence row, and the window is the length of one write | Close it: every licence decision takes an organisation's advisory lock in shared mode, and staff's grant and end take it alone, so a change waits for writes in flight. That is a lock on every write, and the tool waits on busy organisations |
 | 20 | Control B26 gains B26.6, "a parked screen receives no new publication, and is announced before it is parked", with tagged tests and the seven mutations of section 6. T23's text says so | Yes | None |
 | 21 | `docs/licence-phase-1-build-spec.md`: the S10 rows of sections 2, 3.6, 9, 10 and 11 point here. `docs/acceptance-tests.md` gains ENT-06 (PROPOSED; text in 10.4) | Yes | None |
-| 22 | A decision row, DEC-51 or the next free number when it is drafted (text in 10.1). Applied to `docs/decisions-2026-11.md` only on Michael's word, in the one pass in build order of shared decision 12 | Draft now; apply on his word | A sentence in DEC-50 instead of a new row |
+| 22 | A decision row, DEC-51 or the next free number when it is drafted (text in 10.1). Applied to `docs/decisions-2026-11.md` only on Michael's word, in the one pass in build order (**how it is applied DECIDED by Michael, 2026-12-18 ("Approve all"), shared decision 12**); its text is still open | Draft now; apply on his word | A sentence in DEC-50 instead of a new row |
 | 23 | Allow-list entries and `AGENTS.md` | None expected (section 8). If lint asks for one while building, I stop and ask | None |
 | 24 | A browser (e2e) test for parked screens | No: component and integration tests cover it | One browser test of the notice and a refused push |
 
