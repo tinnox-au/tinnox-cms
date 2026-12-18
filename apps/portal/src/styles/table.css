@@ -112,12 +112,26 @@
 /*
  * The column that takes the spare width and shortens its text instead of widening the table.
  * Its least width keeps a name readable (about 24 characters beside a thumbnail): columns
- * of a lower priority leave before the name is squeezed further.
+ * of a lower priority leave before the name is squeezed further. The least width is a custom
+ * property, so a phone or a page can change it and the last resort below still applies.
+ *
+ * When the fixed columns have given up what they can and the row still does not fit
+ * (`data-tight`, ui/DataTable.tsx), the name gives up its least width too, down to a third of
+ * the card: on the narrowest phones, and in a 480 to 527 px card, where 240 px is more than a
+ * third and the row's action would otherwise leave the card.
  */
+.tx-table {
+  --tx-table-name-least: 240px;
+}
+
 .tx-table__cell--grow {
   inline-size: 100%;
-  min-inline-size: 240px;
+  min-inline-size: var(--tx-table-name-least);
   max-inline-size: 0;
+}
+
+.tx-table[data-tight] .tx-table__cell--grow {
+  min-inline-size: min(var(--tx-table-name-least), 100cqi / 3);
 }
 
 .tx-table__cell--select {
@@ -142,8 +156,32 @@
  * The cells tighten and the name gives up its thumbnail before the table scrolls sideways.
  */
 @container tx-table (max-width: 479px) {
-  .tx-table__cell--grow {
-    min-inline-size: 112px;
+  .tx-table {
+    --tx-table-name-least: 112px;
+  }
+
+  /*
+   * A status in a column with a width breaks between its words rather than widen the column
+   * past the card: once the squeeze takes that column under its least width (ui/DataTable.tsx),
+   * "Waiting for TINNOX" takes two lines and the row's action stays in view. The dot or icon
+   * stays centred on the first 18 px line. A column without a width is not squeezed, so its
+   * status keeps one line rather than shrink to its longest word beside the name.
+   */
+  .tx-table__cell--fixed .tx-pill {
+    align-items: flex-start;
+    white-space: normal;
+  }
+
+  .tx-table__cell--fixed .tx-pill__label {
+    white-space: normal;
+  }
+
+  .tx-table__cell--fixed .tx-pill__dot {
+    margin-block-start: calc((18px - 8px) / 2);
+  }
+
+  .tx-table__cell--fixed .tx-pill__icon {
+    margin-block-start: calc((18px - 14px) / 2);
   }
 
   .tx-namecell > :not(.tx-namecell__text) {
@@ -271,6 +309,26 @@ a.tx-namecell__name {
   border-radius: 4px;
 }
 
+/*
+ * On a touch screen the whole name cell is the row's link, not only the 20 px line of its name:
+ * a tap on the thumbnail or the second line opens the item too. The checkbox and the row menu
+ * are cells of their own, so they keep their taps. The link starts 8 px into the cell, where a
+ * phone's name starts: the checkbox's cell has no end padding, and a tap that just misses the
+ * box must not open the row. A mouse keeps the text link, and the second line's tooltip with it.
+ */
+@media (pointer: coarse) {
+  .tx-table__cell--grow {
+    position: relative;
+  }
+
+  .tx-table__cell--grow a.tx-namecell__name::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: var(--s-2) 0;
+  }
+}
+
 a.tx-namecell__name:hover {
   color: var(--ink);
   text-decoration: underline;
@@ -304,21 +362,17 @@ a.tx-namecell__name:hover {
   line-height: 18px;
 }
 
-/*
- * On a phone the start padding is the cells' 12 px (above): with 24 px the size select, the
- * range and the arrows miss one line of a 390 px screen by a pixel and the arrows wrap. The
- * row is end-aligned, so the padding shows only when the line is full.
- */
-@media (max-width: 479px) {
-  .tx-pagination {
-    padding-inline-start: var(--s-3);
-  }
-}
-
 .tx-pagination__size {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
+}
+
+/* The range and its arrows: one unit that wraps whole. */
+.tx-pagination__pages {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
 }
 
 .tx-pagination__range {
@@ -331,6 +385,23 @@ a.tx-namecell__name:hover {
 .tx-pagination__buttons {
   display: inline-flex;
   gap: 2px;
+}
+
+/*
+ * On a phone the start padding is the cells' 12 px (above), and the range keeps no least width:
+ * the arrows sit at the end of the line, so a longer range grows away from them. The size
+ * select, the range and the arrows then share one line from a 375 px screen; narrower, the
+ * range and its arrows wrap together under the select. The row is end-aligned, so the padding
+ * shows only when the line is full.
+ */
+@media (max-width: 479px) {
+  .tx-pagination {
+    padding-inline-start: var(--s-3);
+  }
+
+  .tx-pagination__range {
+    min-inline-size: 0;
+  }
 }
 
 /* ---------- SelectionBar ---------- */

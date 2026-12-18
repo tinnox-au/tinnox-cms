@@ -2437,7 +2437,7 @@
       "findings": [
         "RES-95"
       ],
-      "reason": "Three two-line clamps are written by hand (a lines option on <Truncate> would take them), and the three ELLIPSIS_ALLOWED entries wait for a code component, a string status on EditorPage and a title on the native select.",
+      "reason": "Four two-line clamps are written by hand: an audit summary, a media failure's explanation, a playlist's description and, on a phone, an editor's page title (`.tx-page-header--editor .tx-page-header__title` in shell.css), the one that sits on <Truncate>, so its full name stays in its title. A lines option on <Truncate> would take all four. The three ELLIPSIS_ALLOWED entries wait for a code component, a string status on EditorPage and a title on the native select.",
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",

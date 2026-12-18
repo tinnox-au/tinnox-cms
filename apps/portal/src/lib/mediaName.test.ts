@@ -12,6 +12,7 @@ import {
   playlistItemCountLabel,
   playlistLengthLabel,
   playlistSummaryLabel,
+  playlistSummaryParts,
   presentMediaStatus,
 } from './mediaName.ts';
 
@@ -139,5 +140,13 @@ describe('playlist measures', () => {
     expect(playlistSummaryLabel({ itemCount: 3, totalDurationMs: 45_000 })).toBe('3 items · 0:45');
     expect(playlistSummaryLabel({ itemCount: 1, totalDurationMs: 10_000 })).toBe('1 item · 0:10');
     expect(playlistSummaryLabel({ itemCount: 0, totalDurationMs: 0 })).toBe('No items');
+  });
+
+  it('gives the same facts one by one for a summary that wraps between them', () => {
+    expect(playlistSummaryParts({ itemCount: 3, totalDurationMs: 45_000 })).toEqual([
+      '3 items',
+      '0:45',
+    ]);
+    expect(playlistSummaryParts({ itemCount: 0, totalDurationMs: 0 })).toEqual(['No items']);
   });
 });

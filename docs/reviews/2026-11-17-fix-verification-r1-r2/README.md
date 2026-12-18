@@ -192,6 +192,8 @@ The dedicated regression checks only the page-title attribute: [09-review-round-
 
 Below `40rem`, tab lists wrap and remove horizontal scrolling: [controls.css:510](../../../apps/portal/src/styles/controls.css). The browser test at 390 pixels checks both scroll width and every tab’s horizontal bounds: [09-review-round-2.spec.ts:173](../../../tests/e2e/09-review-round-2.spec.ts).
 
+Later change (CMS-110, 17 Dec 2026, agreed by Michael): under a 560 px container a tab list keeps one row that scrolls in its own strip, with its scrollbar shown and the selected tab scrolled into view, instead of wrapping onto several rows. The spec now checks that at 390 pixels.
+
 **FCU-05 — The wordmark sat outside an accessibility landmark.**  
 **FIXED.** Commit `b4712db`.
 
