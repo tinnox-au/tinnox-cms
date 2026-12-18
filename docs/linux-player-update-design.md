@@ -1163,7 +1163,7 @@ What the keys and the tool leave is RES-139, accepted by Michael on 18 December 
 - a hardware-signed key set holds 12 or 13 records;
 - the helper's terminal code is tested on a pseudo-terminal, but SIGQUIT and SIGKILL leave echo off;
 
-Michael chose on 18 December 2026 to turn NFC off on the three keys (`ykman --device <serial> config nfc --disable-all`), so they answer over USB only; the tool also refuses NFC.
+NFC was turned off on the three keys on 18 December 2026, at Michael's choice (`ykman --device <serial> config nfc --disable-all`; `ykman info` shows every application disabled over NFC), so they answer over USB only; the tool also refuses NFC.
 
 Then, in this order:
 
