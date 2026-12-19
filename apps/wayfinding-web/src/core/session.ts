@@ -17,6 +17,14 @@ import {
   type WayfindingRouteV2,
   type WayfindingStepV2,
 } from '@tinnox/domain';
+import {
+  closedAt,
+  inForce,
+  NO_CLOSED,
+  sameClosed,
+  type ClosedRefs,
+  type ClosureWindow,
+} from './closures.ts';
 import { distanceBetweenM, pointInPolygon, type Rings } from './geometry.ts';
 import {
   categoryGroups,
@@ -220,6 +228,10 @@ export interface SessionState {
   readonly trail: readonly Fix[];
   readonly plan: RoutePlan;
   readonly wakeLock: WakeLockState;
+  /** The closures the open answer named that have not ended yet (plan 6.4). */
+  readonly closures: readonly ClosureWindow[];
+  /** What those closures close now: routes go around it. Worked out again as each one ends. */
+  readonly closed: ClosedRefs;
 }
 
 export type SessionEvent =
@@ -239,7 +251,15 @@ export type SessionEvent =
   | { readonly type: 'tracking_requested' }
   | { readonly type: 'fix_received'; readonly fix: Fix }
   | { readonly type: 'position_failed'; readonly reason: PositionFailure }
-  | { readonly type: 'wake_lock_changed'; readonly state: WakeLockState };
+  | { readonly type: 'wake_lock_changed'; readonly state: WakeLockState }
+  /** The closures in force, from the open answer; `now` is the time they are judged by. */
+  | {
+      readonly type: 'closures_set';
+      readonly closures: readonly ClosureWindow[];
+      readonly now: number;
+    }
+  /** Time has passed: a closure whose end has come stops closing its paths. */
+  | { readonly type: 'closures_checked'; readonly now: number };
 
 export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   site: null,
@@ -260,6 +280,8 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   trail: [],
   plan: { kind: 'none' },
   wakeLock: 'off',
+  closures: [],
+  closed: NO_CLOSED,
 });
 
 /** The site of a checked public map: its graph, levels, places and categories. */
@@ -437,12 +459,14 @@ function routeBetween(
     offMap: false,
     indoors: false,
   },
+  closed: ClosedRefs = NO_CLOSED,
 ): Planned {
   const found = findWayfindingRouteV2(site.graph, {
     from,
     to: { kind: 'place', ref: to.ref },
     profile,
     audience: 'public',
+    closed,
   });
   if (found.kind === 'route') {
     return {
@@ -469,10 +493,11 @@ export function planRoute(
   state: Pick<
     SessionState,
     'site' | 'start' | 'fallbackRef' | 'destinationRef' | 'mode' | 'heightM' | 'decidingFix'
-  >,
+  > & { readonly closed?: ClosedRefs },
   wasArrived = false,
 ): RoutePlan {
   const { site } = state;
+  const closed = state.closed ?? NO_CLOSED;
   const destination = placeOf(site, state.destinationRef);
   if (site === null || destination === null) return { kind: 'none' };
   const profile = profileOf(state.mode, state.heightM);
@@ -486,7 +511,9 @@ export function planRoute(
     const origin = placeOf(site, start.ref);
     return origin === null
       ? { kind: 'needs_start' }
-      : done(routeBetween(site, placeEnd(origin), destination, profile, 'place'));
+      : done(
+          routeBetween(site, placeEnd(origin), destination, profile, 'place', undefined, closed),
+        );
   }
 
   // The phone's position, on the outdoor level fixed when it was chosen.
@@ -498,10 +525,15 @@ export function planRoute(
     fallback === null
       ? null
       : done(
-          routeBetween(site, placeEnd(fallback), destination, profile, 'kiosk', {
-            offMap,
-            indoors,
-          }),
+          routeBetween(
+            site,
+            placeEnd(fallback),
+            destination,
+            profile,
+            'kiosk',
+            { offMap, indoors },
+            closed,
+          ),
         );
   if (fix === null || level === null) {
     return fromFallback(false, false) ?? { kind: 'needs_position' };
@@ -532,6 +564,7 @@ export function planRoute(
       to: { kind: 'place', ref: destination.ref },
       profile,
       audience: 'public',
+      closed,
       offMapM: WAYFINDING_V2_ROUTING.maxOffMapM,
     });
     const route = found.kind === 'route' ? found : null;
@@ -551,7 +584,15 @@ export function planRoute(
       return { kind: 'arrived' };
     }
   }
-  const fromPosition = routeBetween(site, position, destination, profile, 'position');
+  const fromPosition = routeBetween(
+    site,
+    position,
+    destination,
+    profile,
+    'position',
+    undefined,
+    closed,
+  );
   if (fromPosition !== 'off_map') return fromPosition;
   return fromFallback(true, false) ?? { kind: 'off_map' };
 }
@@ -769,7 +810,30 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       return positionFailed(state, event.reason);
     case 'wake_lock_changed':
       return { ...state, wakeLock: event.state };
+    case 'closures_set':
+      return withClosures(state, event.closures, event.now);
+    case 'closures_checked':
+      return withClosures(state, state.closures, event.now);
   }
+}
+
+/**
+ * The state with the closures still in force at `now` (an ended one is dropped), and its route
+ * worked out again when what they close has changed.
+ */
+function withClosures(
+  state: SessionState,
+  closures: readonly ClosureWindow[],
+  now: number,
+): SessionState {
+  const live = inForce(closures, now);
+  const closed = closedAt(live, now);
+  if (live.length === state.closures.length && sameClosed(closed, state.closed)) {
+    return live.every((window, index) => window === state.closures[index])
+      ? state
+      : { ...state, closures: live };
+  }
+  return withPlan({ ...state, closures: live, closed }, state);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -970,6 +1034,8 @@ export function noRouteParts(
     readonly heightM: number | null;
     readonly from: string;
     readonly to: string;
+    /** True while any closure is in force: a way may be shut, which the words then say. */
+    readonly closed?: boolean;
   },
 ): Parts {
   const height = context.heightM === null ? '' : ` ${context.heightM} m`;
@@ -1004,16 +1070,18 @@ export function noRouteParts(
     case 'off_map':
       // Also when the only path near is one this way of travelling may not use.
       return P(NOTHING_NEAR);
-    case 'no_route':
-      if (end === 'from') return P(N(context.from), ` is not on ${usable}.${hint}`);
-      if (end === 'to') return P(N(context.to), ` is not on ${usable}.${hint}`);
+    case 'no_route': {
+      const closed = context.closed === true ? ' Some paths are closed for now.' : '';
+      if (end === 'from') return P(N(context.from), ` is not on ${usable}.${hint}${closed}`);
+      if (end === 'to') return P(N(context.to), ` is not on ${usable}.${hint}${closed}`);
       return P(
         `There is no ${between} between `,
         N(context.from),
         ' and ',
         N(context.to),
-        `.${hint}`,
+        `.${hint}${closed}`,
       );
+    }
   }
 }
 
@@ -1105,6 +1173,7 @@ function statusParts(state: SessionState, now: number): { status: Parts; detail:
         heightM: state.heightM,
         from,
         to: destination.name,
+        closed: state.closed.paths.length + state.closed.connectors.length > 0,
       });
       if (plan.indoors) {
         return { status: P(INDOORS), detail: P('No route to ', to, '. ', ...why) };

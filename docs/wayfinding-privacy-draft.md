@@ -1,0 +1,45 @@
+# Wayfinding map page: the privacy paragraph and the "About this map" text (DRAFT)
+
+**Draft for a lawyer's read before the first external customer.** Neither text is in force or agreed with a lawyer. This is step 2.5 of `docs/wayfinding-plan.md` (section 9), which says the CMS privacy statement gains a paragraph on the map page (section 7.4, decision DEC-16).
+
+The repository has no privacy statement yet (DEC-16 says the CMS gets its own; none is written), and no folder for legal texts, so this draft sits beside the plan. When the statement exists, the paragraph below moves into it.
+
+## 1. The paragraph for the privacy statement
+
+> **Map pages.** Some organisations that use TINNOX publish a map of their site, which you open by scanning a QR code or following a link. The map page does not ask for your name, contact details, a password or a payment, and it sets no cookie, stores nothing on your phone, and uses no analytics or advertising. If you tap "Show my position" or "Use my position (GPS)", your phone works out where you are and the page uses that on the phone to show you the way; the position is not sent to TINNOX or to anyone else. Where you start, where you are going and what you search for stay on your phone as well. When you open a map link, TINNOX's servers record that the link was opened and add it to a daily count for that link. They do not record who you are. The network address your phone connects from is used briefly, in memory, to limit repeated requests, and is not stored. The map is the publishing organisation's: it chooses what the map shows and its title.
+
+## 2. The "About this map" text on the page
+
+This is the text in `apps/wayfinding-web/index.html`, shown to the visitor as a panel headed "About this map". `apps/wayfinding-web/src/core/about.test.ts` holds the two to each other.
+
+> The organisation that gave you this link or code published this map and chose the title at the top of the page. TINNOX provides the page for them, at the address shown there.
+>
+> This page never asks for your name, a password or a payment. If a page that looks like this one asks for any of them, do not enter them.
+>
+> This page keeps nothing on your phone. It sets no cookie, uses no storage and has no analytics. What you search for, where you start and where you are going stay on your phone.
+>
+> Your location is used only after you tap "Show my position" or "Use my position (GPS)". It is used on your phone to place the dot, and it is never sent anywhere. You can stop sharing it at any time in your phone's settings.
+>
+> When you open the link, the service that runs this page learns that the link was opened, and when. It does not learn who you are or where you are.
+
+(The page writes the quotation marks as curly ones; the test compares the words.)
+
+## 3. What each sentence rests on
+
+| Statement | Where it is true |
+|---|---|
+| No cookie, no storage, no service worker, no analytics, nothing loaded from another site | The page's policy (`default-src 'none'`, `connect-src 'self'`) in `apps/wayfinding-web/index.html`; plan sections 6.4 and 7.4; lint refuses the web-storage globals in browser code. |
+| The page asks for no name, password or payment | Its only fields are the search of places and the vehicle's height, and nothing is submitted: the policy has `form-action 'none'`. |
+| The position stays on the phone | The route is worked out in `apps/wayfinding-web/src/core/session.ts`; the one request the page makes carries the token alone (`openMap` in `apps/wayfinding-web/src/platform/map-source.ts`). |
+| The position is used only after a tap | The position is asked for from the buttons (`watchPosition` in `apps/wayfinding-web/src/app.ts`), as Safari requires, and again only while the visitor has already turned it on. |
+| The server learns that a link was opened, and when | Opens are counted per link and day with no address or identifier (plan 6.3, "Counts"). |
+| The address is used briefly in memory and not stored | Plan 6.3 ("Limits") and 7.4; logs carry no address (`apps/api/src/logger.ts`). |
+| The title is the organisation's | `publicTitle` of the map, written in the portal (plan 6.1). |
+
+## 4. For the lawyer, and for whoever owns the rest
+
+- **Which law.** Plan 7.4 says collecting no personal information is the simplest compliance under the Australian Privacy Principles, and that a customer that is a Victorian public body (Monash) brings the Privacy and Data Protection Act 2014. Not checked by a lawyer.
+- **"Does not learn who you are".** True of what the application keeps. Whether the edge in front of the map host (step 2.6 of the plan) writes access logs with the visitor's address is that step's decision, and this paragraph is true only if it keeps none, or says so. Step 2.6 should settle it before the text is used.
+- **Hosting in Australia.** The paragraph does not name a place. DEC-16 says CMS data stays in Australia; naming the region is for the lawyer and the deployment.
+- **Who "the organisation" is.** The open answer carries the map's public title and no organisation name (plan 6.3), so the page says "the organisation that gave you this link or code", and the title is theirs. If a customer wants its legal name on the page, that is a change to the contract and the portal, not to this text.
+- **Not covered.** The kiosk's session (phase 4), staff-only maps (phase 6), and any later page that keeps something (a favourite, a language) need their own paragraph.

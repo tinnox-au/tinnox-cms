@@ -152,8 +152,8 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 // - apps/player-web/sw/deadline.ts: fetchWithDeadline. The service worker's fetch handler has to
 //   call fetch to answer a page and has no API client; this helper gives each of its fetches a
 //   deadline, and sw.ts calls it rather than fetch.
-// - apps/wayfinding-web/src/platform/map-source.ts: the three map files the wayfinding page reads
-//   from its own origin (stage 1A has no API).
+// - apps/wayfinding-web/src/platform/map-source.ts: the wayfinding page's one request to its own
+//   origin, POST /map/v1/open (openMap), and the map files of the development mode (loadMap).
 // No browser file may open a WebSocket or an EventSource or call sendBeacon: none does, and each
 // would be a transport of its own. The bare globals are no-restricted-globals (noRawTransport,
 // which keeps the web-storage globals in the same option list); the names on the global object
@@ -1982,8 +1982,8 @@ const BROWSER_APPS = ['apps/portal', 'apps/player-web', 'apps/wayfinding-web'];
 function browserAppAlternative(dir) {
   const builds = `its build files (vite.config.ts${dir === 'apps/portal' ? '' : ', build/'}) run in Node at build time and take what they need from the environment Vite gives (loadEnv from vite).`;
   if (dir === 'apps/wayfinding-web') {
-    // Stage 1A calls no API: the page reads three map files from its own origin.
-    return `Its browser code calls no API: it reads the map files of its own origin through apps/wayfinding-web/src/platform/map-source.ts; ${builds}`;
+    // The page calls its own origin only: POST /map/v1/open, and the development map files.
+    return `Its browser code calls only its own origin, through apps/wayfinding-web/src/platform/map-source.ts (openMap, loadMap); ${builds}`;
   }
   const client =
     dir === 'apps/portal' ? 'apps/portal/src/api' : 'apps/player-web/src/platform/api.ts';

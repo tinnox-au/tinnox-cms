@@ -1,5 +1,9 @@
 import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { closureNote } from './core/closures.ts';
+import { deepLinkEvents } from './core/deep-link.ts';
 import { loadProblemText, type LoadProblem } from './core/findings.ts';
+import type { DeepLink } from './core/fragment.ts';
+import { PAGE_MESSAGES, type PageMessageKey } from './core/page-messages.ts';
 import {
   INITIAL_SESSION,
   parseHeightText,
@@ -15,7 +19,7 @@ import { pickerLevels, placeDetail } from './core/places.ts';
 import { checkSite } from './core/site.ts';
 import { stepsSignature } from './core/steps.ts';
 import type { PositionWatch } from './platform/geolocation.ts';
-import type { MapLoad } from './platform/map-source.ts';
+import type { LinkLoad, PageLoad } from './platform/page-source.ts';
 import type { ScreenWakeLock } from './platform/wake-lock.ts';
 import { el, partNodes, requireElement, setLine, setParts } from './ui/dom.ts';
 import { icon } from './ui/icons.ts';
@@ -26,7 +30,17 @@ import { placePicker, type PlacePicker } from './ui/place-picker.ts';
 // draws its view. Every decision is in src/core/session.ts.
 
 export interface AppDependencies {
-  readonly loadMap: () => Promise<MapLoad>;
+  /** The page's map: through the link, or (development and preview) from files. */
+  readonly loadPage: () => Promise<PageLoad>;
+  /** What the address fragment asked for; applied once a link's map is shown. */
+  readonly link: DeepLink;
+  /** The page's own host, shown under the title: it is where the visitor can see they are. */
+  readonly host: string;
+  /**
+   * True in the development server only: then, and only then, the page shows what the checker
+   * and the open said. A visitor's page shows a fixed sentence.
+   */
+  readonly development: boolean;
   readonly positionWatch: PositionWatch;
   readonly wakeLock: ScreenWakeLock;
   /** Null when the map cannot be drawn (no WebGL); the page works without it. */
@@ -62,6 +76,11 @@ function pickerShown(opened: Picking | null, destinationRef: string | null): Pic
 }
 
 export function startApp(deps: AppDependencies): void {
+  const masthead = requireElement('masthead', HTMLElement);
+  const pageTitle = requireElement('page-title', HTMLHeadingElement);
+  const pageHost = requireElement('page-host', HTMLParagraphElement);
+  const about = requireElement('about', HTMLDetailsElement);
+  const closureNoteLine = requireElement('closure-note', HTMLParagraphElement);
   const safety = requireElement('safety', HTMLParagraphElement);
   const trip = requireElement('trip', HTMLElement);
   const startField = requireElement('start-field', HTMLButtonElement);
@@ -120,6 +139,9 @@ export function startApp(deps: AppDependencies): void {
   let stepButtons: HTMLButtonElement[] = [];
   let noteSignature = '';
   let levelSignature = '';
+  /** The server's clock less the phone's, once a link is open: closures end at the server's time. */
+  let clockOffsetMs = 0;
+  const closureNow = () => deps.clock() + clockOffsetMs;
 
   const dispatch = (event: SessionEvent) => {
     state = reduceSession(state, event);
@@ -274,6 +296,7 @@ export function startApp(deps: AppDependencies): void {
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
     setLine(wakeNote, view.wakeLockNote);
+    setLine(closureNoteLine, closureNote(state.closures, closureNow()));
     positionAlert.classList.toggle('is-warning', view.positionAlert !== null);
     // The way of travelling follows the state: a map of roads alone opens on the vehicle.
     for (const radio of mode.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {
@@ -333,12 +356,24 @@ export function startApp(deps: AppDependencies): void {
     dispatch({ type: 'height_set', heightM: parseHeightText(height.value) });
   });
 
-  window.setInterval(render, TICK_MS);
+  /**
+   * Each second: a closure whose end has come is opened again here, on the phone, without
+   * asking the server (the route is worked out again); else the page is drawn as it was.
+   */
+  const tick = () => {
+    const now = closureNow();
+    if (state.closures.some((closure) => closure.endsAtMs <= now)) {
+      dispatch({ type: 'closures_checked', now });
+    } else {
+      render();
+    }
+  };
+  window.setInterval(tick, TICK_MS);
 
   const showProblems = (intro: string, lines: readonly string[]) => {
     dispatch({ type: 'map_failed' });
     problemIntro.textContent = intro;
-    problemList.replaceChildren(findingList(lines));
+    problemList.replaceChildren(...(lines.length === 0 ? [] : [findingList(lines)]));
     problems.hidden = false;
     trip.hidden = true;
     choosePanel.hidden = true;
@@ -346,6 +381,19 @@ export function startApp(deps: AppDependencies): void {
     stepsPanel.hidden = true;
     locate.disabled = true;
     recentre.disabled = true;
+  };
+
+  /**
+   * No map to show, and a fixed sentence for the visitor (page-messages.ts). In development mode
+   * the detail (the checker's faults, why an open failed) is listed under it.
+   */
+  const showMessage = (key: PageMessageKey, detail: readonly string[]) => {
+    const message = PAGE_MESSAGES[key];
+    requireElement('problems-heading', HTMLHeadingElement).textContent = message.heading;
+    showProblems(message.body, deps.development ? detail : []);
+    // The sentence is the whole page: no status line that points at a list, and no position buttons.
+    requireElement('status-panel', HTMLElement).hidden = true;
+    requireElement('actions', HTMLElement).hidden = true;
   };
 
   const showWarnings = (lines: readonly string[]) => {
@@ -470,7 +518,48 @@ export function startApp(deps: AppDependencies): void {
     levelPicker.hidden = site.levels.length < 2;
   };
 
-  const onLoaded = (load: MapLoad) => {
+  /** The checked map is on screen: the choices, the map and, for a link, what it asked for. */
+  const showMap = (checked: CheckedWayfindingMap, link: LinkLoad | null) => {
+    dispatch({ type: 'map_loaded', checked });
+    showChoices();
+    if (link !== null) {
+      clockOffsetMs = link.clockOffsetMs;
+      dispatch({ type: 'closures_set', closures: link.closures, now: closureNow() });
+      // The link's own starting place, then the fragment's values over it (deep-link.ts).
+      if (state.site !== null) {
+        for (const event of deepLinkEvents(state.site, deps.link, link.startRef)) dispatch(event);
+      }
+      // A destination from the link and no start: ask where the visitor is, as afterChoice does.
+      if (state.destinationRef !== null && state.start === null) opened = 'start';
+      masthead.classList.add('has-title');
+      pageTitle.classList.remove('visually-hidden');
+      pageTitle.textContent = link.publicTitle;
+      document.title = link.publicTitle;
+      setLine(pageHost, deps.host);
+      about.hidden = false;
+    }
+    mapView = deps.createMapView(mapContainer, checked, choosePlace);
+    if (mapView === null) {
+      mapContainer.hidden = true;
+      setLine(
+        mapMessage,
+        'The map cannot be drawn on this phone (WebGL is not available). Choosing places, the steps and your position still work.',
+      );
+      recentre.disabled = true;
+    }
+    render();
+  };
+
+  const onLoaded = (load: PageLoad) => {
+    if (load.kind === 'message') {
+      showMessage(load.message, load.message === 'no_link' ? [] : load.detail);
+      return;
+    }
+    if (load.kind === 'link') {
+      if (deps.development) showWarnings(load.warnings);
+      showMap(load.checked, load);
+      return;
+    }
     if (load.kind === 'unreadable') {
       showProblems(
         'The map files could not be read, so there is no map to show.',
@@ -487,25 +576,12 @@ export function startApp(deps: AppDependencies): void {
       );
       return;
     }
-    dispatch({ type: 'map_loaded', checked: checked.checked });
-    showChoices();
-    mapView = deps.createMapView(mapContainer, checked.checked, choosePlace);
-    if (mapView === null) {
-      mapContainer.hidden = true;
-      setLine(
-        mapMessage,
-        'The map cannot be drawn on this phone (WebGL is not available). Choosing places, the steps and your position still work.',
-      );
-      recentre.disabled = true;
-    }
-    render();
+    showMap(checked.checked, null);
   };
 
   render();
-  deps.loadMap().then(onLoaded, (error: unknown) => {
+  deps.loadPage().then(onLoaded, (error: unknown) => {
     console.warn('The map could not be loaded', error);
-    showProblems('The map could not be loaded.', [
-      error instanceof Error ? error.message : 'Unknown error',
-    ]);
+    showMessage('cannot_show', [error instanceof Error ? error.message : 'Unknown error']);
   });
 }

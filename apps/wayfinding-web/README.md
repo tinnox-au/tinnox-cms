@@ -3,14 +3,29 @@
 Wayfinding lets a truck driver scan a QR code at a kiosk and follow a route on their phone, in a
 web page. The route is worked out **on the phone**, so the position never reaches a server.
 
-**This is stage 1A, now on the format 2 map:** a static page loads a site map (one format 2 file,
-or the three GeoJSON files of format 1, converted), checks it with the same checker the portal
-and the API will use, draws one level at a time with MapLibre GL JS, lets the visitor pick a
-start and a destination (by search or by category), walking, avoiding steps, or driving a
-vehicle of a given height, lists the route as steps, draws it, and shows the moving GPS position
-outdoors. There is no login, no token, no database and no API call. **A deployed stage
-1A does not exist:** the map is served only by the Vite dev and preview servers and by the
-development Caddy edge below, and the production build contains no map.
+The page checks a site map with the same checker the portal and the API use, draws one level at
+a time with MapLibre GL JS, lets the visitor pick a start and a destination (by search or by
+category), walking, avoiding steps, or driving a vehicle of a given height, lists the route as
+steps, draws it, and shows the moving GPS position outdoors. There is no login, no cookie, no
+storage and no analytics.
+
+**The page has two modes, and which one it is in depends only on the address it was opened with:**
+
+| Mode | The address | Where the map comes from | For whom |
+|---|---|---|---|
+| **Link** | has a fragment with `t=<token>` (`https://<map host>/#t=<token>`) | One `POST /map/v1/open` to the page's own origin, with the token alone. The answer (title, starting place, closures in force, the public map) is checked against the contract and the map against the format's own parser and checker before anything is drawn. | **A visitor.** This is the page of a QR code or a link (plan 6.3 and 6.4, step 2.5). |
+| **Files** | has no `t` | The same-origin files the Vite dev and preview servers serve (below): one format 2 file, or the three GeoJSON files of format 1, converted. | **A developer or a demo.** A host with no such files answers a bare address with one sentence about links. |
+
+The files mode is the stage 1A page, as it was; its title and "About this map" panel stay hidden,
+and it shows the checker's faults and warnings in full, as before. The link mode never reads a
+file, shows a visitor only fixed sentences (`src/core/page-messages.ts`: a link that does not
+open a map, no connection or too many tries, a map that cannot be shown) and keeps the detail
+for development (`vite dev`) only. A deployed host (edge, image, test site) is step 2.6 of the
+plan; until then the page is served only by the Vite servers and the development Caddy edge
+below, and the production build contains no map.
+
+The address fragment (`#t=...&from=...&to=...&step-free=1&level=...`) is never sent anywhere;
+`docs/wayfinding-deep-links.md` is its contract, and `src/core/fragment.ts` is its parser.
 
 The checkers, the route finder and the directions are pure code in `packages/domain`
 (`wayfinding-check-v2.ts`, `wayfinding-route-v2.ts`, `wayfinding-directions-v2.ts`, and
@@ -28,14 +43,15 @@ From the repository root (dependencies are already installed by `npm ci`):
 | `npm run preview -w @tinnox/wayfinding-web` | Serves the build on `127.0.0.1:5175`. |
 | `npm run dev:shopping-centre -w @tinnox/wayfinding-web` | `vite dev` on the shopping centre test site (format 2, five levels). |
 | `npm run preview:shopping-centre -w @tinnox/wayfinding-web` | The same with `vite preview` (build first). |
+| `WAYFINDING_DEV_API=http://127.0.0.1:4000 npm run dev -w @tinnox/wayfinding-web` | The link mode against a local API: the dev (and preview) server forwards `/map/v1/*` to that address, a local one only, and nothing else. The API needs `MAP_ORIGIN=http://127.0.0.1:5175`, the page's own origin, which its Origin check compares; and open the page at `http://127.0.0.1:5175/#t=<token>`, not at `localhost`. With `WAYFINDING_DEV_API` unset a link answers 404. |
 | `npm run typecheck -w @tinnox/wayfinding-web` | Type check the page. |
 | `npx vitest run --project unit apps/wayfinding-web` | Unit tests of this app only. |
 
 The page is not part of the root `npm run dev` or `npm run start:built`.
 
-### Which map
+### Which map (the files mode)
 
-The page first asks for `map/site.json`, a **format 2** map in one file. When the server has none
+With no link in the address, the page first asks for `map/site.json`, a **format 2** map in one file. When the server has none
 (404), it asks for the three **format 1** files `map/roads.geojson`, `map/places.geojson` and
 `map/areas.geojson`, and converts them (`convertWayfindingFormat1`: one outdoor level, roads for
 vehicles). Any other failure of `site.json` (not JSON, too large, server error, timeout) is shown
@@ -265,13 +281,20 @@ src/core        Decisions, no DOM and no map library (unit-tested in Node)
   map-style.ts    the MapLibre style as a plain object, and the live layer's GeoJSON
   geometry.ts     bounds, what Recentre fits, the accuracy circle
   findings.ts     the checker's findings as plain text
+  fragment.ts     the address fragment: the token and the deep-link values, or nothing
+  deep-link.ts    what a link asks for once the map is known (start, destination, mode, level)
+  closures.ts     the closures in force at a moment, and the note about them
+  page-messages.ts the sentences a visitor gets when there is no map to show
 src/platform    Browser APIs behind small interfaces
-  map-source.ts   loadMap: map/site.json (8 MB, 15 s), else the three files (1 MB and 15 s
-                  each); reads, checks nothing (stage 1B replaces it)
+  map-source.ts   openMap: POST /map/v1/open with the token alone (15 s, answer checked against
+                  the contract); loadMap (files mode): map/site.json (8 MB, 15 s), else the
+                  three files (1 MB and 15 s each). Neither checks the map
+  page-source.ts  loadPage: which of the two, and the map checked, before anything is drawn
   geolocation.ts  watchPosition
   wake-lock.ts    Screen Wake Lock
 src/ui          DOM helpers, the place picker and the MapLibre layer (map-view.ts)
 src/app.ts      Wiring: events in, view out
+src/index.ts    Reads the fragment once and starts the page
 build/          Vite plugin: the policy and the other headers, /map/* in dev and preview,
                 build checks
 dev-map/        The synthetic site (held to the domain fixture by
@@ -347,19 +370,33 @@ its key is a file on the Mac. On the iPhone: Settings > General > VPN & Device M
 Caddy profile, Remove Profile. On the Mac, deleting
 `~/Library/Application Support/Caddy/pki/` discards the authority itself.
 
-## What stage 1B changes
+## What the link mode is, and what is still to come
 
-- A table for maps, an import page in the portal (the same checker runs there, in the browser,
-  and again in the API) and a public link per map, put in the QR code.
-- `loadMap` in `src/platform/map-source.ts` is replaced with one POST to the API carrying the
-  link token; `connect-src` then names the API origin. The rest of the page stays as it is.
-- The page gets a deployed origin and edge like the portal and the player. That edge sends the
-  whole policy as a header on every response, the worker's file included (see
-  "Content-Security-Policy").
+- Maps, versions and links are in the CMS (plan steps 2.1 to 2.4); the page opens one through
+  `openMap` in `src/platform/map-source.ts`, which sends the token alone to its own origin
+  (`connect-src 'self'` is unchanged: no new source). `loadPage` in `src/platform/page-source.ts`
+  chooses the mode and checks the map; `src/app.ts` shows what it returns.
+- **What a link's page does** (plan 6.4): shows the public title and the page's own host at the
+  top; starts at the link's starting place, or at `from` when that names a public place; applies
+  the deep-link values; applies the closures in force (`src/core/closures.ts`), and opens each
+  again at its end time, on the phone, without asking the server. A closure ends by the
+  *server's* clock (the answer's `Date` header sets the difference from the phone's), so a phone
+  with the wrong time does not open a closed path early. A link's page also holds "About this
+  map" (`index.html`; the draft text is `docs/wayfinding-privacy-draft.md`).
+- **Still to come (step 2.6):** the deployed origin and edge. That edge sends the whole policy as
+  a header on every response, the worker's file included (see "Content-Security-Policy"), forwards
+  only `/map/v1/` to the API, and builds the page without the developer detail.
 
 ## Tests
 
-`npx vitest run --project unit apps/wayfinding-web` covers the session reducer and its view (starts
+`npx vitest run --project unit apps/wayfinding-web` covers the address fragment (`fragment.test.ts`:
+unknown, repeated, over-long and markup-like values) and its agreement with
+`docs/wayfinding-deep-links.md` (`deep-link-contract.test.ts`), what a link asks for once the map
+is known (`deep-link.test.ts`), `openMap` against a stand-in for the route (`map-open.test.ts`:
+the answer, 404, 429, no connection, an answer that fails the contract, the clock) and `loadPage`
+(`page-source.test.ts`: both modes, a map that fails the check, the visitor's sentences),
+closures applied and ending (`closures.test.ts`, `session.closures.test.ts`), the About panel and
+its draft (`about.test.ts`), and the session reducer and its view (starts
 and destinations, the kiosk start, vehicle height, routes from fixes, off the map, no route and
 its reasons, arrival, stale, weak and rough fixes, a map that failed, the trail, every position
 failure, the wake lock notes, a sweep of positions over the development map; levels, the step
@@ -372,6 +409,8 @@ build checks (the policy in the page, in the headers and in the Caddyfile; the f
 or weakened policy and of an inline script) and the `/map/*` middleware (the format 2 file and a
 symbolic link included).
 
-**Not covered by unit tests**, because they need a real browser or a phone: `src/app.ts`,
+**Not covered by unit tests**, because they need a real browser or a phone: `src/app.ts` (the
+link mode was run once in a browser against a local API: see the pull request of step 2.5),
+`src/index.ts`,
 `src/ui/*` (the DOM wiring, the place picker, MapLibre drawing, DOM markers), `geolocation.ts`
 and `wake-lock.ts`, the behaviour under the policy in a browser, and everything about phones.

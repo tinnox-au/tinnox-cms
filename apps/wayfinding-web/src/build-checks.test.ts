@@ -11,7 +11,9 @@ import {
   DEFAULT_DEV_MAP_DIR,
   HEADER_POLICY,
   MAX_SERVED_BYTES,
+  devApiProxy,
   mapFileFor,
+  resolveDevApiOrigin,
   POLICY,
   resolveDevMapDir,
   resolveDevSiteDir,
@@ -228,6 +230,39 @@ describe('the dev and preview map files', () => {
     '/map/roads.geojson%00',
   ])('refuses %s', (path) => {
     expect(mapFileFor(path)).toEqual({ status: 404 });
+  });
+
+  it('leaves the API’s /map/v1/ to the server, which forwards it only when a local API is named', () => {
+    expect(mapFileFor('/map/v1/open')).toBeNull();
+    expect(mapFileFor('/map/v1/open?x=1')).toBeNull();
+    // Not the prefix: still a /map/ path that is no map file.
+    expect(mapFileFor('/map/v1')).toEqual({ status: 404 });
+    expect(mapFileFor('/map/v10/open')).toEqual({ status: 404 });
+  });
+
+  it('forwards only /map/v1, and only to a local address given as WAYFINDING_DEV_API', () => {
+    expect(resolveDevApiOrigin(undefined)).toBeNull();
+    expect(resolveDevApiOrigin('')).toBeNull();
+    expect(resolveDevApiOrigin('http://127.0.0.1:4000')).toBe('http://127.0.0.1:4000');
+    expect(resolveDevApiOrigin('http://localhost:4000')).toBe('http://localhost:4000');
+    expect(devApiProxy(null)).toBeUndefined();
+    expect(devApiProxy('http://127.0.0.1:4000')).toEqual({
+      '/map/v1': { target: 'http://127.0.0.1:4000', changeOrigin: false, secure: false },
+    });
+    for (const bad of [
+      'https://127.0.0.1:4000',
+      'http://127.0.0.1',
+      'http://example.com:4000',
+      'http://127.0.0.1.example.com:4000',
+      'http://user:pass@127.0.0.1:4000',
+      'http://127.0.0.1:4000/path',
+      'http://127.0.0.1:4000/',
+      'http://127.0.0.1:4000?x=1',
+      '127.0.0.1:4000',
+      'nonsense',
+    ]) {
+      expect(() => resolveDevApiOrigin(bad), bad).toThrow(/WAYFINDING_DEV_API/);
+    }
   });
 
   it('leaves every other path to the server', () => {

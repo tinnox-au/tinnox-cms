@@ -109,6 +109,47 @@ export function resolveDevSiteDir(value) {
   return value;
 }
 
+/** The API's public map prefix (MAP_PREFIX of the contracts), the one thing forwarded to an API. */
+const API_PREFIX = '/map/v1';
+
+/**
+ * The API the dev and preview servers forward `/map/v1/*` to, from WAYFINDING_DEV_API: a local
+ * address only (`http://127.0.0.1:<port>`, `http://localhost:<port>` or `http://[::1]:<port>`,
+ * nothing after the port), and null when it is unset, when no request is forwarded and a link
+ * does not open. Only that prefix is forwarded, never a map file, and never to another host.
+ */
+export function resolveDevApiOrigin(value) {
+  if (value === undefined || value === '') return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('WAYFINDING_DEV_API must be an address such as http://127.0.0.1:4000');
+  }
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  if (
+    url.protocol !== 'http:' ||
+    !local ||
+    url.port === '' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    value !== `http://${url.host}`
+  ) {
+    throw new Error('WAYFINDING_DEV_API must be a local address such as http://127.0.0.1:4000');
+  }
+  return url.origin;
+}
+
+/** The proxy option of Vite's dev and preview servers for that API: only `/map/v1`. */
+export function devApiProxy(origin) {
+  return origin === null
+    ? undefined
+    : { [API_PREFIX]: { target: origin, changeOrigin: false, secure: false } };
+}
+
 /**
  * What the /map/* handler answers for a raw request path, or null when the path is not under
  * /map/ (the server then goes on as usual). The file name comes from MAP_FILE_NAMES, never from
@@ -117,6 +158,9 @@ export function resolveDevSiteDir(value) {
 export function mapFileFor(rawUrl) {
   const path = (rawUrl ?? '').split(/[?#]/, 1)[0] ?? '';
   if (path !== '/map' && !path.startsWith('/map/')) return null;
+  // The public route of the API: the page's POST of a link's token. Left to the server, which
+  // forwards it to WAYFINDING_DEV_API when that is set (vite.config.ts) and answers 404 otherwise.
+  if (path.startsWith(`${API_PREFIX}/`)) return null;
   const match = MAP_PATH.exec(path);
   if (match === null) return { status: 404 };
   if (match[2] !== undefined) return { status: 200, name: SITE_FILE_NAME };
