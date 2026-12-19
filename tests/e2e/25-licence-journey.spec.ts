@@ -229,6 +229,9 @@ test('staff make the second organisation a try-out: its Owner reads the banner, 
   await expect(banner).toContainText('Try-out');
   await expect(page.getByTestId('licence-banner-text')).toHaveText(TRYOUT_TEXT);
   await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 0 of 0 in use.');
+  // Add screen is drawn only once the list is known (CMS-122): wait for it, so that its absence
+  // is the licence's doing and not the load's.
+  await expect(page.getByTestId('screens-count')).not.toHaveText('Loading screens');
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Add screen' })).toHaveCount(0);
   await expect(page.getByTestId('push-button')).toHaveCount(0);
@@ -384,6 +387,9 @@ test('staff end the licence now: the Owner reads the locked banner with its last
   );
   // The two players stay connected; no licence counts now.
   await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 2 of 0 in use.');
+  // Add screen is drawn only once the list is known (CMS-122): wait for it, so that its absence
+  // is the licence's doing and not the load's.
+  await expect(page.getByTestId('screens-count')).not.toHaveText('Loading screens');
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByTestId('push-button')).toHaveCount(0);
 
