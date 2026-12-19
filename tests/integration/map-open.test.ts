@@ -1038,10 +1038,12 @@ describe('the count of map link opens (W8, b)', () => {
   });
 });
 
-// Last in the file: it reads what every test above logged and audited.
+// Last in the file: it reads what every test above logged and audited. It is for a run of the
+// whole file: run alone it has too few applications and requests to read, and says so by
+// failing on their numbers.
 describe('the token of a map link stays out of the logs and the audit trail', () => {
   it('no log line and no audit row holds a token, whole, in part or as its hash', async () => {
-    // One more of each kind, so this test stands on its own too.
+    // One more of each kind, sent last.
     const org = await createOrg('Map open: logs');
     await switchWayfinding(org, true);
     const link = await address(t, org);

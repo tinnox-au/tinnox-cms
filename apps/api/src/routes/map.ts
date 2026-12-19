@@ -225,9 +225,11 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   // Failed lookups are counted per client address. An address over its budget is refused
   // before the database is asked, unless it sends a token that was verified a short time
-  // before, so a prober behind a campus's shared address does not lock out the visitors behind
-  // it. The audit trail gets one row when an address starts failing and one when it is
-  // throttled, never one row per token.
+  // before: so a prober behind a campus's shared address does not lock out the visitors who
+  // open a link that was opened lately in this process. A visitor behind that address whose
+  // link nobody opened in that time waits out the window, as a player behind a throttled
+  // address does (docs/wayfinding-plan.md section 6.3). The audit trail gets one row when an
+  // address starts failing and one when it is throttled, never one row per token.
   const failures = new AuthFailureGuard({
     maxFailures: Math.ceil(WAYFINDING_OPEN_FAILURES_PER_WINDOW * scale),
     windowMs: WAYFINDING_OPEN_FAILURE_WINDOW_MS,
