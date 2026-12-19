@@ -8,7 +8,7 @@ import {
   REQUIRED_JOBS,
   decide,
 } from './deploy-guard.ts';
-import { listOf, mapOf, parseWorkflowYaml } from './workflow-yaml.ts';
+import { bareExpression, listOf, mapOf, parseWorkflowYaml } from './workflow-yaml.ts';
 
 const REPO = 'tinnox-au/tinnox-cms';
 const CODE = 'c'.repeat(40);
@@ -202,8 +202,13 @@ describe('deploy guard (CMS-66)', () => {
     const jobs = mapOf(workflow.jobs);
     const names = Object.values(jobs).map((job) => mapOf(job).name);
     expect(names.sort()).toEqual([...REQUIRED_JOBS].sort());
-    // A job-level `if:` could skip a required job; a skipped job refuses, but keep none.
-    for (const job of Object.values(jobs)) expect(mapOf(job).if).toBeUndefined();
+    // A job-level `if:` could skip a required job; a skipped job refuses, but keep none. The one
+    // exception is `always()`, which never skips: the quality job's summary runs that way
+    // behind its parts (scripts/lib/ci-workflow-check.ts).
+    for (const job of Object.values(jobs)) {
+      const condition = mapOf(job).if;
+      if (condition !== undefined) expect(bareExpression(condition)).toBe('always()');
+    }
     expect(listOf(mapOf(mapOf(workflow.on).push).branches)).toEqual(['main']);
   });
 });

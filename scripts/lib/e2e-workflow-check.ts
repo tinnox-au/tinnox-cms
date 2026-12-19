@@ -33,13 +33,17 @@
 // 2026-11-29): residual RES-51 in docs/security/controls.json.
 import { PARTS_DIR } from './e2e-parts.ts';
 import {
+  NEEDS_RESULTS,
   type Yaml,
   type YamlMap,
+  bareExpression,
   isMap,
   listOf,
   mapOf,
   mayFailQuietly,
+  needsOf,
   parseWorkflowYaml,
+  readsEveryPart,
 } from './workflow-yaml.ts';
 
 export const E2E_WORKFLOW = '.github/workflows/e2e.yml';
@@ -69,7 +73,6 @@ export const PART_ARTIFACT =
   'e2e-part-report-${{ github.job }}-${{ matrix.copy }}-${{ matrix.part }}';
 export const PART_PATTERN = 'e2e-part-report-${{ github.job }}-part-${{ matrix.copy }}-*';
 const PART_ENV = '${{ matrix.part }}';
-const PARTS_RESULT = "${{ join(needs.*.result, ' ') }}";
 
 /**
  * An expression that reads a secret or the workflow's token: `secrets` in any form
@@ -138,20 +141,8 @@ function secretReads(node: Yaml | undefined, path: string): string[] {
   return expressionCode(node, false).some((code) => SECRET_READ.test(code)) ? [path] : [];
 }
 
-function bareExpression(value: Yaml | undefined): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const inner = /^\$\{\{([\s\S]*)\}\}$/.exec(value.trim())?.[1] ?? value;
-  return inner.trim().replace(/\s+/g, ' ');
-}
-
 function sameTree(a: Yaml | undefined, b: Yaml | undefined): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/** The jobs a job needs, as a list. */
-function needsOf(job: YamlMap): Yaml[] {
-  const needs = job['needs'];
-  return typeof needs === 'string' ? [needs] : listOf(needs);
 }
 
 /** The first step that uploads an artifact. */
@@ -417,16 +408,11 @@ export function checkE2eWorkflow(text: string | undefined, partCount: number): s
   }
   const uploadIssue = uploadProblem(uploadStep(steps), 'the merged result file');
   if (uploadIssue !== undefined) findings.push(pr(uploadIssue));
-  const lastWord = steps.find(
-    (step) =>
-      bareExpression(step['if']) === 'always()' &&
-      !mayFailQuietly(step['continue-on-error']) &&
-      mapOf(step['env'])['PARTS'] === PARTS_RESULT,
-  );
+  const lastWord = steps.find(readsEveryPart);
   if (lastWord === undefined) {
     findings.push(
       pr(
-        `needs a step with \`if: \${{ always() }}\`, \`env: { PARTS: ${PARTS_RESULT} }\` and no \`continue-on-error\` that fails unless every part passed: a part that failed, was cancelled or did not run must fail the check even when the result files look whole (a re-run part that failed before its upload leaves its earlier file).`,
+        `needs a step with \`if: \${{ always() }}\`, \`env: { PARTS: ${NEEDS_RESULTS} }\` and no \`continue-on-error\` that fails unless every part passed: a part that failed, was cancelled or did not run must fail the check even when the result files look whole (a re-run part that failed before its upload leaves its earlier file).`,
       ),
     );
   }

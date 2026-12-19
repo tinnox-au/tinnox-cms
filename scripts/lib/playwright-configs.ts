@@ -333,7 +333,7 @@ export function unrunConfigProblems(
         (step) => step.gate !== null && configsRunBy([step], packages, configs).has(path),
       );
       if (gated.length === 0) {
-        return `${path} is run by no CI step: add one (\`npx playwright test -c ${path}\`, or an npm script that runs it) to the job that has what it needs, the quality job of .github/workflows/ci.yml for a config that needs no service or job e2e-part of .github/workflows/e2e.yml for one that needs the stack, or delete the config if nothing needs it`;
+        return `${path} is run by no CI step: add one (\`npx playwright test -c ${path}\`, or an npm script that runs it) to the job that has what it needs, job quality-browser of .github/workflows/ci.yml for a config that needs no service or job e2e-part of .github/workflows/e2e.yml for one that needs the stack, or delete the config if nothing needs it`;
       }
       const why = gated.map((step) => `${step.where}: ${step.gate ?? ''}`).join('; ');
       return `${path} is run only by steps that can be skipped on a pull request (${why}): run it in a step and job with no \`if:\`, \`continue-on-error\` or \`needs\` on such a job, of a workflow whose pull_request trigger has no filter, as job e2e-part of .github/workflows/e2e.yml runs the full suite in parts (D14, CHK-8)`;
