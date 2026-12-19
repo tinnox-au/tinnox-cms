@@ -375,6 +375,11 @@ export function startApp(deps: AppDependencies): void {
     problemIntro.textContent = intro;
     problemList.replaceChildren(...(lines.length === 0 ? [] : [findingList(lines)]));
     problems.hidden = false;
+    // The heading takes focus, so a screen reader reads it and the sentence under it (the one
+    // live region of the page is in the status panel, which a message hides).
+    const heading = requireElement('problems-heading', HTMLHeadingElement);
+    heading.tabIndex = -1;
+    heading.focus();
     trip.hidden = true;
     choosePanel.hidden = true;
     mapPanel.hidden = true;
@@ -384,8 +389,8 @@ export function startApp(deps: AppDependencies): void {
   };
 
   /**
-   * No map to show, and a fixed sentence for the visitor (page-messages.ts). In development mode
-   * the detail (the checker's faults, why an open failed) is listed under it.
+   * No map to show, and a fixed sentence for the visitor (page-messages.ts). In the development
+   * server (`vite dev`) the detail (the checker's faults, why an open failed) is listed under it.
    */
   const showMessage = (key: PageMessageKey, detail: readonly string[]) => {
     const message = PAGE_MESSAGES[key];
@@ -532,7 +537,7 @@ export function startApp(deps: AppDependencies): void {
       // A destination from the link and no start: ask where the visitor is, as afterChoice does.
       if (state.destinationRef !== null && state.start === null) opened = 'start';
       masthead.classList.add('has-title');
-      pageTitle.classList.remove('visually-hidden');
+      pageTitle.className = 'page-title';
       pageTitle.textContent = link.publicTitle;
       document.title = link.publicTitle;
       setLine(pageHost, deps.host);

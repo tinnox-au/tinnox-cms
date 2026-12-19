@@ -47,6 +47,21 @@ describe('the About panel', () => {
     expect(text).toMatch(/no analytics/);
   });
 
+  it('says the network address is seen, and what is kept of it, as the server does', () => {
+    const text = PARAGRAPHS.join(' ');
+    expect(text).toMatch(/sees the network address your phone connects from/);
+    expect(text).toMatch(/daily count with no address in it/);
+    expect(text).toMatch(/scrambled form of that address/);
+    expect(text).not.toMatch(/does not learn who you are/);
+  });
+
+  it('says the browser’s history may keep the address, and sends the visitor to the address bar', () => {
+    const text = PARAGRAPHS.join(' ');
+    expect(text).toMatch(/browser's history may keep the address/);
+    expect(text).toMatch(/look at your browser's address bar/);
+    expect(text).not.toMatch(/at the address shown/);
+  });
+
   it('says location is used only after a tap and never leaves the phone', () => {
     const text = PARAGRAPHS.join(' ');
     expect(text).toMatch(/only after you tap/);
@@ -100,6 +115,9 @@ describe('the draft text beside it', () => {
     expect(paragraph).toMatch(/does not ask for your name/);
     expect(paragraph).toMatch(/sets no cookie/);
     expect(paragraph).toMatch(/not sent to TINNOX or to anyone else/);
-    expect(paragraph).toMatch(/not stored/);
+    expect(paragraph).toMatch(/sees the network address your phone connects from/);
+    expect(paragraph).toMatch(/up to ten minutes/);
+    expect(paragraph).toMatch(/scrambled \(keyed\) form of the address/);
+    expect(paragraph).toMatch(/history may keep the address/);
   });
 });

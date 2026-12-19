@@ -33,7 +33,7 @@ export type PageLoad =
   | { readonly kind: 'unreadable'; readonly problems: readonly LoadProblem[] }
   /**
    * The page has no map to show. `detail` is what a developer needs (a checker's faults); the
-   * page shows it only in development mode, and a visitor sees the message alone.
+   * page shows it only in the development server (`vite dev`), and a visitor sees the message alone.
    */
   | {
       readonly kind: 'message';

@@ -5,7 +5,10 @@ import {
   wayfindingLinkAddress,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
+import { deepLinkEvents } from './deep-link.ts';
 import { DEEP_LINK_KEYS, MAX_FRAGMENT_LENGTH, parseFragment } from './fragment.ts';
+import { INITIAL_SESSION, reduceSession } from './session.ts';
+import { refOf, shoppingCentre } from './site.test-support.ts';
 
 // The page's parser and docs/wayfinding-deep-links.md say the same thing. Step 3 (screens) and
 // step 4 (the kiosk) make addresses by that document; a change to the parser that the document
@@ -59,6 +62,47 @@ describe('docs/wayfinding-deep-links.md and the parser', () => {
     expect(row?.[1]).toBe('`1` or `0`.');
     expect(parseFragment('#step-free=1').stepFree).toBe(true);
     expect(parseFragment('#step-free=0').stepFree).toBe(false);
+  });
+
+  it('does with each key what the behaviour column says, by deepLinkEvents', () => {
+    const centre = shoppingCentre();
+    const loaded = reduceSession(INITIAL_SESSION, { type: 'map_loaded', checked: centre });
+    if (loaded.site === null) throw new Error('no site');
+    const { site } = loaded;
+    const desk = refOf(centre, 'Information Desk');
+    const shop = refOf(centre, 'Delphine Dresses');
+    const level = [...site.levelByKey.values()][0]?.ref ?? '';
+    const events = (fragment: string, startRef: string | null = null) =>
+      deepLinkEvents(site, parseFragment(fragment), startRef).map(({ type }) => type);
+    const rows: Record<string, string> = Object.fromEntries(
+      keyRows().map(([key, , does]) => [key ?? '', does ?? '']),
+    );
+
+    // from: starts the route there, and wins over the link's own starting place.
+    expect(rows['`from`']).toMatch(/Starts the route there\. It wins over the link's own/);
+    const [start] = deepLinkEvents(site, parseFragment(`#from=${desk}`), shop);
+    expect(start).toEqual({ type: 'start_chosen', start: { kind: 'place', ref: desk } });
+    // to: sets the destination, for a place a visitor can ask to go to.
+    expect(rows['`to`']).toMatch(/Sets the destination/);
+    expect(events(`#to=${shop}`)).toEqual(['destination_chosen']);
+    // step-free: 1 chooses the route that avoids steps; 0 is the same as no key.
+    expect(rows['`step-free`']).toMatch(/`1` chooses the route that avoids steps/);
+    expect(rows['`step-free`']).toMatch(/`0` is the same as no key/);
+    expect(events('#step-free=1')).toEqual(['mode_chosen']);
+    expect(events('#step-free=0')).toEqual(events(''));
+    // level: shows that level when the map opens.
+    expect(rows['`level`']).toMatch(/Shows that level when the map opens/);
+    expect(events(`#level=${level}`)).toEqual(['level_shown']);
+    // The order the section gives: the start, the destination, the way of travelling, the level.
+    expect(section('What the page does with what it does not know')).toMatch(
+      /start \(`from`, else the link's place\), the destination \(`to`\), the way of travelling \(`step-free`\), the level \(`level`\)/,
+    );
+    expect(events(`#level=${level}&step-free=1&to=${shop}&from=${desk}`)).toEqual([
+      'start_chosen',
+      'destination_chosen',
+      'mode_chosen',
+      'level_shown',
+    ]);
   });
 
   it('has an example address that the parser reads whole', () => {

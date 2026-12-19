@@ -48,6 +48,7 @@ const json = (body: unknown, init: ResponseInit = {}): Response =>
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -71,11 +72,12 @@ describe('the request', () => {
     expect(asked[0]?.url).not.toContain(TOKEN);
   });
 
-  it('gives the request a deadline', async () => {
+  it('gives the request the deadline, as the signal it was sent with', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
     const asked = route(() => json(ANSWER));
     await openMap(TOKEN);
-    expect(asked[0]?.init?.signal).toBeInstanceOf(AbortSignal);
-    expect(MAP_FILE_DEADLINE_MS).toBeGreaterThan(0);
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(MAP_FILE_DEADLINE_MS);
+    expect(asked[0]?.init?.signal).toBe(timeout.mock.results[0]?.value);
   });
 });
 

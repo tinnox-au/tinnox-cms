@@ -21,7 +21,7 @@ The fragment is `key=value` pairs joined with `&`. Each value is percent-encoded
 | `t` | The link's token: exactly 43 characters of `A-Z a-z 0-9 - _` (`WAYFINDING_LINK_TOKEN_PATTERN`). | Opens the map through the link. The key makes the address a link: with a `t` whose value is not a token, or an empty one, the page says the link does not open a map and sends nothing. With no `t` at all the page is in its development mode (the README of the app). |
 | `from` | A place of the public map, by its reference. | Starts the route there. It wins over the link's own starting place. A kiosk is a place a route may start from. |
 | `to` | A place of the public map, by its reference. | Sets the destination, when it is a place a visitor can ask to go to (not a kiosk). |
-| `step-free` | `1` or `0`. | `1` chooses the route that avoids steps, when the map has paths for walking. `0` is the ordinary walking route, which is also what no key means. |
+| `step-free` | `1` or `0`. | `1` chooses the route that avoids steps, when the map has paths for walking. `0` is the same as no key: the page opens the way it would with none (walking, or the vehicle on a map with no paths for walking). |
 | `level` | A level of the public map, by its reference. | Shows that level when the map opens, even when a route's first step is on another one. |
 
 A reference is 1 to 64 letters, digits, dots, hyphens or underscores, and starts with a letter or a digit (`WayfindingRefSchema`). Places and levels are found by reference with capitals ignored, as the map format compares them.

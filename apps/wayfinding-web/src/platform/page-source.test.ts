@@ -183,6 +183,24 @@ describe('a page opened with no link (development and preview)', () => {
     expect(messageOf(await loadPage(NO_LINK))).toBe('no_link');
   });
 
+  it('says to open a link when the host answers every address with its own web page', async () => {
+    const page = () =>
+      new Response('<!doctype html><title>The map</title>', {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    origin(
+      Object.fromEntries(
+        ['site.json', 'roads.geojson', 'places.geojson', 'areas.geojson'].map((name) => [
+          `map/${name}`,
+          page,
+        ]),
+      ),
+    );
+    const load = await loadPage(NO_LINK);
+    expect(messageOf(load)).toBe('no_link');
+    expect(load).toMatchObject({ detail: [] });
+  });
+
   it('keeps the file problems of a file that is there but cannot be read', async () => {
     origin({ 'map/site.json': () => new Response('not json') });
     const load = await loadPage(NO_LINK);

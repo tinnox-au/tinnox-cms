@@ -23,7 +23,7 @@ export const PAGE_MESSAGES: Readonly<Record<PageMessageKey, PageMessage>> = Obje
   /** No connection, a deadline, 429 (too many tries) or a server error. */
   try_again: {
     heading: 'The map could not be reached',
-    body: 'Check that your phone is online, wait a minute and open the link again. If it keeps happening, ask the site’s staff.',
+    body: 'Check that your phone is online and open the link again in a few minutes. If it keeps happening, ask the site’s staff.',
   },
   /** An answer that is not of the contract, or a map the page's check refuses. */
   cannot_show: {

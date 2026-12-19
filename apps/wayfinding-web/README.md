@@ -14,7 +14,7 @@ storage and no analytics.
 | Mode | The address | Where the map comes from | For whom |
 |---|---|---|---|
 | **Link** | has a fragment with `t=<token>` (`https://<map host>/#t=<token>`) | One `POST /map/v1/open` to the page's own origin, with the token alone. The answer (title, starting place, closures in force, the public map) is checked against the contract and the map against the format's own parser and checker before anything is drawn. | **A visitor.** This is the page of a QR code or a link (plan 6.3 and 6.4, step 2.5). |
-| **Files** | has no `t` | The same-origin files the Vite dev and preview servers serve (below): one format 2 file, or the three GeoJSON files of format 1, converted. | **A developer or a demo.** A host with no such files answers a bare address with one sentence about links. |
+| **Files** | has no `t` | The same-origin files the Vite dev and preview servers serve (below): one format 2 file, or the three GeoJSON files of format 1, converted. | **A developer or a demo.** A host with no such files answers a bare address with one sentence about links; so does a host that answers an unknown address with a web page of its own (a single-page host), which counts as having no file. |
 
 The files mode is the stage 1A page, as it was; its title and "About this map" panel stay hidden,
 and it shows the checker's faults and warnings in full, as before. The link mode never reads a

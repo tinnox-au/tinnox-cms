@@ -139,6 +139,12 @@ async function readFile(
       await discard(response.body);
       return problem(`could not be fetched (HTTP ${response.status})`, response.status === 404);
     }
+    // A host that answers an address it has no file for with its own page (a single-page host)
+    // has no such file: say so, so a visitor never reads "not valid JSON" about a web page.
+    if (response.headers.get('content-type')?.toLowerCase().startsWith('text/html') === true) {
+      await discard(response.body);
+      return problem('is not there (the server answered with a web page)', true);
+    }
     text = await readCapped(response, maxBytes);
   } catch (error) {
     return problem(
