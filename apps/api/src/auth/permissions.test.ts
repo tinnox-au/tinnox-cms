@@ -89,6 +89,18 @@ const EXPECTED_ROUTES = [
   'POST /api/emergency-messages/:id/clear',
   'GET /api/reports/playback',
   'GET /api/reports/playback/export',
+  'GET /api/wayfinding/maps',
+  'POST /api/wayfinding/maps',
+  'GET /api/wayfinding/maps/:id',
+  'PATCH /api/wayfinding/maps/:id',
+  'DELETE /api/wayfinding/maps/:id',
+  'GET /api/wayfinding/maps/:id/versions',
+  'POST /api/wayfinding/maps/:id/versions',
+  'POST /api/wayfinding/maps/:id/publish',
+  'POST /api/wayfinding/maps/:id/withdraw',
+  'GET /api/wayfinding/maps/:id/links',
+  'POST /api/wayfinding/maps/:id/links',
+  'POST /api/wayfinding/links/:id/revoke',
   'GET /api/media/:id/pages/:n',
   'GET /api/media/:id/pages/:n/thumbnail',
   'GET /api/web-pages',
@@ -99,8 +111,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17) and the 5 of web pages (CMS-18), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(76);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18) and the 12 of wayfinding maps (CMS-116), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(88);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -109,7 +121,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(35);
+    expect(reads).toHaveLength(39);
   });
 
   it('gives every read org.read, activity.read, member.read, report.read or alerts.manage and no write org.read', () => {
@@ -144,13 +156,14 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
     expect(silent).toBeDefined();
   });
 
-  it('uses refines only on the display PATCH and the new tag', () => {
+  it('uses refines only on the display PATCH, the new tag and the wayfinding map PATCH', () => {
     const refined = Object.entries(ROUTE_PERMISSIONS)
       .filter(([, rule]) => 'refine' in rule)
       .map(([key, rule]) => [key, 'refine' in rule ? rule.refine : null]);
     expect(Object.fromEntries(refined)).toEqual({
       'PATCH /api/displays/:id': 'displayPatchFields',
       'POST /api/tags': 'tagScopeFromBody',
+      'PATCH /api/wayfinding/maps/:id': 'wayfindingMapPatchFields',
     });
   });
 
@@ -190,6 +203,10 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'DELETE /api/alert-recipients/:id',
     'POST /api/emergency-messages/:id/clear',
     'POST /api/emergency-messages',
+    // Wayfinding maps (CMS-116): delete a map, take its published version down, revoke a link.
+    'DELETE /api/wayfinding/maps/:id',
+    'POST /api/wayfinding/maps/:id/withdraw',
+    'POST /api/wayfinding/links/:id/revoke',
   ];
   /** The routes whose refusal commits an audit row, so they decide it themselves. */
   const ROUTE = [
@@ -197,6 +214,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'POST /api/media',
     'POST /api/playlists/:id/publish',
     'POST /api/push',
+    'POST /api/wayfinding/maps/:id/publish',
   ];
   const rows = Object.entries(ROUTE_PERMISSIONS);
   const withRule = (licence: LicenceRule): string[] =>
@@ -211,10 +229,10 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       if (key.startsWith('GET ')) expect(rule.licence, key).toBeUndefined();
       else expect(LICENCE_RULES, key).toContain(rule.licence);
     }
-    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(41);
+    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(49);
   });
 
-  it('never refuses exactly the removals and the emergency message routes', () => {
+  it('never refuses exactly the removals, the emergency message routes and the wayfinding withdrawal', () => {
     expect(withRule('always')).toEqual([...ALWAYS].sort());
     // Every DELETE is a removal.
     for (const [key] of rows.filter(([key]) => key.startsWith('DELETE '))) {
@@ -222,7 +240,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     }
   });
 
-  it('leaves exactly the claim, the upload, publish and push to their routes', () => {
+  it('leaves exactly the claim, the upload, the two publishes and push to their routes', () => {
     expect(withRule('route')).toEqual([...ROUTE].sort());
   });
 
@@ -233,7 +251,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       .map(([key]) => key)
       .sort();
     expect(withRule('active')).toEqual(active);
-    expect(active).toHaveLength(21);
+    expect(active).toHaveLength(25);
   });
 
   it('cannot leave a write without its rule, nor give a read one', () => {
@@ -323,7 +341,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(76);
+    expect(checkRouteTable(new Set())).toHaveLength(88);
   });
 });
 
@@ -389,6 +407,20 @@ describe('tag scopes', () => {
     expect(REFINES.tagScopeFromBody({})).toBeNull();
     expect(REFINES.tagScopeFromBody('display')).toBeNull();
     expect(REFINES.tagScopeFromBody(null)).toBeNull();
+  });
+
+  it('[B16] needs map.publish as well to change a map’s public title, whatever else the PATCH names (decision W4)', () => {
+    const refine = REFINES.wayfindingMapPatchFields;
+    expect(refine({ publicTitle: 'Campus' })).toEqual(['map.write', 'map.publish']);
+    expect(refine({ name: 'x', publicTitle: null })).toEqual(['map.write', 'map.publish']);
+    expect(refine({ name: 'x', siteId: null })).toEqual(['map.write']);
+    expect(refine({})).toEqual(['map.write']);
+    expect(refine(null)).toBeNull();
+    expect(refine(['publicTitle'])).toBeNull();
+    // An Editor renames; only an Admin or Owner retitles.
+    expect(meets('editor', { all: ['map.write'] })).toBe(true);
+    expect(meets('editor', { all: ['map.write', 'map.publish'] })).toBe(false);
+    expect(meets('admin', { all: ['map.write', 'map.publish'] })).toBe(true);
   });
 
   // No real role holds content.write without screen.setup (stage-c.md 1.3), so a hypothetical

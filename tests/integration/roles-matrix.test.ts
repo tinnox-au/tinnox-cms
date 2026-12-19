@@ -5,8 +5,9 @@
  * (docs/portal-v2/stage-c.md 15, choice 17).
  *
  * - A Viewer may only read, except the people list, the invites and the alert addresses.
- * - An Editor may do everything except the people, invite and alert address routes and sending
- *   or clearing an emergency message (CMS-14, DEC-40: Admin and Owner only); the names
+ * - An Editor may do everything except the people, invite and alert address routes, sending
+ *   or clearing an emergency message (CMS-14, DEC-40: Admin and Owner only) and publishing a
+ *   wayfinding map (CMS-116, W4: Admin and Owner only); the names
  *   of people (activity) are the one people route it may read. Its screens' alert settings are
  *   a field of the display PATCH (CMS-15).
  * - An Admin and an Owner may do everything; the rank rule is tested in
@@ -131,8 +132,8 @@ describe('[B16][B17] the role-by-route matrix', () => {
     return found;
   };
 
-  it('checks all 76 routes', () => {
-    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(76);
+  it('checks all 88 routes', () => {
+    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(88);
   });
 
   it.each(ROLES)('answers every route as the oracle says for an %s', async (role) => {

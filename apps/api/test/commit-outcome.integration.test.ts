@@ -92,6 +92,9 @@ import {
   versionOf,
   waitForLockWaiters,
   webPageBody,
+  wayfindingTestMap,
+  createWayfindingMap,
+  importWayfindingVersion,
   type AnsweredErrorCode,
   type Fault,
   type IdentityProvider,
@@ -919,6 +922,100 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     };
   }),
 
+  // Wayfinding maps (CMS-116): each change on its own transaction, struck at its audit row.
+  'POST /api/wayfinding/maps': operator(async () => {
+    const name = `Outcome map ${randomUUID()}`;
+    return change(
+      () => send(owner, 'POST', '/api/wayfinding/maps', { name, publicTitle: 'Map', siteId: null }),
+      () => countOf('wayfinding_map', 'name', name),
+    );
+  }),
+  'PATCH /api/wayfinding/maps/:id': operator(async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map A' });
+    return change(
+      () => send(owner, 'PATCH', `/api/wayfinding/maps/${id}`, { name: 'Map A renamed' }),
+      () => rowOf('wayfinding_map', id),
+    );
+  }),
+  'DELETE /api/wayfinding/maps/:id': operator(async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map B' });
+    return change(
+      () => send(owner, 'DELETE', `/api/wayfinding/maps/${id}`),
+      () => rowOf('wayfinding_map', id),
+    );
+  }),
+  // The check runs in a worker before the transaction opens: nothing of it is struck.
+  'POST /api/wayfinding/maps/:id/versions': operator(async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map C' });
+    return change(
+      () => send(owner, 'POST', `/api/wayfinding/maps/${id}/versions`, wayfindingTestMap()),
+      () => countOf('wayfinding_map_version', 'map_id', id),
+    );
+  }),
+  // After the lost COMMIT answer the version is published: a repeat naming nothing as replaced
+  // is refused, and that attempt is audited (denied, already_published).
+  'POST /api/wayfinding/maps/:id/publish': operator(async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map D' });
+    const versionId = await importWayfindingVersion(owner, id);
+    const publish = (): Promise<Response> =>
+      send(owner, 'POST', `/api/wayfinding/maps/${id}/publish`, {
+        versionId,
+        replacesVersionId: null,
+        confirmation: 'public_and_safe_1',
+      });
+    return {
+      send: publish,
+      state: () => rowOf('wayfinding_map', id),
+      afterUnknown: async () => {
+        const stored = await rowOf('wayfinding_map', id);
+        const mark = await newestAuditRow();
+        await expectError(await publish(), 'conflict');
+        expect(await rowOf('wayfinding_map', id)).toEqual(stored);
+        expect(await auditRowsAfter(mark)).toEqual(['wayfinding.publish:denied:already_published']);
+      },
+    };
+  }),
+  'POST /api/wayfinding/maps/:id/withdraw': operator(async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map E' });
+    const versionId = await importWayfindingVersion(owner, id);
+    const published = await send(owner, 'POST', `/api/wayfinding/maps/${id}/publish`, {
+      versionId,
+      replacesVersionId: null,
+      confirmation: 'public_and_safe_1',
+    });
+    if (published.status !== 200) throw new Error(`arranging failed: ${String(published.status)}`);
+    return change(
+      () => send(owner, 'POST', `/api/wayfinding/maps/${id}/withdraw`, { versionId }),
+      () => rowOf('wayfinding_map', id),
+    );
+  }),
+  'POST /api/wayfinding/maps/:id/links': operator(async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map F' });
+    return change(
+      () =>
+        send(owner, 'POST', `/api/wayfinding/maps/${id}/links`, { label: 'Gate', startRef: null }),
+      () => countOf('wayfinding_link', 'map_id', id),
+    );
+  }),
+  // After the lost COMMIT answer the link is revoked: a repeat answers 404 and writes nothing.
+  'POST /api/wayfinding/links/:id/revoke': operator(async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map G' });
+    const linkId = await created(
+      send(owner, 'POST', `/api/wayfinding/maps/${id}/links`, { label: 'Gate', startRef: null }),
+    );
+    const revoke = (): Promise<Response> =>
+      send(owner, 'POST', `/api/wayfinding/links/${linkId}/revoke`);
+    return {
+      send: revoke,
+      state: () => rowOf('wayfinding_link', linkId),
+      afterUnknown: async () => {
+        const mark = await newestAuditRow();
+        await expectError(await revoke(), 'not_found');
+        expect(await auditRowsAfter(mark)).toEqual([]);
+      },
+    };
+  }),
+
   // One autocommit statement stores the login state (poolAsTx): there is no transaction whose
   // COMMIT could be lost, and the route audits nothing (login_state, D3).
   'GET /api/auth/login': {
@@ -1327,6 +1424,8 @@ beforeAll(async () => {
   });
   org = await createOrg('Commit outcomes', { displayName: 'Olive Owner' });
   await switchWebPages(org, true);
+  // Wayfinding on (CMS-116), for the rows of the wayfinding routes.
+  await switchWayfinding(org, true);
   owner = await signIn(t, org);
   sql = t.testSql('the rival of a race the commit-outcome table loses on purpose');
   const url = new URL(migratorUrl());
@@ -1858,6 +1957,7 @@ describe('the desired pointer moves only to a publication the request inserted f
   beforeAll(async () => {
     org = await createOrg('Desired pointers', { displayName: 'Dee Pointer' });
     await switchWebPages(org, true);
+    await switchWayfinding(org, true);
     owner = await signIn(t, org);
   });
   /** How a route answers success: by its method, but where it says otherwise here. */
@@ -1873,6 +1973,9 @@ describe('the desired pointer moves only to a publication the request inserted f
     'POST /api/auth/logout': 200,
     'POST /api/alert-recipients/confirm': 204,
     'POST /api/emergency-messages/:id/clear': 200,
+    'POST /api/wayfinding/maps/:id/publish': 200,
+    'POST /api/wayfinding/maps/:id/withdraw': 200,
+    'POST /api/wayfinding/links/:id/revoke': 200,
     'POST /player/media-urls': 200,
     'POST /player/heartbeat': 200,
     'POST /player/plays': 200,

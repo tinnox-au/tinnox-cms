@@ -99,7 +99,7 @@ describe('audit filters', () => {
 
   it("never offers a category whose rows have no organisation: an organisation's log has none (design 14.2)", () => {
     const none = AUDIT_CATEGORIES.filter((category) => AUDIT_CATEGORY_ROWS[category] === 'none');
-    expect(none).toEqual(['player_release', 'player_channel', 'wayfinding']);
+    expect(none).toEqual(['player_release', 'player_channel']);
     for (const category of none) {
       for (const fullLog of [true, false]) {
         expect(auditCategoryOptionsFor(fullLog).map((option) => option.value)).not.toContain(
@@ -114,7 +114,7 @@ describe('audit filters', () => {
   it('offers a member without the full log only the activity categories', () => {
     const activity = auditCategoryOptionsFor(false).map((option) => option.value);
     expect([...activity].sort()).toEqual([...ACTIVITY_CATEGORIES].sort());
-    expect(activity).toHaveLength(12);
+    expect(activity).toHaveLength(13);
     for (const hidden of ['auth', 'security', 'invite', 'membership']) {
       expect(activity).not.toContain(hidden);
     }

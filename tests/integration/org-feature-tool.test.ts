@@ -211,6 +211,63 @@ describe('org-feature set web-pages', () => {
   });
 });
 
+describe('org-feature set wayfinding (CMS-116, W16)', () => {
+  const wayfindingOf = async (org: TestOrg): Promise<boolean | undefined> =>
+    (
+      await administrator<{ wayfinding_enabled: boolean }>(
+        'SELECT wayfinding_enabled FROM organization WHERE id = $1',
+        [org.orgId],
+      )
+    )[0]?.wayfinding_enabled;
+  const setWayfinding = (org: TestOrg, enabled: boolean, requestRef: string) =>
+    setFeature(pool, {
+      feature: 'wayfinding',
+      enabled,
+      orgId: org.orgId,
+      requestRef,
+      executedBy: STAFF,
+    } satisfies SetArgs);
+  const newMap = (operator: Operator): Promise<Response> =>
+    operator.fetch('/api/wayfinding/maps', {
+      method: 'POST',
+      json: { name: 'Campus', publicTitle: 'Campus', siteId: null },
+    });
+
+  it('switches wayfinding on and off for one organisation, each with its audit row, and the API reads it with no restart', async () => {
+    const org = await createOrg('Wayfinding switch');
+    const other = await createOrg('Wayfinding switch, another');
+    const owner = await signIn(t, org);
+    expect(await wayfindingOf(org)).toBe(false);
+    expect((await newMap(owner)).status).toBe(409);
+
+    const on = await setWayfinding(org, true, 'REQ-3001');
+    expect(on.lines).toEqual([
+      `Wayfinding switched on for organisation ${org.orgId} ("Wayfinding switch").`,
+      'The API reads the flag on each request: no release is needed. Links published before a switch-off answer again.',
+    ]);
+    expect(await wayfindingOf(org)).toBe(true);
+    expect(await wayfindingOf(other)).toBe(false);
+    expect((await newMap(owner)).status).toBe(201);
+
+    const again = await setWayfinding(org, true, 'REQ-3002');
+    expect(again.lines).toEqual([
+      `Wayfinding is already on for organisation ${org.orgId} ("Wayfinding switch"); nothing changed.`,
+    ]);
+    const off = await setWayfinding(org, false, 'REQ-3003');
+    expect(off.lines[0]).toBe(
+      `Wayfinding switched off for organisation ${org.orgId} ("Wayfinding switch").`,
+    );
+    expect((await newMap(owner)).status).toBe(409);
+    // Web pages were not touched.
+    expect(await flagOf(org)).toBe(false);
+    expect((await rowsAbout(org)).map((row) => row['detail'])).toEqual([
+      { feature: 'wayfinding', enabled: true, requestRef: 'REQ-3001', executedBy: STAFF },
+      { feature: 'wayfinding', enabled: false, requestRef: 'REQ-3003', executedBy: STAFF },
+    ]);
+    expect(await rowsAbout(other)).toEqual([]);
+  });
+});
+
 describe('who may write the flag', () => {
   it('[B24] is never the runtime role: tinnox_app is refused the write, in its own organisation or any', async () => {
     const org = await createOrg('Runtime role');

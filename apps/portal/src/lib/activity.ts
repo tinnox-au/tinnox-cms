@@ -242,6 +242,27 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Clearing an emergency message',
     icon: 'security',
   },
+  // CMS-116: wayfinding maps. Step 2.4 (the portal's wayfinding pages) owns the final wording.
+  'wayfinding.map_create': { done: 'Map created', attempt: 'Creating a map', icon: 'other' },
+  'wayfinding.map_update': { done: 'Map updated', attempt: 'Map update', icon: 'other' },
+  'wayfinding.map_delete': { done: 'Map deleted', attempt: 'Map deletion', icon: 'other' },
+  'wayfinding.version_import': {
+    done: 'Map version imported',
+    attempt: 'Map import',
+    icon: 'other',
+  },
+  'wayfinding.publish': { done: 'Map published', attempt: 'Publishing a map', icon: 'other' },
+  'wayfinding.withdraw': {
+    done: 'Published map withdrawn',
+    attempt: 'Withdrawing a published map',
+    icon: 'other',
+  },
+  'wayfinding.link_create': { done: 'Map link made', attempt: 'Making a map link', icon: 'other' },
+  'wayfinding.link_revoke': {
+    done: 'Map link revoked',
+    attempt: 'Revoking a map link',
+    icon: 'other',
+  },
   // CMS-18: TINNOX's staff tool switches a feature (web pages) on or off for the organisation.
   'org.feature_set': {
     done: 'TINNOX switched a feature on or off for the organisation',
@@ -328,6 +349,7 @@ const CATEGORY_LABELS: { readonly [category: string]: string } = {
   membership: 'People',
   alert_recipient: 'Alert addresses',
   emergency: 'Emergency messages',
+  wayfinding: 'Wayfinding maps',
   org: 'Organisation features',
   security: 'Security',
 };
@@ -630,6 +652,14 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'security.csrf_rejected':
     case 'security.permission_denied':
     case 'tag.update':
+    case 'wayfinding.map_create':
+    case 'wayfinding.map_update':
+    case 'wayfinding.map_delete':
+    case 'wayfinding.version_import':
+    case 'wayfinding.publish':
+    case 'wayfinding.withdraw':
+    case 'wayfinding.link_create':
+    case 'wayfinding.link_revoke':
     case 'wayfinding.link_rejected':
       break;
   }

@@ -62,7 +62,7 @@ import {
 } from './permission-audit.ts';
 import { operatorOf, type OperatorSession } from './session.ts';
 
-export type RefineName = 'displayPatchFields' | 'tagScopeFromBody';
+export type RefineName = 'displayPatchFields' | 'tagScopeFromBody' | 'wayfindingMapPatchFields';
 /** The keys a route needs. */
 export type KeyRule =
   | { readonly all: readonly PermissionKey[] }
@@ -132,8 +132,8 @@ const write = (
 
 /**
  * Every operator route, the keys it needs (section 6.1), what it audits (D3) and, for a write,
- * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1): 76 entries, 35
- * GET and 41 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
+ * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1): 88 entries, 39
+ * GET and 49 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
  * path breaks the build. HEAD is read as GET (`routeKey`). A row is made with read() or
  * write(), so a route cannot be added without saying what it audits, nor a write without its
  * licence rule. Every write not marked `always` or `route` is `active`.
@@ -313,6 +313,57 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   // too, and is not audited (decision I).
   [`GET ${ROUTES.reportsPlayback}`]: read(all('report.read')),
   [`GET ${ROUTES.reportsPlaybackExport}`]: read(all('report.read')),
+
+  // Wayfinding maps (CMS-116; docs/wayfinding-plan.md section 6.2). Every member reads them.
+  // Creating, editing, importing, publishing and making links are refused while the
+  // organisation's switch is off (409); deleting, withdrawing and revoking are removals, answered
+  // while it is off and while the organisation is read-only.
+  [`GET ${ROUTES.wayfindingMaps}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMaps}`]: write(all('map.write'), 'active', 'wayfinding.map_create'),
+  [`GET ${ROUTES.wayfindingMapPattern}`]: read(all('org.read')),
+  // Renaming and the site need map.write; changing the title visitors see needs map.publish too,
+  // decided from the body before any lookup (W4: what the public sees changes only by an Admin's
+  // or Owner's act; finding 2 of the step 2.2 review).
+  [`PATCH ${ROUTES.wayfindingMapPattern}`]: write(
+    any('wayfindingMapPatchFields', 'map.write'),
+    'active',
+    'wayfinding.map_update',
+  ),
+  [`DELETE ${ROUTES.wayfindingMapPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.map_delete',
+  ),
+  [`GET ${ROUTES.wayfindingMapVersionsPattern}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMapVersionsPattern}`]: write(
+    all('map.write'),
+    'active',
+    'wayfinding.version_import',
+  ),
+  // W4: Admin and Owner. `route`: the route decides the read-only rule itself, after the map and
+  // the version were found, so that refusal commits its denied row too (D3: every attempt at
+  // publishing), as the playlist publish's does.
+  [`POST ${ROUTES.wayfindingMapPublishPattern}`]: write(
+    all('map.publish'),
+    'route',
+    'wayfinding.publish',
+  ),
+  [`POST ${ROUTES.wayfindingMapWithdrawPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.withdraw',
+  ),
+  [`GET ${ROUTES.wayfindingMapLinksPattern}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMapLinksPattern}`]: write(
+    all('map.link'),
+    'active',
+    'wayfinding.link_create',
+  ),
+  [`POST ${ROUTES.wayfindingLinkRevokePattern}`]: write(
+    all('map.link'),
+    'always',
+    'wayfinding.link_revoke',
+  ),
 } satisfies Record<string, RouteRule>);
 
 /** `${METHOD} ${pattern}`, with HEAD read as GET (Fastify registers a HEAD twin of every GET). */
@@ -386,6 +437,11 @@ export const REFINES: {
     if (!isPlainObject(body)) return null;
     const scope = body['scope'];
     return scope === 'media' || scope === 'display' ? [tagScopeKey(scope, 'write')] : null;
+  },
+  // A wayfinding map's PATCH: naming the public title (any value) needs map.publish as well.
+  wayfindingMapPatchFields: (body: unknown): readonly PermissionKey[] | null => {
+    if (!isPlainObject(body)) return null;
+    return Object.hasOwn(body, 'publicTitle') ? ['map.write', 'map.publish'] : ['map.write'];
   },
 });
 

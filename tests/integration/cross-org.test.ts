@@ -14,9 +14,11 @@ import {
   createLayout,
   createOrg,
   createSchedule,
+  createWayfindingMap,
   ERROR_STATUS,
   expectError,
   heartbeatBody,
+  importWayfindingVersion,
   layoutZones,
   newPairing,
   pairPlayer,
@@ -32,8 +34,10 @@ import {
   signedMediaUrl,
   signIn,
   startTestApp,
+  switchWayfinding,
   switchWebPages,
   versionOf,
+  wayfindingTestMap,
   type AnsweredErrorCode,
   type Operator,
   type PairedPlayer,
@@ -74,6 +78,10 @@ describe('organisation isolation through the API', () => {
     inviteId: string;
     recipientId: string;
     emergencyId: string;
+    /** A wayfinding map (CMS-116) with a published version and a link. */
+    wayfindingMapId: string;
+    wayfindingVersionId: string;
+    wayfindingLinkId: string;
     player: PairedPlayer;
   }
   let a: World;
@@ -177,6 +185,23 @@ describe('organisation isolation through the API', () => {
     });
     if (sent.status !== 201) throw new Error(`arranging failed: ${sent.status}`);
     const emergencyId = ((await sent.json()) as { message: { id: string } }).message.id;
+    const wayfindingMapId = await createWayfindingMap(operator, { name: 'Isolation map' });
+    const wayfindingVersionId = await importWayfindingVersion(operator, wayfindingMapId);
+    const mapPublished = await operator.fetch(`/api/wayfinding/maps/${wayfindingMapId}/publish`, {
+      method: 'POST',
+      json: {
+        versionId: wayfindingVersionId,
+        replacesVersionId: null,
+        confirmation: 'public_and_safe_1',
+      },
+    });
+    if (mapPublished.status !== 200) throw new Error(`arranging failed: ${mapPublished.status}`);
+    const wayfindingLinkId = await created(
+      await operator.fetch(`/api/wayfinding/maps/${wayfindingMapId}/links`, {
+        method: 'POST',
+        json: { label: 'Isolation link', startRef: null },
+      }),
+    );
     return {
       displayId: display.id,
       mediaId: media.id,
@@ -194,6 +219,9 @@ describe('organisation isolation through the API', () => {
       inviteId,
       recipientId,
       emergencyId,
+      wayfindingMapId,
+      wayfindingVersionId,
+      wayfindingLinkId,
       player,
     };
   }
@@ -206,6 +234,9 @@ describe('organisation isolation through the API', () => {
     orgB = await createOrg('Isolation B');
     await switchWebPages(orgA, true);
     await switchWebPages(orgB, true);
+    // Wayfinding on for both (CMS-116), so each has a map, a version and a link.
+    await switchWayfinding(orgA, true);
+    await switchWayfinding(orgB, true);
     alice = await signIn(t, orgA);
     bob = await signIn(t, orgB);
     a = await world(alice, orgA);
@@ -977,6 +1008,9 @@ describe('organisation isolation through the API', () => {
       readonly recipientId: string;
       readonly emergencyId: string;
       readonly pairingId: string;
+      readonly wayfindingMapId: string;
+      readonly wayfindingVersionId: string;
+      readonly wayfindingLinkId: string;
     }
     // A 400 says only that something in the body was refused: the details it must carry prove the
     // refusal came from the reference lookup and not from a body that no longer parses.
@@ -1026,6 +1060,9 @@ describe('organisation isolation through the API', () => {
       recipientId: a.recipientId,
       emergencyId: a.emergencyId,
       pairingId: claimedByA.pairingId,
+      wayfindingMapId: a.wayfindingMapId,
+      wayfindingVersionId: a.wayfindingVersionId,
+      wayfindingLinkId: a.wayfindingLinkId,
     };
     const unknown = Object.fromEntries(
       Object.keys(foreign).map((key) => [key, randomUUID()]),
@@ -1257,6 +1294,107 @@ describe('organisation isolation through the API', () => {
       'DELETE /api/web-pages/:id': probes(
         notFound((x) => as('DELETE', `/api/web-pages/${x.webPageId}`), NOT_FOUND('The web page')),
         notFound((x) => as('DELETE', `/api/web-pages/${x.appId}`), NOT_FOUND('The web page')),
+      ),
+
+      // Wayfinding maps (CMS-116): every id a route takes, in its path or its body.
+      'GET /api/wayfinding/maps': none(LIST),
+      'POST /api/wayfinding/maps': probes(
+        notFound(
+          (x) =>
+            as('POST', '/api/wayfinding/maps', {
+              name: 'planted',
+              publicTitle: 'Planted',
+              siteId: x.siteId,
+            }),
+          NOT_FOUND('The site'),
+        ),
+      ),
+      'GET /api/wayfinding/maps/:id': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}`),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'PATCH /api/wayfinding/maps/:id': probes(
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/maps/${x.wayfindingMapId}`, { name: 'taken' }),
+          NOT_FOUND('The map'),
+        ),
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/maps/${b.wayfindingMapId}`, { siteId: x.siteId }),
+          NOT_FOUND('The site'),
+        ),
+      ),
+      'DELETE /api/wayfinding/maps/:id': probes(
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/maps/${x.wayfindingMapId}`),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'GET /api/wayfinding/maps/:id/versions': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/versions`),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'POST /api/wayfinding/maps/:id/versions': probes(
+        notFound(
+          (x) =>
+            as('POST', `/api/wayfinding/maps/${x.wayfindingMapId}/versions`, wayfindingTestMap()),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'POST /api/wayfinding/maps/:id/publish': probes(
+        notFound(
+          (x) =>
+            as('POST', `/api/wayfinding/maps/${x.wayfindingMapId}/publish`, {
+              versionId: x.wayfindingVersionId,
+              replacesVersionId: x.wayfindingVersionId,
+              confirmation: 'public_and_safe_1',
+            }),
+          NOT_FOUND('The map'),
+        ),
+        // A version of A's on B's own map: the version is looked up under B's map, never A's.
+        notFound(
+          (x) =>
+            as('POST', `/api/wayfinding/maps/${b.wayfindingMapId}/publish`, {
+              versionId: x.wayfindingVersionId,
+              replacesVersionId: b.wayfindingVersionId,
+              confirmation: 'public_and_safe_1',
+            }),
+          NOT_FOUND('The map version'),
+        ),
+      ),
+      'POST /api/wayfinding/maps/:id/withdraw': probes(
+        notFound(
+          (x) =>
+            as('POST', `/api/wayfinding/maps/${x.wayfindingMapId}/withdraw`, {
+              versionId: x.wayfindingVersionId,
+            }),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'GET /api/wayfinding/maps/:id/links': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/links`),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'POST /api/wayfinding/maps/:id/links': probes(
+        notFound(
+          (x) =>
+            as('POST', `/api/wayfinding/maps/${x.wayfindingMapId}/links`, {
+              label: 'planted',
+              startRef: null,
+            }),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'POST /api/wayfinding/links/:id/revoke': probes(
+        notFound(
+          (x) => as('POST', `/api/wayfinding/links/${x.wayfindingLinkId}/revoke`),
+          NOT_FOUND('The link'),
+        ),
       ),
 
       'GET /api/schedules': none(LIST),
@@ -1845,6 +1983,21 @@ describe('organisation isolation through the API', () => {
     expect((await fetch(`${t.url}/player/manifest`, { headers: a.player.headers })).status).toBe(
       200,
     );
+    // None of B's wayfinding writes reached A's map or link (CMS-116).
+    const aMap = (await (
+      await alice.fetch(`/api/wayfinding/maps/${a.wayfindingMapId}`)
+    ).json()) as {
+      name: string;
+      publishedVersionId: string | null;
+    };
+    expect(aMap).toMatchObject({
+      name: 'Isolation map',
+      publishedVersionId: a.wayfindingVersionId,
+    });
+    const aLinks = (await (
+      await alice.fetch(`/api/wayfinding/maps/${a.wayfindingMapId}/links`)
+    ).json()) as { items: { revokedAt: string | null }[] };
+    expect(aLinks.items.map((link) => link.revokedAt)).toEqual([null]);
     // B's clear of A's message cleared nothing, and none of B's triggers reached A.
     expect(await (await alice.fetch('/api/emergency-messages')).json()).toMatchObject({
       active: [{ id: a.emergencyId, status: 'active' }],
