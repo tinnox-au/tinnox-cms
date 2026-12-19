@@ -3288,8 +3288,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'always',\n    'emergency.trigger',\n  ),",
-          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'always', 'emergency.trigger'),"
+          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'route',\n    'emergency.trigger',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'route', 'emergency.trigger'),"
         },
         {
           "file": "apps/api/src/auth/permissions.ts",
@@ -3303,8 +3303,8 @@
           "title": "[B20] refuses an Editor and a Viewer before any lookup, the same for every id, and records it"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "de280d0b4baaab32288cb310a86f234884fce6a2110458d596626b564a3e2971"
+      "failedOn": "2026-12-20",
+      "digest": "6580155ff21a2597002f91b09668fdd2bde696bc3514cd9f491b7bd9d47beca2"
     },
     {
       "id": "emergency-screens-unchecked",

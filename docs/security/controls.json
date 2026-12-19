@@ -1568,7 +1568,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:702",
+      "source": "apps/api/src/auth/permissions.ts:705",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2324,7 +2324,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "packages/contracts/src/errors.ts:70",
+      "source": "packages/contracts/src/errors.ts:75",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2360,7 +2360,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:364",
+      "source": "apps/api/src/auth/permissions.ts:367",
       "controls": [
         "B16"
       ],
@@ -2374,7 +2374,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:364",
+      "source": "apps/api/src/auth/permissions.ts:367",
       "controls": [
         "B16"
       ],
@@ -3035,7 +3035,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start). That acceptance covers the gate and the claim only. Upload, publish and push read the licence the same way since slice S8, so slice S11 named them here too, pending Michael's confirmation: until he confirms, those three places are recorded, not accepted",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:625",
+      "source": "apps/api/src/auth/permissions.ts:628",
       "controls": [
         "B26.1",
         "B26.2",
@@ -3054,7 +3054,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:227",
+      "source": "apps/api/src/licence.ts:230",
       "controls": [
         "B26.2",
         "B6"
@@ -3073,7 +3073,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 18 of section 10 of docs/licence-phase-1-build-spec.md (until slice S10, an organisation over its limit can still publish to every connected screen; accept until S10), recorded at the start of that section; and Michael, 2026-12-17 chat, asked whether to design parked screens (slice S10) now: \"Ok defer it\", so S10 moves to a later phase with its own design and approvals and the limit stays accepted until then (the same record)",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:320",
+      "source": "apps/api/src/licence.ts:323",
       "controls": [
         "B26.3"
       ],

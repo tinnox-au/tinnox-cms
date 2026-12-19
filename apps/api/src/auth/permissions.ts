@@ -295,11 +295,14 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   ),
 
   // Emergency messages (CMS-14, DEC-40): every member reads them; Admin and Owner send and clear.
-  // A locked or try-out organisation may still send and clear one (licence spec, approval 7).
+  // A locked or try-out organisation may still clear one, and send one within the licence's
+  // limits, which the route decides with an audit row (`route`: highest severity, at most 60
+  // minutes, at most 3 in 24 hours, as for a parked screen; shared decision 5,
+  // docs/licence-parked-screens-design.md section 3.12).
   [`GET ${ROUTES.emergencyMessages}`]: read(all('org.read')),
   [`POST ${ROUTES.emergencyMessages}`]: write(
     all('emergency.trigger'),
-    'always',
+    'route',
     'emergency.trigger',
   ),
   [`GET ${ROUTES.emergencyMessagePattern}`]: read(all('org.read')),

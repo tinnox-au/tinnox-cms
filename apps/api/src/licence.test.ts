@@ -23,6 +23,11 @@ import {
   screenLimitMessage,
   screenLimitOfClaim,
   type LicenceRow,
+  emergencyRestrictedMessage,
+  emergencyRestrictionOf,
+  licenceRestricted,
+  parkingOf,
+  restrictedMessageAllowed,
 } from './licence.ts';
 
 const DAY = 86_400_000;
@@ -473,6 +478,74 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
       code: 'licence_limit_reached',
       message:
         '3 screens are connected and this organisation has 1 screen licence. Ask TINNOX for more, or disconnect screens.',
+    });
+  });
+});
+
+/** What an Admin reads when the licence's limits refuse a message (section 3.12), written out. */
+const RESTRICTED_SAYS = {
+  readOnlyShape:
+    'This organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.',
+  readOnlyCount:
+    'This organisation is read-only, and 3 emergency messages were sent in the last 24 hours, the most it may send. Try again later.',
+  parkedShape:
+    'Some of these screens are parked. A parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours. Choose Emergency and 60 minutes or less, or leave the parked screens out.',
+  parkedCount:
+    'Some of these screens are parked, and 3 emergency messages reached parked screens in the last 24 hours, the most allowed. Leave the parked screens out, or try again later.',
+} as const;
+
+describe("the licence's limits on an emergency message (shared decision 5, parked screens section 3.12)", () => {
+  const A = '00000000-0000-4000-8000-0000000000a1';
+  const B = '00000000-0000-4000-8000-0000000000b2';
+  const C = '00000000-0000-4000-8000-0000000000c3';
+  const licence = (screens: number, to: number) => row({ from: -10, to, screens });
+  const screens = (ids: string[]) => ({ scope: 'screens' as const, displayIds: ids });
+  const all = { scope: 'all' as const };
+
+  it('restricts every message of a try-out or locked organisation', () => {
+    for (const rows of [[], [licence(5, -1)]]) {
+      const parking = parkingOf(rows, [A, B], NOW);
+      expect(emergencyRestrictionOf(parking, all)).toEqual({ kind: 'read_only' });
+      expect(emergencyRestrictionOf(parking, screens([A]))).toEqual({ kind: 'read_only' });
+    }
+  });
+
+  it("restricts an active organisation's message only when it reaches a parked screen", () => {
+    // 3 in use on 2 licences: C, added last, is parked.
+    const over = parkingOf([licence(2, 300)], [A, B, C], NOW);
+    expect(emergencyRestrictionOf(over, all)).toEqual({ kind: 'parked', parked: [C] });
+    expect(emergencyRestrictionOf(over, screens([A, C]))).toEqual({ kind: 'parked', parked: [C] });
+    // Named in another letter case, as a request may send it.
+    expect(emergencyRestrictionOf(over, screens([C.toUpperCase()]))).toEqual({
+      kind: 'parked',
+      parked: [C],
+    });
+    expect(emergencyRestrictionOf(over, screens([A, B]))).toBeNull();
+    // Nothing parked: nothing restricted, to every screen too.
+    expect(emergencyRestrictionOf(parkingOf([licence(5, 300)], [A, B, C], NOW), all)).toBeNull();
+  });
+
+  it('allows a restricted message only at the highest severity and for at most 60 minutes', () => {
+    expect(restrictedMessageAllowed('emergency', 15)).toBe(true);
+    expect(restrictedMessageAllowed('emergency', 60)).toBe(true);
+    expect(restrictedMessageAllowed('emergency', 240)).toBe(false);
+    expect(restrictedMessageAllowed('warning', 15)).toBe(false);
+    expect(restrictedMessageAllowed('notice', 60)).toBe(false);
+  });
+
+  it('says which limit refused it, as a 409 licence_restricted', () => {
+    const readOnly = { kind: 'read_only' } as const;
+    const parked = { kind: 'parked', parked: [C] } as const;
+    expect(emergencyRestrictedMessage(readOnly, 'shape')).toBe(RESTRICTED_SAYS.readOnlyShape);
+    expect(emergencyRestrictedMessage(readOnly, 'count')).toBe(RESTRICTED_SAYS.readOnlyCount);
+    expect(emergencyRestrictedMessage(parked, 'shape')).toBe(RESTRICTED_SAYS.parkedShape);
+    expect(emergencyRestrictedMessage(parked, 'count')).toBe(RESTRICTED_SAYS.parkedCount);
+    const refusal = licenceRestricted(parked, 'shape');
+    expect(refusal).toBeInstanceOf(HttpError);
+    expect(refusal).toMatchObject({
+      statusCode: 409,
+      code: 'licence_restricted',
+      message: RESTRICTED_SAYS.parkedShape,
     });
   });
 });

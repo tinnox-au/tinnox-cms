@@ -18,8 +18,11 @@
  */
 import {
   LICENCE_DROP_NOTICE_DAYS,
+  LICENCE_RESTRICTED_EMERGENCY,
   LICENCE_SUMMARY_MAX,
   LicencePlanSchema,
+  type EmergencySeverity,
+  type EmergencyTarget,
   type LicencePlan,
   type LicenceSummary,
   type LicenceSummaryItem,
@@ -372,3 +375,63 @@ export function screenParkedMessage(inUse: number, limit: number): string {
     over === 1 ? 'so the one added last is parked' : `so the ${String(over)} added last are parked`;
   return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.`;
 }
+
+/**
+ * Why an emergency message is restricted by the organisation's licence, or null when it is not
+ * (shared decision 5; docs/licence-parked-screens-design.md section 3.12): `read_only` in try-out
+ * or while locked, for every message; `parked` while active, for a message that reaches a parked
+ * screen (to every screen while one is parked, or to named screens one of which is). A message to
+ * named screens none of which is parked is not restricted. `parked` carries the parked screens,
+ * which the count of messages that reached one is taken over.
+ */
+export type EmergencyRestriction =
+  { readonly kind: 'read_only' } | { readonly kind: 'parked'; readonly parked: readonly string[] };
+
+/** The restriction of a message to `target` under `parking` (pure). */
+export function emergencyRestrictionOf(
+  parking: Parking,
+  target: EmergencyTarget,
+): EmergencyRestriction | null {
+  if (parking.state.state !== 'active') return { kind: 'read_only' };
+  if (parking.parked.size === 0) return null;
+  const reaches =
+    target.scope === 'all' || target.displayIds.some((id) => parking.parked.has(id.toLowerCase()));
+  return reaches ? { kind: 'parked', parked: [...parking.parked] } : null;
+}
+
+/** Whether a restricted message has the one severity and a short enough duration it may have. */
+export function restrictedMessageAllowed(
+  severity: EmergencySeverity,
+  durationMinutes: number,
+): boolean {
+  return (
+    severity === LICENCE_RESTRICTED_EMERGENCY.severity &&
+    durationMinutes <= LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes
+  );
+}
+
+/**
+ * What the sender of a restricted message reads when it is refused (section 3.12): for its
+ * severity or duration (`shape`), or because 3 restricted messages were sent in the last 24
+ * hours (`count`). The sender is an Admin or an Owner (emergency.trigger), who can choose.
+ */
+export function emergencyRestrictedMessage(
+  restriction: EmergencyRestriction,
+  why: 'shape' | 'count',
+): string {
+  const { perDay, maxDurationMinutes } = LICENCE_RESTRICTED_EMERGENCY;
+  if (restriction.kind === 'read_only') {
+    return why === 'shape'
+      ? `This organisation is read-only, so only an Emergency message of up to ${String(maxDurationMinutes)} minutes may be sent, at most ${String(perDay)} in 24 hours.`
+      : `This organisation is read-only, and ${String(perDay)} emergency messages were sent in the last 24 hours, the most it may send. Try again later.`;
+  }
+  return why === 'shape'
+    ? `Some of these screens are parked. A parked screen shows only Emergency messages of up to ${String(maxDurationMinutes)} minutes, at most ${String(perDay)} in 24 hours. Choose Emergency and ${String(maxDurationMinutes)} minutes or less, or leave the parked screens out.`
+    : `Some of these screens are parked, and ${String(perDay)} emergency messages reached parked screens in the last 24 hours, the most allowed. Leave the parked screens out, or try again later.`;
+}
+
+/** The refusal of a restricted message: 409 licence_restricted (STATUS_OF). */
+export const licenceRestricted = (
+  restriction: EmergencyRestriction,
+  why: 'shape' | 'count',
+): HttpError => new HttpError('licence_restricted', emergencyRestrictedMessage(restriction, why));

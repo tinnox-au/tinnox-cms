@@ -21,6 +21,7 @@ import {
   EMERGENCY_RECENT_LIMIT,
   EMERGENCY_TRIGGER_ROUTE_PER_MINUTE,
   EMERGENCY_TRIGGERS_PER_HOUR,
+  LICENCE_RESTRICTED_EMERGENCY,
   EmergencyClearRequestSchema,
   EmergencyScopeSchema,
   EmergencyScreenStatusSchema,
@@ -54,9 +55,37 @@ import {
   sendEmergencyMail,
   type EmergencyMailTarget,
 } from '../emergency-mail.ts';
+import {
+  emergencyRestrictionOf,
+  licenceRestricted,
+  readParking,
+  restrictedMessageAllowed,
+  type EmergencyRestriction,
+} from '../licence.ts';
 import { idempotencyKeyOf } from '../publishing.ts';
 
 const MESSAGE = 'The emergency message';
+
+/**
+ * How many messages that the licence restricted were sent in the last 24 hours, by the database's
+ * clock, as the hourly limit counts (shared decision 5; docs/licence-parked-screens-design.md
+ * section 3.12): every message of a read-only organisation; while active, every message to all
+ * screens and every message to a screen that is parked now. Nothing is stored about why a
+ * message was restricted, so a message sent before a screen was parked counts too: the strict
+ * direction.
+ */
+async function restrictedSentToday(tx: OrgTx, restriction: EmergencyRestriction): Promise<number> {
+  const { rows } = await tx.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM emergency_message m
+     WHERE m.org_id = app_org_id() AND m.created_at > now() - interval '24 hours'
+       AND ($1::boolean OR m.scope = 'all' OR EXISTS (
+         SELECT 1 FROM emergency_target t
+         WHERE t.emergency_id = m.id AND t.org_id = m.org_id
+           AND t.display_id = ANY($2::uuid[])))`,
+    [restriction.kind === 'read_only', restriction.kind === 'parked' ? restriction.parked : []],
+  );
+  return rows[0]?.n ?? 0;
+}
 const NO_MAIL: EmergencyMailTarget = { orgName: '', to: [] };
 
 interface MessageRow {
@@ -288,9 +317,15 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
   /**
    * Sends a message. In one transaction, in this order: the role again (changeAsOperator); the
    * key's lock and the message the key already made, which is answered as the first call was;
-   * the named screens, each one of this organisation and not deleted, or 404; the organisation's
-   * trigger lock and the count of the last hour, or the refusal with its audit row; the message,
-   * its targets and its audit row.
+   * the named screens, each one of this organisation and not deleted, or 404; the licence's
+   * limits on a message, in try-out, while locked, or to a parked screen (shared decision 5;
+   * docs/licence-parked-screens-design.md section 3.12): the highest severity and at most 60
+   * minutes, or 409 licence_restricted with its audit row; the organisation's trigger lock and the
+   * count of the last hour, or the refusal with its audit row; under that lock, for a restricted
+   * message, the count of restricted messages of the last 24 hours, at most 3, or 409
+   * licence_restricted with its audit row; the message, its targets and its audit row. The
+   * licence is read without a lock (RES-136): a message already showing when its screens were
+   * parked runs to its own end, at most 24 hours (RES-138).
    */
   app.post(
     ROUTES.emergencyMessages,
@@ -345,6 +380,32 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
           if (known.rows[0]?.n !== displayIds.length) throw notFound('The screen');
         }
 
+        // The licence's limits, after the screens were found (404 first) and with no lock on the
+        // licence (RES-136): try-out and locked restrict every message, an active organisation a
+        // message that reaches a parked screen.
+        const restriction = emergencyRestrictionOf(await readParking(tx, ctx.now()), body.target);
+        const restricted = (
+          limits: EmergencyRestriction,
+          why: 'shape' | 'count',
+        ): Change<Decision<Sent>> => ({
+          value: refuse(licenceRestricted(limits, why)),
+          audit: {
+            actorType: 'operator',
+            actorId: session.membershipId,
+            action: 'emergency.trigger',
+            objectType: 'emergency_message',
+            objectId: null,
+            result: 'denied',
+            detail: { reason: 'licence_restricted' },
+          },
+        });
+        if (
+          restriction !== null &&
+          !restrictedMessageAllowed(body.severity, body.durationMinutes)
+        ) {
+          return restricted(restriction, 'shape');
+        }
+
         let retryAfterSeconds = 3600;
         return withCountedLimit<Change<Decision<Sent>>>(
           tx,
@@ -385,6 +446,14 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
             }),
           },
           async () => {
+            // Under the trigger lock, so two restricted messages sent together cannot both be
+            // the third of the day.
+            if (
+              restriction !== null &&
+              (await restrictedSentToday(tx, restriction)) >= LICENCE_RESTRICTED_EMERGENCY.perDay
+            ) {
+              return restricted(restriction, 'count');
+            }
             // The expiry is the database's clock plus the chosen minutes, beside created_at's
             // own now(): the CHECK of 0020 holds both to at most 24 hours apart.
             const inserted = await tx.query<{ id: string; expires_at: Date; screens: number }>(

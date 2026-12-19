@@ -689,6 +689,9 @@ export interface AuditEventShapes {
    * - refused by the hourly limit: `{ reason: 'rate_limited' }` and no object id, because no
    *   message row was made; written as the value of its own change, as a refused publish
    *   (`auditRejectedPublication`).
+   * - refused by the licence's limits on a message (in try-out, while locked, or to a parked
+   *   screen: shared decision 5; docs/licence-parked-screens-design.md section 3.12):
+   *   `{ reason: 'licence_restricted' }` and no object id, the same way.
    * A role refusal stays `security.permission_denied`; an unknown screen or message is a 404
    * with no row.
    */
@@ -705,7 +708,7 @@ export interface AuditEventShapes {
           /** UTC timestamp, the message's `expires_at`. */
           readonly expiresAt: string;
         }
-      | { readonly reason: 'rate_limited' };
+      | { readonly reason: 'rate_limited' | 'licence_restricted' };
   };
   /** No detail (null, as every action with none), only the message it names. */
   'emergency.clear': {

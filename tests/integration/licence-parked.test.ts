@@ -383,6 +383,111 @@ describe('parked screens', () => {
     ]);
   });
 
+  describe("the licence's limits on an emergency message (shared decision 5, section 3.12)", () => {
+    const PARKED_SHAPE =
+      'Some of these screens are parked. A parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours. Choose Emergency and 60 minutes or less, or leave the parked screens out.';
+    const PARKED_COUNT =
+      'Some of these screens are parked, and 3 emergency messages reached parked screens in the last 24 hours, the most allowed. Leave the parked screens out, or try again later.';
+    const READ_ONLY_SHAPE =
+      'This organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.';
+    const READ_ONLY_COUNT =
+      'This organisation is read-only, and 3 emergency messages were sent in the last 24 hours, the most it may send. Try again later.';
+
+    type Target = { scope: 'all' } | { scope: 'screens'; displayIds: string[] };
+    const send = (
+      operator: Operator,
+      target: Target,
+      severity: 'emergency' | 'warning' | 'notice' = 'emergency',
+      durationMinutes = 60,
+    ) =>
+      operator.fetch('/api/emergency-messages', {
+        method: 'POST',
+        json: {
+          severity,
+          content: { type: 'text', heading: 'Licence limits', body: '' },
+          durationMinutes,
+          target,
+        },
+        headers: { 'idempotency-key': randomUUID() },
+      });
+    const screens = (...displayIds: string[]): Target => ({ scope: 'screens', displayIds });
+
+    /** The organisation's refusals of a message by the licence's limits, newest first. */
+    const restrictedRows = async (operator: Operator) =>
+      (await auditEvents(operator)).filter(
+        (row) =>
+          row.action === 'emergency.trigger' &&
+          row.result === 'denied' &&
+          row.detail?.['reason'] === 'licence_restricted',
+      );
+
+    it('limits a message that reaches a parked screen, and leaves one to live screens alone', async () => {
+      const { org, owner, displayIds } = await fleet('Parked: emergency', 3);
+      const [a = '', b = '', c = ''] = displayIds;
+      await shrinkTo(org, 1);
+      expect(await parkedIds(owner)).toEqual([b, c]);
+
+      // Not the highest severity, or too long: refused, with a denied row and no object.
+      for (const [target, severity, minutes] of [
+        [{ scope: 'all' }, 'warning', 60],
+        [screens(a, c), 'notice', 15],
+        [screens(c), 'emergency', 240],
+      ] as const) {
+        const refused = await expectError(
+          await send(owner, target, severity, minutes),
+          'licence_restricted',
+        );
+        expect(refused.message).toBe(PARKED_SHAPE);
+      }
+      const rows = await restrictedRows(owner);
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatchObject({ objectType: 'emergency_message', objectId: null });
+
+      // To live screens only: any severity and length, and it does not count.
+      expect((await send(owner, screens(a), 'notice', 1440)).status).toBe(201);
+
+      // Three within the limits reach parked screens; the fourth is refused for the count.
+      expect((await send(owner, screens(c), 'emergency', 60)).status).toBe(201);
+      expect((await send(owner, { scope: 'all' }, 'emergency', 15)).status).toBe(201);
+      expect((await send(owner, screens(a, b), 'emergency', 60)).status).toBe(201);
+      const fourth = await expectError(
+        await send(owner, screens(c), 'emergency', 15),
+        'licence_restricted',
+      );
+      expect(fourth.message).toBe(PARKED_COUNT);
+      expect(await restrictedRows(owner)).toHaveLength(4);
+      // Live screens still get any message.
+      expect((await send(owner, screens(a), 'warning', 60)).status).toBe(201);
+    });
+
+    it('limits every message of a locked organisation, and still lets it send the highest severity and clear', async () => {
+      const { org, owner, displayIds } = await fleet('Parked: emergency, locked', 2);
+      const [a = ''] = displayIds;
+      await endLicences(org);
+      const refused = await expectError(
+        await send(owner, screens(a), 'notice', 15),
+        'licence_restricted',
+      );
+      expect(refused.message).toBe(READ_ONLY_SHAPE);
+      let last = '';
+      for (const target of [{ scope: 'all' } as const, screens(a), screens(a)]) {
+        const sent = await send(owner, target, 'emergency', 15);
+        expect(sent.status).toBe(201);
+        last = ((await sent.json()) as { message: { id: string } }).message.id;
+      }
+      const fourth = await expectError(
+        await send(owner, { scope: 'all' }, 'emergency', 15),
+        'licence_restricted',
+      );
+      expect(fourth.message).toBe(READ_ONLY_COUNT);
+      expect(await restrictedRows(owner)).toHaveLength(2);
+      const cleared = await owner.fetch(`/api/emergency-messages/${last}/clear`, {
+        method: 'POST',
+      });
+      expect(cleared.status).toBe(200);
+    });
+  });
+
   // Last in the file: it moves the API's clock, and puts it back.
   it('announces a top-up end that will park screens, names them, and parks exactly those when it comes', async () => {
     const org = await createOrg('Parked: notice', { licenceScreens: 2 });
