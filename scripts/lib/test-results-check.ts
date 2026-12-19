@@ -9,8 +9,12 @@
 //   - scripts/vitest-results-reporter.ts, over the unit, component and integration runs.
 // A skip, declared or at run time, has no allow-list. tests/skip-allowlist.json covers a test
 // that did not run or passed only on a retry, each entry with an owner, a reason and a review
-// date at most 90 days ahead (the shape and window of scripts/audit-exceptions.json).
+// date at most 90 days ahead (the shape and window of scripts/audit-exceptions.json). It is
+// also the quarantine of flaky Vitest tests: in CI the unit, process and component projects try
+// a failed test again (CI_RETRIES), and one that passes only on a retry is red unless an entry
+// whose test starts with "[project] " lists it (vitestFlakyVerdict).
 import { stripVTControlCharacters } from 'node:util';
+import { CI_RETRIES } from './vitest-projects.ts';
 
 /** What a run did with one test. */
 export type Outcome =
@@ -107,6 +111,7 @@ export function parseGateArguments(args: readonly string[]): {
 const ALLOW_FILE = 'tests/skip-allowlist.json';
 const COUNTS_FILE = 'tests/test-counts.json';
 const ALLOWABLE: readonly Outcome[] = ['did-not-run', 'flaky'];
+const VITEST_ALLOWABLE: readonly Outcome[] = ['flaky'];
 const MAX_WINDOW_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -243,6 +248,41 @@ function parseDay(value: string): number | undefined {
     : time;
 }
 
+/**
+ * What is wrong with one entry of tests/skip-allowlist.json apart from the test it names, or
+ * undefined: its result is one the runner's entries may excuse, it names a test, an owner and a
+ * reason, it is not listed twice, and its review date is a real day, not past and at most
+ * MAX_WINDOW_DAYS ahead.
+ * @param seen "<test> <result>" of the entries read before it
+ */
+function entryProblem(
+  entry: AllowEntry,
+  label: string,
+  todayTime: number,
+  seen: ReadonlySet<string>,
+  results: readonly Outcome[],
+  resultMessage: string,
+): string | undefined {
+  const reviewTime = parseDay(entry.reviewBy);
+  if (!results.some((outcome) => outcome === entry.result)) return `${label}: ${resultMessage}`;
+  if (!entry.test || !entry.owner.trim() || !entry.reason.trim()) {
+    return `${label}: test, owner and reason are required`;
+  }
+  if (reviewTime === undefined) {
+    return `${label}: reviewBy must be a date as YYYY-MM-DD, got "${entry.reviewBy}"`;
+  }
+  if (seen.has(`${entry.test} ${entry.result}`)) {
+    return `${label}: listed twice for "${entry.result}"`;
+  }
+  if (reviewTime < todayTime) {
+    return `${label} passed its review date ${entry.reviewBy}: fix the test and remove the entry, or renew it with a new date`;
+  }
+  if (reviewTime - todayTime > MAX_WINDOW_DAYS * DAY_MS) {
+    return `${label}: reviewBy ${entry.reviewBy} is more than ${MAX_WINDOW_DAYS} days ahead`;
+  }
+  return undefined;
+}
+
 function countProblems(
   tests: TestRecord[],
   expected: Map<string, number>,
@@ -300,34 +340,23 @@ export function e2eVerdict(
   const seen = new Set<string>();
   const ids = new Set(tests.map((test) => test.id));
   for (const entry of allowlist) {
-    if (suite.subset && !ids.has(entry.test)) continue;
+    // A Vitest entry is the results reporter's (vitestFlakyVerdict).
+    if (isVitestEntry(entry) || (suite.subset && !ids.has(entry.test))) continue;
     const label = `${ALLOW_FILE} entry "${entry.test || '(no test)'}"`;
-    const reviewTime = parseDay(entry.reviewBy);
-    if (!ALLOWABLE.some((outcome) => outcome === entry.result)) {
-      blocking.push(
-        `${label}: "result" must be "did-not-run" or "flaky"; a skip has no allow-list (U-15)`,
-      );
-    } else if (!entry.test || !entry.owner.trim() || !entry.reason.trim()) {
-      blocking.push(`${label}: test, owner and reason are required`);
-    } else if (reviewTime === undefined) {
-      blocking.push(`${label}: reviewBy must be a date as YYYY-MM-DD, got "${entry.reviewBy}"`);
-    } else if (seen.has(`${entry.test} ${entry.result}`)) {
-      blocking.push(`${label}: listed twice for "${entry.result}"`);
-    } else if (reviewTime < todayTime) {
-      blocking.push(
-        `${label} passed its review date ${entry.reviewBy}: fix the test and remove the entry, or renew it with a new date`,
-      );
-    } else if (reviewTime - todayTime > MAX_WINDOW_DAYS * DAY_MS) {
-      blocking.push(
-        `${label}: reviewBy ${entry.reviewBy} is more than ${MAX_WINDOW_DAYS} days ahead`,
-      );
-    } else if (!ids.has(entry.test)) {
-      blocking.push(
-        `${label} names no test of this run: remove it, or correct it to "<spec file> › <describe titles> › <title>" as the run lists it`,
-      );
-    } else {
-      valid.push(entry);
-    }
+    const problem =
+      entryProblem(
+        entry,
+        label,
+        todayTime,
+        seen,
+        ALLOWABLE,
+        '"result" must be "did-not-run" or "flaky"; a skip has no allow-list (U-15)',
+      ) ??
+      (ids.has(entry.test)
+        ? undefined
+        : `${label} names no test of this run: remove it, or correct it to "<spec file> › <describe titles> › <title>" as the run lists it`);
+    if (problem === undefined) valid.push(entry);
+    else blocking.push(problem);
     seen.add(`${entry.test} ${entry.result}`);
   }
 
@@ -405,6 +434,20 @@ export interface VitestCase {
   mode: string;
   /** A beforeAll of an enclosing suite, or the module itself, failed before the test ran. */
   hookFailed: boolean;
+  /** It failed and then passed on a retry: TestCase.diagnostic().flaky. */
+  flaky: boolean;
+}
+
+/** "[project] file > describe titles > title": how the findings and the allow-list name a test. */
+export function vitestId(test: Pick<VitestCase, 'project' | 'file' | 'name'>): string {
+  return `[${test.project}] ${test.file} > ${test.name}`;
+}
+
+const VITEST_ENTRY = /^\[([^\]]*)\] /;
+
+/** An entry of tests/skip-allowlist.json that names a Vitest test ("[project] ..."). */
+export function isVitestEntry(entry: AllowEntry): boolean {
+  return VITEST_ENTRY.test(entry.test);
 }
 
 /** The filters of one test file in a Vitest run (TestSpecification in vitest/node, 5.1). */
@@ -452,7 +495,7 @@ export function filteredRun(
 export function vitestFindings(cases: readonly VitestCase[]): string[] {
   const findings: string[] = [];
   for (const test of cases) {
-    const where = `[${test.project}] ${test.file} > ${test.name}`;
+    const where = vitestId(test);
     if (test.state === 'skipped' && test.hookFailed) {
       findings.push(
         `${where} did not run: a beforeAll hook or the file failed before it (U-15). Fix that failure; the runner output above names it. The test itself needs no change.`,
@@ -493,4 +536,83 @@ export function vitestCountFindings(
     }
   }
   return findings;
+}
+
+const RETRIES: Readonly<Partial<Record<string, number>>> = CI_RETRIES;
+const retried = (project: string): boolean => (RETRIES[project] ?? 0) > 0;
+const RETRIED_PROJECTS = Object.keys(CI_RETRIES).filter(retried).join(', ');
+
+function flakyMessage(test: VitestCase): string {
+  const id = vitestId(test);
+  const entry = JSON.stringify({
+    test: id,
+    result: 'flaky',
+    owner: '<who will fix it>',
+    reason: '<what fails, how often, and what would fix it>',
+    reviewBy: `<YYYY-MM-DD, at most ${MAX_WINDOW_DAYS} days ahead>`,
+  });
+  const property = /\.property\.test\.[cm]?[jt]sx?$/.test(test.file)
+    ? ' A property test draws a new seed on every try (D11), so its first try may have found a failing case: the seed and the shrunk case are in the output above. Replay that seed before calling it flaky.'
+    : '';
+  return `${id} failed, then passed on a retry: a flaky test is a red run (U-15). Fix the race or the wait.${property} If it cannot be fixed in this change, quarantine it instead of running the job again: add ${entry} to the "entries" of ${ALLOW_FILE}.`;
+}
+
+/**
+ * The flaky tests of a Vitest run, against the Vitest entries of tests/skip-allowlist.json. A
+ * test that failed and then passed on a retry is red unless an entry in date lists it with
+ * "result": "flaky" (U-15), as the Playwright gate holds its own. Every Vitest entry is judged in
+ * every run, so a past review date fails any run; one that names no test is stale only when its
+ * project ran in full. Only a project that retries in CI (CI_RETRIES) may have entries:
+ * integration runs once, so none of its tests is ever flaky by this measure.
+ * @param today YYYY-MM-DD in UTC
+ * @param fullProjects the projects whose every test file ran
+ */
+export function vitestFlakyVerdict(
+  cases: readonly VitestCase[],
+  allowlist: readonly AllowEntry[],
+  today: string,
+  fullProjects: ReadonlySet<string>,
+): { blocking: string[]; allowed: string[] } {
+  const todayTime = parseDay(today);
+  if (todayTime === undefined) throw new Error(`today must be YYYY-MM-DD, got "${today}"`);
+  const blocking: string[] = [];
+  const allowed: string[] = [];
+  const ids = new Set(cases.map(vitestId));
+  const valid = new Map<string, AllowEntry>();
+  const seen = new Set<string>();
+  for (const entry of allowlist) {
+    const project = VITEST_ENTRY.exec(entry.test)?.[1];
+    if (project === undefined) continue;
+    const label = `${ALLOW_FILE} entry "${entry.test}"`;
+    const problem =
+      entryProblem(
+        entry,
+        label,
+        todayTime,
+        seen,
+        VITEST_ALLOWABLE,
+        '"result" must be "flaky" for a Vitest test: one that did not run sits behind a failure that fails the run itself, and a skip has no allow-list (U-15)',
+      ) ??
+      (retried(project)
+        ? undefined
+        : `${label}: "[${project}]" is not a project that tries a failed test again in CI (${RETRIED_PROJECTS}; CI_RETRIES in scripts/lib/vitest-projects.ts), so none of its tests is ever flaky: fix the test`) ??
+      (!fullProjects.has(project) || ids.has(entry.test)
+        ? undefined
+        : `${label} names no test of this run: remove it, or correct it to "[project] <file> > <describe titles> > <title>" as a finding names it`);
+    if (problem === undefined) valid.set(entry.test, entry);
+    else blocking.push(problem);
+    seen.add(`${entry.test} ${entry.result}`);
+  }
+  for (const test of cases) {
+    if (!test.flaky) continue;
+    const entry = valid.get(vitestId(test));
+    if (entry === undefined) {
+      blocking.push(flakyMessage(test));
+    } else {
+      allowed.push(
+        `${vitestId(test)}: flaky, allowed until ${entry.reviewBy}, owner ${entry.owner}: ${entry.reason}`,
+      );
+    }
+  }
+  return { blocking, allowed };
 }

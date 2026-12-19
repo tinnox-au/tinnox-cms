@@ -1,6 +1,10 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig } from 'vitest/config';
-import { VITEST_PROJECT_FILES } from './scripts/lib/vitest-projects.ts';
+import {
+  CI_RETRIES,
+  VITEST_PROJECT_FILES,
+  type VitestProject,
+} from './scripts/lib/vitest-projects.ts';
 import { componentAxeCommands } from './tests/support/component-axe.ts';
 
 /**
@@ -18,7 +22,15 @@ import { componentAxeCommands } from './tests/support/component-axe.ts';
  * Browser end-to-end tests are Playwright tests under tests/e2e (`npm run test:e2e`).
  * The files each project runs are listed in scripts/lib/vitest-projects.ts, which check:controls
  * and npm run mutations read too.
+ *
+ * In CI (CI set, as GitHub Actions sets it) the unit, process and component projects try a failed
+ * test again (CI_RETRIES in scripts/lib/vitest-projects.ts), so a flaky test shows as flaky, not
+ * as a failure; the results reporter fails it unless tests/skip-allowlist.json quarantines it.
+ * `CI=true npm test` does the same locally.
  */
+const inCi = (process.env['CI'] ?? '') !== '' && process.env['CI'] !== 'false';
+const retry = (project: VitestProject): number => (inCi ? CI_RETRIES[project] : 0);
+
 export default defineConfig({
   test: {
     // Vitest's own reporters, then the results check: a test skipped or todo at run time, or
@@ -30,6 +42,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
+          retry: retry('unit'),
           include: [...VITEST_PROJECT_FILES.unit.include],
           exclude: [...VITEST_PROJECT_FILES.unit.exclude],
         },
@@ -42,6 +55,7 @@ export default defineConfig({
         test: {
           name: 'process',
           environment: 'node',
+          retry: retry('process'),
           include: [...VITEST_PROJECT_FILES.process.include],
           exclude: [...VITEST_PROJECT_FILES.process.exclude],
           fileParallelism: false,
@@ -54,6 +68,7 @@ export default defineConfig({
         optimizeDeps: { include: ['idb'] },
         test: {
           name: 'component',
+          retry: retry('component'),
           include: [...VITEST_PROJECT_FILES.component.include],
           setupFiles: VITEST_PROJECT_FILES.component.setupFiles.map((path) => `./${path}`),
           browser: {
@@ -71,6 +86,7 @@ export default defineConfig({
         test: {
           name: 'integration',
           environment: 'node',
+          retry: retry('integration'),
           include: [...VITEST_PROJECT_FILES.integration.include],
           exclude: [...VITEST_PROJECT_FILES.integration.exclude],
           globalSetup: VITEST_PROJECT_FILES.integration.globalSetup.map((path) => `./${path}`),
