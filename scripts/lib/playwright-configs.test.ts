@@ -280,7 +280,7 @@ describe('unrunConfigProblems (steps 4 and 36)', () => {
 
   it('names each config no CI step runs, and how to run it', () => {
     expect(unrunConfigProblems(configs, [step('npx playwright test -c tests', null)], [])).toEqual([
-      'tests/playwright.layout.config.ts is run by no CI step: add one (`npx playwright test -c tests/playwright.layout.config.ts`, or an npm script that runs it) to the job that has what it needs, the quality job of .github/workflows/ci.yml for a config that needs no service or the End-to-end job of .github/workflows/e2e.yml for one that needs the stack, or delete the config if nothing needs it',
+      'tests/playwright.layout.config.ts is run by no CI step: add one (`npx playwright test -c tests/playwright.layout.config.ts`, or an npm script that runs it) to the job that has what it needs, the quality job of .github/workflows/ci.yml for a config that needs no service or job e2e-part of .github/workflows/e2e.yml for one that needs the stack, or delete the config if nothing needs it',
     ]);
   });
 
@@ -300,7 +300,7 @@ describe('unrunConfigProblems (steps 4 and 36)', () => {
         [],
       ),
     ).toEqual([
-      'tests/playwright.config.ts is run only by steps that can be skipped on a pull request (w.yml job e2e, step 1: the workflow does not run on pull_request): run it in a step and job with no `if:`, `continue-on-error` or `needs` on such a job, of a workflow whose pull_request trigger has no filter, as the End-to-end job of .github/workflows/e2e.yml runs the full suite (D14, CHK-8)',
+      'tests/playwright.config.ts is run only by steps that can be skipped on a pull request (w.yml job e2e, step 1: the workflow does not run on pull_request): run it in a step and job with no `if:`, `continue-on-error` or `needs` on such a job, of a workflow whose pull_request trigger has no filter, as job e2e-part of .github/workflows/e2e.yml runs the full suite in parts (D14, CHK-8)',
     ]);
   });
 

@@ -2,9 +2,10 @@
 // .cursor/BUGBOT.md generated from AGENTS.md, no nested or override rule files, size limits,
 // backticked paths that exist, decision ranges that match the register, pinned actions and
 // images, no undated hand-typed counts in live text, the state chart of the player protocol
-// generated from the player's transition table (rules in scripts/lib/player-chart.ts), and the
+// generated from the player's transition table (rules in scripts/lib/player-chart.ts), the
 // shape of .github/workflows/e2e.yml that a required check depends on (D14, rules in
-// scripts/lib/e2e-workflow-check.ts).
+// scripts/lib/e2e-workflow-check.ts), and the parts it runs the browser suite in, every spec file
+// of tests/e2e in exactly one (rules in scripts/lib/e2e-parts.ts).
 //   npm run check:docs              check
 //   npm run check:docs -- --write   regenerate .cursor/BUGBOT.md from AGENTS.md and the state
 //                                   chart of docs/player-protocol-v1.md, then check
@@ -33,6 +34,7 @@ import {
   referencedPaths,
   splitAtLinks,
 } from './lib/docs-check.ts';
+import { PARTS_FILE, SPEC_DIR, checkE2eParts } from './lib/e2e-parts.ts';
 import { E2E_WORKFLOW, checkE2eWorkflow } from './lib/e2e-workflow-check.ts';
 import { repoRoot } from './lib/env.ts';
 import {
@@ -97,6 +99,10 @@ const docs = (paths: string[]): Doc[] =>
 
 const pathDocs = docs(PATH_DOCS);
 const fileSet = new Set(files);
+const e2eParts = checkE2eParts(
+  read(PARTS_FILE),
+  files.flatMap((f) => (f.startsWith(`${SPEC_DIR}/`) ? [f.slice(SPEC_DIR.length + 1)] : [])),
+);
 const candidates = [
   ...new Set(pathDocs.flatMap((d) => referencedPaths(d, fileSet).flatMap((r) => r.candidates))),
 ];
@@ -128,7 +134,8 @@ const findings = [
   ...checkPins(docs(pinSources(files))),
   ...checkCounts(docs(COUNT_DOCS)),
   ...checkPlayerChart(read(PROTOCOL_PATH), read(TABLE_PATH)),
-  ...checkE2eWorkflow(read(E2E_WORKFLOW)),
+  ...e2eParts.findings,
+  ...checkE2eWorkflow(read(E2E_WORKFLOW), e2eParts.count),
 ];
 
 for (const finding of findings) console.error(finding);
@@ -137,5 +144,5 @@ if (findings.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check:docs passed: ${BUGBOT_PATH} matches ${AGENTS_PATH}, ${candidates.length} path candidates, decision ranges, pins, live counts, the player state chart and the e2e workflow's shape (D14)`,
+  `check:docs passed: ${BUGBOT_PATH} matches ${AGENTS_PATH}, ${candidates.length} path candidates, decision ranges, pins, live counts, the player state chart, the e2e workflow's shape (D14) and its parts`,
 );
