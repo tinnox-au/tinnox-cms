@@ -51,7 +51,9 @@ describe('the About panel', () => {
     const text = PARAGRAPHS.join(' ');
     expect(text).toMatch(/sees the network address your phone connects from/);
     expect(text).toMatch(/daily count with no address in it/);
+    expect(text).toMatch(/If a link from your address does not open a map/);
     expect(text).toMatch(/scrambled form of that address/);
+    expect(text).not.toMatch(/many links/);
     expect(text).not.toMatch(/does not learn who you are/);
   });
 
@@ -117,6 +119,8 @@ describe('the draft text beside it', () => {
     expect(paragraph).toMatch(/not sent to TINNOX or to anyone else/);
     expect(paragraph).toMatch(/sees the network address your phone connects from/);
     expect(paragraph).toMatch(/up to ten minutes/);
+    expect(paragraph).toMatch(/If a link from your address does not open a map/);
+    expect(paragraph).toMatch(/at most two for one address in ten minutes/);
     expect(paragraph).toMatch(/scrambled \(keyed\) form of the address/);
     expect(paragraph).toMatch(/history may keep the address/);
   });
