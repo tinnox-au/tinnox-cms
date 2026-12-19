@@ -29,6 +29,8 @@ const ROUTE_ROWS_REFUSED_WHILE_NOT_ACTIVE = [
   'POST /api/media',
   'POST /api/playlists/:id/publish',
   'POST /api/push',
+  // The wayfinding publish (CMS-116): refused while not active, by its route, with a denied row.
+  'POST /api/wayfinding/maps/:id/publish',
 ];
 
 function refusedWhileNotActive(rule: LicenceRule): boolean {
@@ -61,7 +63,7 @@ function derived(): Record<PermissionKey, KeyLicence> {
 }
 
 describe('the read-only rule by key, as the portal hides controls (licence spec 7)', () => {
-  it('the `route` rows are the four that refuse while the organisation is not active', () => {
+  it('the `route` rows are the five that refuse while the organisation is not active', () => {
     const routeRows = Object.entries(ROUTE_PERMISSIONS)
       .filter(([, rule]) => rule.licence === 'route')
       .map(([key]) => key)

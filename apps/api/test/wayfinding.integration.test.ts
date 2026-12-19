@@ -164,7 +164,8 @@ describe('maps', () => {
       WayfindingMapDtoSchema.parse(await (await viewer.fetch(mapPath(map.id))).json()),
     ).toEqual(map);
 
-    const patched = await editor.fetch(mapPath(map.id), {
+    // The title visitors see is an Owner's or Admin's to change (W4).
+    const patched = await owner.fetch(mapPath(map.id), {
       method: 'PATCH',
       json: { name: 'Campus', publicTitle: 'The Campus', siteId: org.siteId },
     });
@@ -203,6 +204,44 @@ describe('maps', () => {
       await owner.fetch(mapPath(id), { method: 'PATCH', json: {} }),
       'validation_failed',
     );
+  });
+});
+
+describe('the public title (W4)', () => {
+  it('[B16] lets an Editor rename and set the site, and only an Admin or Owner change the title visitors see', async () => {
+    const mapId = await createWayfindingMap(owner, { name: 'Retitle map', publicTitle: 'Before' });
+    const admin = await signIn(t, await addMember(org, 'admin'));
+    expect(
+      (await editor.fetch(mapPath(mapId), { method: 'PATCH', json: { name: 'Renamed' } })).status,
+    ).toBe(200);
+    // Decided from the body before any lookup: the same 403 for an own, an unknown and another
+    // organisation's map.
+    const theirs = await createWayfindingMap(otherOwner, { name: 'Their retitle map' });
+    const answers: unknown[] = [];
+    for (const id of [mapId, '5d2c8f1e-0000-4000-8000-000000000002', theirs]) {
+      const refused = await expectError(
+        await editor.fetch(mapPath(id), {
+          method: 'PATCH',
+          json: { name: 'Renamed again', publicTitle: 'Taken' },
+        }),
+        'forbidden',
+      );
+      const { requestId: _requestId, ...rest } = refused as typeof refused & {
+        requestId?: string;
+      };
+      answers.push(rest);
+    }
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+    expect(
+      WayfindingMapDtoSchema.parse(await (await owner.fetch(mapPath(mapId))).json()),
+    ).toMatchObject({ name: 'Renamed', publicTitle: 'Before' });
+    const retitled = await admin.fetch(mapPath(mapId), {
+      method: 'PATCH',
+      json: { publicTitle: 'After' },
+    });
+    expect(retitled.status).toBe(200);
+    expect(WayfindingMapDtoSchema.parse(await retitled.json()).publicTitle).toBe('After');
   });
 });
 
@@ -259,7 +298,7 @@ describe('the import', () => {
     }
   });
 
-  it('refuses what is not a checked map, and writes neither a version nor an audit row', async () => {
+  it('refuses what is not a checked map, writes no version, and audits each refused document but no request the framework refused (D3)', async () => {
     const before = (await rowsOf('wayfinding.version_import')).length;
     const count = async (): Promise<number> =>
       WayfindingVersionListResponseSchema.parse(
@@ -297,6 +336,45 @@ describe('the import', () => {
     expect(faults.message).toBe('The map is not valid.');
     expect(faults.details?.some((detail) => detail.path === 'places.features.0')).toBe(true);
 
+    // One denied row for each refused document, newest first: a closed reason, the map, and for
+    // the checker's refusal how many findings the answer listed. No finding, path or name.
+    const refusedRows = (await rowsOf('wayfinding.version_import')).slice(
+      0,
+      (await rowsOf('wayfinding.version_import')).length - before,
+    );
+    expect(
+      refusedRows.map(({ result, objectType, objectId, detail }) => ({
+        result,
+        objectType,
+        objectId,
+        detail,
+      })),
+    ).toEqual([
+      {
+        result: 'denied',
+        objectType: 'wayfinding_map',
+        objectId: mapId,
+        detail: { mapId, reason: 'faults', faults: faults.details?.length },
+      },
+      {
+        result: 'denied',
+        objectType: 'wayfinding_map',
+        objectId: mapId,
+        detail: { mapId, reason: 'too_deep' },
+      },
+      {
+        result: 'denied',
+        objectType: 'wayfinding_map',
+        objectId: mapId,
+        detail: { mapId, reason: 'not_json' },
+      },
+    ]);
+    const written = JSON.stringify(refusedRows);
+    for (const name of ['Entry', 'Desk', 'Store', '"entry"', 'places.features', 'place_far']) {
+      expect(written).not.toContain(name);
+    }
+    const afterDocuments = (await rowsOf('wayfinding.version_import')).length;
+
     await expectError(await importText(owner, mapId, '{}', 'text/plain'), 'unsupported_media_type');
     await expectError(
       await owner.fetch(versionsPath(mapId), { method: 'POST' }),
@@ -313,7 +391,9 @@ describe('the import', () => {
     expect(tooLarge.code).toBe('payload_too_large');
 
     expect(await count()).toBe(versions);
-    expect((await rowsOf('wayfinding.version_import')).length).toBe(before);
+    // The content type, the missing body and the declared length are the framework's refusals,
+    // before the route runs: no row.
+    expect((await rowsOf('wayfinding.version_import')).length).toBe(afterDocuments);
   });
 
   it('answers a map that is not there with 404 before anything is checked', async () => {
@@ -663,11 +743,6 @@ describe('the switch (W16)', () => {
       for (const [method, path, json] of [
         ['PATCH', mapPath(id), { name: 'Renamed' }],
         ['POST', versionsPath(id), wayfindingTestMap()],
-        [
-          'POST',
-          `${maps}/${id}/publish`,
-          { versionId, replacesVersionId: versionId, confirmation: CONFIRMED },
-        ],
         ['POST', linksPath(id), { label: 'y', startRef: null }],
       ] as const) {
         const refused = await expectError(await offOwner.fetch(path, { method, json }), 'conflict');
@@ -682,6 +757,18 @@ describe('the switch (W16)', () => {
       'conflict',
     );
     expect(create.message).toBe(WAYFINDING_OFF_MESSAGE);
+    // A publish is an attempt at publishing (D3): refused with the same 409 after the map and the
+    // version were found, with its denied row; an unknown map is 404, with none.
+    const publishOff = await expectError(
+      await publish(offOwner, mapId, versionId, versionId),
+      'conflict',
+    );
+    expect(publishOff.message).toBe(WAYFINDING_OFF_MESSAGE);
+    await expectError(await publish(offOwner, unknown, versionId, versionId), 'not_found');
+    const offRows = (await auditEvents(offOwner, '&category=wayfinding')).filter(
+      (event) => event.action === 'wayfinding.publish' && event.result === 'denied',
+    );
+    expect(offRows.map((event) => event.detail)).toEqual([{ versionId, reason: 'switched_off' }]);
 
     expect((await offOwner.fetch(maps)).status).toBe(200);
     expect((await offOwner.fetch(versionsPath(mapId))).status).toBe(200);
@@ -733,5 +820,14 @@ describe('ceilings', () => {
       'conflict',
     );
     expect(refused.message).toMatch(/This map has/);
+    // An attempt at an upload (D3): its denied row says the ceiling, and no version was added.
+    const [row] = (await auditEvents(cappedOwner, '&category=wayfinding')).filter(
+      (event) => event.action === 'wayfinding.version_import',
+    );
+    expect(row).toMatchObject({
+      result: 'denied',
+      objectId: mapId,
+      detail: { mapId, reason: 'full' },
+    });
   }, 30_000);
 });

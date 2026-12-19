@@ -168,18 +168,33 @@ describe('audit details (D3)', () => {
     expectTypeOf<keyof AuditEventShapes['wayfinding.map_delete']['detail']>().toEqualTypeOf<
       'publishedVersionId' | 'activeLinks'
     >();
-    expectTypeOf<keyof AuditEventShapes['wayfinding.version_import']['detail']>().toEqualTypeOf<
+    type Import = AuditEventShapes['wayfinding.version_import']['detail'];
+    expectTypeOf<keyof Extract<Import, { bytes: unknown }>>().toEqualTypeOf<
       'mapId' | 'bytes' | 'checkerVersion' | 'warningCodes'
     >();
-    expectTypeOf<
-      AuditEventShapes['wayfinding.version_import']['detail']['warningCodes']
-    >().toEqualTypeOf<number>();
+    expectTypeOf<Extract<Import, { bytes: unknown }>['warningCodes']>().toEqualTypeOf<number>();
+    // A refused import: a closed reason and a count, never a finding's text, path or name.
+    expectTypeOf<keyof Extract<Import, { reason: unknown }>>().toEqualTypeOf<
+      'mapId' | 'reason' | 'faults'
+    >();
+    expectTypeOf<Extract<Import, { reason: unknown }>['reason']>().toEqualTypeOf<
+      'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked'
+    >();
+    expectTypeOf<Extract<Import, { reason: unknown }>['faults']>().toEqualTypeOf<
+      number | undefined
+    >();
     type Publish = AuditEventShapes['wayfinding.publish']['detail'];
     expectTypeOf<
       Extract<Publish, { confirmation: unknown }>['confirmation']
     >().toEqualTypeOf<'public_and_safe_1'>();
     expectTypeOf<Extract<Publish, { reason: unknown }>['reason']>().toEqualTypeOf<
-      'stale' | 'already_published' | 'check_failed' | 'link_start_hidden'
+      | 'stale'
+      | 'already_published'
+      | 'check_failed'
+      | 'link_start_hidden'
+      | 'licence_required'
+      | 'switched_off'
+      | 'not_checked'
     >();
     expectTypeOf<keyof AuditEventShapes['wayfinding.link_create']['detail']>().toEqualTypeOf<
       'mapId' | 'hasStart'

@@ -164,6 +164,7 @@ const LICENCE_ROUTE = new Set([
   'POST /api/media',
   'POST /api/playlists/:id/publish',
   'POST /api/push',
+  'POST /api/wayfinding/maps/:id/publish',
 ]);
 
 /**

@@ -19,7 +19,8 @@ export type Role = z.infer<typeof RoleSchema>;
  * It too is listed from build step 1; its routes come in step 4. The three wayfinding keys
  * (CMS-116; docs/wayfinding-plan.md section 6.2): `map.write` (Editor and up) creates, edits,
  * deletes and imports maps and withdraws a published one; `map.publish` (Admin and Owner,
- * decision W4) publishes a version; `map.link` (Editor and up) makes and revokes links.
+ * decision W4) publishes a version and, with `map.write`, changes a map's public title, which
+ * visitors see at once; `map.link` (Editor and up) makes and revokes links.
  * Who holds which key: ROLE_PERMISSIONS in packages/domain/src/permissions.ts.
  */
 export const PERMISSION_KEYS = [

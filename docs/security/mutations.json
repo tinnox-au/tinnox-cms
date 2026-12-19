@@ -1355,7 +1355,7 @@
         }
       ],
       "failedOn": "2026-12-19",
-      "digest": "6225f680a91effe8140a3672c389fb633aa3312c7fe3712cc6af25d6c4f3c07d"
+      "digest": "b2cd4a3a8ce546fd20126dce82511c5589794edcfef719e0d3031d93dd8f9565"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -5194,7 +5194,7 @@
         }
       ],
       "failedOn": "2026-12-19",
-      "digest": "0409a485a8e5da87791edf1aab30aa2fb14bc3259507dd48de4fb032f5208958"
+      "digest": "88839092c189eba62ad31bcf9d2cdabd3b16fc5f54b9c9e1b60db3bba46dbefc"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -5396,6 +5396,29 @@
       ],
       "failedOn": "2026-12-17",
       "digest": "081cef8f81ccfd83eef6a2b619528de833425ada530a8c857f5e1d51c6a18032"
+    },
+    {
+      "id": "editor-retitles-published-map",
+      "change": "A wayfinding map's PATCH that names the public title needs map.write alone, so an Editor changes the title visitors see of a published map without an Admin's or Owner's act (decision W4; finding 2 of the step 2.2 review)",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "    return Object.hasOwn(body, 'publicTitle') ? ['map.write', 'map.publish'] : ['map.write'];",
+          "replace": "    return ['map.write'];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/auth/permissions.test.ts",
+          "title": "[B16] needs map.publish as well to change a map’s public title, whatever else the PATCH names (decision W4)"
+        },
+        {
+          "file": "apps/api/test/wayfinding.integration.test.ts",
+          "title": "[B16] lets an Editor rename and set the site, and only an Admin or Owner change the title visitors see"
+        }
+      ],
+      "failedOn": "2026-12-19",
+      "digest": "8f7042ce85ce4ee434c10d9c75cf11b746ef812df2a9e4d6f1a12f97ab4cdb76"
     }
   ]
 }

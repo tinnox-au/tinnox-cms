@@ -754,27 +754,49 @@ export interface AuditEventShapes {
     };
   };
   /**
-   * A version imported: its map, the size of its normalised document, which checker passed it
-   * and how many warning codes it kept. A refused import writes no row (a 400 or 409, D3).
+   * An import, in the class "every attempt at an upload, whatever its result" (D3).
+   * - success: the object is the new version; its map, the size of its normalised document,
+   *   which checker passed it and how many warning codes it kept.
+   * - refused (`denied`): the object is the map; why, from a closed list, and for `faults` how
+   *   many findings the answer listed (at most WAYFINDING_IMPORT_MAX_FAULTS). Never a finding's
+   *   text, a path or a name from the document. `not_json`, `too_deep`, `faults` and
+   *   `too_large` (the checked text over the limit) are the document's; `full` a ceiling of
+   *   versions; `not_checked` an import that could not be checked then (another import of the map
+   *   in flight, every check slot taken, or the time budget spent). Committed as the value of a
+   *   change of its own (the route's), as a refused publish is.
+   * Not in the class, and written by no row: an unknown map (404), the switch and the read-only
+   * rule (409s decided before the attempt, as for a publish's 404), a request the framework
+   * refuses before the route runs (no body or another content type, 400 and 415, and a declared
+   * or read length over the limit, 413), and a role refusal (security.permission_denied).
    */
   'wayfinding.version_import': {
     readonly actorType: 'operator';
-    readonly objectType: 'wayfinding_map_version';
-    readonly detail: {
-      readonly mapId: string;
-      readonly bytes: number;
-      readonly checkerVersion: number;
-      readonly warningCodes: number;
-    };
+    readonly objectType: 'wayfinding_map_version' | 'wayfinding_map';
+    readonly detail:
+      | {
+          readonly mapId: string;
+          readonly bytes: number;
+          readonly checkerVersion: number;
+          readonly warningCodes: number;
+        }
+      | {
+          readonly mapId: string;
+          readonly reason:
+            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked';
+          readonly faults?: number;
+        };
   };
   /**
    * In the class "every attempt, whatever its result" (D3; plan section 7.3, item 3): a publish
    * refused because another came first (`stale`), because the version is already published,
    * because the stored document no longer passes the checker (`check_failed`) or because its
    * public part lacks the starting place of an active link (`link_start_hidden`) commits its row
-   * as the value of its change, as a refused playlist publish does. A role refusal stays
-   * `security.permission_denied`; an unknown map or version, the switch and the licence write
-   * none (404 and the gates' 409s, decided before the attempt).
+   * as the value of its change, as a refused playlist publish does; so does one refused by the
+   * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or
+   * while the organisation's wayfinding is switched off (`switched_off`), each after the map and
+   * the version were found, and one that could not be checked then (`not_checked`: every check
+   * slot taken, or the time budget spent). A role refusal stays `security.permission_denied`; an unknown map or
+   * version answers 404 and writes none.
    * - success: the version, the one it replaced (null for none), the sentence confirmed (W4) and
    *   the size of the public document.
    */
@@ -790,7 +812,14 @@ export interface AuditEventShapes {
         }
       | {
           readonly versionId: string;
-          readonly reason: 'stale' | 'already_published' | 'check_failed' | 'link_start_hidden';
+          readonly reason:
+            | 'stale'
+            | 'already_published'
+            | 'check_failed'
+            | 'link_start_hidden'
+            | 'licence_required'
+            | 'switched_off'
+            | 'not_checked';
         };
   };
   /** The version taken down. */

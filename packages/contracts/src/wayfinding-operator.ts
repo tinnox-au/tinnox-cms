@@ -19,8 +19,9 @@ import { WAYFINDING_V2_LIMITS, WayfindingRefSchema } from './wayfinding-v2.ts';
  * publish, the withdrawal and links. Built on the limits and closed lists of ./wayfinding-map.ts,
  * which the tables of migration 0027 hold too.
  *
- * Reading needs `org.read`; maps, imports and withdrawals `map.write` (Editor and up); a publish
- * `map.publish` (Admin and up, decision W4); links `map.link` (Editor and up).
+ * Reading needs `org.read`; maps, imports and withdrawals `map.write` (Editor and up); a publish,
+ * and a change of a map's public title, `map.publish` too (Admin and up, decision W4); links
+ * `map.link` (Editor and up).
  */
 
 /** A UUID in a request body, in lower case, as IdParamSchema gives a path's. */
@@ -63,6 +64,12 @@ export const WAYFINDING_VERSIONS_PER_ORG_MAX = 500;
 export const WAYFINDING_LINKS_PER_ORG_MAX = 1000;
 /** Imports one client address may send in a minute (route rate limit, per API process). */
 export const WAYFINDING_IMPORTS_PER_MINUTE = 10;
+/**
+ * Links one client address may make in a minute (route rate limit, per API process). A link
+ * with a starting place has the database read the published public document (up to 8 MiB) to
+ * find the place, and a refused one uses up no ceiling, so the route is rate-limited too.
+ */
+export const WAYFINDING_LINKS_PER_MINUTE = 30;
 /**
  * How deep the import's JSON text may nest: arrays and objects together. A format 2 document
  * nests eight deep (map, layer, features, feature, geometry, coordinates, a polygon's ring, a

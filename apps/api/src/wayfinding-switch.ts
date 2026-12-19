@@ -17,7 +17,7 @@ export const WAYFINDING_OFF_MESSAGE =
  * locked (tinnox_app may not lock a row of organization), as web pages read theirs: a write that
  * read it just before a switch-off commits may itself commit just after.
  */
-async function wayfindingSwitchedOn(tx: OrgReadTx): Promise<boolean> {
+export async function wayfindingSwitchedOn(tx: OrgReadTx): Promise<boolean> {
   const { rows } = await tx.query<{ wayfinding_enabled: boolean }>(
     'SELECT wayfinding_enabled FROM organization WHERE id = app_org_id()',
   );

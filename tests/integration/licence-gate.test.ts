@@ -4,9 +4,10 @@
  * that is not active may look at everything and remove things, but not add or change: every
  * `active` write answers 409 licence_required with the state's sentence, decided before any
  * lookup and with no audit row; every `always` write still works; every read answers as an active
- * organisation's; the four `route` writes are left to their routes, which slices S7 and S8 give
+ * organisation's; the five `route` writes are left to their routes, which slices S7 and S8 give
  * their own refusal with an audit row (each is here; the claim's screen limit is
- * licence-claim.test.ts, and the rest of upload, publish and push licence-content.test.ts).
+ * licence-claim.test.ts, and the rest of upload, publish and push licence-content.test.ts; the
+ * wayfinding publish is the fifth).
  * Inside the write, the role is checked before the licence.
  *
  * The answers come from the oracle of routes.ts (`licenceRule`, written from the spec), not from
@@ -242,15 +243,6 @@ const ACTIVE: Readonly<Record<string, Send>> = {
       method: 'POST',
       json: wayfindingTestMap(),
     }),
-  'POST /api/wayfinding/maps/:id/publish': (o, x) =>
-    o.fetch(`/api/wayfinding/maps/${x.wayfindingMapId}/publish`, {
-      method: 'POST',
-      json: {
-        versionId: x.wayfindingVersionId,
-        replacesVersionId: x.wayfindingVersionId,
-        confirmation: 'public_and_safe_1',
-      },
-    }),
   'POST /api/wayfinding/maps/:id/links': (o, x) =>
     o.fetch(`/api/wayfinding/maps/${x.wayfindingMapId}/links`, {
       method: 'POST',
@@ -363,12 +355,13 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
   ],
 ];
 
-/** The four writes left to their routes. */
+/** The five writes left to their routes. */
 const ROUTE = [
   'POST /api/displays/:id/claim',
   'POST /api/media',
   'POST /api/playlists/:id/publish',
   'POST /api/push',
+  'POST /api/wayfinding/maps/:id/publish',
 ] as const;
 
 /** Every read of the operator API, from the oracle: the "look" of "look and remove". */
@@ -768,6 +761,39 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
           detail: { displayId: world.displayId, reasons: ['licence_required'], via },
         })),
       );
+      // The wayfinding publish (CMS-116): the same 409 and sentence, after the map and the
+      // version were found, and a wayfinding.publish denied row naming the map.
+      const mapPublish = await owner.fetch(
+        `/api/wayfinding/maps/${world.wayfindingMapId}/publish`,
+        {
+          method: 'POST',
+          json: {
+            versionId: world.wayfindingVersionId,
+            replacesVersionId: world.wayfindingVersionId,
+            confirmation: 'public_and_safe_1',
+          },
+        },
+      );
+      expect(await refusalOf(mapPublish), `${state} map publish`).toEqual({
+        status: 409,
+        error: { code: 'licence_required', message: SAYS[state], requestId: null },
+      });
+      const mapRows = (await auditEvents(owner))
+        .filter((row) => row.action === 'wayfinding.publish' && row.result !== 'success')
+        .map(({ result, objectType, objectId, detail }) => ({
+          result,
+          objectType,
+          objectId,
+          detail,
+        }));
+      expect(mapRows, `${state} map publish`).toEqual([
+        {
+          result: 'denied',
+          objectType: 'wayfinding_map',
+          objectId: world.wayfindingMapId,
+          detail: { versionId: world.wayfindingVersionId, reason: 'licence_required' },
+        },
+      ]);
     }
   });
 

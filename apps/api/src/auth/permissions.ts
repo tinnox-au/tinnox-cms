@@ -62,7 +62,7 @@ import {
 } from './permission-audit.ts';
 import { operatorOf, type OperatorSession } from './session.ts';
 
-export type RefineName = 'displayPatchFields' | 'tagScopeFromBody';
+export type RefineName = 'displayPatchFields' | 'tagScopeFromBody' | 'wayfindingMapPatchFields';
 /** The keys a route needs. */
 export type KeyRule =
   | { readonly all: readonly PermissionKey[] }
@@ -321,8 +321,11 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   [`GET ${ROUTES.wayfindingMaps}`]: read(all('org.read')),
   [`POST ${ROUTES.wayfindingMaps}`]: write(all('map.write'), 'active', 'wayfinding.map_create'),
   [`GET ${ROUTES.wayfindingMapPattern}`]: read(all('org.read')),
+  // Renaming and the site need map.write; changing the title visitors see needs map.publish too,
+  // decided from the body before any lookup (W4: what the public sees changes only by an Admin's
+  // or Owner's act; finding 2 of the step 2.2 review).
   [`PATCH ${ROUTES.wayfindingMapPattern}`]: write(
-    all('map.write'),
+    any('wayfindingMapPatchFields', 'map.write'),
     'active',
     'wayfinding.map_update',
   ),
@@ -337,10 +340,12 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     'active',
     'wayfinding.version_import',
   ),
-  // W4: Admin and Owner. Every attempt that reaches the write is audited, a refusal included.
+  // W4: Admin and Owner. `route`: the route decides the read-only rule itself, after the map and
+  // the version were found, so that refusal commits its denied row too (D3: every attempt at
+  // publishing), as the playlist publish's does.
   [`POST ${ROUTES.wayfindingMapPublishPattern}`]: write(
     all('map.publish'),
-    'active',
+    'route',
     'wayfinding.publish',
   ),
   [`POST ${ROUTES.wayfindingMapWithdrawPattern}`]: write(
@@ -432,6 +437,11 @@ export const REFINES: {
     if (!isPlainObject(body)) return null;
     const scope = body['scope'];
     return scope === 'media' || scope === 'display' ? [tagScopeKey(scope, 'write')] : null;
+  },
+  // A wayfinding map's PATCH: naming the public title (any value) needs map.publish as well.
+  wayfindingMapPatchFields: (body: unknown): readonly PermissionKey[] | null => {
+    if (!isPlainObject(body)) return null;
+    return Object.hasOwn(body, 'publicTitle') ? ['map.write', 'map.publish'] : ['map.write'];
   },
 });
 
