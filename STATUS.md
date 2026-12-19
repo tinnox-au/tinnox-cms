@@ -49,7 +49,6 @@ None.
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | proposed | - | 18 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
-| CMS-119 | Merge queue on main, deferred: needs Enterprise Cloud once the repo is private (deployment plan 8.2); board commits to main may restart queued runs | proposed | - | 19 Dec |
 
 ## To do
 
@@ -128,6 +127,7 @@ None.
 | CMS-85 | LED output report, deferred: window size and pixel ratio as first fields of heartbeat v3, Overview line, mismatch warning. Before first unattended LED site | Michael, 11 Dec |
 | CMS-90 | Output mode per screen from the CMS, deferred: reopen when a named site needs a remote mode change and a faster device poll exists | Michael, 11 Dec |
 | CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | Michael, 17 Dec |
+| CMS-119 | Merge queue on main, deferred: needs Enterprise Cloud once the repo is private (deployment plan 8.2); board commits to main may restart queued runs | Michael, 19 Dec |
 
 ## Settled
 
