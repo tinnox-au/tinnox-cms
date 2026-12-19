@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 119
+next_id: 120
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -49,6 +49,7 @@ None.
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | proposed | - | 18 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
+| CMS-119 | Merge queue on main, deferred: needs Enterprise Cloud once the repo is private (deployment plan 8.2); board commits to main may restart queued runs | proposed | - | 19 Dec |
 
 ## To do
 
