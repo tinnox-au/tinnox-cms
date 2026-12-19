@@ -1,4 +1,26 @@
 {
-  "note": "e2e tests that may not run, or may pass only on a retry, until their review date (npm run check:test-results, U-15). Each entry: test (\"<spec file> › <describe titles> › <title>\"), result (\"did-not-run\" or \"flaky\"), owner, reason, reviewBy (YYYY-MM-DD, at most 90 days ahead). A skip has no entry: fix the test or delete it.",
-  "entries": []
+  "note": "Tests that may not run, or may pass only on a retry, until their review date (U-15). Playwright tests (npm run check:test-results): test \"<spec file> › <describe titles> › <title>\", result \"did-not-run\" or \"flaky\". Vitest tests (scripts/vitest-results-reporter.ts): in CI the unit, process and component projects try a failed test again (CI_RETRIES in scripts/lib/vitest-projects.ts), and a test that passes only on a retry is red unless an entry quarantines it: test \"[project] <file> > <describe titles> > <title>\", as the finding names it, result \"flaky\". Every entry also has an owner, a reason (what fails, how often, what would fix it) and reviewBy (YYYY-MM-DD, at most 90 days ahead; from the day after, every run fails until the entry is renewed or removed). A skip has no entry: fix the test or delete it.",
+  "entries": [
+    {
+      "test": "[unit] apps/player-supervisor/src/launcher/launcher.test.ts > the launcher, with a clock of its own > reads a verdict the trial wrote just before it ended before the end itself",
+      "result": "flaky",
+      "owner": "Michael",
+      "reason": "Failed once on CI (13 Dec, push to main): ends_counted for sequence 13 was not logged within vi.waitFor's default 1 s after the clock passed the trial's exit grace. Not reproduced. Find whether a busy runner or an ordering race, then fix the wait or the launcher.",
+      "reviewBy": "2027-01-18"
+    },
+    {
+      "test": "[unit] apps/player-supervisor/src/update/repair.test.ts > repair mode: every hold is tried again > a request that cannot be written: logged, held, and written at the next round from the staged release",
+      "result": "flaky",
+      "owner": "Michael",
+      "reason": "Failed once on CI (13 Dec, push to main): no update_repair_failed or update_repair_held event within vi.waitFor's default 1 s. Not reproduced. Find whether a busy runner or an ordering race, then fix the wait or the repair loop.",
+      "reviewBy": "2027-01-18"
+    },
+    {
+      "test": "[unit] scripts/player-release/yubikey.test.ts > [B19.11] the helper asks for a PIN only for the expected key, and tries it once > asks for the PIN on its terminal with echo off, never on standard input, and gives echo back when stopped",
+      "result": "flaky",
+      "owner": "Michael",
+      "reason": "Failed once on CI (19 Dec, PR 217): after SIGTERM or SIGHUP at the PIN prompt the helper had not exited when the terminal harness's 10 s deadline killed it, so echo stayed off. It may be a signal race in the helper, not only a busy runner: find which before renewing, then fix the helper or move the test to the process project.",
+      "reviewBy": "2027-01-18"
+    }
+  ]
 }

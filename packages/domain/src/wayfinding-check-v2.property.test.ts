@@ -493,7 +493,10 @@ describe('whatever is drawn', () => {
         { numRuns: 1_500 },
       );
       // The generator draws both kinds: were every map refused, the property would hold nothing.
-      expect(accepted).toBeGreaterThan(100);
+      // About 123 of the 1,500 are accepted (100 seeds on 19 Dec: 101 to 155, standard deviation
+      // 10), so a floor of 100 failed about one run in a hundred (90 on main on 17 Dec); 50 is
+      // seven deviations down.
+      expect(accepted).toBeGreaterThan(50);
     },
   );
 
