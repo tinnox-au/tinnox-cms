@@ -616,6 +616,7 @@ from: CMS-112
 - 19 Dec: 19 Dec: Step 2.2 (the operator routes for maps, versions, import, publish, withdraw and links; keys map.write, map.publish, map.link) is up for review as PR 216, not merged; its Fable review of tenant isolation and audit is next.
 - 19 Dec: Step 2.3 (PR 215): the Opus review found no Critical or High; Michael agreed its Medium and six smaller points, which are fixed and pushed. PR 215 waits for Michael to merge.
 - 19 Dec: Step 2.2 (PR 216): Fable's review found no Critical or High and five findings, all fixed on the PR (refused imports audited, retitle needs map.publish, publish licence and switch refusals audited, one check per organisation, link rate limit); not merged.
+- 19 Dec: Step 2.3 (PR 215): the Opus re-check of the fixes found no Critical or High. Its one Medium (about ten addresses can still use up a link's ceiling) is for step 2.7 to register as a T29 residual, on Michael's word.
 
 ### CMS-117
 from: CMS-112
