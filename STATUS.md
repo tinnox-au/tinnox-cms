@@ -83,12 +83,12 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
-| CMS-121 | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | Michael 19 Dec | #219 | 19 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
 | CMS-120 | 19 Dec | Quality job in three parallel parts behind a summary of the same name (about 6 minutes instead of 12 to 14) | #218 |
 | CMS-115 | 18 Dec | Wayfinding look step: shops by category, logos, the approved mockup, tap a place to choose it | #207 |
 | CMS-110 | 18 Dec | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | #210 |
@@ -637,3 +637,8 @@ from: CMS-112
 
 **Evidence**
 PR 218 CI: the slowest part, the unit tests, took 6m31s against 12 to 14.5 minutes for the one job; the summary check passed and the ruleset is unchanged
+
+### CMS-121
+
+**Evidence**
+Merged with all 15 checks green. Full CI=true npm test passed 11,816 tests. A throwaway flaky test was red when not listed and green when quarantined. Three entries owned by Michael, review 18 Jan 2027.
