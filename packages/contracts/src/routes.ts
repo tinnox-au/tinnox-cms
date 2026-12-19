@@ -158,6 +158,31 @@ export const ROUTES = Object.freeze({
   emergencyMessageClearPattern: '/api/emergency-messages/:id/clear',
   emergencyMessageClear: (id: string) => `/api/emergency-messages/${enc(id)}/clear`,
 
+  /**
+   * Wayfinding maps (CMS-116; docs/wayfinding-plan.md section 6.2). GET: the maps that are not
+   * deleted (org.read). POST: create one (map.write; refused 409 while the organisation's
+   * wayfinding is switched off).
+   */
+  wayfindingMaps: '/api/wayfinding/maps',
+  /** GET, PATCH (rename, retitle, site; refused 409 while switched off), DELETE (hides it). */
+  wayfindingMapPattern: '/api/wayfinding/maps/:id',
+  wayfindingMap: (id: string) => `/api/wayfinding/maps/${enc(id)}`,
+  /** GET: the map's versions, newest first, never a document. POST: import one (the body is the document). */
+  wayfindingMapVersionsPattern: '/api/wayfinding/maps/:id/versions',
+  wayfindingMapVersions: (id: string) => `/api/wayfinding/maps/${enc(id)}/versions`,
+  /** POST: publish a version (map.publish; 409 `stale` when another publish came first). */
+  wayfindingMapPublishPattern: '/api/wayfinding/maps/:id/publish',
+  wayfindingMapPublish: (id: string) => `/api/wayfinding/maps/${enc(id)}/publish`,
+  /** POST: take the published version down (map.write; 409 `stale` when it is not the one named). */
+  wayfindingMapWithdrawPattern: '/api/wayfinding/maps/:id/withdraw',
+  wayfindingMapWithdraw: (id: string) => `/api/wayfinding/maps/${enc(id)}/withdraw`,
+  /** GET: the map's links, revoked ones too. POST: make one (map.link; refused 409 while switched off). */
+  wayfindingMapLinksPattern: '/api/wayfinding/maps/:id/links',
+  wayfindingMapLinks: (id: string) => `/api/wayfinding/maps/${enc(id)}/links`,
+  /** POST: revoke a link (map.link); 404 once it is revoked. */
+  wayfindingLinkRevokePattern: '/api/wayfinding/links/:id/revoke',
+  wayfindingLinkRevoke: (id: string) => `/api/wayfinding/links/${enc(id)}/revoke`,
+
   /** GET: the playback report's summary, JSON (report.read; `PlaybackReportQuerySchema`). CMS-16. */
   reportsPlayback: '/api/reports/playback',
   /** GET `?kind=summary|detail`: the report as a CSV file, streamed (report.read). */

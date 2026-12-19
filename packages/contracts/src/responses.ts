@@ -69,6 +69,14 @@ import { LogoutResponseSchema, SessionResponseSchema } from './session.ts';
 import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './status.ts';
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
 import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
+import {
+  WayfindingLinkDtoSchema,
+  WayfindingLinkListResponseSchema,
+  WayfindingMapDtoSchema,
+  WayfindingMapListResponseSchema,
+  WayfindingVersionDtoSchema,
+  WayfindingVersionListResponseSchema,
+} from './wayfinding-operator.ts';
 
 /** `GET /healthz`: the process is up. */
 export const HealthResponseSchema = z.object({ status: z.literal('ok') }).strict();
@@ -233,6 +241,20 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`GET ${ROUTES.reportsPlayback}`]: json(PlaybackReportResponseSchema),
   // A CSV file, streamed; a refusal (400, 404, 422 report_too_large) is the error envelope.
   [`GET ${ROUTES.reportsPlaybackExport}`]: file,
+
+  // Wayfinding maps (CMS-116).
+  [`GET ${ROUTES.wayfindingMaps}`]: json(WayfindingMapListResponseSchema),
+  [`POST ${ROUTES.wayfindingMaps}`]: json(WayfindingMapDtoSchema),
+  [`GET ${ROUTES.wayfindingMapPattern}`]: json(WayfindingMapDtoSchema),
+  [`PATCH ${ROUTES.wayfindingMapPattern}`]: json(WayfindingMapDtoSchema),
+  [`DELETE ${ROUTES.wayfindingMapPattern}`]: noContent,
+  [`GET ${ROUTES.wayfindingMapVersionsPattern}`]: json(WayfindingVersionListResponseSchema),
+  [`POST ${ROUTES.wayfindingMapVersionsPattern}`]: json(WayfindingVersionDtoSchema),
+  [`POST ${ROUTES.wayfindingMapPublishPattern}`]: json(WayfindingMapDtoSchema),
+  [`POST ${ROUTES.wayfindingMapWithdrawPattern}`]: json(WayfindingMapDtoSchema),
+  [`GET ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkListResponseSchema),
+  [`POST ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkDtoSchema),
+  [`POST ${ROUTES.wayfindingLinkRevokePattern}`]: json(WayfindingLinkDtoSchema),
 
   [`POST ${ROUTES.playerPairing}`]: json(PairingCreateResponseSchema),
   [`GET ${ROUTES.playerPairingPollPattern}`]: json(PairingPollResponseSchema),

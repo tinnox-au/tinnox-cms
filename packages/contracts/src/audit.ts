@@ -7,6 +7,8 @@ import type { Transition } from './manifest.ts';
 import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
 import type { TagScope } from './tag.ts';
+import type { WayfindingMapField } from './wayfinding-operator.ts';
+import type { WayfindingPublishConfirmation } from './wayfinding-map.ts';
 import type { WebAppType, WebPageField } from './web-page.ts';
 
 /**
@@ -73,6 +75,14 @@ export const AUDIT_ACTIONS = [
   'alert_recipient.confirm',
   'emergency.trigger',
   'emergency.clear',
+  'wayfinding.map_create',
+  'wayfinding.map_update',
+  'wayfinding.map_delete',
+  'wayfinding.version_import',
+  'wayfinding.publish',
+  'wayfinding.withdraw',
+  'wayfinding.link_create',
+  'wayfinding.link_revoke',
   'org.feature_set',
   'org.licence_grant',
   'org.licence_end',
@@ -714,6 +724,98 @@ export interface AuditEventShapes {
     readonly detail: null;
   };
   /**
+   * Wayfinding maps (CMS-116; docs/wayfinding-plan.md section 7.3, item 3), written by
+   * apps/api/src/routes/wayfinding.ts on the transaction of each change. Ids, counts and closed
+   * codes only: never a name, a public title, a label, a starting place, a token, an address, a
+   * document or a hash of one (a SHA-256 is a token-shaped run to scripts/lib/audit-row-scan.ts).
+   * The map is named by `siteId`, a row id, and by the object id.
+   */
+  'wayfinding.map_create': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: { readonly siteId: string | null };
+  };
+  /** The fields that changed, by name (WAYFINDING_MAP_FIELDS), never a value but the site's id. */
+  'wayfinding.map_update': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: {
+      readonly fields: readonly WayfindingMapField[];
+      readonly siteId?: string | null;
+    };
+  };
+  /** Hides the map: what was published on it and how many links stopped answering with it. */
+  'wayfinding.map_delete': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: {
+      readonly publishedVersionId: string | null;
+      readonly activeLinks: number;
+    };
+  };
+  /**
+   * A version imported: its map, the size of its normalised document, which checker passed it
+   * and how many warning codes it kept. A refused import writes no row (a 400 or 409, D3).
+   */
+  'wayfinding.version_import': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map_version';
+    readonly detail: {
+      readonly mapId: string;
+      readonly bytes: number;
+      readonly checkerVersion: number;
+      readonly warningCodes: number;
+    };
+  };
+  /**
+   * In the class "every attempt, whatever its result" (D3; plan section 7.3, item 3): a publish
+   * refused because another came first (`stale`), because the version is already published,
+   * because the stored document no longer passes the checker (`check_failed`) or because its
+   * public part lacks the starting place of an active link (`link_start_hidden`) commits its row
+   * as the value of its change, as a refused playlist publish does. A role refusal stays
+   * `security.permission_denied`; an unknown map or version, the switch and the licence write
+   * none (404 and the gates' 409s, decided before the attempt).
+   * - success: the version, the one it replaced (null for none), the sentence confirmed (W4) and
+   *   the size of the public document.
+   */
+  'wayfinding.publish': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail:
+      | {
+          readonly versionId: string;
+          readonly replacedVersionId: string | null;
+          readonly confirmation: WayfindingPublishConfirmation;
+          readonly publicBytes: number;
+        }
+      | {
+          readonly versionId: string;
+          readonly reason: 'stale' | 'already_published' | 'check_failed' | 'link_start_hidden';
+        };
+  };
+  /** The version taken down. */
+  'wayfinding.withdraw': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: { readonly versionId: string };
+  };
+  /** A link made: its map and whether it names a starting place, never which. */
+  'wayfinding.link_create': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_link';
+    readonly detail: { readonly mapId: string; readonly hasStart: boolean };
+  };
+  /**
+   * A link revoked (D3: every attempt at a revocation). A link that is unknown, already revoked
+   * or of a deleted map answers 404 and writes none, as the emergency clear does: one
+   * conditional statement, so no attempt can fail after its lookup.
+   */
+  'wayfinding.link_revoke': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_link';
+    readonly detail: { readonly mapId: string };
+  };
+  /**
    * The per-organisation switch (CMS-18 section 4.2). Written by the offline tool alone
    * (`scripts/org-feature.ts`, scripts/lib/org-feature.ts), in the transaction that sets the
    * flag, for every run that changes it (a run that finds the flag already so writes none:
@@ -778,10 +880,10 @@ export interface AuditEventShapes {
 }
 
 /**
- * The features TINNOX staff switch on per organisation (CMS-18 section 4.2). Closed: a new
- * feature is a decision, recorded here.
+ * The features TINNOX staff switch on per organisation (CMS-18 section 4.2; wayfinding maps,
+ * CMS-116 decision W16). Closed: a new feature is a decision, recorded here.
  */
-export const ORG_FEATURES = ['web_pages'] as const;
+export const ORG_FEATURES = ['web_pages', 'wayfinding'] as const;
 export type OrgFeature = (typeof ORG_FEATURES)[number];
 
 /**
@@ -873,6 +975,7 @@ export const AUDIT_CATEGORIES = [
   'membership',
   'alert_recipient',
   'emergency',
+  'wayfinding',
   'org',
   'security',
 ] as const;

@@ -1065,6 +1065,121 @@ export function webPageBody(overrides: Readonly<Record<string, unknown>> = {}): 
   };
 }
 
+/** Sets the organisation's wayfinding switch (CMS-116, W16), as scripts/org-feature.ts does. */
+export async function switchWayfinding(org: TestOrg, enabled: boolean): Promise<void> {
+  await asMigratorIn(org.orgId, (client) =>
+    client.query('UPDATE organization SET wayfinding_enabled = $2 WHERE id = $1', [
+      org.orgId,
+      enabled,
+    ]),
+  );
+}
+
+/**
+ * A format 2 map the checker accepts: one outdoor level, two public places on a public path and
+ * a hidden store at the end of a hidden one, so its public part leaves something out. INVENTED,
+ * around longitude 135, latitude -30, with made-up names: no real map enters the repository.
+ * Built afresh on every call, so a test may change its copy.
+ */
+export function wayfindingTestMap(): {
+  format: 2;
+  [layer: string]: unknown;
+} {
+  const fc = (features: unknown[]) => ({ type: 'FeatureCollection', features });
+  const place = (ref: string, kind: string, name: string, lon: number, audience: string) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [lon, -30.00001] },
+    properties: { ref, level: 'ground', kind, name, code: null, audience },
+  });
+  const path = (from: number, to: number, audience: string) => ({
+    type: 'Feature',
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [from, -30],
+        [to, -30],
+      ],
+    },
+    properties: {
+      ref: null,
+      level: 'ground',
+      name: null,
+      modes: 'walk',
+      step_free: true,
+      oneway: 'no',
+      max_height_m: null,
+      audience,
+    },
+  });
+  return {
+    format: 2,
+    levels: fc([
+      {
+        type: 'Feature',
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [134.9995, -30.0005],
+              [135.0011, -30.0005],
+              [135.0011, -29.9995],
+              [134.9995, -29.9995],
+              [134.9995, -30.0005],
+            ],
+          ],
+        },
+        properties: {
+          ref: 'ground',
+          ordinal: 0,
+          name: 'Ground',
+          short_name: 'G',
+          building: null,
+          outdoor: true,
+          audience: 'public',
+        },
+      },
+    ]),
+    buildings: fc([]),
+    areas: fc([]),
+    places: fc([
+      place('entry', 'gate', 'Entry', 135.00001, 'public'),
+      place('desk', 'information', 'Desk', 135.00029, 'public'),
+      place('store', 'room', 'Store', 135.00059, 'hidden'),
+    ]),
+    paths: fc([path(135, 135.0003, 'public'), path(135.0003, 135.0006, 'hidden')]),
+    connectors: fc([]),
+  };
+}
+
+/** Creates a wayfinding map through the API and returns its id. The switch must be on. */
+export async function createWayfindingMap(
+  operator: Operator,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Promise<string> {
+  const response = await operator.fetch('/api/wayfinding/maps', {
+    method: 'POST',
+    json: { name: 'Campus map', publicTitle: 'Campus', siteId: null, ...overrides },
+  });
+  if (response.status !== 201)
+    throw new Error(`map create failed: ${response.status} ${await response.text()}`);
+  return ((await response.json()) as { id: string }).id;
+}
+
+/** Imports a version of a map (wayfindingTestMap unless given) and returns its id. */
+export async function importWayfindingVersion(
+  operator: Operator,
+  mapId: string,
+  document: unknown = wayfindingTestMap(),
+): Promise<string> {
+  const response = await operator.fetch(`/api/wayfinding/maps/${mapId}/versions`, {
+    method: 'POST',
+    json: document,
+  });
+  if (response.status !== 201)
+    throw new Error(`map import failed: ${response.status} ${await response.text()}`);
+  return ((await response.json()) as { id: string }).id;
+}
+
 /** Creates a web page through the API and returns it. The switches must be on. */
 export async function createWebPage(
   operator: Operator,

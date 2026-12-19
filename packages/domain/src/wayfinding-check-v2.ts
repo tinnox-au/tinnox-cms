@@ -196,6 +196,14 @@ export const WAYFINDING_V2_CHECKS = Object.freeze({
   maxProximityWork: 60_000_000,
 });
 
+/**
+ * The version of these rules, which the CMS stores with every map version this checker passed
+ * (`wayfinding_map_version.checker_version`, migration 0027). Raise it whenever a rule becomes
+ * stricter or a new fault is added, so that a later check can tell which stored versions it has
+ * not seen; a change that only rewords a message or adds a warning leaves it.
+ */
+export const WAYFINDING_V2_CHECKER_VERSION = 1;
+
 /** Every fault code, in the order the checks run. A fault refuses the map. */
 export const WAYFINDING_V2_FAULT_CODES = [
   'not_a_document',

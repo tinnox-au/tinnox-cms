@@ -132,8 +132,8 @@ const write = (
 
 /**
  * Every operator route, the keys it needs (section 6.1), what it audits (D3) and, for a write,
- * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1): 76 entries, 35
- * GET and 41 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
+ * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1): 88 entries, 39
+ * GET and 49 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
  * path breaks the build. HEAD is read as GET (`routeKey`). A row is made with read() or
  * write(), so a route cannot be added without saying what it audits, nor a write without its
  * licence rule. Every write not marked `always` or `route` is `active`.
@@ -313,6 +313,52 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   // too, and is not audited (decision I).
   [`GET ${ROUTES.reportsPlayback}`]: read(all('report.read')),
   [`GET ${ROUTES.reportsPlaybackExport}`]: read(all('report.read')),
+
+  // Wayfinding maps (CMS-116; docs/wayfinding-plan.md section 6.2). Every member reads them.
+  // Creating, editing, importing, publishing and making links are refused while the
+  // organisation's switch is off (409); deleting, withdrawing and revoking are removals, answered
+  // while it is off and while the organisation is read-only.
+  [`GET ${ROUTES.wayfindingMaps}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMaps}`]: write(all('map.write'), 'active', 'wayfinding.map_create'),
+  [`GET ${ROUTES.wayfindingMapPattern}`]: read(all('org.read')),
+  [`PATCH ${ROUTES.wayfindingMapPattern}`]: write(
+    all('map.write'),
+    'active',
+    'wayfinding.map_update',
+  ),
+  [`DELETE ${ROUTES.wayfindingMapPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.map_delete',
+  ),
+  [`GET ${ROUTES.wayfindingMapVersionsPattern}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMapVersionsPattern}`]: write(
+    all('map.write'),
+    'active',
+    'wayfinding.version_import',
+  ),
+  // W4: Admin and Owner. Every attempt that reaches the write is audited, a refusal included.
+  [`POST ${ROUTES.wayfindingMapPublishPattern}`]: write(
+    all('map.publish'),
+    'active',
+    'wayfinding.publish',
+  ),
+  [`POST ${ROUTES.wayfindingMapWithdrawPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.withdraw',
+  ),
+  [`GET ${ROUTES.wayfindingMapLinksPattern}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMapLinksPattern}`]: write(
+    all('map.link'),
+    'active',
+    'wayfinding.link_create',
+  ),
+  [`POST ${ROUTES.wayfindingLinkRevokePattern}`]: write(
+    all('map.link'),
+    'always',
+    'wayfinding.link_revoke',
+  ),
 } satisfies Record<string, RouteRule>);
 
 /** `${METHOD} ${pattern}`, with HEAD read as GET (Fastify registers a HEAD twin of every GET). */

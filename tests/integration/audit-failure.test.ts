@@ -71,6 +71,7 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWayfindingMap,
   createWebPage,
   declaredAudit,
   declaredAudits,
@@ -89,8 +90,11 @@ import {
   repoRoot,
   sendHeartbeat,
   signIn,
+  switchWayfinding,
   switchWebPages,
   webPageBody,
+  wayfindingTestMap,
+  importWayfindingVersion,
   startTestApp,
   uploadBytes,
   versionOf,
@@ -242,6 +246,13 @@ async function created(response: Promise<Response>): Promise<string> {
   if (answer.status !== 201) throw new Error(`arranging failed: ${String(answer.status)} ${text}`);
   return (JSON.parse(text) as { id: string }).id;
 }
+
+/** The body of a wayfinding map's create (CMS-116). */
+const wayfindingMapBody = (name: string): unknown => ({
+  name,
+  publicTitle: 'Campus',
+  siteId: null,
+});
 
 /** Sends an emergency notice to the named screens, under a new Idempotency-Key. */
 const sendEmergency = (displayIds: readonly string[]): Promise<Response> =>
@@ -1302,6 +1313,86 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       200,
     );
   }),
+  // Wayfinding maps (CMS-116): every change through its route, on the change's transaction.
+  'wayfinding.map_create': via(route('POST', ROUTES.wayfindingMaps), async () =>
+    change(
+      () => send(owner, 'POST', ROUTES.wayfindingMaps, wayfindingMapBody('Never audited map')),
+      () => countOf('wayfinding_map', 'name', 'Never audited map'),
+      201,
+    ),
+  ),
+  'wayfinding.map_update': via(route('PATCH', ROUTES.wayfindingMapPattern), async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map A' });
+    return change(
+      () => send(owner, 'PATCH', ROUTES.wayfindingMap(id), { name: 'Map A renamed' }),
+      () => rowOf('wayfinding_map', id),
+      200,
+    );
+  }),
+  'wayfinding.map_delete': via(route('DELETE', ROUTES.wayfindingMapPattern), async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map B' });
+    return change(
+      () => send(owner, 'DELETE', ROUTES.wayfindingMap(id)),
+      () => rowOf('wayfinding_map', id),
+      204,
+    );
+  }),
+  'wayfinding.version_import': via(route('POST', ROUTES.wayfindingMapVersionsPattern), async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map C' });
+    return change(
+      () => send(owner, 'POST', ROUTES.wayfindingMapVersions(id), wayfindingTestMap()),
+      () => countOf('wayfinding_map_version', 'map_id', id),
+      201,
+    );
+  }),
+  'wayfinding.publish': via(route('POST', ROUTES.wayfindingMapPublishPattern), async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map D' });
+    const versionId = await importWayfindingVersion(owner, id);
+    return change(
+      () =>
+        send(owner, 'POST', ROUTES.wayfindingMapPublish(id), {
+          versionId,
+          replacesVersionId: null,
+          confirmation: 'public_and_safe_1',
+        }),
+      () => rowOf('wayfinding_map', id),
+      200,
+    );
+  }),
+  'wayfinding.withdraw': via(route('POST', ROUTES.wayfindingMapWithdrawPattern), async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map E' });
+    const versionId = await importWayfindingVersion(owner, id);
+    const published = await send(owner, 'POST', ROUTES.wayfindingMapPublish(id), {
+      versionId,
+      replacesVersionId: null,
+      confirmation: 'public_and_safe_1',
+    });
+    if (published.status !== 200) throw new Error(`arranging failed: ${published.status}`);
+    return change(
+      () => send(owner, 'POST', ROUTES.wayfindingMapWithdraw(id), { versionId }),
+      () => rowOf('wayfinding_map', id),
+      200,
+    );
+  }),
+  'wayfinding.link_create': via(route('POST', ROUTES.wayfindingMapLinksPattern), async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map F' });
+    return change(
+      () => send(owner, 'POST', ROUTES.wayfindingMapLinks(id), { label: 'Gate', startRef: null }),
+      () => countOf('wayfinding_link', 'map_id', id),
+      201,
+    );
+  }),
+  'wayfinding.link_revoke': via(route('POST', ROUTES.wayfindingLinkRevokePattern), async () => {
+    const id = await createWayfindingMap(owner, { name: 'Map G' });
+    const linkId = await created(
+      send(owner, 'POST', ROUTES.wayfindingMapLinks(id), { label: 'Gate', startRef: null }),
+    );
+    return change(
+      () => send(owner, 'POST', ROUTES.wayfindingLinkRevoke(linkId)),
+      () => rowOf('wayfinding_link', linkId),
+      200,
+    );
+  }),
   'security.csrf_rejected': via(route('POST', ROUTES.folders), async () => ({
     attempt: () =>
       status(
@@ -1335,6 +1426,8 @@ beforeAll(async () => {
   (t.ctx as { idp: IdentityProvider }).idp = provider;
   org = await createOrg('Audit failure', { displayName: 'Olive Owner' });
   await switchWebPages(org, true);
+  // Wayfinding on (CMS-116), for the cases through the wayfinding routes.
+  await switchWayfinding(org, true);
   owner = await signIn(t, org);
   provisioning = await connectMigrator(migratorUrl(), { applicationName: 'tinnox-provision' });
 });

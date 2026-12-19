@@ -35,6 +35,7 @@ import { registerPushRoutes } from './routes/push.ts';
 import { registerReportRoutes } from './routes/reports.ts';
 import { registerScheduleRoutes } from './routes/schedules.ts';
 import { registerTagRoutes } from './routes/tags.ts';
+import { registerWayfindingRoutes } from './routes/wayfinding.ts';
 import { registerWebPageRoutes } from './routes/web-pages.ts';
 
 export interface BuildAppOptions {
@@ -147,6 +148,7 @@ export async function buildApp(
     registerAlertRecipientRoutes(api, ctx);
     registerEmergencyRoutes(api, ctx);
     registerReportRoutes(api, ctx);
+    registerWayfindingRoutes(api, ctx);
   });
   routeCheck.assertComplete();
 

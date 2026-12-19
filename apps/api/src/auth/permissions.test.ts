@@ -89,6 +89,18 @@ const EXPECTED_ROUTES = [
   'POST /api/emergency-messages/:id/clear',
   'GET /api/reports/playback',
   'GET /api/reports/playback/export',
+  'GET /api/wayfinding/maps',
+  'POST /api/wayfinding/maps',
+  'GET /api/wayfinding/maps/:id',
+  'PATCH /api/wayfinding/maps/:id',
+  'DELETE /api/wayfinding/maps/:id',
+  'GET /api/wayfinding/maps/:id/versions',
+  'POST /api/wayfinding/maps/:id/versions',
+  'POST /api/wayfinding/maps/:id/publish',
+  'POST /api/wayfinding/maps/:id/withdraw',
+  'GET /api/wayfinding/maps/:id/links',
+  'POST /api/wayfinding/maps/:id/links',
+  'POST /api/wayfinding/links/:id/revoke',
   'GET /api/media/:id/pages/:n',
   'GET /api/media/:id/pages/:n/thumbnail',
   'GET /api/web-pages',
@@ -99,8 +111,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17) and the 5 of web pages (CMS-18), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(76);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18) and the 12 of wayfinding maps (CMS-116), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(88);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -109,7 +121,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(35);
+    expect(reads).toHaveLength(39);
   });
 
   it('gives every read org.read, activity.read, member.read, report.read or alerts.manage and no write org.read', () => {
@@ -190,6 +202,10 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'DELETE /api/alert-recipients/:id',
     'POST /api/emergency-messages/:id/clear',
     'POST /api/emergency-messages',
+    // Wayfinding maps (CMS-116): delete a map, take its published version down, revoke a link.
+    'DELETE /api/wayfinding/maps/:id',
+    'POST /api/wayfinding/maps/:id/withdraw',
+    'POST /api/wayfinding/links/:id/revoke',
   ];
   /** The routes whose refusal commits an audit row, so they decide it themselves. */
   const ROUTE = [
@@ -211,10 +227,10 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       if (key.startsWith('GET ')) expect(rule.licence, key).toBeUndefined();
       else expect(LICENCE_RULES, key).toContain(rule.licence);
     }
-    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(41);
+    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(49);
   });
 
-  it('never refuses exactly the removals and the emergency message routes', () => {
+  it('never refuses exactly the removals, the emergency message routes and the wayfinding withdrawal', () => {
     expect(withRule('always')).toEqual([...ALWAYS].sort());
     // Every DELETE is a removal.
     for (const [key] of rows.filter(([key]) => key.startsWith('DELETE '))) {
@@ -233,7 +249,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       .map(([key]) => key)
       .sort();
     expect(withRule('active')).toEqual(active);
-    expect(active).toHaveLength(21);
+    expect(active).toHaveLength(26);
   });
 
   it('cannot leave a write without its rule, nor give a read one', () => {
@@ -323,7 +339,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(76);
+    expect(checkRouteTable(new Set())).toHaveLength(88);
   });
 });
 

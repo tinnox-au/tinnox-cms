@@ -74,9 +74,16 @@ describe('the read-only rule by key, as the portal hides controls (licence spec 
     expect({ ...KEY_LICENCE }).toEqual(derived());
   });
 
-  it('one key covers both an add and a removal in exactly four places', () => {
+  it('one key covers both an add and a removal in exactly six places', () => {
     const mixed = PERMISSION_KEYS.filter((key) => KEY_LICENCE[key] === 'mixed');
-    expect(mixed).toEqual(['screen.setup', 'screen.pair', 'member.manage', 'alerts.manage']);
+    expect(mixed).toEqual([
+      'screen.setup',
+      'screen.pair',
+      'member.manage',
+      'alerts.manage',
+      'map.write',
+      'map.link',
+    ]);
   });
 
   it('names, for each mixed key, exactly its rows that are never refused for a licence', () => {

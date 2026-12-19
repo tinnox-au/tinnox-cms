@@ -42,6 +42,11 @@ const TABLE: Readonly<Record<PermissionKey, readonly [boolean, boolean, boolean,
   'emergency.trigger': [false, false, true, true],
   // CMS-16 decision A (9 Dec 2026): every role reads the playback report.
   'report.read': [true, true, true, true],
+  // CMS-116 (docs/wayfinding-plan.md section 6.2): drafts and links Editor and up, the publish
+  // Admin and Owner only (decision W4).
+  'map.write': [false, true, true, true],
+  'map.publish': [false, false, true, true],
+  'map.link': [false, true, true, true],
 };
 const COLUMN: Readonly<Record<Role, number>> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 const holds = (role: Role, key: PermissionKey) => TABLE[key][COLUMN[role]];
@@ -93,14 +98,14 @@ describe('ROLE_PERMISSIONS', () => {
 });
 
 describe('can', () => {
-  it('answers all 72 role and key pairs from the table', () => {
+  it('answers all 84 role and key pairs from the table', () => {
     let pairs = 0;
     for (const role of ROLES)
       for (const key of PERMISSION_KEYS) {
         expect(can(role, key), `${role} ${key}`).toBe(holds(role, key));
         pairs += 1;
       }
-    expect(pairs).toBe(72);
+    expect(pairs).toBe(84);
   });
 
   it('refuses a value that is not a role', () => {
@@ -174,7 +179,7 @@ describe('rank rule', () => {
 });
 
 describe('activity categories', () => {
-  it('are the 11 of section 1.5 and emergency (CMS-14), all real categories, none of the full-log ones', () => {
+  it('are the 11 of section 1.5, emergency (CMS-14) and wayfinding (CMS-116), all real categories, none of the full-log ones', () => {
     expect(ACTIVITY_CATEGORIES).toEqual([
       'display',
       'pairing',
@@ -188,6 +193,7 @@ describe('activity categories', () => {
       'layout',
       'publication',
       'emergency',
+      'wayfinding',
     ]);
     for (const category of ACTIVITY_CATEGORIES) expect(AUDIT_CATEGORIES).toContain(category);
     for (const excluded of ['auth', 'security', 'invite', 'membership'] as const) {

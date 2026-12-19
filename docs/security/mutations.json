@@ -21,8 +21,8 @@
           "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "57974964d6c7a0532f3c6d7bf52b5a788bdc9168f6693b83268b0f96db85c036"
+      "failedOn": "2026-12-19",
+      "digest": "12727935edd5cedb354cf9588d7cbf7420888c4fd06c672b56c9e4d819a1c91c"
     },
     {
       "id": "origin-unchecked",
@@ -49,8 +49,8 @@
           "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "912f47ec43386f2cbafe604b1df38b6317f24e130481571f423db9c3bbda85a6"
+      "failedOn": "2026-12-19",
+      "digest": "23fd2418f02836b9980963ebced10bac1d080bf4796da0892d53e94860c7cc7e"
     },
     {
       "id": "made-up-session-accepted",
@@ -64,8 +64,8 @@
           "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "729bffc41c5326902c28c3b82248a478b5fe3e5143f2a65feb01dff3b06869e5"
+      "failedOn": "2026-12-19",
+      "digest": "f938f439fdb84b261e035276ccc42e2a19e3103c8b4c980cfebbb3099d7cd958"
     },
     {
       "id": "player-cors-any-origin",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "e2ba165da143f3c8c88596efef187d8d18d289f587aa96253445a13b5ce91d2b"
+      "failedOn": "2026-12-19",
+      "digest": "3f6b02da53d97dee8d6581eff478ef6e11bf2e22020feded222b84574afb360b"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "20b504c271af20ecba80d32dfc2209a2f87d8a572353d62f050d70f2b347d297"
+      "failedOn": "2026-12-19",
+      "digest": "6225f680a91effe8140a3672c389fb633aa3312c7fe3712cc6af25d6c4f3c07d"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "3052fce5ae98a6d17ef8e489624b993291066b844fe82a82aac377042913e637"
+      "failedOn": "2026-12-19",
+      "digest": "8955bbf0fb18af2ccb946514e4c3e5d4edf1c504eea784aa3db7c3ac4c0093b0"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "2f18a9233e27d52afcec7bde7de6871d0de95b60e8d853dc750a6688421e1d6b"
+      "failedOn": "2026-12-19",
+      "digest": "c9d3d05594e24d672f5b348a2cd9fbf3f626b91d3c4480a5ee6d5d37e9533817"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "3ac4bd044f5efe3ada8243d89da219f00352274fba32819d96882a2708324a98"
+      "failedOn": "2026-12-19",
+      "digest": "72870790a5669b58597c8b2e5e5da085f476cee70e3cc56c1cff778df58c6d03"
     },
     {
       "id": "editor-triggers-emergency",
@@ -5193,8 +5193,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "347bd933990292381f02d2044fab8782f4f6feed21490024f8eb064f7b0448b5"
+      "failedOn": "2026-12-19",
+      "digest": "0409a485a8e5da87791edf1aab30aa2fb14bc3259507dd48de4fb032f5208958"
     },
     {
       "id": "claim-ignores-the-licence-state",

@@ -17,6 +17,7 @@
  *   - portal and player must be different origins (D7);
  *   - PLAYER_DEVICE_ORIGIN, when set, is exactly http://127.0.0.1:<port> and differs from the
  *     portal, player and API origins; it is loopback http in production too, which is its purpose;
+ *   - MAP_ORIGIN, when set, differs from the portal, player, device and API origins;
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
@@ -145,6 +146,13 @@ const EnvSchema = z.object({
    * (docs/linux-player-build-plan.md, section 2.5). Unset, /player accepts PLAYER_ORIGIN alone.
    */
   PLAYER_DEVICE_ORIGIN: deviceOrigin.optional(),
+  /**
+   * The origin of the public map page (docs/wayfinding-plan.md sections 6.3 and 6.6): the one
+   * Origin `POST /map/v1/open` accepts from a browser. Unset, that route accepts no Origin at
+   * all, so no page can open a map through this API; a request with no Origin header is not a
+   * browser's and is answered either way.
+   */
+  MAP_ORIGIN: origin.optional(),
   SESSION_SECRET: secret,
   SESSION_TTL_SECONDS: intFromEnv(60, 86_400).default(28_800),
   SESSION_IDLE_TIMEOUT_SECONDS: intFromEnv(60, 86_400).default(1_800),
@@ -318,6 +326,8 @@ export interface AppConfig {
   readonly playerOrigin: string;
   /** The device player's loopback origin; null when PLAYER_DEVICE_ORIGIN is unset. */
   readonly playerDeviceOrigin: string | null;
+  /** The public map page's origin; null when MAP_ORIGIN is unset. */
+  readonly mapOrigin: string | null;
   readonly sessionSecret: string;
   readonly sessionTtlSeconds: number;
   readonly sessionIdleTimeoutSeconds: number;
@@ -576,6 +586,7 @@ export function loadConfig(
     ['OIDC_ISSUER', new URL(e.OIDC_ISSUER)],
     ['OIDC_REDIRECT_URI', new URL(e.OIDC_REDIRECT_URI)],
     ['OIDC_POST_LOGOUT_REDIRECT_URI', new URL(e.OIDC_POST_LOGOUT_REDIRECT_URI)],
+    ...(e.MAP_ORIGIN === undefined ? [] : [['MAP_ORIGIN', new URL(e.MAP_ORIGIN)] as [string, URL]]),
   ];
   for (const [name, url] of urls) {
     // Checked before the https test: a credential in an https URL is as wrong as in an http one.
@@ -620,6 +631,21 @@ export function loadConfig(
   ) {
     problems.push(
       'PLAYER_DEVICE_ORIGIN must differ from PORTAL_ORIGIN, PLAYER_ORIGIN and API_PUBLIC_ORIGIN',
+    );
+  }
+
+  // The map host is a site of its own (docs/wayfinding-plan.md section 7.3, item 7): were it the
+  // portal's origin, the Origin check of the public map route would accept the portal's pages,
+  // and the map page would share an origin with the session cookie's.
+  if (
+    e.MAP_ORIGIN !== undefined &&
+    (e.MAP_ORIGIN === e.PORTAL_ORIGIN ||
+      e.MAP_ORIGIN === e.PLAYER_ORIGIN ||
+      e.MAP_ORIGIN === e.API_PUBLIC_ORIGIN ||
+      e.MAP_ORIGIN === e.PLAYER_DEVICE_ORIGIN)
+  ) {
+    problems.push(
+      'MAP_ORIGIN must differ from PORTAL_ORIGIN, PLAYER_ORIGIN, PLAYER_DEVICE_ORIGIN and API_PUBLIC_ORIGIN',
     );
   }
 
@@ -764,6 +790,7 @@ export function loadConfig(
     portalOrigin: e.PORTAL_ORIGIN,
     playerOrigin: e.PLAYER_ORIGIN,
     playerDeviceOrigin: e.PLAYER_DEVICE_ORIGIN ?? null,
+    mapOrigin: e.MAP_ORIGIN ?? null,
     sessionSecret: e.SESSION_SECRET,
     sessionTtlSeconds: e.SESSION_TTL_SECONDS,
     sessionIdleTimeoutSeconds: e.SESSION_IDLE_TIMEOUT_SECONDS,

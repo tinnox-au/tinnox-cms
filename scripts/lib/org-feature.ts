@@ -1,6 +1,7 @@
 /**
  * TINNOX's staff tool for the per-organisation feature switches (CMS-18; decision G of
- * docs/portal-v2/stage-c-web-pages.md, sections 4.2 and 7): the one command `set`, and the
+ * docs/portal-v2/stage-c-web-pages.md, sections 4.2 and 7; wayfinding maps, CMS-116 decision
+ * W16): the one command `set`, and the
  * argument parser the CLI (scripts/org-feature.ts) uses. Only TINNOX staff switch a feature on
  * or off for an organisation, on its written request; they run this from a controlled host,
  * never from the API's host or container (AGENTS.md section 1, "Hosts").
@@ -24,7 +25,9 @@ import type { AuditEventOf, OrgFeature } from '@tinnox/contracts';
 import {
   changePreOrg,
   issueAuditStatement,
+  sql,
   unaudited,
+  type SqlFragment,
   type AuditInput,
   type AuditStatement,
   type TxEnd,
@@ -41,10 +44,42 @@ import {
 
 export { RefusedError, UsageError };
 
-/** The features as staff type them, and the column each one is. A closed table: no name is built. */
+/**
+ * The features as staff type them: the feature, its words, and the one statement that sets its
+ * column. A closed table: no name or statement is built. Wayfinding maps (CMS-116, decision W16)
+ * are the second: switching them off also stops the organisation's public map links at once
+ * (sec.wayfinding_link_by_token_hash finds no link of an organisation switched off).
+ */
 const FEATURES = {
-  'web-pages': { feature: 'web_pages', label: 'Web pages' },
-} as const satisfies Record<string, { readonly feature: OrgFeature; readonly label: string }>;
+  'web-pages': {
+    feature: 'web_pages',
+    label: 'Web pages',
+    plural: true,
+    set: sql`UPDATE organization SET web_pages_enabled = $1
+       WHERE id = app_org_id() AND web_pages_enabled IS DISTINCT FROM $1`,
+    on: 'The API reads the flag on each request: no release is needed.',
+    off: 'Stored web pages stay listed and can be deleted. Now push to every screen of this organisation that shows a web page.',
+  },
+  wayfinding: {
+    feature: 'wayfinding',
+    label: 'Wayfinding',
+    plural: false,
+    set: sql`UPDATE organization SET wayfinding_enabled = $1
+       WHERE id = app_org_id() AND wayfinding_enabled IS DISTINCT FROM $1`,
+    on: 'The API reads the flag on each request: no release is needed. Links published before a switch-off answer again.',
+    off: 'Its public map links stopped answering. Stored maps stay listed and can be deleted, withdrawn or have their links revoked.',
+  },
+} as const satisfies Record<
+  string,
+  {
+    readonly feature: OrgFeature;
+    readonly label: string;
+    readonly plural: boolean;
+    readonly set: SqlFragment;
+    readonly on: string;
+    readonly off: string;
+  }
+>;
 type FeatureName = keyof typeof FEATURES;
 
 export const USAGE = `Usage: npm run org-feature -- set <feature> <on|off> --org <organisation id> --request-ref <reference> --executed-by <staff>
@@ -52,8 +87,9 @@ Features: ${Object.keys(FEATURES).join(', ')}.
 --org is the organisation's id, a lower-case UUID. --request-ref names the organisation's written
 request (or, for a switch-off TINNOX decided, the ticket that records why): no "@", no spaces.
 --executed-by is a work handle, never a personal e-mail address.
-Before a switch-on, and after a switch-off, follow the checklists in
-docs/security/operations-and-release-checklist.md ("Web pages: switching an organisation on or off").`;
+For web pages, before a switch-on and after a switch-off, follow the checklists in
+docs/security/operations-and-release-checklist.md ("Web pages: switching an organisation on or off").
+Switching wayfinding off stops the organisation's public map links at once.`;
 
 // ---------------------------------------------------------------- arguments
 
@@ -151,7 +187,8 @@ const quoted = (name: string): string => JSON.stringify(name);
  * it already holds until its next push: the switch-off checklist ends with that push.
  */
 export async function setFeature(pool: MigratorPool, args: SetArgs): Promise<Result> {
-  const { feature, label } = FEATURES[args.feature];
+  const { feature, label, plural, set, on, off } = FEATURES[args.feature];
+  const verb = plural ? 'are' : 'is';
   return changePreOrg(pool, orgFeatureStatement('set'), async (pre, enterOrg) => {
     const org = await asDefiner(
       pool,
@@ -171,25 +208,18 @@ export async function setFeature(pool: MigratorPool, args: SetArgs): Promise<Res
     // One conditional statement: it changes the row only when the flag differs, so "nothing
     // changed" is the database's answer, not a read made earlier. Under row-level security the
     // migrator sees this one organisation.
-    const changed = await tx.query(
-      `UPDATE organization SET web_pages_enabled = $1
-       WHERE id = app_org_id() AND web_pages_enabled IS DISTINCT FROM $1`,
-      [args.enabled],
-    );
+    const changed = await tx.query(set, [args.enabled]);
     if (changed.rowCount !== 1) {
       return {
-        value: { lines: [`${label} are already ${state} for ${organisation}; nothing changed.`] },
+        value: {
+          lines: [`${label} ${verb} already ${state} for ${organisation}; nothing changed.`],
+        },
         audit: unaudited('nothing_changed'),
       };
     }
     return {
       value: {
-        lines: [
-          `${label} switched ${state} for ${organisation}.`,
-          args.enabled
-            ? 'The API reads the flag on each request: no release is needed.'
-            : 'Stored web pages stay listed and can be deleted. Now push to every screen of this organisation that shows a web page.',
-        ],
+        lines: [`${label} switched ${state} for ${organisation}.`, args.enabled ? on : off],
       },
       audit: systemEvent({
         action: 'org.feature_set',

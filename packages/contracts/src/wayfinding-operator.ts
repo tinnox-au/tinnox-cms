@@ -1,0 +1,240 @@
+import { z } from 'zod';
+import { Sha256HexSchema, UtcTimestampSchema, UuidSchema } from './ids.ts';
+import { ABSOLUTE } from './limits.ts';
+import { labelSchema, WELL_FORMED_TEXT } from './text.ts';
+import {
+  WAYFINDING_LINK_LABEL_MAX_LENGTH,
+  WAYFINDING_MAP_NAME_MAX_LENGTH,
+  WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
+  WAYFINDING_VERSION_MAX_WARNING_CODES,
+  WAYFINDING_WARNING_CODE_PATTERN,
+  WayfindingLinkTokenSchema,
+  WayfindingPublishConfirmationSchema,
+} from './wayfinding-map.ts';
+import { WAYFINDING_V2_LIMITS, WayfindingRefSchema } from './wayfinding-v2.ts';
+
+/**
+ * The operator routes of wayfinding maps (CMS-116; docs/wayfinding-plan.md sections 6.1 and 6.2;
+ * step 2.2 of its section 9): the request and answer shapes of maps, versions, the import, the
+ * publish, the withdrawal and links. Built on the limits and closed lists of ./wayfinding-map.ts,
+ * which the tables of migration 0027 hold too.
+ *
+ * Reading needs `org.read`; maps, imports and withdrawals `map.write` (Editor and up); a publish
+ * `map.publish` (Admin and up, decision W4); links `map.link` (Editor and up).
+ */
+
+/** A UUID in a request body, in lower case, as IdParamSchema gives a path's. */
+const BodyIdSchema = UuidSchema.transform((id) => id.toLowerCase());
+
+/**
+ * A label with no half of a surrogate pair: a text column cannot hold one, and the driver would
+ * store U+FFFD in its place, so the name read back would not be the name written.
+ */
+function wayfindingLabel(max: number, what: string) {
+  return labelSchema(max, what).regex(WELL_FORMED_TEXT, `${what} contains a broken character`);
+}
+
+/** A map's name in the portal. Twin of `wayfinding_map_name_length` and `_trimmed`. */
+export const WayfindingMapNameSchema = wayfindingLabel(WAYFINDING_MAP_NAME_MAX_LENGTH, 'name');
+/**
+ * The title visitors see, on one line (the label rules refuse a line break). Twin of the three
+ * `wayfinding_map_public_title_*` CHECKs.
+ */
+export const WayfindingPublicTitleSchema = wayfindingLabel(
+  WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
+  'public title',
+);
+/** Where a link's code hangs. Twin of `wayfinding_link_label_length` and `_trimmed`. */
+export const WayfindingLinkLabelSchema = wayfindingLabel(WAYFINDING_LINK_LABEL_MAX_LENGTH, 'label');
+
+/**
+ * Most maps an organisation may have, those deleted included: a deleted map keeps its row and its
+ * versions (nothing is removed until the data lifecycle work, TR-86), so it still counts.
+ */
+export const WAYFINDING_MAPS_PER_ORG_MAX = 50;
+/** Most versions one map may have, published or not. */
+export const WAYFINDING_VERSIONS_PER_MAP_MAX = 50;
+/**
+ * Most versions an organisation may have across all its maps. With the 8 MiB limit of a document
+ * and of its public part this keeps one organisation's maps under about 8 GB.
+ */
+export const WAYFINDING_VERSIONS_PER_ORG_MAX = 500;
+/** Most links an organisation may have, revoked ones included: a revoked link keeps its row. */
+export const WAYFINDING_LINKS_PER_ORG_MAX = 1000;
+/** Imports one client address may send in a minute (route rate limit, per API process). */
+export const WAYFINDING_IMPORTS_PER_MINUTE = 10;
+/**
+ * How deep the import's JSON text may nest: arrays and objects together. A format 2 document
+ * nests eight deep (map, layer, features, feature, geometry, coordinates, a polygon's ring, a
+ * point), so twice that leaves room for a format that grows; anything deeper is refused before
+ * `JSON.parse` reads it, so no reader of the text ever recurses far (PostgreSQL's JSON rule
+ * answers a stack depth error, not a refusal).
+ */
+export const WAYFINDING_IMPORT_MAX_DEPTH = 16;
+/** Most findings of the checker a refused import lists. */
+export const WAYFINDING_IMPORT_MAX_FAULTS = 50;
+
+// ---------------------------------------------------------------------------------- requests
+
+/** `POST /api/wayfinding/maps`. `siteId` null: the map is of no site (its day is UTC's). */
+export const WayfindingMapCreateSchema = z
+  .object({
+    name: WayfindingMapNameSchema,
+    publicTitle: WayfindingPublicTitleSchema,
+    siteId: BodyIdSchema.nullable(),
+  })
+  .strict();
+export type WayfindingMapCreate = z.infer<typeof WayfindingMapCreateSchema>;
+
+/** The fields a map's PATCH may name, in this order: names only ever reach an audit row. */
+export const WAYFINDING_MAP_FIELDS = ['name', 'publicTitle', 'siteId'] as const;
+export type WayfindingMapField = (typeof WAYFINDING_MAP_FIELDS)[number];
+
+/** `PATCH /api/wayfinding/maps/:id`: rename, retitle, set or clear the site; at least one. */
+export const WayfindingMapPatchSchema = z
+  .object({
+    name: WayfindingMapNameSchema.optional(),
+    publicTitle: WayfindingPublicTitleSchema.optional(),
+    siteId: BodyIdSchema.nullable().optional(),
+  })
+  .strict()
+  .refine((patch) => WAYFINDING_MAP_FIELDS.some((field) => patch[field] !== undefined), {
+    message: 'name at least one field to change',
+  });
+export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
+
+/**
+ * `POST /api/wayfinding/maps/:id/publish` (`map.publish`). `replacesVersionId` is the version the
+ * member saw published, null for none: another publish or a withdrawal since answers 409 `stale`
+ * (D24). `confirmation` is the code of the sentence the member confirmed (W4).
+ */
+export const WayfindingPublishRequestSchema = z
+  .object({
+    versionId: BodyIdSchema,
+    replacesVersionId: BodyIdSchema.nullable(),
+    confirmation: WayfindingPublishConfirmationSchema,
+  })
+  .strict();
+export type WayfindingPublishRequest = z.infer<typeof WayfindingPublishRequestSchema>;
+
+/**
+ * `POST /api/wayfinding/maps/:id/withdraw` (`map.write`): the version the member saw published.
+ * Any other answers 409 `stale`, so a withdrawal never takes down a version its member did not see.
+ */
+export const WayfindingWithdrawRequestSchema = z.object({ versionId: BodyIdSchema }).strict();
+export type WayfindingWithdrawRequest = z.infer<typeof WayfindingWithdrawRequestSchema>;
+
+/** `POST /api/wayfinding/maps/:id/links` (`map.link`). `startRef` null: the page asks. */
+export const WayfindingLinkCreateSchema = z
+  .object({
+    label: WayfindingLinkLabelSchema,
+    startRef: WayfindingRefSchema.nullable(),
+  })
+  .strict();
+export type WayfindingLinkCreate = z.infer<typeof WayfindingLinkCreateSchema>;
+
+/** `POST /api/wayfinding/links/:id/revoke`: no fields. */
+export const WayfindingLinkRevokeRequestSchema = z.object({}).strict();
+
+// ----------------------------------------------------------------------------------- answers
+
+export const WayfindingMapDtoSchema = z
+  .object({
+    id: UuidSchema,
+    name: z.string().min(1).max(WAYFINDING_MAP_NAME_MAX_LENGTH),
+    publicTitle: z.string().min(1).max(WAYFINDING_PUBLIC_TITLE_MAX_LENGTH),
+    siteId: UuidSchema.nullable(),
+    /** The version visitors see now; null while none is published. */
+    publishedVersionId: UuidSchema.nullable(),
+    versionCount: z.number().int().min(0).max(WAYFINDING_VERSIONS_PER_MAP_MAX),
+    /** Links that are not revoked. */
+    activeLinkCount: z.number().int().min(0).max(WAYFINDING_LINKS_PER_ORG_MAX),
+    createdAt: UtcTimestampSchema,
+    updatedAt: UtcTimestampSchema,
+  })
+  .strict();
+export type WayfindingMapDto = z.infer<typeof WayfindingMapDtoSchema>;
+
+/** `GET /api/wayfinding/maps`: the maps that are not deleted, oldest first. */
+export const WayfindingMapListResponseSchema = z
+  .object({ items: z.array(WayfindingMapDtoSchema).max(WAYFINDING_MAPS_PER_ORG_MAX) })
+  .strict();
+export type WayfindingMapListResponse = z.infer<typeof WayfindingMapListResponseSchema>;
+
+/**
+ * Where a version stands: `draft` (never published), `published` (what visitors see now) or
+ * `earlier` (published once, since replaced or withdrawn). A published version is never a draft
+ * again: its publish columns are set once (0027).
+ */
+export const WAYFINDING_VERSION_STATUSES = ['draft', 'published', 'earlier'] as const;
+export const WayfindingVersionStatusSchema = z.enum(WAYFINDING_VERSION_STATUSES);
+export type WayfindingVersionStatus = z.infer<typeof WayfindingVersionStatusSchema>;
+
+/**
+ * One version as the list shows it: never the document, only its size and SHA-256, which the
+ * database works out from the bytes it keeps.
+ */
+export const WayfindingVersionDtoSchema = z
+  .object({
+    id: UuidSchema,
+    mapId: UuidSchema,
+    status: WayfindingVersionStatusSchema,
+    checkerVersion: z.number().int().min(1),
+    warningCodes: z
+      .array(z.string().regex(WAYFINDING_WARNING_CODE_PATTERN))
+      .max(WAYFINDING_VERSION_MAX_WARNING_CODES),
+    documentSha256: Sha256HexSchema,
+    documentBytes: z.number().int().min(2).max(WAYFINDING_V2_LIMITS.maxDocumentBytes),
+    importedAt: UtcTimestampSchema,
+    importedBy: UuidSchema,
+    publishedAt: UtcTimestampSchema.nullable(),
+    publishedBy: UuidSchema.nullable(),
+    publishConfirmation: WayfindingPublishConfirmationSchema.nullable(),
+    publicSha256: Sha256HexSchema.nullable(),
+    publicBytes: z.number().int().min(2).max(WAYFINDING_V2_LIMITS.maxDocumentBytes).nullable(),
+  })
+  .strict();
+export type WayfindingVersionDto = z.infer<typeof WayfindingVersionDtoSchema>;
+
+/** `GET /api/wayfinding/maps/:id/versions`: newest first. */
+export const WayfindingVersionListResponseSchema = z
+  .object({ items: z.array(WayfindingVersionDtoSchema).max(WAYFINDING_VERSIONS_PER_MAP_MAX) })
+  .strict();
+export type WayfindingVersionListResponse = z.infer<typeof WayfindingVersionListResponseSchema>;
+
+/**
+ * One link. `token` is the secret part of the address, kept readable on purpose (plan 7.3, item
+ * 4): the portal shows it as a code to print. `address` is the whole address on the map host,
+ * null where this environment has no map host (MAP_ORIGIN unset).
+ */
+export const WayfindingLinkDtoSchema = z
+  .object({
+    id: UuidSchema,
+    mapId: UuidSchema,
+    label: z.string().min(1).max(WAYFINDING_LINK_LABEL_MAX_LENGTH),
+    startRef: WayfindingRefSchema.nullable(),
+    token: WayfindingLinkTokenSchema,
+    address: z
+      .url()
+      .max(ABSOLUTE.maxNameLength + 200)
+      .nullable(),
+    createdAt: UtcTimestampSchema,
+    createdBy: UuidSchema,
+    revokedAt: UtcTimestampSchema.nullable(),
+    revokedBy: UuidSchema.nullable(),
+    /** Opens counted in the last 30 days, the day of the revocation included. */
+    opensLast30Days: z.number().int().min(0),
+  })
+  .strict();
+export type WayfindingLinkDto = z.infer<typeof WayfindingLinkDtoSchema>;
+
+/** `GET /api/wayfinding/maps/:id/links`: every link of the map, revoked ones too, oldest first. */
+export const WayfindingLinkListResponseSchema = z
+  .object({ items: z.array(WayfindingLinkDtoSchema).max(WAYFINDING_LINKS_PER_ORG_MAX) })
+  .strict();
+export type WayfindingLinkListResponse = z.infer<typeof WayfindingLinkListResponseSchema>;
+
+/** The address of a link on the map host: the token in the fragment, so no server reads it. */
+export function wayfindingLinkAddress(mapOrigin: string, token: string): string {
+  return `${mapOrigin}/#t=${token}`;
+}
