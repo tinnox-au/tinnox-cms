@@ -363,6 +363,32 @@ previous verdict. The quality job runs the stackless checks (`playwright.layout.
 then `npm run check:test-results -- --counts layout`, which reads `tests/.run/layout-results.json`
 against the `"layout"` counts.
 
+### Flaky tests and the quarantine
+
+In CI, the unit, process and component projects try a failed test twice more (`CI_RETRIES` in
+`scripts/lib/vitest-projects.ts`, read by `vitest.config.ts` when `CI` is set). That tells a
+flaky test from a failing one in the run itself, so nobody has to run the job again to find out.
+A test that fails every try is a failure. A test that passes only on a retry is flaky, and the
+results reporter fails the run unless `skip-allowlist.json` quarantines it: an entry whose
+`test` is the finding's name, `"[unit] <file> > <describe titles> > <title>"`, with
+`"result": "flaky"`, an owner, a reason (what fails, how often, what would fix it) and a
+`reviewBy` date at most 90 days ahead. The finding prints that entry, ready to fill in.
+Quarantine a test instead of running the job again: a re-run hides the flake and records
+nothing. A quarantined test still runs. Only a failure followed by a pass is excused, so a test
+that breaks for good is red again. The reporter prints each quarantined test that was flaky and,
+in CI, lists it in the job summary. Every Vitest entry is checked in every run: from the day
+after its `reviewBy`, every run fails until the entry is renewed or removed. When its project ran
+in full, an entry that names no test fails too.
+
+Integration runs each test once, because its files share one database and a second try would
+start from what the first left behind. So an integration test cannot be quarantined: fix it. The
+browser suite and the layout checks also run each test once (`retries: 0`, D14 counts first-try
+passes), so their `"flaky"` entries apply only to a run with retries. `npm run mutations` passes
+`--retry=0`, so a mutation is proved on one try. A property test (`*.property.test.ts`) draws a
+new seed on every try (D11). If one passes only on a retry, its first try may have found a real
+failing case: replay the seed printed above the finding before you call it flaky.
+`CI=true npm test` reproduces CI's retries locally.
+
 ## What CI runs
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main` that changes a file other than `STATUS.md`. It can also be started by hand. The quality job runs in three parts on separate runners, and its required check ("Lint, types, unit tests, build, audit") is a summary job that needs them, runs `if: always()` and fails unless every part passed: lint, `npm run format:check`, `check:docs`, `check:controls`, `check:shortcuts`, `check:migrations`, typecheck, the build and the audit in one part; the unit tests in another; the component tests, the stackless browser checks and their results gate in the third. `npm run check:docs` holds that shape (`scripts/lib/ci-workflow-check.ts`). The integration job starts PostgreSQL, Keycloak and the worker, runs `npm run verify:oidc` against the real Keycloak, then `npm run test:integration`. The required secret scan is its own job. `.github/workflows/secret-scan.yml` also runs it on every branch push. The shipped-image job (`scripts/image-check.sh`, CMS-39), on an arm64 runner, builds the API, release and worker images with Deploy's own command (`infra/deploy/build-image.sh`), migrates with the release image, requires the API image to refuse development settings in production mode, starts it with the container options of the api service of `infra/deploy/compose.yml` (read from that file: read-only, non-root, no capabilities, its limits) and the worker through that file, and runs `apps/api/scripts/live-check.mjs` through them: the real Keycloak sign-in, pairing, uploads inspected by the worker, publishing, the manifest, signed media URLs, heartbeats, revocation and the audit trail. It catches what the other jobs cannot, because they run the source through vitest and tsx on the Node of `.nvmrc`: an import Node's own loader does not resolve, a production dependency missing from the image, a file the Dockerfile does not copy, a difference of Node 24. It runs the API with development settings (plain http, no TLS to the database) on the runner's network, not the server's bridge. It is not a required check yet; Deploy's guard requires it green on `main`. The full browser suite has its own workflow, below. The steps added on 2026-11-23 (the stackless browser checks and their gate, `verify:oidc`) had not run in GitHub Actions on 2026-11-23.
