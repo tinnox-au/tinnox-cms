@@ -12,10 +12,12 @@
  * and discard questions) have no entry, and `DIALOG_WITHOUT_WRITE_STATES` says why, each.
  */
 import { expect, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import type { RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
 import { DIALOG_SCANS, type DialogScan } from './dialogScans.test-support.tsx';
+import { inventedMap } from './features/wayfinding/wayfinding.test-support.ts';
 import { ID } from './lib/mediaLibrary.test-support.ts';
 
 type Screen = RenderResult;
@@ -305,6 +307,59 @@ const WRITES: readonly Write[] = [
     send: click('Clear message'),
   },
   { scan: 'cancel invite dialog', endpoint: 'cancelInvite', send: click('Cancel invite') },
+  // ---- wayfinding maps (CMS-116) ----
+  {
+    scan: 'create wayfinding map dialog',
+    endpoint: 'createWayfindingMap',
+    send: inOrder(
+      fill(NAME, 'North campus'),
+      fill(/^Public title/, 'North campus'),
+      click('Create map'),
+    ),
+  },
+  {
+    scan: 'wayfinding map details dialog',
+    endpoint: 'patchWayfindingMap',
+    send: inOrder(fill(NAME, 'South campus'), click('Save details')),
+  },
+  {
+    scan: 'wayfinding import dialog',
+    endpoint: 'importWayfindingVersion',
+    send: inOrder(async (screen) => {
+      await userEvent.upload(
+        screen.getByTestId('wayfinding-import-file'),
+        new File([JSON.stringify(inventedMap())], 'yard.json', { type: 'application/json' }),
+      );
+      await expect.element(screen.getByTestId('wayfinding-import-summary')).toBeVisible();
+    }, click('Import draft')),
+  },
+  {
+    scan: 'wayfinding publish dialog',
+    endpoint: 'publishWayfindingMap',
+    send: inOrder(async (screen) => {
+      await screen.getByRole('checkbox', { name: /This map shows only/ }).click();
+    }, click('Publish map')),
+  },
+  {
+    scan: 'wayfinding withdraw dialog',
+    endpoint: 'withdrawWayfindingMap',
+    send: click('Withdraw map'),
+  },
+  {
+    scan: 'delete wayfinding map dialog',
+    endpoint: 'deleteWayfindingMap',
+    send: click('Delete map for good'),
+  },
+  {
+    scan: 'make wayfinding link dialog',
+    endpoint: 'createWayfindingLink',
+    send: inOrder(fill(/^Label/, 'Gate 3 sign'), click('Make link')),
+  },
+  {
+    scan: 'revoke wayfinding link dialog',
+    endpoint: 'revokeWayfindingLink',
+    send: click('Revoke link'),
+  },
 ];
 
 /** A write that is held: the answer never comes. */
@@ -432,6 +487,14 @@ export const DIALOG_STATE_SCAN_NAMES: readonly string[] = DIALOG_STATE_SCANS.fla
  * yet (card CMS-47 lists them as still unscanned).
  */
 export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
+  'wayfinding map details dialog, public title read-only':
+    'The details dialog for a reader who may not change the public title: the same write, scanned in its states as "wayfinding map details dialog".',
+  'wayfinding import dialog, faults listed':
+    'The browser’s faults, before any write: the import is scanned in its states as "wayfinding import dialog".',
+  'wayfinding publish dialog, preview read from the server':
+    'The same publish, its preview read from the server: scanned in its states as "wayfinding publish dialog".',
+  'wayfinding link code dialog': 'Shows a link’s address and code, and prints; no write.',
+  'wayfinding link code dialog, no map host': 'Says there is no map host here; no write.',
   'form dialog':
     'The kit sample: it sends nothing; the dialogs built on it are scanned in their states.',
   'confirm dialog':

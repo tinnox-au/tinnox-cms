@@ -131,6 +131,11 @@ export type WayfindingPublishRequest = z.infer<typeof WayfindingPublishRequestSc
 export const WayfindingWithdrawRequestSchema = z.object({ versionId: BodyIdSchema }).strict();
 export type WayfindingWithdrawRequest = z.infer<typeof WayfindingWithdrawRequestSchema>;
 
+/** The address of one version of one map: `/api/wayfinding/maps/:id/versions/:versionId/...`. */
+export const WayfindingVersionParamsSchema = z
+  .object({ id: BodyIdSchema, versionId: BodyIdSchema })
+  .strict();
+
 /** `POST /api/wayfinding/maps/:id/links` (`map.link`). `startRef` null: the page asks. */
 export const WayfindingLinkCreateSchema = z
   .object({

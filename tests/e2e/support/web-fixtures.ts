@@ -290,6 +290,20 @@ export function setWebPagesWithStaffTool(
   state: 'on' | 'off',
   requestRef: string,
 ): string {
+  return setFeatureWithStaffTool('web-pages', orgId, state, requestRef);
+}
+
+/**
+ * Sets one of the organisation's switches with the staff tool itself (scripts/org-feature.ts):
+ * web pages (CMS-18) or wayfinding maps (CMS-116, W16). Returns what the tool printed; throws
+ * when it exits non-zero.
+ */
+export function setFeatureWithStaffTool(
+  feature: 'web-pages' | 'wayfinding',
+  orgId: string,
+  state: 'on' | 'off',
+  requestRef: string,
+): string {
   return execFileSync(
     process.execPath,
     [
@@ -297,7 +311,7 @@ export function setWebPagesWithStaffTool(
       'tsx',
       join(repoRoot, 'scripts', 'org-feature.ts'),
       'set',
-      'web-pages',
+      feature,
       state,
       '--org',
       orgId,
