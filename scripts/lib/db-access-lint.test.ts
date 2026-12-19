@@ -449,6 +449,7 @@ describe('the one-place excusals are each still needed (CHK-12)', { timeout: 30_
   it('lists the files of packages/db, the planner of @tinnox/domain, the API configuration, the error handler and the 403 constructors', async () => {
     expect(Object.keys(await exported('ONE_PLACE_EXCUSALS')).sort()).toEqual([
       // Step 28: the named constructors of the 403s (D1).
+      'apps/api/src/auth/map-refusals.ts',
       'apps/api/src/auth/permissions.ts',
       'apps/api/src/auth/player-refusals.ts',
       'apps/api/src/auth/session.ts',
@@ -1251,6 +1252,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'apps/api/src/housekeeping.ts',
     'apps/api/src/media/pipeline.ts',
     'apps/api/src/routes/auth.ts',
+    'apps/api/src/routes/map.ts',
     'apps/api/src/routes/player.ts',
   ];
 
@@ -1395,7 +1397,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     },
   );
 
-  it('lists six files, each with its reason', async () => {
+  it('lists seven files, each with its reason', async () => {
     const list = await exported('UNSCOPED_HELPER_FILES');
     expect(Object.keys(list).sort()).toEqual(ALLOW_LIST);
     for (const [file, reason] of Object.entries(list)) {
@@ -1403,7 +1405,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
         true,
       );
     }
-    // AG-2.2: three of the six are not "before the organisation is known", and say so.
+    // AG-2.2: three of the seven are not "before the organisation is known", and say so.
     const acrossAll = Object.entries(list)
       .filter(([, reason]) => String(reason).startsWith('not before the organisation is known'))
       .map(([file]) => file);

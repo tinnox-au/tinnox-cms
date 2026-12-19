@@ -88,6 +88,10 @@ const NOT_OPERATOR: Readonly<Record<string, { readonly class: RouteClass; readon
     [`POST ${ROUTES.playerPlays}`]: { class: 'device', is: 'a batch of play records' },
     // Not in ROUTES: the player gives up its own credential (docs/player-protocol-v1.md).
     ['DELETE /player/registration']: { class: 'device', is: 'the player resets itself' },
+    [`POST ${ROUTES.mapOpen}`]: {
+      class: 'public',
+      is: "the open of a public map link, posted by a visitor's phone with the token of the link; it reads no cookie, and its own Origin check is in map-open.test.ts (wayfinding step 2.3)",
+    },
   };
 
 const methodOf = (route: string): string => route.slice(0, route.indexOf(' '));

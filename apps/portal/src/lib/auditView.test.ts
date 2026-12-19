@@ -99,7 +99,7 @@ describe('audit filters', () => {
 
   it("never offers a category whose rows have no organisation: an organisation's log has none (design 14.2)", () => {
     const none = AUDIT_CATEGORIES.filter((category) => AUDIT_CATEGORY_ROWS[category] === 'none');
-    expect(none).toEqual(['player_release', 'player_channel']);
+    expect(none).toEqual(['player_release', 'player_channel', 'wayfinding']);
     for (const category of none) {
       for (const fullLog of [true, false]) {
         expect(auditCategoryOptionsFor(fullLog).map((option) => option.value)).not.toContain(

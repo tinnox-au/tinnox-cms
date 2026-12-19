@@ -1326,6 +1326,30 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
     whenAudited: 403,
     outcome: 'refusal_stands',
   })),
+  'wayfinding.link_rejected': via(route('POST', ROUTES.mapOpen), async () => ({
+    // A map link nobody made. The row is written for the first failure of a client in a window,
+    // so each attempt starts a new window on this application's own clock.
+    attempt: async () => {
+      clocked.advanceClock(60 * 60 * 1000);
+      return status(
+        fetch(`${clocked.url}${ROUTES.mapOpen}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token: randomBytes(32).toString('base64url') }),
+        }),
+      );
+    },
+    // The route writes nothing itself: no open was counted for the refused token.
+    state: async () =>
+      (
+        await administrator<{ n: number }>(
+          'SELECT count(*)::int AS n FROM public.wayfinding_link_day',
+        )
+      )[0]?.n,
+    whenAuditFails: 404,
+    whenAudited: 404,
+    outcome: 'refusal_stands',
+  })),
 };
 
 beforeAll(async () => {

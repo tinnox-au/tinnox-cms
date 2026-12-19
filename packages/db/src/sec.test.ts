@@ -131,7 +131,7 @@ describe('auditStandalone (D2)', () => {
       await auditStandalone(db, withActor);
       // @ts-expect-error a standalone refusal has no object
       await auditStandalone(db, withObject);
-      // @ts-expect-error only auth.login and player.auth_rejected are in the union
+      // @ts-expect-error only the three refusals of StandaloneAuditEvent are in the union
       await auditStandalone(db, anotherAction);
       // @ts-expect-error a refused sign-in comes from nobody: the actor is anonymous
       await auditStandalone(db, asOperator);
@@ -146,13 +146,16 @@ describe('auditStandalone (D2)', () => {
     // also be written here.
     type Login = Extract<StandaloneAuditEvent, { action: 'auth.login' }>;
     type Rejected = Extract<StandaloneAuditEvent, { action: 'player.auth_rejected' }>;
+    type LinkRejected = Extract<StandaloneAuditEvent, { action: 'wayfinding.link_rejected' }>;
     expectTypeOf<StandaloneAuditEvent['action']>().toEqualTypeOf<
-      'auth.login' | 'player.auth_rejected'
+      'auth.login' | 'player.auth_rejected' | 'wayfinding.link_rejected'
     >();
     expectTypeOf<Login['actorType']>().toEqualTypeOf<'anonymous'>();
     expectTypeOf<Login['result']>().toEqualTypeOf<'denied' | 'failure'>();
     expectTypeOf<Rejected['actorType']>().toEqualTypeOf<'player'>();
     expectTypeOf<Rejected['result']>().toEqualTypeOf<'denied'>();
+    expectTypeOf<LinkRejected['actorType']>().toEqualTypeOf<'anonymous'>();
+    expectTypeOf<LinkRejected['result']>().toEqualTypeOf<'denied'>();
     expectTypeOf<StandaloneAuditEvent['actorId']>().toEqualTypeOf<null>();
     expectTypeOf<StandaloneAuditEvent['objectType']>().toEqualTypeOf<null>();
     expectTypeOf<StandaloneAuditEvent['objectId']>().toEqualTypeOf<null>();

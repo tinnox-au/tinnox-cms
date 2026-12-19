@@ -73,6 +73,7 @@ import { loadConfig, RUNTIME_ENV_NAMES, type AppConfig } from '../src/config.ts'
 import type { AppContext } from '../src/context.ts';
 import { createLogger } from '../src/logger.ts';
 import type { MailMessage, Mailer } from '../src/mail.ts';
+import { MapOpenCounts, writeMapOpenCounts, type MapCountsRun } from '../src/map-counts.ts';
 import { MediaPipeline } from '../src/media/pipeline.ts';
 import { buildMediaUrl } from '../src/security.ts';
 import {
@@ -91,6 +92,7 @@ export type { IdentityProvider };
 // The fault harness and the race helpers (adoption plan step 33): faultHarness, faultyPool and
 // statementHolds; waitForLockWaiters, waitForLockWait, twoTransactions and backendPid.
 export * from './support/faults.ts';
+
 export * from './support/race.ts';
 
 export {
@@ -421,6 +423,7 @@ export async function startTestApp(
     idp: options.identityProvider ?? noIdentityProvider,
     media,
     mail: options.mail === undefined ? recording : options.mail,
+    mapOpens: new MapOpenCounts(),
     now,
     rateLimitScale,
   };
@@ -1052,6 +1055,100 @@ export async function switchWebPages(org: TestOrg, enabled: boolean): Promise<vo
   );
 }
 
+/**
+ * Arranging only: switches an organisation's wayfinding on or off (decision W16) as the
+ * migrator, which is what TINNOX's staff do. Off stops its public map links at once.
+ */
+export async function switchWayfinding(org: TestOrg, enabled: boolean): Promise<void> {
+  await asMigratorIn(org.orgId, (client) =>
+    client.query('UPDATE organization SET wayfinding_enabled = $2 WHERE id = $1', [
+      org.orgId,
+      enabled,
+    ]),
+  );
+}
+
+/** What visitors get of a test map: the public part. Every map of the tests is INVENTED. */
+export const testPublicMapDocument = (marker: string): string =>
+  `{"format":2,"name":"${marker}","places":[{"ref":"gate-3"},{"ref":"cafe"}]}`;
+/** The whole test map: the public part and `plant-room`, which is hidden. */
+export const testWholeMapDocument = (marker: string): string =>
+  `{"format":2,"name":"${marker}","places":[{"ref":"gate-3"},{"ref":"cafe"},{"ref":"plant-room"}]}`;
+
+export interface TestMapLink {
+  readonly mapId: string;
+  readonly versionId: string;
+  readonly linkId: string;
+  /** The token of the link's public address. */
+  readonly token: string;
+}
+
+/**
+ * Arranging only: a map with one version and one link, written as the runtime role writes
+ * them, as the operator routes of wayfinding step 2.2 will (no route does yet; the public map
+ * route of step 2.3 only reads them). The version is published and shown unless `publish` is
+ * false. The organisation's wayfinding switch is not touched: see `switchWayfinding`.
+ */
+export async function publicMapLink(
+  t: TestApp,
+  org: TestOrg,
+  options: {
+    readonly marker?: string;
+    readonly publicTitle?: string;
+    readonly startRef?: string | null;
+    readonly siteId?: string | null;
+    readonly publish?: boolean;
+  } = {},
+): Promise<TestMapLink> {
+  const token = randomBytes(32).toString('base64url');
+  const marker = options.marker ?? 'Invented campus';
+  const ids = await withOrg(
+    t.testSql(
+      'arranges a map, its version, the publish and a link, which the operator routes of wayfinding step 2.2 will write',
+    ),
+    org.orgId,
+    async (tx) => {
+      const one = async (text: string, values: unknown[]): Promise<string> => {
+        const { rows } = await tx.query<{ id: string }>(text, values);
+        const id = rows[0]?.id;
+        if (id === undefined) throw new Error(`no row: ${text}`);
+        return id;
+      };
+      const mapId = await one(
+        `INSERT INTO wayfinding_map (org_id, name, public_title, site_id)
+         VALUES (app_org_id(), 'Internal name of the map', $1, $2) RETURNING id`,
+        [options.publicTitle ?? 'Invented Campus', options.siteId ?? null],
+      );
+      const versionId = await one(
+        `INSERT INTO wayfinding_map_version
+           (org_id, map_id, document, checker_version, warning_codes, imported_by)
+         VALUES (app_org_id(), $1, $2, 1, '{}', $3) RETURNING id`,
+        [mapId, Buffer.from(testWholeMapDocument(marker)), org.membershipId],
+      );
+      if (options.publish !== false) {
+        await tx.query(
+          `UPDATE wayfinding_map_version
+           SET public_document = $2, published_by = $3, published_at = now(),
+               publish_confirmation = 'public_and_safe_1'
+           WHERE id = $1 AND published_at IS NULL`,
+          [versionId, Buffer.from(testPublicMapDocument(marker)), org.membershipId],
+        );
+        await tx.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
+          mapId,
+          versionId,
+        ]);
+      }
+      const linkId = await one(
+        `INSERT INTO wayfinding_link (org_id, map_id, label, start_ref, token, created_by)
+         VALUES (app_org_id(), $1, 'Gate 3 screen label', $2, $3, $4) RETURNING id`,
+        [mapId, options.startRef ?? null, token, org.membershipId],
+      );
+      return { mapId, versionId, linkId };
+    },
+  );
+  return { ...ids, token };
+}
+
 /** The body of a web page: a public https address, 1920 wide, no fallback image. */
 export function webPageBody(overrides: Readonly<Record<string, unknown>> = {}): {
   [field: string]: unknown;
@@ -1289,6 +1386,17 @@ export function checkAlerts(
     logger: overrides.logger ?? { error: () => undefined },
     shouldStop: overrides.shouldStop,
   });
+}
+
+/**
+ * One run of the count of map link opens (src/map-counts.ts), as main.ts runs it once a
+ * minute: what this application's public map route counted is written to the database.
+ */
+export function writeMapCounts(
+  t: TestApp,
+  onError: (error: unknown) => void = () => undefined,
+): Promise<MapCountsRun> {
+  return writeMapOpenCounts({ db: t.ctx.db, counts: t.ctx.mapOpens, onError });
 }
 
 /**

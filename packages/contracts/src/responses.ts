@@ -68,6 +68,7 @@ import { ScheduleDtoSchema, ScheduleListResponseSchema } from './schedule.ts';
 import { LogoutResponseSchema, SessionResponseSchema } from './session.ts';
 import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './status.ts';
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
+import { WayfindingOpenResponseSchema } from './wayfinding-map.ts';
 import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
 
 /** `GET /healthz`: the process is up. */
@@ -250,6 +251,9 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   // 404 (the error envelope) when no update is offered to the display.
   [`GET ${ROUTES.playerUpdate}`]: json(PlayerUpdatePointerSchema),
   [`POST ${ROUTES.playerPlays}`]: json(PlayBatchResponseSchema),
+
+  // 404 (the error envelope) for every address that does not answer.
+  [`POST ${ROUTES.mapOpen}`]: json(WayfindingOpenResponseSchema),
 });
 
 /** An answer as the server is about to send it. */

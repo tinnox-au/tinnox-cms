@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "e2ba165da143f3c8c88596efef187d8d18d289f587aa96253445a13b5ce91d2b"
+      "failedOn": "2026-12-19",
+      "digest": "bb55e65e076f7faa6e5c3d3b282292e4af7fb8653ec8ba0488ca4fc2faeb7855"
     },
     {
       "id": "member-isolation-off",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "3052fce5ae98a6d17ef8e489624b993291066b844fe82a82aac377042913e637"
+      "failedOn": "2026-12-19",
+      "digest": "8d79c715e7e22131f8b9515bf8706620f82eab3659f48527454c4412879e9137"
     },
     {
       "id": "runtime-role-truncates-media",
