@@ -12,7 +12,8 @@
  * read with it is written out here, in one place, and is exactly: the link's starting place,
  * the map's public title, the published public document, and the closures in force now (plus
  * the time zone of the map's site, which names the day an open is counted for and is never
- * sent). Each statement names its columns. `document`, the whole map with its hidden features,
+ * sent, and the id of the version shown, which is the key the document is kept in memory
+ * under and is never sent either). Each statement names its columns. `document`, the whole map with its hidden features,
  * is in no statement of this file.
  *
  * One answer for every address that does not answer (threat T24): a token never issued, of the
@@ -48,7 +49,8 @@ import { AuthFailureGuard, clientKeyOf } from '../auth/failure-guard.ts';
 import { mapOriginNotAllowed } from '../auth/map-refusals.ts';
 import type { AppContext } from '../context.ts';
 import { HttpError, parseInput } from '../errors.ts';
-import { mapOpenDay } from '../map-counts.ts';
+import { mapOpenDay } from '../map-day.ts';
+import { PublicDocumentCache } from '../map-documents.ts';
 import { clientFingerprint } from '../security.ts';
 
 const LINK_WINDOW_MS = 60 * 1000;
@@ -116,7 +118,7 @@ class LinkOpenCeiling {
 interface OpenedRow {
   public_title: string;
   start_ref: string | null;
-  public_document: Buffer;
+  version_id: string;
   site_timezone: string | null;
 }
 
@@ -129,23 +131,35 @@ interface ClosureRow {
 
 /** What an open sends, and the time zone that names its day (never sent). */
 interface Opened {
-  readonly body: string;
+  readonly body: Buffer;
   readonly timeZone: string | null;
 }
+
+const MAP_FIELD = Buffer.from(',"map":');
+const END = Buffer.from('}');
 
 /**
  * Everything the route reads of the organisation the lookup named, under row-level security:
  * null when the link does not answer after all.
  *
  * The first statement holds every condition of the lookup again, in the organisation and in
- * one snapshot: the link is not revoked, its map is not deleted and has a published version,
+ * one snapshot: the link is not revoked, its map is not deleted and shows a published version,
  * and the organisation's wayfinding is on. So a link revoked between the lookup and this read
  * gets the same answer as one revoked a day ago. The lookup only names the organisation.
+ *
+ * That statement also says which version the map shows now. Its public document is taken from
+ * `documents` when it is held there, and read from the database otherwise (../map-documents.ts
+ * says why a kept document is the stored one). The document is never chosen by anything but
+ * this read.
  */
-async function readOpened(ctx: AppContext, link: WayfindingLinkLookup): Promise<Opened | null> {
+async function readOpened(
+  ctx: AppContext,
+  documents: PublicDocumentCache,
+  link: WayfindingLinkLookup,
+): Promise<Opened | null> {
   return readOrg(ctx.db, link.orgId, async (tx) => {
     const opened = await tx.query<OpenedRow>(
-      `SELECT m.public_title, l.start_ref, v.public_document, s.timezone AS site_timezone
+      `SELECT m.public_title, l.start_ref, v.id AS version_id, s.timezone AS site_timezone
        FROM wayfinding_link l
        JOIN organization o ON o.id = l.org_id AND o.wayfinding_enabled
        JOIN wayfinding_map m ON m.id = l.map_id AND m.org_id = l.org_id
@@ -153,7 +167,7 @@ async function readOpened(ctx: AppContext, link: WayfindingLinkLookup): Promise<
          ON v.id = m.published_version_id AND v.map_id = m.id AND v.org_id = m.org_id
        LEFT JOIN site s ON s.id = m.site_id AND s.org_id = m.org_id
        WHERE l.id = $1 AND l.map_id = $2 AND l.org_id = app_org_id()
-         AND l.revoked_at IS NULL AND m.deleted_at IS NULL AND v.public_document IS NOT NULL`,
+         AND l.revoked_at IS NULL AND m.deleted_at IS NULL AND v.published`,
       [link.linkId, link.mapId],
     );
     const row = opened.rows[0];
@@ -169,6 +183,20 @@ async function readOpened(ctx: AppContext, link: WayfindingLinkLookup): Promise<
        LIMIT $2`,
       [link.mapId, WAYFINDING_OPEN_MAX_CLOSURES],
     );
+    let document = documents.get(row.version_id);
+    if (document === undefined) {
+      const stored = await tx.query<{ public_document: Buffer }>(
+        `SELECT public_document
+         FROM wayfinding_map_version
+         WHERE id = $1 AND map_id = $2 AND org_id = app_org_id() AND published`,
+        [row.version_id, link.mapId],
+      );
+      document = stored.rows[0]?.public_document;
+      // The first statement has just seen this version published, and a published version is
+      // never changed or deleted by the runtime role: no row here means the same as none there.
+      if (document === undefined) return null;
+      documents.put(row.version_id, document);
+    }
     const head = JSON.stringify({
       publicTitle: row.public_title,
       startRef: row.start_ref,
@@ -183,7 +211,7 @@ async function readOpened(ctx: AppContext, link: WayfindingLinkLookup): Promise<
     // JSON object in UTF-8 (wayfinding_map_version_public_document_json), so it is placed in
     // the answer as it is, and is never parsed or filtered here (plan 7.3, item 5).
     return {
-      body: `${head.slice(0, -1)},"map":${row.public_document.toString('utf8')}}`,
+      body: Buffer.concat([Buffer.from(head.slice(0, -1)), MAP_FIELD, document, END]),
       timeZone: row.site_timezone,
     };
   });
@@ -206,6 +234,8 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
     now: clock,
   });
   const ceiling = new LinkOpenCeiling(config.limits.wayfindingLinkOpensPerMinute, clock);
+  // The public documents of the versions being opened, so a busy link costs one small read.
+  const documents = new PublicDocumentCache({ now: clock });
 
   async function auditRejected(
     request: FastifyRequest,
@@ -257,8 +287,9 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
       }
 
       const link = await wayfindingLinkByTokenHash(unscoped, tokenHash);
-      // The ceiling comes before the read of the document, which is the costly part. Only a
-      // link that answers reaches it, so it tells a caller nothing the open did not.
+      // The ceiling comes before the reads. Only a link that answers reaches it, so it tells a
+      // caller nothing the open did not. It is set well above what one client address may send
+      // (the API's global limit), so that one address cannot use up a link by itself.
       if (link !== null && !ceiling.take(link.linkId)) {
         failures.recordSuccess(credential);
         throw new HttpError(
@@ -269,7 +300,7 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
           },
         );
       }
-      const opened = link === null ? null : await readOpened(ctx, link);
+      const opened = link === null ? null : await readOpened(ctx, documents, link);
       if (link === null || opened === null) {
         const record = failures.recordFailure(request.ip, credential);
         if (record.first || record.crossedLimit) {

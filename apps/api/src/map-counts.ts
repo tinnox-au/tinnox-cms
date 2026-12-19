@@ -8,7 +8,7 @@
  *
  * Which day. The day of an open is the calendar day at the map's site at the moment of the
  * open, by the API's clock, or the UTC day for a map with no site (or a site whose time zone
- * this runtime does not know). The route works it out when it answers (routes/map.ts), so an
+ * this runtime does not know). The route works it out when it answers (map-day.ts), so an
  * open a second before midnight counts for the day it happened on, whenever the job runs.
  *
  * What an open is. One answered `POST /map/v1/open`. It is counted when it is answered; a link
@@ -32,9 +32,9 @@
  * Only this file writes the table, through changeAsJob (JOB_CHANGE_FILES in eslint.config.js),
  * for an organisation the link's own lookup named when the open was answered.
  */
-import { localWallClock } from '@tinnox/contracts';
 import { settle, unaudited, type Database, type OrgId } from '@tinnox/db';
 import { changeAsJob } from './jobs.ts';
+import { MAP_DAY_PATTERN } from './map-day.ts';
 
 /** One answered open: the organisation and link the lookup named, and the day it counts for. */
 export interface MapOpen {
@@ -54,17 +54,6 @@ interface Counted extends MapOpen {
 const DEFAULT_MAX_KEYS = 20_000;
 /** A count is dropped after this many writes that rolled back. */
 const MAX_WRITE_ATTEMPTS = 3;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-/**
- * The calendar day an open at `at` counts for (see the header): the day at the map's site,
- * or the UTC day for a map with no site or a time zone this runtime does not know.
- */
-export function mapOpenDay(at: Date, timeZone: string | null): string {
-  const local = timeZone === null ? null : localWallClock(at.getTime(), timeZone);
-  const day = local?.stamp.slice(0, 10);
-  return day !== undefined && DAY.test(day) ? day : at.toISOString().slice(0, 10);
-}
 
 /**
  * The opens answered and not yet written, summed per organisation, link and day. In memory and
@@ -97,7 +86,8 @@ export class MapOpenCounts {
 
   /** Counts one answered open. A day that is not a calendar day is a bug in the caller. */
   record(open: MapOpen): void {
-    if (!DAY.test(open.day)) throw new Error('a map open is counted for a day as YYYY-MM-DD');
+    if (!MAP_DAY_PATTERN.test(open.day))
+      throw new Error('a map open is counted for a day as YYYY-MM-DD');
     this.#add(open, 1, 0);
   }
 

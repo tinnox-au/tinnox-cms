@@ -1758,7 +1758,7 @@ export const UNSCOPED_HELPER_FILES = {
   'apps/api/src/media/pipeline.ts':
     'not before the organisation is known, but across all of them: poolAsTx for mediaProcessingJobs, the queue of media waiting for validation; each job is then handled inside readOrg and changeAsJob',
   'apps/api/src/routes/map.ts':
-    'before the organisation is known: poolAsTx for wayfindingLinkByTokenHash, which resolves the token of a public map link to its organisation, link and map (wayfinding step 2.3; accepted by Michael on 2026-12-19). The one caller of that wrapper: what it then reads of the organisation with readOrg is written out in that file, and is the published public map and nothing else',
+    'before the organisation is known: poolAsTx for wayfindingLinkByTokenHash, which resolves the token of a public map link to its organisation, link and map (wayfinding step 2.3; accepted by Michael on 2026-12-19). The one caller of that wrapper: what it then reads of the organisation with readOrg is written out in that file: the published public map (title, starting place, public document, closures in force) and, never sent, the id of the version shown and the time zone of the site of the map',
 };
 const UNSCOPED_HELPERS = ['poolAsTx'];
 // SEC-2 (group B review): the wrappers of packages/db/src/sec.ts that work across organisations.

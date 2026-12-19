@@ -12,7 +12,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ROUTES } from '@tinnox/contracts';
 import { sha256 } from '@tinnox/db';
-import { withOrg } from '@tinnox/db/testing';
+import { withOrg, type Pool } from '@tinnox/db/testing';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -24,11 +24,13 @@ import {
   PORTAL_ORIGIN,
   publicMapLink,
   startTestApp,
+  statementHolds,
   switchWayfinding,
   testPublicMapDocument,
   writeMapCounts,
   type LoggedLine,
   type TestApp,
+  type TestAppOptions,
   type TestOrg,
 } from './support.ts';
 
@@ -134,13 +136,24 @@ const NOT_ANSWERING = {
   error: { code: 'not_found', message: 'This link does not open a map.' },
 };
 
+/** What every application of this file logged, for the last test: each has the production logger. */
+const logged: LoggedLine[][] = [];
+
+/** An application whose log lines are kept, with the production logger and its redaction. */
+function startLogged(
+  env: Record<string, string> = {},
+  rateLimitScale = 1000,
+  options: TestAppOptions = {},
+): Promise<TestApp> {
+  const logs = capturedLogs();
+  logged.push(logs.lines);
+  return startTestApp(env, rateLimitScale, { ...options, logger: logs.logger });
+}
+
 let t: TestApp;
-let logged: LoggedLine[];
 
 beforeAll(async () => {
-  const logs = capturedLogs();
-  logged = logs.lines;
-  t = await startTestApp({ MAP_ORIGIN }, 1000, { logger: logs.logger });
+  t = await startLogged({ MAP_ORIGIN });
 });
 afterAll(async () => {
   await t.close();
@@ -330,11 +343,10 @@ describe('POST /map/v1/open: one answer for every address that does not answer (
 });
 
 describe('POST /map/v1/open: the Origin refusal', () => {
-  it('refuses any other origin before the lookup, the same for a link that answers and a token never issued', async () => {
+  it('refuses any other origin before the body is read, the same for a link that answers and a token never issued', async () => {
     const org = await createOrg('Map open: origin');
     await switchWayfinding(org, true);
     const link = await address(t, org);
-    const rejectionsBefore = await rejectionRows();
 
     const answers = [];
     for (const origin of ['https://attacker.example', PORTAL_ORIGIN, PLAYER_ORIGIN, 'null']) {
@@ -357,9 +369,8 @@ describe('POST /map/v1/open: the Origin refusal', () => {
     });
     expect(malformed.status).toBe(403);
 
-    // Nothing was looked up or counted: no failure was recorded for the address, and the link
-    // that answers has no open to its name.
-    expect(await rejectionRows()).toBe(rejectionsBefore);
+    // Nothing was counted: the link that answers has no open to its name. That nothing was
+    // looked up either is the next block's, which counts the lookups.
     await writeMapCounts(t);
     expect(await countsOf(t, org)).toEqual([]);
     // The map page's own origin opens it.
@@ -388,7 +399,7 @@ describe('POST /map/v1/open: the Origin refusal', () => {
   });
 
   it('accepts no Origin at all when MAP_ORIGIN is not set', async () => {
-    const unset = await startTestApp();
+    const unset = await startLogged();
     try {
       expect(unset.config.mapOrigin).toBeNull();
       const org = await createOrg('Map open: no map origin');
@@ -401,6 +412,217 @@ describe('POST /map/v1/open: the Origin refusal', () => {
     } finally {
       await unset.close();
     }
+  });
+});
+
+describe('POST /map/v1/open: the lookup, the read and the kept document', () => {
+  // The lookup runs on the pool itself, outside any transaction; the reads run in one.
+  const LOOKUP = 'sec.wayfinding_link_by_token_hash';
+  let lookups = 0;
+  const countingLookups = (pool: Pool): Pool =>
+    new Proxy(pool, {
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key);
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]): unknown => {
+          if (key === 'query' && typeof args[0] === 'string' && args[0].includes(LOOKUP)) {
+            lookups += 1;
+          }
+          return method.apply(target, args);
+        };
+      },
+    });
+  const holds = statementHolds();
+  let watched: TestApp;
+  let org: TestOrg;
+
+  beforeAll(async () => {
+    watched = await startLogged({ MAP_ORIGIN }, 1000, {
+      wrapPool: (pool) => countingLookups(holds.wrapPool(pool)),
+    });
+    org = await createOrg('Map open: watched');
+    await switchWayfinding(org, true);
+  });
+  afterAll(async () => {
+    holds.disarmAll();
+    await watched.close();
+  });
+
+  it('looks nothing up for a request it refuses by its Origin, and looks every other token up once', async () => {
+    const link = await address(watched, org);
+    lookups = 0;
+    for (const origin of ['https://attacker.example', PORTAL_ORIGIN, 'null']) {
+      for (const token of [link.token, newToken(), 'short']) {
+        expect((await open(watched, token, { origin })).status, origin).toBe(403);
+      }
+    }
+    expect(lookups).toBe(0);
+    // The counter does see a lookup: every token that is judged is looked up, whatever its shape.
+    expect((await open(watched, link.token, { origin: MAP_ORIGIN })).status).toBe(200);
+    expect(lookups).toBe(1);
+    expect((await open(watched, newToken())).status).toBe(404);
+    expect((await open(watched, 'short')).status).toBe(404);
+    expect((await open(watched, '')).status).toBe(404);
+    expect(lookups).toBe(4);
+  });
+
+  it('answers a link revoked between the lookup and the read exactly like a token never issued', async () => {
+    const reference = await wholeAnswer(await open(watched, newToken()));
+    expect(reference.status).toBe(404);
+    const cases: [string, (link: Awaited<ReturnType<typeof address>>) => Promise<unknown>][] = [
+      [
+        'revoked',
+        (link) =>
+          inOrg(
+            watched,
+            org,
+            'UPDATE wayfinding_link SET revoked_at = now(), revoked_by = $2 WHERE id = $1',
+            [link.linkId, org.membershipId],
+          ),
+      ],
+      [
+        'withdrawn',
+        (link) =>
+          inOrg(
+            watched,
+            org,
+            'UPDATE wayfinding_map SET published_version_id = NULL WHERE id = $1',
+            [link.mapId],
+          ),
+      ],
+    ];
+    const refused: string[] = [];
+    for (const [what, change] of cases) {
+      const link = await address(watched, org);
+      refused.push(link.linkId);
+      // The lookup has named the link; the route's first read under row-level security is held
+      // until the link has stopped answering.
+      const before = lookups;
+      const hold = holds.hold((text) => /FROM wayfinding_link l\b/.test(text));
+      const pending = open(watched, link.token);
+      await hold.reached;
+      expect(lookups, what).toBe(before + 1);
+      await change(link);
+      hold.release();
+      expect(await wholeAnswer(await pending), what).toEqual(reference);
+    }
+    // Not counted, either: the opens were not answered.
+    await writeMapCounts(watched);
+    const counted = (await countsOf(watched, org)).map((row) => row.link_id);
+    for (const linkId of refused) expect(counted).not.toContain(linkId);
+  });
+
+  it('reads a published document from the database once, and still asks at every open which version is shown', async () => {
+    let documentReads = 0;
+    holds.hold((text) => {
+      if (/SELECT public_document\s+FROM wayfinding_map_version/.test(text)) documentReads += 1;
+      return false;
+    });
+    const link = await address(watched, org, { marker: 'First version' });
+    const bodyOf = async (): Promise<{ status: number; text: string }> => {
+      const response = await open(watched, link.token);
+      return { status: response.status, text: await response.text() };
+    };
+    for (let i = 0; i < 3; i += 1) {
+      const answer = await bodyOf();
+      expect(answer.status).toBe(200);
+      expect(answer.text.endsWith(`,"map":${publicDocument('First version')}}`)).toBe(true);
+    }
+    expect(documentReads).toBe(1);
+
+    // A second link of the same map is served from the same kept document.
+    const second = await withOrg(
+      watched.testSql('makes a second link of a map, as the operator routes of step 2.2 will'),
+      org.orgId,
+      async (tx) => {
+        const token = newToken();
+        await tx.query(
+          `INSERT INTO wayfinding_link (org_id, map_id, label, token, created_by)
+           VALUES (app_org_id(), $1, 'Second label', $2, $3)`,
+          [link.mapId, token, org.membershipId],
+        );
+        return token;
+      },
+    );
+    expect((await open(watched, second)).status).toBe(200);
+    expect(documentReads).toBe(1);
+
+    // A new publish acts at the next open: the kept document is never what decides.
+    const newer = await withOrg(
+      watched.testSql('imports and publishes a second version, as the operator routes will'),
+      org.orgId,
+      async (tx) => {
+        const { rows } = await tx.query<{ id: string }>(
+          `INSERT INTO wayfinding_map_version
+             (org_id, map_id, document, checker_version, warning_codes, imported_by)
+           VALUES (app_org_id(), $1, $2, 1, '{}', $3) RETURNING id`,
+          [link.mapId, Buffer.from('{"format":2,"name":"whole"}'), org.membershipId],
+        );
+        const id = rows[0]?.id ?? '';
+        await tx.query(
+          `UPDATE wayfinding_map_version
+           SET public_document = $2, published_by = $3, published_at = now(),
+               publish_confirmation = 'public_and_safe_1'
+           WHERE id = $1 AND published_at IS NULL`,
+          [id, Buffer.from(publicDocument('Second version')), org.membershipId],
+        );
+        await tx.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
+          link.mapId,
+          id,
+        ]);
+        return id;
+      },
+    );
+    const afterPublish = await bodyOf();
+    expect(afterPublish.text.endsWith(`,"map":${publicDocument('Second version')}}`)).toBe(true);
+    expect(afterPublish.text.includes('First version')).toBe(false);
+    expect(documentReads).toBe(2);
+
+    // A withdrawal stops the link at once, kept document or not; showing the first version
+    // again serves it, from memory.
+    await inOrg(
+      watched,
+      org,
+      'UPDATE wayfinding_map SET published_version_id = NULL WHERE id = $1',
+      [link.mapId],
+    );
+    expect((await bodyOf()).status).toBe(404);
+    await inOrg(watched, org, 'UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
+      link.mapId,
+      link.versionId,
+    ]);
+    const shownAgain = await bodyOf();
+    expect(shownAgain.text.endsWith(`,"map":${publicDocument('First version')}}`)).toBe(true);
+    expect(documentReads).toBe(2);
+    expect(newer).not.toBe(link.versionId);
+
+    // And the switch stops it at once too.
+    await switchWayfinding(org, false);
+    expect((await bodyOf()).status).toBe(404);
+    await switchWayfinding(org, true);
+    expect((await bodyOf()).status).toBe(200);
+    expect(documentReads).toBe(2);
+  });
+
+  it('never serves one organisation a document kept for another', async () => {
+    const other = await createOrg('Map open: watched, another organisation');
+    await switchWayfinding(other, true);
+    const mine = await address(watched, org, { marker: 'Kept for the first' });
+    const theirs = await address(watched, other, { marker: 'Kept for the other' });
+    // Both documents are in memory after the first round; the second round is served from it.
+    for (let round = 0; round < 2; round += 1) {
+      const fromMine = await (await open(watched, mine.token)).text();
+      const fromTheirs = await (await open(watched, theirs.token)).text();
+      expect(fromMine).toContain('Kept for the first');
+      expect(fromMine.includes('Kept for the other')).toBe(false);
+      expect(fromTheirs).toContain('Kept for the other');
+      expect(fromTheirs.includes('Kept for the first')).toBe(false);
+    }
+    // The other organisation switched off: its kept document answers nobody.
+    await switchWayfinding(other, false);
+    expect((await open(watched, theirs.token)).status).toBe(404);
+    expect((await open(watched, mine.token)).status).toBe(200);
   });
 });
 
@@ -464,17 +686,9 @@ describe('POST /map/v1/open: the body', () => {
   });
 });
 
-/** The audit rows of rejected map links: unscoped, so only the administrator counts them. */
-async function rejectionRows(): Promise<number> {
-  const rows = await administrator<{ n: number }>(
-    "SELECT count(*)::int AS n FROM audit_event WHERE action = 'wayfinding.link_rejected'",
-  );
-  return rows[0]?.n ?? 0;
-}
-
 describe('POST /map/v1/open: the limits (real rate limits)', () => {
   it('throttles failed lookups per client address, lets a recently verified link through, and audits per address, not per token', async () => {
-    const real = await startTestApp({ MAP_ORIGIN }, 1);
+    const real = await startLogged({ MAP_ORIGIN }, 1);
     try {
       const org = await createOrg('Map open: failure guard');
       await switchWayfinding(org, true);
@@ -555,7 +769,7 @@ describe('POST /map/v1/open: the limits (real rate limits)', () => {
   });
 
   it('a link that fails after it was verified loses the exception', async () => {
-    const real = await startTestApp({ MAP_ORIGIN }, 1);
+    const real = await startLogged({ MAP_ORIGIN }, 1);
     try {
       const org = await createOrg('Map open: verified then revoked');
       await switchWayfinding(org, true);
@@ -577,10 +791,7 @@ describe('POST /map/v1/open: the limits (real rate limits)', () => {
   });
 
   it('holds one link to its ceiling of opens a minute, and counts only the opens it answered', async () => {
-    const capped = await startTestApp(
-      { MAP_ORIGIN, LIMIT_WAYFINDING_LINK_OPENS_PER_MINUTE: '3' },
-      1000,
-    );
+    const capped = await startLogged({ MAP_ORIGIN, LIMIT_WAYFINDING_LINK_OPENS_PER_MINUTE: '3' });
     try {
       const org = await createOrg('Map open: ceiling');
       await switchWayfinding(org, true);
@@ -841,10 +1052,14 @@ describe('the token of a map link stays out of the logs and the audit trail', ()
 
     expect(sentTokens.size).toBeGreaterThan(20);
     // The requests were logged: the lines are there to be read.
-    const opens = logged.filter(
+    // Every application of this file: the shared one, the ones with real limits (the guard's
+    // and the ceiling's 429s, the audit rows) and the watched one.
+    expect(logged.length).toBeGreaterThanOrEqual(6);
+    const lines = logged.flat();
+    const opens = lines.filter(
       (line) => (line['req'] as { path?: string } | undefined)?.path === ROUTES.mapOpen,
     );
-    expect(opens.length).toBeGreaterThan(20);
+    expect(opens.length).toBeGreaterThan(150);
     for (const line of opens) {
       // The request line holds the id, the method and the path, and nothing of the body.
       expect(Object.keys(line['req'] as object).sort()).toEqual(['id', 'method', 'path']);
@@ -858,7 +1073,7 @@ describe('the token of a map link stays out of the logs and the audit trail', ()
       sha256(token).toString('base64url'),
       sha256(token).toString('base64'),
     ];
-    const logText = logged.map((line) => JSON.stringify(line)).join('\n');
+    const logText = lines.map((line) => JSON.stringify(line)).join('\n');
     const auditText = (
       await administrator<{ row: string }>('SELECT to_jsonb(a)::text AS row FROM audit_event a')
     )
