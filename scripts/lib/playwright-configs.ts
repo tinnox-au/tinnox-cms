@@ -9,8 +9,9 @@
 //   job and a step with no `if:`, no `continue-on-error` and no `needs` on a job that can be
 //   skipped, and not a `--list` or `--help` run. Any `if:` counts as one that can skip, even
 //   `always()`: the rule reads the workflow, not the expression. The full suite therefore counts
-//   through the End-to-end job of .github/workflows/e2e.yml, not its nightly copies or a
-//   hand-dispatched run (D14).
+//   through the parts of .github/workflows/e2e.yml (job e2e-part, each copy a part of the suite
+//   by E2E_PART), not the End-to-end job that sums them up (it has `if: always()`), their nightly
+//   copies or a hand-dispatched run (D14).
 import { posix } from 'node:path';
 import { type Yaml, isMap, listOf, mapOf, mayFailQuietly } from './workflow-yaml.ts';
 
@@ -332,9 +333,9 @@ export function unrunConfigProblems(
         (step) => step.gate !== null && configsRunBy([step], packages, configs).has(path),
       );
       if (gated.length === 0) {
-        return `${path} is run by no CI step: add one (\`npx playwright test -c ${path}\`, or an npm script that runs it) to the job that has what it needs, the quality job of .github/workflows/ci.yml for a config that needs no service or the End-to-end job of .github/workflows/e2e.yml for one that needs the stack, or delete the config if nothing needs it`;
+        return `${path} is run by no CI step: add one (\`npx playwright test -c ${path}\`, or an npm script that runs it) to the job that has what it needs, the quality job of .github/workflows/ci.yml for a config that needs no service or job e2e-part of .github/workflows/e2e.yml for one that needs the stack, or delete the config if nothing needs it`;
       }
       const why = gated.map((step) => `${step.where}: ${step.gate ?? ''}`).join('; ');
-      return `${path} is run only by steps that can be skipped on a pull request (${why}): run it in a step and job with no \`if:\`, \`continue-on-error\` or \`needs\` on such a job, of a workflow whose pull_request trigger has no filter, as the End-to-end job of .github/workflows/e2e.yml runs the full suite (D14, CHK-8)`;
+      return `${path} is run only by steps that can be skipped on a pull request (${why}): run it in a step and job with no \`if:\`, \`continue-on-error\` or \`needs\` on such a job, of a workflow whose pull_request trigger has no filter, as job e2e-part of .github/workflows/e2e.yml runs the full suite in parts (D14, CHK-8)`;
     });
 }
