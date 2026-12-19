@@ -294,6 +294,7 @@ from: CMS-32
 
 **Notes**
 - 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
+- 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job can meet the time limit of D14; D14 amended there (the End-to-end job now runs if: always() behind its parts). Whether the scheduled runs from before the parts count towards step 37 is Michael's call.
 
 ### CMS-48
 from: CMS-42
@@ -614,6 +615,8 @@ from: CMS-112
 - 19 Dec: Step 2.3 (the public route POST /map/v1/open, its limits and its counts) is up for review as PR 215, not merged; its Opus review is running. Michael accepted its four allow-list entries the same day.
 - 19 Dec: 19 Dec: Step 2.2 (the operator routes for maps, versions, import, publish, withdraw and links; keys map.write, map.publish, map.link) is up for review as PR 216, not merged; its Fable review of tenant isolation and audit is next.
 - 19 Dec: Step 2.3 (PR 215): the Opus review found no Critical or High; Michael agreed its Medium and six smaller points, which are fixed and pushed. PR 215 waits for Michael to merge.
+- 19 Dec: Step 2.2 (PR 216): Fable's review found no Critical or High and five findings, all fixed on the PR (refused imports audited, retitle needs map.publish, publish licence and switch refusals audited, one check per organisation, link rate limit); not merged.
+- 19 Dec: Step 2.3 (PR 215): the Opus re-check of the fixes found no Critical or High. Its one Medium (about ten addresses can still use up a link's ceiling) is for step 2.7 to register as a T29 residual, on Michael's word.
 
 ### CMS-117
 from: CMS-112

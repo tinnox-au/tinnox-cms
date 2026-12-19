@@ -91,6 +91,8 @@ export const AUDIT_CATEGORY_ROWS: { readonly [K in AuditCategory]: 'organisation
   membership: 'organisation',
   alert_recipient: 'organisation',
   emergency: 'organisation',
+  // The operator actions of step 2.2 are rows of an organisation. Its one other action, a
+  // rejected public map link (step 2.3), names no organisation and is shown to none.
   wayfinding: 'organisation',
   org: 'organisation',
   security: 'organisation',

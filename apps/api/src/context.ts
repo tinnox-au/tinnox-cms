@@ -4,6 +4,7 @@ import type { ObjectStorage } from '@tinnox/storage';
 import type { IdentityProvider } from './auth/oidc.ts';
 import type { AppConfig } from './config.ts';
 import type { Mailer } from './mail.ts';
+import type { MapOpenCounts } from './map-counts.ts';
 import type { MediaPipeline } from './media/pipeline.ts';
 
 /** Everything a route needs. Built once in main.ts (or by a test) and passed to buildApp. */
@@ -20,6 +21,11 @@ export interface AppContext {
   readonly media: MediaPipeline;
   /** Outgoing e-mail, or null when SMTP is not configured (no alerts). Tests inject a stub. */
   readonly mail: Mailer | null;
+  /**
+   * The opens of public map links answered and not yet written: the public map route counts
+   * into it and the counting job empties it (map-counts.ts).
+   */
+  readonly mapOpens: MapOpenCounts;
   /** Server clock. Injected so staleness and expiry can be tested with real time arithmetic. */
   readonly now: () => Date;
   /**

@@ -79,6 +79,7 @@ import {
   publishImages,
   push,
   reachedBefore,
+  publicMapLink,
   readyImage,
   registeredRoutes,
   replaceDocument,
@@ -1245,6 +1246,31 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     audits: [],
     changes: false,
   },
+  // Public, and a POST that only reads (D9), as the media addresses above: the open of a map
+  // link reads the public map on a READ ONLY transaction, so a lost COMMIT answer is a plain
+  // failure. Its counts are kept in memory and written by a job, never by the request.
+  'POST /map/v1/open': {
+    through: 'readOrg',
+    arrange: async () => {
+      await switchWayfinding(org, true);
+      const link = await publicMapLink(t, org);
+      return change(
+        () =>
+          fetch(`${t.url}/map/v1/open`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ token: link.token }),
+          }),
+        async () => [
+          await rowOf('wayfinding_link', link.linkId),
+          await countOf('wayfinding_link_day', 'link_id', link.linkId),
+        ],
+      );
+    },
+    at: /FROM wayfinding_link l/,
+    audits: [],
+    changes: false,
+  },
   // Telemetry: audited nowhere (D3), so the faults strike at its last write.
   'POST /player/heartbeat': {
     through: 'changeAsDevice',
@@ -1953,6 +1979,7 @@ describe('the desired pointer moves only to a publication the request inserted f
     'POST /player/media-urls': 200,
     'POST /player/heartbeat': 200,
     'POST /player/plays': 200,
+    'POST /map/v1/open': 200,
   };
   const BY_METHOD: Readonly<Record<string, number>> = {
     GET: 200,

@@ -1357,7 +1357,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1742",
+      "source": "eslint.config.js:1746",
       "controls": [
         "B16"
       ],
@@ -1374,7 +1374,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2858",
+      "source": "eslint.config.js:2866",
       "controls": [
         "B4"
       ],
@@ -1391,7 +1391,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1270",
+      "source": "eslint.config.js:1274",
       "controls": [
         "B3"
       ],
@@ -1447,7 +1447,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1149",
+      "source": "eslint.config.js:1150",
       "controls": [
         "B4",
         "B16"
@@ -1462,11 +1462,11 @@
       "findings": [
         "RES-22"
       ],
-      "reason": "NO_API_403 excuses the three files of API_403_BUILDERS whole, and the origin and CSRF 403s stay inline in auth/session.ts, so a new inline 403 in one of those files is held by review only (DOC-8 of the group C review).",
+      "reason": "NO_API_403 excuses the four files of API_403_BUILDERS whole, and the origin and CSRF 403s stay inline in auth/session.ts, so a new inline 403 in one of those files is held by review only (DOC-8 of the group C review).",
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1157",
+      "source": "eslint.config.js:1158",
       "controls": [
         "B4"
       ],
@@ -1483,7 +1483,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1154",
+      "source": "eslint.config.js:1155",
       "controls": [
         "B4"
       ],
@@ -1500,7 +1500,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1204",
+      "source": "eslint.config.js:1208",
       "controls": [
         "B4"
       ],
@@ -1755,7 +1755,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1842",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1868",
       "controls": [
         "B2.2"
       ],
@@ -1867,7 +1867,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2744",
+      "source": "eslint.config.js:2752",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2143,7 +2143,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1575",
+      "source": "eslint.config.js:1579",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2171,7 +2171,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1541",
+      "source": "eslint.config.js:1545",
       "controls": [
         "B16"
       ],
@@ -2185,7 +2185,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1468",
+      "source": "eslint.config.js:1472",
       "reviewBy": "2027-02-24"
     },
     {

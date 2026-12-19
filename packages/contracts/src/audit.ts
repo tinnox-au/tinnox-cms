@@ -88,6 +88,7 @@ export const AUDIT_ACTIONS = [
   'org.licence_end',
   'security.csrf_rejected',
   'security.permission_denied',
+  'wayfinding.link_rejected',
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
@@ -401,6 +402,23 @@ export interface AuditEventShapes {
     /** `route` is the route pattern; `client` a keyed fingerprint of the address. */
     readonly detail: {
       readonly route: string;
+      readonly client: string;
+      readonly failuresInWindow: number;
+      readonly throttled: boolean;
+    };
+  };
+  /**
+   * A client address whose opens of public map links are failing (`POST /map/v1/open`;
+   * docs/wayfinding-plan.md section 6.3, threat T24): one row when an address starts failing in
+   * a window and one when it is throttled, never one per token, as `player.auth_rejected`.
+   * Unscoped: a token that names no link names no organisation.
+   */
+  'wayfinding.link_rejected': {
+    /** A visitor, or a prober: nobody the API knows. */
+    readonly actorType: 'anonymous';
+    readonly objectType: null;
+    /** `client` is a keyed fingerprint of the address. Never the token, whole or in part. */
+    readonly detail: {
       readonly client: string;
       readonly failuresInWindow: number;
       readonly throttled: boolean;

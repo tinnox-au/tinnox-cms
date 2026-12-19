@@ -62,8 +62,6 @@ const PLAY_NOT_BUILT =
   'No route writes play batches or records yet (0021 is step 2 of CMS-16; docs/portal-v2/stage-c-playback-report.md section 11). POST /player/plays of step 3 will write a batch and its records in one statement, for the display and registration of the verified device credential, and only records it has joined to a publication of that display under row-level security, with the item read from the stored manifest (section 5.2). Displays and publications are never deleted (grants.json; deleted_at, 0017). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 const PLAY_BATCH_ONCE =
   'The idempotency key of a play batch (0021; docs/portal-v2/stage-c-playback-report.md section 3.2). No route writes it yet: POST /player/plays of step 3 (CMS-16) will answer a second batch with the same id for the display as a duplicate with 200, by ON CONFLICT on this key or a lookup under a lock, never as a refusal. The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
-const WAYFINDING_NOT_BUILT =
-  'No job writes wayfinding_link_day yet: the counting job of step 2.3 (docs/wayfinding-plan.md section 6.3) will write a count only for a link the lookup has just named. Links are never deleted: tinnox_app holds no DELETE on wayfinding_link (grants.json). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 const WAYFINDING_MAP_HELD =
   'Points at a wayfinding map with the organisation in the key. The operator routes (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) write a version or a link only for a map they have locked FOR SHARE in the same transaction WHERE deleted_at IS NULL under row-level security, and answer 404 for a map that is not there, so the map exists; a deletion, which updates the row, waits for that lock. Maps are never deleted: tinnox_app holds no DELETE on wayfinding_map (grants.json).';
 const WAYFINDING_PUBLISH =
@@ -260,9 +258,10 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   wayfinding_closure_map_fk: WAYFINDING_CLOSURE_NOT_BUILT,
   wayfinding_closure_pkey: GENERATED_ID,
   wayfinding_link_created_by_fk: ACTOR,
-  wayfinding_link_day_link_fk: WAYFINDING_NOT_BUILT,
+  wayfinding_link_day_link_fk:
+    'Points at a link, with the organisation in the key. Only the count of map link opens writes this table (apps/api/src/map-counts.ts, wayfinding step 2.3), and only for a link and organisation that sec.wayfinding_link_by_token_hash named when the open was answered (apps/api/src/routes/map.ts), inside that organisation. Links are never deleted: tinnox_app holds no DELETE on wayfinding_link (grants.json). A violation is a bug: the job logs it, tries the count twice more and gives it up (tests/integration/map-open.test.ts).',
   wayfinding_link_day_pkey:
-    'The counting job of step 2.3 (docs/wayfinding-plan.md section 6.3; no route writes it yet) will add the opens of a minute with ON CONFLICT on this key, so a second count of a day is added to the first, not refused. The step that adds the write confirms this, or moves the name to CONSTRAINTS.',
+    'Written with ON CONFLICT on this key by the count of map link opens (apps/api/src/map-counts.ts, wayfinding step 2.3): a second count of a link and day is added to the first, not refused, and one run names each link and day once (tests/integration/map-open.test.ts).',
   wayfinding_link_id_org_id_key: COMPOSITE_TARGET,
   wayfinding_link_map_fk: WAYFINDING_MAP_HELD,
   wayfinding_link_pkey: GENERATED_ID,

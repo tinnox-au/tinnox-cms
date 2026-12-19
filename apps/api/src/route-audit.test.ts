@@ -138,7 +138,7 @@ describe('the audit statements of the application', { timeout: 30_000 }, () => {
     const app = await builtApp();
     try {
       const stated = [...Object.keys(ROUTE_PERMISSIONS), ...Object.keys(OTHER_ROUTE_AUDIT)];
-      expect(stated).toHaveLength(88 + 16);
+      expect(stated).toHaveLength(88 + 17);
       for (const route of stated) {
         const [method = '', url = ''] = route.split(' ');
         expect(app.hasRoute({ method, url }), route).toBe(true);
@@ -173,6 +173,7 @@ describe('the audit statements of the application', { timeout: 30_000 }, () => {
       'POST /player/heartbeat': 'telemetry',
       'GET /player/update': 'read_only',
       'POST /player/plays': 'telemetry',
+      'POST /map/v1/open': 'read_only',
     });
     expect(Object.keys(NO_AUDIT_REASONS).sort()).toEqual(['login_state', 'read_only', 'telemetry']);
   });
@@ -259,6 +260,7 @@ describe('the statements of the changes with no operator behind them (D3)', () =
     expect(jobGrants).toEqual([
       ['display_alerts', ['alert_closed_silently']],
       ['media_pipeline', undefined],
+      ['wayfinding_counts', undefined],
     ]);
     expect(terms(routeStatement(at('GET', ROUTES.playerPairingPollPattern))).grants).toEqual([
       'counter_under_threshold',
@@ -266,6 +268,8 @@ describe('the statements of the changes with no operator behind them (D3)', () =
     ]);
     expect(terms(jobStatement('display_alerts')).grants).toEqual(['alert_closed_silently']);
     expect(terms(jobStatement('media_pipeline')).grants).toBeUndefined();
+    // The count of map link opens is telemetry, which its row states: it needs no grant.
+    expect(terms(jobStatement('wayfinding_counts')).grants).toBeUndefined();
     // A route's grants and a job's are typed apart, and neither can name the seed.
     expectTypeOf<RouteGrant>().toEqualTypeOf<
       'counter_under_threshold' | 'pairing_expired_by_time'
@@ -354,6 +358,13 @@ describe('the statements of the changes with no operator behind them (D3)', () =
       const written = Object.entries(OFF_ROUTE_AUDIT)
         .filter(([, by]) => by.includes(`(${file})`))
         .map(([action]) => action);
+      if ('none' in audit) {
+        // A job that stores telemetry writes no audit row (the count of map link opens, D3):
+        // its row says so with that reason, and OFF_ROUTE_AUDIT gives its file no action.
+        expect(audit.none, `${name} audits nothing only as telemetry`).toBe('telemetry');
+        expect(written, `${name} states no audit, and ${file} writes an action`).toEqual([]);
+        continue;
+      }
       expect(written, `${name} writes no action OFF_ROUTE_AUDIT gives to ${file}`).not.toEqual([]);
       expect(
         [...actionsOf(audit)].sort(),

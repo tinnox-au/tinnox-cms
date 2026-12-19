@@ -1680,6 +1680,9 @@ describe('organisation isolation through the API', () => {
       'GET /api/session': none('the caller’s own session'),
       'POST /api/auth/logout': none('the caller’s own session'),
       'POST /api/alert-recipients/confirm': none('a confirmation token, not an id'),
+      // The token names the organisation, as a device credential does; what an open in one
+      // organisation can return of another is in map-open.test.ts (wayfinding step 2.3).
+      'POST /map/v1/open': none('the token of a public map link, not an id'),
 
       'POST /player/pairing': none(NO_ORG),
       'GET /player/pairing/:id': probes(

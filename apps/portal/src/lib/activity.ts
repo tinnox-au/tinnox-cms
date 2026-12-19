@@ -291,6 +291,12 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Request outside the person’s role',
     icon: 'security',
   },
+  // Written with no organisation, so no organisation's log shows it; worded for completeness.
+  'wayfinding.link_rejected': {
+    done: 'Map link check recorded',
+    attempt: 'Map link',
+    icon: 'security',
+  },
 };
 
 /** The actions whose subject is gone once the event has happened. */
@@ -654,6 +660,7 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'wayfinding.withdraw':
     case 'wayfinding.link_create':
     case 'wayfinding.link_revoke':
+    case 'wayfinding.link_rejected':
       break;
   }
 

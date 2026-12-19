@@ -1,13 +1,13 @@
 /**
- * Assembles the HTTP application: hardening, error envelope, and the three
- * route groups (operations, operator portal API, player protocol).
+ * Assembles the HTTP application: hardening, error envelope, and the four
+ * route groups (operations, operator portal API, player protocol, public map API).
  */
 import { randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
-import { ABSOLUTE, PLAYER_PREFIX } from '@tinnox/contracts';
+import { ABSOLUTE, MAP_PREFIX, PLAYER_PREFIX } from '@tinnox/contracts';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { createRouteCheck, permissionGuard, ROUTE_PERMISSIONS } from './auth/permissions.ts';
 import { requireOperator } from './auth/session.ts';
@@ -25,6 +25,7 @@ import { registerDisplayRoutes } from './routes/displays.ts';
 import { registerEmergencyRoutes } from './routes/emergency.ts';
 import { registerFolderRoutes } from './routes/folders.ts';
 import { registerLayoutRoutes } from './routes/layouts.ts';
+import { registerMapRoutes } from './routes/map.ts';
 import { registerMediaRoutes } from './routes/media.ts';
 import { registerMemberRoutes } from './routes/members.ts';
 import { registerOpsRoutes } from './routes/ops.ts';
@@ -153,6 +154,14 @@ export async function buildApp(
   routeCheck.assertComplete();
 
   await app.register((player) => registerPlayerRoutes(player, ctx), { prefix: PLAYER_PREFIX });
+  // Public: a visitor's phone opens a map link, with no session and no credential. Its own
+  // prefix, which only the map host's edge forwards (docs/wayfinding-plan.md section 6.3).
+  await app.register(
+    async (map) => {
+      registerMapRoutes(map, ctx);
+    },
+    { prefix: MAP_PREFIX },
+  );
   auditCheck.assertComplete();
 
   return app;
