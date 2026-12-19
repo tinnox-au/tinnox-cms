@@ -16,7 +16,7 @@ import { buildDeliveryStatusView, type ReportedState } from '@tinnox/domain';
 import { z } from 'zod';
 import type { AppContext } from './context.ts';
 import { bigintToNumber, iso, isoOrNull } from './db-helpers.ts';
-import { readParking } from './licence.ts';
+import { readParking, type Parking } from './licence.ts';
 
 export function contentRectOf(row: {
   content_x: number | null;
@@ -133,7 +133,6 @@ export async function loadStatusViews(
   );
   const now = ctx.now();
   const parking = await readParking(tx, now);
-  const parkedFrom = parking.drop === null ? null : iso(new Date(parking.drop.at));
   return rows.map((row) =>
     buildDeliveryStatusView({
       displayId: row.display_id,
@@ -146,7 +145,13 @@ export async function loadStatusViews(
       now,
       staleAfterSeconds: ctx.config.limits.heartbeatStaleAfterSeconds,
       parked: parking.parked.has(row.display_id),
-      parkedFrom: parking.parkedFrom.has(row.display_id) ? parkedFrom : null,
+      parkedFrom: parkedFromOf(parking, row.display_id),
     }),
   );
+}
+
+/** When `displayId` will be parked if nothing changes, as the status view says it, or null. */
+function parkedFromOf(parking: Parking, displayId: string): string | null {
+  const from = parking.parkedFrom.get(displayId);
+  return from === undefined ? null : iso(new Date(from));
 }

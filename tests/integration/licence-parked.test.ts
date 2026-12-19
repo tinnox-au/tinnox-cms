@@ -38,10 +38,12 @@ import {
   desiredPublicationId,
   expectError,
   fixtureLicenceNumber,
+  heartbeatBody,
   newPairing,
   pairPlayer,
   pollPairing,
   push,
+  sendHeartbeat,
   signIn,
   startTestApp,
   versionOf,
@@ -250,10 +252,20 @@ describe('parked screens', () => {
     expect(after[1]).not.toBe(before[1]);
     expect(after.slice(2)).toEqual(before.slice(2));
 
-    // The parked screen's player still gets the publication it had.
+    // The parked screen's player still gets the publication it had, and still reports.
     const manifest = await fetch(`${t.url}/player/manifest`, { headers: players[2]?.headers });
     expect(manifest.status).toBe(200);
     expect(manifest.headers.get('etag')).toBe(`"${before[2] ?? ''}"`);
+    const parkedPlayer = players[2];
+    if (parkedPlayer === undefined) throw new Error('no player for the third screen');
+    const reported = await sendHeartbeat(t, parkedPlayer, heartbeatBody(c, 1));
+    expect(reported.status).toBe(200);
+    const view = await json<{ lastHeartbeatAt: string | null; parked: boolean }>(
+      owner,
+      `/api/displays/${c}/status`,
+    );
+    expect(view).toMatchObject({ parked: true });
+    expect(view.lastHeartbeatAt).not.toBeNull();
 
     // Publish (scripts and tests): 422 with the one issue, a failure row, nothing assigned.
     const published = await owner.fetch(`/api/playlists/${playlistId}/publish`, {
@@ -276,6 +288,43 @@ describe('parked screens', () => {
       { displayId: c, outcome: 'published', publicationId: first[2]?.publicationId, issues: [] },
     ]);
     expect(await desiredPublicationId(owner, c)).toBe(before[2]);
+  });
+
+  it('answers a repeat of a publish made before the screen was parked as before, and refuses a new one', async () => {
+    const { org, owner, displayIds, playlistId } = await fleet('Parked: publish replay', 2);
+    const [, b = ''] = displayIds;
+    const key = randomUUID();
+    const publish = (idempotencyKey: string) =>
+      owner.fetch(`/api/playlists/${playlistId}/publish`, {
+        method: 'POST',
+        json: { displayId: b },
+        headers: { 'idempotency-key': idempotencyKey },
+      });
+    const first = await publish(key);
+    expect(first.status).toBe(201);
+    const made = (await first.json()) as { publicationId: string; replayed: boolean };
+    await shrinkTo(org, 1);
+    expect(await parkedIds(owner)).toEqual([b]);
+    const again = await publish(key);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ publicationId: made.publicationId, replayed: true });
+    await expectError(await publish(randomUUID()), 'publication_rejected');
+    expect(await desiredPublicationId(owner, b)).toBe(made.publicationId);
+  });
+
+  it('breaks a tie on when screens were added by their id, as the Screens list does', async () => {
+    const { org, owner, displayIds } = await fleet('Parked: tie', 3);
+    // Arranging only: all three added at the same instant (as the migrator; tinnox_app cannot).
+    await asMigratorIn(org.orgId, (client) =>
+      client.query("UPDATE display SET created_at = '2026-01-01T00:00:00Z' WHERE org_id = $1", [
+        org.orgId,
+      ]),
+    );
+    await shrinkTo(org, 1);
+    const byId = [...displayIds].sort();
+    expect(await parkedIds(owner)).toEqual(byId.slice(1));
+    const list = await json<{ items: { id: string }[] }>(owner, '/api/displays');
+    expect(list.items.map((display) => display.id)).toEqual(byId);
   });
 
   it('moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)', async () => {

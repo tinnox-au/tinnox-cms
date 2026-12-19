@@ -126,6 +126,35 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.1 and
     expect([...parkingOf([licenceOf(10)], IN_USE, AT).parked]).toEqual([]);
   });
 
+  it('names the screens each drop within 14 days will park, from the first drop that parks it, and never a screen parked already', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const at = (days: number) => new Date(AT.getTime() + days * DAY);
+    const licence = (screens: number, endDays: number): LicenceRow => ({
+      ...COUNTING_LICENCE,
+      licence_number: `TNX-0000-${String(screens)}${String(endDays).padStart(3, '0')}`,
+      screens,
+      ends_at: at(endDays),
+    });
+    const FOURTH = '00000000-0000-4000-8000-0000000000d4';
+    const four = [...IN_USE, FOURTH];
+    // Already over: 4 in use on a base of 2 and a top-up of 1 that ends in 10 days. The 4th is
+    // parked now; the top-up's end parks the 3rd, and only the 3rd is named.
+    const over = parkingOf([licence(2, 300), licence(1, 10)], four, AT);
+    expect([...over.parked]).toEqual([FOURTH]);
+    expect([...over.parkedFrom]).toEqual([[THIRD, at(10).getTime()]]);
+    expect(over.drop).toEqual({ at: at(10).getTime(), limit: 2 });
+    // Two drops in the window: each screen from the drop that parks it.
+    const two = parkingOf([licence(2, 300), licence(1, 5), licence(1, 12)], four, AT);
+    expect([...two.parked]).toEqual([]);
+    expect([...two.parkedFrom]).toEqual([
+      [FOURTH, at(5).getTime()],
+      [THIRD, at(12).getTime()],
+    ]);
+    // A drop past 14 days is not named yet.
+    const late = parkingOf([licence(2, 300), licence(1, 5), licence(1, 20)], four, AT);
+    expect([...late.parkedFrom]).toEqual([[FOURTH, at(5).getTime()]]);
+  });
+
   it('parks nothing in try-out or while locked: the whole organisation is refused instead', () => {
     expect(parkingOf([], IN_USE, AT)).toMatchObject({ state: { state: 'tryout' }, inUse: [] });
     expect([...parkingOf([], IN_USE, AT).parked]).toEqual([]);

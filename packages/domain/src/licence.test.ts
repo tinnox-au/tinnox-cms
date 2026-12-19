@@ -7,6 +7,7 @@ import {
   lastSydneyDayOf,
   licenceStateOf,
   licenceStatusOf,
+  limitDropsOf,
   nextLimitDropOf,
   startOfSydneyDay,
   started,
@@ -173,6 +174,36 @@ describe('nextLimitDropOf (parked screens, design section 3.10)', () => {
     for (const inUse of [-1, 1.5, Number.NaN]) {
       expect(() => nextLimitDropOf([grant(5, -1, 1)], NOW, inUse)).toThrow(RangeError);
     }
+  });
+});
+
+describe('limitDropsOf: every coming drop, so each screen is warned before its own', () => {
+  it('lists each drop that parks more screens than any moment before it, in time order', () => {
+    // 25 in use on 15 + 5 + 5: the first top-up's end parks 5, the second's 5 more.
+    const grants = [grant(15, -100, 300), grant(5, -10, 10), grant(5, -10, 12)];
+    expect(limitDropsOf(grants, NOW, 25)).toEqual([
+      { at: NOW + 10 * DAY, limit: 20 },
+      { at: NOW + 12 * DAY, limit: 15 },
+    ]);
+    expect(nextLimitDropOf(grants, NOW, 25)).toEqual({ at: NOW + 10 * DAY, limit: 20 });
+  });
+
+  it('leaves out a later drop that parks no more than an earlier one did, after the limit rose between', () => {
+    // Day 5: 20 → parks 5. Day 7: a licence of 5 starts (back to 25). Day 9: it ends (20 again):
+    // no more than day 5 parked, so not a drop of its own. Day 11: 15 → parks 10.
+    const grants = [grant(15, -100, 300), grant(5, -10, 5), grant(5, -10, 11), grant(5, 7, 9)];
+    expect(limitDropsOf(grants, NOW, 25)).toEqual([
+      { at: NOW + 5 * DAY, limit: 20 },
+      { at: NOW + 11 * DAY, limit: 15 },
+    ]);
+  });
+
+  it('stops at the lock and is empty unless active', () => {
+    expect(limitDropsOf([grant(10, -10, 5), grant(5, 6, 30)], NOW, 10)).toEqual([]);
+    expect(limitDropsOf([grant(10, -10, 20), grant(5, -10, 5)], NOW, 15)).toEqual([
+      { at: NOW + 5 * DAY, limit: 10 },
+    ]);
+    expect(limitDropsOf([], NOW, 3)).toEqual([]);
   });
 });
 

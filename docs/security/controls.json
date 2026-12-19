@@ -3054,7 +3054,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:226",
+      "source": "apps/api/src/licence.ts:227",
       "controls": [
         "B26.2",
         "B6"
@@ -3073,7 +3073,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 18 of section 10 of docs/licence-phase-1-build-spec.md (until slice S10, an organisation over its limit can still publish to every connected screen; accept until S10), recorded at the start of that section; and Michael, 2026-12-17 chat, asked whether to design parked screens (slice S10) now: \"Ok defer it\", so S10 moves to a later phase with its own design and approvals and the limit stays accepted until then (the same record)",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:295",
+      "source": "apps/api/src/licence.ts:320",
       "controls": [
         "B26.3"
       ],

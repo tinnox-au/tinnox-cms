@@ -27,6 +27,7 @@ import {
 import {
   licenceStateOf,
   licenceStatusOf,
+  limitDropsOf,
   nextLimitDropOf,
   type LicenceGrant,
   type LicenceStateResult,
@@ -252,38 +253,62 @@ export async function readLicenceSummary(tx: OrgReadTx, now: Date): Promise<Lice
 }
 
 /**
- * The organisation's screens that use a licence now, in the Screens list's order (by when each
- * was added, then its id): the order parked screens are chosen in
- * (docs/licence-parked-screens-design.md section 3.1). Two statements on `tx`: which displays use
- * a licence (displaysInUse, sec.displays_in_use of 0027, which sees a claim no player has
- * collected yet as well as a live player), then their order, from rows tinnox_app reads under
- * row-level security. A display's created_at never changes once written (tinnox_app holds no
- * UPDATE on it), and a display in use is never deleted (the delete ends its player and its
- * claims), so the second statement only orders what the first found.
+ * `ids`, displays of the organisation of `tx` that use a licence (displaysInUse), in the Screens
+ * list's order (by when each was added, then its id): the order parked screens are chosen in
+ * (docs/licence-parked-screens-design.md section 3.1). A plain statement under row-level
+ * security, because the API may call sec.displays_in_use only through its wrapper (NO_RAW_SEC in
+ * eslint.config.js), so finding and ordering are two statements. A display's created_at never
+ * changes once written (tinnox_app holds no UPDATE on it). Under READ COMMITTED the second
+ * statement reads a later snapshot: a display deleted in between (the delete ends its player and
+ * its claims) drops out of the order, which only moves screens up, as the committed state says.
  */
-export async function screensInUseInOrder(tx: OrgReadTx): Promise<string[]> {
-  const ids = await displaysInUse(tx);
+async function inListOrder(tx: OrgReadTx, ids: readonly string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const { rows } = await tx.query<{ id: string }>(
     `SELECT id FROM display
      WHERE org_id = app_org_id() AND deleted_at IS NULL AND id = ANY($1::uuid[])
      ORDER BY created_at, id`,
-    [ids],
+    [[...ids]],
   );
   return rows.map((row) => row.id);
 }
 
-/** Which screens of an organisation are parked, and which a coming drop of its limit will park. */
+/**
+ * The organisation's screens that use a licence now (displaysInUse, sec.displays_in_use of 0027,
+ * which sees a claim no player has collected yet as well as a live player), in the Screens list's
+ * order (inListOrder).
+ */
+export async function screensInUseInOrder(tx: OrgReadTx): Promise<string[]> {
+  return inListOrder(tx, await displaysInUse(tx));
+}
+
+/** Which screens of an organisation are parked, and which coming drops of its limit will park. */
 export interface Parking {
   readonly state: LicenceStateResult;
-  /** The screens in use, in the Screens list's order; empty unless the organisation is active. */
+  /**
+   * The screens in use; empty unless the organisation is active. In the Screens list's order
+   * whenever a screen is parked or a drop is announced (the order decides nothing otherwise).
+   */
   readonly inUse: readonly string[];
   /** Parked now: the screens in use after the first `state.limit`, while active (section 3.1). */
   readonly parked: ReadonlySet<string>;
-  /** The next drop within the notice window that would park more screens (section 3.10). */
+  /** The first drop within the notice window that would park more screens (section 3.10). */
   readonly drop: { readonly at: number; readonly limit: number } | null;
-  /** The screens that drop would park and that are not parked now; empty when there is none. */
-  readonly parkedFrom: ReadonlySet<string>;
+  /**
+   * Each screen not parked now that a drop within the notice window will park, with the instant
+   * of the first drop that parks it (epoch milliseconds): every drop in the window, so a screen is
+   * named 14 days before its own drop, not only before the first.
+   */
+  readonly parkedFrom: ReadonlyMap<string, number>;
+}
+
+/** The drops of `limitDropsOf` within DROP_NOTICE_MS of `at`. */
+function announcedDrops(
+  grants: readonly LicenceGrant[],
+  at: number,
+  inUse: number,
+): readonly { readonly at: number; readonly limit: number }[] {
+  return limitDropsOf(grants, at, inUse).filter((drop) => drop.at - at <= DROP_NOTICE_MS);
 }
 
 /**
@@ -303,27 +328,36 @@ export function parkingOf(
   const grants = rows.map(licenceGrantOf);
   const state = licenceStateOf(grants, at);
   if (state.state !== 'active') {
-    return { state, inUse: [], parked: new Set(), drop: null, parkedFrom: new Set() };
+    return { state, inUse: [], parked: new Set(), drop: null, parkedFrom: new Map() };
   }
   const parked = new Set(inUse.slice(state.limit));
-  const drop = announcedDrop(grants, at, inUse.length);
-  const parkedFrom = new Set(
-    drop === null ? [] : inUse.slice(drop.limit).filter((id) => !parked.has(id)),
-  );
-  return { state, inUse, parked, drop, parkedFrom };
+  const drops = announcedDrops(grants, at, inUse.length);
+  const parkedFrom = new Map<string, number>();
+  for (const drop of drops) {
+    for (const id of inUse.slice(drop.limit)) {
+      if (!parked.has(id) && !parkedFrom.has(id)) parkedFrom.set(id, drop.at);
+    }
+  }
+  return { state, inUse, parked, drop: drops[0] ?? null, parkedFrom };
 }
 
 /**
  * The parking of the organisation of `tx` at `now`, by the API's clock, as the read-only gate
- * judges the state. The screens in use are read only while the organisation is active. No lock
- * (RES-136, accepted for the parked decision by Michael on 2026-12-18, shared decision 10): under
- * a limit that holds still a screen can leave the parked set but never enter it (design section
- * 3.8), so only a licence change racing a write can be missed.
+ * judges the state. The screens in use are read only while the organisation is active, and put
+ * in order only when one is parked or a drop is announced. No lock (RES-136, accepted for the
+ * parked decision by Michael on 2026-12-18, shared decision 10): under a limit that holds still a
+ * screen can leave the parked set but never enter it (design section 3.8), so only a licence
+ * change racing a write can be missed.
  */
 export async function readParking(tx: OrgReadTx, now: Date): Promise<Parking> {
   const rows = await licenceRows(tx);
   const state = licenceStateOfRows(rows, now);
-  return parkingOf(rows, state.state === 'active' ? await screensInUseInOrder(tx) : [], now);
+  if (state.state !== 'active') return parkingOf(rows, [], now);
+  const ids = await displaysInUse(tx);
+  const ordered =
+    ids.length > state.limit ||
+    announcedDrops(rows.map(licenceGrantOf), nowOf(now), ids.length).length > 0;
+  return parkingOf(rows, ordered ? await inListOrder(tx, ids) : ids, now);
 }
 
 /**

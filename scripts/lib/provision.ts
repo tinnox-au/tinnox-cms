@@ -75,7 +75,7 @@ import {
   lastSydneyDayOf,
   licenceStateOf,
   licenceStatusOf,
-  nextLimitDropOf,
+  limitDropsOf,
   startOfSydneyDay,
 } from '@tinnox/domain';
 import type { IdpAccount, IdpDirectory } from './idp.ts';
@@ -982,8 +982,8 @@ function describeLicence(row: LicenceRow): string {
  * organisation, each of its licences with its Sydney days and its instants in UTC, its state
  * from licenceStateOf at the database's clock, a warning when more screens are connected than the
  * limit (saying, while active, how many of those added last are parked), and a warning when a
- * coming start or end of a licence would park more screens than now, with its Sydney day
- * (nextLimitDropOf; docs/licence-parked-screens-design.md section 3.10). Connected screens are
+ * coming start or end of a licence would park more screens than now, one line for each, with its
+ * Sydney day (limitDropsOf; docs/licence-parked-screens-design.md section 3.10). Connected screens are
  * live player registrations, which the migrator reads: no new grant, and no screen is named.
  * Every read is inside the organisation, under row-level security.
  */
@@ -1047,10 +1047,10 @@ async function licenceReport(
       `WARNING: ${plural(connected, 'screen')} connected, more than the limit of ${String(state.limit)}${parked}.`,
     );
   }
-  // A coming drop of the limit that would park more screens, at any distance (shared decision
-  // 3: staff's tool warns whenever a change leaves the customer over the limit, now or later).
-  const drop = nextLimitDropOf(grants, now, connected);
-  if (drop !== null) {
+  // Every coming drop of the limit that would park more screens, at any distance (shared
+  // decision 3: staff's tool warns whenever a change leaves the customer over the limit, now or
+  // later), so a change that causes a later drop shows even while an earlier one is pending.
+  for (const drop of limitDropsOf(grants, now, connected)) {
     lines.push(
       `WARNING: from ${sydneyDateOf(drop.at)} (Sydney) the limit will be ${plural(drop.limit, 'screen')} and ${String(connected)} are connected: ${addedLast(connected - drop.limit, 'will be', 'will be')} parked then, unless screens are disconnected or another licence is granted.`,
     );
