@@ -624,3 +624,8 @@ from: CMS-112
 
 ### CMS-118
 from: CMS-112
+
+### CMS-119
+
+**Notes**
+- 19 Dec: Michael chose to defer the queue on 19 Dec. Revisit when choosing Team or Enterprise Cloud for going private, or if main goes red from two PRs that each passed alone. Until then a broken combination shows on main's own CI run and the deploy guard refuses to release it.
