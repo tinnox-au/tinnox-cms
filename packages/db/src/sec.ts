@@ -783,6 +783,11 @@ export type StandaloneAuditEvent =
   | (Refusal<'player.auth_rejected'> & {
       readonly actorType: 'player';
       readonly result: 'denied';
+    })
+  /** A public map address the API did not answer: no link was named, so no organisation. */
+  | (Refusal<'wayfinding.link_rejected'> & {
+      readonly actorType: 'anonymous';
+      readonly result: 'denied';
     });
 
 /**

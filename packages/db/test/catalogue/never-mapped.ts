@@ -258,9 +258,10 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   wayfinding_closure_map_fk: WAYFINDING_CLOSURE_NOT_BUILT,
   wayfinding_closure_pkey: GENERATED_ID,
   wayfinding_link_created_by_fk: ACTOR,
-  wayfinding_link_day_link_fk: WAYFINDING_NOT_BUILT,
+  wayfinding_link_day_link_fk:
+    'Points at a link, with the organisation in the key. Only the count of map link opens writes this table (apps/api/src/map-counts.ts, wayfinding step 2.3), and only for a link and organisation that sec.wayfinding_link_by_token_hash named when the open was answered (apps/api/src/routes/map.ts), inside that organisation. Links are never deleted: tinnox_app holds no DELETE on wayfinding_link (grants.json). A violation is a bug: the job logs it, tries the count twice more and gives it up (tests/integration/map-open.test.ts).',
   wayfinding_link_day_pkey:
-    'The counting job of step 2.3 (docs/wayfinding-plan.md section 6.3; no route writes it yet) will add the opens of a minute with ON CONFLICT on this key, so a second count of a day is added to the first, not refused. The step that adds the write confirms this, or moves the name to CONSTRAINTS.',
+    'Written with ON CONFLICT on this key by the count of map link opens (apps/api/src/map-counts.ts, wayfinding step 2.3): a second count of a link and day is added to the first, not refused, and one run names each link and day once (tests/integration/map-open.test.ts).',
   wayfinding_link_id_org_id_key: COMPOSITE_TARGET,
   wayfinding_link_map_fk: WAYFINDING_NOT_BUILT,
   wayfinding_link_pkey: GENERATED_ID,

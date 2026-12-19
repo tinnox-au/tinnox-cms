@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { UtcTimestampSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
+import { WayfindingRefSchema } from './wayfinding-v2.ts';
 
 /**
  * Wayfinding maps in the CMS (CMS-116; docs/wayfinding-plan.md sections 6.1 to 6.3): the limits
@@ -75,3 +77,71 @@ export type WayfindingClosureReason = z.infer<typeof WayfindingClosureReasonSche
  * `wayfinding_closure_refs_count`.
  */
 export const WAYFINDING_CLOSURE_MAX_REFS = 200;
+
+// ------------------------------------------------- the public route (plan 6.3, step 2.3)
+
+/**
+ * `POST /map/v1/open`: the whole request body is `{ "token": "..." }`, so 1 KiB is far above
+ * any real one (a token is 43 characters). The route refuses a larger body before it is parsed.
+ */
+export const WAYFINDING_OPEN_MAX_BODY_BYTES = 1024;
+
+/**
+ * The body of `POST /map/v1/open`. Strict: no other key. The token is any string here, on
+ * purpose: a token of the wrong shape is looked up like any other and gets the same 404 as one
+ * never issued, so the answer does not tell them apart (threat T24). Its shape is
+ * `WAYFINDING_LINK_TOKEN_PATTERN`, which every stored token has.
+ */
+export const WayfindingOpenRequestSchema = z.object({ token: z.string() }).strict();
+export type WayfindingOpenRequest = z.infer<typeof WayfindingOpenRequestSchema>;
+
+/**
+ * Failed lookups one client address (IPv6: one /64) may make in a window before it is answered
+ * 429 with no lookup, unless it sends a token that was verified a short time before; the same
+ * numbers as the device credential's guard (apps/api/src/auth/failure-guard.ts). The ceiling
+ * on answered opens of one link is a deployment limit: `wayfindingLinkOpensPerMinute`
+ * (./limits.ts).
+ */
+export const WAYFINDING_OPEN_FAILURES_PER_WINDOW = 30;
+export const WAYFINDING_OPEN_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * The most closures in force one open returns. The closure routes of phase 5 hold a map to at
+ * most this many in force at once, so that none is ever left out of an answer.
+ */
+export const WAYFINDING_OPEN_MAX_CLOSURES = 200;
+
+/**
+ * A closure as a visitor's page gets it: what is closed, by reference, why (from the closed
+ * list), and until when, so the page can open the paths again without asking. Never who closed
+ * them, nor the closure's id.
+ */
+export const WayfindingOpenClosureSchema = z
+  .object({
+    pathRefs: z.array(WayfindingRefSchema).max(WAYFINDING_CLOSURE_MAX_REFS),
+    connectorRefs: z.array(WayfindingRefSchema).max(WAYFINDING_CLOSURE_MAX_REFS),
+    reason: WayfindingClosureReasonSchema,
+    endsAt: UtcTimestampSchema,
+  })
+  .strict();
+export type WayfindingOpenClosure = z.infer<typeof WayfindingOpenClosureSchema>;
+
+/**
+ * What `POST /map/v1/open` answers for a link that answers, and all of it: the title visitors
+ * see, where the link starts, the closures in force now, and the published public document.
+ * No id of a link, a map or an organisation, no member, no label, and never the whole document.
+ *
+ * `map` is the public document as it was stored at the publish, byte for byte: the API does
+ * not read inside it at an open (plan 7.3, item 5), so this contract holds it to a JSON object
+ * and no more. The page reads it with the map format's own parser and checker
+ * (`parseWayfindingMapV2`, ./wayfinding-v2.ts).
+ */
+export const WayfindingOpenResponseSchema = z
+  .object({
+    publicTitle: z.string().min(1).max(WAYFINDING_PUBLIC_TITLE_MAX_LENGTH),
+    startRef: WayfindingRefSchema.nullable(),
+    closures: z.array(WayfindingOpenClosureSchema).max(WAYFINDING_OPEN_MAX_CLOSURES),
+    map: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+export type WayfindingOpenResponse = z.infer<typeof WayfindingOpenResponseSchema>;

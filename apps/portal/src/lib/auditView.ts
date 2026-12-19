@@ -62,6 +62,8 @@ export const AUDIT_CATEGORY_LABELS: { readonly [K in AuditCategory]: string } = 
   emergency: 'Emergency messages',
   org: 'Organisation features',
   security: 'Security',
+  // Never offered: see AUDIT_CATEGORY_ROWS.
+  wayfinding: 'Wayfinding',
 };
 
 /**
@@ -92,6 +94,10 @@ export const AUDIT_CATEGORY_ROWS: { readonly [K in AuditCategory]: 'organisation
   emergency: 'organisation',
   org: 'organisation',
   security: 'organisation',
+  // Its one action so far, a rejected public map link, names no organisation (wayfinding step
+  // 2.3). The operator actions of step 2.2 are rows of an organisation: with them this is
+  // 'organisation'.
+  wayfinding: 'none',
 };
 
 const inOrganisation = (category: AuditCategory): boolean =>
@@ -202,6 +208,7 @@ const CATEGORY_SUBJECTS: { readonly [K in AuditCategory]: string } = {
   emergency: 'Emergency message',
   org: 'Organisation feature',
   security: 'Security',
+  wayfinding: 'Wayfinding',
 };
 
 function sentenceCase(text: string): string {

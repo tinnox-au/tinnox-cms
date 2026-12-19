@@ -1121,10 +1121,11 @@ const NO_HAND_KEYED_PUBLISH = [
 // Step 28 (adoption plan section 2.2 item 4, D1, D20): a 403 is built only in apps/api/src/auth/,
 // so no route answers 403 after its own lookup. Row-level security hides another organisation's
 // row, so a route answers "no row" with found() or notFound() (apps/api/src/errors.ts), and the
-// 403s are named constructors of three files (API_403_BUILDERS): the role guard's (forbidden,
+// 403s are named constructors of four files (API_403_BUILDERS): the role guard's (forbidden,
 // before the handler runs) and assertStillAllowed's (PermissionDeniedError, after reading only the
-// caller's own member row) in auth/permissions.ts, the origin and CSRF checks in auth/session.ts
-// and the player protocol's three in auth/player-refusals.ts. NO_API_403 is in the API's list, so
+// caller's own member row) in auth/permissions.ts, the origin and CSRF checks in auth/session.ts,
+// the player protocol's three in auth/player-refusals.ts and the public map route's Origin
+// refusal in auth/map-refusals.ts. NO_API_403 is in the API's list, so
 // every other API file, not only the routes, is refused (D1). HttpError takes its status from its
 // code (STATUS_OF of @tinnox/contracts), so the codes this refuses are read from that table, not
 // written here: a new 403 code is refused here once it is added there. Since CHK-1 of the group C
@@ -1160,13 +1161,16 @@ const API_403_BUILDERS = [
   'apps/api/src/auth/permissions.ts',
   'apps/api/src/auth/session.ts',
   'apps/api/src/auth/player-refusals.ts',
+  // The public map route's Origin refusal, decided from the Origin header before any lookup
+  // (wayfinding step 2.3; accepted by Michael on 2026-12-19).
+  'apps/api/src/auth/map-refusals.ts',
 ];
 const ROLE_REFUSALS = ['forbidden', 'requirePermission', 'PermissionDeniedError'];
 const CODE_403 = `/^(${CODES_WITH_STATUS_403.join('|')})$/`;
 // The first argument as a string literal or as a template literal with no substitution, bare or
 // under `as` or `satisfies` (`'forbidden' as const`).
 const CODE_403_ARGUMENT = `:matches([arguments.0.value=${CODE_403}], [arguments.0.quasis.0.value.cooked=${CODE_403}][arguments.0.expressions.length=0], [arguments.0.type=/^TS(As|Satisfies)Expression$/][arguments.0.expression.value=${CODE_403}])`;
-const API_403_MESSAGE = `Only apps/api/src/auth/ builds a 403 (step 28, D1): a row of another organisation is invisible, so answer a missing row with found(row, 'The thing') or notFound('The thing') from apps/api/src/errors.ts. The codes with status 403 (${CODES_WITH_STATUS_403.join(', ')}; STATUS_OF in packages/contracts/src/errors.ts) are built by named constructors decided before any lookup: the role guard (auth/permissions.ts), the origin and CSRF checks (auth/session.ts) and the player protocol's refusals (auth/player-refusals.ts). A new refusal of that kind is a named constructor in apps/api/src/auth/, its file in API_403_BUILDERS in eslint.config.js.`;
+const API_403_MESSAGE = `Only apps/api/src/auth/ builds a 403 (step 28, D1): a row of another organisation is invisible, so answer a missing row with found(row, 'The thing') or notFound('The thing') from apps/api/src/errors.ts. The codes with status 403 (${CODES_WITH_STATUS_403.join(', ')}; STATUS_OF in packages/contracts/src/errors.ts) are built by named constructors decided before any lookup: the role guard (auth/permissions.ts), the origin and CSRF checks (auth/session.ts), the player protocol's refusals (auth/player-refusals.ts) and the public map route's Origin refusal (auth/map-refusals.ts). A new refusal of that kind is a named constructor in apps/api/src/auth/, its file in API_403_BUILDERS in eslint.config.js.`;
 const NO_API_403 = [
   {
     selector: [
@@ -1753,6 +1757,8 @@ export const UNSCOPED_HELPER_FILES = {
     'not before the organisation is known, but across all of them: poolAsTx for the purges of expired sessions, old pairing sessions, heartbeat history and play records (sessionPurgeExpired, pairingPurge, heartbeatLogPurge, playRecordPurge)',
   'apps/api/src/media/pipeline.ts':
     'not before the organisation is known, but across all of them: poolAsTx for mediaProcessingJobs, the queue of media waiting for validation; each job is then handled inside readOrg and changeAsJob',
+  'apps/api/src/routes/map.ts':
+    'before the organisation is known: poolAsTx for wayfindingLinkByTokenHash, which resolves the token of a public map link to its organisation, link and map (wayfinding step 2.3; accepted by Michael on 2026-12-19). The one caller of that wrapper: what it then reads of the organisation with readOrg is written out in that file, and is the published public map and nothing else',
 };
 const UNSCOPED_HELPERS = ['poolAsTx'];
 // SEC-2 (group B review): the wrappers of packages/db/src/sec.ts that work across organisations.
@@ -1764,9 +1770,9 @@ const UNSCOPED_HELPERS = ['poolAsTx'];
 // the caller holds that secret, and stays open to every file. wayfindingLinkByTokenHash (0027)
 // is a lookup by a hash too, but its token is no secret: it is the public address of a map,
 // printed on a code, and the OrgId it names lets readOrg read anything of that organisation, not
-// only its public map. So it is held here, as deviceByRegistrationId is: nothing calls it yet,
-// and the public map route of wayfinding step 2.3 is added to UNSCOPED_HELPER_FILES with its
-// reason when it is built (review of step 2.1, docs/wayfinding-plan.md section 14.9).
+// only its public map. So it is held here, as deviceByRegistrationId is: the public map route
+// (apps/api/src/routes/map.ts, wayfinding step 2.3) is its one caller, in UNSCOPED_HELPER_FILES
+// with its reason (review of step 2.1, docs/wayfinding-plan.md section 14.9).
 const CROSS_ORG_WRAPPERS = [
   'displayAlertOrgs',
   'mediaProcessingJobs',
@@ -1828,7 +1834,7 @@ const STATEMENT_MAKERS = ['issueAuditStatement'];
 
 // SCR-34 (adoption plan step 20): changeAsJob of apps/api/src/jobs.ts changes any organisation
 // with no role check and no credential, because a job has neither. Nothing in its arguments
-// proves the caller is a job, so only the two job files may import that module, each with its
+// proves the caller is a job, so only the job files may import that module, each with its
 // reason; an operator route that reached for it would skip the role guard. Test files are
 // outside the rule. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT
 // below; one with another specifier is residual RES-15.
@@ -1837,6 +1843,8 @@ export const JOB_CHANGE_FILES = {
     'the alert check: it runs on a timer with no request, enters every organisation that displayAlertOrgs names, and claims the offline and back-online transitions of its screens',
   'apps/api/src/media/pipeline.ts':
     'the media pipeline: it runs on a timer with no request, takes the jobs that mediaProcessingJobs names in every organisation, and records the verdict of each validation',
+  'apps/api/src/map-counts.ts':
+    'the count of map link opens (wayfinding step 2.3; accepted by Michael on 2026-12-19): it runs on a timer with no request and adds what the public map route counted in memory to wayfinding_link_day, for each organisation that the lookup of a link named when its open was answered. Telemetry, with no audit row (D3)',
 };
 
 // SCR-34 (adoption plan step 19): changePreOrg hands its callback enterOrg, which turns any OrgId
@@ -2495,7 +2503,7 @@ const IMPORT_FACETS = [
         regex: '^@tinnox/db$',
         importNames: CROSS_ORG_WRAPPERS,
         message:
-          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has no caller yet: the public map route will be its one. A new caller is added there with its reason, in its pull request.',
+          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has one caller, the public map route (routes/map.ts). A new caller is added there with its reason, in its pull request.',
       },
     ],
   },
@@ -2538,7 +2546,7 @@ const IMPORT_FACETS = [
         // '../jobs.js' to jobs.ts (SEC-3).
         regex: '(^|/)jobs(\\.[cm]?[jt]s)?$',
         message:
-          'apps/api/src/jobs.ts is the entry of the jobs that run with no request (SCR-34): changeAsJob changes an organisation with no role check and no credential, so only the alert check and the media pipeline may import it (JOB_CHANGE_FILES in eslint.config.js). An operator route calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts, which checks the role again first; a player route calls changeAsDevice(ctx, request, device, fn) from apps/api/src/auth/device.ts; a read calls readOrg(ctx.db, orgId, fn) from @tinnox/db. A new job gets its row in JOB_AUDIT (apps/api/src/route-audit.ts) and its file in JOB_CHANGE_FILES with its reason, in its pull request.',
+          'apps/api/src/jobs.ts is the entry of the jobs that run with no request (SCR-34): changeAsJob changes an organisation with no role check and no credential, so only the alert check, the media pipeline and the count of map link opens may import it (JOB_CHANGE_FILES in eslint.config.js). An operator route calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts, which checks the role again first; a player route calls changeAsDevice(ctx, request, device, fn) from apps/api/src/auth/device.ts; a read calls readOrg(ctx.db, orgId, fn) from @tinnox/db. A new job gets its row in JOB_AUDIT (apps/api/src/route-audit.ts) and its file in JOB_CHANGE_FILES with its reason, in its pull request.',
       },
     ],
   },
