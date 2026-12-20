@@ -864,6 +864,77 @@ From its observations: the lint reason of the route's entry names everything the
 - Step 2.7: the edge is held in CI only by the text of `infra/deploy/Caddyfile` (CI runs no Caddy); a live probe of the built image (headers, the 404, the one forward, the log filter) belongs with 2.7's tests. *2026-12-20: not built; no CI job builds the web image, so it is put to Michael with an option (section 14.15).*
 - Step 2.7: Caddy forwards a few odd paths under the prefix as written (`//map/v1/open`, `/map//v1/open`, `/map/v1/..%5c..%5capi/x`, `/map/v1/open/..;/../../api/x`); the API should answer each as unknown, and a test of the API should say so. *Done 2026-12-20: `tests/integration/map-open.test.ts` (section 14.15).*
 
+### 14.12 Phase 2, step 2.2: the operator routes, their review and the fixes (2026-12-19)
+
+Written on 2026-12-20, after the merge, from pull request 216 and the review.
+
+**Build.** Opus 5.5 built the operator routes of `apps/api/src/routes/wayfinding.ts` as pull request 216: maps, imports with the checker in a worker thread (plan 7.3, item 6), publishing with the confirmation, withdrawal, links, and the organisation's switch in the staff tool. Its own choices, read by the review: the ceilings (50 maps, 50 versions a map, 500 versions an organisation, 1000 links; deleted maps and revoked links count, since their rows stay); one counted lock for maps, versions and links; the switch gates adds and changes only, so a switched-off organisation can still withdraw, revoke and delete; a publish is refused while a link starts at a place the new public part lacks (clearing the link's starting place would need an UPDATE grant).
+
+**Review.** Fable 5.2, the review of record, on tenant isolation and audit, by reading the build's commit (it ran nothing). No Critical or High finding, and no tenant isolation finding. Michael's word on its five findings, 19 December 2026: "Yes, send them". All five were fixed in a second commit with no migration, grant, residual or allow-list entry, and Fable read that commit before the merge.
+
+1. Medium: a refused import wrote no audit row (D3: every attempt at an upload). **Fixed:** `wayfinding.version_import` has a closed refusal shape, with a reason of `not_json`, `too_deep`, `too_large`, `faults`, `full` or `not_checked`.
+2. Medium: an Editor could change the public title of a published map, which visitors see at once. **Fixed:** a PATCH that names `publicTitle` needs `map.publish` as well as `map.write` (W4), decided from the body by the role guard before any lookup (`wayfindingMapPatchFields`); a new mutation record, `editor-retitles-published-map`, proves the tests.
+3. Low: a publish refused by the licence or the switch wrote no row. **Fixed:** the publish has the `route` licence rule; `licence_required`, `switched_off` and `not_checked` each write a `denied` row.
+4. Low: one organisation could hold every check slot. **Fixed:** at most one check runs per organisation, beside the two per process.
+5. Low: making a link parses the public document to check the starting place. **Fixed in part:** the route has a rate limit of 30 a minute per client. Keeping the public place keys beside the version would need a column, so a migration: left as a possible later change, for Michael.
+
+**The merge.** Step 2.3 (pull request 215) merged first, and Fable merged `main` into this branch: the count of `apps/api/src/route-audit.test.ts`, the portal's activity cases for all nine `wayfinding.*` actions, one moved residual source line and two mutation records re-run, and the declarations both branches had added (the `wayfinding` audit category, the three tables in the portal's audit view, the test support's switch helper). One end-to-end test of the Apps page failed once on the merged head and passed when run again; pull request 222 (CMS-122) later changed when list pages draw their create button.
+
+**Not run.** The two media worker integration files: the shared media worker container on the build's machine was older than the branch. Nothing in the change touches the media worker.
+
+**Left for other steps.**
+
+- Step 2.4: the delete dialog says that deleting a map is permanent and stops every printed code of it.
+- Step 2.7: the residual for the link token every member with `org.read` can read (section 7.3, item 4).
+- No tool removes old maps or links yet, though the ceilings' messages say to ask TINNOX to.
+
+### 14.13 Phase 2, step 2.4: the portal pages, their review and the fixes (2026-12-19 to 2026-12-20)
+
+Written on 2026-12-20, after the merges, from pull requests 221 and 225 and the review.
+
+**Build.** Opus 5.5 built Apps › Wayfinding as pull request 221: the list and the map page, the import with the checker's list, the publish with the public preview and the confirmation, links with their QR code and print sheet. Three questions were put to Michael during the build and answered on 19 December 2026 ("accept all three"):
+
+1. A new read route, `GET /api/wayfinding/maps/:id/versions/:versionId/document`, so the publish can show the stored version: `map.write`, the stored bytes, `no-store`, no audit row, and 404 for an unknown or another organisation's id.
+2. IMDF is left out of this step: the browser refuses it with a sentence, since an IMDF import has no paths and there is no path editor before phase 5.
+3. `deleteWayfindingMap`, `withdrawWayfindingMap` and `revokeWayfindingLink` are in `ACTIONS_WITHOUT_A_DRAFT`, each a confirmation with its own busy state, as the other removals are.
+
+**Review.** A separate Opus 5.5 agent, the review of record as the plan routes this step, read-only, applying sections 2, 3 and 5 of `AGENTS.md`. No Critical finding, one High and five Lows.
+
+- High (H1): the publish dialog could be confirmed without showing the public part when the version was imported elsewhere, for example an Editor imports and an Admin publishes. **Fixed** before the merge with the read route above: the checkbox and Publish stay disabled until what visitors will see is shown.
+- The five Lows went to a follow-up, pull request 225, on Michael's word of 20 December 2026 ("Yes, send them"), built by Opus 5.5 and read by Fable 5.2 before it merged the same day. L1: the role sentences follow the role alone, also while the switch is off. L2: the sentence about revoking under a link's address is a Guided entry read with `map.link`. L3: the start-place hint says when the published places are not loaded. L4: a withdrawal refused as stale reloads and says what changed, as a stale publish does. L5: a file the browser cannot read is a fault, and a refused pick empties the picker.
+
+**CI.** The first run of pull request 221 failed for three causes of its own, fixed on Michael's word ("PR 221 not pass, fix it") after merging `main` in: the licence gate's count of reads (the new route is the fortieth, and the test now asks it for real), moved residual source lines and five mutation records re-run, and the new end-to-end test naming two "Close" buttons. Before that, a secret scan hit on an invented test token was fixed by replacing the commit on the step's own branch.
+
+**Not run on the build's machine.** The end-to-end suite: the shared media worker container there runs with documents off, which the set-up refuses. CI ran it.
+
+**Left.**
+
+- L5 in part: a pick that passes keeps its name in the picker, so the same file, changed and picked again, may not be read again.
+- Two observations of the review, not put to Michael and not done: the label of the address in the code dialog, and a "what changed" note that can show late when the reload after a stale answer fails.
+- The browser check runs on the main thread, so a map near the size limit may pause the tab for a moment; a worker would need `worker-src` in the portal's policy.
+
+### 14.14 Phase 2, step 2.5: the page through the link, its review and the fixes (2026-12-20)
+
+Written on 2026-12-20, after the merge, from pull request 220 and the review.
+
+**Build.** Sonnet 5.5 built the link mode of `apps/wayfinding-web` as pull request 220: the fragment's token posted alone to `POST /map/v1/open`, the answer and the map checked before anything is drawn, the deep-link contract (`docs/wayfinding-deep-links.md`), the "About this map" panel and the privacy statement's paragraph (`docs/wayfinding-privacy-draft.md`).
+
+**Review.** Opus 5.5, the review of record, by reading; it ran the page's unit tests, the type check and the lint, and tried nothing in a browser. Sound: the token appears in no address, log or error; nothing from the link is written as markup; a visitor cannot switch the page into its development mode. Not fit to merge as it stood: one High, two Medium and seven Low findings. Michael's word, 20 December 2026: "Yes, send them".
+
+1. High (H1): both privacy texts said the visitor's network address is not stored, and the page that it does not learn where the visitor is; the server writes a `wayfinding.link_rejected` row with a keyed fingerprint of the address. **Fixed in words**, the server unchanged: both texts say what the service sees and keeps. Fable 5.2 read the fix and sent one sentence back: the record is written for the first failed link from an address in a window, not for "many links". **Fixed** in a second commit, and the fingerprint is in the notes for the lawyer.
+2. Medium (M1): the sentence for a link that does not open was not announced to a screen reader. **Fixed:** the heading takes focus, held by a browser test.
+3. Medium (M2): an address with no token chose the files mode, so a host that answers a missing file with a page of its own showed a visitor developer text. **Narrowed** here (a `text/html` answer counts as no file) and **closed** in step 2.6: the public build has no files mode (section 14.11).
+4. Low (L1 to L6): the title's style is applied; the panel points at the browser's address bar, not the host the page prints; it says the browser's history may keep the address; the contract says `step-free=0` is the same as no key, and its test runs each key through `deepLinkEvents`; the try-again sentence no longer says "a minute"; the deadline tests compare the signal sent. **Fixed.**
+5. Low (L7): missing tests. **Fixed in part:** the rule that keeps the checker's words from a visitor has a browser test. The closure's end on the phone and the reload on a changed fragment have none.
+
+**Tried in a browser by the build.** After the fixes: the focus on the message for a bad link and a bare address, an 80-character title wrapping at 375 pixels, and the sentence for an address with no link. Not tried: Safari, a phone, a deployed host.
+
+**Left.**
+
+- The closure clock's offset is taken from `Date.now()` at the answer: an observation, unchanged.
+- A question for Michael, not built: whether the page should name the organisation, which would need a public name in the open answer (contract, route and a portal field).
+- For the lawyer: the keyed fingerprint of an address, kept with no purge today (section 7.4).
+
 ### 14.15 Phase 2, step 2.7: threats, controls, residuals and the journey (2026-12-20)
 
 **Build.** Opus 5.5, pull request for card CMS-116; Fable reviews it. No migration, grant, allow-list entry or `// shortcut:`.
