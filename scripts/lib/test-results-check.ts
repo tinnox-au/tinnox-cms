@@ -538,6 +538,30 @@ export function vitestCountFindings(
   return findings;
 }
 
+/** How many of a project's test files a run of merged reports holds. */
+export interface MergedProject {
+  readonly project: string;
+  readonly ran: number;
+  readonly files: number;
+}
+
+/**
+ * Findings for a run of merged reports (`vitest --merge-reports`), which is how a job run in parts
+ * on separate runners checks its parts together (the integration job of .github/workflows/ci.yml).
+ * A project the reports hold only some files of lost a part's report: that part's tests went
+ * unchecked, and the project's floor, which is counted only when every file ran, silently with
+ * them.
+ */
+export function mergedRunFindings(projects: readonly MergedProject[]): string[] {
+  return [...projects]
+    .filter(({ ran, files }) => ran < files)
+    .sort((a, b) => a.project.localeCompare(b.project))
+    .map(
+      ({ project, ran, files }) =>
+        `[${project}] the merged reports hold ${ran} of its ${files} test files: a part's report is missing, so that part's tests and the floor of ${COUNTS_FILE} went unchecked (U-15). Run the part that did not report again; this check passes only on the reports of every part.`,
+    );
+}
+
 const RETRIES: Readonly<Partial<Record<string, number>>> = CI_RETRIES;
 const retried = (project: string): boolean => (RETRIES[project] ?? 0) > 0;
 const RETRIED_PROJECTS = Object.keys(CI_RETRIES).filter(retried).join(', ');

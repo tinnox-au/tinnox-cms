@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "219dfd07423fe99b84a075b501bcdf42f1cd03d91e5a45089e70e99590fdf6b3"
+      "failedOn": "2026-12-20",
+      "digest": "4f9cee8a801e2351accdfe9fa4ca6ae4ddfe09aa484c800ce8946c3a2fae05a9"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "b2cd4a3a8ce546fd20126dce82511c5589794edcfef719e0d3031d93dd8f9565"
+      "failedOn": "2026-12-20",
+      "digest": "7f73e99419291ea4593eee5673c3cd4e9a11c3e39b49b62594c401e4f20fcc0c"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "85381f3d77db38a932ffc42017214570af0e0d8a7ec100328c2706b7fe178a10"
+      "failedOn": "2026-12-20",
+      "digest": "71684d0444113ef5997547655020a9f6da3df4e408acfc3fcbd8c69616fae4b9"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "c9d3d05594e24d672f5b348a2cd9fbf3f626b91d3c4480a5ee6d5d37e9533817"
+      "failedOn": "2026-12-20",
+      "digest": "745255bc59b6112bf6b5af911c8eb4508977b12025debba54dd712a1b1300ce8"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "72870790a5669b58597c8b2e5e5da085f476cee70e3cc56c1cff778df58c6d03"
+      "failedOn": "2026-12-20",
+      "digest": "d6098fbf91bfe9e774ae07113271da8c8ca3cff77e16fcaf4539e7528ac1573a"
     },
     {
       "id": "editor-triggers-emergency",
@@ -3288,8 +3288,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'always',\n    'emergency.trigger',\n  ),",
-          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'always', 'emergency.trigger'),"
+          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'route',\n    'emergency.trigger',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'route', 'emergency.trigger'),"
         },
         {
           "file": "apps/api/src/auth/permissions.ts",
@@ -3303,8 +3303,8 @@
           "title": "[B20] refuses an Editor and a Viewer before any lookup, the same for every id, and records it"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "de280d0b4baaab32288cb310a86f234884fce6a2110458d596626b564a3e2971"
+      "failedOn": "2026-12-20",
+      "digest": "6580155ff21a2597002f91b09668fdd2bde696bc3514cd9f491b7bd9d47beca2"
     },
     {
       "id": "emergency-screens-unchecked",
@@ -4790,8 +4790,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "9071de5db7127598c1a66d8e85c6096a47033042b45b4ce019341a16e5c3ac6e"
+      "failedOn": "2026-12-20",
+      "digest": "d2e0f53081f3baf943ee297af56b1027c219ce015052dfbe210e33f9ec4daf38"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4813,8 +4813,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "6ed650f8bdb0e15e22a590da3237b9b87873ed2b2583fcc64daeeae221453c44"
+      "failedOn": "2026-12-20",
+      "digest": "df1da24592a45c2ca7da02ce7862f14fbceb07c96c829fc6ea464d9ef4e499a7"
     },
     {
       "id": "web-item-added-while-switched-off",
@@ -5394,8 +5394,8 @@
           "title": "[B26.5] carries no staff column: exactly the keys of the contract"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "081cef8f81ccfd83eef6a2b619528de833425ada530a8c857f5e1d51c6a18032"
+      "failedOn": "2026-12-18",
+      "digest": "5ea0edcfb97ccef38a8d8e3dce168907da3435b12b24ab0e41b8bfeca3f2eae4"
     },
     {
       "id": "editor-retitles-published-map",
@@ -5419,6 +5419,280 @@
       ],
       "failedOn": "2026-12-19",
       "digest": "8f7042ce85ce4ee434c10d9c75cf11b746ef812df2a9e4d6f1a12f97ab4cdb76"
+    },
+    {
+      "id": "publish-parked-unchecked",
+      "change": "A publish asks whether a screen with no id is parked, never the screen it publishes to, so a parked screen takes a new publication from the publish route (the push route's check is left, which push-parked-unchecked takes out)",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/playlists.ts",
+          "find": "readLicenceIssuesFor(tx, ctx, displayId, 'playlist')",
+          "replace": "readLicenceIssuesFor(tx, ctx, '00000000-0000-4000-8000-000000000000', 'playlist')"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "d52b63e492be078f50fcf7cb2a6f14b10ddb715c8335388e86d391bbcbe12fcc"
+    },
+    {
+      "id": "push-parked-unchecked",
+      "change": "A push asks whether a screen with no id is parked, never the screen it pushes to, so every parked screen takes the new publication of a push (the publish route's check is left, which publish-parked-unchecked takes out)",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/push.ts",
+          "find": "          tx,\n          ctx,\n          displayId,\n          contentPathOf(assessment),",
+          "replace": "          tx,\n          ctx,\n          '00000000-0000-4000-8000-000000000000',\n          contentPathOf(assessment),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "41591c3f4bd22190d1f4c2b9e52aaf6d928a1494200b38704ba7c339e855ead5"
+    },
+    {
+      "id": "push-plan-shows-parked-pending",
+      "change": "The push plan shows a parked screen as its content would be, not blocked by screen_parked, so a parked screen with changes counts as pending and the portal offers to push it",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "  return assessments.map((assessment) => parkAssessment(assessment, parking));",
+          "replace": "  return assessments;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "2e5b4c29e9d0648539629d8920cb49703da2be6b000b91ff12222c304ff07dc8"
+    },
+    {
+      "id": "parked-offset-off-by-one",
+      "change": "The parked screens start one past the limit, so one screen more than the licences give stays live and can take new publications",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  const parked = new Set(inUse.slice(state.limit));",
+          "replace": "  const parked = new Set(inUse.slice(state.limit + 1));"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/publish-licence.test.ts",
+          "title": "[B26.6] parks the screens in use after the first as many as the licences give, in the order given"
+        },
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "284e96f67520f4c81ba50cc2c26dedb1a1da409f95752115348be42d29fd4f1b"
+    },
+    {
+      "id": "parked-order-not-the-list",
+      "change": "The screens in use are ordered newest first, so the screens added first are parked and the ones added last stay live: not the rule, and not the order the Screens list shows",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "     ORDER BY created_at, id`,",
+          "replace": "     ORDER BY created_at DESC, id`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "74d4dd89c5e467de3927f15df0150f5d6b42cb0aa457eb8b8003f540d1b7f3ba"
+    },
+    {
+      "id": "parked-tie-not-by-id",
+      "change": "Screens added at the same instant are ordered by id backwards, so the parked set no longer follows the Screens list on a tie",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "     ORDER BY created_at, id`,",
+          "replace": "     ORDER BY created_at, id DESC`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] breaks a tie on when screens were added by their id, as the Screens list does"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "c954dc6faeaf3b5ec50e4bb38d6538290f44acf4858f67764b838b4f54bade07"
+    },
+    {
+      "id": "parked-set-ignores-claims",
+      "change": "The parked set is built from live player registrations alone, not from sec.displays_in_use, so while a live screen's replacement player waits to collect (its old registration revoked at the claim) a parked screen moves up into its slot and can take a push: the rotation through free replacements",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  const ids = await displaysInUse(tx);",
+          "replace": "  const ids = (\n    await tx.query<{ display_id: string }>(\n      'SELECT display_id FROM player_registration WHERE org_id = app_org_id() AND revoked_at IS NULL',\n    )\n  ).rows.map((row) => row.display_id);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "f6c51a1e9efb56a0dfec3af03f3dc9d1e2ca138e1f4a6dcca2ec94ecc6142692"
+    },
+    {
+      "id": "displays-in-use-skips-claims",
+      "change": "sec.displays_in_use returns live players only, not displays whose new player has not collected its credential, so such a display drops out of the parked set's order",
+      "function": "sec.displays_in_use()",
+      "find": "    WHERE ps.org_id = v_org AND ps.status = 'claimed'",
+      "replace": "    WHERE ps.org_id = v_org AND ps.status = 'claimed' AND false",
+      "tests": [
+        {
+          "file": "packages/db/test/sec.integration.test.ts",
+          "title": "[B26.6] returns which displays it counts, each once: the player, the claim and the replacement, and none of another organisation"
+        },
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "1a9291f9c6720ddc14ccce056c93338a957e89a4d48e9b38929641df56de4cb4"
+    },
+    {
+      "id": "limit-drop-misses-a-top-up-end",
+      "change": "A coming drop of the limit is found only where a licence starts, never where one ends, so the end of a top-up while the base licence carries on parks screens with no warning in the session or the status view",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence.ts",
+          "find": "    if (inUse - limit > parked) {",
+          "replace": "    if (inUse - limit > parked && grants.some((grant) => grant.startsAt === at)) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] announces a top-up end that will park screens, names them, and parks exactly those when it comes"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "0b19a0daec1b695f6c2b25b32c64871b34798a27d4c95703fa16617be9a1c2b5"
+    },
+    {
+      "id": "emergency-parked-rule-unchecked",
+      "change": "A message of an active organisation is never restricted, so a Warning or a day-long message reaches parked screens, as many as the hourly limit allows",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  if (parking.parked.size === 0) return null;",
+          "replace": "  if (parking.parked.size >= 0) return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits a message that reaches a parked screen, and leaves one to live screens alone"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "472906eed56e04d50ea7d51bc9224de95fc2d0342921a2fd85d58e8777ffada6"
+    },
+    {
+      "id": "emergency-read-only-unrestricted",
+      "change": "A try-out or locked organisation's messages are not restricted, so it can send any severity for a day at a time, a free sign",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  if (parking.state.state !== 'active') return { kind: 'read_only' };",
+          "replace": "  if (parking.state.state !== 'active') return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "c3e63746a2a21bdd8eb5039c300e0a5588db2e49c758d76269f4f7070dc4b82e"
+    },
+    {
+      "id": "emergency-restricted-count-unchecked",
+      "change": "The count lets a restricted message through while 3 were already sent in the last 24 hours, so a fourth (and, sent together, more) reaches parked screens or a read-only organisation's screens",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "              if (today.n >= LICENCE_RESTRICTED_EMERGENCY.perDay) {",
+          "replace": "              if (today.n > LICENCE_RESTRICTED_EMERGENCY.perDay) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits a message that reaches a parked screen, and leaves one to live screens alone"
+        },
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "d3feed70999e2e366843a153da8db9cde886b818acfd2cdd77e6ea6bcddbdc19"
+    },
+    {
+      "id": "emergency-window-shortened",
+      "change": "The count looks back one hour, not 24, so 3 restricted messages an hour, 72 a day, reach parked screens",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "       AND m.created_at > now() - interval '24 hours'",
+          "replace": "       AND m.created_at > now() - interval '1 hour'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] counts only the last 24 hours, and only Emergency messages, so earlier notices use up nothing"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "9f6a1810d854e1e50ce286ca7da869a75f2596ed9790f154a2dc9dd8f015eb7b"
+    },
+    {
+      "id": "emergency-count-takes-every-severity",
+      "change": "The count takes messages of every severity, so routine notices and warnings sent before screens were parked use up the 3 a day and an organisation cannot send a real Emergency",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "AND m.severity = $3",
+          "replace": "AND (m.severity = $3 OR m.severity IS DISTINCT FROM $3)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] counts only the last 24 hours, and only Emergency messages, so earlier notices use up nothing"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "f127aa9dab32736e8a4b1b833d222fc417cfbae1b144c8b5012aa195835e71c7"
     }
   ]
 }

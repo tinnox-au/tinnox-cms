@@ -16,6 +16,14 @@ import { WayfindingRefSchema } from './wayfinding-v2.ts';
  * references.
  */
 
+/**
+ * The public map API (docs/wayfinding-plan.md section 6.3): a third public prefix, forwarded
+ * only by the map host's edge. No session, no cookie and no device credential is read under it.
+ * Here, not in ./routes.ts, so the map page's bundle carries no other route (`ROUTES.mapOpen`).
+ */
+export const MAP_PREFIX = '/map/v1';
+export const MAP_OPEN_PATH = `${MAP_PREFIX}/open`;
+
 /** A map's name in the portal. Twin of `wayfinding_map_name_length`. */
 export const WAYFINDING_MAP_NAME_MAX_LENGTH = ABSOLUTE.maxNameLength;
 

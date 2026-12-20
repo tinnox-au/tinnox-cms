@@ -329,9 +329,105 @@ export const licenceBannerWords = {
   }),
 } as const;
 
+/**
+ * The Screens page's notices about parked screens (docs/licence-parked-screens-design.md sections
+ * 3.9 and 3.10), read as the licence banner's are: `line` with `<Guidance>` by screen.pair, whose
+ * action (disconnecting screens, which Editors, Admins and Owners may do) follows the fact for
+ * those who can; then `ask` by member.manage, whom to ask, for them. A Viewer reads the fact alone.
+ * These are this build's rows of the one banner table (shared decision 9 of the later licence
+ * phases). The numbers and the names come written: lib/licence.ts writes them.
+ */
+export interface ParkingWords {
+  readonly line: Guided;
+  readonly ask: Guided;
+}
+
+const askTinnoxForLicences = (to: string): Guided => ({
+  fact: '',
+  action: `Or ask TINNOX ${to}.`,
+  otherwise: `${LICENCE_MANAGERS} can ask TINNOX ${to}.`,
+});
+
+export const parkingWords = {
+  /** Over the limit now: "25 screens are connected and this organisation has 20 screen licences." */
+  over: (inUse: string, licences: string, parked: string, one: boolean): ParkingWords => ({
+    line: {
+      fact: `${inUse} screens are connected and this organisation has ${licences}. ${parked}: ${one ? 'it keeps playing what it has, and nothing new can be pushed to it' : 'they keep playing what they have, and nothing new can be pushed to them'}. No other screen can be paired.`,
+      action: 'Disconnect screens that are no longer used to unpark the others.',
+    },
+    ask: askTinnoxForLicences('for more licences'),
+  }),
+  /**
+   * A coming drop of the limit, from 14 days before it: `parked` is "the screen added last" or
+   * "the 5 screens added last" ("one more screen" or "2 more screens" while some are parked
+   * already), `one` says whether it is one, and `which` follows it (the names, or where they are
+   * named).
+   */
+  coming: (
+    day: string,
+    licences: string,
+    inUse: string,
+    parked: string,
+    one: boolean,
+    which: string,
+  ): ParkingWords => ({
+    line: {
+      fact: `From ${day} this organisation will have ${licences}, and ${inUse} screens are connected. If nothing changes, ${parked} will be parked${which}. ${one ? 'It will keep playing what it has, but nothing new can be pushed to it' : 'They will keep playing what they have, but nothing new can be pushed to them'}.`,
+      action: 'Disconnect screens that are no longer used before then to keep the others live.',
+    },
+    ask: askTinnoxForLicences('to keep more licences'),
+  }),
+} as const;
+
 /** The empty list of alert addresses: the add button is the step, while a licence lets one add. */
 export const ALERT_ADDRESSES_EMPTY: Guided = {
   fact: '',
   action: 'Add an address to receive an e-mail when a screen stops reporting.',
   otherwise: 'An address added here receives an e-mail when a screen stops reporting.',
+};
+
+// ---------------------------------------------------------------------------
+// Apps › Wayfinding (CMS-116, step 2.4): maps by `map.write`, publishing by `map.publish` (Admin
+// and Owner, decision W4), links by `map.link`.
+
+/** The empty list of maps. */
+export const WAYFINDING_MAPS_EMPTY: Guided = {
+  fact: '',
+  action:
+    'Create a map, import its file, then publish it and make a link whose code visitors scan.',
+  otherwise: 'An editor creates maps and imports their files.',
+};
+
+/** A map with no version yet. */
+export const MAP_NO_VERSIONS: Guided = {
+  fact: 'This map has no version yet.',
+  action: 'Import the map file to make a draft.',
+  otherwise: 'An editor imports the map file.',
+};
+
+/** A draft newer than what visitors see, for the reader who may or may not publish it. */
+export const MAP_DRAFT_WAITING: Guided = {
+  fact: 'A draft is not published yet: visitors do not see it.',
+  action: 'Publish it once you have checked what visitors will see.',
+  otherwise: 'An Admin or Owner publishes it.',
+};
+
+/** A map with no link yet. */
+export const MAP_NO_LINKS: Guided = {
+  fact: 'This map has no link yet.',
+  action: 'Make a link, then print its code where visitors start.',
+  otherwise: 'An editor makes links and prints their codes.',
+};
+
+/** Under a link's address, in the code dialog: who may stop the link (`map.link`, remove). */
+export const LINK_ADDRESS_KEY: Guided = {
+  fact: 'Share the address only where the code may be seen.',
+  action: 'To stop it, revoke the link.',
+  otherwise: 'An editor revokes the link to stop it.',
+};
+
+/** The public title in the details dialog, for a reader who may not change it (W4). */
+export const MAP_PUBLIC_TITLE_HINT: Guided = {
+  fact: 'Visitors see this title at the top of the map.',
+  otherwise: 'An Admin or Owner changes it.',
 };

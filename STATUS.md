@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 123
+next_id: 129
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -81,12 +81,18 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
-| CMS-122 | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | Michael 20 Dec | #222 | 20 Dec |
+| CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
+| CMS-126 | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | Michael 20 Dec | #229 | 20 Dec |
+| CMS-128 | Dependabot offers no major PostgreSQL, Node image or @types/node updates; a runtime major stays a decision | Michael 20 Dec | #238 | 20 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-127 | 20 Dec | Dependabot version updates: weekly grouped PRs for npm, actions, base and compose images, with a 7-day cooldown on new releases | #230 |
+| CMS-125 | 20 Dec | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | #227 |
+| CMS-124 | 20 Dec | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
+| CMS-122 | 20 Dec | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
 | CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
 | CMS-105 | 20 Dec | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
 | CMS-120 | 19 Dec | Quality job in three parallel parts behind a summary of the same name (about 6 minutes instead of 12 to 14) | #218 |
@@ -332,6 +338,8 @@ from: CMS-59
 - 18 Dec: 18 Dec: three root keys made in PIV slot 9c of YubiKeys A, B, C (Ed25519, PIN and touch always); each attestation checked against the key's own F9 certificate. Public halves and attestations in ~/tinnox-keys/roots. Next: YubiKey signing in the release tool.
 - 18 Dec: 18 Dec, Michael: accepts RES-139 (what the YubiKey roots leave, design 18.7), review 18 Mar 2027; NFC off on all three keys; before the real key set, find a USB setup that sees two YubiKeys at once and test a two-key run. B and C signed through the tool; wrong PIN and missed touch shown.
 - 19 Dec: 19 Dec: two-key run shown on hardware. Michael chose key set version 1 (the test host keeps the dev root's keyset-1) and OTP off on all three keys. PR 213 puts the hardware roots and the signed set in infra/player-image/trust. Then: reflash pilots, destroy pilot-root.pem (ends RES-110).
+- 20 Dec: bench Pi 5 reflashed and playing; pilot-root.pem destroyed. Michael: "Remove the switch": PR 231 ends RES-110. Open: RES-111, Michael's call.
+- 20 Dec: Michael: "End RES-111 here": PR 231 ends RES-111 too (a field image refuses the launcher's test limits by its own gate).
 
 ### CMS-65
 from: CMS-45
@@ -645,3 +653,26 @@ PR 218 CI: the slowest part, the unit tests, took 6m31s against 12 to 14.5 minut
 
 **Evidence**
 Merged with all 15 checks green. Full CI=true npm test passed 11,816 tests. A throwaway flaky test was red when not listed and green when quarantined. Three entries owned by Michael, review 18 Jan 2027.
+
+### CMS-122
+
+**Evidence**
+Merged with all 13 checks green, including the four e2e parts. The new component test fails on all eight pages without the fix and passes with it; npm run test:component passed 1,783 tests.
+
+### CMS-123
+from: CMS-121
+
+### CMS-124
+
+**Evidence**
+Merged with every check green. The summary merged both parts: 103 files and 1,993 tests, floor checked, no findings. Parts took 4.6 and 10.2 minutes against 11.6 in one job; the backup and restore test bounds part 2.
+
+### CMS-125
+
+**Evidence**
+Merged with all 15 checks green. Integration halves took 5.4 and 6.8 minutes (were 4.6 and 10.2); the merge held 103 files and 1,994 tests with the floor checked.
+
+### CMS-127
+
+**Evidence**
+Merged with every check green. Dependabot accepted the config: all four ecosystems ran on main and opened five grouped PRs within seven minutes, Dockerfile.web included.

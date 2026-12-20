@@ -1,0 +1,17 @@
+# The weekly discovery run of Semantic SAST (.github/workflows/sast.yml, SAST plan Phase 0 step 1):
+# the whole security-extended suite on main, for triage only. Its alerts keep a category of their
+# own, apart from the targeted queries' (targeted.yml).
+name: TINNOX discovery SAST
+disable-default-queries: true
+queries:
+  - uses: security-extended
+# Production code only, as in targeted.yml.
+paths-ignore:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'tests/**'
+  - '**/test/**'
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+  - '**/*.test-support.ts'
+  - '**/*.test-support.tsx'

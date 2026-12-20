@@ -85,17 +85,24 @@ export function isRoleRefusal(value: unknown): value is ApiRequestError {
   );
 }
 
-/** The API's codes of a refusal by the organisation's licence (licence spec 6.5). */
+/**
+ * The API's 409 codes of a refusal by the organisation's licence (licence spec 6.5), and of an
+ * emergency message the licence's limits refuse (docs/licence-parked-screens-design.md section
+ * 3.12).
+ */
 const LICENCE_REFUSALS: ReadonlySet<ClientErrorCode> = new Set([
   'licence_required',
   'licence_limit_reached',
+  'licence_restricted',
 ]);
 
 /**
- * The API refused the request because of the organisation's licence: a 409 `licence_required`
- * or `licence_limit_reached`, or a publish refused with 422 `publication_rejected` whose issues
- * carry `licence_required` (docs/licence-phase-1-build-spec.md sections 6.3 and 6.5). Never a
- * 403: the session's licence summary says why, so the portal reads it again.
+ * The API refused the request because of the organisation's licence: a 409 `licence_required`,
+ * `licence_limit_reached` or `licence_restricted`, or a publish refused with 422
+ * `publication_rejected` whose issues carry `licence_required` or `screen_parked`
+ * (docs/licence-phase-1-build-spec.md sections 6.3 and 6.5; docs/licence-parked-screens-design.md
+ * sections 3.3 and 3.12). Never a 403: the session's licence summary says why, so the portal
+ * reads it again.
  */
 export function isLicenceRefusal(value: unknown): value is ApiRequestError {
   return licenceRefusalOf(value) !== null;
@@ -103,23 +110,28 @@ export function isLicenceRefusal(value: unknown): value is ApiRequestError {
 
 /**
  * Why the licence refused the request (`isLicenceRefusal`): `licence_limit_reached` (the pairing
- * claim of an active organisation at its screen limit) or `licence_required` (the organisation
- * is in try-out or locked); null for any other answer.
+ * claim of an active organisation at its screen limit), `licence_restricted` (an emergency
+ * message outside the licence's limits), `screen_parked` (a publish to a parked screen) or
+ * `licence_required` (the organisation is in try-out or locked); null for any other answer.
  */
 export function licenceRefusalOf(value: unknown): LicenceRefusal | null {
   if (!isApiRequestError(value) || !value.fromApi) return null;
   if (value.status === 409 && LICENCE_REFUSALS.has(value.code)) {
-    return value.code === 'licence_limit_reached' ? 'licence_limit_reached' : 'licence_required';
+    return value.code === 'licence_limit_reached' || value.code === 'licence_restricted'
+      ? value.code
+      : 'licence_required';
   }
-  return value.status === 422 &&
-    value.code === 'publication_rejected' &&
-    value.details.some((detail) => detail.code === 'licence_required')
-    ? 'licence_required'
-    : null;
+  if (value.status !== 422 || value.code !== 'publication_rejected') return null;
+  if (value.details.some((detail) => detail.code === 'licence_required')) return 'licence_required';
+  return value.details.some((detail) => detail.code === 'screen_parked') ? 'screen_parked' : null;
 }
 
-/** The code of a refusal by the licence: whether the organisation is not active, or at its limit. */
-export type LicenceRefusal = 'licence_required' | 'licence_limit_reached';
+/**
+ * The code of a refusal by the licence: whether the organisation is not active, at its limit,
+ * the screen is parked, or an emergency message is outside the licence's limits.
+ */
+export type LicenceRefusal =
+  'licence_required' | 'licence_limit_reached' | 'licence_restricted' | 'screen_parked';
 
 /**
  * True when the request may or may not have been carried out by the server:

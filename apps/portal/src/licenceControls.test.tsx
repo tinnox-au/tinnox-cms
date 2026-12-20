@@ -274,7 +274,7 @@ describe('an active organisation as its Owner', () => {
     vi.mocked(api.listDisplays).mockResolvedValue(many);
     const screen = await open('/screens', {
       ...ACTIVE_LICENCE,
-      screens: { limit: 1000, inUse: 1000 },
+      screens: { limit: 1000, inUse: 1000, drop: null },
     });
     await expect
       .element(screen.getByTestId('screens-count'))
@@ -293,12 +293,37 @@ describe('an active organisation as its Owner', () => {
     await expect
       .element(screen.getByTestId('screens-over-limit'))
       .toHaveTextContent(
-        'Over the screen limitMore screens are connected than the licences cover, so no other screen can be paired.',
+        `Screens parked${PARKED_FACT} Disconnect screens that are no longer used to unpark the others. Or ask TINNOX for more licences.`,
       );
     // Not in the sticky header: in the page's main column.
     expect(
       screen.getByTestId('screens-over-limit').element().closest('.tx-page-header'),
     ).toBeNull();
+  });
+});
+
+/** What everyone reads of an organisation of 37 screens on 20 licences (parked screens, 3.9). */
+const PARKED_FACT =
+  '37 screens are connected and this organisation has 20 screen licences. The 17 screens added last are parked: they keep playing what they have, and nothing new can be pushed to them. No other screen can be paired.';
+
+describe('over the screen limit, the words by role (parked screens, section 3.9)', () => {
+  it('tells an Editor what to do and who can ask TINNOX', async () => {
+    const editor = await open('/screens', OVER_LIMIT_LICENCE, 'editor');
+    await expect
+      .element(editor.getByTestId('screens-over-limit'))
+      .toHaveTextContent(
+        `Screens parked${PARKED_FACT} Disconnect screens that are no longer used to unpark the others. An Owner or an Admin of this organisation can ask TINNOX for more licences.`,
+      );
+  });
+
+  it('tells a Viewer only the fact', async () => {
+    const viewer = await open('/screens', OVER_LIMIT_LICENCE, 'viewer');
+    await expect
+      .element(viewer.getByTestId('screens-over-limit'))
+      .toHaveTextContent(`Screens parked${PARKED_FACT}`);
+    expect(viewer.getByTestId('screens-over-limit').element().textContent).toBe(
+      `Screens parked${PARKED_FACT}`,
+    );
   });
 });
 

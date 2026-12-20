@@ -96,9 +96,9 @@ const PG =
 // The browser apps' sentence is true for their Node build files too (vite.config.ts, build/).
 const PG_BROWSER =
   /^(?!.*@tinnox\/db).*Only packages\/db talks to PostgreSQL, and apps\/(portal|player-web) has no database connection\. Its browser code calls the API through apps\/(portal\/src\/api|player-web\/src\/platform\/api\.ts); its build files .* run in Node/;
-// The wayfinding page calls no API in stage 1A: it reads its map files from its own origin.
+// The wayfinding page calls only its own origin: POST /map/v1/open, and the development map files.
 const PG_WAYFINDING =
-  /^(?!.*@tinnox\/db).*Only packages\/db talks to PostgreSQL, and apps\/wayfinding-web has no database connection\. Its browser code calls no API: it reads the map files of its own origin through apps\/wayfinding-web\/src\/platform\/map-source\.ts; its build files \(vite\.config\.ts, build\/\) run in Node/;
+  /^(?!.*@tinnox\/db).*Only packages\/db talks to PostgreSQL, and apps\/wayfinding-web has no database connection\. Its browser code calls only its own origin, through apps\/wayfinding-web\/src\/platform\/map-source\.ts \(openMap, loadMap\); its build files \(vite\.config\.ts, build\/\) run in Node/;
 const BROWSER_LAYER =
   /may import only .* Its browser code calls the API through .*; its build files/;
 const PG_WORKER =
@@ -361,7 +361,7 @@ const ROWS: readonly {
     forbidden: [
       [
         '@tinnox/app-render',
-        /apps\/wayfinding-web may import only @tinnox\/contracts, @tinnox\/domain from @tinnox\/\* .* Its browser code calls no API/,
+        /apps\/wayfinding-web may import only @tinnox\/contracts, @tinnox\/domain from @tinnox\/\* .* Its browser code calls only its own origin/,
       ],
       ['@tinnox/player-web', APP],
       ['node:fs', BROWSER],

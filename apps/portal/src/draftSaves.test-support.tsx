@@ -29,6 +29,9 @@ import type {
   ScheduleSummaryDto,
   SiteDto,
   TagDto,
+  WayfindingLinkDto,
+  WayfindingMapDto,
+  WayfindingVersionDto,
   WebPageDto,
 } from '@tinnox/contracts';
 import { useState, type ReactElement } from 'react';
@@ -41,6 +44,18 @@ import { AppEditor } from './features/apps/AppEditor.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
+import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
+import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
+import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
+import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
+import {
+  inventedMap,
+  inventedPreview,
+  wayfindingLink,
+  wayfindingMap,
+  wayfindingVersion,
+} from './features/wayfinding/wayfinding.test-support.ts';
 import { DisplayDetailPage } from './features/displays/DisplayDetailPage.tsx';
 import { DisplayWizardPage } from './features/displays/DisplayWizardPage.tsx';
 import { ScreensList } from './features/displays/list/ScreensList.tsx';
@@ -512,6 +527,13 @@ const noop = () => undefined;
 const WEB_PAGE_IMAGES = {
   status: 'ready',
   data: [media(1, 'image')],
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
+/** The sites a wayfinding map's site is chosen from (CMS-116). */
+const WAYFINDING_SITES = {
+  status: 'ready',
+  data: [SITE],
   refreshError: null,
   fetchedAt: 0,
 } as const;
@@ -2170,6 +2192,263 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // The dialog closes once the change was saved.
       settled: async (screen) => {
         await expect.element(screen.getByTestId('web-page-name')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  // ---- wayfinding maps (CMS-116) ----
+  'features/wayfinding/CreateMapDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Create wayfinding map',
+      path: '/apps/wayfinding',
+      at: '/apps/wayfinding',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <CreateMapDialog
+              open={open}
+              onClose={onClose}
+              onReread={hostReread}
+              sites={WAYFINDING_SITES}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createWayfindingMap).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingMapDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-create-name'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-create-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('wayfinding-create-name').fill('North campus');
+        await screen.getByTestId('wayfinding-create-title').fill('North campus');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('wayfinding-create-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('wayfinding-create-name')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-create-submit'),
+      // The answer of `POST /api/wayfinding/maps`: a new map with the name that was sent.
+      answer: (args) => wayfindingMap(9, { name: String(bodyOf(args, 0)['name']) }),
+      unsaved: (screen) => differs(screen.getByTestId('wayfinding-create-name'), ''),
+      failureTitle: 'The map was not created',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The new map's page opens.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByText(`Landed on /apps/wayfinding/${wayfindingMap(9).id}`))
+          .toBeVisible();
+      },
+    },
+  ],
+  'features/wayfinding/MapDetailsDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Edit wayfinding map details',
+      patch: {
+        sends: ['name'],
+        other: {
+          change: (screen) => screen.getByTestId('wayfinding-details-title').fill('Open day map'),
+          sends: ['publicTitle'],
+        },
+        movedUnder: HELD_AT_OPENING,
+      },
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <MapDetailsDialog
+              map={open ? wayfindingMap(1) : null}
+              titleEditable
+              sites={WAYFINDING_SITES}
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.patchWayfindingMap).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingMapDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-details-name'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-details-dialog'),
+      change: (screen) => screen.getByTestId('wayfinding-details-name').fill('South campus'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('wayfinding-details-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('wayfinding-details-name')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-details-submit'),
+      // The answer of `PATCH /api/wayfinding/maps/:id`: the map with what was sent.
+      answer: (args) => ({ ...wayfindingMap(1), ...bodyOf(args, 1) }),
+      // Save is offered exactly while the form differs from the map it opened with.
+      unsaved: (screen) => offered(screen.getByTestId('wayfinding-details-submit')),
+      failureTitle: 'The map was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('wayfinding-details-name')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/ImportMapDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Import a wayfinding map file',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <ImportMapDialog
+              map={open ? wayfindingMap(1) : null}
+              onClose={onClose}
+              onImported={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-import-file'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-import-dialog'),
+      // A file picked and checked in the browser: Import is offered once the check has passed.
+      change: async (screen) => {
+        await userEvent.upload(
+          screen.getByTestId('wayfinding-import-file'),
+          new File([JSON.stringify(inventedMap())], 'yard.json', { type: 'application/json' }),
+        );
+        await expect.element(screen.getByTestId('wayfinding-import-summary')).toBeVisible();
+      },
+      changeAgain: (screen) =>
+        userEvent.upload(
+          screen.getByTestId('wayfinding-import-file'),
+          new File(['{}'], 'other.json', { type: 'application/json' }),
+        ),
+      read: (screen) => screen.getByTestId('wayfinding-import-result').query()?.textContent ?? '',
+      saveButton: (screen) => screen.getByTestId('wayfinding-import-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('wayfinding-import-summary').query() !== null,
+      failureTitle: 'The map was not imported',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('wayfinding-import-file')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/PublishMapDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Publish a wayfinding map',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <PublishMapDialog
+              map={wayfindingMap(1)}
+              target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
+              links={[]}
+              onClose={onClose}
+              onPublished={() => undefined}
+              onStale={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.publishWayfindingMap).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingMapDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-publish-confirm'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-publish-dialog'),
+      // The confirmation of W4, ticked: the one field of the form.
+      change: (screen) => screen.getByTestId('wayfinding-publish-confirm').click(),
+      changeAgain: (screen) => screen.getByTestId('wayfinding-publish-confirm').click(),
+      read: (screen) => {
+        const box = screen.getByTestId('wayfinding-publish-confirm').query();
+        return box instanceof HTMLInputElement ? String(box.checked) : '';
+      },
+      saveButton: (screen) => screen.getByTestId('wayfinding-publish-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/publish`: the map, now published.
+      answer: () => wayfindingMap(1, { publishedVersionId: wayfindingVersion(1).id }),
+      unsaved: (screen) => {
+        const box = screen.getByTestId('wayfinding-publish-confirm').query();
+        return box instanceof HTMLInputElement && box.checked;
+      },
+      failureTitle: 'The map was not published',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-publish-confirm'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/CreateLinkDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Make a wayfinding map link',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <CreateLinkDialog
+              map={open ? wayfindingMap(1) : null}
+              places={inventedPreview().preview.places}
+              onClose={onClose}
+              onCreated={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createWayfindingLink).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingLinkDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-link-label'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-link-dialog'),
+      change: (screen) => screen.getByTestId('wayfinding-link-label').fill('Gate 3 sign'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('wayfinding-link-label'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('wayfinding-link-label')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-link-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/links`: the link with the label sent.
+      answer: (args) => wayfindingLink(5, { label: String(bodyOf(args, 1)['label']) }),
+      unsaved: (screen) => differs(screen.getByTestId('wayfinding-link-label'), ''),
+      failureTitle: 'The link was not made',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('wayfinding-link-label')).not.toBeInTheDocument();
       },
     },
   ],

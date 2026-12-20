@@ -13,6 +13,7 @@ import {
   type AlertRecipientDto,
   type AppDto,
   type AuditEventDto,
+  type DeliveryStatusView,
   type DisplayDto,
   type FolderDto,
   type InviteDto,
@@ -27,7 +28,7 @@ import {
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, vi } from 'vitest';
-import type { Locator } from 'vitest/browser';
+import { userEvent, type Locator } from 'vitest/browser';
 import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
 import { AuditDetailDialog } from './features/audit/AuditDetailDialog.tsx';
@@ -36,6 +37,22 @@ import { DeleteAppDialog } from './features/apps/DeleteAppDialog.tsx';
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { DeleteWebPageDialog } from './features/webPages/DeleteWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
+import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
+import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
+import { DeleteMapDialog } from './features/wayfinding/DeleteMapDialog.tsx';
+import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
+import { LinkCodeDialog } from './features/wayfinding/LinkCodeDialog.tsx';
+import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
+import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
+import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
+import {
+  inventedMap,
+  inventedPreview,
+  wayfindingLink,
+  wayfindingMap,
+  wayfindingVersion,
+} from './features/wayfinding/wayfinding.test-support.ts';
 import { EndPairingDialog } from './features/displays/detail/ScreenDetail.tsx';
 import { DeleteScreenDialog } from './features/displays/DeleteScreenDialog.tsx';
 import { ClearEmergencyDialog } from './features/emergency/ClearEmergencyDialog.tsx';
@@ -78,6 +95,7 @@ import { NameDialog } from './features/users/NameDialog.tsx';
 import { RoleDialog } from './features/users/RoleDialog.tsx';
 import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/users/UsersPage.tsx';
 import type { AuditNames } from './lib/auditView.ts';
+import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
 import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
@@ -124,6 +142,7 @@ export interface ScreenLocators {
     options?: { name?: string | RegExp },
   ) => Locator;
   getByText: (text: string | RegExp) => Locator;
+  getByTestId: (id: string) => Locator;
 }
 
 /**
@@ -145,6 +164,14 @@ const WEB_PAGE_IMAGES = {
   fetchedAt: 0,
 } as const;
 const noop = () => undefined;
+
+/** The sites a wayfinding map's site is chosen from (CMS-116). */
+const WAYFINDING_SITES = {
+  status: 'ready',
+  data: [{ id: ID(9), name: 'Head office', timezone: 'Australia/Melbourne' }],
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
 
 /** What a dialog that reads the push plan sees: no plan yet, and controls that do nothing. */
 const PUSH: PushContextValue = {
@@ -327,6 +354,57 @@ export const PUSH_PLAN: PushPlanResponse = {
   ],
   pendingCount: 1,
 };
+
+/**
+ * The plan with a parked screen (docs/licence-parked-screens-design.md section 3.9): its own
+ * "Parked" group beside a blocked one.
+ */
+export const PARKED_PUSH_PLAN: PushPlanResponse = {
+  items: [
+    ...PUSH_PLAN.items,
+    {
+      display: { id: ID(4), name: 'Café' },
+      playlist: { id: ID(9), name: 'Café loop' },
+      schedule: null,
+      layout: null,
+      state: 'blocked',
+      issues: [{ path: 'playlist', code: 'playlist_empty', message: 'The playlist has no items.' }],
+      lastPushedAt: null,
+    },
+    {
+      display: { id: ID(5), name: 'Bar' },
+      playlist: { id: ID(8), name: 'Lobby loop' },
+      schedule: null,
+      layout: null,
+      state: 'blocked',
+      issues: [{ path: 'playlist', code: 'screen_parked', message: 'This screen is parked.' }],
+      lastPushedAt: T,
+    },
+  ],
+  pendingCount: 1,
+};
+
+/** A status view of a paired screen that is parked (parked screens section 3.1). */
+function parkedStatus(displayId: string): DeliveryStatusView {
+  return {
+    displayId,
+    paired: true,
+    registrationId: ID(5),
+    desired: null,
+    downloaded: null,
+    active: null,
+    playerState: 'playing',
+    staging: null,
+    lastHeartbeatAt: T,
+    stale: false,
+    staleAfterSeconds: 120,
+    errors: [],
+    summary: 'nothing_published',
+    parked: true,
+    parkedFrom: null,
+    asOf: T,
+  };
+}
 
 export const ALERT_RECIPIENT: AlertRecipientDto = {
   id: ID(70),
@@ -822,6 +900,39 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         },
         ready: (screen) => screen.getByRole('button', { name: 'Show on 2 screens' }),
       },
+      {
+        // A message to a parked screen (shared decision 5; parked screens section 3.12): the
+        // licence's limit over the form, its refusal at Review, and the chooser's caption.
+        dialog: 'SendEmergencyDialog',
+        name: 'send emergency message dialog, limited by the licence',
+        serve: () => {
+          serveLists();
+          vi.mocked(api.listTags).mockResolvedValue([]);
+          vi.mocked(api.listDisplayStatuses).mockResolvedValue([parkedStatus(ID(1))]);
+        },
+        element: () => (
+          <Host>
+            <SendEmergencyDialog open onClose={noop} onSent={noop} onReread={noop} />
+          </Host>
+        ),
+        act: async (screen) => {
+          await expect.element(screen.getByTestId('emergency-send-limit')).toBeVisible();
+          // Ticking the parked screen in the chooser keeps the limit, with the refusal under it.
+          const radio = screen
+            .getByText('Choose screens')
+            .element()
+            .closest('label')
+            ?.querySelector('input');
+          if (radio instanceof HTMLElement) radio.click();
+          await expect.element(screen.getByText(PARKED_CHOOSER_NOTE)).toBeVisible();
+          await screen.getByRole('checkbox', { name: /Lobby/ }).click();
+          await screen.getByRole('textbox', { name: /^Heading/ }).fill('Evacuate the building');
+          // Longer than a parked screen takes: Review refuses it.
+          await screen.getByTestId('emergency-send-duration').selectOptions('240');
+          await screen.getByRole('button', { name: 'Review' }).click();
+        },
+        ready: (screen) => screen.getByTestId('emergency-send-limit').getByRole('alert'),
+      },
     ],
   },
   'features/emergency/ClearEmergencyDialog.tsx': {
@@ -1117,6 +1228,246 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
     ],
   },
 
+  // ---- wayfinding maps (CMS-116) ----
+  'features/wayfinding/CreateMapDialog.tsx': {
+    scans: [
+      {
+        dialog: 'CreateMapDialog',
+        name: 'create wayfinding map dialog',
+        element: () => (
+          <Host>
+            <CreateMapDialog open sites={WAYFINDING_SITES} onClose={noop} onReread={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/MapDetailsDialog.tsx': {
+    scans: [
+      {
+        dialog: 'MapDetailsDialog',
+        name: 'wayfinding map details dialog',
+        element: () => (
+          <Host>
+            <MapDetailsDialog
+              map={wayfindingMap(1)}
+              titleEditable
+              sites={WAYFINDING_SITES}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'MapDetailsDialog',
+        name: 'wayfinding map details dialog, public title read-only',
+        element: () => (
+          <Host>
+            <MapDetailsDialog
+              map={wayfindingMap(1)}
+              titleEditable={false}
+              sites={WAYFINDING_SITES}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/ImportMapDialog.tsx': {
+    scans: [
+      {
+        dialog: 'ImportMapDialog',
+        name: 'wayfinding import dialog',
+        element: () => (
+          <Host>
+            <ImportMapDialog
+              map={wayfindingMap(1)}
+              onClose={noop}
+              onImported={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'ImportMapDialog',
+        name: 'wayfinding import dialog, faults listed',
+        element: () => (
+          <Host>
+            <ImportMapDialog
+              map={wayfindingMap(1)}
+              onClose={noop}
+              onImported={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        act: async () => {
+          const map = inventedMap();
+          // A place far from every path, which the checker refuses.
+          const places = map['places'] as { features: { geometry: { coordinates: number[] } }[] };
+          const kiosk = places.features[1];
+          if (kiosk !== undefined) kiosk.geometry.coordinates = [135.0009, -29.9996];
+          const input = document.querySelector('[data-testid="wayfinding-import-file"]');
+          if (!(input instanceof HTMLInputElement)) throw new Error('no file input');
+          await userEvent.upload(
+            input,
+            new File([JSON.stringify(map)], 'yard.json', { type: 'application/json' }),
+          );
+        },
+        ready: (screen) => screen.getByText(/Fix these faults in the map/),
+      },
+    ],
+  },
+  'features/wayfinding/PublishMapDialog.tsx': {
+    scans: [
+      {
+        dialog: 'PublishMapDialog',
+        name: 'wayfinding publish dialog',
+        element: () => (
+          <Host>
+            <PublishMapDialog
+              map={wayfindingMap(1)}
+              target={{ version: wayfindingVersion(1), checked: inventedPreview() }}
+              links={[]}
+              onClose={noop}
+              onPublished={noop}
+              onStale={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'PublishMapDialog',
+        name: 'wayfinding publish dialog, preview read from the server',
+        serve: () => {
+          vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
+        },
+        ready: (screen) => screen.getByText('Left out as hidden'),
+        element: () => (
+          <Host>
+            <PublishMapDialog
+              map={wayfindingMap(1)}
+              target={{ version: wayfindingVersion(1), checked: null }}
+              links={[]}
+              onClose={noop}
+              onPublished={noop}
+              onStale={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/WithdrawMapDialog.tsx': {
+    scans: [
+      {
+        dialog: 'WithdrawMapDialog',
+        name: 'wayfinding withdraw dialog',
+        element: () => (
+          <Host>
+            <WithdrawMapDialog
+              map={wayfindingMap(1, { publishedVersionId: wayfindingVersion(1).id })}
+              onClose={noop}
+              onChanged={noop}
+              onStale={noop}
+              returnFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/DeleteMapDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteMapDialog',
+        name: 'delete wayfinding map dialog',
+        element: () => (
+          <Host>
+            <DeleteMapDialog
+              map={wayfindingMap(1, { activeLinkCount: 2 })}
+              onClose={noop}
+              onDeleted={noop}
+              onReread={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/CreateLinkDialog.tsx': {
+    scans: [
+      {
+        dialog: 'CreateLinkDialog',
+        name: 'make wayfinding link dialog',
+        element: () => (
+          <Host>
+            <CreateLinkDialog
+              map={wayfindingMap(1)}
+              places={inventedPreview().preview.places}
+              onClose={noop}
+              onCreated={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/LinkCodeDialog.tsx': {
+    scans: [
+      {
+        dialog: 'LinkCodeDialog',
+        name: 'wayfinding link code dialog',
+        element: () => (
+          <Host>
+            <LinkCodeDialog link={wayfindingLink(1)} publicTitle="Campus 1" onClose={noop} />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'LinkCodeDialog',
+        name: 'wayfinding link code dialog, no map host',
+        element: () => (
+          <Host>
+            <LinkCodeDialog
+              link={wayfindingLink(1, { address: null })}
+              publicTitle="Campus 1"
+              onClose={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/RevokeLinkDialog.tsx': {
+    scans: [
+      {
+        dialog: 'RevokeLinkDialog',
+        name: 'revoke wayfinding link dialog',
+        element: () => (
+          <Host>
+            <RevokeLinkDialog
+              link={wayfindingLink(1)}
+              onClose={noop}
+              onRevoked={noop}
+              returnFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
   // ---- push and activity ----
   'features/push/PushDialog.tsx': {
     scans: [
@@ -1136,6 +1487,23 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           </Host>
         ),
         ready: (screen) => screen.getByText('Lobby'),
+      },
+      {
+        dialog: 'PushDialog',
+        name: 'push dialog (a parked screen)',
+        element: () => (
+          <Host>
+            <PushDialog
+              open
+              onClose={noop}
+              plan={PARKED_PUSH_PLAN}
+              planLoadedAt={Date.parse(T)}
+              planError={null}
+              reload={() => Promise.resolve()}
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByTestId('push-group-parked'),
       },
     ],
   },

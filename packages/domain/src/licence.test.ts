@@ -7,6 +7,8 @@ import {
   lastSydneyDayOf,
   licenceStateOf,
   licenceStatusOf,
+  limitDropsOf,
+  nextLimitDropOf,
   startOfSydneyDay,
   started,
   type LicenceGrant,
@@ -110,6 +112,98 @@ describe('licenceStateOf', () => {
   it('lets a longer overlapping licence extend activeUntil past a shorter one', () => {
     const result = licenceStateOf([grant(10, -30, 10), grant(5, 5, 90), grant(1, 80, 120)], NOW);
     expect(result).toMatchObject({ state: 'active', limit: 10, activeUntil: NOW + 120 * DAY });
+  });
+});
+
+describe('nextLimitDropOf (parked screens, design section 3.10)', () => {
+  it('finds the end of a top-up while the base licence carries on, with the limit from then', () => {
+    const base = grant(20, -100, 300);
+    const topUp = grant(5, -10, 10);
+    expect(nextLimitDropOf([base, topUp], NOW, 25)).toEqual({ at: NOW + 10 * DAY, limit: 20 });
+    // In any order.
+    expect(nextLimitDropOf([topUp, base], NOW, 25)).toEqual({ at: NOW + 10 * DAY, limit: 20 });
+  });
+
+  it('is null when the screens in use still fit after the change', () => {
+    expect(nextLimitDropOf([grant(20, -100, 300), grant(5, -10, 10)], NOW, 20)).toBeNull();
+    expect(nextLimitDropOf([grant(20, -100, 300), grant(5, -10, 10)], NOW, 0)).toBeNull();
+  });
+
+  it('counts a drop by how many more screens would be parked than are parked now', () => {
+    // Already over: 30 in use on 25 licences (5 parked); the top-up's end parks 5 more.
+    expect(nextLimitDropOf([grant(20, -100, 300), grant(5, -10, 10)], NOW, 30)).toEqual({
+      at: NOW + 10 * DAY,
+      limit: 20,
+    });
+    // A licence that starts adds screens, and its end only goes back to today's limit: no
+    // more screens are parked than now, so neither is a drop.
+    expect(nextLimitDropOf([grant(20, -100, 300), grant(5, 10, 20)], NOW, 30)).toBeNull();
+  });
+
+  it('is null when a renewal written ahead starts as the old licence ends', () => {
+    expect(nextLimitDropOf([grant(25, -100, 10), grant(25, 10, 400)], NOW, 25)).toBeNull();
+    // A smaller renewal is a drop, at the change.
+    expect(nextLimitDropOf([grant(25, -100, 10), grant(20, 10, 400)], NOW, 25)).toEqual({
+      at: NOW + 10 * DAY,
+      limit: 20,
+    });
+  });
+
+  it('is null for a drop to no licence at all, which is the lock, and for anything after it', () => {
+    expect(nextLimitDropOf([grant(25, -100, 10)], NOW, 25)).toBeNull();
+    // Cover runs out on day 10; a smaller licence from day 15 comes after the lock.
+    expect(nextLimitDropOf([grant(25, -100, 10), grant(5, 15, 400)], NOW, 25)).toBeNull();
+  });
+
+  it('is null unless the organisation is active now', () => {
+    expect(nextLimitDropOf([], NOW, 3)).toBeNull();
+    expect(nextLimitDropOf([grant(5, 1, 30)], NOW, 10)).toBeNull();
+    expect(nextLimitDropOf([grant(5, -30, -1)], NOW, 10)).toBeNull();
+  });
+
+  it('never counts a void licence, and takes the first of several drops', () => {
+    expect(
+      nextLimitDropOf([grant(20, -100, 300), grant(1000, -5, -5), grant(5, -10, 10)], NOW, 25),
+    ).toEqual({ at: NOW + 10 * DAY, limit: 20 });
+    expect(
+      nextLimitDropOf([grant(10, -100, 300), grant(5, -10, 30), grant(5, -10, 10)], NOW, 20),
+    ).toEqual({ at: NOW + 10 * DAY, limit: 15 });
+  });
+
+  it('refuses a count of screens in use that is not one', () => {
+    for (const inUse of [-1, 1.5, Number.NaN]) {
+      expect(() => nextLimitDropOf([grant(5, -1, 1)], NOW, inUse)).toThrow(RangeError);
+    }
+  });
+});
+
+describe('limitDropsOf: every coming drop, so each screen is warned before its own', () => {
+  it('lists each drop that parks more screens than any moment before it, in time order', () => {
+    // 25 in use on 15 + 5 + 5: the first top-up's end parks 5, the second's 5 more.
+    const grants = [grant(15, -100, 300), grant(5, -10, 10), grant(5, -10, 12)];
+    expect(limitDropsOf(grants, NOW, 25)).toEqual([
+      { at: NOW + 10 * DAY, limit: 20 },
+      { at: NOW + 12 * DAY, limit: 15 },
+    ]);
+    expect(nextLimitDropOf(grants, NOW, 25)).toEqual({ at: NOW + 10 * DAY, limit: 20 });
+  });
+
+  it('leaves out a later drop that parks no more than an earlier one did, after the limit rose between', () => {
+    // Day 5: 20 → parks 5. Day 7: a licence of 5 starts (back to 25). Day 9: it ends (20 again):
+    // no more than day 5 parked, so not a drop of its own. Day 11: 15 → parks 10.
+    const grants = [grant(15, -100, 300), grant(5, -10, 5), grant(5, -10, 11), grant(5, 7, 9)];
+    expect(limitDropsOf(grants, NOW, 25)).toEqual([
+      { at: NOW + 5 * DAY, limit: 20 },
+      { at: NOW + 11 * DAY, limit: 15 },
+    ]);
+  });
+
+  it('stops at the lock and is empty unless active', () => {
+    expect(limitDropsOf([grant(10, -10, 5), grant(5, 6, 30)], NOW, 10)).toEqual([]);
+    expect(limitDropsOf([grant(10, -10, 20), grant(5, -10, 5)], NOW, 15)).toEqual([
+      { at: NOW + 5 * DAY, limit: 10 },
+    ]);
+    expect(limitDropsOf([], NOW, 3)).toEqual([]);
   });
 });
 

@@ -4,16 +4,12 @@
  * build concrete paths and always percent-encode their arguments.
  */
 import { PLAYER_UPDATE_PATH } from './player-update.ts';
+import { MAP_OPEN_PATH } from './wayfinding-map.ts';
 
 const enc = encodeURIComponent;
 
 export const API_PREFIX = '/api';
 export const PLAYER_PREFIX = '/player';
-/**
- * The public map API (docs/wayfinding-plan.md section 6.3): a third public prefix, forwarded
- * only by the map host's edge. No session, no cookie and no device credential is read under it.
- */
-export const MAP_PREFIX = '/map/v1';
 
 export const ROUTES = Object.freeze({
   healthz: '/healthz',
@@ -175,6 +171,13 @@ export const ROUTES = Object.freeze({
   /** GET: the map's versions, newest first, never a document. POST: import one (the body is the document). */
   wayfindingMapVersionsPattern: '/api/wayfinding/maps/:id/versions',
   wayfindingMapVersions: (id: string) => `/api/wayfinding/maps/${enc(id)}/versions`,
+  /**
+   * GET: a version's stored document, hidden features included (map.write: Editor and up), for
+   * the portal's publish preview and a link's starting places. A read: no audit row.
+   */
+  wayfindingMapVersionDocumentPattern: '/api/wayfinding/maps/:id/versions/:versionId/document',
+  wayfindingMapVersionDocument: (id: string, versionId: string) =>
+    `/api/wayfinding/maps/${enc(id)}/versions/${enc(versionId)}/document`,
   /** POST: publish a version (map.publish; 409 `stale` when another publish came first). */
   wayfindingMapPublishPattern: '/api/wayfinding/maps/:id/publish',
   wayfindingMapPublish: (id: string) => `/api/wayfinding/maps/${enc(id)}/publish`,
@@ -210,7 +213,7 @@ export const ROUTES = Object.freeze({
    * POST `{ token }`: public, the map page calls it with the token of its link
    * (`WayfindingOpenRequestSchema`). Every address that does not answer gets the same 404.
    */
-  mapOpen: `${MAP_PREFIX}/open`,
+  mapOpen: MAP_OPEN_PATH,
 });
 
 export const HEADERS = Object.freeze({

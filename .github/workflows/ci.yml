@@ -43,7 +43,7 @@ jobs:
           # merge-base on a pull request or branch push, and main's first-parent history on main.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -107,7 +107,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -158,15 +158,28 @@ jobs:
           done
           echo "every part passed"
 
-  integration:
-    name: Integration and security-boundary tests (PostgreSQL, API, media worker)
+  # The integration tests run in two parts on separate runners, each with a stack of its own, so
+  # they take about as long as the slower part, not the sum (about 10 minutes of tests in one job
+  # until 20 December 2026). --shard splits them by run time (scripts/lib/integration-parts.ts):
+  # part 1 runs the slowest files that file lists, about half the time between them, and part 2
+  # every other file, so a new file needs no entry. Each part writes a blob report, and job
+  # integration merges them under the check name the ruleset on main requires. No `if:` or
+  # `needs`, and `fail-fast: false`, so both parts run on every pull request and each reports its
+  # own failures.
+  # scripts/lib/ci-workflow-check.ts (run by `npm run check:docs`) holds this shape.
+  integration-part:
+    name: Integration and security-boundary tests, part ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -183,13 +196,84 @@ jobs:
       # It reads .env and infra/.generated from npm run setup and prints no secret. It waits
       # for the next 30-second one-time code once, so it takes up to about a minute. The name
       # carries the control id it proves (docs/security/controls.json, B1.1), and check:controls
-      # fails when that control's command is not this step's.
+      # fails when that control's command is not this step's. Both parts run it, against their
+      # own Keycloak.
       - name: 'Real Keycloak sign-in: password and one-time code [B1.1]'
         run: npm run verify:oidc
         timeout-minutes: 3
       - run: npm run fixtures
       # The vitest global setup rebuilds tinnox_test from db/migrations before the tests run.
-      - run: npm run test:integration
+      # --shard picks the part's files; VITEST_SHARD adds the blob report (.vitest/blob) that job
+      # integration merges (vitest.config.ts). The results check still fails the part on a skipped
+      # or flaky test. Control F4 names this command (docs/security/controls.json).
+      - run: npm run test:integration -- --shard="$VITEST_SHARD"
+        env:
+          VITEST_SHARD: ${{ matrix.part }}/2
+      # One artifact per part, which job integration fetches by its name. A re-run replaces the
+      # part's file (`overwrite`). It holds test names, outcomes, times, what the tests print and,
+      # on a failing run, each error's message and stack; the job log shows the same.
+      - name: Keep the part's blob report (test names, outcomes and failure messages)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-part-blob-${{ matrix.part }}
+          path: .vitest/blob/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  # The check the ruleset on main requires (and Deploy's guard, scripts/lib/deploy-guard.ts). One
+  # plain job with a fixed name, because GitHub adds the matrix values to a matrix job's check
+  # name. It needs the parts, so `if: always()` makes it run whatever they did: without it a
+  # failed, cancelled or skipped part would skip this job, and a required check whose job is
+  # skipped reports as passed. It merges the parts' blob reports with the results check, which
+  # counts the floor of tests/test-counts.json over both parts as over one whole run, and fails
+  # when a part's report is missing. Its last step fails unless every part passed.
+  integration:
+    name: Integration and security-boundary tests (PostgreSQL, API, media worker)
+    needs: integration-part
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Fetch the parts' blob reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: integration-part-blob-*
+          path: .vitest/blob
+          merge-multiple: true
+      # No database: a merge replays the parts' results through the config's reporters, with no
+      # global setup and no test run.
+      - name: The parts' reports, merged, hold every test file and the floor
+        if: ${{ !cancelled() }}
+        run: npx vitest --merge-reports
+      # The last word, also when the run was cancelled: a part that failed, was cancelled or did
+      # not run fails this check even when the merged reports look whole. needs.*.result is
+      # success only when every part of the matrix succeeded.
+      - name: Every part finished and passed
+        if: ${{ always() }}
+        env:
+          PARTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [ -z "$PARTS" ]; then
+            echo "::error::no part of the integration tests reported a result"
+            exit 1
+          fi
+          for result in $PARTS; do
+            if [ "$result" != success ]; then
+              echo "::error::the parts ended as: $PARTS. This check passes only when every part passed; see the part's job that did not pass in this run."
+              exit 1
+            fi
+          done
+          echo "every part passed"
 
   # The API as it ships (CMS-39). The jobs above test the source on the Node of .nvmrc through
   # vitest and tsx; Deploy ships an image in which Node 24 runs the same source with its own
@@ -208,7 +292,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -229,7 +313,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # Uses the pinned gitleaks container image directly (no marketplace action, no licence key).

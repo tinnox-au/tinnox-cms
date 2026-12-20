@@ -51,6 +51,8 @@ export const VITEST_PROJECT_FILES: Readonly<Record<VitestProject, ProjectFiles>>
       'apps/portal/src/**/*.test.tsx',
       // The player's tests that need a real browser API Node does not have (Cache Storage).
       'apps/player-web/src/**/*.browser.test.ts',
+      // The map page's start-up needs a document (apps/wayfinding-web/src/app.browser.test.ts).
+      'apps/wayfinding-web/src/**/*.browser.test.ts',
     ],
     // Vitest's default excludes, which name nothing under either directory.
     exclude: [],

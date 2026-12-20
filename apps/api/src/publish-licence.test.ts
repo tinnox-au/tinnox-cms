@@ -11,13 +11,18 @@ import { describe, expect, it } from 'vitest';
 import { COUNTING_LICENCE, readsLicences } from './change.test-support.ts';
 import type { AppContext } from './context.ts';
 import { HttpError } from './errors.ts';
-import type { LicenceRow } from './licence.ts';
+import { parkingOf, screenParkedMessage, type LicenceRow } from './licence.ts';
 import {
   auditRejectedPublication,
+  contentPathOf,
   issueDetails,
   licenceIssuesOf,
+  parkAssessment,
+  parkedIssues,
   publicationRejected,
-  readLicenceIssues,
+  readLicenceIssuesFor,
+  type DisplayAssessment,
+  type DisplayPlanRow,
 } from './publishing.ts';
 
 /** What the customer reads (spec 6.5), written out: the API's own constant would test itself. */
@@ -94,11 +99,139 @@ describe('licenceIssuesOf', () => {
   });
 });
 
-describe('readLicenceIssues on a connection', () => {
+/** A licence of `screens` screens that counts from 2026 to the start of 2028. */
+const licenceOf = (screens: number): LicenceRow => ({ ...COUNTING_LICENCE, screens });
+const AT = new Date('2027-06-01T00:00:00.000Z');
+/** Three screens in use, in the Screens list's order. */
+const IN_USE = [
+  '00000000-0000-4000-8000-0000000000d1',
+  '00000000-0000-4000-8000-0000000000d2',
+  '00000000-0000-4000-8000-0000000000d3',
+] as const;
+const [FIRST = '', SECOND = '', THIRD = ''] = IN_USE;
+
+/** What a person reads at a parked screen (section 3.3), written out. */
+const PARKED_SAYS = {
+  threeOverOne:
+    'This screen is parked: 3 screens are connected and this organisation has 1 screen licence, so the 2 added last are parked. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.',
+  threeOverTwo:
+    'This screen is parked: 3 screens are connected and this organisation has 2 screen licences, so the one added last is parked. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.',
+} as const;
+
+describe('parked screens (docs/licence-parked-screens-design.md sections 3.1 and 3.3)', () => {
+  it('[B26.6] parks the screens in use after the first as many as the licences give, in the order given', () => {
+    expect([...parkingOf([licenceOf(2)], IN_USE, AT).parked]).toEqual([THIRD]);
+    expect([...parkingOf([licenceOf(1)], IN_USE, AT).parked]).toEqual([SECOND, THIRD]);
+    expect([...parkingOf([licenceOf(3)], IN_USE, AT).parked]).toEqual([]);
+    expect([...parkingOf([licenceOf(10)], IN_USE, AT).parked]).toEqual([]);
+  });
+
+  it('names the screens each drop within 14 days will park, from the first drop that parks it, and never a screen parked already', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const at = (days: number) => new Date(AT.getTime() + days * DAY);
+    const licence = (screens: number, endDays: number): LicenceRow => ({
+      ...COUNTING_LICENCE,
+      licence_number: `TNX-0000-${String(screens)}${String(endDays).padStart(3, '0')}`,
+      screens,
+      ends_at: at(endDays),
+    });
+    const FOURTH = '00000000-0000-4000-8000-0000000000d4';
+    const four = [...IN_USE, FOURTH];
+    // Already over: 4 in use on a base of 2 and a top-up of 1 that ends in 10 days. The 4th is
+    // parked now; the top-up's end parks the 3rd, and only the 3rd is named.
+    const over = parkingOf([licence(2, 300), licence(1, 10)], four, AT);
+    expect([...over.parked]).toEqual([FOURTH]);
+    expect([...over.parkedFrom]).toEqual([[THIRD, at(10).getTime()]]);
+    expect(over.drop).toEqual({ at: at(10).getTime(), limit: 2 });
+    // Two drops in the window: each screen from the drop that parks it.
+    const two = parkingOf([licence(2, 300), licence(1, 5), licence(1, 12)], four, AT);
+    expect([...two.parked]).toEqual([]);
+    expect([...two.parkedFrom]).toEqual([
+      [FOURTH, at(5).getTime()],
+      [THIRD, at(12).getTime()],
+    ]);
+    // A drop past 14 days is not named yet.
+    const late = parkingOf([licence(2, 300), licence(1, 5), licence(1, 20)], four, AT);
+    expect([...late.parkedFrom]).toEqual([[FOURTH, at(5).getTime()]]);
+  });
+
+  it('parks nothing in try-out or while locked: the whole organisation is refused instead', () => {
+    expect(parkingOf([], IN_USE, AT)).toMatchObject({ state: { state: 'tryout' }, inUse: [] });
+    expect([...parkingOf([], IN_USE, AT).parked]).toEqual([]);
+    const locked = parkingOf([licenceOf(1)], IN_USE, new Date('2028-06-01T00:00:00.000Z'));
+    expect(locked.state.state).toBe('locked');
+    expect([...locked.parked]).toEqual([]);
+  });
+
+  it('says how many are connected, how many licences count and how many are parked, in the singular for one', () => {
+    expect(screenParkedMessage(3, 1)).toBe(PARKED_SAYS.threeOverOne);
+    expect(screenParkedMessage(3, 2)).toBe(PARKED_SAYS.threeOverTwo);
+  });
+
+  it('gives a parked screen one issue, screen_parked, at the path of what was to be published, and any other screen none', () => {
+    const parking = parkingOf([licenceOf(2)], IN_USE, AT);
+    for (const path of ['playlist', 'schedule', 'layout'] as const) {
+      const issues = parkedIssues(parking, THIRD, path);
+      expect(issues).toEqual([
+        { index: null, code: 'screen_parked', message: PARKED_SAYS.threeOverTwo, path },
+      ]);
+      const [detail] = issueDetails(issues);
+      expect(PushIssueSchema.safeParse(detail).success).toBe(true);
+      expect(parkedIssues(parking, FIRST, path)).toEqual([]);
+    }
+    expect(
+      auditRejectedPublication({
+        membershipId: MEMBER,
+        playlistId: PLAYLIST,
+        scheduleId: null,
+        layoutId: null,
+        displayId: THIRD,
+        issues: parkedIssues(parking, THIRD, 'playlist'),
+        via: 'publish',
+      }).detail,
+    ).toEqual({ displayId: THIRD, reasons: ['screen_parked'], via: 'publish' });
+  });
+
+  it('shows a parked screen with content in the push plan as blocked by screen_parked alone, with no draft, and leaves the rest as they are', () => {
+    const parking = parkingOf([licenceOf(2)], IN_USE, AT);
+    const display = (id: string) => ({ id, name: id }) as unknown as DisplayPlanRow;
+    const ref = { id: PLAYLIST, name: 'Menu' };
+    const assessment = (id: string, state: DisplayAssessment['state']): DisplayAssessment => ({
+      display: display(id),
+      playlist: state === 'nothing_assigned' ? null : ref,
+      schedule: null,
+      layout: null,
+      state,
+      draft: null,
+      issues: [],
+      current: null,
+    });
+    for (const state of ['never_pushed', 'changes', 'up_to_date', 'blocked'] as const) {
+      expect(parkAssessment(assessment(THIRD, state), parking), state).toEqual({
+        ...assessment(THIRD, state),
+        state: 'blocked',
+        issues: parkedIssues(parking, THIRD, 'playlist'),
+      });
+      expect(parkAssessment(assessment(FIRST, state), parking)).toEqual(assessment(FIRST, state));
+    }
+    // Nothing assigned: nothing to push, parked or not.
+    expect(parkAssessment(assessment(THIRD, 'nothing_assigned'), parking)).toEqual(
+      assessment(THIRD, 'nothing_assigned'),
+    );
+    expect(contentPathOf({ schedule: null, layout: { id: LAYOUT } })).toBe('layout');
+    expect(contentPathOf({ schedule: { id: SCHEDULE }, layout: null })).toBe('schedule');
+    expect(contentPathOf({ schedule: null, layout: null })).toBe('playlist');
+  });
+});
+
+describe('readLicenceIssuesFor on a connection', () => {
   const ORG = testOrgId('00000000-0000-4000-8000-000000000003');
 
-  /** A pool whose transaction answers the licence read with `rows`, and what it was sent. */
-  function poolAnswering(rows: readonly LicenceRow[]) {
+  /**
+   * A pool whose transaction answers the licence read with `rows`, which displays use a licence
+   * with `inUse` (sec.displays_in_use), and their order with the same list; and what it was sent.
+   */
+  function poolAnswering(rows: readonly LicenceRow[], inUse: readonly string[] = []) {
     const sent: string[] = [];
     const pool = {
       connect: () =>
@@ -108,7 +241,14 @@ describe('readLicenceIssues on a connection', () => {
           release: () => undefined,
           query: (text: string) => {
             sent.push(text);
-            return Promise.resolve({ rows: readsLicences(text) ? [...rows] : [] });
+            if (readsLicences(text)) return Promise.resolve({ rows: [...rows] });
+            if (text.includes('sec.displays_in_use()')) {
+              return Promise.resolve({ rows: inUse.map((id) => ({ display_id: id })) });
+            }
+            if (text.includes('ORDER BY created_at, id')) {
+              return Promise.resolve({ rows: inUse.map((id) => ({ id })) });
+            }
+            return Promise.resolve({ rows: [] });
           },
         }),
     } as unknown as Pool;
@@ -124,12 +264,12 @@ describe('readLicenceIssues on a connection', () => {
     // COUNTING_LICENCE counts from 2026 to the start of 2028.
     expect(
       await readOrg(db, ORG, (tx) =>
-        readLicenceIssues(tx, clockAt('2027-06-01T00:00:00.000Z'), 'playlist'),
+        readLicenceIssuesFor(tx, clockAt('2027-06-01T00:00:00.000Z'), DISPLAY, 'playlist'),
       ),
     ).toEqual([]);
     expect(
       await readOrg(db, ORG, (tx) =>
-        readLicenceIssues(tx, clockAt('2028-06-01T00:00:00.000Z'), 'layout'),
+        readLicenceIssuesFor(tx, clockAt('2028-06-01T00:00:00.000Z'), DISPLAY, 'layout'),
       ),
     ).toEqual(licenceIssuesOf('locked', 'layout'));
     expect(sent.filter(readsLicences)).toHaveLength(2);
@@ -139,8 +279,27 @@ describe('readLicenceIssues on a connection', () => {
     const { db } = poolAnswering([]);
     expect(
       await readOrg(db, ORG, (tx) =>
-        readLicenceIssues(tx, clockAt('2027-06-01T00:00:00.000Z'), 'schedule'),
+        readLicenceIssuesFor(tx, clockAt('2027-06-01T00:00:00.000Z'), DISPLAY, 'schedule'),
       ),
     ).toEqual(licenceIssuesOf('tryout', 'schedule'));
+  });
+
+  it('refuses a parked screen with screen_parked, after the state, and lets the others through', async () => {
+    const { db, sent } = poolAnswering([licenceOf(1)], IN_USE);
+    const at = clockAt('2027-06-01T00:00:00.000Z');
+    expect(await readOrg(db, ORG, (tx) => readLicenceIssuesFor(tx, at, THIRD, 'playlist'))).toEqual(
+      [{ index: null, code: 'screen_parked', message: PARKED_SAYS.threeOverOne, path: 'playlist' }],
+    );
+    expect(await readOrg(db, ORG, (tx) => readLicenceIssuesFor(tx, at, FIRST, 'playlist'))).toEqual(
+      [],
+    );
+    // A locked organisation is refused for its state, and its screens in use are not read.
+    const reads = sent.length;
+    expect(
+      await readOrg(db, ORG, (tx) =>
+        readLicenceIssuesFor(tx, clockAt('2028-06-01T00:00:00.000Z'), THIRD, 'layout'),
+      ),
+    ).toEqual(licenceIssuesOf('locked', 'layout'));
+    expect(sent.slice(reads).some((text) => text.includes('sec.displays_in_use()'))).toBe(false);
   });
 });

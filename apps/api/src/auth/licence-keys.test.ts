@@ -33,8 +33,18 @@ const ROUTE_ROWS_REFUSED_WHILE_NOT_ACTIVE = [
   'POST /api/wayfinding/maps/:id/publish',
 ];
 
-function refusedWhileNotActive(rule: LicenceRule): boolean {
-  return rule !== 'always';
+/**
+ * The one `route` row that still lets a try-out or locked organisation write: an emergency
+ * message, within the licence's limits (highest severity, at most 60 minutes, at most 3 in 24
+ * hours; shared decision 5, docs/licence-parked-screens-design.md section 3.12). For the portal
+ * it is like an `always` row: the send form stays, and says the limits.
+ */
+const ROUTE_ROWS_ALLOWED_WHILE_NOT_ACTIVE = ['POST /api/emergency-messages'];
+
+function refusedWhileNotActive(route: string, rule: LicenceRule): boolean {
+  if (rule === 'always') return false;
+  if (rule === 'route') return !ROUTE_ROWS_ALLOWED_WHILE_NOT_ACTIVE.includes(route);
+  return true;
 }
 
 /** The keys a row names: all of an `all` row, any of an `any` row (each may be the one used). */
@@ -45,10 +55,10 @@ function keysOfRow(rule: (typeof ROUTE_PERMISSIONS)[string]): readonly Permissio
 /** KEY_LICENCE as ROUTE_PERMISSIONS gives it. */
 function derived(): Record<PermissionKey, KeyLicence> {
   const refused = new Map<PermissionKey, boolean[]>();
-  for (const rule of Object.values(ROUTE_PERMISSIONS)) {
+  for (const [route, rule] of Object.entries(ROUTE_PERMISSIONS)) {
     if (rule.licence === undefined) continue;
     for (const key of keysOfRow(rule)) {
-      refused.set(key, [...(refused.get(key) ?? []), refusedWhileNotActive(rule.licence)]);
+      refused.set(key, [...(refused.get(key) ?? []), refusedWhileNotActive(route, rule.licence)]);
     }
   }
   const out = {} as Record<PermissionKey, KeyLicence>;
@@ -63,12 +73,14 @@ function derived(): Record<PermissionKey, KeyLicence> {
 }
 
 describe('the read-only rule by key, as the portal hides controls (licence spec 7)', () => {
-  it('the `route` rows are the five that refuse while the organisation is not active', () => {
+  it('the `route` rows are the five that refuse while the organisation is not active, and sending an emergency message, which does not', () => {
     const routeRows = Object.entries(ROUTE_PERMISSIONS)
       .filter(([, rule]) => rule.licence === 'route')
       .map(([key]) => key)
       .sort();
-    expect(routeRows).toEqual([...ROUTE_ROWS_REFUSED_WHILE_NOT_ACTIVE].sort());
+    expect(routeRows).toEqual(
+      [...ROUTE_ROWS_REFUSED_WHILE_NOT_ACTIVE, ...ROUTE_ROWS_ALLOWED_WHILE_NOT_ACTIVE].sort(),
+    );
   });
 
   it('KEY_LICENCE says for every key what ROUTE_PERMISSIONS says', () => {

@@ -152,8 +152,8 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 // - apps/player-web/sw/deadline.ts: fetchWithDeadline. The service worker's fetch handler has to
 //   call fetch to answer a page and has no API client; this helper gives each of its fetches a
 //   deadline, and sw.ts calls it rather than fetch.
-// - apps/wayfinding-web/src/platform/map-source.ts: the three map files the wayfinding page reads
-//   from its own origin (stage 1A has no API).
+// - apps/wayfinding-web/src/platform/map-source.ts: the wayfinding page's one request to its own
+//   origin, POST /map/v1/open (openMap), and the map files of the development mode (loadMap).
 // No browser file may open a WebSocket or an EventSource or call sendBeacon: none does, and each
 // would be a transport of its own. The bare globals are no-restricted-globals (noRawTransport,
 // which keeps the web-storage globals in the same option list); the names on the global object
@@ -1982,8 +1982,8 @@ const BROWSER_APPS = ['apps/portal', 'apps/player-web', 'apps/wayfinding-web'];
 function browserAppAlternative(dir) {
   const builds = `its build files (vite.config.ts${dir === 'apps/portal' ? '' : ', build/'}) run in Node at build time and take what they need from the environment Vite gives (loadEnv from vite).`;
   if (dir === 'apps/wayfinding-web') {
-    // Stage 1A calls no API: the page reads three map files from its own origin.
-    return `Its browser code calls no API: it reads the map files of its own origin through apps/wayfinding-web/src/platform/map-source.ts; ${builds}`;
+    // The page calls its own origin only: POST /map/v1/open, and the development map files.
+    return `Its browser code calls only its own origin, through apps/wayfinding-web/src/platform/map-source.ts (openMap, loadMap); ${builds}`;
   }
   const client =
     dir === 'apps/portal' ? 'apps/portal/src/api' : 'apps/player-web/src/platform/api.ts';
@@ -2907,10 +2907,12 @@ const NO_GATED_REEXPORT = [
 // Popup, a namespace import or an import() reaches it; so a property of that name on the page's
 // own objects is reported too: name it something else. scripts/lib/banned-patterns-lint.test.ts
 // runs the list against fixture text.
+// MapLibre also makes HTML of a source's `attribution` and of the attribution control's
+// `customAttribution`: both names are refused as an object's key, the control by name, and the
+// map's `attributionControl` option unless it is `false` (review of phase 0, step 2.6).
 // Not seen, and left to review: a computed name (popup[name](html)), a name handed to Reflect.get
-// (Reflect.get(popup, 'setHTML')), `export *` from
-// maplibre-gl, and the HTML MapLibre makes of a source's `attribution` and of the attribution
-// control's `customAttribution` (the page turns that control off).
+// (Reflect.get(popup, 'setHTML')), `export *` from maplibre-gl, and an attribution in an object
+// the page did not write as a literal (a style or source spread from elsewhere).
 const MAPLIBRE_MODULE = '/^maplibre-gl($|\\x2f)/';
 const maplibreSink = (name, message) => ({
   selector: [
@@ -2940,6 +2942,18 @@ const NO_MAPLIBRE_SINKS = [
     'addProtocol',
     "Do not register a loader for MapLibre's requests (addProtocol): it is a transport of its own, outside loadMap, and MapLibre calls it for any address a style names. Read the map through loadMap of apps/wayfinding-web/src/platform/map-source.ts, which checks it, and give MapLibre the checked GeoJSON as objects (wayfindingStyle and liveFeatures of apps/wayfinding-web/src/core/map-style.ts).",
   ),
+  maplibreSink(
+    'AttributionControl',
+    "Do not give MapLibre an attribution (a source's attribution, customAttribution, the AttributionControl, or attributionControl other than false): MapLibre shows it as HTML, so text from a map would become markup. The page shows no attribution control; credit a source in the page's own text, set with textContent.",
+  ),
+  {
+    selector: [
+      'Property:matches([key.name=/^(customA|a)ttribution$/], [key.value=/^(customA|a)ttribution$/])',
+      "Property:matches([key.name='attributionControl'], [key.value='attributionControl']):not([value.type='Literal'][value.value=false])",
+    ].join(', '),
+    message:
+      "Do not give MapLibre an attribution (a source's attribution, customAttribution, the AttributionControl, or attributionControl other than false): MapLibre shows it as HTML, so text from a map would become markup. The page shows no attribution control; credit a source in the page's own text, set with textContent.",
+  },
 ];
 
 // The no-restricted-syntax lists of product code (apps/*/src, packages/*/src and the player's

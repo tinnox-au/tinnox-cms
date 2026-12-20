@@ -82,10 +82,10 @@ describe('SessionResponseSchema', () => {
     csrfToken: 'c'.repeat(32),
     expiresAt: NOW,
     limits: DEFAULT_LIMITS,
-    features: { webPages: false },
+    features: { webPages: false, wayfinding: false },
     licence: {
       state: 'active',
-      screens: { limit: 10, inUse: 0 },
+      screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
       licences: [

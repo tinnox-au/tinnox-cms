@@ -53,6 +53,7 @@ import {
   type PlaylistDraft,
 } from './playlistDraft.ts';
 import { matchesTagFilter } from './tagColours.ts';
+import { isParkedPlanRow } from './screenStatusPush.ts';
 
 type DraftLimits = Pick<
   Limits,
@@ -767,12 +768,13 @@ function screens(count: number): string {
 export function pushSummary(rows: readonly PushPlanRow[]): string {
   if (rows.length === 0) return 'No screen has this playlist assigned directly.';
   const waiting = waitingCount(rows);
-  const blocked = rows.filter((row) => row.state === 'blocked').length;
+  const parked = rows.filter(isParkedPlanRow).length;
+  const blocked = rows.filter((row) => row.state === 'blocked').length - parked;
   const has = rows.length === 1 ? '1 screen has' : `${rows.length} screens have`;
   const parts = [`${has} this playlist assigned.`];
   if (waiting > 0) {
     parts.push(
-      waiting === rows.length && blocked === 0
+      waiting === rows.length
         ? rows.length === 1
           ? 'It has changes waiting.'
           : 'All have changes waiting.'
@@ -780,7 +782,10 @@ export function pushSummary(rows: readonly PushPlanRow[]): string {
     );
   }
   if (blocked > 0) parts.push(`${blocked} ${blocked === 1 ? 'is' : 'are'} blocked.`);
-  if (waiting === 0 && blocked === 0) {
+  // A parked screen's content is fine: more screens are connected than licensed
+  // (docs/licence-parked-screens-design.md section 3.9).
+  if (parked > 0) parts.push(`${parked} ${parked === 1 ? 'is' : 'are'} parked.`);
+  if (waiting === 0 && blocked === 0 && parked === 0) {
     parts.push(rows.length === 1 ? 'It is up to date.' : 'All are up to date.');
   }
   return parts.join(' ');

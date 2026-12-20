@@ -74,10 +74,11 @@ export type KeyRule =
  * (approval 7).
  * - `active`: refused with 409 licence_required unless the organisation is active, in the
  *   permit's re-check (`assertLicenceAllows`), before the route looks anything up.
- * - `always`: never refused for a licence: a removal, and sending or clearing an emergency
- *   message.
+ * - `always`: never refused for a licence: a removal, and clearing an emergency message.
  * - `route`: the gate lets it through, because the route decides for itself: its refusal must
- *   commit an audit row (the pairing claim, upload, publish and push; spec 6.2 and 6.3, which
+ *   commit an audit row (sending an emergency message, within the licence's limits while
+ *   read-only or to a parked screen: docs/licence-parked-screens-design.md section 3.12; and the
+ *   pairing claim, upload, publish and push; spec 6.2 and 6.3, which
  *   slices S7 and S8 of its section 11 build).
  */
 export type LicenceRule = 'active' | 'always' | 'route';
@@ -295,11 +296,14 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   ),
 
   // Emergency messages (CMS-14, DEC-40): every member reads them; Admin and Owner send and clear.
-  // A locked or try-out organisation may still send and clear one (licence spec, approval 7).
+  // A locked or try-out organisation may still clear one, and send one within the licence's
+  // limits, which the route decides with an audit row (`route`: highest severity, at most 60
+  // minutes, at most 3 in 24 hours, as for a parked screen; shared decision 5,
+  // docs/licence-parked-screens-design.md section 3.12).
   [`GET ${ROUTES.emergencyMessages}`]: read(all('org.read')),
   [`POST ${ROUTES.emergencyMessages}`]: write(
     all('emergency.trigger'),
-    'always',
+    'route',
     'emergency.trigger',
   ),
   [`GET ${ROUTES.emergencyMessagePattern}`]: read(all('org.read')),
@@ -335,6 +339,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     'wayfinding.map_delete',
   ),
   [`GET ${ROUTES.wayfindingMapVersionsPattern}`]: read(all('org.read')),
+  // The stored document holds hidden features, so reading it needs map.write, as the export of
+  // phase 5 will (plan 6.2); Michael, 19 December 2026.
+  [`GET ${ROUTES.wayfindingMapVersionDocumentPattern}`]: read(all('map.write')),
   [`POST ${ROUTES.wayfindingMapVersionsPattern}`]: write(
     all('map.write'),
     'active',
