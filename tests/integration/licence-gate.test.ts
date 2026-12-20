@@ -390,6 +390,7 @@ const OWN_READS: Readonly<Record<string, keyof World>> = {
   'GET /api/wayfinding/maps/:id': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/links': 'wayfindingMapId',
+  'GET /api/wayfinding/maps/:id/versions/:versionId/document': 'wayfindingMapId',
 };
 
 /** `200`, or `<status> <code>` of the error the answer carries. */
@@ -632,10 +633,13 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     'answers every read of a %s organisation exactly as an active organisation’s: reads are never refused for a licence',
     async (which) => {
       const { owner } = which === 'fresh' ? fresh : lapsed;
-      expect(READS).toHaveLength(39);
+      expect(READS).toHaveLength(40);
       const wrong: string[] = [];
       for (const [method, pattern] of READS) {
-        const path = pattern.replace(':id', randomUUID()).replace(':n', '1');
+        const path = pattern
+          .replace(':id', randomUUID())
+          .replace(':versionId', randomUUID())
+          .replace(':n', '1');
         const answer = await answerOf(await owner.fetch(path, { method }));
         const active = await answerOf(await activeOwner.fetch(path, { method }));
         if (answer !== active || !READ_ANSWERS.has(answer)) {
@@ -653,7 +657,10 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
         const own = OWN_READS[`${method} ${pattern}`];
         // The rest name a document's page or a rendition: the reads above answer them by id.
         if (own === undefined && pattern.includes(':id')) continue;
-        const path = own === undefined ? pattern : pattern.replace(':id', world[own]);
+        const path =
+          own === undefined
+            ? pattern
+            : pattern.replace(':id', world[own]).replace(':versionId', world.wayfindingVersionId);
         const answer = await answerOf(await owner.fetch(path, { method }));
         const active =
           own === undefined ? await answerOf(await activeOwner.fetch(path, { method })) : '200';

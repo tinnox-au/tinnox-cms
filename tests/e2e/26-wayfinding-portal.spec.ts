@@ -155,7 +155,9 @@ test('an Editor makes a link, sees its address and code, and revokes it; the pub
   expect(await code.getByTestId('wayfinding-code-qr').locator('path').getAttribute('d')).toMatch(
     /^M\d/,
   );
-  await code.getByRole('button', { name: 'Close' }).click();
+  // The dialog's own icon and its footer are both "Close" (as in closeAddMedia).
+  await code.getByRole('button', { name: 'Close' }).first().click();
+  await expect(code).toBeHidden();
   // The list names the link by its label; its token is shown only beside its address.
   await expect(page.getByText(LINK_LABEL)).toBeVisible();
   expect(await page.locator('main').textContent()).not.toContain(token);
