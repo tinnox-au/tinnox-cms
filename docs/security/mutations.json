@@ -5134,8 +5134,8 @@
           "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "98620cf4dcf69dbe55069efcf208b4a698488460599604dd43e29dfd5a58cdab"
+      "failedOn": "2026-12-20",
+      "digest": "9cd1eadfe9d05a2a1394ecc6b7995b3b82a354dcff83820bb235886673cae405"
     },
     {
       "id": "licence-gate-after-the-lookup",
@@ -5170,8 +5170,8 @@
           "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "c74b8d927f19e0fd8c9be8b5fb2b28adc50bfa880ff36f6d0281675f90abf59c"
+      "failedOn": "2026-12-20",
+      "digest": "d765ec729ab432371d4bbc19539f04c7f6aa7e3bf2c63f23fc5dc6128180c3b5"
     },
     {
       "id": "licence-rule-of-a-write-loosened",
@@ -5193,8 +5193,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "88839092c189eba62ad31bcf9d2cdabd3b16fc5f54b9c9e1b60db3bba46dbefc"
+      "failedOn": "2026-12-20",
+      "digest": "53ac17ba35b3741ec653d8e8c2baf2acd6f359a66dff22fff14eae56ea7421ce"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -5212,8 +5212,8 @@
           "title": "[B26.2] refuses a claim of a %s organisation with licence_required and one denied row, before the code: no wrong-code attempt is used and the code stays claimable"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "6ee053d089a338597d5de883b9df0559dadd723461205ba0f725f965fb059a72"
+      "failedOn": "2026-12-20",
+      "digest": "15cc355400b310e613102ce0b42f3ec3061c2856fa251afe1362fffbd088b33b"
     },
     {
       "id": "claim-limit-unchecked",
@@ -5394,8 +5394,8 @@
           "title": "[B26.5] carries no staff column: exactly the keys of the contract"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "5ea0edcfb97ccef38a8d8e3dce168907da3435b12b24ab0e41b8bfeca3f2eae4"
+      "failedOn": "2026-12-20",
+      "digest": "7bbb7e294fe3d29b7d5f0a5e02fda844654ad52c2a1d378a541567d98127b37e"
     },
     {
       "id": "editor-retitles-published-map",
