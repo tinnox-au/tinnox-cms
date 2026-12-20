@@ -215,8 +215,8 @@ Every operator write runs through `changeAsOperator` and its write permit (`apps
 | `licence` | Meaning | Rows |
 |---|---|---|
 | `'active'` | Refused with `licence_required` unless the organisation is active. Decided in the permit's re-check, inside the write's own transaction, before the route looks anything up | Every write not named below |
-| `'always'` | Never refused for a licence | Revoke a player; delete a screen; every content `DELETE` (media, apps, web pages, schedules, layouts, tags, folders, playlists); remove a member; sign a member out; cancel an invitation; delete an alert address; clear an emergency message; send an emergency message |
-| `'route'` | The route decides itself, because its refusal must commit an audit row | Pairing claim; upload; publish; push |
+| `'always'` | Never refused for a licence | Revoke a player; delete a screen; every content `DELETE` (media, apps, web pages, schedules, layouts, tags, folders, playlists); remove a member; sign a member out; cancel an invitation; delete an alert address; clear an emergency message |
+| `'route'` | The route decides itself, because its refusal must commit an audit row | Pairing claim; upload; publish; push; send an emergency message (since parked screens were built: `licence-parked-screens-design.md` section 3.12, DEC-51) |
 
 - A change of a member's role or name (`PATCH /api/members/:id`) is `'active'`: in a try-out or locked organisation an Owner may sign a member out or remove them, but not change their role or name. Michael chose this on 2026-12-17: "No, keep it read-only".
 - The refusal is the same for an own, an unknown and another organisation's id, because it is decided before any id is read (`AGENTS.md` section 2). It is a 409, never a 403.
@@ -316,7 +316,7 @@ The repository's rule: a migration, a grant to a database role, a `sec.*` functi
 | # | Item | Recommended | The other way |
 |---|---|---|---|
 | 6 | Read-only means "look and remove" (6.1), the same for try-out and locked | Yes | Locked blocks only publishing, uploads, new screens and invitations, and lets other edits through |
-| 7 | A locked organisation may still send an emergency message | Yes in this phase, unchanged. The limit of the other design's decision 7 (highest severity only, a few a day) is built with the holding screen | Refuse it, with an audit row |
+| 7 | A locked organisation may still send an emergency message | Yes in this phase, unchanged. The limit of the other design's decision 7 (highest severity only, a few a day) is built with the holding screen. Since built with parked screens, not with the holding screen: Emergency severity only, at most 60 minutes, at most 3 in 24 hours (`licence-parked-screens-design.md` section 3.12, item 26; DEC-51) | Refuse it, with an audit row |
 | 8 | Staff commands live in the provisioning tool. `AGENTS.md` section 1 lists who may read through `asDefiner` and says to flag any other caller, so one sentence there gains "provisioning's licence commands read an `organization` row". The file is at its size limit: the edit removes as many bytes as it adds | Yes | A separate tool: three lint entries, a longer `AGENTS.md` edit, the image and the cloud script |
 | 9 | `licence-list` is a staff command that reads and writes no audit row | Yes | No list: grant and end print the licences |
 | 10 | Two audit actions, `org.licence_grant` and `org.licence_end`, and the wider refusal reasons of 6.2 and 6.3 | Yes | A new `licence` category |

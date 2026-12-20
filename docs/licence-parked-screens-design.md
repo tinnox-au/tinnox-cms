@@ -535,14 +535,16 @@ Items 1 to 12 and 25 to 26 are product choices. Items 13 to 24 are the repositor
 | 18 | RES-138 narrowed, not retired, to what stays open: no end date until the hold ships, a live web page, and emergency messages within the limits (section 4, items 1 to 3; text in 10.2). Owner Michael. Review on 2027-03-12 (**the date DECIDED, shared decision 15**) | Yes | Retire RES-138 and register the three as new residuals |
 | 19 | RES-136 for upload, publish, push and the parked decision | **DECIDED, shared decision 10:** accepted everywhere the licence is read without a lock (text in 10.3) | — |
 | 20 | Control B26 gains B26.6: "a parked screen receives no new publication, shows only limited emergency messages, and is announced before it is parked". With tagged tests and the nine mutations of section 6. T23's text says so | Yes | None |
-| 21 | `docs/licence-phase-1-build-spec.md`: the S10 rows of sections 2, 3.6, 9, 10 and 11 point here. `docs/acceptance-tests.md` gains ENT-06 (PROPOSED; text in 10.4) | Yes | None |
-| 22 | A decision row: DEC-51, or the next free number when it is drafted (text in 10.1). Applied to `docs/decisions-2026-11.md` only on Michael's word, in the one pass in build order (**how it is applied: DECIDED, shared decision 12**). Its text is still open | Draft now; apply on his word | A sentence in DEC-50 instead of a new row |
+| 21 | `docs/licence-phase-1-build-spec.md`: the S10 rows of sections 2, 3.6, 9, 10 and 11 point here. `docs/acceptance-tests.md` gains ENT-06 (DEC-51 since 2026-12-20; text in 10.4) | Yes | None |
+| 22 | A decision row: DEC-51, or the next free number when it is drafted (text in 10.1). Applied to `docs/decisions-2026-11.md` only on Michael's word, in the one pass in build order (**how it is applied: DECIDED, shared decision 12**). Applied 2026-12-20 as DEC-51 (10.1) | Draft now; apply on his word | A sentence in DEC-50 instead of a new row |
 | 23 | Allow-list entries and `AGENTS.md` | None expected (section 8). If lint asks for one while building, I stop and ask | None |
 | 24 | A browser (e2e) test for parked screens | No: the component and integration tests cover it | One browser test of the notice and a refused push |
 
 ## 10. Drafted wording
 
 ### 10.1 Decision row DEC-51, or the next free number (on Michael's word only)
+
+**Applied on 2026-12-20 as DEC-51** in `docs/decisions-2026-11.md`, on Michael's word: asked "Approve Fable's three DEC-51 recommendations, so parked screens can push?", he answered "Approve all". The register carries the reviewed wording (a Fable 5.2 review of this draft, with its verifier's fixes), not the draft below, which stays as a record. The same pass amended DEC-50 and DEC-26 and brought the product spec, the backlog, the phase 1 build spec, ENT-06, the threat model, the control matrix and the release notes into line with it.
 
 > **Parked screens (licences, slice S10).** While an active organisation has more screens in use than its licences give, the screens it added last, as many as it is over, are parked (`licence-parked-screens-design.md`). They keep playing their old content, and nothing new is published or pushed to them (`screen_parked`, audited as a refused publication). Emergency messages reach them only at the highest severity, at most 3 Emergency messages in 24 hours, each lasting at most 60 minutes, as in try-out and while locked (`licence_restricted`). Nobody chooses and nothing is stored: more licences, or disconnecting screens, unpark them. A parked screen still counts as in use. The portal names the screens to be parked 14 days ahead, and staff's tool warns when a change is written. The e-mail phase adds each parked screen's own warning e-mail and the holding screen 30 days after it (PR 199, decision 6(d)); until then a parked screen keeps its old content with no end date (RES-138). Michael, 2026-12-18, shared decisions 3, 4, 5, 8 and 10: "Approve all"; and on this design: ("…", Michael's answer). DEC-50's "until parked screens are built, an organisation over its limit still publishes to every connected screen" then no longer holds.
 
@@ -554,7 +556,7 @@ Items 1 to 12 and 25 to 26 are product choices. Items 13 to 24 are the repositor
 
 > …in the gate, the claim, the upload, publish and push, **the parked decision of publish and push, and the hold**, so a write that read "active", or a screen as live, just before a staff licence-end may commit just after it. The window is one request, and the runbook checks what changed around each licence end. Accepted everywhere the licence is read without a lock by Michael on 2026-12-18 (shared decision 10): "Approve all".
 
-### 10.4 Acceptance test ENT-06 (PROPOSED)
+### 10.4 Acceptance test ENT-06 (applied, DEC-51)
 
 > **ENT-06 Over the screen limit, the screens added last are parked, after a warning.**
 >
