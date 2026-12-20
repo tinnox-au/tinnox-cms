@@ -83,12 +83,12 @@ None.
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
 | CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
 | CMS-126 | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | Michael 20 Dec | #229 | 20 Dec |
-| CMS-128 | Dependabot offers no major PostgreSQL, Node image or @types/node updates; a runtime major stays a decision | Michael 20 Dec | #238 | 20 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-128 | 20 Dec | Dependabot offers no major PostgreSQL, Node image or @types/node updates; a runtime major stays a decision | #238 |
 | CMS-127 | 20 Dec | Dependabot version updates: weekly grouped PRs for npm, actions, base and compose images, with a 7-day cooldown on new releases | #230 |
 | CMS-125 | 20 Dec | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | #227 |
 | CMS-124 | 20 Dec | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
@@ -676,3 +676,8 @@ Merged with all 15 checks green. Integration halves took 5.4 and 6.8 minutes (we
 
 **Evidence**
 Merged with every check green. Dependabot accepted the config: all four ecosystems ran on main and opened five grouped PRs within seven minutes, Dockerfile.web included.
+
+### CMS-128
+
+**Evidence**
+Merged with all 17 checks green; Dependabot now ignores major updates of @types/node, the images' node and postgres.
