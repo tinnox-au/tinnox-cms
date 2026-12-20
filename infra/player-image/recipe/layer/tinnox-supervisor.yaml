@@ -83,17 +83,6 @@
 # X-Env-Var-web_frame-Required: n
 # X-Env-Var-web_frame-Valid: bool
 # X-Env-Var-web_frame-Set: y
-#
-# X-Env-Var-trust_development_root: n
-# X-Env-Var-trust_development_root-Desc: A field build may trust a
-#  development root (RES-110): the pilot's images built before the
-#  hardware roots replaced it on 19 December 2026 (README.md 19.4). The image check refuses y when the trust
-#  files list no development root, and a field build refuses a development
-#  root unless it is y. The inspection and the release notes say so.
-#  build.sh sets it from TINNOX_TRUST_DEVELOPMENT_ROOT.
-# X-Env-Var-trust_development_root-Required: n
-# X-Env-Var-trust_development_root-Valid: bool
-# X-Env-Var-trust_development_root-Set: y
 # METAEND
 ---
 mmdebstrap:

@@ -141,7 +141,7 @@ if [ ! -x /usr/sbin/sshd ]; then
 fi
 info=$(cat /opt/tinnox/BUILD-INFO 2> /dev/null || true)
 image_commit=$(printf '%s\n' "$info" | sed -n 's/^commit: //p' | head -n 1)
-echo "pi-checks: on $(hostname), image built from commit ${image_commit:-unknown}, $(printf '%s\n' "$info" | grep '^release: ' || echo 'no release line'), trust_development_root $(printf '%s\n' "$info" | sed -n 's/^trust_development_root: //p')"
+echo "pi-checks: on $(hostname), image built from commit ${image_commit:-unknown}, $(printf '%s\n' "$info" | grep '^release: ' || echo 'no release line')"
 
 # 1. The launcher runs a release: the factory one, or one an update installed under /data/releases
 # (README.md 19.9; after an update and every restart since, the journal names that one).
