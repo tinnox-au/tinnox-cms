@@ -6,7 +6,8 @@
 // proved by such a run, done by hand. This file holds the record's rules, which check:controls
 // runs in full CI without a database, and the pure parts of the runner, `npm run mutations`
 // (scripts/mutations.ts), which applies a mutation, runs its tests and puts the code back. The
-// runs themselves need the integration database, so they are a recorded proof, run by hand.
+// runs themselves need the integration database, so they are a recorded proof, run by hand;
+// .github/workflows/mutations.yml runs a seventh of the record again each night on main (shareOf).
 //
 // What the record proves, and what is trusted. A mutation is proved when its tests pass without
 // it and fail with it, under their own titles (a baseline run first, so a test that already
@@ -17,16 +18,17 @@
 // a tagged test's code does too, for every mutation that names it (npm run mutations --
 // --record <ids>). What it cannot see: proofDigest is public, so an entry written by hand with
 // a digest computed by hand passes; failedOn is the claim of whoever committed it, reviewed in
-// the diff. A recorded proof does not age (known item g of the group F review): the product
-// code around the find text may change without a new run, as long as the find text still
-// occurs once. A new entry is committed with no failedOn and no digest, so nobody has to write
-// a date to get its first run: check:controls fails it while it has neither, and only `npm run
-// mutations -- --record <id>` reads such an entry (readMutations with firstRun), to write the
-// date and digest if the proof holds and to leave it as it was if not. That an entry's date was
-// not written by hand is still only reviewed in the diff, as said above. A mutation edits the
-// code that holds the safeguard (product code, or a check
-// that enforces it, such as scripts/lib/audit-row-scan.ts, which the integration set-up runs
-// over every audit row), never a test or test-support file (testOnly).
+// the diff. Between nightly runs a recorded proof does not age (known item g of the group F
+// review): the product code around the find text may change without a new run, as long as the
+// find text still occurs once; each entry runs again within a week, and a night whose run no
+// longer proves it is red, though it moves no date. A new entry is committed with no failedOn
+// and no digest, so nobody has to write a date to get its first run: check:controls fails it
+// while it has neither, and only `npm run mutations -- --record <id>` reads such an entry
+// (readMutations with firstRun), to write the date and digest if the proof holds and to leave it
+// as it was if not. That an entry's date was not written by hand is still only reviewed in the
+// diff, as said above. A mutation edits the code that holds the safeguard (product code, or a
+// check that enforces it, such as scripts/lib/audit-row-scan.ts, which the integration set-up
+// runs over every audit row), never a test or test-support file (testOnly).
 import { createHash } from 'node:crypto';
 import { BROWSER_SUITE_DIR, type TaggedTitle, parseDay, testSource } from './controls-check.ts';
 import { TEST_FILE } from './test-inventory.ts';
@@ -626,6 +628,29 @@ export function mutationSeeder(migration: string): {
       '',
     ].join('\n'),
   };
+}
+
+/** A share of the record, k of n, as `npm run mutations -- --share=k/n` names it. */
+export interface Share {
+  share: number;
+  of: number;
+}
+
+/** Reads `k/n`, with k from 1 to n; anything else is undefined. */
+export function parseShare(text: string): Share | undefined {
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(text);
+  if (match === null) return undefined;
+  const share = { share: Number(match[1]), of: Number(match[2]) };
+  return share.share <= share.of ? share : undefined;
+}
+
+/**
+ * The share, from 1 to `of`, that a mutation's id falls in. It depends on the id alone, not on
+ * the entry's place in the record, so an entry added or removed moves no other to another share,
+ * and a rotation through the shares runs every entry once.
+ */
+export function shareOf(id: string, of: number): number {
+  return (createHash('sha256').update(id).digest().readUInt32BE(0) % of) + 1;
 }
 
 /** The next migration file name after the given ones, for a migration mutation's run. */
