@@ -62,9 +62,7 @@ describe('buildKeySet', () => {
     const { rootKeys, roots, parsed, releaseKey } = setUp();
     expect(() =>
       buildKeySet({ spec: specFor([releaseKey]), rootKeys: [rootKeys[1]!], roots }),
-    ).toThrow(
-      'the device would refuse this key set (threshold); 1 root(s) signed and 2 are needed',
-    );
+    ).toThrow('the device would refuse this key set (threshold); 1 root(s) given and 2 are needed');
     const bytes = encodeSignedFile(KEYSET_KIND, keySetBody(specFor([releaseKey])), [rootKeys[1]!]);
     expect(verifyKeySet(bytes, parsed, null)).toEqual({ ok: false, reason: 'threshold' });
   });
@@ -101,7 +99,7 @@ describe('buildKeySet', () => {
     ).toThrow('(keyset)');
   });
 
-  it('follows the held set: a newer version passes, the same version does not', () => {
+  it('follows the held set: the next version passes, the same version does not', () => {
     const { rootKeys, roots, releaseKey } = setUp();
     const signers = rootKeys.slice(0, 2);
     const held = buildKeySet({ spec: specFor([releaseKey]), rootKeys: signers, roots }).bytes;
@@ -114,7 +112,9 @@ describe('buildKeySet', () => {
     expect(next.keySet.version).toBe(2);
     expect(() =>
       buildKeySet({ spec: specFor([releaseKey]), rootKeys: signers, roots, held }),
-    ).toThrow('(version_not_newer)');
+    ).toThrow(
+      'key set version 1 does not follow version 1 (--held) directly: the next version is 2',
+    );
   });
 
   it('refuses a version that skips a number: devices ask the host for every one on the way', () => {

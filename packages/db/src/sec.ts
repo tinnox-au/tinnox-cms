@@ -435,7 +435,7 @@ export async function screensInUse(tx: OrgReadTx, exceptDisplayId: string | null
 }
 
 /**
- * Which displays of the transaction's organisation use a licence now (0027;
+ * Which displays of the transaction's organisation use a licence now (0028;
  * docs/licence-parked-screens-design.md section 3.6): the ids screensInUse counts, by the same
  * definition (a live player, or a claim no player has collected yet, until a minute after its
  * expiry), each once and in no order, with nothing left out. The parked screens are worked out
@@ -643,6 +643,39 @@ export async function alertRecipientByTokenHash(
   return r === null ? null : { orgId: mintOrgId(r.org_id), recipientId: r.recipient_id };
 }
 
+export interface WayfindingLinkLookup {
+  readonly orgId: OrgId;
+  readonly linkId: string;
+  readonly mapId: string;
+}
+
+/**
+ * The organisation, link and map of the public address whose token has this SHA-256 (0027;
+ * docs/wayfinding-plan.md sections 6.3 and 7.3): `sha256(token)` of the token as the visitor's
+ * phone sent it. Null for every address that does not answer now, all alike: an unknown token, a
+ * revoked link, a deleted map, a map with nothing published, and an organisation whose
+ * wayfinding is switched off. The public route then reads the map in the organisation with
+ * readOrg, and answers every null the same way (threat T24).
+ *
+ * The token is an address printed on a code, not a credential, and the OrgId returned here is
+ * the ordinary one: readOrg with it reads anything of that organisation. So only the public map
+ * route may call this, and it reads the published public document and nothing else: lint holds
+ * the caller (CROSS_ORG_WRAPPERS and UNSCOPED_HELPER_FILES in eslint.config.js), and what the
+ * route reads is its review's to hold.
+ */
+export async function wayfindingLinkByTokenHash(
+  db: AnyScope,
+  tokenHash: Buffer,
+): Promise<WayfindingLinkLookup | null> {
+  const { rows } = await statementsOf(db).query<{
+    org_id: string;
+    link_id: string;
+    map_id: string;
+  }>('SELECT org_id, link_id, map_id FROM sec.wayfinding_link_by_token_hash($1)', [tokenHash]);
+  const r = only(rows);
+  return r === null ? null : { orgId: mintOrgId(r.org_id), linkId: r.link_id, mapId: r.map_id };
+}
+
 export interface PlayerUpdateTarget {
   /** The release offered, by its sequence and the SHA-256 of its manifest in hex; null for none. */
   readonly target: { readonly sequence: number; readonly manifestSha256: string } | null;
@@ -767,6 +800,11 @@ export type StandaloneAuditEvent =
   /** A device credential the API did not accept. */
   | (Refusal<'player.auth_rejected'> & {
       readonly actorType: 'player';
+      readonly result: 'denied';
+    })
+  /** A public map address the API did not answer: no link was named, so no organisation. */
+  | (Refusal<'wayfinding.link_rejected'> & {
+      readonly actorType: 'anonymous';
       readonly result: 'denied';
     });
 

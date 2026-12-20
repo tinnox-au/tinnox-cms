@@ -12,9 +12,14 @@ const VIEWER = ['org.read', 'activity.read'] as const;
 // report.read is every role's: the playback report (CMS-16 decision A, 9 Dec 2026). A constant of
 // its own keeps the line above as a mutation of docs/security/mutations.json finds it.
 const REPORTS = ['report.read'] as const;
+// Wayfinding maps (CMS-116, docs/wayfinding-plan.md section 6.2): drafts and links are Editor and
+// up. A constant of its own, as REPORTS, so the lines below stay as docs/security/mutations.json
+// finds them.
+const MAP_DRAFTS = ['map.write', 'map.link'] as const;
 const EDITOR = [
   ...VIEWER,
   ...REPORTS,
+  ...MAP_DRAFTS,
   'content.write',
   'content.delete',
   'media.delete',
@@ -35,6 +40,8 @@ const ADMIN = [
   'member.manage',
   'alerts.manage',
   'emergency.trigger',
+  // map.publish is Admin and up: a publish shows the map to the public (decision W4).
+  'map.publish',
 ] as const;
 
 /** The one role-to-key table (section 1.3 of docs/portal-v2/stage-c.md). Moving a key is one line here. */
@@ -116,6 +123,8 @@ export const ACTIVITY_CATEGORIES: readonly AuditCategory[] = Object.freeze([
   'publication',
   // Every member sees that an emergency message went out and who sent it (CMS-14 design, 6).
   'emergency',
+  // Every member sees the work on wayfinding maps, as on the other content (CMS-116).
+  'wayfinding',
 ] as const);
 
 /** Every category with the full log (audit.read), else the activity categories. */

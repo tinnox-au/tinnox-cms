@@ -9,14 +9,21 @@
 useDefault = true
 
 # The public Ed25519 keys of the player image's trust files (infra/player-image/trust/README.md):
-# the pilot's development root and release key 1, made 6 December 2026. Public by design: the
-# image carries them to verify updates. The default rule generic-api-key matches "key":"<base64>".
+# the pilot's development root and release key 1, made 6 December 2026 (the root stays listed for
+# the history scan); the three roots made on YubiKeys A, B and C on 18 December 2026 (board card
+# CMS-64, checked against each YubiKey's attestation); and the production release key in AWS KMS
+# (key id 5c8ef53280076e70, CMS-68), which the key set names. Public by design: the image carries
+# them to verify updates. The default rule generic-api-key matches "key":"<base64>".
 [[allowlists]]
 description = "public keys of the player image's trust files"
 regexTarget = "secret"
 regexes = [
   '''^1lvNUY5euGjV1gYrwcm1KO\+b6qdvuxbvqjywQ2nfVIk=$''',
   '''^CrV3w2TZEiM2dX6aNSe/1qWGN2mKVptcZsLX3movQf4=$''',
+  '''^CE0Ys4rDjO\+0o5NhCjXVmO9qbeJgW0bHYlFe\+mac5V0=$''',
+  '''^\+On371vGEIKDvpWuu33K61Hg1\+YKo5ySQG7anvrK65Q=$''',
+  '''^2W1Bc2NdxC\+thzijv9o93UhuTtm9PsDmic\+geYrt7IU=$''',
+  '''^kuCspErWlZtYS3yqBiUFcgZI5vS77JL\+WAjlxtjBOaU=$''',
 ]
 
 # The name of AWS KMS's Ed25519 key spec, not a value of any key (scripts/player-release/kms.ts,

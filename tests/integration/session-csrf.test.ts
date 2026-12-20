@@ -24,6 +24,7 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWayfindingMap,
   createWebPage,
   layoutZones,
   pairPlayer,
@@ -33,6 +34,7 @@ import {
   registeredRoutes,
   signIn,
   startTestApp,
+  switchWayfinding,
   switchWebPages,
   type Operator,
   type TestApp,
@@ -88,6 +90,10 @@ const NOT_OPERATOR: Readonly<Record<string, { readonly class: RouteClass; readon
     [`POST ${ROUTES.playerPlays}`]: { class: 'device', is: 'a batch of play records' },
     // Not in ROUTES: the player gives up its own credential (docs/player-protocol-v1.md).
     ['DELETE /player/registration']: { class: 'device', is: 'the player resets itself' },
+    [`POST ${ROUTES.mapOpen}`]: {
+      class: 'public',
+      is: "the open of a public map link, posted by a visitor's phone with the token of the link; it reads no cookie, and its own Origin check is in map-open.test.ts (wayfinding step 2.3)",
+    },
   };
 
 const methodOf = (route: string): string => route.slice(0, route.indexOf(' '));
@@ -198,8 +204,15 @@ async function rowOfEachKind(
     'alert-recipients': await created('/api/alert-recipients', {
       email: `${prefix.toLowerCase()}-alerts@example.com`,
     }),
+    // A wayfinding map (CMS-116): every /api/wayfinding route is probed with its id, the link's
+    // revocation too, since each refusal is decided before any lookup.
+    wayfinding: await createWayfindingMap(owner, { name: `${prefix} map` }),
   };
 }
+
+/** Where a kind's rows are listed, for the check that nothing was changed. */
+const listOf = (kind: string): string =>
+  kind === 'wayfinding' ? '/api/wayfinding/maps' : `/api/${kind}`;
 
 describe('operator session, CSRF and origin checks', () => {
   let t: TestApp;
@@ -217,11 +230,13 @@ describe('operator session, CSRF and origin checks', () => {
     t = await startTestApp({ WEB_PAGES_ENABLED: 'true' });
     org = await createOrg('Session checks');
     await switchWebPages(org, true);
+    await switchWayfinding(org, true);
     operator = await signIn(t, org);
     ownIds = await rowOfEachKind(t, org, operator, 'Own');
     displayId = ownIds['displays'] ?? '';
     const elsewhere = await createOrg('Session checks, another organisation');
     await switchWebPages(elsewhere, true);
+    await switchWayfinding(elsewhere, true);
     otherOrgOwner = await signIn(t, elsewhere);
     otherOrgIds = await rowOfEachKind(t, elsewhere, otherOrgOwner, 'Other');
   });
@@ -378,12 +393,10 @@ describe('operator session, CSRF and origin checks', () => {
 
     // Nothing a refused request named was changed: every row of both organisations is still there.
     for (const [kind, id] of Object.entries(ownIds)) {
-      expect(await (await operator.fetch(`/api/${kind}`)).text(), `${kind} ${id}`).toContain(id);
+      expect(await (await operator.fetch(listOf(kind))).text(), `${kind} ${id}`).toContain(id);
     }
     for (const [kind, id] of Object.entries(otherOrgIds)) {
-      expect(await (await otherOrgOwner.fetch(`/api/${kind}`)).text(), `${kind} ${id}`).toContain(
-        id,
-      );
+      expect(await (await otherOrgOwner.fetch(listOf(kind))).text(), `${kind} ${id}`).toContain(id);
     }
     // The session survived every refused request, the refused sign-outs included.
     expect((await operator.fetch('/api/displays')).status).toBe(200);

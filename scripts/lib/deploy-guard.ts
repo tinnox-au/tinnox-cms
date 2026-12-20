@@ -23,6 +23,9 @@ export const MAIN_REF = `refs/heads/${MAIN_BRANCH}`;
  * fails when ci.yml no longer has a job of one of these names, or has one that is not here.
  */
 export const REQUIRED_JOBS: readonly string[] = [
+  'Lint, format, repository checks, types, build, audit',
+  'Unit tests',
+  'Component and layout tests (Chromium)',
   'Lint, types, unit tests, build, audit',
   'Integration and security-boundary tests (PostgreSQL, API, media worker)',
   'Secret scan (gitleaks)',

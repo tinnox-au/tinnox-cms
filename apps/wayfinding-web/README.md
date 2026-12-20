@@ -132,7 +132,9 @@ keyboard, or a screen reader.
   this level" with where it starts). The map stays on the level the person chose while fixes
   come and go; it goes to the first step's level only when the start, the destination or the
   way of travelling changes. North is always up; names appear on the map when zoomed in,
-  and a start and destination always.
+  and a start and destination always. A tap on a place's marker, or inside a shop, chooses it:
+  as the start while the start's picker is open, else as the destination. The lists remain the
+  way to choose by keyboard or screen reader: a marker takes no focus.
 - **Directions**: the route's steps as an ordered list, each rendered from the directions'
   `parts` (our words as text, each name from the map in its own bold, quoted element, so a name
   never reads as an instruction; never HTML), with the level it is on. Choosing a step shows its
@@ -143,7 +145,8 @@ keyboard, or a screen reader.
   kiosks); then "How are you travelling?": Walking, Avoid steps (step-free), or Vehicle, which
   asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone (format 1) opens on Vehicle. The page
   never routes a vehicle of unknown height. With exactly one kiosk it is the start until another
-  is chosen. The driving safety notice stays at the top of the page.
+  is chosen. The driving safety notice is at the top of the page while Vehicle is the way of
+  travelling, and hidden from someone on foot.
 - Buttons are at least 3.5 rem tall; page zoom is on; with reduced motion the map does not
   animate and the page scrolls by jumps.
 - **Show my position** starts `watchPosition` with high accuracy, from the tap (Safari asks for

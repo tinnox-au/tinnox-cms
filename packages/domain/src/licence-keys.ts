@@ -52,6 +52,12 @@ export const KEY_LICENCE: { readonly [K in PermissionKey]: KeyLicence } =
     'alerts.manage': 'mixed',
     'emergency.trigger': 'always',
     'report.read': 'none',
+    // Wayfinding maps (CMS-116). Create, edit and import a map: active. Delete one, withdraw its
+    // published version: always.
+    'map.write': 'mixed',
+    'map.publish': 'active',
+    // Make a link: active. Revoke one: always.
+    'map.link': 'mixed',
   });
 
 /**
@@ -78,6 +84,10 @@ export const MIXED_KEY_REMOVALS: {
   ],
   // AlertsPage (remove an address): the page's guard is a look, and its Remove needs no more.
   'alerts.manage': ['DELETE /api/alert-recipients/:id'],
+  // The wayfinding pages of step 2.4 (CMS-116): delete a map, withdraw its published version,
+  // revoke a link.
+  'map.write': ['DELETE /api/wayfinding/maps/:id', 'POST /api/wayfinding/maps/:id/withdraw'],
+  'map.link': ['POST /api/wayfinding/links/:id/revoke'],
 });
 
 /**

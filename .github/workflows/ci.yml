@@ -26,8 +26,14 @@ env:
   NPM_CONFIG_UPDATE_NOTIFIER: 'false'
 
 jobs:
-  quality:
-    name: Lint, types, unit tests, build, audit
+  # The quality job runs in three parts on separate runners, so it takes as long as its slowest
+  # part, the unit tests, not the sum of them all (about 12 to 14.5 minutes in one job until 19
+  # December 2026). Job quality sums the parts up under the check name the ruleset on main
+  # requires. scripts/lib/ci-workflow-check.ts (run by `npm run check:docs`) holds this shape:
+  # the parts have no `if:`, `needs` or `continue-on-error`, and the summary needs every part and
+  # runs always.
+  quality-checks:
+    name: Lint, format, repository checks, types, build, audit
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -65,22 +71,56 @@ jobs:
       # pull request or branch it compares db/migrations with the merge-base of HEAD and
       # origin/main, on main it reads HEAD's first-parent history; plus names, text rules and
       # db/upgrade-tests.json. The main ruleset (id 28037660, active since 2026-11-25) requires
-      # this job and allows merge commits or squash merges only. A fast-forward or rebase merge
-      # would put a branch's own migration revisions on main's first-parent history (CHK-1).
+      # the quality job and allows merge commits or squash merges only. A fast-forward or rebase
+      # merge would put a branch's own migration revisions on main's first-parent history (CHK-1).
       - run: npm run check:migrations
       - run: npm run typecheck
+      - run: npm run build
+      # Fails on high or critical advisories, apart from the dated development-only exceptions in
+      # scripts/audit-exceptions.json. Lower-severity findings are tracked in the docs.
+      - run: npm run audit
+
+  quality-unit:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    # The slowest part: about 5 minutes of tests when the parts were made (19 December 2026).
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       # Chromium before the unit tests: one of them drives the device player in headless Chromium
       # through a whole update (apps/player-supervisor/src/update/device-update.process.test.ts).
       - run: npx playwright install --with-deps chromium
       - run: npm test
+
+  quality-browser:
+    name: Component and layout tests (Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       # Portal components render in real Chromium (the portal relies on the popover attribute).
       - run: npm run test:component
       # The browser checks that need no running service (tests/playwright.layout.config.ts: the
       # player's information screens, their layout and their axe scans, and the app renderer,
-      # FCU-01 and FCU-02; adoption plan 4.5 item 4), in the Chromium
-      # installed above and before the build, which they do not need. The full suite, which also
-      # runs them, is in .github/workflows/e2e.yml. scripts/lib/playwright-configs.test.ts fails
-      # when no step that runs on every pull request runs a Playwright config (CHK-8).
+      # FCU-01 and FCU-02; adoption plan 4.5 item 4), in the Chromium installed above; they need
+      # no build. The full suite, which also runs them, is in .github/workflows/e2e.yml.
+      # scripts/lib/playwright-configs.test.ts fails when no step that runs on every pull request
+      # runs a Playwright config (CHK-8).
       - id: layout
         run: npx playwright test -c tests/playwright.layout.config.ts
       # Playwright exits 0 with a test skipped at run time: the gate reads the step's report
@@ -88,10 +128,35 @@ jobs:
       - name: Every expected layout check ran once and passed
         if: ${{ !cancelled() && steps.layout.outcome != 'skipped' }}
         run: npm run check:test-results -- --counts layout
-      - run: npm run build
-      # Fails on high or critical advisories, apart from the dated development-only exceptions in
-      # scripts/audit-exceptions.json. Lower-severity findings are tracked in the docs.
-      - run: npm run audit
+
+  # The check the ruleset on main requires (and Deploy's guard, scripts/lib/deploy-guard.ts). It
+  # needs the parts, so `if: always()` makes it run whatever they did: without it, a failed,
+  # cancelled or skipped part would skip this job, and a required check whose job is skipped
+  # reports as passed. Its one step fails unless every part passed.
+  quality:
+    name: Lint, types, unit tests, build, audit
+    needs: [quality-checks, quality-unit, quality-browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # needs.*.result has one word per part: success only when it succeeded.
+      - name: Every part of the quality job passed
+        if: ${{ always() }}
+        env:
+          PARTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [ -z "$PARTS" ]; then
+            echo "::error::no part of the quality job reported a result"
+            exit 1
+          fi
+          for result in $PARTS; do
+            if [ "$result" != success ]; then
+              echo "::error::the parts ended as: $PARTS. This check passes only when every part passed; see the part's job that did not pass in this run."
+              exit 1
+            fi
+          done
+          echo "every part passed"
 
   integration:
     name: Integration and security-boundary tests (PostgreSQL, API, media worker)

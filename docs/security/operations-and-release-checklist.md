@@ -455,7 +455,7 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 
 `docs/licence-parked-screens-design.md`, approved by Michael on 2026-12-18.
 
-- **Migration 0027 first.** It adds one read-only function, `sec.displays_in_use()`, and changes no table. An API from before 0027 never calls it, so migrate, then start the new API.
+- **Migration 0028 first.** It adds one read-only function, `sec.displays_in_use()`, and changes no table. An API from before 0027 never calls it, so migrate, then start the new API.
 - **Reload open portal tabs, once for the grouped release** (shared decision 13). The session's `licence.screens` gains `drop`, the screen status view gains `parked` and `parkedFrom`, publish and push gain the rejection code `screen_parked`, and an emergency message can be refused with 409 `licence_restricted`. The portal reads them strictly, so a tab from before the release cannot read the new answers until it is reloaded.
 - **An organisation already over its limit is parked at once.** On the first request after the release, its screens added last, as many as it is over, take no new publication. Before deploying, run `licence-list` for each active organisation: a `WARNING: … connected, more than the limit` line names how many will be parked, and the customer should hear it first.
 - **Emergency messages while read-only change too.** A try-out or locked organisation, and a message to a parked screen, may send only the highest severity, at most 60 minutes, at most 3 Emergency messages in 24 hours (shared decision 5).

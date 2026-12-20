@@ -71,6 +71,21 @@ export const VITEST_PROJECT_FILES: Readonly<Record<VitestProject, ProjectFiles>>
   },
 };
 
+/**
+ * How many times each project tries a failed test again in CI (vitest.config.ts, when CI is set;
+ * none outside CI). A test that passes only on a retry is flaky, which the results reporter fails
+ * unless tests/skip-allowlist.json quarantines it (U-15, vitestFlakyVerdict in
+ * scripts/lib/test-results-check.ts): the retries tell a flaky test from a failing one, so no one
+ * has to run the job again to find out. Integration runs once: its files share one database, so a
+ * second try would start from what the first left behind.
+ */
+export const CI_RETRIES: Readonly<Record<VitestProject, number>> = {
+  unit: 2,
+  process: 2,
+  component: 2,
+  integration: 0,
+};
+
 /** A glob of the forms these lists use (`*`, `**`, `**\/`) as a pattern over a whole path. */
 export function globPattern(glob: string): RegExp {
   let source = '';

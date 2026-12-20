@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 111
+next_id: 124
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -34,7 +34,6 @@ None.
 | CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | proposed | - | 24 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
-| CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | proposed | - | 9 Dec |
@@ -48,6 +47,8 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | proposed | - | 16 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
+| CMS-117 | Wayfinding phase 3: maps on screens | proposed | - | 18 Dec |
+| CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
 
 ## To do
 
@@ -55,6 +56,7 @@ None.
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | Michael 9 Dec | - | 9 Dec |
+| CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | - | 18 Dec |
 
 ## In progress
 
@@ -66,7 +68,10 @@ None.
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
-| CMS-105 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | Michael 16 Dec | - | 16 Dec |
+| CMS-112 | Wayfinding milestone: indoor and outdoor maps on touch kiosks, phones and screens (docs/wayfinding-plan.md, decisions W1 to W17) | Michael 18 Dec | - | 18 Dec |
+| CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
+| CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
+| CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
 
 ## In review
 
@@ -75,12 +80,19 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
-| CMS-110 | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | Michael 17 Dec | #210 | 18 Dec |
+| CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
+| CMS-122 | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | Michael 20 Dec | #222 | 20 Dec |
+| CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
+| CMS-105 | 20 Dec | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
+| CMS-120 | 19 Dec | Quality job in three parallel parts behind a summary of the same name (about 6 minutes instead of 12 to 14) | #218 |
+| CMS-115 | 18 Dec | Wayfinding look step: shops by category, logos, the approved mockup, tap a place to choose it | #207 |
+| CMS-110 | 18 Dec | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | #210 |
 | CMS-109 | 17 Dec | Portal keeps its scroll position when a page changes its own tab or filter (screen tabs jumped to the top) | #203 |
 | CMS-97 | 16 Dec | Screens table scrolls sideways by 12 px at 390 px phone width | #197 |
 | CMS-96 | 14 Dec | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | #188 |
@@ -110,10 +122,6 @@ None.
 | CMS-48 | 6 Dec | Release gate applied 6 Dec: player-image-release (owner reviews, no admin bypass, tags only), tag rulesets, immutable releases, variables set | #109 |
 | CMS-40 | 6 Dec | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | #108 |
 | CMS-29 | 6 Dec | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | #107 |
-| CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
-| CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
-| CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
-| CMS-54 | 4 Dec | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | #86 |
 
 ## Parked
 
@@ -123,6 +131,7 @@ None.
 | CMS-85 | LED output report, deferred: window size and pixel ratio as first fields of heartbeat v3, Overview line, mismatch warning. Before first unattended LED site | Michael, 11 Dec |
 | CMS-90 | Output mode per screen from the CMS, deferred: reopen when a named site needs a remote mode change and a faster device poll exists | Michael, 11 Dec |
 | CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | Michael, 17 Dec |
+| CMS-119 | Merge queue on main, deferred: needs Enterprise Cloud once the repo is private (deployment plan 8.2); board commits to main may restart queued runs | Michael, 19 Dec |
 
 ## Settled
 
@@ -290,26 +299,10 @@ from: CMS-32
 
 **Notes**
 - 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
+- 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job can meet the time limit of D14; D14 amended there (the End-to-end job now runs if: always() behind its parts). Whether the scheduled runs from before the parts count towards step 37 is Michael's call.
 
 ### CMS-48
 from: CMS-42
-
-### CMS-54
-from: CMS-42
-
-**Notes**
-- 3 Dec: Three stacked local branches until the first boot on the Pi: feat/linux-player-kiosk, feat/linux-player-hardening, feat/linux-player-supervisor-image. Pairing on the last waits on CMS-58.
-- 3 Dec: Checks for the device: infra/player-image/README.md, the check lists of the kiosk, hardening and supervisor sections.
-- 3 Dec: All three steps are committed on their local branches, and a test image of each is built for the first boot: step 3, step 4, step 11.
-
-**Evidence**
-Steps 3, 4 and 11 merged (PRs 84, 85, 86); booted and checked on the Pi 5 on 3 Dec; pairing waits on CMS-58
-
-### CMS-58
-from: CMS-42
-
-**Evidence**
-Parameter set and main released to test on 4 Dec; the API answers the device origin and the Pi shows a pairing code
 
 ### CMS-59
 from: CMS-42
@@ -329,25 +322,17 @@ from: CMS-42
 - 7 Dec: Downloads: the cause was memory, not free space (one blob took 4-5x the file). PR 122 sends them to the supervisor in parts; not yet on the Pi.
 - 8 Dec: 8 Dec: release 4 on the Pi: card writes 45 to 2 MiB/min (PR 121, measured in PR 128).
 
-### CMS-62
-from: CMS-42
-
-**Notes**
-- 4 Dec: Found on the Pi on 4 Dec: paired and downloaded 4 files, then stayed on Waiting for content; the page logged media read: the supervisor cannot be reached.
-- 4 Dec: Cause shown by experiment: the supervisor serves the 58 MB video fine; with the profile on /data it plays in 12 s. Removing the cache cap alone did not help.
-- 4 Dec: Plan 1: in kiosk-browser, keep the profile and cache on /data/kiosk for the loopback address too, emptied at each start; drop the RAM profile and XDG_CONFIG_HOME move.
-- 4 Dec: Plan 2: guard, inspection, ci.sh and README 17.5, 17.10 to match; record the SD write cost that the RAM profile was meant to avoid as an open point.
-- 4 Dec: Plan 3: a check that plays a large video through the image's Chromium, so this cannot return unseen; then a clean flash and README 17.9 check 3 on the Pi.
-- 4 Dec: The Pi plays now only through a change in its RAM overlay; it is lost at the next restart. Screen in the test portal: Pi 5 Linux player.
-- 4 Dec: Branch fix/cms-62-kiosk-profile-on-data (2e5364b): profile and cache on /data, guard, inspection, ci.sh and README to match.
-- 4 Dec: Container, image's Chromium: a 64 MiB blob read fails with any tmpfs profile (800 MiB, 4 GiB, /data on tmpfs), reads whole on disk. New check-large-media.sh, run by ci.sh: fails on the 4 Dec image, passes with the fix.
-- 4 Dec: Cost, open in README 17.10: each large asset the player reads is written again to blob_storage on /data (53 MB for a 60 MB video).
-
 ### CMS-63
 from: CMS-59
 
 ### CMS-64
 from: CMS-59
+
+**Notes**
+- 18 Dec: 18 Dec, Michael: root keys made on each YubiKey, never exported, no backup copies (2 of 3 is the backup). Michael holds all three, each in a separate place, PINs apart. KMS key's only environment: https://app.tinnox-one.com.au.
+- 18 Dec: 18 Dec: three root keys made in PIV slot 9c of YubiKeys A, B, C (Ed25519, PIN and touch always); each attestation checked against the key's own F9 certificate. Public halves and attestations in ~/tinnox-keys/roots. Next: YubiKey signing in the release tool.
+- 18 Dec: 18 Dec, Michael: accepts RES-139 (what the YubiKey roots leave, design 18.7), review 18 Mar 2027; NFC off on all three keys; before the real key set, find a USB setup that sees two YubiKeys at once and test a two-key run. B and C signed through the tool; wrong PIN and missed touch shown.
+- 19 Dec: 19 Dec: two-key run shown on hardware. Michael chose key set version 1 (the test host keeps the dev root's keyset-1) and OTP off on all three keys. PR 213 puts the hardware roots and the signed set in infra/player-image/trust. Then: reflash pilots, destroy pilot-root.pem (ends RES-110).
 
 ### CMS-65
 from: CMS-45
@@ -584,6 +569,9 @@ from: CMS-20
 - 16 Dec: Build started on branch claude/licence-key-pathway-ee917f as the staff-approved licence pathway. Spec: docs/licence-phase-1-build-spec.md there (PROPOSED). The holding-screen code moves to the e-mail phase. The database slice waits for Michael's yes (spec section 10).
 - 16 Dec: Michael, 16 Dec: "Yes to all" to the recommended choices of spec section 10: the licence table, the app's read right, the counting function, the read-only rule, staff commands in the provisioning tool, and the limits accepted for this phase.
 
+**Evidence**
+merged (PR #206, and the browser test PR #209); live since the deploy run of 18 Dec; Michael tested a licence there on 19 Dec
+
 ### CMS-106
 from: CMS-20
 
@@ -597,3 +585,67 @@ from: CMS-20
 
 **Evidence**
 Live on app.test after the 17 Dec deploy: a screen opened from the list, scrolled to its tabs, keeps its position when Pairing is clicked (it went to the top before), and the shell makes no scroll call
+
+### CMS-110
+
+**Evidence**
+Deployed to test 18 Dec; test's portal serves the new phone and tablet rules (chip rail, table squeeze, edge fade, list summary). Tested in Chromium on macOS and CI Linux; not yet seen on a real iPhone or iPad (CMS-111 holds the follow-ups).
+
+### CMS-111
+from: CMS-110
+
+**Notes**
+- 18 Dec: Playback report on phones: show the time note as a full-width second line under the row (needs a DataTable row option); item names are still cut at 320 px.
+- 18 Dec: iPhone notch: add viewport-fit=cover only together with safe-area insets for the shell, drawer, centred dialogs (dialog.css) and selection bar (table.css).
+- 18 Dec: SendEmergencyDialog focuses its Heading field on open, which raises the keyboard on a touch screen; decide whether it should.
+- 18 Dec: /licence arrived from main after the CMS-110 audit: check it at 320-430 and 768-1180 px.
+
+### CMS-112
+
+**Notes**
+- 18 Dec: Michael's decisions before phase 2 (W3, W4, W8, W11, W17, W10's test name) are recorded in the plan's section 14.8, in pull request 211, open. Phase 2 waits on his go.
+
+### CMS-113
+from: CMS-112
+
+### CMS-114
+from: CMS-112
+
+### CMS-115
+from: CMS-112
+
+### CMS-116
+from: CMS-112
+
+**Notes**
+- 19 Dec: Step 2.1 (migration 0027: the map tables and the link lookup) is up for review as PR 214. Steps 2.2 to 2.8 are not started.
+- 19 Dec: Step 2.1 is merged (PR 214), with its Opus review and fixes. Next: steps 2.2 (operator routes) and 2.3 (the public route).
+- 19 Dec: Step 2.3 (the public route POST /map/v1/open, its limits and its counts) is up for review as PR 215, not merged; its Opus review is running. Michael accepted its four allow-list entries the same day.
+- 19 Dec: 19 Dec: Step 2.2 (the operator routes for maps, versions, import, publish, withdraw and links; keys map.write, map.publish, map.link) is up for review as PR 216, not merged; its Fable review of tenant isolation and audit is next.
+- 19 Dec: Step 2.3 (PR 215): the Opus review found no Critical or High; Michael agreed its Medium and six smaller points, which are fixed and pushed. PR 215 waits for Michael to merge.
+- 19 Dec: Step 2.2 (PR 216): Fable's review found no Critical or High and five findings, all fixed on the PR (refused imports audited, retitle needs map.publish, publish licence and switch refusals audited, one check per organisation, link rate limit); not merged.
+- 19 Dec: Step 2.3 (PR 215): the Opus re-check of the fixes found no Critical or High. Its one Medium (about ten addresses can still use up a link's ceiling) is for step 2.7 to register as a T29 residual, on Michael's word.
+
+### CMS-117
+from: CMS-112
+
+### CMS-118
+from: CMS-112
+
+### CMS-119
+
+**Notes**
+- 19 Dec: Michael chose to defer the queue on 19 Dec. Revisit when choosing Team or Enterprise Cloud for going private, or if main goes red from two PRs that each passed alone. Until then a broken combination shows on main's own CI run and the deploy guard refuses to release it.
+
+### CMS-120
+
+**Evidence**
+PR 218 CI: the slowest part, the unit tests, took 6m31s against 12 to 14.5 minutes for the one job; the summary check passed and the ruleset is unchanged
+
+### CMS-121
+
+**Evidence**
+Merged with all 15 checks green. Full CI=true npm test passed 11,816 tests. A throwaway flaky test was red when not listed and green when quarantined. Three entries owned by Michael, review 18 Jan 2027.
+
+### CMS-123
+from: CMS-121

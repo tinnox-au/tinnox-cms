@@ -312,8 +312,8 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
 
   it('step-free for the same trip', () => {
     expect(trip('entrance-main', 'shop-l2-s01', STEP_FREE)).toEqual([
-      'From Main Entrance on Ground of Demo Shopping Centre, go about 40 metres to a left turn.',
-      'Turn left and go about 45 metres along Concourse to a left turn.',
+      'From Main Entrance on Ground of Demo Shopping Centre, go about 40 metres towards Information Desk.',
+      'Turn left near Information Desk and go about 45 metres along Concourse to a left turn.',
       'Turn left and go about 25 metres to Lift A.',
       'Take Lift A up to Level 2.',
       'Go about 25 metres to a right turn.',

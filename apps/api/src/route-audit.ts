@@ -111,6 +111,8 @@ export const ATTEMPT_AUDITED_ACTIONS: readonly AuditAction[] = Object.freeze(['m
 
 /** What a rejected device credential records (routes/player.ts, `authenticate`). */
 const DEVICE_GUARD: readonly AuditAction[] = Object.freeze(['player.auth_rejected']);
+/** What a failed open of a public map link records, thresholded (routes/map.ts). */
+const MAP_LINK_GUARD: readonly AuditAction[] = Object.freeze(['wayfinding.link_rejected']);
 const NO_GUARD: readonly AuditAction[] = Object.freeze([]);
 
 const other = (
@@ -167,6 +169,12 @@ export const OTHER_ROUTE_AUDIT: Readonly<Record<string, OtherRouteAudit>> = Obje
   // Play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md
   // section 5.2): a batch and its records are stored with no audit row.
   [`POST ${ROUTES.playerPlays}`]: other(noAudit('telemetry'), DEVICE_GUARD),
+
+  // A POST that only reads: the open of a public map link answers with the published public
+  // map (docs/wayfinding-plan.md section 6.3). The opens it counts stay in memory until the
+  // counting job writes them (JOB_AUDIT below). A token that opens nothing is a refusal,
+  // recorded on its own and thresholded per client address.
+  [`POST ${ROUTES.mapOpen}`]: other(noAudit('read_only'), MAP_LINK_GUARD),
 });
 
 /**
@@ -215,7 +223,8 @@ interface JobAudit {
 }
 
 /**
- * What each job that runs with no request audits: the alert check and the media pipeline. Its
+ * What each job that runs with no request audits: the alert check, the media pipeline and the
+ * count of map link opens. Its
  * actions are the ones OFF_ROUTE_AUDIT gives to the job's file (route-audit.test.ts), and the
  * permit of the job's changes carries the row (jobs.ts), so a job is held to it at run time as
  * a route is to its own.
@@ -231,6 +240,13 @@ export const JOB_AUDIT = Object.freeze({
   media_pipeline: Object.freeze({
     file: 'apps/api/src/media/pipeline.ts',
     audit: audits('media.validate'),
+  }),
+  // How often each public map link was opened a day (decision W8, b): telemetry, as a
+  // heartbeat's history and a play record are (D3; docs/wayfinding-plan.md sections 6.3 and
+  // 7.3, item 3). A number per link and day, with no actor, no address and no identifier.
+  wayfinding_counts: Object.freeze({
+    file: 'apps/api/src/map-counts.ts',
+    audit: noAudit('telemetry'),
   }),
 } satisfies Record<string, JobAudit>);
 export type JobName = keyof typeof JOB_AUDIT;

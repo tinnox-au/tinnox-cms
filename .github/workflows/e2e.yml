@@ -3,19 +3,26 @@
 # builds of the portal and the player (D14, adoption plan step 36). Runs and their times:
 # https://github.com/tinnox-au/tinnox-cms/actions/workflows/e2e.yml
 #
-# - Every pull request runs the End-to-end job once. It is not a required check yet: step 37 of
-#   docs/coding_guide/poteto_pyramid/adoption-plan.md adds it to the ruleset on main, not
-#   strict, once D14's conditions hold; the ruleset exists since 2026-11-25 and only Michael
-#   changes it. Until then a red run reports but does not block a merge. The readiness command and the demotion rule are in
-#   tests/README.md ("End-to-end in CI").
-# - Nightly on main, the e2e-nightly job runs three copies of the same job, so one night gives
-#   three samples of flakiness; the End-to-end job runs that night too, as every job without an
-#   `if:` does.
-# - Actions > End-to-end > Run workflow runs the End-to-end job by hand on any branch.
+# - The suite runs in parts, each on a runner of its own against a stack of its own: the job
+#   "End-to-end, part N" runs the spec files tests/e2e-parts.json lists under N. The End-to-end job
+#   then merges the parts' result files into one and runs the results gate over the whole suite,
+#   so it is green only when every expected test ran once and passed and every part passed (D14,
+#   as amended on 19 December 2026).
+# - Every pull request runs the parts and the End-to-end job once. The End-to-end job is not a
+#   required check yet: step 37 of docs/coding_guide/poteto_pyramid/adoption-plan.md adds it to
+#   the ruleset on main, not strict, once D14's conditions hold; the ruleset exists since
+#   2026-11-25 and only Michael changes it. Until then a red run reports but does not block a
+#   merge. The readiness command and the demotion rule are in tests/README.md ("End-to-end in
+#   CI").
+# - Nightly on main, the e2e-nightly-part and e2e-nightly jobs run three copies of the same jobs,
+#   so one night gives three samples of flakiness; the parts and the End-to-end job run that night
+#   too, as every job without a schedule condition does.
+# - Actions > End-to-end > Run workflow runs the parts and the End-to-end job by hand on any
+#   branch.
 # No secret is used, nor the workflow's own token beyond reading the repository: `npm run setup`
 # generates every credential per run, so a pull request from a fork runs the same way and
 # reaches nothing. scripts/lib/e2e-workflow-check.ts (run by `npm run check:docs`) holds this
-# shape, which a required check depends on, the permissions and the uploaded path included.
+# shape, which a required check depends on, the permissions and the uploaded paths included.
 name: End-to-end
 
 on:
@@ -48,21 +55,22 @@ env:
   MEDIA_DOCUMENTS_ENABLED: 'true'
 
 jobs:
-  # The check step 37's ruleset will require. One plain job with a fixed name, because GitHub adds
-  # the matrix values to a matrix job's check name; no `if:`, because a required check whose job
-  # is skipped reports as passed; and no path filter on the trigger, because a pull request the
-  # filter leaves out would wait for the check for ever.
-  e2e:
-    name: End-to-end
+  # One part of the suite against a stack of its own: E2E_PART picks the spec files
+  # tests/e2e-parts.json lists under the part's number (tests/playwright.config.ts). No `if:`, so
+  # the parts run on every pull request and on the schedule, and a failing part cancels none of the
+  # others (`fail-fast: false`), so the End-to-end job reports every failure of the run.
+  e2e-part:
+    name: End-to-end, part ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    # The suite took about 18 minutes locally at 206 tests (2026-11-28) and about 20 minutes in
-    # CI with set-up at 150 (2026-11-21); D14 asks for a slowest job of at most 30 minutes before
-    # step 37. The limit sits above that, so a slow run shows its real time instead of a timeout.
-    # By 2026-12-15 the job took about 38 minutes on main before the web-page specs (23 and 24)
-    # were added, which exceeds D14's 30-minute target for the slowest job; with them, the
-    # 40-minute limit cancelled the job twice with nothing failed. The limit was raised to 55 on 2026-12-15 by Michael's decision;
-    # the suite's length is a separate question, left open.
-    timeout-minutes: 55
+    # D14 asks for a slowest job of at most 30 minutes before step 37. When the whole suite ran in
+    # one job it took about 40 minutes on main, and Michael raised its limit to 55 on 2026-12-15;
+    # the parts split it by run time (tests/e2e-parts.json). The limit sits above 30, so a slow
+    # part shows its real time instead of a timeout.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,10 +88,63 @@ jobs:
       - run: npm run infra:up
       - run: npm run db:migrate
       - run: npm run db:seed -- --second-org
-      # Playwright builds the portal and the player and starts them and the API itself.
+      # Playwright builds the portal and the player and starts them and the API itself. Its json
+      # reporter writes the part's result file, with the part in its metadata.
       - run: npm run test:e2e
+        env:
+          E2E_PART: ${{ matrix.part }}
+      # One artifact per part, which the End-to-end job fetches by name, kept 14 days with its
+      # merged result file. The job id and the copy (empty in this job) keep the nightly copies'
+      # names apart. A re-run replaces the part's file (`overwrite`), so the End-to-end job merges
+      # each part once; a re-run that fails before its upload leaves the earlier file, and the
+      # End-to-end job's last step still fails on the part's result. The file holds test titles,
+      # outcomes, times, annotations and what the tests print; on a failing run also each error's
+      # message, call log and source snippet, which can quote page text and, for a `fill` that
+      # failed, the value typed: the sign-in types this run's generated password and one-time
+      # code, which work only against this run's Keycloak on the runner. Traces, videos and
+      # screenshots are off; the job log shows the same errors.
+      - name: Keep the part's result file (titles, outcomes and failure messages; traces and videos are off)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-part-report-${{ github.job }}-${{ matrix.copy }}-${{ matrix.part }}
+          path: tests/.run/e2e-results.json
+          overwrite: true
+          retention-days: 14
+
+  # The check step 37's ruleset will require. One plain job with a fixed name, because GitHub adds
+  # the matrix values to a matrix job's check name, and no path filter on the trigger, because a
+  # pull request the filter leaves out would wait for the check for ever. It needs the parts, so
+  # `if: always()` makes it run whatever they did: without it a failed, cancelled or skipped part
+  # would skip this job, and a required check whose job is skipped reports as passed. Its last step
+  # fails unless every part passed.
+  e2e:
+    name: End-to-end
+    needs: e2e-part
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Each part's artifact into a directory of its own under tests/.run/parts. The pattern is the
+      # parts' names: e2e-part's here, a nightly copy's in e2e-nightly, by the same text.
+      - name: Fetch the parts' result files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-part-report-${{ github.job }}-part-${{ matrix.copy }}-*
+          path: tests/.run/parts
+      # One result file for the whole suite, as a run in one job writes it; it fails, naming the
+      # part, when a part has no result file (scripts/merge-e2e-parts.ts).
+      - run: npm run e2e:merge-parts
       # Playwright exits 0 with a test skipped at run time or a spec file missing. The gate reads
-      # the result file whether the suite passed or failed, so it also names the tests that did
+      # the result file whether the parts passed or failed, so it also names the tests that did
       # not run behind a failure (U-15, scripts/check-test-results.ts, tests/test-counts.json),
       # and writes the counts and the suite's duration to the job summary.
       - name: Every expected test ran once and passed
@@ -92,11 +153,7 @@ jobs:
       # One artifact per job, copy and attempt, kept 14 days: the demotion rule of D14 looks back
       # 14 days at failures that pass on re-run, and an artifact belongs to the run, so without
       # the attempt in its name a re-run would clash with or replace the failed attempt's report.
-      # The file holds test titles, outcomes, times, annotations and what the tests print; on a
-      # failing run also each error's message, call log and source snippet, which can quote page
-      # text and, for a `fill` that failed, the value typed: the sign-in types this run's
-      # generated password and one-time code, which work only against this run's Keycloak on the
-      # runner. Traces, videos and screenshots are off; the job log shows the same errors.
+      # It is the parts' result files merged, so it holds what they hold (above).
       - name: Keep the result file (titles, outcomes and failure messages; traces and videos are off)
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -104,19 +161,41 @@ jobs:
           name: e2e-results-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: tests/.run/e2e-results.json
           retention-days: 14
+      # The last word, also when the run was cancelled: a part that failed, was cancelled or did
+      # not run fails this check even when the result files above look whole. needs.*.result has
+      # one word per job needed; for the parts' matrix it is success only when every part
+      # succeeded. In e2e-nightly it covers the parts of all three copies, so one failing copy
+      # fails the summary of each.
+      - name: Every part finished and passed
+        if: ${{ always() }}
+        env:
+          PARTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [ -z "$PARTS" ]; then
+            echo "::error::no part reported a result"
+            exit 1
+          fi
+          for result in $PARTS; do
+            if [ "$result" != success ]; then
+              echo "::error::the parts ended as: $PARTS. This check passes only when every part passed; see the part's job that did not pass in this run."
+              exit 1
+            fi
+          done
+          echo "every part passed"
 
-  # Three copies of the job above on separate runners. Everything but the name, the condition
-  # and the matrix must stay the same as job e2e, so the nightly samples are of the job the
-  # ruleset will require (scripts/lib/e2e-workflow-check.ts).
-  e2e-nightly:
-    name: End-to-end, nightly copy ${{ matrix.copy }}
+  # Three copies of the parts on separate runners. Everything but the name, the condition and the
+  # matrix must stay the same as job e2e-part, so the nightly samples are of the jobs the ruleset
+  # will require (scripts/lib/e2e-workflow-check.ts).
+  e2e-nightly-part:
+    name: End-to-end, nightly copy ${{ matrix.copy }}, part ${{ matrix.part }}
     if: ${{ github.event_name == 'schedule' }}
     strategy:
       fail-fast: false
       matrix:
         copy: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,6 +211,44 @@ jobs:
       - run: npm run db:migrate
       - run: npm run db:seed -- --second-org
       - run: npm run test:e2e
+        env:
+          E2E_PART: ${{ matrix.part }}
+      - name: Keep the part's result file (titles, outcomes and failure messages; traces and videos are off)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-part-report-${{ github.job }}-${{ matrix.copy }}-${{ matrix.part }}
+          path: tests/.run/e2e-results.json
+          overwrite: true
+          retention-days: 14
+
+  # The summary of each nightly copy. Everything but the name, the condition, the matrix and what
+  # it needs must stay the same as job e2e (scripts/lib/e2e-workflow-check.ts).
+  e2e-nightly:
+    name: End-to-end, nightly copy ${{ matrix.copy }}
+    needs: e2e-nightly-part
+    if: ${{ always() && github.event_name == 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Fetch the parts' result files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-part-report-${{ github.job }}-part-${{ matrix.copy }}-*
+          path: tests/.run/parts
+      - run: npm run e2e:merge-parts
       - name: Every expected test ran once and passed
         if: ${{ !cancelled() }}
         run: npm run check:test-results
@@ -142,3 +259,19 @@ jobs:
           name: e2e-results-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: tests/.run/e2e-results.json
           retention-days: 14
+      - name: Every part finished and passed
+        if: ${{ always() }}
+        env:
+          PARTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [ -z "$PARTS" ]; then
+            echo "::error::no part reported a result"
+            exit 1
+          fi
+          for result in $PARTS; do
+            if [ "$result" != success ]; then
+              echo "::error::the parts ended as: $PARTS. This check passes only when every part passed; see the part's job that did not pass in this run."
+              exit 1
+            fi
+          done
+          echo "every part passed"

@@ -30,7 +30,11 @@ export interface AppDependencies {
   readonly positionWatch: PositionWatch;
   readonly wakeLock: ScreenWakeLock;
   /** Null when the map cannot be drawn (no WebGL); the page works without it. */
-  readonly createMapView: (container: HTMLElement, map: CheckedWayfindingMap) => MapView | null;
+  readonly createMapView: (
+    container: HTMLElement,
+    map: CheckedWayfindingMap,
+    onPlaceTapped: (ref: string) => void,
+  ) => MapView | null;
   readonly clock: () => number;
 }
 
@@ -277,6 +281,9 @@ export function startApp(deps: AppDependencies): void {
       if (radio.checked !== wanted) radio.checked = wanted;
     }
     heightField.hidden = state.mode !== 'vehicle';
+    // The driving notice is for a driver: shown while the vehicle is the way of travelling, on a
+    // map that has roads, and not to a shopper on foot (plan 14.8, decision 7).
+    safety.hidden = state.site?.drivable !== true || state.mode !== 'vehicle';
     updatePicker(startPicker, view, 'start');
     updatePicker(destinationPicker, view, 'to');
     renderTrip(view);
@@ -379,6 +386,21 @@ export function startApp(deps: AppDependencies): void {
     field.focus();
   };
 
+  /**
+   * A place tapped on the map: the start while the start's picker is open, else the destination.
+   * A tap the session refuses (a kiosk as a destination) changes nothing.
+   */
+  const choosePlace = (ref: string) => {
+    const before = state;
+    if (pickerShown(opened, state.destinationRef) === 'start') {
+      dispatch({ type: 'start_chosen', start: { kind: 'place', ref } });
+      if (state !== before) afterChoice(startField);
+    } else {
+      dispatch({ type: 'destination_chosen', ref });
+      if (state !== before) afterChoice(destinationField);
+    }
+  };
+
   startField.addEventListener('click', () => openPicker('start'));
   destinationField.addEventListener('click', () => openPicker('destination'));
   swapIcon.replaceChildren(icon('swap'));
@@ -388,7 +410,6 @@ export function startApp(deps: AppDependencies): void {
     const site = state.site;
     if (site === null) return;
     trip.hidden = false;
-    safety.hidden = !site.drivable;
     // Only the ways of travelling the map has: no vehicle on a campus of footpaths, and no
     // walking on a map of roads alone.
     for (const chip of mode.querySelectorAll<HTMLElement>('.chip')) {
@@ -468,7 +489,7 @@ export function startApp(deps: AppDependencies): void {
     }
     dispatch({ type: 'map_loaded', checked: checked.checked });
     showChoices();
-    mapView = deps.createMapView(mapContainer, checked.checked);
+    mapView = deps.createMapView(mapContainer, checked.checked, choosePlace);
     if (mapView === null) {
       mapContainer.hidden = true;
       setLine(

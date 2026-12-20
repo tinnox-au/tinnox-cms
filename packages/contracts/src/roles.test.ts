@@ -30,7 +30,7 @@ describe('roles and permission keys', () => {
     expect(ROLES).toEqual(['owner', 'admin', 'editor', 'viewer']);
   });
 
-  it('lists exactly the 18 active keys and none of the reserved ones', () => {
+  it('lists exactly the 21 active keys and none of the reserved ones', () => {
     expect(PERMISSION_KEYS).toEqual([
       'org.read',
       'activity.read',
@@ -50,6 +50,9 @@ describe('roles and permission keys', () => {
       'alerts.manage',
       'emergency.trigger',
       'report.read',
+      'map.write',
+      'map.publish',
+      'map.link',
     ]);
     for (const reserved of ['org.rename', 'org.delete', 'site.manage', 'support.grant'])
       expect(PERMISSION_KEYS, reserved).not.toContain(reserved);

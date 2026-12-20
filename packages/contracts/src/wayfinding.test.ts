@@ -185,7 +185,6 @@ describe('the normalised map', () => {
     ['a halfwidth Hangul filler', '\uffa0'],
     ['a braille blank', '\u2800'],
     ['tag characters', '\u{e0041}\u{e007f}'],
-    ['half a surrogate pair', '\ud83d'],
     ['a soft hyphen', '\u00ad'],
     ['a variation selector', '\ufe0f'],
     ['several kinds, with spaces between', '\u200b \u3164\u00a0\u2800 \u{e0020}'],
@@ -203,6 +202,32 @@ describe('the normalised map', () => {
     const map = small();
     map.places.features = [place(name, [135.001, -30])];
     expect(accepts(map)).toBe(false);
+  });
+
+  // Half a surrogate pair is not text: it has no UTF-8 form, and the database refuses its JSON
+  // escape inside a stored map document (migration 0027). Refused wherever it stands in a name.
+  it.each([
+    ['alone', '\ud83d'],
+    ['a low half alone', '\ude00'],
+    ['inside a name', 'Gate\ud8003'],
+    ['at the end of a name', 'Gate 3\udbff'],
+    ['the two halves the wrong way round', 'Gate \ude00\ud83d'],
+  ])('refuses half a surrogate pair in a name, required or optional: %s', (_what, name) => {
+    const parsed = WayfindingPlaceSchema.safeParse(place(name, [135, -30]));
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]).toMatchObject({
+      path: ['properties', 'name'],
+      message: 'place name contains a broken character',
+    });
+    const optional = WayfindingRoadSchema.safeParse(road(SQUARE.slice(0, 2), name));
+    expect(optional.success).toBe(false);
+    expect(optional.error?.issues.map((issue) => issue.message)).toEqual([
+      'name contains a broken character',
+    ]);
+    // A whole pair is a character like any other.
+    expect(WayfindingPlaceSchema.safeParse(place('Gate \ud83d\ude00', [135, -30])).success).toBe(
+      true,
+    );
   });
 
   it.each([

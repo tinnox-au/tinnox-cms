@@ -356,7 +356,7 @@ Each slice is built, tested and reviewed alone. Slices that touch the same files
 | S7 | The screen limit at the pairing claim | S6 | Fable | Fable and Opus |
 | S8 | Upload, publish and push refusals | S7 | Opus | Fable |
 | S9 | The portal | S5 for the field; merged after S8 | Opus | Fable |
-| S10 | Parked screens: deferred to a later phase (Michael, 2026-12-17), then designed and built in `docs/licence-parked-screens-design.md` (approved 2026-12-18) | Its own design and migration first (0027) | Opus | Opus and Fable |
+| S10 | Parked screens: deferred to a later phase (Michael, 2026-12-17), then designed and built in `docs/licence-parked-screens-design.md` (approved 2026-12-18) | Its own design and migration first (0028) | Opus | Opus and Fable |
 | S11 | Documents, the control row, the runbook | S8; approvals 14 and 15 | Sonnet | Fable |
 
 ## 12. Where this differs from the open sign-up design

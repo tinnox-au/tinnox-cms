@@ -3,7 +3,7 @@
 Date: 2026-12-17. Revised 2026-12-18 after the independent review of the five later licence designs, and again after Michael decided all 16 of its shared decisions. Branch: `claude/licence-parked-screens-503fe4`, from `origin/main` at `24e2171` (licence phase 1 merged, pull request 206). Status: **APPROVED by Michael, 2026-12-18** ("Approve all", section 9): every item of section 9 is decided, and the build follows section 7. **Built** on this branch on 2026-12-20, in slices P1 to P5; section 11 says where the build differs from the text above.
 
 **Where this sits.** On 2026-12-18 Michael set the order of the later licence work ("Yes, that order"): parked screens first, then trials, the e-mail phase, copied players and Stripe. So this design's numbers are fixed:
-- migration **0027**;
+- migration **0028**;
 - control part **B26.6**;
 - acceptance test **ENT-06**;
 - the next free decision number when the row is drafted (**DEC-51** today).
@@ -395,7 +395,7 @@ The heartbeat stays as it is: no player route reads a licence.
 
 Integration tests run on a private database of this branch's own (`tinnox_parked_test`), never on the shared `tinnox_test`.
 
-**`packages/db/test/migration-0027.integration.test.ts` (the migration):**
+**`packages/db/test/migration-0028.integration.test.ts` (the migration):**
 
 - It returns live players and uncollected claims, including a claim within its minute after expiry.
 - It does not return revoked players, completed or expired claims outside that minute, or another organisation's screens.
@@ -468,7 +468,7 @@ Each slice is built, tested and reviewed before the next.
 
 | Slice | What | Needs |
 |---|---|---|
-| P1 | Migration 0027: `sec.displays_in_use()`, its register entries (sec register, grants snapshot, upgrade test) and its db wrapper `displaysInUse` (`packages/db/src/sec.ts`) | Items 13 to 16 |
+| P1 | Migration 0028: `sec.displays_in_use()`, its register entries (sec register, grants snapshot, upgrade test) and its db wrapper `displaysInUse` (`packages/db/src/sec.ts`) | Items 13 to 16 |
 | P2 | `nextLimitDropOf` and `parkedScreens`. The contracts: `screen_parked`, the status view's `parked` and `parkedFrom`, the session's `drop`. `readLicenceIssuesFor`; publish, push, the push plan and the status view. Staff's two warning lines | P1; items 1, 2, 4 to 6, 8, 10 and 17 |
 | P3 | The emergency rule (section 3.12): the error code and audit reason, the route's rule, and, if item 26 is yes, try-out and locked | P2; items 25 and 26 |
 | P4 | The portal (sections 3.9, 3.10 and 3.12) | P2, P3; item 9 |
@@ -522,7 +522,7 @@ Items 1 to 12 and 25 to 26 are product choices. Items 13 to 24 are the repositor
 
 | # | Item | Recommended | The other way |
 |---|---|---|---|
-| 13 | Migration `0027_displays_in_use.sql`: one new function. No table, column, index or data change | Yes | No migration: rank by registrations alone. That leaves the rotation through free replacements open (section 3.6) |
+| 13 | Migration `0028_displays_in_use.sql`: one new function. No table, column, index or data change | Yes | No migration: rank by registrations alone. That leaves the rotation through free replacements open (section 3.6) |
 | 14 | New function `sec.displays_in_use()`: `SETOF uuid`, `STABLE`, the caller's organisation only, `crossOrg: false` | Yes | Call `sec.screens_in_use(d)` once per display and compare counts: one call per screen per publish, for the same information |
 | 15 | `EXECUTE` on it for `tinnox_app`, and no other grant | Yes | None |
 | 16 | Its register entries: the `sec.*` register, the grants snapshot, `db/upgrade-tests.json` with a test, and a test that it agrees with `sec.screens_in_use` | Yes | Replace `sec.screens_in_use`'s body to count the new function's rows. One definition, but it changes the pairing claim's proven function |
@@ -569,6 +569,8 @@ Items 1 to 12 and 25 to 26 are product choices. Items 13 to 24 are the repositor
 ## 11. As built (2026-12-20)
 
 The build follows sections 3 to 7, approved as they are. Where it differs, it is in these ways; none needs a new migration, grant, residual, allow-list entry or `AGENTS.md` change.
+
+- **Migration 0028, not 0027.** Wayfinding's step 2.1 (pull request 214) merged `0027_wayfinding_maps.sql` to main first, so this design's migration is `0028_displays_in_use.sql`, with `packages/db/test/migration-0028.integration.test.ts` and the no-op seeder `packages/db/test/levels/seed-0028.ts`. The later licence phases move up one (trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032).
 
 - **Two statements, not one (section 3.6).** Lint forbids SQL in the API that calls a `sec.*` function directly (`NO_RAW_SEC` in `eslint.config.js`): it must go through its wrapper in `packages/db/src/sec.ts`. So `screensInUseInOrder` (`apps/api/src/licence.ts`) asks `displaysInUse` which screens are in use, then orders them with a plain statement. Under READ COMMITTED the second statement can only drop a display deleted in between, which only moves screens up. The reader the e-mail phase should use is `readParking`, which returns the parked set, the next drop and each screen's `parkedFrom` (`Parking`); `parkingOf` is the same rule as a pure function. There is no `parkedScreens(tx, limit)`.
 - **Every drop within the 14 days is announced (section 3.10).** `limitDropsOf` (`packages/domain/src/licence.ts`) finds every coming drop that parks more screens than any moment before it, and `nextLimitDropOf` is its first. `parkedFrom` names each screen from the first drop that parks it, so a screen a second drop parks is named 14 days before that drop, as shared decision 8 asks, not only before the first. The session's `drop` is still the first drop. Staff's tool prints one `WARNING: from <day> …` line for every coming drop, at any distance.

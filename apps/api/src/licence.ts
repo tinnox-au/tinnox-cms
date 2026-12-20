@@ -277,7 +277,7 @@ async function inListOrder(tx: OrgReadTx, ids: readonly string[]): Promise<strin
 }
 
 /**
- * The organisation's screens that use a licence now (displaysInUse, sec.displays_in_use of 0027,
+ * The organisation's screens that use a licence now (displaysInUse, sec.displays_in_use of 0028,
  * which sees a claim no player has collected yet as well as a live player), in the Screens list's
  * order (inListOrder).
  */

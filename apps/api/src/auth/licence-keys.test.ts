@@ -29,6 +29,8 @@ const ROUTE_ROWS_REFUSED_WHILE_NOT_ACTIVE = [
   'POST /api/media',
   'POST /api/playlists/:id/publish',
   'POST /api/push',
+  // The wayfinding publish (CMS-116): refused while not active, by its route, with a denied row.
+  'POST /api/wayfinding/maps/:id/publish',
 ];
 
 /**
@@ -71,7 +73,7 @@ function derived(): Record<PermissionKey, KeyLicence> {
 }
 
 describe('the read-only rule by key, as the portal hides controls (licence spec 7)', () => {
-  it('the `route` rows are the four that refuse while the organisation is not active, and sending an emergency message, which does not', () => {
+  it('the `route` rows are the five that refuse while the organisation is not active, and sending an emergency message, which does not', () => {
     const routeRows = Object.entries(ROUTE_PERMISSIONS)
       .filter(([, rule]) => rule.licence === 'route')
       .map(([key]) => key)
@@ -86,9 +88,16 @@ describe('the read-only rule by key, as the portal hides controls (licence spec 
     expect({ ...KEY_LICENCE }).toEqual(derived());
   });
 
-  it('one key covers both an add and a removal in exactly four places', () => {
+  it('one key covers both an add and a removal in exactly six places', () => {
     const mixed = PERMISSION_KEYS.filter((key) => KEY_LICENCE[key] === 'mixed');
-    expect(mixed).toEqual(['screen.setup', 'screen.pair', 'member.manage', 'alerts.manage']);
+    expect(mixed).toEqual([
+      'screen.setup',
+      'screen.pair',
+      'member.manage',
+      'alerts.manage',
+      'map.write',
+      'map.link',
+    ]);
   });
 
   it('names, for each mixed key, exactly its rows that are never refused for a licence', () => {

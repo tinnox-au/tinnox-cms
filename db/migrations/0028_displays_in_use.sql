@@ -1,4 +1,4 @@
--- 0027: which screens use a licence, for parked screens (licences, slice S10;
+-- 0028: which screens use a licence, for parked screens (licences, slice S10;
 -- docs/licence-parked-screens-design.md sections 3.6 and 9, items 13 to 16, which Michael
 -- approved on 18 December 2026: "Approve all"). Every earlier file is unchanged.
 --
@@ -38,7 +38,7 @@
 -- the display id, which tinnox_app reads already (display, player_registration).
 --
 -- Locks: none on any table. No existing table is altered, rewritten or scanned; creating the
--- function locks only its own catalogue rows. An API from before 0027 keeps working: it names
+-- function locks only its own catalogue rows. An API from before 0028 keeps working: it names
 -- none of this. So migrate, then start the new API.
 
 -- -------------------------------------------------------------------- 1. sec.*
