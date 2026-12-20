@@ -22,7 +22,7 @@ import {
 // The format 2 route finder: across levels, for a person on foot, a person who needs a
 // step-free way, or a vehicle of a given height, around closed paths and connectors.
 //
-// A wrong route is a safety fault (plan threat T28): a truck under a low bridge, a wheelchair
+// A wrong route is a safety fault (plan threat T29): a truck under a low bridge, a wheelchair
 // sent to stairs, a visitor sent in through an exit, a route that "arrives" somewhere else. So:
 // - every rule of whom a path or connector admits is one function each below (`pathAdmits`,
 //   `pathAdmitsBackward`, `rideAdmits`), read by the search and by nothing else;

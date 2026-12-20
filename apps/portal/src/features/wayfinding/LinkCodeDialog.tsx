@@ -23,7 +23,7 @@ export interface LinkCodeDialogProps {
  * shows labels only. The code is drawn in the browser and the sheet printed from it, so neither
  * the address nor the token goes to any other server.
  *
- * The sheet writes the map host under the code, in large type (threat T26): a visitor can check
+ * The sheet writes the map host under the code, in large type (threat T27): a visitor can check
  * where a code leads before trusting what it opens, and a sticker pasted over it shows another
  * host. It is printed from a copy kept out of view on screen (wayfinding.css hides the rest of
  * the page in print), so the print is the sheet alone, whatever the page around it.

@@ -1007,6 +1007,8 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
           async () => {
             // 32 random bytes as base64url (WAYFINDING_LINK_TOKEN_PATTERN). A collision of its
             // hash, across every organisation, would be refused by wayfinding_link_token_key.
+            // Kept readable, unlike a device token: the screens' push writes it into their codes,
+            // so tinnox_app and every member read it (plan 7.3, item 4; residual RES-143).
             const inserted = await tx.query<{ id: string }>(
               `INSERT INTO wayfinding_link (org_id, map_id, label, start_ref, token, created_by)
                VALUES (app_org_id(), $1, $2, $3, $4, $5) RETURNING id`,

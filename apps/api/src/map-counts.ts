@@ -21,7 +21,7 @@
  * shutdown budget loses the counts not yet written: at most the last minute's, and those of an
  * organisation whose write was failing. They are not kept anywhere else on purpose: a count is
  * not worth a durable queue, and a day's number that is a few opens short still shows a code
- * that stopped being scanned (threat T26). Each API process counts its own opens and adds them
+ * that stopped being scanned (threat T27). Each API process counts its own opens and adds them
  * to the same row, so several processes need no coordination.
  *
  * When a write fails. A transaction that rolled back puts its counts back for the next run;
@@ -30,7 +30,9 @@
  * counts at once: adding them again could count an open twice, and too few is the safer error.
  *
  * Only this file writes the table, through changeAsJob (JOB_CHANGE_FILES in eslint.config.js),
- * for an organisation the link's own lookup named when the open was answered.
+ * for an organisation the link's own lookup named when the open was answered. That OrgId waits
+ * in memory from the open to the job's write, up to a minute and longer while a write fails, as a
+ * verified device would (residual RES-142): nothing but the route's own record() puts one here.
  */
 import { settle, unaudited, type Database, type OrgId } from '@tinnox/db';
 import { changeAsJob } from './jobs.ts';

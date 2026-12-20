@@ -538,7 +538,7 @@ describe('import and publish', () => {
 });
 
 describe('links, withdraw and delete', () => {
-  it('makes a link and shows its address, its code drawn here and the host under it', async () => {
+  it('[B27.6] makes a link and shows its address, its code drawn here and the host under it', async () => {
     serve();
     const made = wayfindingLink(3, { label: 'Gate 3 sign' });
     api.createWayfindingLink.mockResolvedValue(made);

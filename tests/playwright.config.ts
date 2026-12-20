@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
-import { API_URL, PLAYER_URL, PORTAL_URL } from './e2e/support/urls.ts';
+import { API_URL, MAP_URL, PLAYER_URL, PORTAL_URL } from './e2e/support/urls.ts';
 
 /**
  * End-to-end tests: real Keycloak sign-in, real API process, real media worker
  * container, production builds of the portal and the player (the player's service
  * worker only exists in a build). Needs `npm run infra:up`, `db:migrate`, `db:seed -- --second-org`.
- * The API, portal (5173) and player (5174) are started here and must not already run.
+ * The API, portal (5173), player (5174) and map page (5177) are started here and must not
+ * already run.
  *
  * Traces and videos are off: they would record the sign-in form.
  */
@@ -81,6 +82,17 @@ export default defineConfig({
       cwd: '..',
       env: PLAYER_BUILD_ENV,
       url: `${PLAYER_URL}/`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    // The map page's public build on its own origin, MAP_URL, which is the API's MAP_ORIGIN
+    // (27-wayfinding-journey.spec.ts). Its preview server forwards only /map/v1/* to the API,
+    // as the map host's edge does, and sends the edge's headers (apps/wayfinding-web/README.md).
+    {
+      command: `npm run build -w @tinnox/wayfinding-web && npm run preview -w @tinnox/wayfinding-web -- --host ${new URL(MAP_URL).hostname} --port ${new URL(MAP_URL).port}`,
+      cwd: '..',
+      env: { ...BUILD_ENV, WAYFINDING_DEV_API: API_URL },
+      url: `${MAP_URL}/`,
       reuseExistingServer: false,
       timeout: 120_000,
     },

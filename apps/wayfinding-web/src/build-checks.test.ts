@@ -229,7 +229,7 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
     ]);
   });
 
-  it('forwards exactly /map/v1/* to the API, compressed, and no other host forwards it', () => {
+  it('[B27.8] forwards exactly /map/v1/* to the API, compressed, and no other host forwards it', () => {
     expect(site.filter((line) => line.includes('reverse_proxy'))).toEqual([
       '\t\treverse_proxy api:4000',
     ]);
@@ -264,7 +264,7 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
   // Every line Caddy writes goes to CloudWatch; a 502's error line would otherwise hold the
   // visitor's address, their own network's X-Forwarded-For, and a signed media URL's sig.
   // Tried against Caddy 2.11.9 (the plan's record of step 2.6).
-  it('takes the visitor’s address, the headers and a signature out of every line', () => {
+  it('[B27.8] takes the visitor’s address, the headers and a signature out of every line', () => {
     const global = caddyBlock(DEPLOYED_CADDYFILE, '');
     const start = global.indexOf('\tlog default {');
     const filter = [
