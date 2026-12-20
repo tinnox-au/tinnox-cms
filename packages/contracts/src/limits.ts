@@ -40,7 +40,7 @@ export const LimitsSchema = z
     maxDocumentPages: positiveInt,
     /**
      * The ceiling on answered opens of one public map link in a minute, whatever addresses they
-     * come from (docs/wayfinding-plan.md section 6.3, threat T29). A campus puts thousands of
+     * come from (docs/wayfinding-plan.md section 6.3, threat T30). A campus puts thousands of
      * phones behind a few addresses, so the limit per address cannot be tight; this bounds what
      * one printed code can cost. Past it the link answers 429 until its minute ends. Keep it
      * well above the API's global limit per address (600 a minute, apps/api/src/app.ts), or

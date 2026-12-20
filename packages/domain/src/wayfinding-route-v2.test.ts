@@ -1124,7 +1124,7 @@ function twoFloors(connector: ReturnType<typeof connectorV2>): WayfindingGraphV2
 }
 
 describe('step-free connectors', () => {
-  it('never takes stairs or an escalator, whatever their step_free says', () => {
+  it('[B27.7] never takes stairs or an escalator, whatever their step_free says', () => {
     for (const kind of ['stairs', 'escalator'] as const) {
       const graph = twoFloors(
         connectorV2(

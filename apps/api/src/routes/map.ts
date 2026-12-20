@@ -16,7 +16,7 @@
  * under and is never sent either). Each statement names its columns. `document`, the whole map with its hidden features,
  * is in no statement of this file.
  *
- * One answer for every address that does not answer (threat T24): a token never issued, of the
+ * One answer for every address that does not answer (threat T25): a token never issued, of the
  * wrong shape, of a revoked link, of a deleted map, of a map with nothing published or of an
  * organisation whose wayfinding is switched off all throw the one error `notAnswering` makes,
  * from the one place below, and nothing before it tells them apart: every token is hashed and
@@ -228,8 +228,8 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
   // before: so a prober behind a campus's shared address does not lock out the visitors who
   // open a link that was opened lately in this process. A visitor behind that address whose
   // link nobody opened in that time waits out the window, as a player behind a throttled
-  // address does (docs/wayfinding-plan.md section 6.3). The audit trail gets one row when an
-  // address starts failing and one when it is throttled, never one row per token.
+  // address does (docs/wayfinding-plan.md section 6.3; residual RES-140). The audit trail gets
+  // one row when an address starts failing and one when it is throttled, never one per token.
   const failures = new AuthFailureGuard({
     maxFailures: Math.ceil(WAYFINDING_OPEN_FAILURES_PER_WINDOW * scale),
     windowMs: WAYFINDING_OPEN_FAILURE_WINDOW_MS,
@@ -291,7 +291,8 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
       const link = await wayfindingLinkByTokenHash(unscoped, tokenHash);
       // The ceiling comes before the reads. Only a link that answers reaches it, so it tells a
       // caller nothing the open did not. It is set well above what one client address may send
-      // (the API's global limit), so that one address cannot use up a link by itself.
+      // (the API's global limit), so that one address cannot use up a link by itself; about ten
+      // client keys at that limit still can, for the rest of the link's minute (residual RES-141).
       if (link !== null && !ceiling.take(link.linkId)) {
         failures.recordSuccess(credential);
         throw new HttpError(

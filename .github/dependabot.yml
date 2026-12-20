@@ -1,0 +1,90 @@
+# Dependabot version updates: once a week, a pull request per group of updates, which CI checks
+# like any other pull request (no workflow reads a secret, so Dependabot's pull requests run every
+# job). The supply-chain controls stay `npm run audit` in CI (B12, S13 in
+# docs/security/controls.json); this keeps the pins moving between advisories. Dependabot security
+# updates and alerts are repository settings, not part of this file.
+#
+# A version published less than a week ago is not offered yet (`cooldown`): most compromised
+# releases are found and pulled within days. Exact versions and digests stay exact; Dependabot
+# rewrites the pin and keeps the tag beside it.
+#
+# A new major version of a runtime is a decision, not an update, so Dependabot does not offer one:
+# PostgreSQL (17, as RDS runs it: infra/aws/database.yml), the Node of the images (24) and the Node
+# types (22, the Node of .nvmrc). Michael decided this on 20 December 2026, after the first run
+# offered PostgreSQL 18, Node 26 and @types/node 26. Minor and patch updates of each still come.
+version: 2
+updates:
+  # The workspaces share the root lockfile, so one entry covers every package.json. Minor and
+  # patch updates come together; each major update comes alone.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Australia/Sydney
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  # The actions the workflows pin by commit, with the tag as a comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Australia/Sydney
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  # The base images the Dockerfiles pin by digest. One group, because the API, worker and web
+  # images share the Node image and move together.
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/media-worker
+      - /infra/deploy
+      - /infra/player-image
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Australia/Sydney
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+    groups:
+      base-images:
+        patterns: ['*']
+
+  # The service images the compose files pin by digest (PostgreSQL, Keycloak, Mailpit and the
+  # deployed services).
+  - package-ecosystem: docker-compose
+    directories:
+      - /infra
+      - /infra/deploy
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Australia/Sydney
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
+    groups:
+      compose-images:
+        patterns: ['*']

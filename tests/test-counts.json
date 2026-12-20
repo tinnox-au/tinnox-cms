@@ -27,7 +27,8 @@
     "23-web-pages-portal.spec.ts": 3,
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
-    "26-wayfinding-portal.spec.ts": 3
+    "26-wayfinding-portal.spec.ts": 3,
+    "27-wayfinding-journey.spec.ts": 5
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,

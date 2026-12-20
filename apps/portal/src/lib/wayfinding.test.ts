@@ -169,7 +169,7 @@ describe('the forms', () => {
     ).toEqual({ siteId: 'The site was not found.' });
   });
 
-  it('writes the host of an address under its code (threat T26)', () => {
+  it('writes the host of an address under its code (threat T27)', () => {
     expect(shortHost('https://map.tinnox-one.com.au/#t=abc')).toBe('map.tinnox-one.com.au');
     expect(shortHost('http://localhost:5175/#t=abc')).toBe('localhost:5175');
     expect(shortHost('not an address')).toBeNull();

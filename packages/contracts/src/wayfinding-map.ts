@@ -67,7 +67,7 @@ export const WAYFINDING_VERSION_MAX_WARNING_CODES = 100;
 
 /**
  * Why paths or connectors are closed (plan 6.2). A closed list and no text of the member's own,
- * because a closure acts at once on the public map, with no publish (threat T28). Twin of
+ * because a closure acts at once on the public map, with no publish (threat T29). Twin of
  * `wayfinding_closure_reason_known`.
  */
 export const WAYFINDING_CLOSURE_REASONS = [
@@ -97,7 +97,7 @@ export const WAYFINDING_OPEN_MAX_BODY_BYTES = 1024;
 /**
  * The body of `POST /map/v1/open`. Strict: no other key. The token is any string here, on
  * purpose: a token of the wrong shape is looked up like any other and gets the same 404 as one
- * never issued, so the answer does not tell them apart (threat T24). Its shape is
+ * never issued, so the answer does not tell them apart (threat T25). Its shape is
  * `WAYFINDING_LINK_TOKEN_PATTERN`, which every stored token has.
  */
 export const WayfindingOpenRequestSchema = z.object({ token: z.string() }).strict();

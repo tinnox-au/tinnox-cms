@@ -1253,7 +1253,7 @@ describe('the rules of a document', () => {
     expect(await violation({ document: Buffer.from(' {"a":1}\n') })).toBeNull();
   });
 
-  it('has no key twice in any object, at any depth (threat T27)', async () => {
+  it('has no key twice in any object, at any depth (threat T28)', async () => {
     for (const document of [
       '{"a":1,"a":2}',
       '{"a":{"b":1,"b":2}}',
@@ -2173,7 +2173,7 @@ describe('the address a link answers at', () => {
     expect(none.rows).toEqual([]);
   });
 
-  it('answers no address that does not answer now, each with no row at all (threat T24)', async () => {
+  it('answers no address that does not answer now, each with no row at all (threat T25)', async () => {
     // A token that was never issued.
     expect(await lookup(newToken())).toBeNull();
 

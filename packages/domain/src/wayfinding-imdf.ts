@@ -29,7 +29,7 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // Both functions are pure. No archive is unpacked here: the browser unpacks the ZIP and hands
 // `importImdf` the parsed `manifest.json` and one parsed value per `<type>.geojson`, and
 // `exportImdf` returns the values for the browser to write and pack. Everything the import reads
-// is treated as hostile (threat T27): see "Hostile input" below.
+// is treated as hostile (threat T28): see "Hostile input" below.
 //
 // IMDF HAS NO PATH NETWORK, and format 2 cannot route without one (its `paths` layer needs at
 // least one path). So the import returns a DRAFT: levels, buildings, areas, places and
@@ -38,7 +38,7 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // paths and runs `parseWayfindingMapV2`, so the only full document that leaves this module is
 // one that parser accepted. The checker (step 1.2) still has to pass it before anything routes.
 //
-// WHAT THE IMPORT NEVER INVENTS (threat T28: a route trusts what the map says). IMDF does not
+// WHAT THE IMPORT NEVER INVENTS (threat T29: a route trusts what the map says). IMDF does not
 // say these, so they are left for a person (`IMDF_IMPORT_NEEDS`) and never guessed:
 // - vehicle access: every imported connector is for walking; a vehicle door is dropped;
 // - step-free access: only a lift comes in step-free; ramps and moving walkways come in not
@@ -48,7 +48,7 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 //   IMDF gives as directed stays one-way;
 // - a join between levels of different ordinals at a door: a principal door joins the outdoor
 //   level only when the two share an ordinal.
-// And it fails closed on audience (threat T23): whatever IMDF marks restricted, by any rule of
+// And it fails closed on audience (threat T24): whatever IMDF marks restricted, by any rule of
 // R14, comes in hidden.
 //
 // THE MAPPING TABLE. Each row has an id; the tests beside this file are named by it, and a test
@@ -234,11 +234,11 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      a connector for vehicles only (IMDF's relationships are for people); an entrance
 // |     |      connector (R12); a lift that is not step-free (it would come back step-free);
 // |     |      a business or amenity whose unit was not settled within the export's work
-// |     |      budget (`IMDF_EXPORT_BUDGET`, threat T27); every path. Lost on the way out: a connector's name, modes
+// |     |      budget (`IMDF_EXPORT_BUDGET`, threat T28); every path. Lost on the way out: a connector's name, modes
 // |     |      "both" (comes back walk), step_free (comes back true for a lift only),
 // |     |      max_height_m; a path's everything.
 //
-// HOSTILE INPUT (threat T27), as `parseWayfindingMapV2` does it:
+// HOSTILE INPUT (threat T28), as `parseWayfindingMapV2` does it:
 // - Shapes and sizes first: the archive is a Map of at most `maxFiles` entries; each file read is
 //   a FeatureCollection of at most `maxFeaturesPerFile` features, all of them together at most
 //   `maxFeatures`, the level file at most `maxLevels` (the format's 30, counting the outdoor
@@ -2476,7 +2476,7 @@ interface Entry {
 }
 
 /**
- * The export's work on "which area holds this point" (T27: a map from outside can be made of
+ * The export's work on "which area holds this point" (T28: a map from outside can be made of
  * areas whose boxes hold a point their polygons do not). Areas visited for one point, and
  * polygon positions tested for the whole export. A point not settled within them is left out
  * of the export (`IMDF_LEFT_OUT.budget`), never guessed.
@@ -2671,7 +2671,7 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
   // -- Areas and what holds a point (R06, R07).
   // A public area whose ref a hidden place shares gets a made id: its unit, named, comes back
   // as a public place, which must not carry the hidden place's ref (R14).
-  // Only in a full export: a public export depends on nothing hidden (T23), and holds no
+  // Only in a full export: a public export depends on nothing hidden (T24), and holds no
   // hidden place to come back.
   const hiddenPlaceRefs = new Set(
     options.includeHidden

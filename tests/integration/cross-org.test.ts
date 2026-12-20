@@ -1392,6 +1392,17 @@ describe('organisation isolation through the API', () => {
             }),
           NOT_FOUND('The map'),
         ),
+        // A version of A's named on B's own map: compared with what B's map shows, never looked
+        // up, so it is stale exactly as a version never issued is (wayfinding step 2.7).
+        [
+          'stale',
+          (x) =>
+            as('POST', `/api/wayfinding/maps/${b.wayfindingMapId}/withdraw`, {
+              versionId: x.wayfindingVersionId,
+            }),
+          undefined,
+          'The version named is not the one published now. Load the map again and check what visitors see now.',
+        ],
       ),
       'GET /api/wayfinding/maps/:id/links': probes(
         notFound(

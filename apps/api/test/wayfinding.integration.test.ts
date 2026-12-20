@@ -432,7 +432,7 @@ describe('the import', () => {
 });
 
 describe('the publish and the withdrawal', () => {
-  it('publishes with the confirmation, derives the public document, and names the version it replaces', async () => {
+  it('[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces', async () => {
     const mapId = await createWayfindingMap(owner, { name: 'Publish map' });
     const first = await importWayfindingVersion(editor, mapId);
     const second = await importWayfindingVersion(editor, mapId);

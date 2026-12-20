@@ -1,0 +1,25 @@
+# The queries Semantic SAST runs on every pull request and push to main (.github/workflows/sast.yml,
+# SAST plan Phase 0 step 1): data from an HTTP request, traced across modules, into SQL text
+# (js/sql-injection), a file path (js/path-injection) or a request's destination
+# (js/request-forgery). The security-extended suite is the source, filtered to those three, so the
+# discovery run's alerts of other kinds stay in their own category.
+name: TINNOX targeted SAST
+disable-default-queries: true
+queries:
+  - uses: security-extended
+query-filters:
+  - include:
+      id:
+        - js/sql-injection
+        - js/path-injection
+        - js/request-forgery
+# Production code only: tests, their helpers and fixtures, and generated output.
+paths-ignore:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'tests/**'
+  - '**/test/**'
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+  - '**/*.test-support.ts'
+  - '**/*.test-support.tsx'

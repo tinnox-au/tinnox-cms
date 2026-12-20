@@ -10,6 +10,7 @@
  * Every map here is INVENTED. No real map may enter the repository.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
 import { ROUTES } from '@tinnox/contracts';
 import { sha256 } from '@tinnox/db';
 import { withOrg, type Pool } from '@tinnox/db/testing';
@@ -267,8 +268,8 @@ describe('POST /map/v1/open: a link that answers', () => {
   });
 });
 
-describe('POST /map/v1/open: one answer for every address that does not answer (T24)', () => {
-  it('answers unknown, malformed, revoked, deleted, withdrawn, never published and switched-off alike, byte for byte', async () => {
+describe('POST /map/v1/open: one answer for every address that does not answer (T25)', () => {
+  it('[B27.2] answers unknown, malformed, revoked, deleted, withdrawn, never published and switched-off alike, byte for byte', async () => {
     const reference = await wholeAnswer(await open(t, newToken()));
     expect(reference.status).toBe(404);
     expect(JSON.parse(reference.text)).toMatchObject(NOT_ANSWERING);
@@ -467,7 +468,74 @@ describe('POST /map/v1/open: the lookup, the read and the kept document', () => 
     expect(lookups).toBe(4);
   });
 
-  it('answers a link revoked between the lookup and the read exactly like a token never issued', async () => {
+  // The map host's edge forwards every path under /map/v1/ as written, odd ones included
+  // (docs/wayfinding-plan.md section 14.11): the API must answer each as any unknown address,
+  // reaching neither the open nor anything under /api or /player. Sent as raw bytes, since
+  // fetch would resolve the dots and the doubled slashes before they left.
+  it('answers the odd paths the edge forwards as written like any unknown address, and reaches nothing through them', async () => {
+    const link = await address(watched, org);
+    const { port } = new URL(watched.url);
+    const raw = (path: string): Promise<Response> =>
+      new Promise((resolve, reject) => {
+        const body = JSON.stringify({ token: link.token });
+        const sent = httpRequest(
+          {
+            host: '127.0.0.1',
+            port,
+            method: 'POST',
+            path,
+            headers: {
+              'content-type': 'application/json',
+              'content-length': String(Buffer.byteLength(body)),
+              origin: MAP_ORIGIN,
+            },
+          },
+          (answer) => {
+            const chunks: Buffer[] = [];
+            answer.on('data', (chunk: Buffer) => chunks.push(chunk));
+            answer.on('end', () => {
+              const headers = new Headers();
+              for (const [name, value] of Object.entries(answer.headers)) {
+                if (typeof value === 'string') headers.set(name, value);
+              }
+              resolve(
+                new Response(Buffer.concat(chunks), { status: answer.statusCode ?? 0, headers }),
+              );
+            });
+          },
+        );
+        sent.on('error', reject);
+        sent.end(body);
+      });
+    const unknown = await wholeAnswer(await raw('/there-is-nothing-here'));
+    expect(unknown.status).toBe(404);
+    expect(JSON.parse(unknown.text)).toMatchObject({
+      error: { code: 'not_found', message: 'There is nothing at this address.' },
+    });
+    // The four the plan names, and the same tricks aimed at routes that would answer
+    // otherwise: the open itself, the session (401 without a cookie), the start of pairing.
+    const odd = [
+      '//map/v1/open',
+      '/map//v1/open',
+      '/map/v1/..%5c..%5capi/x',
+      '/map/v1/open/..;/../../api/x',
+      '/map/v1/..%5c..%5capi/session',
+      '/map/v1/..%2f..%2fapi/session',
+      '/map/v1/open/..;/../../player/pairing',
+      '/map/v1/open;/',
+      '/map/v1/./open',
+    ];
+    lookups = 0;
+    for (const path of odd) {
+      expect(await wholeAnswer(await raw(path)), path).toEqual(unknown);
+    }
+    expect(lookups).toBe(0);
+    // The same client still opens the link at its own address: nothing above was throttled.
+    expect((await raw(ROUTES.mapOpen)).status).toBe(200);
+    expect(lookups).toBe(1);
+  });
+
+  it('[B27.2] answers a link revoked between the lookup and the read exactly like a token never issued', async () => {
     const reference = await wholeAnswer(await open(watched, newToken()));
     expect(reference.status).toBe(404);
     const cases: [string, (link: Awaited<ReturnType<typeof address>>) => Promise<unknown>][] = [
@@ -605,7 +673,7 @@ describe('POST /map/v1/open: the lookup, the read and the kept document', () => 
     expect(documentReads).toBe(2);
   });
 
-  it('never serves one organisation a document kept for another', async () => {
+  it('[B27.4] never serves one organisation a document kept for another', async () => {
     const other = await createOrg('Map open: watched, another organisation');
     await switchWayfinding(other, true);
     const mine = await address(watched, org, { marker: 'Kept for the first' });
@@ -687,7 +755,7 @@ describe('POST /map/v1/open: the body', () => {
 });
 
 describe('POST /map/v1/open: the limits (real rate limits)', () => {
-  it('throttles failed lookups per client address, lets a recently verified link through, and audits per address, not per token', async () => {
+  it('[B27.3] throttles failed lookups per client address, lets a recently verified link through, and audits per address, not per token', async () => {
     const real = await startLogged({ MAP_ORIGIN }, 1);
     try {
       const org = await createOrg('Map open: failure guard');
@@ -790,7 +858,7 @@ describe('POST /map/v1/open: the limits (real rate limits)', () => {
     }
   });
 
-  it('holds one link to its ceiling of opens a minute, and counts only the opens it answered', async () => {
+  it('[B27.3] holds one link to its ceiling of opens a minute, and counts only the opens it answered', async () => {
     const capped = await startLogged({ MAP_ORIGIN, LIMIT_WAYFINDING_LINK_OPENS_PER_MINUTE: '3' });
     try {
       const org = await createOrg('Map open: ceiling');
@@ -826,8 +894,8 @@ describe('POST /map/v1/open: the limits (real rate limits)', () => {
   });
 });
 
-describe('POST /map/v1/open: tenant isolation (T25)', () => {
-  it('an open in one organisation only ever returns that organisation’s public document', async () => {
+describe('POST /map/v1/open: tenant isolation (T26)', () => {
+  it('[B27.4] an open in one organisation only ever returns that organisation’s public document', async () => {
     const a = await createOrg('Map open: organisation A');
     const b = await createOrg('Map open: organisation B');
     await switchWayfinding(a, true);

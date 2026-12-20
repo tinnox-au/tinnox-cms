@@ -1,0 +1,181 @@
+/**
+ * The wayfinding journey, from an import to a route on a phone (CMS-116, step 2.7 of
+ * docs/wayfinding-plan.md): what 26-wayfinding-portal.spec.ts does through the portal, followed
+ * on to the visitor. The map page's public build is served on its own origin, MAP_URL, which is
+ * the API's MAP_ORIGIN, and forwards only /map/v1/* to the API (tests/playwright.config.ts).
+ *
+ * 1. An Editor imports the invented shopping centre (apps/wayfinding-web/dev-map-v2).
+ * 2. An Admin publishes it with the confirmation of W4.
+ * 3. An Editor makes a link that starts at the Main Gate.
+ * 4. An emulated phone opens the link's address on the map page: it shows the public title and
+ *    the host, and gives a route from the gate to a café, with no Content-Security-Policy
+ *    violation. The link is revoked, and the same address shows the fixed sentence for a link
+ *    that does not open a map.
+ *
+ * The map is INVENTED (made-up names around longitude 135, latitude -30): no real map enters the
+ * repository.
+ */
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { devices, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { operatorSession, type OperatorSession } from './support/contexts.ts';
+import { cspViolations, watchCspViolations } from './support/portal.ts';
+import { MAP_URL, PORTAL_URL } from './support/stack.ts';
+
+test.describe.configure({ mode: 'serial' });
+
+const SHOPPING_CENTRE = readFileSync(
+  new URL('../../apps/wayfinding-web/dev-map-v2/shopping-centre.json', import.meta.url),
+  'utf8',
+);
+const runId = randomUUID().slice(0, 8);
+const MAP_NAME = `ZZ shopping centre ${runId}`;
+const PUBLIC_TITLE = `Centre ${runId}`;
+const LINK_LABEL = `ZZ main gate sign ${runId}`;
+const CONFIRMATION =
+  'This map shows only what visitors should see, and its routes are safe to follow.';
+/** The page's fixed sentence for a link that does not open a map (core/page-messages.ts). */
+const NOT_ANSWERING = 'This link does not open a map';
+
+let editor: OperatorSession;
+let admin: OperatorSession;
+let phone: BrowserContext;
+let mapId = '';
+let address = '';
+
+test.beforeAll(async ({ browser }) => {
+  editor = await operatorSession(browser, 'editor');
+  admin = await operatorSession(browser, 'admin');
+  await watchCspViolations(editor.page);
+  await watchCspViolations(admin.page);
+  // A phone: Chromium with a phone's screen, touch and user agent. No cookie of the portal.
+  phone = await browser.newContext({ ...devices['Pixel 7'] });
+});
+
+test.afterAll(async () => {
+  await editor?.context.close();
+  await admin?.context.close();
+  await phone?.close();
+});
+
+/** A new tab on the phone, watched for policy violations from its first script on. */
+async function phonePage(): Promise<Page> {
+  const page = await phone.newPage();
+  await watchCspViolations(page);
+  return page;
+}
+
+test('an Editor imports the invented shopping centre', async () => {
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Wayfinding' })).toBeVisible();
+  await page.getByTestId('wayfinding-create').first().click();
+  const create = page.getByTestId('wayfinding-create-dialog');
+  await create.getByTestId('wayfinding-create-name').fill(MAP_NAME);
+  await create.getByTestId('wayfinding-create-title').fill(PUBLIC_TITLE);
+  await create.getByTestId('wayfinding-create-submit').click();
+  await expect(page.getByRole('heading', { level: 1, name: MAP_NAME })).toBeVisible();
+  mapId = new URL(page.url()).pathname.split('/').pop() ?? '';
+  expect(mapId).toMatch(/^[0-9a-f-]{36}$/);
+
+  await page.getByTestId('wayfinding-import').click();
+  const dialog = page.getByTestId('wayfinding-import-dialog');
+  await dialog.getByTestId('wayfinding-import-file').setInputFiles({
+    name: 'shopping-centre.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(SHOPPING_CENTRE, 'utf8'),
+  });
+  // The browser checked it: the plant room is hidden from visitors.
+  await expect(dialog.getByTestId('wayfinding-import-summary')).toContainText(
+    'Some features are hidden from them.',
+  );
+  await dialog.getByTestId('wayfinding-import-submit').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test('an Admin publishes it with the confirmation of W4', async () => {
+  const { page } = admin;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await expect(page.getByRole('heading', { level: 1, name: MAP_NAME })).toBeVisible();
+  await page.getByTestId('wayfinding-version-publish').click();
+  const dialog = page.getByTestId('wayfinding-publish-dialog');
+  // Exactly: getByText matches a part of the text in any case, and the dialog's heading,
+  // "Publish ZZ shopping centre <run>?", holds the title "Centre <run>" too.
+  await expect(dialog.getByText(PUBLIC_TITLE, { exact: true })).toBeVisible();
+  await dialog.getByText(CONFIRMATION).click();
+  await dialog.getByTestId('wayfinding-publish-submit').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('wayfinding-visitors-see')).toContainText('The version imported');
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test('an Editor makes a link that starts at the Main Gate', async () => {
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await expect(page.getByRole('heading', { level: 1, name: MAP_NAME })).toBeVisible();
+  await page.getByTestId('wayfinding-make-link').click();
+  const make = page.getByTestId('wayfinding-link-dialog');
+  await make.getByTestId('wayfinding-link-label').fill(LINK_LABEL);
+  // The starting places are those of the published public part, read from the server.
+  await expect(make.getByTestId('wayfinding-link-start')).toBeEnabled();
+  await make.getByTestId('wayfinding-link-start').selectOption('gate');
+  await make.getByTestId('wayfinding-link-submit').click();
+  const code = page.getByTestId('wayfinding-code-dialog');
+  await expect(code).toBeVisible();
+  address = (await code.getByTestId('wayfinding-code-address').textContent()) ?? '';
+  expect(address).toMatch(new RegExp(`^${MAP_URL}/#t=[A-Za-z0-9_-]{43}$`));
+  await code.getByRole('button', { name: 'Close' }).first().click();
+  await expect(code).toBeHidden();
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test('a phone opens the link on the map page and gets a route from the gate to a café', async () => {
+  const page = await phonePage();
+  const opens: number[] = [];
+  page.on('response', (response) => {
+    if (response.url() === `${MAP_URL}/map/v1/open`) opens.push(response.status());
+  });
+  await page.goto(address);
+  // The page names the map and the host it is on, so a visitor can check what a code opened.
+  await expect(page.locator('#page-title')).toHaveText(PUBLIC_TITLE);
+  await expect(page.locator('#page-host')).toHaveText(new URL(MAP_URL).host);
+  // The link starts at the Main Gate, so the page asks only where the visitor is going.
+  await expect(page.locator('#start-name')).toHaveText('Main Gate');
+  await page.locator('#destination-search').fill('Bean Theory');
+  await page.locator('#destination-picker button.place[data-ref="shop-g-s04"]').click();
+  await expect(page.locator('#destination-name')).toHaveText('Bean Theory');
+  await expect(page.locator('#steps-panel')).toBeVisible();
+  await expect(page.locator('#summary-distance')).toHaveText(/\d/);
+  expect(await page.locator('#steps > li').count()).toBeGreaterThan(1);
+  await expect(page.locator('#problems')).toBeHidden();
+  expect(opens).toEqual([200]);
+  expect(await cspViolations(page)).toEqual([]);
+  await page.close();
+});
+
+test('once the link is revoked, the same address shows the sentence for a link that does not open', async () => {
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await page.getByRole('button', { name: `Actions for ${LINK_LABEL}` }).click();
+  await page.getByRole('menuitem', { name: 'Revoke' }).click();
+  await page.getByTestId('wayfinding-revoke-dialog-confirm').click();
+  await expect(
+    page
+      .getByTestId(/^wayfinding-link-/)
+      .filter({ hasText: LINK_LABEL })
+      .getByText('Revoked'),
+  ).toBeVisible();
+
+  const visitor = await phonePage();
+  await visitor.goto(address);
+  await expect(visitor.locator('#problems-heading')).toHaveText(NOT_ANSWERING);
+  await expect(visitor.locator('#problems')).toBeVisible();
+  await expect(visitor.locator('#steps-panel')).toBeHidden();
+  // Nothing of the map reached the page: not its title, not a place.
+  expect(await visitor.locator('body').innerText()).not.toContain(PUBLIC_TITLE);
+  expect(await visitor.locator('body').innerText()).not.toContain('Bean Theory');
+  expect(await cspViolations(visitor)).toEqual([]);
+  await visitor.close();
+});
