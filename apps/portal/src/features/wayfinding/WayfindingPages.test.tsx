@@ -404,12 +404,24 @@ describe('import and publish', () => {
 
     await screen.getByTestId('wayfinding-version-publish').click();
     const publish = screen.getByTestId('wayfinding-publish-dialog');
+    // The dialog opens at the top of what visitors will see, not at the confirmation under it:
+    // a long list of places must not be scrolled past before it was read.
+    await expect
+      .element(publish.getByRole('heading', { name: 'What visitors will see' }))
+      .toHaveFocus();
     await expect
       .element(publish.getByTestId('wayfinding-publish-shown'))
       .toHaveTextContent('2 places on 1 level, 1 path');
     await expect
       .element(publish.getByTestId('wayfinding-publish-hidden'))
       .toHaveTextContent('Places: 1 hidden; Paths: 1 hidden');
+    // The public part itself, not only its counts: every place visitors will see, under its
+    // level, and no hidden one, so the member confirms the sentence of W4 on what is shown.
+    const places = publish.getByTestId('wayfinding-publish-places');
+    await shows(places, 'Ground');
+    await shows(places, 'Front gate');
+    await shows(places, 'Visitor kiosk');
+    await expect.element(publish).not.toHaveTextContent('Plant room');
     await expect.element(publish.getByText(MAP.publicTitle)).toBeVisible();
     // Nothing can be sent until the sentence is confirmed.
     await expect
@@ -444,6 +456,9 @@ describe('import and publish', () => {
     await expect
       .element(publish.getByTestId('wayfinding-publish-shown'))
       .toHaveTextContent('2 places on 1 level, 1 path');
+    // The places themselves are listed on this path too, and the hidden one is not.
+    await shows(publish.getByTestId('wayfinding-publish-places'), 'Visitor kiosk');
+    await expect.element(publish).not.toHaveTextContent('Plant room');
     await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
     expect(api.getWayfindingVersionDocument).toHaveBeenCalledWith(
       MAP.id,

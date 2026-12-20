@@ -4,7 +4,7 @@ import type {
   WayfindingPublishRequest,
   WayfindingVersionDto,
 } from '@tinnox/contracts';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -13,6 +13,7 @@ import { formatTimestamp } from '../../lib/format.ts';
 import {
   findingsFromApi,
   hiddenLines,
+  placesByLevel,
   previewLine,
   PUBLISH_CONFIRMATION_SENTENCE,
   reachLine,
@@ -82,11 +83,11 @@ const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
  * Publishes a draft (`map.publish`: Admin and Owner, decision W4; plan 6.2). It shows what
- * visitors will see (the public part: places, levels and paths, and what is left out as hidden),
- * how many places reach each other, and the checker's warnings; then the member confirms the
- * sentence of W4, which is recorded with the publish as the code `public_and_safe_1`. The publish
- * names the version it replaces, so another publish or a withdrawal first answers 409 `stale`
- * (D24). A publish never changes a screen by itself (DEC-33).
+ * visitors will see (the public part: its counts, every public place by level, and what is left
+ * out as hidden), how many places reach each other, and the checker's warnings; then the member
+ * confirms the sentence of W4, which is recorded with the publish as the code
+ * `public_and_safe_1`. The publish names the version it replaces, so another publish or a
+ * withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
  */
 export function PublishMapDialog({
   map,
@@ -189,6 +190,11 @@ export function PublishMapDialog({
   };
 
   const hidden = checked === null ? [] : hiddenLines(checked.preview);
+  // A large map has thousands of places: grouped once per preview, not on every tick of the box.
+  const levels = useMemo(
+    () => (checked === null ? [] : placesByLevel(checked.preview.places)),
+    [checked],
+  );
   return (
     <Dialog
       open={open}
@@ -219,7 +225,14 @@ export function PublishMapDialog({
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
         <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
         <section className="tx-wf-preview" aria-labelledby={`${formId}-preview`}>
-          <h3 id={`${formId}-preview`} className="tx-wf-preview__title">
+          {/* The dialog opens here, not at the confirmation under the list: focus on the first
+              control would scroll a long list of places out of view before it was read. */}
+          <h3
+            id={`${formId}-preview`}
+            className="tx-wf-preview__title"
+            tabIndex={-1}
+            data-autofocus
+          >
             What visitors will see
           </h3>
           <Facts>
@@ -244,6 +257,34 @@ export function PublishMapDialog({
                 <li key={reach.profile}>{reachLine(reach)}</li>
               ))}
             </ul>
+          )}
+          {/* The public part itself: the member confirms the sentence of W4 on the places they
+              were shown by name, not on a count (T24; review of phase 2). Names are the map's
+              own text, shown as text. The whole list is in the dialog, which scrolls, as the
+              warnings below are: the member passes every place on the way to the confirmation. */}
+          {levels.length > 0 && (
+            <div className="tx-wf-preview__places" data-testid="wayfinding-publish-places">
+              {levels.map((level) => (
+                <section key={level.ref}>
+                  <h4 className="tx-wf-preview__level">
+                    {level.name} ({String(level.places.length)})
+                  </h4>
+                  <ul>
+                    {level.places.map((place) => (
+                      <li key={place.ref}>
+                        {place.name}
+                        {place.code !== null && (
+                          <>
+                            {' '}
+                            <span className="tx-code">{place.code}</span>
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
           )}
           {loaded.status === 'loading' && (
             <p className="tx-muted">Reading what visitors will see…</p>
