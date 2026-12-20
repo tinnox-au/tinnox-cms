@@ -447,6 +447,24 @@ describe('the push marker', () => {
     ).toBeNull();
   });
 
+  it('marks no parked screen: its Status column carries the Parked badge (parked screens, section 3.9)', () => {
+    const assigned = display(1, { assignedPlaylist: PLAYLIST });
+    const SCREEN_PARKED = {
+      path: 'playlist',
+      message: 'This screen is parked.',
+      code: 'screen_parked',
+    } as const;
+    const EMPTY = { path: 'playlist', message: 'Empty.', code: 'playlist_empty' } as const;
+    const blocked = (issues: PushPlanRow['issues']): PushPlanRow => ({
+      ...planRow(ID(1), 'blocked', PLAYLIST.id),
+      issues,
+    });
+    expect(pushMarkerFor({ display: assigned, push: blocked([SCREEN_PARKED]) })).toBeNull();
+    expect(pushMarkerFor({ display: assigned, push: blocked([SCREEN_PARKED, EMPTY]) })).toBe(
+      'blocked',
+    );
+  });
+
   it('shows no marker rather than a wrong one', () => {
     const assigned = display(1, { assignedPlaylist: PLAYLIST });
     expect(pushMarkerFor({ display: assigned, push: null })).toBeNull();

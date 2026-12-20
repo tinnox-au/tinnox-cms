@@ -145,7 +145,7 @@ describe('the Licence page (licence spec section 7)', () => {
     await expect
       .element(screen.getByTestId('licence-parking-soon'))
       .toHaveTextContent(
-        'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the screens added last will be parked: 5 screens, which the Screens page names. They will keep playing what they have, but nothing new can be pushed to them. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
+        'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the 5 screens added last will be parked; the Screens page names them. They will keep playing what they have, but nothing new can be pushed to them. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
       );
     await expect
       .element(screen.getByTestId('licence-screens'))

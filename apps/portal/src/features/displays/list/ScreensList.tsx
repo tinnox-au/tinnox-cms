@@ -361,8 +361,13 @@ export function ScreensList() {
     [displayList, siteList, statusList, plan],
   );
 
-  // The screens a coming drop of the limit will park, in the list's order (section 3.10).
-  const parkingSoon = useMemo(() => parkingSoonOf(rows), [rows]);
+  // The screens a coming drop of the limit will park, in the list's order (section 3.10); null
+  // when the statuses could not be loaded, so the notice falls back to the session's count.
+  const statusesFailed = statuses.status === 'error';
+  const parkingSoon = useMemo(
+    () => (statusesFailed ? null : parkingSoonOf(rows)),
+    [statusesFailed, rows],
+  );
 
   // A tag that was deleted somewhere else stops filtering.
   const tagFilter = useMemo(

@@ -15,7 +15,11 @@ import {
   type PushResult,
   type PushState,
 } from '@tinnox/contracts';
-import { presentPushState as presentSharedPushState } from './screenStatusPush.ts';
+import {
+  isParkedPlanRow,
+  presentPushRow as presentSharedPushRow,
+  presentPushState as presentSharedPushState,
+} from './screenStatusPush.ts';
 import { isApiRequestError, isOutcomeUnknown, isRoleRefusal } from '../api/client.ts';
 import { formatAge } from './format.ts';
 import { matchesSearch } from './listView.ts';
@@ -70,7 +74,13 @@ export function searchRows(rows: readonly PushPlanRow[], query: string): readonl
 // ---------------------------------------------------------------------------
 // Groups
 
-export const PUSH_GROUP_IDS = ['waiting', 'blocked', 'up_to_date', 'nothing_assigned'] as const;
+export const PUSH_GROUP_IDS = [
+  'waiting',
+  'blocked',
+  'parked',
+  'up_to_date',
+  'nothing_assigned',
+] as const;
 export type PushGroupId = (typeof PUSH_GROUP_IDS)[number];
 
 export function pushGroupOf(state: PushState): PushGroupId {
@@ -85,6 +95,14 @@ export function pushGroupOf(state: PushState): PushGroupId {
     case 'nothing_assigned':
       return 'nothing_assigned';
   }
+}
+
+/**
+ * A row's group: its state's, except that a row blocked only because its screen is parked
+ * (`isParkedPlanRow`) has a group of its own, so it is not told to fix content that is fine.
+ */
+export function pushGroupOfRow(row: Pick<PushPlanRow, 'state' | 'issues'>): PushGroupId {
+  return isParkedPlanRow(row) ? 'parked' : pushGroupOf(row.state);
 }
 
 export interface PushGroup {
@@ -108,6 +126,10 @@ const GROUP_TEXT: {
     title: 'Blocked',
     note: 'The assigned content cannot be pushed as it is. Each screen keeps the version it has.',
   },
+  parked: {
+    title: 'Parked',
+    note: 'More screens are connected than licensed, and these were added last. Each keeps playing what it has.',
+  },
   up_to_date: {
     title: 'Up to date',
     note: 'The last push already matches the assigned content. There is nothing to push.',
@@ -125,7 +147,7 @@ const GROUP_TEXT: {
 export function groupRows(rows: readonly PushPlanRow[]): readonly PushGroup[] {
   const groups: PushGroup[] = [];
   for (const id of PUSH_GROUP_IDS) {
-    const members = rows.filter((row) => pushGroupOf(row.state) === id);
+    const members = rows.filter((row) => pushGroupOfRow(row) === id);
     if (members.length === 0) continue;
     groups.push({ id, ...GROUP_TEXT[id], selectable: id === 'waiting', rows: members });
   }
@@ -591,7 +613,10 @@ export function presentRow(row: PushPlanRow, result: PushResult | undefined): Pu
     issues,
     openContent: issues.some((issue) => !NOT_THE_CONTENT.has(issue.code)),
   });
-  if (result === undefined) return view(presentPushState(row.state), false, row.issues);
+  if (result === undefined) {
+    const { label, tone } = presentSharedPushRow(row);
+    return view({ label, tone }, false, row.issues);
+  }
   return view(
     presentPushOutcome(result.outcome),
     true,
@@ -611,13 +636,21 @@ export interface PushIdleNotice {
  */
 export function nothingWaitingNotice(rows: readonly PushPlanRow[]): PushIdleNotice | null {
   if (rows.length === 0 || rows.some(isSelectable)) return null;
-  const blocked = rows.filter((row) => row.state === 'blocked').length;
-  if (blocked > 0) {
-    return {
-      tone: 'warn',
-      title: 'Nothing can be pushed right now',
-      text: `${blocked === 1 ? '1 screen is' : `${blocked} screens are`} blocked. Fix the assigned content, then push.`,
-    };
+  const parked = rows.filter(isParkedPlanRow).length;
+  const blocked = rows.filter((row) => row.state === 'blocked').length - parked;
+  if (blocked > 0 || parked > 0) {
+    const says: string[] = [];
+    if (blocked > 0) {
+      says.push(
+        `${blocked === 1 ? '1 screen is' : `${blocked} screens are`} blocked. Fix the assigned content, then push.`,
+      );
+    }
+    if (parked > 0) {
+      says.push(
+        `${parked === 1 ? '1 screen is' : `${parked} screens are`} parked, because more screens are connected than licensed. ${parked === 1 ? 'It keeps' : 'They keep'} playing what ${parked === 1 ? 'it has' : 'they have'}.`,
+      );
+    }
+    return { tone: 'warn', title: 'Nothing can be pushed right now', text: says.join(' ') };
   }
   if (rows.some((row) => row.state === 'up_to_date')) {
     return {

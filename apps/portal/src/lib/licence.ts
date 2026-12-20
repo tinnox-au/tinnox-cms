@@ -26,6 +26,13 @@ const DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
   timeZone: 'UTC',
 });
 
+/** The same day in a badge, where the room is short and the drop is at most 14 days off. */
+const SHORT_DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+
 /** A calendar date (YYYY-MM-DD) as the paperwork writes it: "30 June 2028". */
 function calendarDayLabel(isoDate: string): string {
   const [year = 0, month = 1, day = 1] = isoDate.split('-').map(Number);
@@ -178,15 +185,19 @@ export function parkingSoonNotice(
 ): ParkingWords | null {
   const { drop } = licence.screens;
   if (drop === null || soon.length === 0) return null;
-  return comingWords(licence, drop, namesOf(soon));
+  return comingWords(licence, drop, soon.length, `: ${namesOf(soon)}`);
 }
 
-/** The screens named, grouped by day: "Front window and Lobby from 3 March 2027; Bar from …". */
+/**
+ * The screens named, grouped by day: "Front window and Lobby from 3 March 2027; Bar from …". The
+ * first drop's screens come first, so the five named are the soonest; the sort is stable, so
+ * inside a day they keep the list's order.
+ */
 function namesOf(soon: readonly ParkingSoon[]): string {
-  const named = soon.slice(0, PARKING_SOON_NAMED);
-  const days = [...new Set(named.map((screen) => screen.from))].sort(
-    (a, b) => Date.parse(a) - Date.parse(b),
-  );
+  const named = [...soon]
+    .sort((a, b) => Date.parse(a.from) - Date.parse(b.from))
+    .slice(0, PARKING_SOON_NAMED);
+  const days = [...new Set(named.map((screen) => screen.from))];
   const groups = days.map(
     (from) =>
       `${NAME_LIST.format(named.filter((screen) => screen.from === from).map((s) => s.name))} from ${firstDayLabel(from)}`,
@@ -198,22 +209,29 @@ function namesOf(soon: readonly ParkingSoon[]): string {
 function comingWords(
   licence: LicenceSummary,
   drop: { readonly at: string; readonly limit: number },
+  count: number,
   which: string,
 ): ParkingWords {
   return parkingWords.coming(
     firstDayLabel(drop.at),
     screenLicencesText(drop.limit),
     formatCount(licence.screens.inUse),
+    count === 1 ? 'the screen added last' : `the ${formatCount(count)} screens added last`,
+    count === 1,
     which,
   );
 }
 
 /**
- * The same notice for the Licence page, which has no status views to name the screens from: how
- * many the first drop will park, and that the Screens page names them; null when none is
- * announced.
+ * The same notice without the names, for the Licence page, which has no status views to name the
+ * screens from: how many the first drop will park, and that the Screens page names them; null
+ * when none is announced. `onScreensPage` is for the Screens page itself when its statuses could
+ * not be loaded: the count alone, without pointing at the page the reader is on.
  */
-export function parkingSoonSummary(licence: LicenceSummary): ParkingWords | null {
+export function parkingSoonSummary(
+  licence: LicenceSummary,
+  onScreensPage = false,
+): ParkingWords | null {
   const { drop } = licence.screens;
   if (drop === null) return null;
   const more = licence.screens.inUse - drop.limit - parkedCount(licence);
@@ -221,20 +239,23 @@ export function parkingSoonSummary(licence: LicenceSummary): ParkingWords | null
   return comingWords(
     licence,
     drop,
-    more === 1
-      ? 'one screen, which the Screens page names'
-      : `${formatCount(more)} screens, which the Screens page names`,
+    more,
+    onScreensPage ? '' : `; the Screens page names ${more === 1 ? 'it' : 'them'}`,
   );
 }
 
 /** What a parked screen's badge says, and the line under it (section 3.9). */
-export const PARKED_LABEL = 'Parked';
-export const PARKED_TEXT =
-  'Keeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.';
+export { PARKED_LABEL, PARKED_TEXT } from './screenStatusPush.ts';
 
-/** The quieter badge of a screen a coming drop will park: "Parked from 3 March 2027". */
+/**
+ * The quieter badge of a screen a coming drop will park: "Parked from 3 Mar". Short, to fit the
+ * Screens list's Status column; the notice above the list and the screen's own page give the year.
+ */
 export function parkedFromLabel(from: string): string {
-  return `Parked from ${firstDayLabel(from)}`;
+  const [year = 0, month = 1, day = 1] = lastSydneyDayOf(Date.parse(from) + 1)
+    .split('-')
+    .map(Number);
+  return `Parked from ${SHORT_DAY_LABEL.format(Date.UTC(year, month - 1, day))}`;
 }
 
 /** The screen's own page, for a screen a coming drop will park (section 3.10). */

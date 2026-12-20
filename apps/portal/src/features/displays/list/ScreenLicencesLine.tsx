@@ -1,6 +1,7 @@
 import {
   parkedNotice,
   parkingSoonNotice,
+  parkingSoonSummary,
   screensInUseText,
   type ParkingSoon,
 } from '../../../lib/licence.ts';
@@ -48,11 +49,13 @@ export function OverScreenLimitNotice() {
 /**
  * From 14 days before a licence change would park screens (section 3.10; shared decision 8): when,
  * the limit from then, and which screens, by name, with each one's day. Nothing when the session
- * announces no drop, or the status views name no screen yet.
+ * announces no drop, or the status views name no screen yet. `soon` null: the statuses could not
+ * be loaded, so the notice gives the session's count without names rather than nothing.
  */
-export function ParkingSoonNotice({ soon }: { readonly soon: readonly ParkingSoon[] }) {
+export function ParkingSoonNotice({ soon }: { readonly soon: readonly ParkingSoon[] | null }) {
   const { licence } = useSession();
-  const words = parkingSoonNotice(licence, soon);
+  const words =
+    soon === null ? parkingSoonSummary(licence, true) : parkingSoonNotice(licence, soon);
   if (words === null) return null;
   return (
     <div data-testid="screens-parking-soon">

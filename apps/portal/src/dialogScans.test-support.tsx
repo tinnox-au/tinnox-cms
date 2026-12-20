@@ -13,6 +13,7 @@ import {
   type AlertRecipientDto,
   type AppDto,
   type AuditEventDto,
+  type DeliveryStatusView,
   type DisplayDto,
   type FolderDto,
   type InviteDto,
@@ -78,6 +79,7 @@ import { NameDialog } from './features/users/NameDialog.tsx';
 import { RoleDialog } from './features/users/RoleDialog.tsx';
 import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/users/UsersPage.tsx';
 import type { AuditNames } from './lib/auditView.ts';
+import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
 import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
@@ -124,6 +126,7 @@ export interface ScreenLocators {
     options?: { name?: string | RegExp },
   ) => Locator;
   getByText: (text: string | RegExp) => Locator;
+  getByTestId: (id: string) => Locator;
 }
 
 /**
@@ -327,6 +330,57 @@ export const PUSH_PLAN: PushPlanResponse = {
   ],
   pendingCount: 1,
 };
+
+/**
+ * The plan with a parked screen (docs/licence-parked-screens-design.md section 3.9): its own
+ * "Parked" group beside a blocked one.
+ */
+export const PARKED_PUSH_PLAN: PushPlanResponse = {
+  items: [
+    ...PUSH_PLAN.items,
+    {
+      display: { id: ID(4), name: 'Café' },
+      playlist: { id: ID(9), name: 'Café loop' },
+      schedule: null,
+      layout: null,
+      state: 'blocked',
+      issues: [{ path: 'playlist', code: 'playlist_empty', message: 'The playlist has no items.' }],
+      lastPushedAt: null,
+    },
+    {
+      display: { id: ID(5), name: 'Bar' },
+      playlist: { id: ID(8), name: 'Lobby loop' },
+      schedule: null,
+      layout: null,
+      state: 'blocked',
+      issues: [{ path: 'playlist', code: 'screen_parked', message: 'This screen is parked.' }],
+      lastPushedAt: T,
+    },
+  ],
+  pendingCount: 1,
+};
+
+/** A status view of a paired screen that is parked (parked screens section 3.1). */
+function parkedStatus(displayId: string): DeliveryStatusView {
+  return {
+    displayId,
+    paired: true,
+    registrationId: ID(5),
+    desired: null,
+    downloaded: null,
+    active: null,
+    playerState: 'playing',
+    staging: null,
+    lastHeartbeatAt: T,
+    stale: false,
+    staleAfterSeconds: 120,
+    errors: [],
+    summary: 'nothing_published',
+    parked: true,
+    parkedFrom: null,
+    asOf: T,
+  };
+}
 
 export const ALERT_RECIPIENT: AlertRecipientDto = {
   id: ID(70),
@@ -822,6 +876,39 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         },
         ready: (screen) => screen.getByRole('button', { name: 'Show on 2 screens' }),
       },
+      {
+        // A message to a parked screen (shared decision 5; parked screens section 3.12): the
+        // licence's limit over the form, its refusal at Review, and the chooser's caption.
+        dialog: 'SendEmergencyDialog',
+        name: 'send emergency message dialog, limited by the licence',
+        serve: () => {
+          serveLists();
+          vi.mocked(api.listTags).mockResolvedValue([]);
+          vi.mocked(api.listDisplayStatuses).mockResolvedValue([parkedStatus(ID(1))]);
+        },
+        element: () => (
+          <Host>
+            <SendEmergencyDialog open onClose={noop} onSent={noop} onReread={noop} />
+          </Host>
+        ),
+        act: async (screen) => {
+          await expect.element(screen.getByTestId('emergency-send-limit')).toBeVisible();
+          // Ticking the parked screen in the chooser keeps the limit, with the refusal under it.
+          const radio = screen
+            .getByText('Choose screens')
+            .element()
+            .closest('label')
+            ?.querySelector('input');
+          if (radio instanceof HTMLElement) radio.click();
+          await expect.element(screen.getByText(PARKED_CHOOSER_NOTE)).toBeVisible();
+          await screen.getByRole('checkbox', { name: /Lobby/ }).click();
+          await screen.getByRole('textbox', { name: /^Heading/ }).fill('Evacuate the building');
+          // Longer than a parked screen takes: Review refuses it.
+          await screen.getByTestId('emergency-send-duration').selectOptions('240');
+          await screen.getByRole('button', { name: 'Review' }).click();
+        },
+        ready: (screen) => screen.getByTestId('emergency-send-limit').getByRole('alert'),
+      },
     ],
   },
   'features/emergency/ClearEmergencyDialog.tsx': {
@@ -1136,6 +1223,23 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           </Host>
         ),
         ready: (screen) => screen.getByText('Lobby'),
+      },
+      {
+        dialog: 'PushDialog',
+        name: 'push dialog (a parked screen)',
+        element: () => (
+          <Host>
+            <PushDialog
+              open
+              onClose={noop}
+              plan={PARKED_PUSH_PLAN}
+              planLoadedAt={Date.parse(T)}
+              planError={null}
+              reload={() => Promise.resolve()}
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByTestId('push-group-parked'),
       },
     ],
   },

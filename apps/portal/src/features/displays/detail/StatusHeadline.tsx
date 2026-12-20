@@ -35,7 +35,7 @@ export function StatusHeadline({ view, fetchedAt }: StatusHeadlineProps) {
         {status.reportBadge === 'no_report' && (
           <span className="tx-screen-detail-badge">NO REPORT</span>
         )}{' '}
-        <ScreenLicencePills view={view} testId="screen-detail-licence-pills" />
+        <ScreenLicencePills view={view} describe={false} testId="screen-detail-licence-pills" />
       </p>
       <p className="tx-screen-detail-headline__text">{status.explanation}</p>
       {view.parked && (

@@ -27,6 +27,7 @@ import {
   type ScreenStatusTone,
 } from './screenStatus.ts';
 import { DASHBOARD_NO_SCREENS, guidanceLine, PUSH_CARD, SETUP_PUSH_STEP } from './guidance.ts';
+import { isParkedPlanRow } from './screenStatusPush.ts';
 import { SCREEN_STATUS_FILTERS, type ScreenStatusFilter } from './screensList.ts';
 
 // ---------------------------------------------------------------------------
@@ -361,9 +362,9 @@ export function isEmptyOrganisation(overview: OverviewResponse): boolean {
 export type PushOverviewState =
   /** One or more screens have changes waiting. */
   | 'changes'
-  /** Nothing is waiting and nothing is blocked. */
+  /** Nothing is waiting, and nothing is blocked or parked. */
   | 'up_to_date'
-  /** Nothing can be pushed, and at least one screen is blocked. */
+  /** Nothing can be pushed, and at least one screen is blocked or parked. */
   | 'blocked_only'
   /** There are screens, and none has a playlist, a schedule or a layout assigned. */
   | 'nothing_assigned'
@@ -392,15 +393,6 @@ export interface PushOverview {
   readonly parkedText: string | null;
 }
 
-/** A row the push plan blocks only because the screen is parked (`screen_parked` alone). */
-function parkedRow(row: PushPlanRow): boolean {
-  return (
-    row.state === 'blocked' &&
-    row.issues.length > 0 &&
-    row.issues.every((issue) => issue.code === 'screen_parked')
-  );
-}
-
 /**
  * The "Changes waiting" card, from the push plan. `canPush` false (no `push.publish`) words
  * the texts for someone who waits for an editor to push.
@@ -408,8 +400,10 @@ function parkedRow(row: PushPlanRow): boolean {
 export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true): PushOverview {
   const pendingRows = plan.items.filter((row) => isPushPending(row.state));
   const pending = pendingRows.length;
-  const parked = plan.items.filter(parkedRow).length;
-  const blocked = plan.items.filter((row) => row.state === 'blocked' && !parkedRow(row)).length;
+  const parked = plan.items.filter(isParkedPlanRow).length;
+  const blocked = plan.items.filter(
+    (row) => row.state === 'blocked' && !isParkedPlanRow(row),
+  ).length;
   const assigned = plan.items.filter((row) => row.state !== 'nothing_assigned').length;
   const waiting = pendingRows.slice(0, Math.max(0, limit));
 

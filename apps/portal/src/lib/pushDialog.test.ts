@@ -35,6 +35,7 @@ import {
   pushBlockedReason,
   pushButtonLabel,
   pushGroupOf,
+  pushGroupOfRow,
   reportAttempt,
   resultFor,
   scopeRows,
@@ -58,6 +59,12 @@ const ISSUE = {
   path: 'playlist',
   message: 'The playlist has no items. Add at least one image or video.',
   code: 'playlist_empty',
+} as const;
+
+const PARKED_ISSUE = {
+  path: 'playlist',
+  message: 'This screen is parked.',
+  code: 'screen_parked',
 } as const;
 
 function row(n: number, state: PushState, name = `Screen ${n}`): PushPlanRow {
@@ -208,6 +215,28 @@ describe('groups', () => {
       'The last push already matches the assigned content. There is nothing to push.',
       'Assign a playlist, a schedule or a layout to a screen before pushing to it.',
     ]);
+  });
+
+  it('gives a parked row a group of its own after Blocked, and never tells it to fix content (parked screens, section 3.9)', () => {
+    const parked: PushPlanRow = { ...row(6, 'blocked'), issues: [PARKED_ISSUE] };
+    const both: PushPlanRow = { ...row(7, 'blocked'), issues: [PARKED_ISSUE, ISSUE] };
+    expect(pushGroupOfRow(parked)).toBe('parked');
+    expect(pushGroupOfRow(both)).toBe('blocked');
+    expect(pushGroupOfRow(row(4, 'blocked'))).toBe('blocked');
+    expect(pushGroupOfRow(row(1, 'changes'))).toBe('waiting');
+    const groups = groupRows([row(3, 'up_to_date'), parked, row(4, 'blocked'), both]);
+    expect(groups.map((g) => [g.id, g.title, g.selectable])).toEqual([
+      ['blocked', 'Blocked', false],
+      ['parked', 'Parked', false],
+      ['up_to_date', 'Up to date', false],
+    ]);
+    expect(groups[0]?.rows.map((r) => r.display.id)).toEqual([id(4), id(7)]);
+    expect(groups[1]?.rows.map((r) => r.display.id)).toEqual([id(6)]);
+    expect(groups[1]?.note).toBe(
+      'More screens are connected than licensed, and these were added last. Each keeps playing what it has.',
+    );
+    expect(presentRow(parked, undefined).pill).toEqual({ label: 'Parked', tone: 'warn' });
+    expect(presentRow(both, undefined).pill).toEqual({ label: 'Blocked', tone: 'danger' });
   });
 
   it('leaves out a group without rows', () => {
@@ -842,6 +871,16 @@ describe('words', () => {
     );
     expect(nothingWaitingNotice([row(4, 'blocked'), row(6, 'blocked')])?.text).toContain(
       '2 screens are blocked',
+    );
+    // A parked screen is not told to fix content that is fine (parked screens, section 3.9).
+    const parked = (n: number): PushPlanRow => ({ ...row(n, 'blocked'), issues: [PARKED_ISSUE] });
+    expect(nothingWaitingNotice([row(3, 'up_to_date'), parked(6)])).toEqual({
+      tone: 'warn',
+      title: 'Nothing can be pushed right now',
+      text: '1 screen is parked, because more screens are connected than licensed. It keeps playing what it has.',
+    });
+    expect(nothingWaitingNotice([parked(6), parked(7), row(4, 'blocked')])?.text).toBe(
+      '1 screen is blocked. Fix the assigned content, then push. 2 screens are parked, because more screens are connected than licensed. They keep playing what they have.',
     );
     const unassigned = nothingWaitingNotice([row(5, 'nothing_assigned')]);
     expect(unassigned?.tone).toBe('info');

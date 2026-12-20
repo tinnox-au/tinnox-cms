@@ -1061,7 +1061,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     const pills = screen.getByTestId('screens-licence-pills');
     await expect.element(pills.first()).toBeVisible();
     expect(pills.all().map((pill) => pill.element().textContent)).toEqual([
-      'Parked from 3 March 2027',
+      'Parked from 3 Mar',
       'ParkedKeeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.',
     ]);
     expect(pills.all().map((pill) => pill.element().getAttribute('data-parked'))).toEqual([
@@ -1080,7 +1080,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(owner.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screens added last will be parked: Café from 3 March 2027. They will keep playing what they have, but nothing new can be pushed to them. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screen added last will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
       );
   });
 
@@ -1089,10 +1089,23 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(viewer.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screens added last will be parked: Café from 3 March 2027. They will keep playing what they have, but nothing new can be pushed to them.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screen added last will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it.',
       );
     expect(viewer.getByTestId('screens-parking-soon').element().textContent).not.toContain(
       'Disconnect',
     );
+  });
+
+  it('gives the count without names when the statuses could not be loaded', async () => {
+    mockedScreensData.mockReturnValue({
+      ...screensData([LOBBY, CAFE, FOYER]),
+      statuses: { status: 'error', error: new Error('offline') },
+    });
+    const viewer = await renderList('viewer', LICENCE);
+    await expect
+      .element(viewer.getByTestId('screens-parking-soon'))
+      .toHaveTextContent(
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screen added last will be parked. It will keep playing what it has, but nothing new can be pushed to it.',
+      );
   });
 });

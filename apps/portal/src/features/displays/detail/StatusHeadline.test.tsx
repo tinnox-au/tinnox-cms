@@ -47,11 +47,9 @@ describe('StatusHeadline: parked screens', () => {
       .toHaveTextContent(
         'Keeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.',
       );
-    await expect
-      .element(screen.getByTestId('screen-detail-licence-pills'))
-      .toHaveTextContent(
-        'ParkedKeeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.',
-      );
+    // The sentence is beside the badge already, so the badge does not repeat it for screen
+    // readers: each is read once.
+    expect(screen.getByTestId('screen-detail-licence-pills').element().textContent).toBe('Parked');
   });
 
   it('says from when a coming drop will park it', async () => {
@@ -63,7 +61,7 @@ describe('StatusHeadline: parked screens', () => {
       );
     await expect
       .element(screen.getByTestId('screen-detail-licence-pills'))
-      .toHaveTextContent('Parked from 3 March 2027');
+      .toHaveTextContent('Parked from 3 Mar');
   });
 
   it('shows neither for a screen the licence leaves alone', async () => {

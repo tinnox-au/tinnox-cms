@@ -357,10 +357,21 @@ export const parkingWords = {
     },
     ask: askTinnoxForLicences('for more licences'),
   }),
-  /** A coming drop of the limit, from 14 days before it, naming the screens it will park. */
-  coming: (day: string, licences: string, inUse: string, which: string): ParkingWords => ({
+  /**
+   * A coming drop of the limit, from 14 days before it: `parked` is "the screen added last" or
+   * "the 5 screens added last", `one` says which, and `which` follows it (the names, or where
+   * they are named).
+   */
+  coming: (
+    day: string,
+    licences: string,
+    inUse: string,
+    parked: string,
+    one: boolean,
+    which: string,
+  ): ParkingWords => ({
     line: {
-      fact: `From ${day} this organisation will have ${licences}, and ${inUse} screens are connected. If nothing changes, the screens added last will be parked: ${which}. They will keep playing what they have, but nothing new can be pushed to them.`,
+      fact: `From ${day} this organisation will have ${licences}, and ${inUse} screens are connected. If nothing changes, ${parked} will be parked${which}. ${one ? 'It will keep playing what it has, but nothing new can be pushed to it' : 'They will keep playing what they have, but nothing new can be pushed to them'}.`,
       action: 'Disconnect screens that are no longer used before then to keep the others live.',
     },
     ask: askTinnoxForLicences('to keep more licences'),

@@ -564,6 +564,19 @@ const alongside =
 const bannerOver = (path: PagePath) =>
   alongside(path, (screen) => screen.getByTestId('licence-banner'));
 
+/** 3 screens in use on 2 licences, with a drop to 1 announced (parked screens section 3.10). */
+const PARKING_LICENCE: LicenceSummary = {
+  ...OVER_LIMIT_LICENCE,
+  screens: { limit: 2, inUse: 3, drop: { at: '2027-03-02T13:00:00.000Z', limit: 1 } },
+};
+
+/** Reception parked, Lobby parked from the drop: what the API says of PARKING_LICENCE. */
+const PARKING_STATUSES: DeliveryStatusView[] = [
+  status(ID(1), { parkedFrom: '2027-03-02T13:00:00.000Z' }),
+  status(ID(2), { summary: 'stale', stale: true, parked: true }),
+  ...STATUSES.slice(2),
+];
+
 export const LICENCE_SCANS: readonly LicenceScan[] = [
   {
     name: 'dashboard, try-out',
@@ -662,6 +675,33 @@ export const LICENCE_SCANS: readonly LicenceScan[] = [
     role: 'admin',
     licence: () => OVER_LIMIT_LICENCE,
     ready: alongside('/screens', (screen) => screen.getByTestId('screens-over-limit')),
+  },
+  // Parked screens (docs/licence-parked-screens-design.md sections 3.9 and 3.10): one screen
+  // parked, another a coming drop will park, both notices and both badges.
+  {
+    name: 'screens, parked and a coming drop',
+    at: '/screens',
+    role: 'admin',
+    licence: () => PARKING_LICENCE,
+    serve: () => {
+      vi.mocked(api.listDisplayStatuses).mockResolvedValue(PARKING_STATUSES);
+    },
+    ready: (screen) => [
+      screen.getByTestId('screens-over-limit'),
+      screen.getByTestId('screens-parking-soon'),
+      screen.getByTestId('screens-licence-pills').first(),
+      ...[scanOf('/screens').ready(screen)].flat(),
+    ],
+  },
+  {
+    name: 'screen details, parked',
+    at: `/screens/${ID(1)}`,
+    role: 'admin',
+    licence: () => PARKING_LICENCE,
+    serve: () => {
+      vi.mocked(api.getDisplayStatus).mockResolvedValue(status(ID(1), { parked: true }));
+    },
+    ready: alongside('/screens/:id', (screen) => screen.getByTestId('screen-detail-parked')),
   },
 ];
 

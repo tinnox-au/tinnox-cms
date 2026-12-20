@@ -126,6 +126,9 @@ export const EMERGENCY_LIMIT_NOTES: { readonly [L in EmergencyLimit]: string } =
   parked: `This message reaches a parked screen, and a parked screen shows only Emergency messages of up to ${String(LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes)} minutes, at most ${String(LICENCE_RESTRICTED_EMERGENCY.perDay)} in 24 hours.`,
 };
 
+/** The caption of a parked screen in the panel's screen chooser (parked screens section 3.12). */
+export const PARKED_CHOOSER_NOTE = `Parked: Emergency messages of up to ${String(LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes)} minutes only`;
+
 /** Why a limited draft cannot be sent as it is, or null when its severity and length fit. */
 export function emergencyLimitProblem(
   limit: EmergencyLimit | null,

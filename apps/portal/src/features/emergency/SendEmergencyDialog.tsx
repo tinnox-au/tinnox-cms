@@ -27,6 +27,7 @@ import {
   keyForTrigger,
   lengthCount,
   namesPreview,
+  PARKED_CHOOSER_NOTE,
   retryAfterLabel,
   SEVERITY_HINTS,
   showOnLabel,
@@ -355,15 +356,21 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
       {step === 'compose' ? (
         <form id={formId} className="tx-stack" noValidate onSubmit={review}>
           {limit !== null && (
-            <div ref={limitRef} tabIndex={-1} data-testid="emergency-send-limit">
+            <div
+              ref={limitRef}
+              tabIndex={-1}
+              className="tx-stack"
+              data-testid="emergency-send-limit"
+            >
               <Banner tone="info" title="Limited by the licence">
                 <p>{EMERGENCY_LIMIT_NOTES[limit]}</p>
-                {reviewed && problems.limit !== null && (
-                  <p className="tx-field__error" role="alert">
-                    {problems.limit}
-                  </p>
-                )}
               </Banner>
+              {/* Under the banner, not in it: on the banner's tint the error colour is too faint. */}
+              {reviewed && problems.limit !== null && (
+                <p className="tx-field__error" role="alert">
+                  {problems.limit}
+                </p>
+              )}
             </div>
           )}
           <div className="tx-field">
@@ -668,7 +675,15 @@ function ScreenChooser({
               </span>
             }
             title={display.name}
-            meta={display.player === null ? 'No player paired' : null}
+            meta={
+              // Parked first: it decides what the message may be (a screen being paired counts
+              // as in use before its player is listed; parked screens section 3.1).
+              data.statusById?.get(display.id)?.parked === true
+                ? PARKED_CHOOSER_NOTE
+                : display.player === null
+                  ? 'No player paired'
+                  : null
+            }
             end={
               data.statusById === null ? undefined : (
                 <ScreenStatusPill

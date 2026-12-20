@@ -6,6 +6,7 @@ import {
 } from '@tinnox/contracts';
 import { isApiRequestError } from '../api/client.ts';
 import { planRowContent } from './assignedContent.ts';
+import { isParkedPlanRow } from './screenStatusPush.ts';
 import { bulkFailureTitle, countOf, type BulkFailure, type BulkOutcome } from './bulkOutcome.ts';
 
 /**
@@ -212,6 +213,8 @@ export interface AssignPushView {
   readonly known: boolean;
   /** The push state of each screen the plan has caught up on. */
   readonly stateById: ReadonlyMap<string, PushState>;
+  /** Of those, the screens blocked only because they are parked (`isParkedPlanRow`). */
+  readonly parkedIds: ReadonlySet<string>;
   /** The screens with changes waiting, in the order they were assigned. */
   readonly waitingIds: readonly string[];
 }
@@ -229,6 +232,7 @@ export function assignPushView(
   playlistId: string,
 ): AssignPushView {
   const stateById = new Map<string, PushState>();
+  const parkedIds = new Set<string>();
   if (plan !== null) {
     const wanted = new Set(assignedDisplayIds);
     for (const row of plan.items) {
@@ -238,6 +242,7 @@ export function assignPushView(
         row.playlist?.id === playlistId
       ) {
         stateById.set(row.display.id, row.state);
+        if (isParkedPlanRow(row)) parkedIds.add(row.display.id);
       }
     }
   }
@@ -248,6 +253,7 @@ export function assignPushView(
   return {
     known: assignedDisplayIds.every((id) => stateById.has(id)),
     stateById,
+    parkedIds,
     waitingIds,
   };
 }
