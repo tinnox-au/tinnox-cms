@@ -193,6 +193,7 @@
           "SELECT (licence_number)",
           "SELECT (org_id)",
           "SELECT (plan)",
+          "SELECT (reason)",
           "SELECT (screens)",
           "SELECT (starts_at)"
         ]

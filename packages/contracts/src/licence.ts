@@ -8,13 +8,14 @@ export const LICENCE_PLANS = ['essential', 'professional', 'custom'] as const;
 export const LicencePlanSchema = z.enum(LICENCE_PLANS);
 export type LicencePlan = z.infer<typeof LicencePlanSchema>;
 
-/** Why staff granted a licence. Twin of the `reason` list of `licence_grant` (spec 4.1). */
+/** Why staff granted a licence. Twin of the `reason` list of `licence_grant` (spec 4.1; 0026 and 0029). */
 export const LICENCE_REASONS = [
   'contract',
   'pilot',
   'demo',
   'hardware_included',
   'staff_exception',
+  'trial',
 ] as const;
 export const LicenceReasonSchema = z.enum(LICENCE_REASONS);
 export type LicenceReason = z.infer<typeof LicenceReasonSchema>;

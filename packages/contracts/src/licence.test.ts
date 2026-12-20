@@ -15,6 +15,8 @@ import {
   LICENCE_STATES,
   LICENCE_STATUSES,
   LICENCE_SCREENS_MAX,
+  LICENCE_TRIAL_SCREENS_MAX,
+  LICENCE_TRIAL_DAYS,
   LICENCE_SUMMARY_MAX,
   LICENCE_DROP_NOTICE_DAYS,
   LICENCE_TERM_MAX_DAYS,
@@ -57,6 +59,7 @@ describe('licence lists and limits', () => {
       'demo',
       'hardware_included',
       'staff_exception',
+      'trial',
     ]);
     expect(LICENCE_STATES).toEqual(['tryout', 'active', 'locked']);
     expect(LICENCE_STATUSES).toEqual(['current', 'upcoming', 'ended', 'void']);
@@ -72,6 +75,8 @@ describe('licence lists and limits', () => {
   it('pins the limits the design sets', () => {
     expect(LICENCE_SCREENS_MAX).toBe(10_000);
     expect(LICENCE_SUMMARY_MAX).toBe(50);
+    expect(LICENCE_TRIAL_SCREENS_MAX).toBe(5);
+    expect([...LICENCE_TRIAL_DAYS]).toEqual([7, 30]);
   });
 
   // The CHECKs of licence_grant (db/migrations/0026_licence_grant.sql) hold the same values,

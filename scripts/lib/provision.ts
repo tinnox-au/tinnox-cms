@@ -96,6 +96,12 @@ export class RefusedError extends Error {
   }
 }
 
+/**
+ * The reasons staff give with --reason: every reason but `trial`, which only --trial gives, so
+ * every trial gets the trial's rules (docs/licence-trials-design.md section 3.8).
+ */
+const STAFF_REASONS = LICENCE_REASONS.filter((reason) => reason !== 'trial');
+
 export const USAGE = `Usage: npm run provision -- <command> [options]
   org-create --org-name <name> --timezone <IANA zone> [--site-name <name>]
              --owner <username>=<name> [--owner <username>=<name>] --request-ref <ref> --executed-by <staff>
@@ -112,7 +118,7 @@ export const USAGE = `Usage: npm run provision -- <command> [options]
   restore-owner --request-ref <ref> --executed-by <staff> --approved-by <other staff>
                 (--promote <membershipId> | --successor <username>=<name> --replaces <membershipId>)
 Staff ids: a-z, 0-9, ".", "_", "-" (2 to 40). References: no "@" or space (1 to 64).
-Licences: --plan ${LICENCE_PLANS.join(', ')}; --reason ${LICENCE_REASONS.join(', ')}; --screens 1 to ${String(LICENCE_SCREENS_MAX)}.
+Licences: --plan ${LICENCE_PLANS.join(', ')}; --reason ${STAFF_REASONS.join(', ')}; --screens 1 to ${String(LICENCE_SCREENS_MAX)}.
 A date is YYYY-MM-DD, a day in Sydney time: --from starts at its first instant (without --from,
 now; never before today), --until ends after its last. --org is the organisation's id, and
 --org-name its name exactly as stored. A licence number looks like TNX-7K3M-9QWZ.`;
@@ -407,8 +413,17 @@ function licenceTerms(values: Values): LicenceTerms {
     screens: screenCount(required(values, 'screens'), '--screens'),
     from: from === undefined ? null : staffDate(from, '--from'),
     until: staffDate(required(values, 'until'), '--until'),
-    reason: closed(LicenceReasonSchema, LICENCE_REASONS, required(values, 'reason'), '--reason'),
+    reason: staffReason(required(values, 'reason')),
   };
+}
+
+function staffReason(value: string): LicenceReason {
+  if (value === 'trial') {
+    throw new UsageError(
+      "--reason trial is not taken: a trial is granted with --trial 7 or --trial 30, so it gets the trial's rules",
+    );
+  }
+  return closed(LicenceReasonSchema, STAFF_REASONS, value, '--reason');
 }
 
 /** org-create's licence: exactly one of --try-out and the licence options (approval 13). */

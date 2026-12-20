@@ -584,11 +584,15 @@ describe('the licence commands: arguments', () => {
         '--plan must be one of essential, professional, custom',
       );
     }
-    for (const reason of ['Contract', 'trial', 'hardware-included', '']) {
+    for (const reason of ['Contract', 'hardware-included', '']) {
       expect(usage(withValue(GRANT, '--reason', reason)), reason).toBe(
         '--reason must be one of contract, pilot, demo, hardware_included, staff_exception',
       );
     }
+    // 'trial' is a reason since 0029, but only --trial gives it (docs/licence-trials-design.md 3.8).
+    expect(usage(withValue(GRANT, '--reason', 'trial'))).toBe(
+      "--reason trial is not taken: a trial is granted with --trial 7 or --trial 30, so it gets the trial's rules",
+    );
   });
 
   it('takes 1 to 10000 screens in plain digits, and nothing else', () => {

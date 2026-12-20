@@ -55,6 +55,7 @@ import { DELETED_DISPLAY } from './levels/seed-0017.ts';
 import { DOCUMENT } from './levels/seed-0022.ts';
 import { WEB_PAGE } from './levels/seed-0024.ts';
 import { CREATED_BY, LICENCES } from './levels/seed-0026.ts';
+import { CREATED_BY as TRIAL_CREATED_BY, TRIAL } from './levels/seed-0029.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -200,7 +201,7 @@ describe('the chain from 0004 to the newest migration', () => {
       heartbeat_log: 1,
       layout: 1,
       layout_zone: 2,
-      licence_grant: 4,
+      licence_grant: 5,
       login_state: 0,
       media: 4,
       media_tag: 1,
@@ -660,7 +661,7 @@ describe('what each migration did to the seeded rows', () => {
     );
   });
 
-  it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted', async () => {
+  it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted, and the trial 0029 planted', async () => {
     expect(
       await rows(
         `SELECT id, org_id, licence_number, plan, screens, reason, request_ref, created_by,
@@ -668,18 +669,33 @@ describe('what each migration did to the seeded rows', () => {
          FROM licence_grant ORDER BY id`,
       ),
     ).toEqual(
-      Object.values(LICENCES).map((licence) => ({
-        id: licence.id,
-        org_id: licence.org,
-        licence_number: licence.number,
-        plan: licence.plan,
-        screens: licence.screens,
-        reason: licence.reason,
-        request_ref: licence.requestRef,
-        created_by: CREATED_BY,
-        void: licence.id === LICENCES.void.id,
-        counts_now: licence.id === LICENCES.current.id,
-      })),
+      [
+        ...Object.values(LICENCES).map((licence) => ({
+          id: licence.id,
+          org_id: licence.org,
+          licence_number: licence.number,
+          plan: licence.plan,
+          screens: licence.screens,
+          reason: licence.reason,
+          request_ref: licence.requestRef,
+          created_by: CREATED_BY,
+          void: licence.id === LICENCES.void.id,
+          counts_now: licence.id === LICENCES.current.id,
+        })),
+        // seed-0029's trial: granted two days ago for a week, so it counts now.
+        {
+          id: TRIAL.id,
+          org_id: TRIAL.org,
+          licence_number: TRIAL.number,
+          plan: TRIAL.plan,
+          screens: TRIAL.screens,
+          reason: TRIAL.reason,
+          request_ref: TRIAL.requestRef,
+          created_by: TRIAL_CREATED_BY,
+          void: false,
+          counts_now: true,
+        },
+      ].sort((x, y) => x.id.localeCompare(y.id)),
     );
   });
 
