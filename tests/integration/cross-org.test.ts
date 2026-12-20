@@ -1943,8 +1943,9 @@ describe('organisation isolation through the API', () => {
     expect(probedAsEditor).toBeGreaterThan(50);
 
     // Again as B's Owner with B in try-out (docs/licence-phase-1-build-spec.md section 8), on
-    // every operator write. B's licence is voided as staff's tool voids one (its end set to its
-    // start, so it never counted: try-out, spec 4.2), and put back after. The read-only rule
+    // every operator write. B's licence is voided by the test (its end set to its start, so it
+    // never counted: try-out, spec 4.2; the tool voids only a licence that has not started), and
+    // put back after. The read-only rule
     // refuses an `active` write before any lookup, so A's id and an id never issued must both get
     // its 409 with the try-out sentence; every other write answers as its probe says. The rule of
     // each route is the oracle's (`licenceRule` in routes.ts), not the API's table.

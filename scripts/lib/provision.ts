@@ -34,6 +34,8 @@ import {
   LICENCE_REASONS,
   LICENCE_SCREENS_MAX,
   LICENCE_TERM_MAX_DAYS,
+  LICENCE_TRIAL_DAYS,
+  LICENCE_TRIAL_SCREENS_MAX,
   LicencePlanSchema,
   LicenceReasonSchema,
   MemberNameSchema,
@@ -70,6 +72,7 @@ import {
 } from '@tinnox/db/migrate';
 import {
   ROLE_LABELS,
+  counts,
   endOfSydneyDay,
   grantableRoles,
   lastSydneyDayOf,
@@ -77,6 +80,7 @@ import {
   licenceStatusOf,
   limitDropsOf,
   startOfSydneyDay,
+  type LicenceGrant,
 } from '@tinnox/domain';
 import type { IdpAccount, IdpDirectory } from './idp.ts';
 
@@ -105,9 +109,11 @@ const STAFF_REASONS = LICENCE_REASONS.filter((reason) => reason !== 'trial');
 export const USAGE = `Usage: npm run provision -- <command> [options]
   org-create --org-name <name> --timezone <IANA zone> [--site-name <name>]
              --owner <username>=<name> [--owner <username>=<name>] --request-ref <ref> --executed-by <staff>
-             (--try-out | --plan <plan> --screens <n> --until <date> [--from <date>] --reason <reason>)
-  licence-grant --org <id> --org-name <name> --plan <plan> --screens <n> --until <date> [--from <date>]
-                --reason <reason> --request-ref <ref> --executed-by <staff>
+             (--try-out | --plan <plan> --screens <n> --until <date> [--from <date>] --reason <reason>
+              | --trial 7|30 --plan <plan> --screens <n>)
+  licence-grant --org <id> --org-name <name> --plan <plan> --screens <n>
+                (--until <date> [--from <date>] --reason <reason> | --trial 7|30)
+                --request-ref <ref> --executed-by <staff>
   licence-end --org <id> --org-name <name> --licence <licence number> (--until <date> | --now | --void)
               --request-ref <ref> --executed-by <staff>
   licence-list --org <id>
@@ -120,7 +126,9 @@ export const USAGE = `Usage: npm run provision -- <command> [options]
 Staff ids: a-z, 0-9, ".", "_", "-" (2 to 40). References: no "@" or space (1 to 64).
 Licences: --plan ${LICENCE_PLANS.join(', ')}; --reason ${STAFF_REASONS.join(', ')}; --screens 1 to ${String(LICENCE_SCREENS_MAX)}.
 A date is YYYY-MM-DD, a day in Sydney time: --from starts at its first instant (without --from,
-now; never before today), --until ends after its last. --org is the organisation's id, and
+now; never before today), --until ends after its last. --trial ${LICENCE_TRIAL_DAYS.join(' or ')} grants a
+trial: from now to the end of the 7th or 30th Sydney day after today, 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, one per
+organisation, only while it is in try-out. --org is the organisation's id, and
 --org-name its name exactly as stored. A licence number looks like TNX-7K3M-9QWZ.`;
 
 // ---------------------------------------------------------------- arguments
@@ -140,6 +148,17 @@ export interface LicenceTerms {
   readonly until: string;
   readonly reason: LicenceReason;
 }
+/** The lengths of a trial staff may grant, in Sydney days after the day it starts. */
+export type TrialDays = (typeof LICENCE_TRIAL_DAYS)[number];
+/**
+ * A trial as staff give it (docs/licence-trials-design.md section 3.8): it starts now, its reason is
+ * `trial`, and its last day follows from `trial`, so it has no --from, --until or --reason.
+ */
+export interface TrialTerms {
+  readonly plan: LicencePlan;
+  readonly screens: number;
+  readonly trial: TrialDays;
+}
 export interface OrgCreateArgs {
   readonly orgName: string;
   readonly timezone: string;
@@ -147,8 +166,8 @@ export interface OrgCreateArgs {
   readonly owners: readonly Person[];
   readonly requestRef: string;
   readonly executedBy: string;
-  /** The first licence, or 'try-out' for none: one of the two is always named (approval 13). */
-  readonly licence: LicenceTerms | 'try-out';
+  /** The first licence, a trial, or 'try-out' for none: one of the three is always named (approval 13). */
+  readonly licence: LicenceTerms | TrialTerms | 'try-out';
 }
 /** The organisation a licence command names twice: by id, and by its name exactly as stored. */
 export interface NamedOrg {
@@ -156,7 +175,7 @@ export interface NamedOrg {
   readonly orgName: string;
 }
 export type LicenceGrantArgs = NamedOrg &
-  LicenceTerms & { readonly requestRef: string; readonly executedBy: string };
+  (LicenceTerms | TrialTerms) & { readonly requestRef: string; readonly executedBy: string };
 /** The new end: the end of a Sydney day, now, or the licence's start (void). */
 export type LicenceEnd =
   | { readonly how: 'until'; readonly until: string }
@@ -251,6 +270,7 @@ const LICENCE_OPTIONS = {
   until: text,
   from: text,
   reason: text,
+  trial: text,
 } as const;
 const OPTIONS: { readonly [C in Command]: ParseArgsOptionsConfig } = {
   'org-create': {
@@ -426,21 +446,59 @@ function staffReason(value: string): LicenceReason {
   return closed(LicenceReasonSchema, STAFF_REASONS, value, '--reason');
 }
 
-/** org-create's licence: exactly one of --try-out and the licence options (approval 13). */
-function firstLicence(values: Values): LicenceTerms | 'try-out' {
+/**
+ * A trial's terms (docs/licence-trials-design.md section 3.8): --trial 7 or 30 with --plan and
+ * --screens, 1 to LICENCE_TRIAL_SCREENS_MAX, and none of --until, --from and --reason, which the
+ * trial's own rules take the place of.
+ */
+function trialTerms(values: Values, days: string): TrialTerms {
+  const beside = (['until', 'from', 'reason'] as const).filter((o) => values[o] !== undefined);
+  if (beside.length > 0) {
+    throw new UsageError(
+      `--trial takes no ${beside.map((o) => `--${o}`).join(', ')}: a trial starts now, its reason is trial, and its last day follows from the number`,
+    );
+  }
+  const trial = LICENCE_TRIAL_DAYS.find((d) => String(d) === days);
+  if (trial === undefined) {
+    throw new UsageError(`--trial must be ${LICENCE_TRIAL_DAYS.join(' or ')} (days)`);
+  }
+  const screens = screenCount(required(values, 'screens'), '--screens');
+  if (screens > LICENCE_TRIAL_SCREENS_MAX) {
+    throw new UsageError(
+      `a trial gives 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, not ${String(screens)}: a larger evaluation is a licence with --reason pilot`,
+    );
+  }
+  return {
+    plan: closed(LicencePlanSchema, LICENCE_PLANS, required(values, 'plan'), '--plan'),
+    screens,
+    trial,
+  };
+}
+
+/** licence-grant's terms: a trial (--trial) or a licence. */
+function grantTerms(values: Values): LicenceTerms | TrialTerms {
+  const days = optional(values, 'trial');
+  return days === undefined ? licenceTerms(values) : trialTerms(values, days);
+}
+
+/**
+ * org-create's licence: exactly one of --try-out, a trial (--trial) and the licence options
+ * (approval 13), so an organisation is never a try-out, or a trial, by oversight.
+ */
+function firstLicence(values: Values): LicenceTerms | TrialTerms | 'try-out' {
   const tryOut = values['try-out'] === true;
   const given = Object.keys(LICENCE_OPTIONS).some((option) => values[option] !== undefined);
   if (tryOut && given) {
     throw new UsageError(
-      'give either --try-out or the first licence (--plan, --screens, --until, [--from], --reason), not both',
+      'give either --try-out, a trial (--trial, --plan, --screens) or the first licence (--plan, --screens, --until, [--from], --reason), not more than one',
     );
   }
   if (!tryOut && !given) {
     throw new UsageError(
-      'give --try-out for an organisation with no licence yet, or its first licence: --plan, --screens, --until, [--from], --reason',
+      'give --try-out for an organisation with no licence yet, a trial (--trial 7|30, --plan, --screens), or its first licence: --plan, --screens, --until, [--from], --reason',
     );
   }
-  return tryOut ? 'try-out' : licenceTerms(values);
+  return tryOut ? 'try-out' : grantTerms(values);
 }
 
 function newEnd(values: Values): LicenceEnd {
@@ -525,7 +583,7 @@ export function parseInvocation(argv: readonly string[]): Invocation {
         command: 'licence-grant',
         args: {
           ...namedOrg(values),
-          ...licenceTerms(values),
+          ...grantTerms(values),
           requestRef: reference(required(values, 'request-ref'), '--request-ref'),
           executedBy,
         },
@@ -780,10 +838,23 @@ export interface LicencePeriod {
   readonly endsAt: number;
 }
 
-/** The period the dates name at `now`, before it is judged: a repeat is compared on this. */
-function periodNamed(terms: Pick<LicenceTerms, 'from' | 'until'>, now: number): LicencePeriod {
+/**
+ * A trial that counts now (docs/licence-trials-design.md section 3.6): a licence granted without
+ * --from starts at its end, so the customer keeps the rest of the trial and the cover runs on.
+ */
+export interface RunningTrial {
+  readonly licenceNumber: string;
+  readonly screens: number;
+  readonly endsAt: number;
+}
+
+/**
+ * The period the dates name, before it is judged: a repeat is compared on this. Without --from it
+ * starts at `start`: now, or the end of the trial that counts now.
+ */
+function periodNamed(terms: Pick<LicenceTerms, 'from' | 'until'>, start: number): LicencePeriod {
   return {
-    startsAt: terms.from === null ? now : startOfSydneyDay(terms.from),
+    startsAt: terms.from === null ? start : startOfSydneyDay(terms.from),
     endsAt: endOfSydneyDay(terms.until),
   };
 }
@@ -798,26 +869,62 @@ function refuseTerm(startsAt: number, endsAt: number): void {
   }
 }
 
+/** The Sydney calendar day `days` after the Sydney day of `at`, YYYY-MM-DD. */
+function sydneyDayAfter(at: number, days: number): string {
+  const [year, month, day] = sydneyDateOf(at).split('-').map(Number);
+  return new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, (day ?? 0) + days))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** The longest trial, in Sydney days after its first day: also how far its end may move. */
+const TRIAL_DAYS_MAX = Math.max(...LICENCE_TRIAL_DAYS);
+
+/**
+ * The latest end of a trial that starts at `startsAt` (docs/licence-trials-design.md section 3.3):
+ * the end of the 30th Sydney day after its first day. No trial is longer, extended or not.
+ */
+export function trialLatestEnd(startsAt: number): number {
+  return endOfSydneyDay(sydneyDayAfter(startsAt, TRIAL_DAYS_MAX));
+}
+
+/**
+ * The period of a trial granted at the database's `now` (docs/licence-trials-design.md section
+ * 3.3): from now to the end of the 7th or 30th Sydney day after today, so the customer has every
+ * day in full and the rest of today besides. Within licence_grant_trial_term's 32 days of 24
+ * hours (0029), across a change of Sydney's clocks too.
+ */
+export function trialPeriod(days: TrialDays, now: number): LicencePeriod {
+  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days)) };
+}
+
 /**
  * The period of a new licence at the database's `now` (spec 4.4): from the first instant of
- * --from in Sydney, or from now, to the first instant of the day after --until. Refuses a --from
- * before today in Sydney (the history must read as it happened, spec 4.1), an end at or before
- * the start (a licence that never counts is made with licence-end --void), and a term over
- * LICENCE_TERM_MAX_DAYS days of 24 hours.
+ * --from in Sydney, or from now, to the first instant of the day after --until. Without --from
+ * while `trial` counts, it starts when that trial ends instead (docs/licence-trials-design.md
+ * section 3.6), and the refusals below judge that start. Refuses a --from before today in Sydney
+ * (the history must read as it happened, spec 4.1), an end at or before the start (a licence that
+ * never counts is made with licence-end --void), and a term over LICENCE_TERM_MAX_DAYS days of 24
+ * hours.
  */
 export function licencePeriod(
   terms: Pick<LicenceTerms, 'from' | 'until'>,
   now: number,
+  trial?: RunningTrial,
 ): LicencePeriod {
   if (terms.from !== null && endOfSydneyDay(terms.from) <= now) {
     throw new RefusedError(
       `--from ${terms.from} is before today in Sydney (${sydneyDateOf(now)}): a licence starts today or later, so its history reads as it happened; nothing was written`,
     );
   }
-  const period = periodNamed(terms, now);
+  const period = periodNamed(terms, trial?.endsAt ?? now);
   if (period.endsAt <= period.startsAt) {
+    const moved =
+      terms.from === null && trial !== undefined
+        ? `: without --from it starts when trial ${trial.licenceNumber} ends`
+        : '';
     throw new RefusedError(
-      `--until ${terms.until} ends the licence at or before its start (${iso(period.startsAt)}); nothing was written. To undo a licence, use licence-end --void`,
+      `--until ${terms.until} ends the licence at or before its start (${iso(period.startsAt)})${moved}; nothing was written. To undo a licence that has not started, use licence-end --void`,
     );
   }
   refuseTerm(period.startsAt, period.endsAt);
@@ -831,19 +938,29 @@ export type PlannedEnd =
 
 /**
  * The new end of a licence at the database's `now` (spec section 5), or why nothing changes.
- * Refuses, before anything is written: a void licence, which is never changed again; --now for a
- * licence that has not started (it must never count: --void); --until for a licence that has
- * already ended (a renewal is a new licence, spec 3.5 item 12, so the history reads as it
- * happened), or for an end at or before its start (--void) or before now (--now); and a term
- * over the bound.
+ * Refuses, before anything is written: a void licence, which is never changed again; --void for a
+ * licence that has started (its start at or before `now`: a licence that counted is ended, never
+ * undone, so a used trial cannot be voided back into try-out, docs/licence-trials-design.md
+ * section 3.5); --now for a licence that has not started (it must never count: --void); --until
+ * for a licence that has already ended (a renewal is a new licence, spec 3.5 item 12, so the
+ * history reads as it happened), or for an end at or before its start (--void) or before now
+ * (--now); and a term over the bound.
  */
-export function plannedEnd(licence: LicencePeriod, end: LicenceEnd, now: number): PlannedEnd {
+export function plannedEnd(
+  licence: LicencePeriod & { readonly trial?: boolean },
+  end: LicenceEnd,
+  now: number,
+): PlannedEnd {
   const { startsAt, endsAt } = licence;
   const isVoid = endsAt <= startsAt;
   if (end.how === 'void') {
-    return isVoid
-      ? { change: false, why: 'is already void: it never counted' }
-      : { change: true, endsAt: startsAt };
+    if (isVoid) return { change: false, why: 'is already void: it never counted' };
+    if (startsAt <= now) {
+      throw new RefusedError(
+        `the licence has started (it started ${iso(startsAt)}): only a licence that never counted may be voided; ${endsAt <= now ? `it ended at ${iso(endsAt)}` : 'end it with --now'}`,
+      );
+    }
+    return { change: true, endsAt: startsAt };
   }
   if (isVoid) {
     throw new RefusedError(
@@ -873,12 +990,19 @@ export function plannedEnd(licence: LicencePeriod, end: LicenceEnd, now: number)
   }
   if (target <= startsAt) {
     throw new RefusedError(
-      `--until ${end.until} would end the licence at or before its start (${iso(startsAt)}): use --void, so it never counts`,
+      `--until ${end.until} would end the licence at or before its start (${iso(startsAt)}): ${startsAt <= now ? 'use --now to end it now' : 'use --void, so it never counts'}`,
     );
   }
   if (target <= now) {
     throw new RefusedError(
       `--until ${end.until} would end the licence before now (${iso(now)}): use --now to end it now`,
+    );
+  }
+  // A trial's last day moves up to the 30th day after its first, and no further: more is a
+  // licence (docs/licence-trials-design.md section 3.3).
+  if (licence.trial === true && target > trialLatestEnd(startsAt)) {
+    throw new RefusedError(
+      `--until ${end.until} is past a trial's longest: its last day can be ${lastSydneyDayOf(trialLatestEnd(startsAt))} (Sydney) at the latest, the ${String(TRIAL_DAYS_MAX)}th day after its first; nothing was written. More than that is a licence`,
     );
   }
   refuseTerm(startsAt, target);
@@ -915,6 +1039,44 @@ async function licenceOfRequest(tx: OrgTx, requestRef: string): Promise<LicenceR
   ).rows[0];
 }
 
+/** The organisation's licences, in the order the report prints them. */
+async function licenceRows(tx: OrgTx): Promise<LicenceRow[]> {
+  return (
+    await tx.query<LicenceRow>(
+      `SELECT ${LICENCE_COLUMNS} FROM licence_grant
+       WHERE org_id = app_org_id() ORDER BY starts_at, licence_number`,
+    )
+  ).rows;
+}
+
+/** A licence row as the state rules read it. */
+const grantOf = (row: LicenceRow): LicenceGrant => ({
+  screens: row.screens,
+  startsAt: row.starts_at.getTime(),
+  endsAt: row.ends_at.getTime(),
+  trial: row.reason === 'trial',
+});
+
+/**
+ * The organisation's trial that is not void, if any: the row licence_grant_one_trial (0029)
+ * allows one of, by that index's own predicate, so what the index refuses is what this finds.
+ */
+async function trialOf(tx: OrgTx): Promise<LicenceRow | undefined> {
+  return (
+    await tx.query<LicenceRow>(
+      `SELECT ${LICENCE_COLUMNS} FROM licence_grant
+       WHERE org_id = app_org_id() AND reason = 'trial' AND ends_at > starts_at`,
+    )
+  ).rows[0];
+}
+
+/** One trial per organisation, ended or not (docs/licence-trials-design.md section 3.5). */
+function secondTrial(trial: LicenceRow): RefusedError {
+  return new RefusedError(
+    `the organisation already has a trial, licence ${describeLicence(trial)}: an organisation has one trial, ended or not; nothing was written. A further evaluation is a licence with --reason pilot`,
+  );
+}
+
 interface NewLicence extends LicencePeriod {
   readonly plan: LicencePlan;
   readonly screens: number;
@@ -924,11 +1086,34 @@ interface NewLicence extends LicencePeriod {
 }
 
 /**
+ * The licence a command writes at the database's `now`: a trial's own period and reason, or the
+ * licence's, which without --from starts at the end of `running`, the trial that counts now.
+ */
+function newLicence(
+  terms: LicenceTerms | TrialTerms,
+  now: number,
+  running: RunningTrial | undefined,
+  by: { readonly requestRef: string; readonly executedBy: string },
+): NewLicence {
+  return {
+    ...('trial' in terms ? trialPeriod(terms.trial, now) : licencePeriod(terms, now, running)),
+    plan: terms.plan,
+    screens: terms.screens,
+    reason: 'trial' in terms ? 'trial' : terms.reason,
+    requestRef: by.requestRef,
+    executedBy: by.executedBy,
+  };
+}
+
+/**
  * Inserts one licence in the organisation of `tx`, under a fresh number. One statement that
  * skips a conflicting row instead of failing (a failed statement would end the transaction): when
- * it inserts nothing, either the organisation already has a licence under this request reference
- * (a concurrent run committed it after this run looked), which is returned, or the number is
- * taken, and another is drawn, LICENCE_NUMBER_DRAWS times at most.
+ * it inserts nothing, a concurrent run committed a row after this run looked, or the number is
+ * taken. In this order: the organisation already has a licence under this request reference,
+ * which is returned (a repeat); a trial meets the organisation's trial that is not void
+ * (licence_grant_one_trial, 0029), which is refused as the check before the insert refuses it,
+ * never as a fault; else another number is drawn, LICENCE_NUMBER_DRAWS times at most. The clause
+ * names no target, so each of the three is skipped, not raised.
  */
 async function insertLicence(
   tx: OrgTx,
@@ -961,6 +1146,10 @@ async function insertLicence(
     if (inserted.rowCount === 1) return { inserted: number };
     const existing = await licenceOfRequest(tx, licence.requestRef);
     if (existing !== undefined) return { existing };
+    if (licence.reason === 'trial') {
+      const trial = await trialOf(tx);
+      if (trial !== undefined) throw secondTrial(trial);
+    }
   }
   throw new Error(
     `no free licence number after ${String(LICENCE_NUMBER_DRAWS)} draws; nothing was written. Run the command again`,
@@ -992,6 +1181,47 @@ function describeLicence(row: LicenceRow): string {
   return `${row.licence_number} (${row.plan}, ${plural(row.screens, 'screen')}, ${iso(row.starts_at.getTime())} to ${iso(row.ends_at.getTime())}, reason ${row.reason})`;
 }
 
+/** `value` as one word of a POSIX shell command line. */
+const shellWord = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
+
+/**
+ * What licence-grant says of a licence written while the trial `running` counts
+ * (docs/licence-trials-design.md section 3.6): that it starts when the trial ends, with its first
+ * day, or, when it starts earlier, that the two add up until the earlier of their last days, with
+ * the command that ends the trial now, and, when the licence starts after `now`, that ending the
+ * trial now leaves the organisation locked until then. Nothing when no trial counts or the licence
+ * starts later.
+ */
+export function trialNotes(
+  licence: Pick<NewLicence, 'startsAt' | 'endsAt' | 'screens'>,
+  running: RunningTrial | undefined,
+  org: { readonly id: string; readonly name: string },
+  now: number,
+): string[] {
+  if (running === undefined || licence.startsAt > running.endsAt) return [];
+  const last = lastSydneyDayOf(running.endsAt);
+  if (licence.startsAt === running.endsAt) {
+    return [
+      `The licence starts when trial ${running.licenceNumber} ends: the trial's last day is ${last} and the licence's first day is ${sydneyDateOf(licence.startsAt)} (Sydney).`,
+    ];
+  }
+  const until =
+    licence.endsAt < running.endsAt
+      ? `the licence's last day, ${lastSydneyDayOf(licence.endsAt)}`
+      : `the trial's last day, ${last}`;
+  const gap =
+    licence.startsAt > now
+      ? [
+          `Ending the trial now leaves the organisation locked until the licence's first day, ${sydneyDateOf(licence.startsAt)} (Sydney).`,
+        ]
+      : [];
+  return [
+    `The licence and trial ${running.licenceNumber} add up from ${sydneyDateOf(licence.startsAt)} until ${until} (Sydney): this licence's ${plural(licence.screens, 'screen')} and the trial's ${String(running.screens)}. To end the trial now:`,
+    `  npm run provision -- licence-end --org ${org.id} --org-name ${shellWord(printable(org.name))} --licence ${running.licenceNumber} --now --request-ref <ref> --executed-by <staff>`,
+    ...gap,
+  ];
+}
+
 /**
  * What staff read after every licence change and for licence-list (spec section 5): the
  * organisation, each of its licences with its Sydney days and its instants in UTC, its state
@@ -1007,12 +1237,7 @@ async function licenceReport(
   org: { readonly id: string; readonly name: string },
 ): Promise<string[]> {
   const now = await databaseNow(tx);
-  const rows = (
-    await tx.query<LicenceRow>(
-      `SELECT ${LICENCE_COLUMNS} FROM licence_grant
-       WHERE org_id = app_org_id() ORDER BY starts_at, licence_number`,
-    )
-  ).rows;
+  const rows = await licenceRows(tx);
   const connected = first(
     (
       await tx.query<{ n: number }>(
@@ -1021,12 +1246,7 @@ async function licenceReport(
       )
     ).rows,
   ).n;
-  const grants = rows.map((row) => ({
-    screens: row.screens,
-    startsAt: row.starts_at.getTime(),
-    endsAt: row.ends_at.getTime(),
-    trial: row.reason === 'trial',
-  }));
+  const grants = rows.map(grantOf);
   const state = licenceStateOf(grants, now);
   const lines = [
     `Organisation ${JSON.stringify(printable(org.name))} (${org.id}): ${plural(rows.length, 'licence')}.`,
@@ -1039,7 +1259,7 @@ async function licenceReport(
         ? 'never counted'
         : `first day ${sydneyDateOf(grant.startsAt)}, last day ${lastSydneyDayOf(grant.endsAt)} (Sydney)`;
     lines.push(
-      `  ${row.licence_number}  ${row.plan}  ${plural(row.screens, 'screen')}  ${status}  ${days}  ${iso(grant.startsAt)} to ${iso(grant.endsAt)} (UTC)`,
+      `  ${row.licence_number}  ${row.plan}${row.reason === 'trial' ? '  trial' : ''}  ${plural(row.screens, 'screen')}  ${status}  ${days}  ${iso(grant.startsAt)} to ${iso(grant.endsAt)} (UTC)`,
     );
   }
   if (state.state === 'active' && state.activeUntil !== null) {
@@ -1116,7 +1336,8 @@ export interface OrgCreateResult extends Result {
 
 /**
  * A new customer: the organisation, its site, one or two Owners and, unless it is a try-out, its
- * first licence, all in one transaction with their audit rows.
+ * first licence or its trial, all in one transaction with their audit rows. A new organisation is
+ * in try-out and has no trial, so its trial needs none of licence-grant's checks.
  */
 export async function orgCreate(
   pool: MigratorPool,
@@ -1140,17 +1361,10 @@ export async function orgCreate(
       );
     }
     // Judged before anything is written; the instants are the database's (spec 3.5, item 8).
-    const licence: NewLicence | null =
+    const licence =
       args.licence === 'try-out'
         ? null
-        : {
-            ...licencePeriod(args.licence, await databaseNow(tx)),
-            plan: args.licence.plan,
-            screens: args.licence.screens,
-            reason: args.licence.reason,
-            requestRef: args.requestRef,
-            executedBy: args.executedBy,
-          };
+        : newLicence(args.licence, await databaseNow(tx), undefined, args);
     await tx.query('INSERT INTO organization (id, name) VALUES (app_org_id(), $1)', [args.orgName]);
     // display.site_id is NOT NULL and no route creates sites.
     const site = first(
@@ -1244,7 +1458,10 @@ export interface LicenceResult extends Result {
 }
 
 /**
- * Gives an organisation one more licence (spec section 5). Safe to run again: a licence already
+ * Gives an organisation one more licence (spec section 5), or its trial
+ * (docs/licence-trials-design.md sections 3.5, 3.6 and 4.5): a trial only while the organisation
+ * is in try-out and has no trial that is not void; a licence without --from while a trial counts
+ * starts when the trial ends. Safe to run again: a licence already
  * recorded under the request reference is answered, not written twice. It reads no identity
  * provider: the command's table lists it with the others, and `grantLicence` is what the
  * development seed calls (scripts/seed.ts), so the seed's licences are written, audited and
@@ -1276,14 +1493,19 @@ export async function grantLicence(
       const report = () => licenceReport(tx, { id: args.orgId, name: org.name });
 
       // A repeat (the same request reference) writes nothing. It is the same licence when what
-      // this command names is what was written; with no --from the start was the earlier run's now.
+      // this command names is what was written. With no --from the start was the earlier run's
+      // (its now, or the end of the trial that counted then), and a trial's end follows from it.
       const repeat = async (earlier: LicenceRow) => {
-        const asked = periodNamed(args, now);
+        const start = earlier.starts_at.getTime();
+        const asked =
+          'trial' in args
+            ? { reason: 'trial', ...trialPeriod(args.trial, start) }
+            : { reason: args.reason, ...periodNamed(args, start) };
         const sameButEnd =
           earlier.plan === args.plan &&
           earlier.screens === args.screens &&
-          earlier.reason === args.reason &&
-          (args.from === null || earlier.starts_at.getTime() === asked.startsAt);
+          earlier.reason === asked.reason &&
+          start === asked.startsAt;
         if (!sameButEnd || earlier.ends_at.getTime() !== asked.endsAt) {
           throw new LicenceDiffersError(
             `request reference ${args.requestRef} already has licence ${describeLicence(earlier)}, which differs from this command; nothing was written. A new licence needs its own request reference; licence-end changes an end`,
@@ -1306,21 +1528,38 @@ export async function grantLicence(
 
       const earlier = await licenceOfRequest(tx, args.requestRef);
       if (earlier !== undefined) return repeat(earlier);
-      const licence: NewLicence = {
-        ...licencePeriod(args, now),
-        plan: args.plan,
-        screens: args.screens,
-        reason: args.reason,
-        requestRef: args.requestRef,
-        executedBy: args.executedBy,
-      };
+      const trial = await trialOf(tx);
+      let running: RunningTrial | undefined;
+      if ('trial' in args) {
+        // Judged inside the organisation, before anything is written (design section 4.5). No
+        // lock is held: a trial another run commits after this look meets
+        // licence_grant_one_trial, which insertLicence answers with the same refusal.
+        if (trial !== undefined) throw secondTrial(trial);
+        const { state } = licenceStateOf((await licenceRows(tx)).map(grantOf), now);
+        if (state !== 'tryout') {
+          throw new RefusedError(
+            `the organisation is not in try-out (${state === 'active' ? 'a licence counts now' : 'its licence has ended'}): a trial is only for an organisation no licence has counted for yet; nothing was written. A further evaluation is a licence with --reason pilot`,
+          );
+        }
+      } else if (trial !== undefined && counts(grantOf(trial), now)) {
+        running = {
+          licenceNumber: trial.licence_number,
+          screens: trial.screens,
+          endsAt: trial.ends_at.getTime(),
+        };
+      }
+      const licence = newLicence(args, now, running, args);
       const written = await insertLicence(tx, licence, draw);
       if ('existing' in written) return repeat(written.existing);
       return {
         value: {
           licenceNumber: written.inserted,
           written: true,
-          lines: [`Licence ${written.inserted} written.`, ...(await report())],
+          lines: [
+            `Licence ${written.inserted} written.`,
+            ...trialNotes(licence, running, { id: args.orgId, name: org.name }, now),
+            ...(await report()),
+          ],
         },
         audit: grantEvent(args.orgId, written.inserted, licence),
       };
@@ -1361,7 +1600,11 @@ export async function licenceEnd(
       }
       const startsAt = licence.starts_at.getTime();
       const endsAt = licence.ends_at.getTime();
-      const plan = plannedEnd({ startsAt, endsAt }, args.end, now);
+      const plan = plannedEnd(
+        { startsAt, endsAt, trial: licence.reason === 'trial' },
+        args.end,
+        now,
+      );
       if (!plan.change) {
         return {
           value: {
