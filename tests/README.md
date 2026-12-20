@@ -219,8 +219,9 @@ asked and reported there. `openssl` must be on the path (it is on the runners an
 
 Licences, phase 1 (`docs/licence-phase-1-build-spec.md` sections 5 to 7) added
 `e2e/25-licence-journey.spec.ts`: the staff tool (`scripts/provision-member.ts`, run against the
-run's database as `setWebPagesWithStaffTool` runs `scripts/org-feature.ts`) voids the second
-organisation's seeded licence, and its Owner reads the try-out banner and finds no "Add screen",
+run's database as `setWebPagesWithStaffTool` runs `scripts/org-feature.ts`) lists the second
+organisation's seeded licence, which the test then voids itself (`e2e/support/licence.ts`: the tool
+voids only a licence that has not started, and the seed's has), and its Owner reads the try-out banner and finds no "Add screen",
 upload or push; staff grant 2 screens, and after a reload the banner is gone, two players pair in
 the wizard and a third is refused at the limit; staff end the licence now, and the locked banner
 names the last day in Sydney while the Licence page lists each licence with its status. Its

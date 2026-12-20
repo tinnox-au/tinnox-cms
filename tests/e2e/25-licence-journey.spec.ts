@@ -3,7 +3,8 @@
  * the real staff tool (`scripts/provision-member.ts`) against the run's database, and the second
  * organisation's Owner reads the result in the portal, signed in through Keycloak.
  *
- * 1. Staff void the seeded licence (`licence-end --void`, found with `licence-list`), so the
+ * 1. The seeded licence (found with `licence-list`) is voided by the test itself
+ *    (support/licence.ts: the tool voids only a licence that has not started), so the
  *    organisation is a try-out: the banner says so, the Screens page counts 0 of 0, adding a
  *    screen, uploading and pushing are not offered, and reading still works.
  * 2. Staff grant 2 screens until a day more than 60 days ahead (no ending-soon banner): after a
@@ -30,6 +31,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import type { LicenceSummary } from '@tinnox/contracts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import { e2eUrls } from './support/database.ts';
+import { voidStartedLicence } from './support/licence.ts';
 import { expectPhase, openPlayer, pairingCode } from './support/player.ts';
 import {
   createScreenInWizard,
@@ -214,23 +216,9 @@ test('staff make the second organisation a try-out: its Owner reads the banner, 
   ].map((match) => match[1] ?? '');
   expect(seededNumbers.length, `the seed's licence counts now:\n${listed}`).toBeGreaterThan(0);
   licencesChanged = true;
-  for (const number of seededNumbers) {
-    const voided = staffTool([
-      'licence-end',
-      '--org',
-      SECOND_ORG_ID,
-      '--org-name',
-      ORG_NAME,
-      '--licence',
-      number,
-      '--void',
-      '--request-ref',
-      `e2e-25-tryout-${runId}`,
-      '--executed-by',
-      STAFF,
-    ]);
-    expect(voided).toContain(`Licence ${number} now ends at`);
-  }
+  // The staff tool voids only a licence that has not started (shared decision 2), and the seed's
+  // has, so the test moves it itself (support/licence.ts).
+  for (const number of seededNumbers) await voidStartedLicence(SECOND_ORG_ID, number);
   const tryout = await sessionLicence();
   expect(tryout.state).toBe('tryout');
   expect(tryout.screens).toEqual({ limit: 0, inUse: 0, drop: null });

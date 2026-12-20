@@ -5112,8 +5112,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  if (state !== 'active') throw licenceRequired(state);",
-          "replace": "  if (String(state) === 'never') throw licenceRequired(state);"
+          "find": "  if (state !== 'active') throw licenceRequired(state, trial);",
+          "replace": "  if (String(state) === 'never') throw licenceRequired(state, trial);"
         }
       ],
       "tests": [
@@ -5134,8 +5134,8 @@
           "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "98620cf4dcf69dbe55069efcf208b4a698488460599604dd43e29dfd5a58cdab"
+      "failedOn": "2026-12-20",
+      "digest": "9cd1eadfe9d05a2a1394ecc6b7995b3b82a354dcff83820bb235886673cae405"
     },
     {
       "id": "licence-gate-after-the-lookup",
@@ -5170,8 +5170,8 @@
           "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "c74b8d927f19e0fd8c9be8b5fb2b28adc50bfa880ff36f6d0281675f90abf59c"
+      "failedOn": "2026-12-20",
+      "digest": "d765ec729ab432371d4bbc19539f04c7f6aa7e3bf2c63f23fc5dc6128180c3b5"
     },
     {
       "id": "licence-rule-of-a-write-loosened",
@@ -5193,8 +5193,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "88839092c189eba62ad31bcf9d2cdabd3b16fc5f54b9c9e1b60db3bba46dbefc"
+      "failedOn": "2026-12-20",
+      "digest": "53ac17ba35b3741ec653d8e8c2baf2acd6f359a66dff22fff14eae56ea7421ce"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -5202,8 +5202,8 @@
       "edits": [
         {
           "file": "apps/api/src/routes/displays.ts",
-          "find": "          if (state !== 'active') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };",
-          "replace": "          if (String(state) === 'never') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };"
+          "find": "          if (state !== 'active') {\n            return {\n              value: refuse(licenceRequired(state, trial)),",
+          "replace": "          if (String(state) === 'never') {\n            return {\n              value: refuse(licenceRequired(state, trial)),"
         }
       ],
       "tests": [
@@ -5212,8 +5212,8 @@
           "title": "[B26.2] refuses a claim of a %s organisation with licence_required and one denied row, before the code: no wrong-code attempt is used and the code stays claimable"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "6ee053d089a338597d5de883b9df0559dadd723461205ba0f725f965fb059a72"
+      "failedOn": "2026-12-20",
+      "digest": "15cc355400b310e613102ce0b42f3ec3061c2856fa251afe1362fffbd088b33b"
     },
     {
       "id": "claim-limit-unchecked",
@@ -5363,16 +5363,16 @@
     },
     {
       "id": "runtime-role-reads-staff-columns",
-      "change": "The runtime role is granted SELECT on licence_grant's staff columns (reason, request_ref, created_by), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same three fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
-      "migration": "GRANT SELECT (reason, request_ref, created_by) ON public.licence_grant TO tinnox_app;",
+      "change": "The runtime role is granted SELECT on licence_grant's staff columns (request_ref, created_by; the reason is granted since 0029, for trials), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
+      "migration": "GRANT SELECT (request_ref, created_by) ON public.licence_grant TO tinnox_app;",
       "tests": [
         {
           "file": "packages/db/test/migration-0026.integration.test.ts",
-          "title": "[B26.5] cannot read why, against which request or by whom it was written, in any clause"
+          "title": "[B26.5] cannot read against which request or by whom it was written, in any clause"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "327e4337ba55d03ec484db2104e33e4105bace5576b36fcb195cdbcc21d7a5aa"
+      "failedOn": "2026-12-20",
+      "digest": "5632f9d7a6b030ff7e9ba7f2c626fe14a854ef1e8c43bbc142aeebe490295a8f"
     },
     {
       "id": "session-licence-passes-rows-through",
@@ -5394,8 +5394,220 @@
           "title": "[B26.5] carries no staff column: exactly the keys of the contract"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "5ea0edcfb97ccef38a8d8e3dce168907da3435b12b24ab0e41b8bfeca3f2eae4"
+      "failedOn": "2026-12-20",
+      "digest": "7bbb7e294fe3d29b7d5f0a5e02fda844654ad52c2a1d378a541567d98127b37e"
+    },
+    {
+      "id": "second-trial-allowed",
+      "change": "The database's one-trial index (licence_grant_one_trial, 0029) is gone, so an organisation can hold a second trial that is not void, before, beside or after its first, and two staff runs at once can each write one. The staff tool's own look for a trial before its insert is left: it still refuses a second trial run after the first committed, so the tests that prove the index write the rows directly or race two runs past that look",
+      "migration": "DROP INDEX public.licence_grant_one_trial;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds one unique index over the trials that are not void, by organisation"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] refuses a second trial that is not void, whenever it lies"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] still refuses a second after the first was ended: an ended trial keeps its place"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "28209d292aa82725487900b148275f10f69562749a82eb143a0fe301eba02f87"
+    },
+    {
+      "id": "trial-screens-unbounded",
+      "change": "The database's cap of a trial at 5 screens (licence_grant_trial_screens, 0029) is gone, so a trial written by hand gives any number. The staff tool's parse check is the other layer, left here and taken out by trial-screens-unbounded-in-the-tool",
+      "migration": "ALTER TABLE public.licence_grant DROP CONSTRAINT licence_grant_trial_screens;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds the two limits of a trial, validated against the rows that existed"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] gives at most 5 screens; a licence that is no trial still gives more"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "399d340c791e7b0e0985b26a768c7fc13902ba7c34248be5f7e4f9b6bbb30a62"
+    },
+    {
+      "id": "trial-screens-unbounded-in-the-tool",
+      "change": "The staff tool's parse of --trial takes any --screens a licence takes, so staff are not told that a trial gives 1 to 5 screens. The database's check, the other layer, is left (trial-screens-unbounded takes it out)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "if (screens > LICENCE_TRIAL_SCREENS_MAX) {",
+          "replace": "if (screens < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] gives 1 to 5 screens, and refuses 6 with the reason"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "afde48eda8876f8240bb5d1a702df5982a12dc778059abf245be3f6b5434ded8"
+    },
+    {
+      "id": "trial-term-unbounded",
+      "change": "The database's cap of a trial at 32 days (licence_grant_trial_term, 0029) is gone, so a trial written by hand lasts as long as any licence. The staff tool's own periods (7 or 30 days, moved to the 30th day at most) are left",
+      "migration": "ALTER TABLE public.licence_grant DROP CONSTRAINT licence_grant_trial_term;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds the two limits of a trial, validated against the rows that existed"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] lasts at most 32 days of 24 hours, to the microsecond; a licence that is no trial still lasts longer"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "0318933c5224a4d758f8a536647b2b39818bc299980e836a910039d4abc1fe6c"
+    },
+    {
+      "id": "trial-voided-after-start",
+      "change": "licence-end --void no longer refuses a licence that has started, so a trial that counted can be voided, which frees the organisation's one trial and puts it back in try-out (shared decision 2)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "    if (startsAt <= now) {",
+          "replace": "    if (startsAt < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] --void sets the end to the start; a void licence is never changed again"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "38d30eafcc09294ea060bc9b8b6e7a8a2c35a3ff19b9e542a2eb6f5deb171890"
+    },
+    {
+      "id": "licence-during-trial-starts-now",
+      "change": "A licence granted without --from while a trial counts starts now instead of when the trial ends, so the customer loses the rest of the trial and the two add up (shared decision 1)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "const period = periodNamed(terms, trial?.endsAt ?? now);",
+          "replace": "const period = periodNamed(terms, now);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "4dbe264670bd7f47f0eb05c7eeb28a809a774bb2f0d521c85e9a94bc2bb3b1e3"
+    },
+    {
+      "id": "trial-granted-outside-try-out",
+      "change": "licence-grant --trial no longer refuses an organisation that is not in try-out, so an active or locked organisation is given a free trial. The refusal of a second trial (the tool's look and licence_grant_one_trial) is left",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "if (state !== 'tryout') {",
+          "replace": "if (now < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] refuses a trial, writing nothing, unless the organisation is in try-out, and a second trial once one was given"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "5e409074d6a2f183611c0f93e7228d28c15017361cf17f336cd8bbbf1511a098"
+    },
+    {
+      "id": "session-trial-unmarked",
+      "change": "The API reads no licence row as a trial, so the session never says trial, every item's kind is licence, and a write refused after a trial alone gets the licence's sentence, not that the trial has ended",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    trial: row.reason === 'trial',\n  };",
+          "replace": "    trial: false,\n  };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-trial.test.ts",
+          "title": "[B26.7] the session marks a trial as a trial while it alone counts, and each licence by its kind; a licence beside it is not a trial"
+        },
+        {
+          "file": "tests/integration/licence-trial.test.ts",
+          "title": "[B26.7] after a trial alone, the organisation is locked and a write is refused with the trial sentence; after a licence, with the licence one"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "b847efb21bbf772209f5578b2036bdc7b76b313dada724fdab78457f0caa5e14"
+    },
+    {
+      "id": "trial-period-a-day-short",
+      "change": "A trial ends a Sydney day early: at the end of the 6th or 29th day after the day it starts, not the 7th or 30th",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days)) };",
+          "replace": "  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days - 1)) };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] runs from now to the end of the 7th or 30th Sydney day after today"
+        },
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] ends at midnight in Sydney across the end and the start of daylight time"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "fc5c763309ad101f0e7e61068325ef7ad467026f169b780bcac9343011446590"
+    },
+    {
+      "id": "trial-extension-unbounded",
+      "change": "licence-end --until moves a trial's last day past the 30th day after its first (only the database's 32 days of 24 hours are left, which a 31st day passes)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "  if (licence.trial === true && target > trialLatestEnd(startsAt)) {",
+          "replace": "  if (licence.trial === true && target > trialLatestEnd(startsAt) + 86_400_000 * 2) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] moves a 7-day trial up to the 30th day after its first, and no further"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "ecd10f8034dc974f2d855ce714827a739e63cd15d6d5db3ec7b05f946dfe6a91"
     },
     {
       "id": "editor-retitles-published-map",

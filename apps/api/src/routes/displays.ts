@@ -633,14 +633,17 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
             [id],
           );
           found(screens[0], 'The screen');
-          const { state, limit } = await readLicenceState(tx, ctx.now());
+          const { state, limit, trial } = await readLicenceState(tx, ctx.now());
           if (state !== 'active') {
-            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };
+            return {
+              value: refuse(licenceRequired(state, trial)),
+              audit: denied('licence_required'),
+            };
           }
           return withCountedLimit(
             tx,
             screenLimitOfClaim(id, limit, (inUse): Change<Decision<PairingClaimResponse>> => ({
-              value: refuse(licenceLimitReached(inUse, limit)),
+              value: refuse(licenceLimitReached(inUse, limit, trial)),
               audit: denied('licence_limit_reached'),
             })),
             () => claimCode(tx),

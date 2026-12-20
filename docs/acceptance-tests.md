@@ -213,7 +213,7 @@ These tests cover route (b) of the spec (route 5 in `architecture-and-hardware.m
 
 ## 13. Entitlements and licence states
 
-These tests cover spec section 20 (PROPOSED, `research/round2/R6-commercial-model.md`) and the licences of DEC-50 (`licence-phase-1-build-spec.md`). Phase 1 has licences that TINNOX staff write, three states per organisation (try-out, active, locked), the screen limit at pairing and a read-only portal while no licence counts; no self-serve sign-up, payment or in-product invoicing. The governing rule: a lapse locks publishing, never playback.
+These tests cover spec section 20 (PROPOSED, `research/round2/R6-commercial-model.md`) and the licences of DEC-50 (`licence-phase-1-build-spec.md`). Phase 1 has licences that TINNOX staff write, three states per organisation (try-out, active, locked), the screen limit at pairing, a read-only portal while no licence counts, and trials of 7 or 30 days that staff grant (DEC-52); no self-serve sign-up, payment or in-product invoicing. The governing rule: a lapse locks publishing, never playback.
 
 | ID | Title | Level | Preconditions | Steps | Expected |
 |---|---|---|---|---|---|

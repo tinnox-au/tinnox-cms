@@ -10,8 +10,9 @@
  * `OrgReadTx`, which the handle of a change also is, so the gate reads inside the write's own
  * transaction and the session inside its readOrg. The rows are the organisation's by row-level
  * security and `app_org_id()`, never by an id a caller chose. Only columns tinnox_app is granted
- * are read (0026): the reason, the request reference and the staff id stay in the row and the
- * audit log.
+ * are read (0026, 0029): the reason only to tell a trial from a licence (docs/licence-trials-
+ * design.md section 4.4), and it goes no further than this file; the request reference and the
+ * staff id stay in the row and the audit log.
  *
  * The clock is a parameter: the API's clock, `ctx.now()`, as every time decision of a route, so
  * the session and the gate judge by one clock and a test moves both with advanceClock.
@@ -32,6 +33,7 @@ import {
   licenceStatusOf,
   limitDropsOf,
   nextLimitDropOf,
+  trialCoverOf,
   type LicenceGrant,
   type LicenceStateResult,
 } from '@tinnox/domain';
@@ -46,6 +48,8 @@ export interface LicenceRow {
   readonly starts_at: Date;
   readonly ends_at: Date;
   readonly created_at: Date;
+  /** Read only to tell a trial (`trial`) from a licence; never answered (section 4.4). */
+  readonly reason: string;
 }
 
 /**
@@ -56,7 +60,7 @@ export interface LicenceRow {
  */
 async function licenceRows(tx: OrgReadTx): Promise<LicenceRow[]> {
   const { rows } = await tx.query<LicenceRow>(
-    `SELECT licence_number, plan, screens, starts_at, ends_at, created_at
+    `SELECT licence_number, plan, screens, starts_at, ends_at, created_at, reason
      FROM licence_grant WHERE org_id = app_org_id()`,
   );
   return rows;
@@ -78,6 +82,7 @@ export function licenceGrantOf(row: LicenceRow): LicenceGrant {
     screens: row.screens,
     startsAt: epochOf(row.starts_at, 'starts_at'),
     endsAt: epochOf(row.ends_at, 'ends_at'),
+    trial: row.reason === 'trial',
   };
 }
 
@@ -110,9 +115,23 @@ function nowOf(now: Date): number {
   return ms;
 }
 
-/** The state at `now` over every row given (licenceStateOf), in any order. */
-export function licenceStateOfRows(rows: readonly LicenceRow[], now: Date): LicenceStateResult {
-  return licenceStateOf(rows.map(licenceGrantOf), nowOf(now));
+/**
+ * The state at `now` (licenceStateOf) and whether its cover is a trial's alone (trialCoverOf), so
+ * a refusal can say the trial has ended (docs/licence-trials-design.md section 4.4).
+ */
+export interface LicenceStanding extends LicenceStateResult {
+  readonly trial: boolean;
+}
+
+// A trial that has ended leaves the organisation locked, and its screens keep playing their last
+// content at no charge until the e-mail phase and its hold ship (RES-144).
+function standingOf(grants: readonly LicenceGrant[], at: number): LicenceStanding {
+  return { ...licenceStateOf(grants, at), trial: trialCoverOf(grants, at) };
+}
+
+/** The standing at `now` over every row given, in any order. */
+export function licenceStateOfRows(rows: readonly LicenceRow[], now: Date): LicenceStanding {
+  return standingOf(rows.map(licenceGrantOf), nowOf(now));
 }
 
 const isoOf = (epochMs: number): string => new Date(epochMs).toISOString();
@@ -141,7 +160,8 @@ function announcedDrop(
  * `lockedSince` over every row, and the LICENCE_SUMMARY_MAX newest rows (newestFirst), each with
  * its status. `inUse` is the count of screens in use, which the caller reads; the next drop that
  * would park screens within the notice window is worked out from it and every row (parked
- * screens, section 3.10). No staff id, request reference or reason: the row type has none.
+ * screens, section 3.10). No staff id or request reference, which the row type has not, and no
+ * reason: only `kind` and `trial` (docs/licence-trials-design.md section 4.2).
  */
 export function licenceSummaryOfRows(
   rows: readonly LicenceRow[],
@@ -149,7 +169,7 @@ export function licenceSummaryOfRows(
   inUse: number,
 ): LicenceSummary {
   const at = nowOf(now);
-  const result = licenceStateOf(rows.map(licenceGrantOf), at);
+  const result = standingOf(rows.map(licenceGrantOf), at);
   const drop = announcedDrop(rows.map(licenceGrantOf), at, inUse);
   const licences = [...rows]
     .sort(newestFirst)
@@ -158,6 +178,7 @@ export function licenceSummaryOfRows(
       const grant = licenceGrantOf(row);
       return {
         number: row.licence_number,
+        kind: grant.trial ? 'trial' : 'licence',
         plan: planOf(row),
         screens: row.screens,
         startsAt: isoOf(grant.startsAt),
@@ -174,6 +195,7 @@ export function licenceSummaryOfRows(
     },
     activeUntil: isoOrNullOf(result.activeUntil),
     lockedSince: isoOrNullOf(result.lockedSince),
+    trial: result.trial,
     licences,
   };
 }
@@ -184,7 +206,7 @@ export function licenceSummaryOfRows(
  * One statement, with no lock: tinnox_app holds SELECT only, so a write that reads "active" just
  * before a staff licence-end commits may itself commit just after it.
  */
-export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<LicenceStateResult> {
+export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<LicenceStanding> {
   return licenceStateOfRows(await licenceRows(tx), now);
 }
 
@@ -193,13 +215,19 @@ export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<Licenc
  * organisation's licences give (docs/licence-phase-1-build-spec.md section 6.5). `inUse` is the
  * screens in use (the claimed one is not among them: a screen that uses a licence is never
  * refused) and `limit` the state's, a whole number of at least 1 whenever the organisation is
- * active (licenceStateOf). At the limit it says every licence is in use; over it (a licence ended
- * while more screens were connected) it names both numbers. Either way, what to do.
+ * active (licenceStateOf). At the limit it says every licence is in use, or, when only a trial
+ * counts (`trial`), that the trial's screens are (docs/licence-trials-design.md section 3.7); over
+ * it (a licence ended while more screens were connected) it names both numbers. Either way, what
+ * to do.
  */
-export function screenLimitMessage(inUse: number, limit: number): string {
+export function screenLimitMessage(inUse: number, limit: number, trial: boolean): string {
   const licences = limit === 1 ? '1 screen licence' : `${String(limit)} screen licences`;
   if (inUse > limit) {
     return `${String(inUse)} screens are connected and this organisation has ${licences}. Ask TINNOX for more, or disconnect screens.`;
+  }
+  if (trial) {
+    const screens = limit === 1 ? '1 screen is' : `${String(limit)} screens are`;
+    return `This trial's ${screens} in use. Ask TINNOX for a licence, or disconnect a screen.`;
   }
   const used =
     limit === 1 ? "This organisation's 1 screen licence is in use." : `All ${licences} are in use.`;
@@ -207,8 +235,8 @@ export function screenLimitMessage(inUse: number, limit: number): string {
 }
 
 /** The refusal of a pairing claim at the screen limit: 409 licence_limit_reached (STATUS_OF). */
-export const licenceLimitReached = (inUse: number, limit: number): HttpError =>
-  new HttpError('licence_limit_reached', screenLimitMessage(inUse, limit));
+export const licenceLimitReached = (inUse: number, limit: number, trial: boolean): HttpError =>
+  new HttpError('licence_limit_reached', screenLimitMessage(inUse, limit, trial));
 
 /**
  * The screen limit of a pairing claim of `displayId` (spec 6.2), for withCountedLimit of
@@ -287,7 +315,7 @@ export async function screensInUseInOrder(tx: OrgReadTx): Promise<string[]> {
 
 /** Which screens of an organisation are parked, and which coming drops of its limit will park. */
 export interface Parking {
-  readonly state: LicenceStateResult;
+  readonly state: LicenceStanding;
   /**
    * The screens in use; empty unless the organisation is active. In the Screens list's order
    * whenever a screen is parked or a drop is announced (the order decides nothing otherwise).
@@ -329,7 +357,7 @@ export function parkingOf(
 ): Parking {
   const at = nowOf(now);
   const grants = rows.map(licenceGrantOf);
-  const state = licenceStateOf(grants, at);
+  const state = standingOf(grants, at);
   if (state.state !== 'active') {
     return { state, inUse: [], parked: new Set(), drop: null, parkedFrom: new Map() };
   }

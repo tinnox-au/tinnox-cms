@@ -292,6 +292,13 @@ const askTinnox = (to: string): Guided => ({
   otherwise: `${LICENCE_MANAGERS} can ask TINNOX to ${to}.`,
 });
 
+/** The ask of a trial's rows: "Ask TINNOX for a licence[ to keep going]." */
+const askTinnoxForALicence = (then: string): Guided => ({
+  fact: '',
+  action: `Ask TINNOX for a licence${then === '' ? '' : ` ${then}`}.`,
+  otherwise: `${LICENCE_MANAGERS} can ask TINNOX for a licence.`,
+});
+
 /** The sentence of a licence on file that starts later, or nothing. */
 const startsOn = (sentence: string, starts: string | null): string =>
   starts === null ? '' : ` ${sentence} ${starts}.`;
@@ -313,6 +320,23 @@ export const licenceBannerWords = {
       fact: `${lastDay === null ? 'Your licence has ended.' : `Your licence ended on ${lastDay}.`} Screens keep playing. Nothing can be changed until it is renewed.${startsOn('The next licence starts on', starts)}`,
     },
     ask: starts === null ? askTinnox('renew it') : null,
+  }),
+  /**
+   * A trial alone counts (docs/licence-trials-design.md section 3.7): its row of the one banner
+   * table (docs/licence-email-phase-design.md section 15). `lastDay` is the trial's own last day.
+   */
+  trial: (lastDay: string, starts: string | null): LicenceBannerWords => ({
+    line: {
+      fact: `This is a trial. It ends on ${lastDay}. After that, screens keep playing for now, but nothing can be changed until a licence starts.${startsOn('A licence starts on', starts)}`,
+    },
+    ask: starts === null ? askTinnoxForALicence('to keep going') : null,
+  }),
+  /** Locked after a trial alone (section 3.7): the locked row with the trial's words. */
+  trialEnded: (lastDay: string | null, starts: string | null): LicenceBannerWords => ({
+    line: {
+      fact: `${lastDay === null ? 'Your trial has ended.' : `Your trial ended on ${lastDay}.`} Screens keep playing. Nothing can be changed until a licence starts.${startsOn('The next licence starts on', starts)}`,
+    },
+    ask: starts === null ? askTinnoxForALicence('') : null,
   }),
   ending: (lastDay: string, starts: string | null): LicenceBannerWords => ({
     line: {

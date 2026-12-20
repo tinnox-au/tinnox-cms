@@ -51,7 +51,8 @@ const LICENCE_REASONS = [
   'staff_exception',
 ] as const;
 expectTypeOf<(typeof LICENCE_PLANS)[number]>().toEqualTypeOf<LicencePlan>();
-expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<LicenceReason>();
+// 0029 adds 'trial' to the list; migration-0029.integration.test.ts pins the new list.
+expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<Exclude<LicenceReason, 'trial'>>();
 const LICENCE_SCREENS_MAX = 10000;
 const LICENCE_TERM_MAX_DAYS = 3660;
 // The lengths --request-ref and --executed-by take (REFERENCE and STAFF_ID of
@@ -60,7 +61,11 @@ const REQUEST_REF_MAX_LENGTH = 64;
 const STAFF_ID_MIN_LENGTH = 2;
 const STAFF_ID_MAX_LENGTH = 40;
 
-/** What tinnox_app may read of a licence, and what it may not. */
+/**
+ * What tinnox_app may read of a licence, and what it may not. The upgrade applies every later
+ * file too: 0029 grants SELECT (reason), so the live grant has it (migration-0029.integration.test.ts
+ * holds that grant), and the staff-only list of B26.5 is without it.
+ */
 const READABLE = [
   'created_at',
   'ends_at',
@@ -68,10 +73,11 @@ const READABLE = [
   'licence_number',
   'org_id',
   'plan',
+  'reason',
   'screens',
   'starts_at',
 ] as const;
-const STAFF_ONLY = ['created_by', 'reason', 'request_ref'] as const;
+const STAFF_ONLY = ['created_by', 'request_ref'] as const;
 
 let level: LevelDatabase | undefined;
 let migrator: pg.Client | undefined;
@@ -284,7 +290,7 @@ describe('grants', () => {
     return rows.map((r) => r.held);
   };
 
-  it('let tinnox_app read eight columns of a licence and give it nothing else', async () => {
+  it('let tinnox_app read eight columns of a licence, and 0029 the ninth (reason), and give it nothing else', async () => {
     expect(await tablePrivileges('tinnox_app')).toEqual([]);
     expect(await columnPrivileges()).toEqual(READABLE.map((c) => `tinnox_app SELECT (${c})`));
   });
@@ -373,7 +379,9 @@ describe('what the runtime role can do with a licence', () => {
     expect(String(rows[0]?.['licence_number'])).toMatch(/^TNX-/);
   });
 
-  it('[B26.5] cannot read why, against which request or by whom it was written, in any clause', async () => {
+  it('[B26.5] cannot read against which request or by whom it was written, in any clause', async () => {
+    // 0029 gave tinnox_app the reason: the list is without it, so only request_ref and created_by
+    // are refused here (migration-0029.integration.test.ts holds the grant).
     for (const column of STAFF_ONLY) {
       for (const statement of [
         `SELECT ${column} FROM licence_grant`,
@@ -647,6 +655,8 @@ describe('the rules of a licence', () => {
   });
 
   it('prints the two lists whole: a plan or reason added on one side only is caught', async () => {
+    // The upgrade applies 0029 too, which adds 'trial' to the reason list (0029's test pins it).
+    const reasons = [...LICENCE_REASONS, 'trial'];
     const list = (column: string, values: readonly string[]) =>
       `CHECK ((${column} = ANY (ARRAY[${values.map((v) => `'${v}'::text`).join(', ')}])))`;
     expect(
@@ -658,7 +668,7 @@ describe('the rules of a licence', () => {
       ),
     ).toEqual([
       { name: 'licence_grant_plan_known', definition: list('plan', LICENCE_PLANS) },
-      { name: 'licence_grant_reason_known', definition: list('reason', LICENCE_REASONS) },
+      { name: 'licence_grant_reason_known', definition: list('reason', reasons) },
     ]);
   });
 

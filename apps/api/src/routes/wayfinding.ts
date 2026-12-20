@@ -800,8 +800,8 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
         );
         const published = found(version.rows[0], VERSION).published;
         // By the API's clock, as the read-only gate reads it (assertLicenceAllows).
-        const { state } = await readLicenceState(tx, ctx.now());
-        if (state !== 'active') return denied('licence_required', licenceRequired(state));
+        const { state, trial } = await readLicenceState(tx, ctx.now());
+        if (state !== 'active') return denied('licence_required', licenceRequired(state, trial));
         if (!(await wayfindingSwitchedOn(tx))) {
           return denied('switched_off', new HttpError('conflict', WAYFINDING_OFF_MESSAGE));
         }

@@ -424,7 +424,7 @@
     },
     {
       "id": "B26.4",
-      "title": "Licences are written only by the staff tool: the runtime role cannot insert, change, delete or lock a licence row",
+      "title": "Licences are written only by the staff tool: the runtime role holds SELECT on nine columns of licence_grant, the reason among them (0029), and nothing else, so it cannot insert, change, delete or lock a licence row",
       "threats": [
         "T23"
       ],
@@ -432,7 +432,7 @@
     },
     {
       "id": "B26.5",
-      "title": "Licences, the staff detail kept from the session summary: the runtime role's column grant on licence_grant leaves out the reason, the request reference and who wrote it, and the session's licence summary carries only the contract's keys, so an Editor or Viewer never sees them; the same three fields are in the org.licence_* audit rows, which Owners and Admins read (decided) and any tinnox_app process can read",
+      "title": "Licences, the staff detail kept from the session summary: the runtime role's column grant on licence_grant leaves out the request reference and who wrote it, the reason is read only in apps/api/src/licence.ts to tell a trial, and the session's licence summary carries only the contract's keys (`kind` and `trial`, never the reason), so an Editor or Viewer never sees them; the same three fields are in the org.licence_* audit rows, which Owners and Admins read (decided) and any tinnox_app process can read",
       "threats": [
         "T23"
       ],
@@ -441,6 +441,14 @@
     {
       "id": "B26.6",
       "title": "Licences, parked screens: while an active organisation has more screens in use than licences, the screens it added last, as many as it is over, take no new publication (publish and push refuse each with screen_parked and its audit row; the push plan shows it blocked); a screen whose new player has not collected its credential keeps its place, so free replacements rotate nothing; a message that reaches a parked screen, and every message of a try-out or locked organisation, is limited to the highest severity, at most 60 minutes and 3 in 24 hours; and a coming drop of the limit is announced 14 days ahead with the screens it will park",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.7",
+      "title": "Licences, trials: the database caps a trial (migration 0029: at most 5 screens, at most 32 days, and one that is not void per organisation); the staff tool grants one only while the organisation is in try-out, ends it on the 7th or 30th Sydney day, extends it to the 30th day at most, never voids a licence that has started, and starts a licence granted during a trial when the trial ends; and the session says `trial` and each item's `kind`, never the reason",
       "threats": [
         "T23"
       ],
@@ -1650,7 +1658,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:765",
+      "source": "apps/api/src/auth/permissions.ts:782",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2367,7 +2375,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:667",
+      "source": "scripts/lib/provision.ts:740",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2578,7 +2586,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:498",
+      "source": "apps/portal/src/pageScans.test-support.tsx:500",
       "reviewBy": "2027-02-19"
     },
     {
@@ -3117,7 +3125,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:688",
+      "source": "apps/api/src/auth/permissions.ts:705",
       "controls": [
         "B26.1",
         "B26.2",
@@ -3137,7 +3145,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:230",
+      "source": "apps/api/src/licence.ts:258",
       "controls": [
         "B26.2",
         "B6"
@@ -3156,7 +3164,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat: the shared decisions of the later licence phases, \"Approve all\" (shared decision 4: \"PR #199's rule 6(d) stands. Parked screens are built first and keep playing their old content. The e-mail phase then adds the parked screen's own warning e-mail, and the holding screen 30 days after it\"; shared decision 5, the limits on an emergency message; shared decision 15, the review date); and, asked \"Approve the open parked-screens items as recommended, so its build can start?\": \"Approve all\", which accepts item 18 of section 9 of docs/licence-parked-screens-design.md (RES-138 narrowed, not retired, to these three)",
       "acceptedOn": "2026-12-18",
-      "source": "apps/api/src/licence.ts:323",
+      "source": "apps/api/src/licence.ts:351",
       "controls": [
         "B26.3",
         "B26.6"
@@ -3252,6 +3260,40 @@
         "T25"
       ],
       "reviewBy": "2027-03-19"
+    },
+    {
+      "findings": [
+        "RES-144"
+      ],
+      "reason": "A trial's screens keep playing their last content after it ends, at no charge: for ever until the e-mail phase ships (only after the mail provider's review, RES-114, shared decision 16); after it, for at least 30 days after the \"ended\" e-mail is really sent, and for ever on a screen that stays offline or where no confirmed contact can be sent the e-mail. The organisation is locked and read-only the whole time, and it is bounded by 5 screens and one trial per organisation.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked to approve the licence trials design's section 9, option (b) and every item: \"Approve (b) and all\", which accepts item 18 of section 9 of docs/licence-trials-design.md (this residual, owner Michael, review 2027-03-12)",
+      "acceptedOn": "2026-12-18",
+      "source": "apps/api/src/licence.ts:127",
+      "controls": [
+        "B26.7"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-145"
+      ],
+      "reason": "The staff tool takes no lock when it grants or ends a licence, so two runs at once for one try-out organisation, a trial and a licence, can both commit: at most 5 extra screens for at most 30 days, both audited and listed; and a licence granted without --from while the trial's end is changed at the same moment starts at the end that run read: up to 30 days late, the organisation locked until then, or the two periods adding up if the trial was extended. The one-trial index stops two trials. Revisit before a second person or an unattended writer gets a licence command. The runbook's step after every trial or licence grant reads the printed list (docs/security/operations-and-release-checklist.md section 7.2).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-20 chat, asked \"Take Fable's two recommendations for trials?\": \"Yes, both\", which accepts the race between a trial and a licence as a residual, recorded in docs/security/controls.json, owner Michael, review 2027-03-12, with no lock in the licence commands",
+      "acceptedOn": "2026-12-20",
+      "source": "scripts/lib/provision.ts:1535",
+      "controls": [
+        "B26.7"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
     }
   ]
 }

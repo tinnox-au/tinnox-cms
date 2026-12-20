@@ -33,7 +33,7 @@ The customer asks. TINNOX staff approve and create the organisation and its firs
 | Staff create the organisation and first Owner with one command | "this is good" |
 | Try-out | "we need to incorporate another scenario, where the customer want the access but no media upload pairing and core CMS function, e.g., for them to try out the dashboard/workflow w/o subscription" |
 | Try-out needs approval | "Yes, approved first" |
-| Try-out detail | "We make it read only for now. Later on we can have a 7d 30d trial function"; "Try out will not end" |
+| Try-out detail | "We make it read only for now. Later on we can have a 7d 30d trial function"; "Try out will not end" (trials are built since: `licence-trials-design.md`, DEC-52) |
 | Price | "will not be the same" (agreed customer by customer; a later phase) |
 | Payment | "we allow both bank transfer and stripe, we open system on money arrival normally, but can make exception from staff control" |
 | More screens | "they can request it, this needs to be approved and reviewed for now, we dont need to automate this at this moment (can expand to automated later on)" |
@@ -145,7 +145,7 @@ One row is one licence. A tenant table: `org_id`, forced row-level security, the
 | `plan` | A closed list: `essential`, `professional`, `custom`. A label in phase 1 |
 | `screens` | How many screen licences this row gives. 1 to 10,000 |
 | `starts_at`, `ends_at` | The row counts in the half-open period `[starts_at, ends_at)`. `ends_at >= starts_at`, and at most 3,660 days apart (10 years). A row with `ends_at = starts_at` is **void**: it never counted |
-| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` |
+| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` _Note, 2026-12-20: and `trial` since the trials build (migration 0029, DEC-52), written only by `--trial`._ |
 | `request_ref` | The staff reference for the request (a quote, order or ticket number). Unique per organisation, which makes a repeated grant refuse |
 | `created_by` | The staff member who ran the command, as the provisioning tool already records `executedBy` |
 | `created_at` | |
@@ -167,7 +167,7 @@ One pure function in `packages/domain`, `licenceStateOf(grants, now)`. The clock
 
 It also returns: the screen limit (0 unless active); `activeUntil`, the instant the organisation would lock if nothing changes (the end of unbroken cover from now); and `lockedSince`, the latest end already passed.
 
-- A void licence is how staff undo a mistake. Ending a wrong first licence would leave the organisation locked for ever; voiding it returns the organisation to try-out.
+- A void licence is how staff undo a mistake. Ending a wrong first licence would leave the organisation locked for ever; voiding it returns the organisation to try-out. _Note, 2026-12-20: since the trials build, shared decision 2 (Michael, 2026-12-18) refuses `--void` once a licence has started; a licence that has started is ended with `--now`._
 - No timer moves a state. Time passing writes nothing, so there is nothing to audit when active becomes locked. Every change to a licence row is audited.
 
 ### 4.3 The licence number
@@ -193,7 +193,7 @@ They are added to the provisioning tool, `npm run provision -- <command>` (`scri
 | `org-create ... --try-out` | As today, and writes no licence |
 | `org-create ... --plan P --screens N --until D [--from D] --reason R` | As today, and writes the first licence in the same transaction, with its audit row. One of the two forms is required: an organisation is never a try-out by oversight |
 | `licence-grant --org ID --org-name "NAME" --plan P --screens N --until D [--from D] --reason R --request-ref X --executed-by S` | Writes one licence. Run twice with the same organisation and request reference, it answers "already written" and changes nothing |
-| `licence-end --org ID --org-name "NAME" --licence TNX-... (--until D | --now | --void) --request-ref X --executed-by S` | Sets a new end. A later date extends. `--void` sets the end to the start. The licence must belong to the named organisation |
+| `licence-end --org ID --org-name "NAME" --licence TNX-... (--until D | --now | --void) --request-ref X --executed-by S` | Sets a new end. A later date extends. `--void` sets the end to the start (since the trials build, only for a licence that has not started: shared decision 2, Michael, 2026-12-18). The licence must belong to the named organisation |
 | `licence-list --org ID` | Prints the organisation's licences. Writes nothing |
 
 - Each command follows the `org-feature` pattern (`scripts/lib/org-feature.ts:153-206`): read the `organization` row by id through `asDefiner`, enter that organisation with the id the row carries, write as `tinnox_migrator` under row-level security. The organisation id comes from the row, never from the argument (`AGENTS.md` section 2).
@@ -253,6 +253,8 @@ licence: {
   licences: [{ number, plan, screens, startsAt, endsAt, status: 'current' | 'upcoming' | 'ended' | 'void' }]
 }
 ```
+
+_Note, 2026-12-20: since the trials build the summary also carries `trial`, and each licence its `kind` (`licence-trials-design.md` section 4.2, DEC-52)._
 
 The list is capped at the 50 newest. The summary carries no staff id, request reference or reason. Those stay in the row and in the detail of the `org.licence_grant` and `org.licence_end` audit rows. An organisation's Owners and Admins (`audit.read`) see that detail in their activity log (`GET /api/audit`), just as they already see the request reference and staff id of `membership.create` and `org.feature_set`. Michael chose this on 2026-12-17: "Yes, show them".
 

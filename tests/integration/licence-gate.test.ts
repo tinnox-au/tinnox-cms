@@ -66,6 +66,8 @@ import {
 const SAYS = {
   tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
   locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
+  // Locked after a trial alone (docs/licence-trials-design.md section 3.7).
+  trialEnded: "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence.",
 } as const;
 type NotActive = keyof typeof SAYS;
 
@@ -442,29 +444,46 @@ async function refusalOf(response: Response): Promise<unknown> {
 /**
  * Arranging only: the organisation's licences as staff's tool leaves them, written as the
  * migrator inside the organisation. `void` sets each end to its start, so none ever counted
- * (try-out); `end` ends each an hour ago by the database's clock (locked).
+ * (try-out); `end` ends each an hour ago by the database's clock (locked); `trial` makes each a
+ * trial (within 0029's caps) that ended an hour ago (locked after a trial alone).
  */
-async function moveLicences(org: TestOrg, to: 'void' | 'end'): Promise<void> {
-  await asMigratorIn(org.orgId, (client) =>
-    client.query(
-      to === 'void'
-        ? 'UPDATE licence_grant SET ends_at = starts_at WHERE org_id = $1'
-        : "UPDATE licence_grant SET ends_at = now() - interval '1 hour' WHERE org_id = $1",
-      [org.orgId],
-    ),
-  );
+async function moveLicences(org: TestOrg, to: 'void' | 'end' | 'trial'): Promise<void> {
+  const sql = {
+    void: 'UPDATE licence_grant SET ends_at = starts_at WHERE org_id = $1',
+    end: "UPDATE licence_grant SET ends_at = now() - interval '1 hour' WHERE org_id = $1",
+    trial: `UPDATE licence_grant SET reason = 'trial', screens = least(screens, 5),
+              starts_at = now() - interval '8 days', ends_at = now() - interval '1 hour'
+            WHERE org_id = $1`,
+  }[to];
+  await asMigratorIn(org.orgId, (client) => client.query(sql, [org.orgId]));
 }
 
-/** Arranging only: one licence for `from` to `to`, SQL intervals from the database's now(). */
-async function insertLicence(org: TestOrg, from: string, to: string): Promise<void> {
+/**
+ * Arranging only: one licence for `from` to `to`, SQL intervals from the database's now(), of 10
+ * screens, or a trial of 5.
+ */
+async function insertLicence(
+  org: TestOrg,
+  from: string,
+  to: string,
+  reason: 'contract' | 'trial' = 'contract',
+): Promise<void> {
   await asMigratorIn(org.orgId, (client) =>
     client.query(
       `INSERT INTO licence_grant
          (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
           created_by)
-       VALUES ($1, $2, 'professional', 10, now() + $3::interval, now() + $4::interval,
-               'contract', $5, 'api-test')`,
-      [org.orgId, fixtureLicenceNumber(), from, to, `gate-${randomUUID()}`],
+       VALUES ($1, $2, 'professional', $6, now() + $3::interval, now() + $4::interval,
+               $7, $5, 'api-test')`,
+      [
+        org.orgId,
+        fixtureLicenceNumber(),
+        from,
+        to,
+        `gate-${randomUUID()}`,
+        reason === 'trial' ? 5 : 10,
+        reason,
+      ],
     ),
   );
 }
@@ -553,9 +572,15 @@ interface Arranged {
   readonly state: NotActive;
 }
 
-/** An organisation that never had a licence, and one whose only licence ended a day ago. */
+/**
+ * An organisation that never had a licence, one whose only licence ended a day ago, and one whose
+ * only licence was a trial that ended a day ago.
+ */
 let fresh: Arranged;
 let lapsed: Arranged;
+let ended: Arranged;
+const arrangedOf = (which: 'fresh' | 'lapsed' | 'ended'): Arranged =>
+  ({ fresh, lapsed, ended })[which];
 /** The same two states, for organisations that hold content (arranged while licensed). */
 let filled: readonly (Arranged & { readonly world: World })[];
 /** The Owner of an active organisation with no content: what a read answers when nothing refuses it. */
@@ -570,11 +595,15 @@ beforeAll(async () => {
   const lapsedOrg = await createOrg('Licence gate, locked', { tryOut: true });
   await insertLicence(lapsedOrg, '-30 days', '-1 day');
   lapsed = { org: lapsedOrg, owner: await signIn(t, lapsedOrg), state: 'locked' };
+  const endedOrg = await createOrg('Licence gate, after a trial', { tryOut: true });
+  await insertLicence(endedOrg, '-8 days', '-1 day', 'trial');
+  ended = { org: endedOrg, owner: await signIn(t, endedOrg), state: 'trialEnded' };
 
   const arranged: (Arranged & { world: World })[] = [];
   for (const [name, state] of [
     ['Licence gate, try-out with content', 'tryout'],
     ['Licence gate, locked with content', 'locked'],
+    ['Licence gate, after a trial with content', 'trialEnded'],
   ] as const) {
     const org = await createOrg(name);
     await switchWebPages(org, true);
@@ -582,7 +611,10 @@ beforeAll(async () => {
     await switchWayfinding(org, true);
     const owner = await signIn(t, org);
     const world = await arrangeWorld(org, owner);
-    await moveLicences(org, state === 'tryout' ? 'void' : 'end');
+    await moveLicences(
+      org,
+      ({ tryout: 'void', locked: 'end', trialEnded: 'trial' } as const)[state],
+    );
     arranged.push({ org, owner, state, world });
   }
   filled = arranged;
@@ -614,10 +646,10 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     for (const route of ROUTE) expect(ruleOf(route), route).toBe('route');
   });
 
-  it.each(['fresh', 'lapsed'] as const)(
+  it.each(['fresh', 'lapsed', 'ended'] as const)(
     '[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row',
     async (which) => {
-      const { org, owner, state } = which === 'fresh' ? fresh : lapsed;
+      const { org, owner, state } = arrangedOf(which);
       const before = await auditCount(org);
       const wrong: string[] = [];
       for (const [route, send] of Object.entries(ACTIVE)) {
