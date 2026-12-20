@@ -2076,7 +2076,7 @@ describe('provision-member licences', () => {
     executedBy: STAFF,
   });
 
-  it('licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing', async () => {
+  it('[B26.7] licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing', async () => {
     const { org, name } = await newOrg('Trial grant');
     const before = await everywhere();
     const { code, out } = await cli([
@@ -2169,6 +2169,21 @@ describe('provision-member licences', () => {
       await refusal(() => licenceGrant(pool, directory(), trialOf(active, activeName, 'REQ-TA'))),
     ).toMatch(/^the organisation is not in try-out \(a licence counts now\)/);
     expect(await everywhere()).toEqual(before);
+
+    // Locked, its licence ended now: refused too, so a trial never follows a licence.
+    await licenceEnd(pool, directory(), {
+      orgId: active.orgId,
+      orgName: activeName,
+      licenceNumber: (await licences(active.orgId))[0]?.licence_number ?? '',
+      end: { how: 'now' },
+      requestRef: 'REQ-TA-END',
+      executedBy: STAFF,
+    });
+    const locked = await everywhere();
+    expect(
+      await refusal(() => licenceGrant(pool, directory(), trialOf(active, activeName, 'REQ-TA2'))),
+    ).toMatch(/^the organisation is not in try-out \(its licence has ended\)/);
+    expect(await everywhere()).toEqual(locked);
 
     // In try-out with a licence still to come: a trial until it starts (design 3.5).
     const { org, name } = await newOrg('Trial before contract');

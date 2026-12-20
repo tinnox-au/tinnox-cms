@@ -5363,16 +5363,16 @@
     },
     {
       "id": "runtime-role-reads-staff-columns",
-      "change": "The runtime role is granted SELECT on licence_grant's staff columns (reason, request_ref, created_by), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same three fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
-      "migration": "GRANT SELECT (reason, request_ref, created_by) ON public.licence_grant TO tinnox_app;",
+      "change": "The runtime role is granted SELECT on licence_grant's staff columns (request_ref, created_by; the reason is granted since 0029, for trials), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
+      "migration": "GRANT SELECT (request_ref, created_by) ON public.licence_grant TO tinnox_app;",
       "tests": [
         {
           "file": "packages/db/test/migration-0026.integration.test.ts",
-          "title": "[B26.5] cannot read why, against which request or by whom it was written, in any clause"
+          "title": "[B26.5] cannot read against which request or by whom it was written, in any clause"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "327e4337ba55d03ec484db2104e33e4105bace5576b36fcb195cdbcc21d7a5aa"
+      "failedOn": "2026-12-20",
+      "digest": "5632f9d7a6b030ff7e9ba7f2c626fe14a854ef1e8c43bbc142aeebe490295a8f"
     },
     {
       "id": "session-licence-passes-rows-through",
@@ -5534,7 +5534,7 @@
         }
       ],
       "failedOn": "2026-12-20",
-      "digest": "4a9ee0c067c92aefa7e873c03413ed79d9d6faa46eb18401111ed73953ff4724"
+      "digest": "5e409074d6a2f183611c0f93e7228d28c15017361cf17f336cd8bbbf1511a098"
     },
     {
       "id": "session-trial-unmarked",
@@ -5558,6 +5558,56 @@
       ],
       "failedOn": "2026-12-20",
       "digest": "b847efb21bbf772209f5578b2036bdc7b76b313dada724fdab78457f0caa5e14"
+    },
+    {
+      "id": "trial-period-a-day-short",
+      "change": "A trial ends a Sydney day early: at the end of the 6th or 29th day after the day it starts, not the 7th or 30th",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days)) };",
+          "replace": "  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days - 1)) };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] runs from now to the end of the 7th or 30th Sydney day after today"
+        },
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] ends at midnight in Sydney across the end and the start of daylight time"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "fc5c763309ad101f0e7e61068325ef7ad467026f169b780bcac9343011446590"
+    },
+    {
+      "id": "trial-extension-unbounded",
+      "change": "licence-end --until moves a trial's last day past the 30th day after its first (only the database's 32 days of 24 hours are left, which a 31st day passes)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "  if (licence.trial === true && target > trialLatestEnd(startsAt)) {",
+          "replace": "  if (licence.trial === true && target > trialLatestEnd(startsAt) + 86_400_000 * 2) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] moves a 7-day trial up to the 30th day after its first, and no further"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "ecd10f8034dc974f2d855ce714827a739e63cd15d6d5db3ec7b05f946dfe6a91"
     },
     {
       "id": "editor-retitles-published-map",

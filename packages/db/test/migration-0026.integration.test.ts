@@ -379,7 +379,7 @@ describe('what the runtime role can do with a licence', () => {
     expect(String(rows[0]?.['licence_number'])).toMatch(/^TNX-/);
   });
 
-  it('[B26.5] cannot read why, against which request or by whom it was written, in any clause', async () => {
+  it('[B26.5] cannot read against which request or by whom it was written, in any clause', async () => {
     // 0029 gave tinnox_app the reason: the list is without it, so only request_ref and created_by
     // are refused here (migration-0029.integration.test.ts holds the grant).
     for (const column of STAFF_ONLY) {

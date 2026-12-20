@@ -777,7 +777,7 @@ describe('a trial: arguments (docs/licence-trials-design.md section 3.8)', () =>
 });
 
 describe('the period of a trial (docs/licence-trials-design.md section 3.3)', () => {
-  it('runs from now to the end of the 7th or 30th Sydney day after today', () => {
+  it('[B26.7] runs from now to the end of the 7th or 30th Sydney day after today', () => {
     // NOW is 14:00 on 15 January 2027 in Sydney (UTC+11).
     expect(trialPeriod(7, NOW)).toEqual({
       startsAt: NOW,
@@ -787,7 +787,7 @@ describe('the period of a trial (docs/licence-trials-design.md section 3.3)', ()
     expect(sydneyDateOf(trialPeriod(30, NOW).endsAt - 1)).toBe('2027-02-14');
   });
 
-  it('ends at midnight in Sydney across the end and the start of daylight time', () => {
+  it('[B26.7] ends at midnight in Sydney across the end and the start of daylight time', () => {
     // Granted 10:00 on 28 March 2027 (UTC+11); daylight time ends on 4 April.
     const april = Date.parse('2027-03-27T23:00:00.000Z');
     expect(trialPeriod(7, april).endsAt).toBe(Date.parse('2027-04-04T14:00:00.000Z'));
@@ -809,7 +809,7 @@ describe('the period of a trial (docs/licence-trials-design.md section 3.3)', ()
 describe('the end of a trial moved by licence-end (docs/licence-trials-design.md section 3.3)', () => {
   const trial = { ...trialPeriod(7, NOW), trial: true };
 
-  it('moves a 7-day trial up to the 30th day after its first, and no further', () => {
+  it('[B26.7] moves a 7-day trial up to the 30th day after its first, and no further', () => {
     expect(trialLatestEnd(NOW)).toBe(Date.parse('2027-02-14T13:00:00.000Z'));
     expect(plannedEnd(trial, { how: 'until', until: '2027-02-14' }, NOW + HOUR)).toEqual({
       change: true,
