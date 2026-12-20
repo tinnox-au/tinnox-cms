@@ -1,5 +1,5 @@
 -- 0029: licence trials (licence trials, slice T2; docs/licence-trials-design.md sections 3.1 to
--- 3.5, 4.1 and 5, which Michael approved on 18 December 2026: "Approve all"). Every earlier file
+-- 3.5, 4.1 and 5, which Michael approved on 18 December 2026: "Approve (b) and all"). Every earlier file
 -- is unchanged.
 --
 --   1. licence_grant: the closed list of reasons gains 'trial'; a trial gives at most 5 screens

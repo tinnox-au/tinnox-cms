@@ -28,7 +28,8 @@ export const ENDING_SOON_MS = 60 * 24 * 60 * 60 * 1000;
 /**
  * The trial's banner is a warning from this long before the trial ends, and information before
  * (shared decision 8: "trials warn 3 days and 1 day before the end"; docs/licence-trials-design.md
- * section 3.7 and section 9, item 12).
+ * section 3.7 and section 9, item 12), unless a licence on file carries the cover on past the
+ * trial's end, so nothing locks then (Michael, 2026-12-20, "Take all four": DEC-52).
  */
 export const TRIAL_WARNING_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -141,7 +142,10 @@ export function licenceBanner(licence: LicenceSummary, now: number): LicenceBann
       'trial',
       licenceBannerWords.trial(lastDayLabel(trialEnd), nextLicenceStart(licence, -Infinity)),
     );
-    return Date.parse(trialEnd) - now <= TRIAL_WARNING_MS ? { ...trial, tone: 'warn' } : trial;
+    const ends = Date.parse(trialEnd);
+    // `activeUntil` walks through a licence that starts as the trial ends: then nothing locks.
+    const coverRunsOn = licence.activeUntil !== null && Date.parse(licence.activeUntil) > ends;
+    return !coverRunsOn && ends - now <= TRIAL_WARNING_MS ? { ...trial, tone: 'warn' } : trial;
   }
   if (licence.activeUntil === null) return null;
   const until = Date.parse(licence.activeUntil);

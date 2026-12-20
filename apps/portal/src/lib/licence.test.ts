@@ -256,6 +256,20 @@ describe('a trial (docs/licence-trials-design.md section 3.7; the one banner tab
     expect(licenceBanner(TRIAL_LICENCE, end - 1)?.tone).toBe('warn');
   });
 
+  it('stays information in those 3 days when a licence on file starts as the trial ends, as nothing locks then (DEC-52)', () => {
+    const end = Date.parse('2028-06-30T14:00:00.000Z');
+    const followed = {
+      ...withUpcoming(TRIAL_LICENCE, '2028-06-30T14:00:00.000Z'),
+      activeUntil: '2029-06-30T14:00:00.000Z',
+    };
+    expect(licenceBanner(followed, end - 1)).toMatchObject({ kind: 'trial', tone: 'info' });
+    expect(licenceBanner(followed, end - 3 * DAY_MS)?.tone).toBe('info');
+    // A licence on file that starts a day after the trial's last day leaves a day locked: a warning.
+    const gap = withUpcoming(TRIAL_LICENCE, '2028-07-01T14:00:00.000Z');
+    expect(gap.activeUntil).toBe('2028-06-30T14:00:00.000Z');
+    expect(licenceBanner(gap, end - 1)?.tone).toBe('warn');
+  });
+
   it("names the trial's own last day and the licence on file, in place of whom to ask", () => {
     // A licence that starts as the trial ends: the cover runs on, but the trial still ends then.
     const followed = {

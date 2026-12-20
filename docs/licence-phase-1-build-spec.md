@@ -33,7 +33,7 @@ The customer asks. TINNOX staff approve and create the organisation and its firs
 | Staff create the organisation and first Owner with one command | "this is good" |
 | Try-out | "we need to incorporate another scenario, where the customer want the access but no media upload pairing and core CMS function, e.g., for them to try out the dashboard/workflow w/o subscription" |
 | Try-out needs approval | "Yes, approved first" |
-| Try-out detail | "We make it read only for now. Later on we can have a 7d 30d trial function"; "Try out will not end" |
+| Try-out detail | "We make it read only for now. Later on we can have a 7d 30d trial function"; "Try out will not end" (trials are built since: `licence-trials-design.md`, DEC-52) |
 | Price | "will not be the same" (agreed customer by customer; a later phase) |
 | Payment | "we allow both bank transfer and stripe, we open system on money arrival normally, but can make exception from staff control" |
 | More screens | "they can request it, this needs to be approved and reviewed for now, we dont need to automate this at this moment (can expand to automated later on)" |
@@ -145,7 +145,7 @@ One row is one licence. A tenant table: `org_id`, forced row-level security, the
 | `plan` | A closed list: `essential`, `professional`, `custom`. A label in phase 1 |
 | `screens` | How many screen licences this row gives. 1 to 10,000 |
 | `starts_at`, `ends_at` | The row counts in the half-open period `[starts_at, ends_at)`. `ends_at >= starts_at`, and at most 3,660 days apart (10 years). A row with `ends_at = starts_at` is **void**: it never counted |
-| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` |
+| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` _Note, 2026-12-20: and `trial` since the trials build (migration 0029, DEC-52), written only by `--trial`._ |
 | `request_ref` | The staff reference for the request (a quote, order or ticket number). Unique per organisation, which makes a repeated grant refuse |
 | `created_by` | The staff member who ran the command, as the provisioning tool already records `executedBy` |
 | `created_at` | |
@@ -253,6 +253,8 @@ licence: {
   licences: [{ number, plan, screens, startsAt, endsAt, status: 'current' | 'upcoming' | 'ended' | 'void' }]
 }
 ```
+
+_Note, 2026-12-20: since the trials build the summary also carries `trial`, and each licence its `kind` (`licence-trials-design.md` section 4.2, DEC-52)._
 
 The list is capped at the 50 newest. The summary carries no staff id, request reference or reason. Those stay in the row and in the detail of the `org.licence_grant` and `org.licence_end` audit rows. An organisation's Owners and Admins (`audit.read`) see that detail in their activity log (`GET /api/audit`), just as they already see the request reference and staff id of `membership.create` and `org.feature_set`. Michael chose this on 2026-12-17: "Yes, show them".
 

@@ -465,3 +465,10 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 - **Emergency messages while read-only change too.** A try-out or locked organisation, and a message to a parked screen, may send only the highest severity, at most 60 minutes, at most 3 Emergency messages in 24 hours (shared decision 5).
 - **Tell each customer, once, what to do in an emergency while screens are parked.** While any of its screens is parked, a message to every screen must be an Emergency of at most 60 minutes, at most 3 in 24 hours, so a Warning to All screens is refused (DEC-51). The line for staff to give: "In an emergency while screens are parked, send to the screens that are not parked." A message to named screens that are not parked is not limited.
 - **Rolling back lifts parking and the emergency limits** until the release goes forward again; RES-138 is then open as before. The migration is not undone, and nothing needs it to be.
+
+### 8.4 Next release — licence trials
+
+`docs/licence-trials-design.md`, approved by Michael on 2026-12-18; decision DEC-52 (`docs/decisions-2026-11.md`).
+
+- **Migration 0029 first.** It adds the reason `trial`, two checks and one index to `licence_grant`, and lets the API read a licence's reason; no row changes. An API from before 0029 keeps working, so migrate, then start the new API.
+- **Reload open portal tabs, once for the grouped release** (shared decision 13). The session's licence summary gains `trial`, and each licence its `kind`.

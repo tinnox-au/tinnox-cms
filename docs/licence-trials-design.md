@@ -1,6 +1,6 @@
 # Licence trials (7 and 30 days): design
 
-Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-trials-b2525e`, from `origin/main` at `24e2171` (licence phase 1, PR #206). Status: **APPROVED by Michael, 2026-12-18 ("Approve (b) and all")**: option (b), the slim trial, with every item of section 9 as recommended. **Built on this branch (slices T1 to T6, 2026-12-20).** Still open: the decision row (appendix A) waits for Michael's word, and the e-mail phase (RES-144 stays open until it ships).
+Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-trials-b2525e`, from `origin/main` at `24e2171` (licence phase 1, PR #206). Status: **APPROVED by Michael, 2026-12-18 ("Approve (b) and all")**: option (b), the slim trial, with every item of section 9 as recommended. **Built on this branch (slices T1 to T6, 2026-12-20).** The decision row is DEC-52 (appendix A is its draft, kept as a record). Still open: the e-mail phase (RES-144 stays open until it ships).
 
 **Where this sits.** Michael agreed the build order of the later licence phases on 2026-12-18 ("Yes, that order"): parked screens, then trials, then the e-mail phase, copied players and Stripe. So trials are built after parked screens and use migration **0029** (0027 went to the wayfinding maps of PR #214, so the licence migrations moved up by one: parked screens 0028, trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032) and control part **B26.7**. The decision number is the next free one when the row is written, in that order.
 
@@ -145,11 +145,11 @@ Going back to try-out would let a customer get five screens of free signage for 
 | Where | During a trial | After a trial (locked) |
 |---|---|---|
 | Banner title | Trial | Trial ended |
-| Banner line, everyone | "This is a trial. It ends on 17 January 2027. After that, screens keep playing, but nothing can be changed until a licence starts." | "Your trial ended on 17 January 2027. Screens keep playing. Nothing can be changed until a licence starts." |
+| Banner line, everyone | "This is a trial. It ends on 17 January 2027. After that, screens keep playing for now, but nothing can be changed until a licence starts." | "Your trial ended on 17 January 2027. Screens keep playing. Nothing can be changed until a licence starts." |
 | Banner, an Owner or an Admin | "Ask TINNOX for a licence to keep going." | "Ask TINNOX for a licence." |
 | Banner, an Editor | "An Owner or an Admin of this organisation can ask TINNOX for a licence." | The same |
 | Banner, a Viewer | The line alone | The line alone |
-| A licence already on file | In place of the ask: "A licence starts on 18 January 2027." | In place of the ask: "The next licence starts on ..." |
+| A licence already on file | Added to the line, for every role, and no ask: "A licence starts on 18 January 2027." | In place of the ask: "The next licence starts on ..." |
 | A licence on file with fewer screens than are connected | The shared "fewer screens coming" row of the banner table, as for any organisation: from 14 days before, naming the screens that will be parked (shared decisions 3 and 8) | |
 | Banner tone | Information; warning from 3 days before the end (shared decision 8: trials warn 3 days and 1 day before) | Warning |
 | Licence page, state | "Trial", and "A trial counts now. It ends on 17 January 2027." | "Trial ended", and "The trial ended on 17 January 2027. The organisation is read-only." |
@@ -327,6 +327,8 @@ Production has no customers yet. Migrate, then start the new API, as phase 1 did
 The repository's rule: a migration, a closed-list change, a grant, an audit detail change, a residual, an `AGENTS.md` change and a decision-register row are the owner's to approve. Each item has a recommendation.
 
 **Michael's answer, 2026-12-18.** Asked "For trials: approve option (b), the slim trial, and its items as recommended?", he answered: "Approve (b) and all". So item 1 is (b), and staff use `pilot` licences (a) until it is built; items 2 to 7, 9 to 12 and 18 to 21 are approved as recommended; item 8 is no, as (b) implies; item 18 is accepted as a residual, owner Michael, review 2027-03-12; for item 20 the decision row is drafted now (appendix A) and written into `docs/decisions-2026-11.md` only on his later word. Items 13 to 17 were already settled by the shared decisions.
+
+**Michael's answers, 2026-12-20.** Asked "Take Fable's two recommendations for trials?", he answered: "Yes, both". The staff tool takes no lock, and the race between a trial and a licence granted at the same moment is a residual (RES-145, owner Michael, review 2027-03-12), with a runbook step after every grant; and the browser tests get a test-only helper (`tests/e2e/support/licence.ts`). Item 18's residual is RES-144.
 
 **A. The first choice.**
 
