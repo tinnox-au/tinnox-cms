@@ -519,29 +519,28 @@ describe('parked screens', () => {
 
     it('says how many were sent and waits for the right one to leave the 24 hours when more than three were sent before the restriction began', async () => {
       const { org, owner } = await fleet('Parked: emergency, sent before', 2);
-      // While nothing is parked: five Emergency messages to every screen, sent 20, 10, 5 and 2
-      // hours ago and now. They count once a screen is parked.
+      // While nothing is parked: four Emergency messages to every screen, sent 20, 10 and 5 hours
+      // ago and now. They count once a screen is parked.
       const ids: string[] = [];
-      for (let n = 0; n < 5; n += 1) {
+      for (let n = 0; n < 4; n += 1) {
         ids.push(await sent(await send(owner, { scope: 'all' }, 'emergency', 15)));
       }
       for (const [id, hours] of [
         [ids[0], 20],
         [ids[1], 10],
         [ids[2], 5],
-        [ids[3], 2],
       ] as const) {
         await age(org, id ?? '', `${String(hours)} hours`);
       }
       await shrinkTo(org, 1);
-      // One more may be sent only once two of the five have left the 24 hours: the third oldest,
-      // sent 5 hours ago, leaves in 19 hours (not the oldest, in 4).
+      // One more may be sent only once two of the four have left the 24 hours: the second oldest,
+      // sent 10 hours ago, leaves in 14 hours (not the oldest, in 4, nor the second newest, in 19).
       const refused = await send(owner, { scope: 'all' }, 'emergency', 15);
       const retryAfter = Number(refused.headers.get('retry-after'));
-      expect(retryAfter).toBeGreaterThan(19 * 3600 - 120);
-      expect(retryAfter).toBeLessThanOrEqual(19 * 3600);
+      expect(retryAfter).toBeGreaterThan(14 * 3600 - 120);
+      expect(retryAfter).toBeLessThanOrEqual(14 * 3600);
       expect((await expectError(refused, 'licence_restricted')).message).toBe(
-        'In the last 24 hours, 5 Emergency messages were sent to every screen or to screens that are parked now, more than the 3 a parked screen may show. Send this one only to screens that are not parked, or try again in about 19 hours.',
+        'In the last 24 hours, 4 Emergency messages were sent to every screen or to screens that are parked now, more than the 3 a parked screen may show. Send this one only to screens that are not parked, or try again in about 14 hours.',
       );
     });
 

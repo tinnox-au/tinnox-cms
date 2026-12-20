@@ -1080,7 +1080,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(owner.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screen added last will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
       );
   });
 
@@ -1089,7 +1089,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(viewer.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screen added last will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it.',
       );
     expect(viewer.getByTestId('screens-parking-soon').element().textContent).not.toContain(
       'Disconnect',
@@ -1105,7 +1105,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(viewer.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, the screen added last will be parked. It will keep playing what it has, but nothing new can be pushed to it.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked. It will keep playing what it has, but nothing new can be pushed to it.',
       );
   });
 });

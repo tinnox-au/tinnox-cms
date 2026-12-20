@@ -359,8 +359,9 @@ export const parkingWords = {
   }),
   /**
    * A coming drop of the limit, from 14 days before it: `parked` is "the screen added last" or
-   * "the 5 screens added last", `one` says which, and `which` follows it (the names, or where
-   * they are named).
+   * "the 5 screens added last" ("one more screen" or "2 more screens" while some are parked
+   * already), `one` says whether it is one, and `which` follows it (the names, or where they are
+   * named).
    */
   coming: (
     day: string,

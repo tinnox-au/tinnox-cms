@@ -374,9 +374,19 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and
       ...ACTIVE_LICENCE,
       screens: { limit: 22, inUse: 25, drop: { at: '2027-03-02T13:00:00.000Z', limit: 20 } },
     };
+    // The over-limit notice calls the 3 parked now "the screens added last": these are 2 more.
     expect(parkingSoonSummary(over)?.line.fact).toContain(
-      'the 2 screens added last will be parked; the Screens page names them.',
+      'If nothing changes, 2 more screens will be parked; the Screens page names them.',
     );
+    expect(
+      parkingSoonSummary({
+        ...over,
+        screens: { ...over.screens, drop: { at: '2027-03-02T13:00:00.000Z', limit: 21 } },
+      })?.line.fact,
+    ).toContain('If nothing changes, one more screen will be parked; the Screens page names it.');
+    expect(
+      parkingSoonNotice(over, [{ name: 'Bar', from: '2027-03-02T13:00:00.000Z' }])?.line.fact,
+    ).toContain('If nothing changes, one more screen will be parked: Bar from 3 March 2027.');
     // On the Screens page itself, when its statuses could not be loaded: the count alone.
     expect(parkingSoonSummary(SOON, true)?.line.fact).toContain(
       'If nothing changes, the 5 screens added last will be parked. They will keep playing',

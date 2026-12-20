@@ -79,12 +79,17 @@ export function isParkedPlanRow(row: Pick<PushPlanRow, 'state' | 'issues'>): boo
   );
 }
 
-/** The wording of a parked row: the warning tone of the Parked badge, not the danger of Blocked. */
+/**
+ * The wording of a parked row: the warning tone of the Parked badge, not the danger of Blocked.
+ * Its sentence is about the push, not the badge's `PARKED_TEXT`, which the screen page shows
+ * beside it already.
+ */
 export const PARKED_PUSH_PRESENTATION: PushStatePresentation = {
   state: 'blocked',
   tone: 'warn',
   label: PARKED_LABEL,
-  detail: PARKED_TEXT,
+  detail:
+    'Nothing is wrong with the assigned content: it can be pushed to this screen once the screen is no longer parked.',
 };
 
 /** A plan row's wording: "Parked" for a parked row, else its state's. */

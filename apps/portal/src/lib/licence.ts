@@ -206,18 +206,32 @@ function namesOf(soon: readonly ParkingSoon[]): string {
   return `${groups.join('; ')}${more > 0 ? `, and ${formatCount(more)} more` : ''}`;
 }
 
+/**
+ * The coming notice for `count` screens. While screens are parked already, the over-limit notice
+ * above calls those "the screens added last", so the coming ones are "2 more screens", not "the 2
+ * screens added last", which would name the parked ones.
+ */
 function comingWords(
   licence: LicenceSummary,
   drop: { readonly at: string; readonly limit: number },
   count: number,
   which: string,
 ): ParkingWords {
+  const one = count === 1;
+  const parked =
+    parkedCount(licence) > 0
+      ? one
+        ? 'one more screen'
+        : `${formatCount(count)} more screens`
+      : one
+        ? 'the screen added last'
+        : `the ${formatCount(count)} screens added last`;
   return parkingWords.coming(
     firstDayLabel(drop.at),
     screenLicencesText(drop.limit),
     formatCount(licence.screens.inUse),
-    count === 1 ? 'the screen added last' : `the ${formatCount(count)} screens added last`,
-    count === 1,
+    parked,
+    one,
     which,
   );
 }
