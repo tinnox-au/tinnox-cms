@@ -191,7 +191,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
  * the rows that decide for themselves are written out, so a change to either shows in review.
  */
 describe('the licence rule of every write (licence spec 6.1)', () => {
-  /** Look and remove: every removal, and sending or clearing an emergency message. */
+  /** Look and remove: every removal, and clearing an emergency message. */
   const ALWAYS = [
     'POST /api/displays/:id/revoke-player',
     'DELETE /api/displays/:id',
@@ -208,18 +208,22 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'POST /api/invites/:id/cancel',
     'DELETE /api/alert-recipients/:id',
     'POST /api/emergency-messages/:id/clear',
-    'POST /api/emergency-messages',
     // Wayfinding maps (CMS-116): delete a map, take its published version down, revoke a link.
     'DELETE /api/wayfinding/maps/:id',
     'POST /api/wayfinding/maps/:id/withdraw',
     'POST /api/wayfinding/links/:id/revoke',
   ];
-  /** The routes whose refusal commits an audit row, so they decide it themselves. */
+  /**
+   * The routes whose refusal commits an audit row, so they decide it themselves; sending an
+   * emergency message among them, within the licence's limits while read-only or to a parked
+   * screen (shared decision 5; docs/licence-parked-screens-design.md section 3.12).
+   */
   const ROUTE = [
     'POST /api/displays/:id/claim',
     'POST /api/media',
     'POST /api/playlists/:id/publish',
     'POST /api/push',
+    'POST /api/emergency-messages',
     'POST /api/wayfinding/maps/:id/publish',
   ];
   const rows = Object.entries(ROUTE_PERMISSIONS);
@@ -238,7 +242,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(49);
   });
 
-  it('never refuses exactly the removals, the emergency message routes and the wayfinding withdrawal', () => {
+  it('never refuses exactly the removals, the clearing of an emergency message and the wayfinding withdrawal', () => {
     expect(withRule('always')).toEqual([...ALWAYS].sort());
     // Every DELETE is a removal.
     for (const [key] of rows.filter(([key]) => key.startsWith('DELETE '))) {
@@ -246,7 +250,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     }
   });
 
-  it('leaves exactly the claim, the upload, the two publishes and push to their routes', () => {
+  it('leaves exactly the claim, the upload, the two publishes, push and sending an emergency message to their routes', () => {
     expect(withRule('route')).toEqual([...ROUTE].sort());
   });
 

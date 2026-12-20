@@ -196,12 +196,12 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       if (document.visibilityState === 'visible') triggerIfDue();
     };
     const stopForbidden = onForbidden(trigger);
-    // A refusal by the licence (409 licence_required or licence_limit_reached, a publish or push
-    // rejected with licence_required): the session's licence summary is read again, once. Not
-    // for `licence_required` once the session already says the organisation is not active: the
-    // banner and the hidden controls have caught up, and a run of refusals (a bulk change, an
-    // upload queue) would otherwise read it again for each. `licence_limit_reached` always reads
-    // it, since it changes the screens in use.
+    // A refusal by the licence (409 licence_required, licence_limit_reached or
+    // licence_restricted, a publish or push rejected with licence_required or screen_parked):
+    // the session's licence summary is read again, once. Not for `licence_required` once the
+    // session already says the organisation is not active: the banner and the hidden controls
+    // have caught up, and a run of refusals (a bulk change, an upload queue) would otherwise read
+    // it again for each. The others always read it, since they depend on the screens in use.
     const stopLicenceRefused = onLicenceRefused((code) => {
       const current = stateRef.current;
       if (

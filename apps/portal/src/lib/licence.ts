@@ -9,7 +9,12 @@ import type { LicencePlan, LicenceState, LicenceStatus, LicenceSummary } from '@
 import { lastSydneyDayOf } from '@tinnox/domain';
 import { isApiRequestError } from '../api/client.ts';
 import { formatCount } from './dashboard.ts';
-import { licenceBannerWords, type LicenceBannerWords } from './guidance.ts';
+import {
+  licenceBannerWords,
+  parkingWords,
+  type LicenceBannerWords,
+  type ParkingWords,
+} from './guidance.ts';
 
 /** The banner shows from this long before the licence ends (spec 7). */
 export const ENDING_SOON_MS = 60 * 24 * 60 * 60 * 1000;
@@ -18,6 +23,13 @@ const DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** The same day in a badge, where the room is short and the drop is at most 14 days off. */
+const SHORT_DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric',
+  month: 'short',
   timeZone: 'UTC',
 });
 
@@ -121,9 +133,149 @@ export function overScreenLimit(licence: LicenceSummary): boolean {
   return licence.state === 'active' && licence.screens.inUse > licence.screens.limit;
 }
 
-/** The sentence under the count when the organisation is over its limit. */
-export const OVER_LIMIT_TEXT =
-  'More screens are connected than the licences cover, so no other screen can be paired.';
+/**
+ * How many screens are parked now (docs/licence-parked-screens-design.md section 3.1): the screens
+ * in use past the limit while the organisation is active; none otherwise.
+ */
+export function parkedCount(licence: LicenceSummary): number {
+  return licence.state === 'active'
+    ? Math.max(0, licence.screens.inUse - licence.screens.limit)
+    : 0;
+}
+
+/** "1 screen licence", "1,000 screen licences". */
+function screenLicencesText(count: number): string {
+  return count === 1 ? '1 screen licence' : `${formatCount(count)} screen licences`;
+}
+
+/** The words of the notice of an organisation over its limit, or null when it is not (section 3.9). */
+export function parkedNotice(licence: LicenceSummary): ParkingWords | null {
+  if (!overScreenLimit(licence)) return null;
+  const parked = parkedCount(licence);
+  return parkingWords.over(
+    formatCount(licence.screens.inUse),
+    screenLicencesText(licence.screens.limit),
+    parked === 1
+      ? 'The screen added last is parked'
+      : `The ${formatCount(parked)} screens added last are parked`,
+    parked === 1,
+  );
+}
+
+/** One screen a coming drop will park: its name, and when (the status view's `parkedFrom`). */
+export interface ParkingSoon {
+  readonly name: string;
+  readonly from: string;
+}
+
+/** At most this many screens are named in the notice of a coming drop; then "and 3 more". */
+export const PARKING_SOON_NAMED = 5;
+
+const NAME_LIST = new Intl.ListFormat('en-AU', { style: 'long', type: 'conjunction' });
+
+/**
+ * The words of the notice of a coming drop of the limit (section 3.10), or null when the session
+ * announces none or no screen is named: the first drop's day and limit, then the screens it and
+ * any later drop within the window will park, each group with its Sydney day, the first
+ * PARKING_SOON_NAMED by name, in the Screens list's order.
+ */
+export function parkingSoonNotice(
+  licence: LicenceSummary,
+  soon: readonly ParkingSoon[],
+): ParkingWords | null {
+  const { drop } = licence.screens;
+  if (drop === null || soon.length === 0) return null;
+  return comingWords(licence, drop, soon.length, `: ${namesOf(soon)}`);
+}
+
+/**
+ * The screens named, grouped by day: "Front window and Lobby from 3 March 2027; Bar from …". The
+ * first drop's screens come first, so the five named are the soonest; the sort is stable, so
+ * inside a day they keep the list's order.
+ */
+function namesOf(soon: readonly ParkingSoon[]): string {
+  const named = [...soon]
+    .sort((a, b) => Date.parse(a.from) - Date.parse(b.from))
+    .slice(0, PARKING_SOON_NAMED);
+  const days = [...new Set(named.map((screen) => screen.from))];
+  const groups = days.map(
+    (from) =>
+      `${NAME_LIST.format(named.filter((screen) => screen.from === from).map((s) => s.name))} from ${firstDayLabel(from)}`,
+  );
+  const more = soon.length - named.length;
+  return `${groups.join('; ')}${more > 0 ? `, and ${formatCount(more)} more` : ''}`;
+}
+
+/**
+ * The coming notice for `count` screens. While screens are parked already, the over-limit notice
+ * above calls those "the screens added last", so the coming ones are "2 more screens", not "the 2
+ * screens added last", which would name the parked ones.
+ */
+function comingWords(
+  licence: LicenceSummary,
+  drop: { readonly at: string; readonly limit: number },
+  count: number,
+  which: string,
+): ParkingWords {
+  const one = count === 1;
+  const parked =
+    parkedCount(licence) > 0
+      ? one
+        ? 'one more screen'
+        : `${formatCount(count)} more screens`
+      : one
+        ? 'the screen added last'
+        : `the ${formatCount(count)} screens added last`;
+  return parkingWords.coming(
+    firstDayLabel(drop.at),
+    screenLicencesText(drop.limit),
+    formatCount(licence.screens.inUse),
+    parked,
+    one,
+    which,
+  );
+}
+
+/**
+ * The same notice without the names, for the Licence page, which has no status views to name the
+ * screens from: how many the first drop will park, and that the Screens page names them; null
+ * when none is announced. `onScreensPage` is for the Screens page itself when its statuses could
+ * not be loaded: the count alone, without pointing at the page the reader is on.
+ */
+export function parkingSoonSummary(
+  licence: LicenceSummary,
+  onScreensPage = false,
+): ParkingWords | null {
+  const { drop } = licence.screens;
+  if (drop === null) return null;
+  const more = licence.screens.inUse - drop.limit - parkedCount(licence);
+  if (more <= 0) return null;
+  return comingWords(
+    licence,
+    drop,
+    more,
+    onScreensPage ? '' : `; the Screens page names ${more === 1 ? 'it' : 'them'}`,
+  );
+}
+
+/** What a parked screen's badge says, and the line under it (section 3.9). */
+export { PARKED_LABEL, PARKED_TEXT } from './screenStatusPush.ts';
+
+/**
+ * The quieter badge of a screen a coming drop will park: "Parked from 3 Mar". Short, to fit the
+ * Screens list's Status column; the notice above the list and the screen's own page give the year.
+ */
+export function parkedFromLabel(from: string): string {
+  const [year = 0, month = 1, day = 1] = lastSydneyDayOf(Date.parse(from) + 1)
+    .split('-')
+    .map(Number);
+  return `Parked from ${SHORT_DAY_LABEL.format(Date.UTC(year, month - 1, day))}`;
+}
+
+/** The screen's own page, for a screen a coming drop will park (section 3.10). */
+export function parkedFromText(from: string): string {
+  return `From ${firstDayLabel(from)} this screen will be parked, if nothing changes. It will keep playing what it has, but nothing new can be pushed to it.`;
+}
 
 export const LICENCE_STATE_LABELS: { readonly [S in LicenceState]: string } = {
   tryout: 'Try-out',

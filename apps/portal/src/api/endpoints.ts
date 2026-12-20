@@ -119,15 +119,20 @@ import type { ApiClient } from './client.ts';
 import { PortalPlaylistListResponseSchema, type PortalPlaylistSummary } from './playlistSummary.ts';
 
 /**
- * True when a push's answer rejected a screen for the organisation's licence (the issue code
- * `licence_required`, licence spec 6.3): the organisation is in try-out or locked.
+ * Why a push's answer rejected a screen for the organisation's licence, or null: the issue code
+ * `licence_required` (licence spec 6.3: the organisation is in try-out or locked), else
+ * `screen_parked` (docs/licence-parked-screens-design.md section 3.3: the screen is parked).
  */
-export function pushRefusedForLicence(answer: PushResponse): boolean {
-  return answer.results.some(
-    (result) =>
-      result.outcome === 'rejected' &&
-      result.issues.some((issue) => issue.code === 'licence_required'),
+export function pushRefusedForLicence(
+  answer: PushResponse,
+): 'licence_required' | 'screen_parked' | null {
+  const codes = new Set(
+    answer.results
+      .filter((result) => result.outcome === 'rejected')
+      .flatMap((result) => result.issues.map((issue) => issue.code)),
   );
+  if (codes.has('licence_required')) return 'licence_required';
+  return codes.has('screen_parked') ? 'screen_parked' : null;
 }
 
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
@@ -720,9 +725,11 @@ export function createEndpoints(client: ApiClient): Endpoints {
         PushResponseSchema,
       );
       // A try-out or locked organisation is answered 200 with its screens rejected for the
-      // licence (licence spec 6.3), which the client sees as a success: the session is read
-      // again here, as for a 409 licence refusal.
-      if (pushRefusedForLicence(answer)) client.notifyLicenceRefused('licence_required');
+      // licence (licence spec 6.3), and so is a push to a parked screen (parked screens, section
+      // 3.3), which the client sees as a success: the session is read again here, as for a 409
+      // licence refusal.
+      const refused = pushRefusedForLicence(answer);
+      if (refused !== null) client.notifyLicenceRefused(refused);
       return answer;
     },
 

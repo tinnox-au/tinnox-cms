@@ -14,8 +14,10 @@ import type { PermissionKey } from '@tinnox/contracts';
  * - `active`: every write that needs it is refused while the organisation is not active: its
  *   `active` rows, and its `route` rows, which refuse then too (the pairing claim, upload,
  *   publish and push; spec 6.2 and 6.3).
- * - `always`: no write that needs it is ever refused for a licence (its rows are all `always`:
- *   removals, and sending or clearing an emergency message).
+ * - `always`: no write that needs it is ever refused for a licence: its rows are `always`
+ *   (removals, and clearing an emergency message), or the one `route` row that still lets a
+ *   read-only organisation write, sending an emergency message within the licence's limits
+ *   (docs/licence-parked-screens-design.md section 3.12), which the portal offers and explains.
  * - `mixed`: some of each. Its adds and changes are refused while not active; its removals are
  *   not. One key then covers both, so a control says which it offers (the portal's `useCan`).
  */

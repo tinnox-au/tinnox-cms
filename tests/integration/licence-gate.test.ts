@@ -121,8 +121,10 @@ interface World extends Ids {
 
 type Send = (operator: Operator, x: Ids) => Promise<Response>;
 
+// The highest severity and 15 minutes: within the licence's limits on a message, so a try-out
+// or locked organisation may send it (shared decision 5; licence-parked.test.ts holds the limits).
 const emergencyFor = (displayId: string): unknown => ({
-  severity: 'notice',
+  severity: 'emergency',
   content: { type: 'text', heading: 'Licence gate notice', body: '' },
   durationMinutes: 15,
   target: { scope: 'screens', displayIds: [displayId] },
@@ -251,10 +253,13 @@ const ACTIVE: Readonly<Record<string, Send>> = {
 };
 
 /**
- * Each `always` write, in an order that leaves every removal possible (the screen's message and
- * player before the screen, a schedule and a layout before their playlist, a sign-out before the
- * removal), and what it answers when it works.
+ * Each write a try-out or locked organisation may still make, in an order that leaves every
+ * removal possible (the screen's message and player before the screen, a schedule and a layout
+ * before their playlist, a sign-out before the removal), and what it answers when it works: every
+ * `always` write, and sending an emergency message within the licence's limits, which its route
+ * judges (`route`; shared decision 5).
  */
+const SEND_EMERGENCY = 'POST /api/emergency-messages';
 const ALWAYS: readonly (readonly [string, number, Send])[] = [
   [
     'POST /api/emergency-messages/:id/clear',
@@ -603,7 +608,9 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
       return licenceRule(method, pattern);
     };
     for (const route of Object.keys(ACTIVE)) expect(ruleOf(route), route).toBe('active');
-    for (const [route] of ALWAYS) expect(ruleOf(route), route).toBe('always');
+    for (const [route] of ALWAYS) {
+      expect(ruleOf(route), route).toBe(route === SEND_EMERGENCY ? 'route' : 'always');
+    }
     for (const route of ROUTE) expect(ruleOf(route), route).toBe('route');
   });
 

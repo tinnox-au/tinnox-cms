@@ -49,6 +49,11 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     crossOrg: true,
     why: 'The alert check runs with no session and visits every organisation; organization is under the tenant policy. Returns ids only; every read of tenant data then runs inside withOrg.',
   },
+  'sec.displays_in_use()': {
+    returns: 'SETOF uuid',
+    crossOrg: false,
+    why: "Refuses to run without an organisation context and returns only ids of that organisation's displays: those with a player registration that is not revoked, or with a claimed pairing session that has not been past its expiry for a minute, each once, by the definition of sec.screens_in_use. It takes nothing from its caller and returns no other column. A sec function because tinnox_app has no rights on pairing_session, where a claim whose player has not collected its credential is: the parked screens are the screens in use after the first as many as the licences give, in the Screens list's order, and without the claims a parked screen would move up into a live screen's slot while that screen's replacement player waits to collect (0028; docs/licence-parked-screens-design.md section 3.6).",
+  },
   'sec.heartbeat_log_purge(integer)': {
     returns: 'integer',
     crossOrg: true,

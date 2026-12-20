@@ -137,8 +137,7 @@ const MAP_PUBLISH = new Set(['POST /api/wayfinding/maps/:id/publish']);
 
 /**
  * The writes the read-only rule never refuses (docs/licence-phase-1-build-spec.md section 6.1,
- * approvals 6 and 7: "look and remove"): every removal, and sending or clearing an emergency
- * message.
+ * approvals 6 and 7: "look and remove"): every removal, and clearing an emergency message.
  */
 const LICENCE_ALWAYS = new Set([
   'POST /api/displays/:id/revoke-player',
@@ -155,19 +154,23 @@ const LICENCE_ALWAYS = new Set([
   'POST /api/members/:id/sign-out',
   'POST /api/invites/:id/cancel',
   'DELETE /api/alert-recipients/:id',
-  'POST /api/emergency-messages',
   'POST /api/emergency-messages/:id/clear',
   'DELETE /api/wayfinding/maps/:id',
   'POST /api/wayfinding/maps/:id/withdraw',
   'POST /api/wayfinding/links/:id/revoke',
 ]);
 
-/** The writes whose route decides the licence itself, with an audit row (spec 6.2 and 6.3). */
+/**
+ * The writes whose route decides the licence itself, with an audit row (spec 6.2 and 6.3), and
+ * sending an emergency message, whose route judges the licence's limits on it (shared decision
+ * 5; docs/licence-parked-screens-design.md section 3.12).
+ */
 const LICENCE_ROUTE = new Set([
   'POST /api/displays/:id/claim',
   'POST /api/media',
   'POST /api/playlists/:id/publish',
   'POST /api/push',
+  'POST /api/emergency-messages',
   'POST /api/wayfinding/maps/:id/publish',
 ]);
 

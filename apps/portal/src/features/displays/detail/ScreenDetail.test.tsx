@@ -77,6 +77,8 @@ const PAIRED_STATUS: DeliveryStatusView = {
   staleAfterSeconds: 90,
   errors: [],
   summary: 'awaiting_player',
+  parked: false,
+  parkedFrom: null,
   asOf: T,
 };
 

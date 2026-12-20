@@ -21,6 +21,8 @@ const VIEW: DeliveryStatusView = {
   staleAfterSeconds: 60,
   errors: [],
   summary: 'in_sync',
+  parked: false,
+  parkedFrom: null,
   asOf: T,
 };
 

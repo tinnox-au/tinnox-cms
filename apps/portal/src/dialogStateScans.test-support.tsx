@@ -524,6 +524,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'move to folder dialog':
     'Not scanned: the failure of the move (patchMedia) and of its new folder.',
   'push dialog (plan)': 'Not scanned: the push dialog after a refused or lost push.',
+  'push dialog (a parked screen)':
+    'Not scanned: the push dialog after a refused or lost push, as for its plan scan.',
   'revoke player dialog':
     'Not scanned: held (its `busy` prop); the page owns the write and its notice.',
   'end pairing dialog (paired)': 'Not scanned: held (its `busy` prop); the page owns the write.',
@@ -533,5 +535,7 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'send emergency message dialog':
     'The panel sends nothing: its confirmation step sends, and is scanned in its states.',
   'send emergency message dialog, choosing screens':
+    'The panel sends nothing: its confirmation step sends, and is scanned in its states.',
+  'send emergency message dialog, limited by the licence':
     'The panel sends nothing: its confirmation step sends, and is scanned in its states.',
 };

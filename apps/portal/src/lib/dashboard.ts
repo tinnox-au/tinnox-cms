@@ -27,6 +27,7 @@ import {
   type ScreenStatusTone,
 } from './screenStatus.ts';
 import { DASHBOARD_NO_SCREENS, guidanceLine, PUSH_CARD, SETUP_PUSH_STEP } from './guidance.ts';
+import { isParkedPlanRow } from './screenStatusPush.ts';
 import { SCREEN_STATUS_FILTERS, type ScreenStatusFilter } from './screensList.ts';
 
 // ---------------------------------------------------------------------------
@@ -361,9 +362,9 @@ export function isEmptyOrganisation(overview: OverviewResponse): boolean {
 export type PushOverviewState =
   /** One or more screens have changes waiting. */
   | 'changes'
-  /** Nothing is waiting and nothing is blocked. */
+  /** Nothing is waiting, and nothing is blocked or parked. */
   | 'up_to_date'
-  /** Nothing can be pushed, and at least one screen is blocked. */
+  /** Nothing can be pushed, and at least one screen is blocked or parked. */
   | 'blocked_only'
   /** There are screens, and none has a playlist, a schedule or a layout assigned. */
   | 'nothing_assigned'
@@ -375,6 +376,11 @@ export interface PushOverview {
   readonly pending: number;
   /** Screens whose assigned content cannot be pushed as it is. */
   readonly blocked: number;
+  /**
+   * Screens with content that are parked: more screens are in use than licensed, and these were
+   * added last (docs/licence-parked-screens-design.md section 3.9). Not counted in `blocked`.
+   */
+  readonly parked: number;
   /** The first screens with changes waiting, in the plan's order. */
   readonly waiting: readonly PushPlanRow[];
   /** How many waiting screens are not in `waiting`. */
@@ -383,6 +389,8 @@ export interface PushOverview {
   readonly text: string;
   /** A sentence about the blocked screens, or null when there are none. */
   readonly blockedText: string | null;
+  /** A sentence about the parked screens, or null when there are none. */
+  readonly parkedText: string | null;
 }
 
 /**
@@ -392,7 +400,10 @@ export interface PushOverview {
 export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true): PushOverview {
   const pendingRows = plan.items.filter((row) => isPushPending(row.state));
   const pending = pendingRows.length;
-  const blocked = plan.items.filter((row) => row.state === 'blocked').length;
+  const parked = plan.items.filter(isParkedPlanRow).length;
+  const blocked = plan.items.filter(
+    (row) => row.state === 'blocked' && !isParkedPlanRow(row),
+  ).length;
   const assigned = plan.items.filter((row) => row.state !== 'nothing_assigned').length;
   const waiting = pendingRows.slice(0, Math.max(0, limit));
 
@@ -403,7 +414,7 @@ export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true):
     state = 'changes';
     headline = pending === 1 ? 'screen has changes waiting' : 'screens have changes waiting';
     text = guidanceLine(PUSH_CARD.changes, canPush);
-  } else if (blocked > 0) {
+  } else if (blocked > 0 || parked > 0) {
     state = 'blocked_only';
     headline = 'No changes can be pushed';
     text = 'No screen has changes that are ready to push.';
@@ -433,6 +444,11 @@ export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true):
       blocked === 0
         ? null
         : `${pluralCount(blocked, 'screen is', 'screens are')} blocked: the assigned content cannot be pushed as it is.`,
+    parked,
+    parkedText:
+      parked === 0
+        ? null
+        : `${pluralCount(parked, 'screen is', 'screens are')} parked: more screens are connected than licensed, so nothing new can be pushed to ${parked === 1 ? 'it' : 'them'}.`,
   };
 }
 

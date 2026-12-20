@@ -37,7 +37,7 @@ function sessionBody(csrfToken: string, as: { member?: string; org?: string } = 
     features: { webPages: false, wayfinding: false },
     licence: {
       state: 'active',
-      screens: { limit: 10, inUse: 0 },
+      screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
       licences: [
@@ -414,6 +414,11 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
   it.each([
     ['licence_required', TRYOUT],
     ['licence_limit_reached', LIMIT],
+    // An emergency message outside the licence's limits (parked screens, section 3.12).
+    [
+      'licence_restricted',
+      'This organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.',
+    ],
   ])('reloads the session once for a 409 %s, then rethrows', async (code, message) => {
     const { client, onLicenceRefused, onForbidden, onUnauthenticated } = await signedIn(() =>
       json(409, apiErrorBody(code, message)),
@@ -448,6 +453,14 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     expect(isLicenceRefusal(error)).toBe(true);
     expect(licence.onLicenceRefused).toHaveBeenCalledTimes(1);
     expect(licence.onLicenceRefused).toHaveBeenCalledWith('licence_required');
+
+    // A publish to a parked screen (parked screens, section 3.3) reloads it too, by its own code.
+    const parked = await signedIn(() => rejected('screen_parked'));
+    const parkedError = await rejection(
+      parked.client.requestNoContent({ method: 'POST', path: ROUTES.push, body: {} }),
+    );
+    expect(isLicenceRefusal(parkedError)).toBe(true);
+    expect(parked.onLicenceRefused).toHaveBeenCalledWith('screen_parked');
 
     const content = await signedIn(() => rejected('playlist_empty'));
     const other = await rejection(
@@ -489,6 +502,16 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     expect(answer.results.map((result) => result.outcome)).toEqual(['rejected', 'rejected']);
     expect(onLicenceRefused).toHaveBeenCalledTimes(1);
     expect(onLicenceRefused).toHaveBeenCalledWith('licence_required');
+  });
+
+  it('reloads it once for a push to a parked screen, by its code, and for licence_required first', async () => {
+    const parked = await signedIn(() => pushAnswer('screen_parked', null));
+    await createEndpoints(parked.client).push([DISPLAY], 'attempt-3');
+    expect(parked.onLicenceRefused).toHaveBeenCalledTimes(1);
+    expect(parked.onLicenceRefused).toHaveBeenCalledWith('screen_parked');
+    const both = await signedIn(() => pushAnswer('screen_parked', 'licence_required'));
+    await createEndpoints(both.client).push([DISPLAY], 'attempt-4');
+    expect(both.onLicenceRefused).toHaveBeenCalledWith('licence_required');
   });
 
   it('does not reload it for a push whose screens were rejected for their content, or pushed', async () => {

@@ -14,7 +14,7 @@ import {
   type BulkFailure,
   type BulkOutcome,
 } from '../../../lib/bulkOutcome.ts';
-import { pushIssueText } from '../../../lib/screenStatusPush.ts';
+import { isParkedPlanRow, pushIssueText } from '../../../lib/screenStatusPush.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { bulkWords, isWriteUnconfirmed, type WriteErrorWords } from '../../../lib/writeFailure.ts';
 import {
@@ -230,7 +230,7 @@ export function PushCard({ playlist, dirty, assign }: PushCardProps) {
                   </span>
                 </span>
                 <span className="tx-playlist-editor-push__state">
-                  <PushStatePill state={row.state} />
+                  <PushStatePill state={row.state} parked={isParkedPlanRow(row)} />
                 </span>
                 {row.state === 'blocked' && row.issues.length > 0 && (
                   <ul className="tx-playlist-editor-push__issues">

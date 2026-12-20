@@ -8,7 +8,13 @@ import {
   screenStatusKindOf,
   screenStatusTone,
 } from './screenStatus.ts';
-import { presentPushState, PUSH_STATE_PRESENTATIONS } from './screenStatusPush.ts';
+import {
+  isParkedPlanRow,
+  PARKED_TEXT,
+  presentPushRow,
+  presentPushState,
+  PUSH_STATE_PRESENTATIONS,
+} from './screenStatusPush.ts';
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const T = '2026-11-14T03:00:00.000Z';
@@ -28,6 +34,8 @@ function view(change: Partial<DeliveryStatusView> = {}): DeliveryStatusView {
     staleAfterSeconds: 60,
     errors: [],
     summary: 'in_sync',
+    parked: false,
+    parkedFrom: null,
     asOf: '2026-11-14T03:10:00.000Z',
     ...change,
   };
@@ -268,5 +276,43 @@ describe('push state wording', () => {
       const p = presentPushState(state);
       expect(`${p.label} ${p.detail}`.toLowerCase()).not.toMatch(/online|offline|display/);
     }
+  });
+});
+
+describe('a parked screen in the push plan (docs/licence-parked-screens-design.md section 3.9)', () => {
+  const PARKED = {
+    path: 'playlist',
+    message: 'This screen is parked.',
+    code: 'screen_parked',
+  } as const;
+  const EMPTY = {
+    path: 'playlist',
+    message: 'The playlist has no items.',
+    code: 'playlist_empty',
+  } as const;
+
+  it('is a blocked row whose only issues are screen_parked', () => {
+    expect(isParkedPlanRow({ state: 'blocked', issues: [PARKED] })).toBe(true);
+    expect(isParkedPlanRow({ state: 'blocked', issues: [PARKED, PARKED] })).toBe(true);
+    // Content with problems of its own stays blocked: there is something to fix.
+    expect(isParkedPlanRow({ state: 'blocked', issues: [PARKED, EMPTY] })).toBe(false);
+    expect(isParkedPlanRow({ state: 'blocked', issues: [EMPTY] })).toBe(false);
+    expect(isParkedPlanRow({ state: 'blocked', issues: [] })).toBe(false);
+    for (const state of PUSH_STATES.filter((s) => s !== 'blocked')) {
+      expect(isParkedPlanRow({ state, issues: [PARKED] })).toBe(false);
+    }
+  });
+
+  it('reads "Parked" in the warning tone, never "Blocked" and never "fix"', () => {
+    const p = presentPushRow({ state: 'blocked', issues: [PARKED] });
+    expect([p.state, p.label, p.tone]).toEqual(['blocked', 'Parked', 'warn']);
+    // Not the badge's sentence, which the screen page shows beside the push state already.
+    expect(p.detail).not.toBe(PARKED_TEXT);
+    expect(p.detail).toBe(
+      'Nothing is wrong with the assigned content: it can be pushed to this screen once the screen is no longer parked.',
+    );
+    expect(p.detail.toLowerCase()).not.toMatch(/fix|problem|display/);
+    expect(presentPushRow({ state: 'blocked', issues: [PARKED, EMPTY] }).label).toBe('Blocked');
+    expect(presentPushRow({ state: 'changes', issues: [] })).toEqual(presentPushState('changes'));
   });
 });

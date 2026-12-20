@@ -139,6 +139,8 @@ const statusView = (o: Record<string, unknown> = {}) => ({
   staleAfterSeconds: 60,
   errors: [],
   summary: 'unpaired',
+  parked: false,
+  parkedFrom: null,
   asOf: NOW,
   ...o,
 });
@@ -848,6 +850,19 @@ describe('displays', () => {
     }
     expect(ok(DisplayPatchSchema, { assignedLayoutId: 'none' })).toBe(false);
     expect(ok(DisplayPatchSchema, { assignedLayout: { id: U(80), name: 'Band' } })).toBe(false);
+  });
+
+  it('says of each display whether it is parked, and from when it will be (parked screens, sections 3.1 and 3.10)', () => {
+    const list = (view: Record<string, unknown>) =>
+      ok(DeliveryStatusListResponseSchema, { items: [view] });
+    expect(list(statusView({ parked: true }))).toBe(true);
+    expect(list(statusView({ parkedFrom: NOW }))).toBe(true);
+    expect(list(statusView({ parked: 'yes' }))).toBe(false);
+    expect(list(statusView({ parkedFrom: 'next week' }))).toBe(false);
+    const { parked: _parked, ...withoutParked } = statusView();
+    const { parkedFrom: _from, ...withoutFrom } = statusView();
+    expect(list(withoutParked)).toBe(false);
+    expect(list(withoutFrom)).toBe(false);
   });
 
   it('lists the status of every display', () => {

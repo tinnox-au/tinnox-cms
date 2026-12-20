@@ -338,6 +338,16 @@ describe('the push state after an assignment', () => {
     expect(canPushAfterAssign(3, view)).toBe(true);
   });
 
+  it('names the screens blocked only because they are parked (parked screens, section 3.9)', () => {
+    const parked: PushPlanRow = {
+      ...row(A, 'blocked', PLAYLIST),
+      issues: [{ code: 'screen_parked', path: 'playlist', message: 'This screen is parked.' }],
+    };
+    const view = assignPushView([A, B], plan(parked, row(B, 'blocked', PLAYLIST)), PLAYLIST);
+    expect(view.stateById.get(A)).toBe('blocked');
+    expect([...view.parkedIds]).toEqual([A]);
+  });
+
   it('is partly known while only some rows have caught up', () => {
     const mixed = plan(row(A, 'changes', PLAYLIST), row(B, 'up_to_date', OTHER_PLAYLIST));
     const view = assignPushView([A, B], mixed, PLAYLIST);

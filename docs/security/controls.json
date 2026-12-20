@@ -439,6 +439,14 @@
       "proof": "test"
     },
     {
+      "id": "B26.6",
+      "title": "Licences, parked screens: while an active organisation has more screens in use than licences, the screens it added last, as many as it is over, take no new publication (publish and push refuse each with screen_parked and its audit row; the push plan shows it blocked); a screen whose new player has not collected its credential keeps its place, so free replacements rotate nothing; a message that reaches a parked screen, and every message of a try-out or locked organisation, is limited to the highest severity, at most 60 minutes and 3 in 24 hours; and a coming drop of the limit is announced 14 days ahead with the screens it will park",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1210,7 +1218,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:574",
+      "source": "packages/db/src/sec.ts:592",
       "threats": [
         "T1"
       ],
@@ -1576,7 +1584,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:761",
+      "source": "apps/api/src/auth/permissions.ts:765",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2293,7 +2301,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:666",
+      "source": "scripts/lib/provision.ts:667",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2332,7 +2340,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "packages/contracts/src/errors.ts:70",
+      "source": "packages/contracts/src/errors.ts:75",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2368,7 +2376,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:418",
+      "source": "apps/api/src/auth/permissions.ts:422",
       "controls": [
         "B16"
       ],
@@ -2382,7 +2390,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:418",
+      "source": "apps/api/src/auth/permissions.ts:422",
       "controls": [
         "B16"
       ],
@@ -2504,7 +2512,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:496",
+      "source": "apps/portal/src/pageScans.test-support.tsx:498",
       "reviewBy": "2027-02-19"
     },
     {
@@ -3039,15 +3047,16 @@
       "findings": [
         "RES-136"
       ],
-      "reason": "The licence is read without a lock in five places: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssues). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\" just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
+      "reason": "The licence is read without a lock in six places: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssuesFor), and the parked decision of publish, push, the push plan, the status view and an emergency message's limits (readParking; docs/licence-parked-screens-design.md section 3.8). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\", or a screen as live, just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. Under a limit that holds still a screen can leave the parked set but never enter it, so the parked decision adds no window of its own. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start). That acceptance covers the gate and the claim only. Upload, publish and push read the licence the same way since slice S8, so slice S11 named them here too, pending Michael's confirmation: until he confirms, those three places are recorded, not accepted",
+      "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:684",
+      "source": "apps/api/src/auth/permissions.ts:688",
       "controls": [
         "B26.1",
         "B26.2",
-        "B26.3"
+        "B26.3",
+        "B26.6"
       ],
       "threats": [
         "T23"
@@ -3062,7 +3071,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:201",
+      "source": "apps/api/src/licence.ts:230",
       "controls": [
         "B26.2",
         "B6"
@@ -3077,13 +3086,14 @@
       "findings": [
         "RES-138"
       ],
-      "reason": "Until parked screens are built (deferred by Michael on 2026-12-17 to a later phase with its own design and approvals; slice S10 of docs/licence-phase-1-build-spec.md is not designed), an active organisation with more screens connected than licensed (a licence ended, or was replaced by a smaller one, while its screens were connected) can still publish and push to every connected screen; it cannot connect another (spec sections 3.6 and 9). Publish and push judge the licence's state, not its count; a try-out or locked organisation publishes nothing (B26.3). Staff's tool prints a WARNING line after every licence change and in licence-list whenever more screens are connected than the limit, which is 0 in try-out and locked, so only a WARNING beside an active state is this residual; the portal's Screens page shows the count over the limit with a notice.",
+      "reason": "Parked screens are built (B26.6; docs/licence-parked-screens-design.md): publish and push refuse a parked screen with screen_parked. Three things stay open. (1) A parked screen keeps its last publication with no end date until the e-mail phase ships the hold Michael decided on 2026-12-18 (shared decision 4, PR 199's rule 6(d): a holding screen 30 days after a warning e-mail about that screen), and in production until the mail provider review finishes (shared decision 16), so one paid licence can keep many parked screens showing content that does not change. (2) A parked screen shows its last publication as it plays: a web page item shows the page as it is now, so an organisation over its limit can still change what a parked screen shows through a page it controls, where TINNOX has switched web pages on for it. (3) Emergency messages reach parked screens within shared decision 5's limits (the highest severity, at most 60 minutes, at most 3 in 24 hours, checked when a message is sent); one sent before a screen was parked runs to its own end, at most 24 hours.",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 18 of section 10 of docs/licence-phase-1-build-spec.md (until slice S10, an organisation over its limit can still publish to every connected screen; accept until S10), recorded at the start of that section; and Michael, 2026-12-17 chat, asked whether to design parked screens (slice S10) now: \"Ok defer it\", so S10 moves to a later phase with its own design and approvals and the limit stays accepted until then (the same record)",
-      "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/publishing.ts:1158",
+      "acceptedBy": "Michael, 2026-12-18 chat: the shared decisions of the later licence phases, \"Approve all\" (shared decision 4: \"PR #199's rule 6(d) stands. Parked screens are built first and keep playing their old content. The e-mail phase then adds the parked screen's own warning e-mail, and the holding screen 30 days after it\"; shared decision 5, the limits on an emergency message; shared decision 15, the review date); and, asked \"Approve the open parked-screens items as recommended, so its build can start?\": \"Approve all\", which accepts item 18 of section 9 of docs/licence-parked-screens-design.md (RES-138 narrowed, not retired, to these three)",
+      "acceptedOn": "2026-12-18",
+      "source": "apps/api/src/licence.ts:323",
       "controls": [
-        "B26.3"
+        "B26.3",
+        "B26.6"
       ],
       "threats": [
         "T23"

@@ -70,7 +70,7 @@ import {
   lockDisplayForPublish,
   planDraft,
   publicationRejected,
-  readLicenceIssues,
+  readLicenceIssuesFor,
   webPagesEnabledFor,
   type PublicationRow,
 } from '../publishing.ts';
@@ -724,7 +724,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
    * While the organisation is in try-out or its licences have ended (licence spec 6.3), a new
    * publish is rejected (422 publication_rejected, the one issue `licence_required`) after the
    * screen and the playlist were found, so another organisation's id still answers the 404 of an
-   * unknown one; a repeat of a publication already made under the key is replayed as before.
+   * unknown one; a repeat of a publication already made under the key is replayed as before. A
+   * publish to a parked screen is rejected the same way with the one issue `screen_parked`
+   * (docs/licence-parked-screens-design.md section 3.3), and nothing is assigned.
    */
   app.post(
     ROUTES.playlistPublishPattern,
@@ -778,9 +780,10 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             'The playlist',
           );
           // The licences, read without a lock (RES-136), once both were found (spec 6.3): a
-          // try-out or locked organisation's publish is rejected with licence_required and its
-          // failed publication.create row, before the content is judged.
-          const refusedByLicence = await readLicenceIssues(tx, ctx, 'playlist');
+          // try-out or locked organisation's publish is rejected with licence_required, and a
+          // publish to a parked screen with screen_parked (parked screens, section 3.3), each
+          // with its failed publication.create row, before the content is judged.
+          const refusedByLicence = await readLicenceIssuesFor(tx, ctx, displayId, 'playlist');
           if (refusedByLicence.length > 0) {
             return {
               value: refuse(publicationRejected(refusedByLicence)),
