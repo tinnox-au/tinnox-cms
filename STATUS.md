@@ -81,7 +81,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
-| CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
 
 ## Done, last 14 days
 
@@ -93,6 +92,7 @@ None.
 | CMS-126 | 20 Dec | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | #229 |
 | CMS-125 | 20 Dec | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | #227 |
 | CMS-124 | 20 Dec | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
+| CMS-123 | 20 Dec | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | #223 |
 | CMS-122 | 20 Dec | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
 | CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
 | CMS-105 | 20 Dec | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
@@ -666,6 +666,9 @@ Merged with all 13 checks green, including the four e2e parts. The new component
 
 ### CMS-123
 from: CMS-121
+
+**Evidence**
+PR 223 merged 20 Dec; the flaky-test register is empty again
 
 ### CMS-124
 
