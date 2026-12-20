@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { DisplayIdSchema, MediaIdSchema, PublicationIdSchema, UtcTimestampSchema } from './ids.ts';
+import {
+  DisplayIdSchema,
+  MediaIdSchema,
+  PublicationIdSchema,
+  UtcTimestampSchema,
+  UuidSchema,
+} from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { EmergencyHeartbeatAckSchema, EmergencyHeartbeatMessageSchema } from './emergency.ts';
 import { ManifestSchema } from './manifest.ts';
@@ -66,8 +72,10 @@ export const REDACTED_QUERY_PARAMS = ['sig'] as const;
 export const REDACTED_HEADERS = ['authorization', 'cookie', 'set-cookie', 'x-csrf-token'] as const;
 
 export const HEARTBEAT_SCHEMA_VERSION = 1;
-/** Version 2: emergency messages (CMS-14). The Linux device telemetry is version 3. */
+/** Version 2: emergency messages (CMS-14). */
 export const HEARTBEAT_SCHEMA_VERSION_V2 = 2;
+/** Version 3: version 2 and the page's run (docs/licence-copied-players-design.md section 6.1). */
+export const HEARTBEAT_SCHEMA_VERSION_V3 = 3;
 
 export const PLAYER_STATES = ['idle', 'playing', 'error'] as const;
 export const PlayerStateSchema = z.enum(PLAYER_STATES);
@@ -200,10 +208,29 @@ export const HeartbeatV2Schema = z
   .superRefine(checkHeartbeatBody);
 export type HeartbeatV2 = z.infer<typeof HeartbeatV2Schema>;
 
+/**
+ * `POST /player/heartbeat`, version 3: version 2 and `run`, the random id the page drew when it
+ * started and keeps in memory only. Two pages that send one credential in turn show up as runs
+ * that return (docs/licence-copied-players-design.md section 6). The reply is the version 2 reply.
+ * A server without version 3 refuses it with 400, and the player then sends version 2, asking in
+ * version 3 again once an hour.
+ */
+export const HeartbeatV3Schema = z
+  .object({
+    schemaVersion: z.literal(HEARTBEAT_SCHEMA_VERSION_V3),
+    ...heartbeatFields.shape,
+    emergency: EmergencyHeartbeatAckSchema.nullable(),
+    run: UuidSchema,
+  })
+  .strict()
+  .superRefine(checkHeartbeatBody);
+export type HeartbeatV3 = z.infer<typeof HeartbeatV3Schema>;
+
 /** Any heartbeat version the contract knows. */
 export const HeartbeatSchema = z.discriminatedUnion('schemaVersion', [
   HeartbeatV1Schema,
   HeartbeatV2Schema,
+  HeartbeatV3Schema,
 ]);
 export type Heartbeat = z.infer<typeof HeartbeatSchema>;
 

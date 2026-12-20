@@ -1,0 +1,123 @@
+import type { Heartbeat } from '@tinnox/contracts';
+
+// Copied players: two pages that send one device credential in turn
+// (docs/licence-copied-players-design.md section 6.3). A page draws a random run id when it
+// starts; a run that comes back after another run reported is a return, and ten returns within
+// ten minutes mean copies are seen.
+
+/** Runs older than this are forgotten, and a count older than this starts again. */
+export const RUN_WINDOW_MS = 10 * 60_000;
+/** Returns within one window that mean copies are seen. */
+export const RUN_RETURNS_THRESHOLD = 10;
+/** Runs remembered: more copies than this in a strict cycle never return (section 7). */
+export const RECENT_RUNS_MAX = 16;
+/** An episode ends after this long without copies seen. */
+export const COPIES_EPISODE_GAP_MS = 24 * 60 * 60_000;
+
+/** What the server remembers about a display's runs (table display_delivery). */
+export interface RunState {
+  /** The registration the runs belong to: `reporting_registration_id`. */
+  readonly registrationId: string | null;
+  /** Newest first, no repeats; null is a report without a run ("none"). */
+  readonly recentRuns: readonly (string | null)[];
+  /** Server time of each run's latest report, the same length as `recentRuns`. */
+  readonly recentRunsAt: readonly Date[];
+  readonly runReturns: number;
+  /** Start of the current window, or null before the first return. */
+  readonly runReturnsSince: Date | null;
+  /** Start of the current episode. */
+  readonly copiesFirstSeenAt: Date | null;
+  /** Latest time the threshold was met. */
+  readonly copiesLastSeenAt: Date | null;
+}
+
+export const EMPTY_RUN_STATE: RunState = Object.freeze({
+  registrationId: null,
+  recentRuns: Object.freeze([]),
+  recentRunsAt: Object.freeze([]),
+  runReturns: 0,
+  runReturnsSince: null,
+  copiesFirstSeenAt: null,
+  copiesLastSeenAt: null,
+});
+
+export interface RunEvent {
+  /** Registration authenticated by the device credential, never taken from the body. */
+  readonly registrationId: string;
+  /** The report's run (`runOf`), or null for a report without one. */
+  readonly run: string | null;
+  /** Server clock at receipt. No player time takes part. */
+  readonly receivedAt: Date;
+}
+
+/**
+ * The run a report names, or null: versions 1 and 2 have none. Lower case, as PostgreSQL writes a
+ * uuid, so one run is one value whatever case the player sent.
+ */
+export function runOf(report: Heartbeat): string | null {
+  return 'run' in report ? report.run.toLowerCase() : null;
+}
+
+/**
+ * Applies one report's run to the stored state (section 6.3, steps 1 to 7). The caller runs it
+ * only for a report that passed every check that can refuse it, whether the report was accepted
+ * or ignored as stale. It never mutates its input.
+ */
+export function reduceRuns(current: RunState, event: RunEvent): RunState {
+  const now = event.receivedAt.getTime();
+  const x = event.run;
+  // 1. A new registration starts afresh.
+  const start = current.registrationId === event.registrationId ? current : EMPTY_RUN_STATE;
+  // 2. Forget runs older than the window.
+  const runs: (string | null)[] = [];
+  const runsAt: Date[] = [];
+  start.recentRuns.forEach((r, i) => {
+    const at = start.recentRunsAt[i];
+    if (at !== undefined && now - at.getTime() <= RUN_WINDOW_MS) {
+      runs.push(r);
+      runsAt.push(at);
+    }
+  });
+  // 3 and 4. A return: a run other than the previous one, seen within the window.
+  const isReturn = runs[0] !== x && runs.includes(x);
+  let runReturns = start.runReturns;
+  let runReturnsSince = start.runReturnsSince;
+  if (isReturn) {
+    if (runReturnsSince === null || now - runReturnsSince.getTime() > RUN_WINDOW_MS) {
+      runReturns = 1;
+      runReturnsSince = event.receivedAt;
+    } else {
+      runReturns += 1;
+    }
+  }
+  // 5. The run moves to the front; the oldest beyond the limit is dropped.
+  const at = runs.indexOf(x);
+  if (at !== -1) {
+    runs.splice(at, 1);
+    runsAt.splice(at, 1);
+  }
+  runs.unshift(x);
+  runsAt.unshift(event.receivedAt);
+  // 6. Copies seen; a new episode after a day without.
+  let copiesFirstSeenAt = start.copiesFirstSeenAt;
+  let copiesLastSeenAt = start.copiesLastSeenAt;
+  if (isReturn && runReturns >= RUN_RETURNS_THRESHOLD) {
+    if (
+      copiesFirstSeenAt === null ||
+      copiesLastSeenAt === null ||
+      now - copiesLastSeenAt.getTime() > COPIES_EPISODE_GAP_MS
+    ) {
+      copiesFirstSeenAt = event.receivedAt;
+    }
+    copiesLastSeenAt = event.receivedAt;
+  }
+  return {
+    registrationId: event.registrationId,
+    recentRuns: runs.slice(0, RECENT_RUNS_MAX),
+    recentRunsAt: runsAt.slice(0, RECENT_RUNS_MAX),
+    runReturns,
+    runReturnsSince,
+    copiesFirstSeenAt,
+    copiesLastSeenAt,
+  };
+}
