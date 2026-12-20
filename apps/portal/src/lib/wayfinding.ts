@@ -341,6 +341,9 @@ export function filesTooLarge(sizes: readonly number[]): boolean {
 
 export const TOO_LARGE_MESSAGE = `The files are larger than ${String(WAYFINDING_V2_LIMITS.maxDocumentBytes / 1024 / 1024)} MiB together, more than any map may be. Export the map again without photos or other data it does not need.`;
 
+export const READ_FAILED_MESSAGE =
+  'The browser could not read the files. Check they are still where you chose them from, then choose them again.';
+
 const fault = (message: string, where = WHOLE_MAP): MapFinding => ({
   key: `file:${where}:${message}`,
   where,

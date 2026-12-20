@@ -1290,6 +1290,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               map={wayfindingMap(1, { publishedVersionId: wayfindingVersion(1).id })}
               onClose={noop}
               onChanged={noop}
+              onStale={noop}
               returnFocus="opener"
             />
           </Host>

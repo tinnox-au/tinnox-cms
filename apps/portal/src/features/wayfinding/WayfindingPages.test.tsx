@@ -12,7 +12,11 @@ import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
 import { ApiRequestError } from '../../api/client.ts';
-import { PUBLISH_CONFIRMATION_SENTENCE, WAYFINDING_OFF } from '../../lib/wayfinding.ts';
+import {
+  PUBLISH_CONFIRMATION_SENTENCE,
+  READ_FAILED_MESSAGE,
+  WAYFINDING_OFF,
+} from '../../lib/wayfinding.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
@@ -290,6 +294,27 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
     }
   });
 
+  it('chooses its sentences by role alone, also with the switch off (L1)', async () => {
+    serve(MAP, [], []);
+    const screen = await openMap('editor', false);
+    await shows(
+      screen.getByTestId('wayfinding-no-versions'),
+      'Import the map file to make a draft.',
+    );
+    await shows(screen.getByTestId('wayfinding-no-links'), 'Make a link, then print its code');
+  });
+
+  it.each([
+    ['editor', 'To stop it, revoke the link.'],
+    ['viewer', 'An editor revokes the link to stop it.'],
+  ] as const)('tells %s who may stop a link, under its address (L2)', async (role, sentence) => {
+    serve();
+    const screen = await openMap(role);
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
+    await shows(screen.getByTestId('wayfinding-code-dialog'), sentence);
+  });
+
   it('never shows a link’s token outside its code dialog', async () => {
     serve();
     const screen = await openMap('owner');
@@ -316,6 +341,20 @@ describe('import and publish', () => {
       .element(dialog.getByTestId('wayfinding-import-submit'))
       .toHaveAttribute('aria-disabled', 'true');
     expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('says when the browser could not read the file, and lets the same file be chosen again (L5)', async () => {
+    serve(MAP, [PUBLISHED]);
+    vi.spyOn(File.prototype, 'text').mockRejectedValueOnce(new Error('gone'));
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    const input = dialog.getByTestId('wayfinding-import-file');
+    await userEvent.upload(input, mapFile(inventedMap()));
+    await shows(dialog.getByTestId('wayfinding-import-faults'), READ_FAILED_MESSAGE);
+    expect((input.element() as HTMLInputElement).value).toBe('');
+    await userEvent.upload(input, mapFile(inventedMap()));
+    await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
   });
 
   it('lists the server’s refusal the same way', async () => {
@@ -427,6 +466,16 @@ describe('import and publish', () => {
       PUBLISHED.id,
       expect.anything(),
     );
+  });
+
+  it('says the published places could not be read, not that nothing is published (L3)', async () => {
+    serve();
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('offline'));
+    const screen = await openMap('editor');
+    await screen.getByTestId('wayfinding-make-link').click();
+    const dialog = screen.getByTestId('wayfinding-link-dialog');
+    await shows(dialog, 'they are loading or could not be read');
+    await expect.element(dialog.getByTestId('wayfinding-link-start')).toBeDisabled();
   });
 
   it('never reads a document for a Viewer, who may not see hidden features', async () => {
@@ -550,6 +599,29 @@ describe('links, withdraw and delete', () => {
     await screen.getByTestId('wayfinding-version-withdraw').click();
     await screen.getByTestId('wayfinding-withdraw-dialog-confirm').click();
     expect(api.withdrawWayfindingMap).toHaveBeenCalledWith(MAP.id, PUBLISHED.id);
+  });
+
+  it('after a withdrawal refused as stale loads the map again and says what changed (L4)', async () => {
+    serve();
+    api.withdrawWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'stale',
+        message: 'Another version was published or withdrawn after this page was loaded.',
+        requestId: 'req_3',
+        fromApi: true,
+      }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-withdraw').click();
+    // Meanwhile someone withdrew the map.
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: null });
+    api.listWayfindingVersions.mockResolvedValue([DRAFT, { ...PUBLISHED, status: 'earlier' }]);
+    await screen.getByTestId('wayfinding-withdraw-dialog-confirm').click();
+    await expect.element(screen.getByTestId('wayfinding-withdraw-dialog')).not.toBeVisible();
+    await expect
+      .element(screen.getByTestId('wayfinding-changed'))
+      .toHaveTextContent('The map was withdrawn meanwhile: visitors see nothing now.');
   });
 
   it('deletes a map only after saying it is permanent and that every printed code stops for good', async () => {

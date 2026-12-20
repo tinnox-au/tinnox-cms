@@ -78,17 +78,17 @@ interface MapView {
   readonly links: readonly WayfindingLinkDto[];
 }
 
-/** What a reload after a publish refused as stale (409) found had changed, said once. */
+/** What a reload after a publish or withdrawal refused as stale (409) found had changed, said once. */
 function changeNote(before: string | null, after: MapView): string {
   const now = after.map.publishedVersionId;
   if (before === now) {
-    return 'Another publish or a withdrawal came first. Check what visitors see now before you publish.';
+    return 'Another publish or a withdrawal came first. Check what visitors see now before you go on.';
   }
   if (now === null) return 'The map was withdrawn meanwhile: visitors see nothing now.';
   const version = after.versions.find((item) => item.id === now);
   return version === undefined
     ? 'Another version was published meanwhile.'
-    : `Another version was published meanwhile: the one imported ${formatTimestamp(version.importedAt)}. Check it before you publish again.`;
+    : `Another version was published meanwhile: the one imported ${formatTimestamp(version.importedAt)}. Check it before you go on.`;
 }
 
 /**
@@ -105,9 +105,13 @@ export function WayfindingMapPage() {
   const toast = useToast();
   const session = useSession();
   const on = session.features.wayfinding;
-  const canWrite = useCan('map.write') && on;
-  const canPublish = useCan('map.publish') && on;
-  const canLink = useCan('map.link') && on;
+  // The role alone chooses the role sentences; the switch only hides the controls (W16).
+  const mayWrite = useCan('map.write');
+  const mayPublish = useCan('map.publish');
+  const mayLink = useCan('map.link');
+  const canWrite = mayWrite && on;
+  const canPublish = mayPublish && on;
+  const canLink = mayLink && on;
   const canRemove = useCan('map.write', 'remove');
   const canRevoke = useCan('map.link', 'remove');
 
@@ -485,13 +489,13 @@ export function WayfindingMapPage() {
           />
           {versions.length === 0 ? (
             <p className="tx-wf-card-note" data-testid="wayfinding-no-versions">
-              {guidanceText(MAP_NO_VERSIONS, canWrite)}
+              {guidanceText(MAP_NO_VERSIONS, mayWrite)}
             </p>
           ) : (
             <>
               {draftWaiting && (
                 <p className="tx-wf-card-note" data-testid="wayfinding-draft-waiting">
-                  {guidanceText(MAP_DRAFT_WAITING, canPublish)}
+                  {guidanceText(MAP_DRAFT_WAITING, mayPublish)}
                 </p>
               )}
               <DataTable
@@ -528,7 +532,7 @@ export function WayfindingMapPage() {
           />
           {links.length === 0 ? (
             <p className="tx-wf-card-note" data-testid="wayfinding-no-links">
-              {guidanceText(MAP_NO_LINKS, canLink)}
+              {guidanceText(MAP_NO_LINKS, mayLink)}
             </p>
           ) : (
             <DataTable
@@ -595,6 +599,7 @@ export function WayfindingMapPage() {
           if (answer !== null) toast.success(`${answer.name} withdrawn`);
           reload();
         }}
+        onStale={reloadAfterStale}
         returnFocus="opener"
       />
       <DeleteMapDialog

@@ -9,11 +9,6 @@ const WITHDRAW_WORDS: WriteErrorWords = {
   unconfirmed: 'The withdrawal could not be confirmed',
   reread:
     'The map is read again: if it no longer shows a published version, it was withdrawn. Withdrawing again is safe: it names the version you saw, so it changes nothing twice.',
-  stale: {
-    title: 'What visitors see has changed since this page was loaded',
-    detail:
-      'Another version was published or withdrawn meanwhile. Nothing was changed. The map is read again: check what is published now.',
-  },
 };
 
 export interface WithdrawMapDialogProps {
@@ -22,6 +17,11 @@ export interface WithdrawMapDialogProps {
   readonly onClose: () => void;
   /** After the server answered, or an answer that says the map may have changed. */
   readonly onChanged: (map: WayfindingMapDto | null) => void;
+  /**
+   * Another publish or a withdrawal came first (409 `stale`): the dialog closes, and the page
+   * reads the map again and says what changed, as after a stale publish.
+   */
+  readonly onStale: () => void;
   readonly returnFocus: ReturnFocus;
 }
 
@@ -35,6 +35,7 @@ export function WithdrawMapDialog({
   map,
   onClose,
   onChanged,
+  onStale,
   returnFocus,
 }: WithdrawMapDialogProps) {
   const [shown, setShown] = useState(map);
@@ -60,6 +61,11 @@ export function WithdrawMapDialog({
       (reason: unknown) => {
         setBusy(false);
         const next = writeFailureOf(reason);
+        if (next.kind === 'stale') {
+          onClose();
+          onStale();
+          return;
+        }
         setFailure(next);
         if (next.kind !== 'refused') onChanged(null);
       },

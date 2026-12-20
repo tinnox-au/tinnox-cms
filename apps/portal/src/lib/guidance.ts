@@ -369,6 +369,13 @@ export const MAP_NO_LINKS: Guided = {
   otherwise: 'An editor makes links and prints their codes.',
 };
 
+/** Under a link's address, in the code dialog: who may stop the link (`map.link`, remove). */
+export const LINK_ADDRESS_KEY: Guided = {
+  fact: 'Share the address only where the code may be seen.',
+  action: 'To stop it, revoke the link.',
+  otherwise: 'An editor revokes the link to stop it.',
+};
+
 /** The public title in the details dialog, for a reader who may not change it (W4). */
 export const MAP_PUBLIC_TITLE_HINT: Guided = {
   fact: 'Visitors see this title at the top of the map.',
