@@ -17,6 +17,7 @@ import {
 } from './core/session.ts';
 import { pickerLevels, placeDetail } from './core/places.ts';
 import { checkSite } from './core/site.ts';
+import { DEVELOPER_TEXT } from './developer-text.ts';
 import { stepsSignature } from './core/steps.ts';
 import type { PositionWatch } from './platform/geolocation.ts';
 import type { LinkLoad, PageLoad } from './platform/page-source.ts';
@@ -37,8 +38,8 @@ export interface AppDependencies {
   /** The page's own host, shown under the title: it is where the visitor can see they are. */
   readonly host: string;
   /**
-   * True in the development server only: then, and only then, the page shows what the checker
-   * and the open said. A visitor's page shows a fixed sentence.
+   * True in `vite dev` and the files build only (src/developer-text.ts): then, and only then, the
+   * page shows what the checker and the open said. A visitor's page shows a fixed sentence.
    */
   readonly development: boolean;
   readonly positionWatch: PositionWatch;
@@ -373,7 +374,10 @@ export function startApp(deps: AppDependencies): void {
   const showProblems = (intro: string, lines: readonly string[]) => {
     dispatch({ type: 'map_failed' });
     problemIntro.textContent = intro;
-    problemList.replaceChildren(...(lines.length === 0 ? [] : [findingList(lines)]));
+    // The public build has no list at all (src/developer-text.ts).
+    problemList.replaceChildren(
+      ...(!DEVELOPER_TEXT || lines.length === 0 ? [] : [findingList(lines)]),
+    );
     problems.hidden = false;
     // The heading takes focus, so a screen reader reads it and the sentence under it (the one
     // live region of the page is in the status panel, which a message hides).
@@ -402,7 +406,7 @@ export function startApp(deps: AppDependencies): void {
   };
 
   const showWarnings = (lines: readonly string[]) => {
-    if (lines.length === 0) return;
+    if (!DEVELOPER_TEXT || lines.length === 0) return;
     warningSummary.textContent = `${lines.length} warning${lines.length === 1 ? '' : 's'} about the map`;
     warningList.replaceChildren(findingList(lines));
     warnings.hidden = false;
@@ -563,6 +567,11 @@ export function startApp(deps: AppDependencies): void {
     if (load.kind === 'link') {
       if (deps.development) showWarnings(load.warnings);
       showMap(load.checked, load);
+      return;
+    }
+    // The files mode, which the public build does not have (page-source.ts never gives it there).
+    if (!DEVELOPER_TEXT) {
+      showMessage('cannot_show', []);
       return;
     }
     if (load.kind === 'unreadable') {

@@ -1426,6 +1426,7 @@ describe("MapLibre's own sinks in the wayfinding page", { timeout: 30_000 }, () 
     /^Do not load MapLibre's right-to-left text plugin \(setRTLTextPlugin\): .*textContent/;
   const PROTOCOL =
     /^Do not register a loader for MapLibre's requests \(addProtocol\): .*loadMap of apps\/wayfinding-web\/src\/platform\/map-source\.ts/;
+  const ATTRIBUTION = /^Do not give MapLibre an attribution \(.*textContent\.$/;
 
   // Source, a transport file, a test file and test support.
   const WAYFINDING_PATHS = [
@@ -1463,6 +1464,14 @@ describe("MapLibre's own sinks in the wayfinding page", { timeout: 30_000 }, () 
         IMPORT_SCRIPT,
       ],
       ["void (await import('maplibre-gl')).setRTLTextPlugin;", RTL],
+      // The HTML MapLibre makes of an attribution (review of phase 0, step 2.6).
+      ["map.addSource('x', { type: 'geojson', data, attribution: name });", ATTRIBUTION],
+      ["const source = { 'attribution': name };", ATTRIBUTION],
+      ['new MapLibreMap({ container, customAttribution: name });', ATTRIBUTION],
+      ['new MapLibreMap({ container, attributionControl: true });', ATTRIBUTION],
+      ['new MapLibreMap({ container, attributionControl: { compact: true } });', ATTRIBUTION],
+      ["import { AttributionControl } from 'maplibre-gl'; void AttributionControl;", ATTRIBUTION],
+      ['map.addControl(new maplibre.AttributionControl());', ATTRIBUTION],
     ])(`${path}: flags %s`, async (code, message) => {
       await expectOne(path, code, message);
     });

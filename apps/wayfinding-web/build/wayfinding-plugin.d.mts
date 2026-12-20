@@ -44,13 +44,31 @@ export function assertNoInlineScript(html: string): void;
  */
 export function assertPolicyMeta(html: string): void;
 export function assertNoMapFile(files: readonly string[]): void;
+/** Text of the page's developer paths, which the public build holds none of. */
+export const DEVELOPER_TEXT_MARKERS: readonly string[];
+/** Text of the portal's and the API's route and role tables, which no build holds. */
+export const FOREIGN_TABLE_MARKERS: readonly string[];
+/** Throws when a built script or page holds a foreign table, or developer text in the public build. */
+export function assertBuildText(
+  files: readonly string[],
+  read: (file: string) => string,
+  developerText: boolean,
+): void;
+/** Shipped licence file name to [package, file in the package]. */
+export const LICENCE_FILES: Readonly<Record<string, readonly [string, string]>>;
 
 /**
  * - Sets SECURITY_HEADERS on every response of `vite dev` and `vite preview`.
  * - Serves /map/roads.geojson, /map/places.geojson and /map/areas.geojson from `mapDir` there,
  *   with Cache-Control: no-store; every other /map/ path, and a map file that is a symbolic
  *   link, is 404. /map/site.json is `site.json` of `siteDir` when it is set, and 404 otherwise.
+ * - Ships LICENCE_FILES with the build.
  * - Fails the build when index.html, as written or as built, fails assertPolicyMeta or
- *   assertNoInlineScript, or when the output holds a map file.
+ *   assertNoInlineScript, when the output holds a map file, fails assertBuildText (developer
+ *   text checked unless `developerText`) or lacks a licence.
  */
-export function wayfindingPlugin(options: { mapDir: string; siteDir?: string | null }): Plugin;
+export function wayfindingPlugin(options: {
+  mapDir: string;
+  siteDir?: string | null;
+  developerText?: boolean;
+}): Plugin;

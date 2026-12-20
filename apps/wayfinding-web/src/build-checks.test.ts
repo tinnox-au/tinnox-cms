@@ -1,14 +1,25 @@
 /// <reference types="node" />
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  assertBuildText,
   assertNoInlineScript,
   assertNoMapFile,
   assertPolicyMeta,
   DEFAULT_DEV_MAP_DIR,
+  DEVELOPER_TEXT_MARKERS,
+  FOREIGN_TABLE_MARKERS,
   HEADER_POLICY,
   MAX_SERVED_BYTES,
   devApiProxy,
@@ -20,17 +31,28 @@ import {
   SECURITY_HEADERS,
   wayfindingPlugin,
 } from '../build/wayfinding-plugin.mjs';
+import { REDACTED_QUERY_PARAMS } from '@tinnox/contracts';
 import { layerPaint, LINE_WIDTHS } from './core/map-style.ts';
 
 const INDEX = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const CADDYFILE = readFileSync(
-  new URL('../../../infra/dev/Caddyfile.wayfinding', import.meta.url),
-  'utf8',
-);
+/** A file of the repository, by its path from the root. */
+const repoFile = (path: string): string =>
+  readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
+const CADDYFILE = repoFile('infra/dev/Caddyfile.wayfinding');
+const DEPLOYED_CADDYFILE = repoFile('infra/deploy/Caddyfile');
+
+/** The lines of a top-level block of a Caddyfile, `opening {` to the next `}` alone on a line. */
+function caddyBlock(text: string, opening: string): string[] {
+  const lines = text.split('\n').filter((line) => !line.trimStart().startsWith('#'));
+  // '' is the global options block, which opens with a brace alone.
+  const start = lines.indexOf(opening === '' ? '{' : `${opening} {`);
+  if (start < 0) throw new Error(`the Caddyfile has no block ${opening}`);
+  return lines.slice(start + 1, lines.indexOf('}', start));
+}
 
 /** The page's policy, word for word (README.md, "Content-Security-Policy"). */
 const WORD_FOR_WORD =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
 
 const META = `<meta http-equiv="Content-Security-Policy" content="${WORD_FOR_WORD}" />`;
 /** A page with `head` as the content of its head and `body` as the content of its body. */
@@ -181,6 +203,149 @@ describe('wayfinding build checks', () => {
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
     });
+  });
+});
+
+// The map host of a deployed environment (docs/wayfinding-plan.md section 6.6). Read as text,
+// as the development edge is above: CI has no Caddy. Tried against a running Caddy when built
+// (the plan's record of step 2.6).
+describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
+  const site = caddyBlock(DEPLOYED_CADDYFILE, '{$MAP_HOST}');
+
+  it('sends the page headers, word for word, on the page, its files and a 404', () => {
+    expect(caddyBlock(DEPLOYED_CADDYFILE, '(map_page_headers)')).toEqual([
+      '\theader {',
+      ...Object.entries(SECURITY_HEADERS).map(([name, value]) => `\t\t${name} "${value}"`),
+      '\t}',
+    ]);
+    // In the one handle that is not the API's, before anything there writes an answer; the
+    // header lines are not a deferred block, so Caddy's own 404 carries them too.
+    const handle = site.slice(site.indexOf('\thandle {'));
+    expect(handle[1]).toBe('\t\timport map_page_headers');
+    expect(site).toContain('\timport every_answer');
+    expect(caddyBlock(DEPLOYED_CADDYFILE, '(every_answer)')).toEqual([
+      '\theader Strict-Transport-Security "max-age=31536000"',
+      '\theader -Server',
+    ]);
+  });
+
+  it('forwards exactly /map/v1/* to the API, compressed, and no other host forwards it', () => {
+    expect(site.filter((line) => line.includes('reverse_proxy'))).toEqual([
+      '\t\treverse_proxy api:4000',
+    ]);
+    const forward = site.indexOf('\thandle /map/v1/* {');
+    expect(site.slice(forward, forward + 3)).toEqual([
+      '\thandle /map/v1/* {',
+      '\t\treverse_proxy api:4000',
+      '\t}',
+    ]);
+    expect(site).toContain('\tencode zstd gzip');
+    for (const host of ['{$PORTAL_HOST}', '{$PLAYER_HOST}']) {
+      expect(caddyBlock(DEPLOYED_CADDYFILE, host).join('\n')).not.toContain('/map');
+    }
+  });
+
+  it('answers a plain 404 for a path with no file: never the page, never a redirect', () => {
+    const text = site.join('\n');
+    expect(text).not.toMatch(/\b(?:try_files|rewrite|redir|respond|error|static_app)\b/);
+    expect(text).toContain('\t\tfile_server {\n\t\t\tdisable_canonical_uris\n\t\t}');
+    expect(DEPLOYED_CADDYFILE).not.toMatch(/^\s*handle_errors\b/m);
+  });
+
+  // docs/wayfinding-privacy-draft.md says the service keeps no address beyond what it lists.
+  it('writes no access log for any host: the one log is the global one', () => {
+    const lines = DEPLOYED_CADDYFILE.split('\n').filter((l) => !l.trimStart().startsWith('#'));
+    expect(lines.filter((line) => /^\s*log\b/.test(line))).toEqual(['\tlog default {']);
+    // In the global options, the first block of the file; a site's log would be an access log.
+    const global = caddyBlock(DEPLOYED_CADDYFILE, '');
+    expect(global).toContain('\tlog default {');
+  });
+
+  // Every line Caddy writes goes to CloudWatch; a 502's error line would otherwise hold the
+  // visitor's address, their own network's X-Forwarded-For, and a signed media URL's sig.
+  // Tried against Caddy 2.11.9 (the plan's record of step 2.6).
+  it('takes the visitor’s address, the headers and a signature out of every line', () => {
+    const global = caddyBlock(DEPLOYED_CADDYFILE, '');
+    const start = global.indexOf('\tlog default {');
+    const filter = [
+      '\tlog default {',
+      '\t\tformat filter {',
+      '\t\t\twrap json',
+      '\t\t\tfields {',
+      '\t\t\t\trequest>remote_ip delete',
+      '\t\t\t\trequest>remote_port delete',
+      '\t\t\t\trequest>client_ip delete',
+      '\t\t\t\trequest>headers delete',
+      '\t\t\t\trequest>uri query {',
+      ...REDACTED_QUERY_PARAMS.map((name) => `\t\t\t\t\treplace ${name} REDACTED`),
+      '\t\t\t\t}',
+      '\t\t\t}',
+      '\t\t}',
+      '\t}',
+    ];
+    expect(global.slice(start, start + filter.length)).toEqual(filter);
+  });
+
+  it('serves the public build from the image, with its source maps deleted', () => {
+    const dockerfile = repoFile('infra/deploy/Dockerfile.web');
+    expect(site).toContain('\t\troot * /srv/map');
+    expect(dockerfile).toContain('COPY --from=build /app/apps/wayfinding-web/dist /srv/map');
+    expect(dockerfile).toContain('COPY apps/wayfinding-web ./apps/wayfinding-web');
+    expect(dockerfile).toMatch(
+      /npm run build --workspace @tinnox\/wayfinding-web \\\n && find [^\n]*apps\/wayfinding-web\/dist -name '\*\.map' -delete/,
+    );
+    expect(dockerfile).not.toContain('build:files');
+  });
+
+  it('is handed the map host by every file between the stack and the edge', () => {
+    expect(repoFile('infra/deploy/compose.yml')).toContain('      MAP_HOST: ${MAP_HOST:?}');
+    const release = repoFile('infra/deploy/release.sh');
+    expect(release).toMatch(/^: "\$\{MAP_HOST:\?/m);
+    expect(release).toMatch(/^export [^\n]*\bMAP_HOST\b/m);
+    expect(repoFile('infra/aws/environment.yml')).toContain("export MAP_HOST='${MapHostName}'");
+    expect(repoFile('infra/aws/bootstrap.sh')).toContain(
+      'put_plain "$PARAMETERS/api/MAP_ORIGIN" "$map_origin"',
+    );
+  });
+});
+
+describe('the public build and the files build', () => {
+  it('builds the public page by default, and the files build only by name', () => {
+    const { scripts } = JSON.parse(repoFile('apps/wayfinding-web/package.json')) as {
+      scripts: Record<string, string>;
+    };
+    expect(scripts['build']).toBe('vite build');
+    expect(scripts['build:files']).toBe('vite build --mode files');
+  });
+
+  // So a sentence reworded in the source cannot slip past the build's check.
+  it('finds every developer text it checks for in the page’s source', () => {
+    const source = readdirSync(new URL('.', import.meta.url), { recursive: true })
+      .map(String)
+      .filter((file) => file.endsWith('.ts') && !/\.test(?:-support)?\.ts$/.test(file))
+      .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+      .join('\n');
+    for (const marker of DEVELOPER_TEXT_MARKERS) expect(source).toContain(marker);
+  });
+
+  it('refuses developer text in the public build, and the portal’s tables in either', () => {
+    const files = ['index.html', 'assets/a.js', 'assets/w.mjs', 'assets/a.css', 'assets/a.js.map'];
+    const holding = (where: string, text: string) => (file: string) =>
+      file === where ? `x${text}x` : '';
+    for (const marker of DEVELOPER_TEXT_MARKERS) {
+      for (const where of ['index.html', 'assets/a.js', 'assets/w.mjs']) {
+        expect(() => assertBuildText(files, holding(where, marker), false)).toThrow(/public build/);
+        expect(() => assertBuildText(files, holding(where, marker), true)).not.toThrow();
+      }
+      // A stylesheet and a source map are not the page's text (the image deletes the maps).
+      expect(() => assertBuildText(files, holding('assets/a.css', marker), false)).not.toThrow();
+    }
+    for (const marker of FOREIGN_TABLE_MARKERS) {
+      expect(() => assertBuildText(files, holding('assets/a.js', marker), true)).toThrow(
+        /files build/,
+      );
+    }
+    expect(() => assertBuildText(files, () => 'nothing', false)).not.toThrow();
   });
 });
 

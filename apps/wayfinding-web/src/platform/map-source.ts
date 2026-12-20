@@ -1,5 +1,5 @@
 import {
-  ROUTES,
+  MAP_OPEN_PATH,
   WAYFINDING_CLOSURE_MAX_REFS,
   WAYFINDING_FILES,
   WAYFINDING_OPEN_MAX_CLOSURES,
@@ -278,7 +278,7 @@ export async function openMap(token: string, now: () => number = Date.now): Prom
   let serverDate: string | null;
   let receivedAt: number;
   try {
-    const response = await fetch(ROUTES.mapOpen, {
+    const response = await fetch(MAP_OPEN_PATH, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token }),

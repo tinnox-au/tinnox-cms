@@ -1,5 +1,6 @@
 import { startApp } from './app.ts';
 import { parseFragment } from './core/fragment.ts';
+import { DEVELOPER_TEXT } from './developer-text.ts';
 import { browserPositionWatch } from './platform/geolocation.ts';
 import { loadPage } from './platform/page-source.ts';
 import { browserWakeLock } from './platform/wake-lock.ts';
@@ -16,7 +17,7 @@ startApp({
   loadPage: () => loadPage(link),
   link,
   host: window.location.host,
-  development: import.meta.env.DEV,
+  development: DEVELOPER_TEXT,
   positionWatch: browserPositionWatch(),
   wakeLock: browserWakeLock(),
   createMapView,

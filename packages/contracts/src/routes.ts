@@ -4,16 +4,12 @@
  * build concrete paths and always percent-encode their arguments.
  */
 import { PLAYER_UPDATE_PATH } from './player-update.ts';
+import { MAP_OPEN_PATH } from './wayfinding-map.ts';
 
 const enc = encodeURIComponent;
 
 export const API_PREFIX = '/api';
 export const PLAYER_PREFIX = '/player';
-/**
- * The public map API (docs/wayfinding-plan.md section 6.3): a third public prefix, forwarded
- * only by the map host's edge. No session, no cookie and no device credential is read under it.
- */
-export const MAP_PREFIX = '/map/v1';
 
 export const ROUTES = Object.freeze({
   healthz: '/healthz',
@@ -217,7 +213,7 @@ export const ROUTES = Object.freeze({
    * POST `{ token }`: public, the map page calls it with the token of its link
    * (`WayfindingOpenRequestSchema`). Every address that does not answer gets the same 404.
    */
-  mapOpen: `${MAP_PREFIX}/open`,
+  mapOpen: MAP_OPEN_PATH,
 });
 
 export const HEADERS = Object.freeze({

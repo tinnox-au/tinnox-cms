@@ -4,12 +4,13 @@
     <meta charset="utf-8" />
     <!--
       No inline script or style. The page talks only to its own origin: the map files and
-      MapLibre's worker are same-origin files, and the map style names no remote URL. data: and
-      blob: are allowed for images only (MapLibre's stylesheet draws its controls with data: SVG).
+      MapLibre's worker are same-origin files, and the map style names no remote URL. Images are
+      this origin's only: the page uses none of MapLibre's controls, whose stylesheet draws them
+      with data: SVG, and gives MapLibre its one image (the route's arrow) as pixels.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />
@@ -136,7 +137,8 @@
         </section>
 
         <details id="warnings" class="warnings" hidden>
-          <summary id="warning-summary">Warnings about the map files</summary>
+          <!-- Its words are set with the list, which the public build never shows. -->
+          <summary id="warning-summary"></summary>
           <div id="warning-list"></div>
         </details>
 
