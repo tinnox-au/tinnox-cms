@@ -7,6 +7,11 @@
 # A version published less than a week ago is not offered yet (`cooldown`): most compromised
 # releases are found and pulled within days. Exact versions and digests stay exact; Dependabot
 # rewrites the pin and keeps the tag beside it.
+#
+# A new major version of a runtime is a decision, not an update, so Dependabot does not offer one:
+# PostgreSQL (17, as RDS runs it: infra/aws/database.yml), the Node of the images (24) and the Node
+# types (22, the Node of .nvmrc). Michael decided this on 20 December 2026, after the first run
+# offered PostgreSQL 18, Node 26 and @types/node 26. Minor and patch updates of each still come.
 version: 2
 updates:
   # The workspaces share the root lockfile, so one entry covers every package.json. Minor and
@@ -20,6 +25,9 @@ updates:
       timezone: Australia/Sydney
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -54,6 +62,9 @@ updates:
       timezone: Australia/Sydney
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
     groups:
       base-images:
         patterns: ['*']
@@ -71,6 +82,9 @@ updates:
       timezone: Australia/Sydney
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
     groups:
       compose-images:
         patterns: ['*']
