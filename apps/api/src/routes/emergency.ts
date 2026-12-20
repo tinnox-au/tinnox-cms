@@ -75,8 +75,10 @@ const MESSAGE = 'The emergency message';
  * highest severity counts, because only it may be sent while restricted: routine notices and
  * warnings sent before do not use up the day. Nothing is stored about why a message was
  * restricted, so an Emergency message sent before a screen was parked counts too, and so does a
- * cleared one: the strict direction. With the count, how many seconds until the oldest counted
- * message leaves the 24 hours.
+ * cleared one: the strict direction. With the count, how many seconds until one more may be sent:
+ * until the count falls below the limit, when the (n - perDay + 1)th oldest counted message leaves
+ * the 24 hours (the oldest when n is the limit; a later one when more were sent before the
+ * restriction began).
  */
 async function restrictedSentToday(
   tx: OrgTx,
@@ -85,18 +87,23 @@ async function restrictedSentToday(
   const { rows } = await tx.query<{ n: number; retry_after: number | null }>(
     `SELECT count(*)::int AS n,
             ceil(extract(epoch FROM
-              (min(m.created_at) + interval '24 hours' - now())))::int AS retry_after
+              (max(c.created_at) FILTER (WHERE c.pos = greatest(1, c.total - $4::int + 1))
+               + interval '24 hours' - now())))::int AS retry_after
+     FROM (SELECT m.created_at,
+                  row_number() OVER (ORDER BY m.created_at, m.id) AS pos,
+                  count(*) OVER () AS total
      FROM emergency_message m
      WHERE m.org_id = app_org_id() AND m.severity = $3
        AND m.created_at > now() - interval '24 hours'
        AND ($1::boolean OR m.scope = 'all' OR EXISTS (
          SELECT 1 FROM emergency_target t
          WHERE t.emergency_id = m.id AND t.org_id = m.org_id
-           AND t.display_id = ANY($2::uuid[])))`,
+           AND t.display_id = ANY($2::uuid[])))) c`,
     [
       restriction.kind === 'read_only',
       restriction.kind === 'parked' ? restriction.parked : [],
       LICENCE_RESTRICTED_EMERGENCY.severity,
+      LICENCE_RESTRICTED_EMERGENCY.perDay,
     ],
   );
   return {
@@ -407,8 +414,9 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
           limits: EmergencyRestriction,
           why: 'shape' | 'count',
           retryAfterSeconds?: number,
+          sent?: number,
         ): Change<Decision<Sent>> => ({
-          value: refuse(licenceRestricted(limits, why, retryAfterSeconds)),
+          value: refuse(licenceRestricted(limits, why, retryAfterSeconds, sent)),
           audit: {
             actorType: 'operator',
             actorId: session.membershipId,
@@ -471,7 +479,7 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
             if (restriction !== null) {
               const today = await restrictedSentToday(tx, restriction);
               if (today.n >= LICENCE_RESTRICTED_EMERGENCY.perDay) {
-                return restricted(restriction, 'count', today.retryAfterSeconds);
+                return restricted(restriction, 'count', today.retryAfterSeconds, today.n);
               }
             }
             // The expiry is the database's clock plus the chosen minutes, beside created_at's

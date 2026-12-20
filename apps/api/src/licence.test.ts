@@ -570,4 +570,20 @@ describe("the licence's limits on an emergency message (shared decision 5, parke
       headers: { 'retry-after': '120' },
     });
   });
+
+  it('says how many were sent when more than the limit were, before the restriction began', () => {
+    const readOnly = { kind: 'read_only' } as const;
+    const parked = { kind: 'parked', parked: [C] } as const;
+    expect(emergencyRestrictedMessage(readOnly, 'count', 3600, 5)).toBe(
+      'This organisation is read-only, and 5 Emergency messages were sent in the last 24 hours, more than the 3 it may send. Please try again in about an hour.',
+    );
+    expect(emergencyRestrictedMessage(parked, 'count', 3600, 4)).toBe(
+      'In the last 24 hours, 4 Emergency messages were sent to every screen or to screens that are parked now, more than the 3 a parked screen may show. Send this one only to screens that are not parked, or try again in about an hour.',
+    );
+    // At the limit, the words of the limit.
+    expect(emergencyRestrictedMessage(readOnly, 'count', 3600, 3)).toContain(
+      '3 Emergency messages were sent in the last 24 hours, the most it may send.',
+    );
+    expect(licenceRestricted(parked, 'count', 120, 4).message).toContain('4 Emergency messages');
+  });
 });
