@@ -101,7 +101,9 @@ test('an Admin publishes it with the confirmation of W4', async () => {
   await expect(page.getByRole('heading', { level: 1, name: MAP_NAME })).toBeVisible();
   await page.getByTestId('wayfinding-version-publish').click();
   const dialog = page.getByTestId('wayfinding-publish-dialog');
-  await expect(dialog.getByText(PUBLIC_TITLE)).toBeVisible();
+  // Exactly: getByText matches a part of the text in any case, and the dialog's heading,
+  // "Publish ZZ shopping centre <run>?", holds the title "Centre <run>" too.
+  await expect(dialog.getByText(PUBLIC_TITLE, { exact: true })).toBeVisible();
   await dialog.getByText(CONFIRMATION).click();
   await dialog.getByTestId('wayfinding-publish-submit').click();
   await expect(dialog).toBeHidden();
