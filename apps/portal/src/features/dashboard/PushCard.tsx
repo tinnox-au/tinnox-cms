@@ -4,7 +4,7 @@ import { planRowContent } from '../../lib/assignedContent.ts';
 import { formatCount, pushOverview, type PushOverview } from '../../lib/dashboard.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Button, Card, CardHeader, cx, ErrorNotice, Icon, Truncate } from '../../ui/index.ts';
-import { ChevronRight, CircleCheck, CircleDashed, Lock } from '../../ui/icons.ts';
+import { ChevronRight, CircleCheck, CircleDashed, CircleParking, Lock } from '../../ui/icons.ts';
 import { usePush } from '../push/PushContext.tsx';
 import { PushStatePill } from '../shared/index.ts';
 import { CardSkeleton } from './parts.tsx';
@@ -127,6 +127,12 @@ function PushSummary({ summary }: { readonly summary: PushOverview }) {
         <p className="tx-dashboard-push__blocked tx-small" data-testid="dashboard-push-blocked">
           <Icon icon={Lock} size={16} />
           {summary.blockedText}
+        </p>
+      )}
+      {summary.parkedText !== null && (
+        <p className="tx-dashboard-push__blocked tx-small" data-testid="dashboard-push-parked">
+          <Icon icon={CircleParking} size={16} />
+          {summary.parkedText}
         </p>
       )}
     </div>

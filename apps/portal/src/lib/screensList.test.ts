@@ -19,6 +19,7 @@ import {
   assignedDoneText,
   assignedMessage,
   buildScreenRows,
+  parkingSoonOf,
   canvasLabel,
   commonPlaylistId,
   contentInset,
@@ -691,5 +692,21 @@ describe('assigning content', () => {
     );
     expect(assignedDoneText(null, 0)).toBe('No screen was changed.');
     expect(screensLabel(4)).toBe('4 screens');
+  });
+});
+
+describe('parkingSoonOf (parked screens, section 3.10)', () => {
+  it("names, in the rows' order, the screens a coming drop will park, from their status views", () => {
+    const at = '2027-03-02T13:00:00.000Z';
+    const rows = [
+      { display: { name: 'Lobby' }, view: { parkedFrom: null } },
+      { display: { name: 'Front window' }, view: { parkedFrom: at } },
+      { display: { name: 'Bar' }, view: null },
+      { display: { name: 'Stairs' }, view: { parkedFrom: at } },
+    ] as unknown as Parameters<typeof parkingSoonOf>[0];
+    expect(parkingSoonOf(rows)).toEqual([
+      { name: 'Front window', from: at },
+      { name: 'Stairs', from: at },
+    ]);
   });
 });

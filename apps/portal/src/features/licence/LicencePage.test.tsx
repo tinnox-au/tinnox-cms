@@ -124,15 +124,31 @@ describe('the Licence page (licence spec section 7)', () => {
     expect(one.getByTestId('licence-capped').query()).toBeNull();
   });
 
-  it('shows an organisation over its limit as numbers, and says no other screen can be paired', async () => {
+  it('shows an organisation over its limit as numbers with how many are parked, and says what that means', async () => {
     const screen = await renderPage(OVER_LIMIT_LICENCE);
     await expect
       .element(screen.getByTestId('licence-screens'))
-      .toHaveTextContent('37 of 20 in use');
+      .toHaveTextContent('37 of 20 in use (17 parked)');
     await expect
       .element(screen.getByTestId('licence-over-limit'))
       .toHaveTextContent(
-        'More screens are connected than the licences cover, so no other screen can be paired.',
+        '37 screens are connected and this organisation has 20 screen licences. The 17 screens added last are parked: they keep playing what they have, and nothing new can be pushed to them. No other screen can be paired. Disconnect screens that are no longer used to unpark the others. Or ask TINNOX for more licences.',
       );
+    expect(screen.getByTestId('licence-parking-soon').query()).toBeNull();
+  });
+
+  it('announces a coming drop that would park screens, and leaves naming them to the Screens page', async () => {
+    const screen = await renderPage({
+      ...ACTIVE_LICENCE,
+      screens: { limit: 25, inUse: 25, drop: { at: '2027-03-02T13:00:00.000Z', limit: 20 } },
+    });
+    await expect
+      .element(screen.getByTestId('licence-parking-soon'))
+      .toHaveTextContent(
+        'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the screens added last will be parked: 5 screens, which the Screens page names. They will keep playing what they have, but nothing new can be pushed to them. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
+      );
+    await expect
+      .element(screen.getByTestId('licence-screens'))
+      .toHaveTextContent('25 of 25 in use');
   });
 });

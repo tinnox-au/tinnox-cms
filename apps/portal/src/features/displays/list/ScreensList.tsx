@@ -27,6 +27,7 @@ import {
   matchesStatusFilter,
   parseListView,
   parseStatusFilter,
+  parkingSoonOf,
   pushMarkerFor,
   SCREEN_SORT_ACCESSORS,
   SCREEN_STATUS_FILTER_HINTS,
@@ -105,7 +106,12 @@ import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.t
 import { DeleteScreensDialog } from './DeleteScreensDialog.tsx';
 import { ScreenFrame } from './ScreenFrame.tsx';
 import { AssignFailureNotice, PartialNotice, type AssignFailure } from './ScreenNotices.tsx';
-import { OverScreenLimitNotice, ScreenLicencesLine } from './ScreenLicencesLine.tsx';
+import { ScreenLicencePills } from '../../shared/ScreenLicencePills.tsx';
+import {
+  OverScreenLimitNotice,
+  ParkingSoonNotice,
+  ScreenLicencesLine,
+} from './ScreenLicencesLine.tsx';
 import { ScreenRowMenu } from './ScreenRowMenu.tsx';
 import { SendEmergencyButton } from '../../emergency/parts.tsx';
 import './screensList.css';
@@ -355,6 +361,9 @@ export function ScreensList() {
     [displayList, siteList, statusList, plan],
   );
 
+  // The screens a coming drop of the limit will park, in the list's order (section 3.10).
+  const parkingSoon = useMemo(() => parkingSoonOf(rows), [rows]);
+
   // A tag that was deleted somewhere else stops filtering.
   const tagFilter = useMemo(
     () => (tags.status === 'ready' ? pruneSelection(tagFilterRaw, tags.byId.keys()) : tagFilterRaw),
@@ -523,12 +532,15 @@ export function ScreensList() {
   // ---- Cells ----------------------------------------------------------------------------
 
   const statusCell = (row: ScreenRow) => (
-    <ScreenStatusPill
-      view={row.view}
-      fetchedAt={statusFetchedAt}
-      loading={statuses.status === 'loading'}
-      testId="screens-status"
-    />
+    <>
+      <ScreenStatusPill
+        view={row.view}
+        fetchedAt={statusFetchedAt}
+        loading={statuses.status === 'loading'}
+        testId="screens-status"
+      />{' '}
+      <ScreenLicencePills view={row.view} testId="screens-licence-pills" />
+    </>
   );
 
   const contentCell = (row: ScreenRow) => {
@@ -828,6 +840,7 @@ export function ScreensList() {
     >
       <div className="tx-stack tx-screens">
         <OverScreenLimitNotice />
+        <ParkingSoonNotice soon={parkingSoon} />
         {displays.status === 'ready' && displays.refreshError !== null && (
           <ErrorNotice
             error={displays.refreshError}

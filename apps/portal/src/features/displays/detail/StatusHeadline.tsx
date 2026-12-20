@@ -1,3 +1,5 @@
+import { PARKED_TEXT, parkedFromText } from '../../../lib/licence.ts';
+import { ScreenLicencePills } from '../../shared/ScreenLicencePills.tsx';
 import type { DeliveryStatusView } from '@tinnox/contracts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { screenStatus } from '../../../lib/screenStatus.ts';
@@ -32,9 +34,20 @@ export function StatusHeadline({ view, fetchedAt }: StatusHeadlineProps) {
         {status.reportBadge === 'stale' && <span className="tx-screen-detail-badge">STALE</span>}
         {status.reportBadge === 'no_report' && (
           <span className="tx-screen-detail-badge">NO REPORT</span>
-        )}
+        )}{' '}
+        <ScreenLicencePills view={view} testId="screen-detail-licence-pills" />
       </p>
       <p className="tx-screen-detail-headline__text">{status.explanation}</p>
+      {view.parked && (
+        <p className="tx-screen-detail-headline__text" data-testid="screen-detail-parked">
+          {PARKED_TEXT}
+        </p>
+      )}
+      {!view.parked && view.parkedFrom !== null && (
+        <p className="tx-screen-detail-headline__text" data-testid="screen-detail-parked">
+          {parkedFromText(view.parkedFrom)}
+        </p>
+      )}
       <p className="tx-screen-detail-report" data-testid="screen-detail-last-report">
         <span className="tx-strong tx-screen-detail-report__age">{status.detail}</span>
         {view.lastHeartbeatAt !== null && (

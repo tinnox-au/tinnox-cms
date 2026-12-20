@@ -329,6 +329,44 @@ export const licenceBannerWords = {
   }),
 } as const;
 
+/**
+ * The Screens page's notices about parked screens (docs/licence-parked-screens-design.md sections
+ * 3.9 and 3.10), read as the licence banner's are: `line` with `<Guidance>` by screen.pair, whose
+ * action (disconnecting screens, which Editors, Admins and Owners may do) follows the fact for
+ * those who can; then `ask` by member.manage, whom to ask, for them. A Viewer reads the fact alone.
+ * These are this build's rows of the one banner table (shared decision 9 of the later licence
+ * phases). The numbers and the names come written: lib/licence.ts writes them.
+ */
+export interface ParkingWords {
+  readonly line: Guided;
+  readonly ask: Guided;
+}
+
+const askTinnoxForLicences = (to: string): Guided => ({
+  fact: '',
+  action: `Or ask TINNOX ${to}.`,
+  otherwise: `${LICENCE_MANAGERS} can ask TINNOX ${to}.`,
+});
+
+export const parkingWords = {
+  /** Over the limit now: "25 screens are connected and this organisation has 20 screen licences." */
+  over: (inUse: string, licences: string, parked: string, one: boolean): ParkingWords => ({
+    line: {
+      fact: `${inUse} screens are connected and this organisation has ${licences}. ${parked}: ${one ? 'it keeps playing what it has, and nothing new can be pushed to it' : 'they keep playing what they have, and nothing new can be pushed to them'}. No other screen can be paired.`,
+      action: 'Disconnect screens that are no longer used to unpark the others.',
+    },
+    ask: askTinnoxForLicences('for more licences'),
+  }),
+  /** A coming drop of the limit, from 14 days before it, naming the screens it will park. */
+  coming: (day: string, licences: string, inUse: string, which: string): ParkingWords => ({
+    line: {
+      fact: `From ${day} this organisation will have ${licences}, and ${inUse} screens are connected. If nothing changes, the screens added last will be parked: ${which}. They will keep playing what they have, but nothing new can be pushed to them.`,
+      action: 'Disconnect screens that are no longer used before then to keep the others live.',
+    },
+    ask: askTinnoxForLicences('to keep more licences'),
+  }),
+} as const;
+
 /** The empty list of alert addresses: the add button is the step, while a licence lets one add. */
 export const ALERT_ADDRESSES_EMPTY: Guided = {
   fact: '',

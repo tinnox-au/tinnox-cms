@@ -17,6 +17,7 @@ import {
   EmergencyBodySchema,
   EmergencyHeadingSchema,
   EmergencyTriggerRequestSchema,
+  LICENCE_RESTRICTED_EMERGENCY,
   type EmergencyDurationMinutes,
   type EmergencyScope,
   type EmergencyScreenStatus,
@@ -103,6 +104,42 @@ export interface EmergencyDraft {
   /** The chosen screens, for `scope: 'screens'`, in the order they were ticked. */
   readonly displayIds: readonly string[];
   readonly durationMinutes: EmergencyDurationMinutes;
+}
+
+/**
+ * Why the licence limits a message (shared decision 5 of the later licence phases;
+ * docs/licence-parked-screens-design.md section 3.12): the organisation is read-only (try-out or
+ * locked), or the message reaches a parked screen; null when it does not. The API decides; the
+ * panel says it first, so an Admin is not surprised by the refusal.
+ */
+export type EmergencyLimit = 'read_only' | 'parked';
+
+/** The limit of a draft: read-only first, then whether a chosen screen is parked. */
+export function emergencyLimitOf(active: boolean, chosenParked: boolean): EmergencyLimit | null {
+  if (!active) return 'read_only';
+  return chosenParked ? 'parked' : null;
+}
+
+/** What the panel says while the licence limits the message. */
+export const EMERGENCY_LIMIT_NOTES: { readonly [L in EmergencyLimit]: string } = {
+  read_only: `This organisation is read-only, so only an Emergency message of up to ${String(LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes)} minutes may be sent, at most ${String(LICENCE_RESTRICTED_EMERGENCY.perDay)} in 24 hours.`,
+  parked: `This message reaches a parked screen, and a parked screen shows only Emergency messages of up to ${String(LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes)} minutes, at most ${String(LICENCE_RESTRICTED_EMERGENCY.perDay)} in 24 hours.`,
+};
+
+/** Why a limited draft cannot be sent as it is, or null when its severity and length fit. */
+export function emergencyLimitProblem(
+  limit: EmergencyLimit | null,
+  draft: Pick<EmergencyDraft, 'severity' | 'durationMinutes'>,
+): string | null {
+  if (limit === null) return null;
+  const fits =
+    draft.severity === LICENCE_RESTRICTED_EMERGENCY.severity &&
+    draft.durationMinutes <= LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes;
+  if (fits) return null;
+  const choose = `Choose Emergency and ${String(LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes)} minutes or less`;
+  return limit === 'parked'
+    ? `${choose}, or send it only to screens that are not parked.`
+    : `${choose}.`;
 }
 
 export const EMPTY_DRAFT: EmergencyDraft = {

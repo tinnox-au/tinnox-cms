@@ -1,6 +1,12 @@
-import { OVER_LIMIT_TEXT, overScreenLimit, screensInUseText } from '../../../lib/licence.ts';
+import {
+  parkedNotice,
+  parkingSoonNotice,
+  screensInUseText,
+  type ParkingSoon,
+} from '../../../lib/licence.ts';
 import { useSession } from '../../../session/AuthenticatedSession.tsx';
 import { Banner } from '../../../ui/index.ts';
+import { ParkingText } from '../../shared/ParkingText.tsx';
 
 /**
  * "Screen licences: 37 of 120 in use." under the Screens page's title, for every role
@@ -19,17 +25,41 @@ export function ScreenLicencesLine() {
 }
 
 /**
- * In the Screens page's body, for an active organisation over its screen limit: no other screen
- * can be paired (a new player on a screen already counted still can, spec 6.2). Nothing
- * otherwise. Part of the page, not an announcement, like the licence banner.
+ * In the Screens page's body, for an active organisation over its screen limit
+ * (docs/licence-parked-screens-design.md section 3.9): both numbers, which screens are parked (the
+ * ones added last), what that means, and that no other screen can be paired. Nothing otherwise.
+ * Part of the page, not an announcement, like the licence banner.
  */
 export function OverScreenLimitNotice() {
   const { licence } = useSession();
-  if (!overScreenLimit(licence)) return null;
+  const words = parkedNotice(licence);
+  if (words === null) return null;
   return (
     <div data-testid="screens-over-limit">
-      <Banner tone="warn" title="Over the screen limit">
-        <p>{OVER_LIMIT_TEXT}</p>
+      <Banner tone="warn" title="Screens parked">
+        <p>
+          <ParkingText words={words} />
+        </p>
+      </Banner>
+    </div>
+  );
+}
+
+/**
+ * From 14 days before a licence change would park screens (section 3.10; shared decision 8): when,
+ * the limit from then, and which screens, by name, with each one's day. Nothing when the session
+ * announces no drop, or the status views name no screen yet.
+ */
+export function ParkingSoonNotice({ soon }: { readonly soon: readonly ParkingSoon[] }) {
+  const { licence } = useSession();
+  const words = parkingSoonNotice(licence, soon);
+  if (words === null) return null;
+  return (
+    <div data-testid="screens-parking-soon">
+      <Banner tone="warn" title="Fewer screen licences soon">
+        <p>
+          <ParkingText words={words} />
+        </p>
       </Banner>
     </div>
   );

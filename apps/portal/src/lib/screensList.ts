@@ -62,6 +62,21 @@ export interface ScreenRowSources {
   readonly plan: PushPlanResponse | null;
 }
 
+/**
+ * The screens a coming drop of the limit will park, by name and from when, in the order of the
+ * rows (the Screens list's, which is the order they were added): every row whose status view says
+ * `parkedFrom` (docs/licence-parked-screens-design.md section 3.10).
+ */
+export function parkingSoonOf(
+  rows: readonly Pick<ScreenRow, 'display' | 'view'>[],
+): { readonly name: string; readonly from: string }[] {
+  return rows.flatMap((row) =>
+    row.view?.parkedFrom === null || row.view === null
+      ? []
+      : [{ name: row.display.name, from: row.view.parkedFrom }],
+  );
+}
+
 /** One row per screen, in the order of `displays`. */
 export function buildScreenRows(sources: ScreenRowSources): ScreenRow[] {
   const { displays, sites, statuses, plan } = sources;

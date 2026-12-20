@@ -423,6 +423,12 @@ export interface PushAttemptSummary {
    * try-out or locked; licence spec 6.3), not their content. Counted in `rejected` too.
    */
   readonly rejectedForLicence: number;
+  /**
+   * The rejected screens that are parked (`screen_parked`: more screens are in use than licensed,
+   * and these were added last; docs/licence-parked-screens-design.md section 3.3), not their
+   * content. Counted in `rejected` too, and not in `rejectedForLicence`.
+   */
+  readonly rejectedParked: number;
   readonly skipped: number;
   /** Screens that were sent and got no answer, because a request failed. */
   readonly unanswered: number;
@@ -436,6 +442,16 @@ function rejectedForLicence(result: PushResult): boolean {
   );
 }
 
+/** A rejection of a parked screen: no fault of its content either. */
+function rejectedParked(result: PushResult): boolean {
+  return (
+    result.outcome === 'rejected' && result.issues.some((issue) => issue.code === 'screen_parked')
+  );
+}
+
+/** The issue codes that are no fault of the content, which no change to it mends. */
+const NOT_THE_CONTENT: ReadonlySet<string> = new Set(['licence_required', 'screen_parked']);
+
 export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
   const count = (outcome: PushOutcome) =>
     attempt.results.filter((result) => result.outcome === outcome).length;
@@ -446,6 +462,7 @@ export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
     unchanged: count('unchanged'),
     rejected: count('rejected'),
     rejectedForLicence: attempt.results.filter(rejectedForLicence).length,
+    rejectedParked: attempt.results.filter(rejectedParked).length,
     skipped: count('skipped'),
     unanswered: attempt.requestedIds.filter((id) => !answered.has(idKey(id))).length,
   };
@@ -481,7 +498,7 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
   // Worded by the issue: a rejection for the licence is no fault of the content.
   const keeps = (count: number) =>
     `${count === 1 ? 'It keeps' : 'They keep'} the version ${count === 1 ? 'it has' : 'they have'}.`;
-  const forContent = summary.rejected - summary.rejectedForLicence;
+  const forContent = summary.rejected - summary.rejectedForLicence - summary.rejectedParked;
   if (forContent > 0) {
     lines.push(
       `${was(forContent)} rejected: the assigned content cannot be pushed as it is. ${keeps(forContent)}`,
@@ -490,6 +507,11 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
   if (summary.rejectedForLicence > 0) {
     lines.push(
       `${was(summary.rejectedForLicence)} rejected: the organisation has no active licence, so nothing can be pushed. ${keeps(summary.rejectedForLicence)}`,
+    );
+  }
+  if (summary.rejectedParked > 0) {
+    lines.push(
+      `${was(summary.rejectedParked)} not pushed: ${summary.rejectedParked === 1 ? 'it is' : 'they are'} parked, because more screens are connected than licensed. ${keeps(summary.rejectedParked)}`,
     );
   }
   if (summary.unanswered > 0) {
@@ -555,7 +577,8 @@ export interface PushRowView {
   /**
    * The row offers to open its content: one of its issues is the content's to fix. Not for a
    * rejection by the organisation's licence alone (`licence_required`, licence spec 6.3), which
-   * no change to the content mends and which read-only refuses anyway.
+   * no change to the content mends and which read-only refuses anyway, nor for a parked screen
+   * (`screen_parked`, docs/licence-parked-screens-design.md section 3.3).
    */
   readonly openContent: boolean;
 }
@@ -566,7 +589,7 @@ export function presentRow(row: PushPlanRow, result: PushResult | undefined): Pu
     pill,
     answered,
     issues,
-    openContent: issues.some((issue) => issue.code !== 'licence_required'),
+    openContent: issues.some((issue) => !NOT_THE_CONTENT.has(issue.code)),
   });
   if (result === undefined) return view(presentPushState(row.state), false, row.issues);
   return view(

@@ -129,6 +129,35 @@ function plan(states: readonly PushState[]): PushPlanResponse {
   return PushPlanResponseSchema.parse({ items, pendingCount });
 }
 
+describe('parked screens on the "Changes waiting" card (parked screens, section 3.9)', () => {
+  it('counts a screen blocked only by screen_parked apart from blocked content, with a sentence of its own', () => {
+    const parked = (n: number): PushPlanRow => ({
+      ...row(n, 'blocked'),
+      issues: [{ path: 'playlist', message: 'This screen is parked.', code: 'screen_parked' }],
+    });
+    const source = PushPlanResponseSchema.parse({
+      items: [row(1, 'up_to_date'), row(2, 'blocked'), parked(3), parked(4)],
+      pendingCount: 0,
+    });
+    const result = pushOverview(source);
+    expect(result).toMatchObject({ state: 'blocked_only', blocked: 1, parked: 2 });
+    expect(result.blockedText).toBe(
+      '1 screen is blocked: the assigned content cannot be pushed as it is.',
+    );
+    expect(result.parkedText).toBe(
+      '2 screens are parked: more screens are connected than licensed, so nothing new can be pushed to them.',
+    );
+    const one = pushOverview(
+      PushPlanResponseSchema.parse({ items: [row(1, 'up_to_date'), parked(2)], pendingCount: 0 }),
+    );
+    expect(one).toMatchObject({ state: 'blocked_only', blocked: 0, blockedText: null });
+    expect(one.parkedText).toBe(
+      '1 screen is parked: more screens are connected than licensed, so nothing new can be pushed to it.',
+    );
+    expect(pushOverview(plan(['up_to_date'])).parkedText).toBeNull();
+  });
+});
+
 describe('formatCount and pluralCount', () => {
   it('groups thousands and picks the right word', () => {
     expect(formatCount(0)).toBe('0');

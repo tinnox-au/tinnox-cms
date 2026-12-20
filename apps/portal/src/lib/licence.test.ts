@@ -23,8 +23,14 @@ import {
   licenceBanner,
   licenceStateLine,
   nextLicenceStart,
-  OVER_LIMIT_TEXT,
   overScreenLimit,
+  parkedCount,
+  parkedFromLabel,
+  parkedFromText,
+  parkedNotice,
+  parkingSoonNotice,
+  parkingSoonSummary,
+  PARKED_TEXT,
   screensInUseText,
 } from './licence.ts';
 
@@ -252,12 +258,98 @@ describe('the words in the product (licence spec section 10, item 20)', () => {
       }),
       inUseLicenceNote('tryout') ?? '',
       inUseLicenceNote('locked') ?? '',
-      OVER_LIMIT_TEXT,
+      ...[true, false].map((mayAct) => guidanceText(OVER.line, mayAct) ?? ''),
+      ...[true, false].map((mayAct) => guidanceText(OVER.ask, mayAct) ?? ''),
+      PARKED_TEXT,
       ...Object.values(LICENCE_STATE_LABELS),
       ...Object.values(LICENCE_STATUS_LABELS),
       ...Object.values(LICENCE_PLAN_LABELS),
     ];
     expect(texts.length).toBeGreaterThan(30);
     for (const text of texts) expect(text).not.toMatch(/\bkeys?\b/i);
+  });
+});
+
+const OVER = parkedNotice(OVER_LIMIT_LICENCE) ?? {
+  line: { fact: '' },
+  ask: { fact: '' },
+};
+
+describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and 3.10)', () => {
+  /** 25 in use on 25 licences, with a drop to 20 announced for 3 March 2027 (Sydney). */
+  const SOON: LicenceSummary = {
+    ...ACTIVE_LICENCE,
+    screens: { limit: 25, inUse: 25, drop: { at: '2027-03-02T13:00:00.000Z', limit: 20 } },
+  };
+
+  it('counts the parked screens only while active and over the limit', () => {
+    expect(parkedCount(OVER_LIMIT_LICENCE)).toBe(17);
+    expect(parkedCount(ACTIVE_LICENCE)).toBe(0);
+    expect(parkedCount({ ...LOCKED_LICENCE, screens: { limit: 0, inUse: 3, drop: null } })).toBe(0);
+  });
+
+  it('words the over-limit notice: the fact for everyone, then what to do and whom to ask', () => {
+    expect(guidanceText(OVER.line, false)).toBe(
+      '37 screens are connected and this organisation has 20 screen licences. The 17 screens added last are parked: they keep playing what they have, and nothing new can be pushed to them. No other screen can be paired.',
+    );
+    expect(OVER.line.action).toBe(
+      'Disconnect screens that are no longer used to unpark the others.',
+    );
+    expect(guidanceText(OVER.ask, true)).toBe('Or ask TINNOX for more licences.');
+    expect(guidanceText(OVER.ask, false)).toBe(
+      'An Owner or an Admin of this organisation can ask TINNOX for more licences.',
+    );
+    // A Viewer reads the fact, which tells nobody to do anything.
+    expect(instructionsIn([guidanceText(OVER.line, false) ?? ''])).toEqual([]);
+    // One parked screen, one licence: the singular.
+    const one = parkedNotice({
+      ...ACTIVE_LICENCE,
+      screens: { limit: 1, inUse: 2, drop: null },
+    });
+    expect(one?.line.fact).toBe(
+      '2 screens are connected and this organisation has 1 screen licence. The screen added last is parked: it keeps playing what it has, and nothing new can be pushed to it. No other screen can be paired.',
+    );
+    expect(parkedNotice(ACTIVE_LICENCE)).toBeNull();
+  });
+
+  it('names the screens a coming drop will park, grouped by day, the first five by name', () => {
+    const at = '2027-03-02T13:00:00.000Z';
+    const later = '2027-03-06T13:00:00.000Z';
+    const words = parkingSoonNotice(SOON, [
+      { name: 'Front window', from: at },
+      { name: 'Lobby', from: at },
+      { name: 'Bar', from: later },
+    ]);
+    expect(guidanceText(words?.line ?? { fact: '' }, false)).toBe(
+      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the screens added last will be parked: Front window and Lobby from 3 March 2027; Bar from 7 March 2027. They will keep playing what they have, but nothing new can be pushed to them.',
+    );
+    expect(words?.line.action).toBe(
+      'Disconnect screens that are no longer used before then to keep the others live.',
+    );
+    expect(guidanceText(words?.ask ?? { fact: '' }, true)).toBe(
+      'Or ask TINNOX to keep more licences.',
+    );
+    const seven = parkingSoonNotice(
+      SOON,
+      ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) => ({ name, from: at })),
+    );
+    expect(seven?.line.fact).toContain('parked: A, B, C, D and E from 3 March 2027, and 2 more.');
+    // No drop announced, or no screen named yet: nothing to say.
+    expect(parkingSoonNotice(ACTIVE_LICENCE, [{ name: 'A', from: at }])).toBeNull();
+    expect(parkingSoonNotice(SOON, [])).toBeNull();
+  });
+
+  it('says the same on the Licence page with a count in place of the names', () => {
+    expect(parkingSoonSummary(SOON)?.line.fact).toBe(
+      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the screens added last will be parked: 5 screens, which the Screens page names. They will keep playing what they have, but nothing new can be pushed to them.',
+    );
+    expect(parkingSoonSummary(ACTIVE_LICENCE)).toBeNull();
+  });
+
+  it("labels a screen's badge and its own page from the day of its drop", () => {
+    expect(parkedFromLabel('2027-03-02T13:00:00.000Z')).toBe('Parked from 3 March 2027');
+    expect(parkedFromText('2027-03-02T13:00:00.000Z')).toBe(
+      'From 3 March 2027 this screen will be parked, if nothing changes. It will keep playing what it has, but nothing new can be pushed to it.',
+    );
   });
 });

@@ -104,6 +104,7 @@ export {
   CircleCheck,
   CircleDashed,
   CircleExclamationPoint,
+  CircleParking,
   CirclePause,
   CircleQuestionMark,
   CircleX,

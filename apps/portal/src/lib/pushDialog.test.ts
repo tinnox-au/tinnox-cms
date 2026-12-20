@@ -592,6 +592,7 @@ describe('summary of an attempt', () => {
       unchanged: 1,
       rejected: 1,
       rejectedForLicence: 0,
+      rejectedParked: 0,
       skipped: 1,
       unanswered: 1,
     });
@@ -617,6 +618,26 @@ describe('summary of an attempt', () => {
     );
     expect(summary.rejected).toBe(3);
     expect(summary.rejectedForLicence).toBe(2);
+  });
+
+  it('counts and words a parked screen apart: no fault of its content, and not the licence state (parked screens, section 3.3)', () => {
+    const parked = (n: number): PushResult => ({
+      ...result(n, 'rejected'),
+      issues: [{ path: 'playlist', message: 'This screen is parked.', code: 'screen_parked' }],
+    });
+    expect(PushResultSchema.safeParse(parked(1)).success).toBe(true);
+    const summary = summariseAttempt(
+      attempt([1, 2, 3], [parked(1), forLicence(2), result(3, 'rejected')]),
+    );
+    expect(summary).toMatchObject({ rejected: 3, rejectedForLicence: 1, rejectedParked: 1 });
+    expect(reportAttempt(summariseAttempt(attempt([1, 2], [parked(1), parked(2)])))?.lines).toEqual(
+      [
+        '2 screens were not pushed: they are parked, because more screens are connected than licensed. They keep the version they have.',
+      ],
+    );
+    expect(reportAttempt(summariseAttempt(attempt([1], [parked(1)])))?.lines).toEqual([
+      '1 screen was not pushed: it is parked, because more screens are connected than licensed. It keeps the version it has.',
+    ]);
   });
 
   it('words a rejection by its issue: the licence is no fault of the content', () => {
@@ -766,6 +787,15 @@ describe('words', () => {
     const both: PushResult = { ...result(1, 'rejected'), issues: [LICENCE, ISSUE] };
     expect(presentRow(row(1, 'changes'), both).openContent).toBe(true);
     expect(presentRow(row(4, 'blocked'), undefined).openContent).toBe(true);
+    // A parked screen: nothing in the content to fix either.
+    const PARKED = {
+      path: 'playlist',
+      message: 'This screen is parked.',
+      code: 'screen_parked',
+    } as const;
+    expect(
+      presentRow(row(1, 'changes'), { ...result(1, 'rejected'), issues: [PARKED] }).openContent,
+    ).toBe(false);
   });
 
   it('never uses the banned status words or the word display', () => {
