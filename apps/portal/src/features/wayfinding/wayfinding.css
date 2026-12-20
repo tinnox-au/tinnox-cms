@@ -93,6 +93,24 @@
   padding-inline-start: var(--s-5);
 }
 
+/* Every public place, by level. */
+.tx-wf-preview__places {
+  display: grid;
+  gap: var(--s-3);
+  overflow-wrap: anywhere;
+}
+
+.tx-wf-preview__level {
+  margin: 0 0 var(--s-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tx-wf-preview__places ul {
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}
+
 /* ---------- A link's code ---------- */
 
 .tx-wf-code {

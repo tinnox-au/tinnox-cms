@@ -10,6 +10,7 @@ import {
   linkLabelError,
   mapErrorsFromApi,
   mapFieldErrors,
+  placesByLevel,
   previewLine,
   reachLine,
   shortHost,
@@ -37,6 +38,7 @@ describe('the import check in the browser (plan 6.2)', () => {
       ref: 'kiosk',
       name: 'Visitor kiosk',
       level: 'Ground',
+      levelRef: 'ground',
       code: null,
     });
     // The reachability of the public part, one line per profile that serves a place.
@@ -173,5 +175,47 @@ describe('the forms', () => {
     expect(shortHost('https://map.tinnox-one.com.au/#t=abc')).toBe('map.tinnox-one.com.au');
     expect(shortHost('http://localhost:5175/#t=abc')).toBe('localhost:5175');
     expect(shortHost('not an address')).toBeNull();
+  });
+});
+
+describe('the public places under their levels (the publish preview)', () => {
+  const place = (ref: string, name: string, levelRef: string, level: string) => ({
+    ref,
+    name,
+    level,
+    levelRef,
+    code: null,
+  });
+
+  it('keeps two levels of one name apart, each with its own places in the order they came', () => {
+    const atrium = place('atrium', 'Atrium', 'east-ground', 'Ground');
+    const cafe = place('cafe', 'Café', 'west-ground', 'Ground');
+    const desk = place('desk', 'Desk', 'east-ground', 'Ground');
+    const lab = place('lab', 'Lab', 'east-1', 'Level 1');
+    expect(placesByLevel([atrium, cafe, desk, lab])).toEqual([
+      { ref: 'east-ground', name: 'Ground', places: [atrium, desk] },
+      { ref: 'west-ground', name: 'Ground', places: [cafe] },
+      { ref: 'east-1', name: 'Level 1', places: [lab] },
+    ]);
+  });
+
+  it('gives each place of the invented yard the reference of its level', () => {
+    const { preview } = passed(checkPickedFiles([file('yard.json', inventedMap())]));
+    expect(placesByLevel(preview.places)).toEqual([
+      {
+        ref: 'ground',
+        name: 'Ground',
+        places: [
+          {
+            ref: 'front-gate',
+            name: 'Front gate',
+            level: 'Ground',
+            levelRef: 'ground',
+            code: null,
+          },
+          { ref: 'kiosk', name: 'Visitor kiosk', level: 'Ground', levelRef: 'ground', code: null },
+        ],
+      },
+    ]);
   });
 });
