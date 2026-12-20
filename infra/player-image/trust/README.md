@@ -4,7 +4,7 @@ What the device trusts to sign its updates (`docs/linux-player-update-design.md`
 
 | File | What |
 |---|---|
-| `roots.json` | The root public keys and how many of them must sign a key set. A root marked development is refused by a field build unless it is built with `tinnox.trust_development_root: y` (RES-110) |
+| `roots.json` | The root public keys and how many of them must sign a key set. A root marked development is refused by a field build |
 | `keyset.json` | The first key set, signed by the roots: the release keys, their sequences, products and environments |
 
 Both hold public keys only. **No private key is ever in this repository**: the release tool's `keygen` refuses to write one inside any git working tree, and refuses to read one from there.
@@ -29,13 +29,13 @@ Commit `roots.json` and `keyset.json`, never a `.pem`. The next key set is versi
 
 ## The pilot's development root (DEC-39), retired
 
-From 6 to 19 December 2026 the committed files were one development root, whose private key is the file `~/tinnox-keys/pilot-root.pem`, and a key set signed by it that named release key 1 for the test site (RES-110). The images built from them, the pilot's, trust that root until they are reflashed with an image built from the files above; `pilot-root.pem` is then destroyed and RES-110 ends (`docs/linux-player-update-design.md` 18.7). Until then it stays offline and signs nothing.
+From 6 to 19 December 2026 the committed files were one development root, whose private key was the file `~/tinnox-keys/pilot-root.pem`, and a key set signed by it that named release key 1 for the test site. On 20 December 2026 the bench Pi 5, the only device whose image trusted that root, was reflashed with an image built from the files above, and `pilot-root.pem` was destroyed; no other copy was found on the Mac that held it (`docs/linux-player-update-design.md` 18.7). The build switch `tinnox.trust_development_root`, which let a field image trust that root, was removed the same day: a field build refuses any development root.
 
-Its key set stays on the test file host as `player-device-linux/keyset-1`, because a published file never changes. It is not the version 1 the images now carry: a device never fetches the version it holds, and the version it fetches next, 2, follows the hardware set. A pilot image refuses version 2, which no development root signs, so a release or a channel that needs version 2 installs nothing on it; releases signed by `release-1.pem` and named with key set 1 still install there. **Never a test build at a site**: it has SSH, sudo without a password and WPA2-only Wi-Fi (`infra/player-image/README.md` section 7).
+Its key set stays on the test file host as `player-device-linux/keyset-1`, because a published file never changes. It is not the version 1 the images now carry: a device never fetches the version it holds, and the version it fetches next, 2, follows the hardware set. **Never a test build at a site**: it has SSH, sudo without a password and WPA2-only Wi-Fi (`infra/player-image/README.md` section 7).
 
 ## The roots of the hardware keys (U2)
 
-Since 19 December 2026 `roots.json` holds three roots, any two needed, and no development root: `roots` with three `--root <ROOT>` and `--threshold 2`. Field images are built without the switch `tinnox.trust_development_root`, which the build refuses now that the roots list no development root; `ci.sh release` decides it from `roots.json` by itself.
+Since 19 December 2026 `roots.json` holds three roots, any two needed, and no development root: `roots` with three `--root <ROOT>` and `--threshold 2`.
 
 Each root is an Ed25519 key made inside a YubiKey 5 (firmware 5.7 or later), in the PIV slot 9c, that needs the PIN and a touch at every signature. It is never exported and has no backup: any two of the three keys sign, so the third is the backup (`docs/linux-player-update-design.md` section 18). Michael holds all three, each in a separate place, with their PINs kept apart from them. The three were made on 18 December 2026 (board card CMS-64).
 

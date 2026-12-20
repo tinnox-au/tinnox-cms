@@ -4,8 +4,7 @@
 # the launcher, the trust files and the factory release of step 15 (section 19), are not as
 # reviewed, on both builds: the image check (the release tool's image-check.mjs, the device's own
 # readers on the image's Node) passes the trust files and the factory release, and a field build's
-# roots hold no development root unless trust_development_root is y (which needs one); everything
-# under /opt/tinnox is root's and nobody else may write
+# roots hold no development root; everything under /opt/tinnox is root's and nobody else may write
 # it, and nothing of step 11's separate copies is left; the player's policy names the recipe's
 # origin; the supervisor's own user owns its directories on /data and nobody else may read them;
 # its unit starts the launcher with exactly the reviewed settings (no test limits anywhere, no data
@@ -85,18 +84,15 @@ roots=$(chroot "$fs" /usr/bin/node -p 'require("node:tls").rootCertificates.leng
 [[ $roots =~ ^[0-9]+$ && $roots -ge 100 ]] || fail "Node lists $roots certificate authorities, fewer than 100"
 
 # The trust files and the factory release, with the device's own readers on the image's Node
-# (README.md 19.4): the roots read, and hold no development root on the field build unless the
-# switch trust_development_root is y (RES-110), which BUILD-INFO records and which needs one;
-# the key set counts under them and admits a release key for this product and origin; the factory
+# (README.md 19.4): the roots read, and hold no development root on the field build; the key set
+# counts under them and admits a release key for this product and origin; the factory
 # release passes the launcher's own check, unsigned, for this product and origin, on this Node.
 # image-check.mjs is the release tool's bundle (scripts/player-release/image-check.ts); it is not
 # installed.
 [[ -f $app/image-check.mjs ]] || fail "no image-check.mjs in the app directory (build.sh builds it)"
-trust_dev=n
-if on tinnox_trust_development_root; then trust_dev=y; fi
 check_dir=$(mktemp -d "$fs/tmp/tinnox-image-check.XXXXXX")
 install -m 0644 "$app/image-check.mjs" "$check_dir/image-check.mjs"
-if ! out=$(chroot "$fs" /usr/bin/node "${check_dir#"$fs"}/image-check.mjs" /opt/tinnox/trust /opt/tinnox/factory "$product" "$origin" "$variant" "$trust_dev" 2>&1); then
+if ! out=$(chroot "$fs" /usr/bin/node "${check_dir#"$fs"}/image-check.mjs" /opt/tinnox/trust /opt/tinnox/factory "$product" "$origin" "$variant" 2>&1); then
    rm -rf -- "$check_dir"
    printf '%s\n' "$out" >&2
    fail "the image check refused the trust files or the factory release (above)"
@@ -128,14 +124,13 @@ for f in trust/roots.json trust/keyset.json; do
 done
 info=$fs/opt/tinnox/BUILD-INFO
 grep -qxF "api_origin: $origin" "$info" || fail "BUILD-INFO does not name the API origin $origin"
-[[ $(grep -c '^trust_development_root: ' "$info") == 1 ]] && grep -qxF "trust_development_root: $trust_dev" "$info" ||
-   fail "BUILD-INFO does not record trust_development_root: $trust_dev once"
 for f in launcher/launcher.mjs fetcher/fetcher.mjs trust/roots.json trust/keyset.json; do
    grep -qxF "image: $(cd "$fs/opt/tinnox" && sha256sum "$f")" "$info" || fail "BUILD-INFO does not record the SHA-256 of $f"
 done
 # BUILD-INFO holds its records and nothing else: no list of files under the names the device build
-# gave them, which the image does not hold (the manifest lists the release's files).
-odd=$(grep -nvE '^(commit|api_origin|supervisor|player|built with|release|image|trust_development_root): ' "$info" || true)
+# gave them, which the image does not hold (the manifest lists the release's files), and no line of
+# the switch trust_development_root, gone since the hardware roots replaced the pilot's (19.4).
+odd=$(grep -nvE '^(commit|api_origin|supervisor|player|built with|release|image): ' "$info" || true)
 [[ -z $odd ]] || fail "BUILD-INFO holds a line that is not one of its records: $odd"
 [[ -z $(find "$fs/opt/tinnox/factory" -name '*.map') ]] || fail "the factory release holds source maps"
 # The origin as a literal: its dots are not "any character".

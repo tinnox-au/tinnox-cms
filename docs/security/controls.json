@@ -2544,7 +2544,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:536",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:531",
       "controls": [
         "B6"
       ],
@@ -2580,7 +2580,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1164",
+      "source": "infra/player-image/README.md:1163",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2610,31 +2610,13 @@
     },
     {
       "findings": [
-        "RES-110"
-      ],
-      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything. Since 19 December 2026 the committed roots are the three hardware roots of U2 and no development root, so no image built since carries it; the residual ends when the pilot's devices are reflashed with such an image and the key file is destroyed (docs/linux-player-update-design.md 18.7).",
-      "owner": "Michael",
-      "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the pilot's field images trusting the development root, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. No field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root in infra/player-image/trust/roots.json (board card CMS-64). Before that, DEC-39 (pull request 90) recorded the development root as a refinement of U2 agreed with Michael on 2026-12-04; the switch that lets a field build trust it was added by the fix round of piece 12 (docs/reviews/2026-12-05-step15/review-12.md, H2).",
-      "acceptedOn": "2026-12-05",
-      "source": "scripts/player-release/image-check.ts:104",
-      "round": "2026-12-05-step15",
-      "controls": [
-        "B19.1"
-      ],
-      "threats": [
-        "T18"
-      ],
-      "reviewBy": "2027-03-04"
-    },
-    {
-      "findings": [
         "RES-111"
       ],
-      "reason": "On an image whose roots hold a development root (every pilot image, RES-110), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and tells its child so (TINNOX_UPDATE_TEST_LIMITS=1, apps/player-supervisor/src/launcher/child.ts), which also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it, and every image build refuses the variable in the unit, its drop-ins, the manager's environment and the kernel command line (infra/player-image/README.md 19.7), so it is left to whoever can write the root (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
+      "reason": "On an image whose roots hold a development root (a test image only: since 20 December 2026 a field image refuses one, infra/player-image/README.md 19.4), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and tells its child so (TINNOX_UPDATE_TEST_LIMITS=1, apps/player-supervisor/src/launcher/child.ts), which also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it, and every image build refuses the variable in the unit, its drop-ins, the manager's environment and the kernel command line (infra/player-image/README.md 19.7), so it is left to whoever can write the root (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:444",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:439",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2652,7 +2634,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1166",
+      "source": "infra/player-image/README.md:1165",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2774,7 +2756,7 @@
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
-      "source": "infra/player-image/README.md:1201",
+      "source": "infra/player-image/README.md:1200",
       "controls": [
         "B19.9"
       ],
@@ -2861,7 +2843,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, as relayed by the session that started board card CMS-75's fix: follow the review's recommendation for the security register (cover the device's radio in part, with no new control) and fix the WPA2 lock-in in a reasonable way; part (1), the downgrade itself, was decided on 2026-12-08 by board card CMS-74 (\"Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure\"); DEC-45",
       "acceptedOn": "2026-12-10",
-      "source": "infra/player-image/README.md:545",
+      "source": "infra/player-image/README.md:544",
       "controls": [],
       "threats": [
         "T21"
@@ -2924,7 +2906,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:136",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:130",
       "controls": [
         "B6"
       ],

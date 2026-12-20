@@ -20,9 +20,8 @@
 #          one SSH public key line (the key that may log in to it). Both with the committed
 #          trust files (trust/ here), the file host TINNOX_FILE_HOST (https; never a .invalid
 #          host, nor this machine) and the factory release's sequence TINNOX_FACTORY_SEQUENCE,
-#          both of which must be set.
-#          While trust/roots.json lists a development root (the pilot, DEC-39), the field image
-#          is built with tinnox.trust_development_root y, which its notes and inspection say.
+#          both of which must be set. The field image refuses a development root in them
+#          (README.md 19.4).
 #
 # Neither mode puts a Wi-Fi profile in an image, whatever local/wifi.env holds, and both use
 # the default host name. Out, here (git ignores out/):
@@ -69,7 +68,7 @@ trap 'rm -rf "$keys"' EXIT
 chmod 700 "$keys"
 
 # What this run may not take from the environment of whoever runs it.
-unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_TRUST_DEVELOPMENT_ROOT TINNOX_WIFI_SAE
+unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_WIFI_SAE
 export TINNOX_WIFI_FILE=none
 # The API origin every image from CI is built for (README.md 17.2, 18.4).
 api=https://app.test.tinnox-one.com.au
@@ -121,12 +120,6 @@ if [ "$mode" = release ]; then
     fail "HEAD is not on origin/main; a release is built from a merged commit only"
   [ -z "$(git -C "$here" status --porcelain)" ] || fail "the working tree has changes; a release is built from the tagged commit only"
   label=$tag
-  # The committed roots decide the field build's switch (README.md 19.4): y while they list a
-  # development root (the pilot's images, RES-110), n once they hold the hardware roots only. The
-  # image check refuses either value if it does not match the roots.
-  [ -f "$here/trust/roots.json" ] || fail "there is no trust/roots.json (trust/README.md)"
-  field_development_root=$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(Array.isArray(r.roots) && r.roots.some((x) => x !== null && x.development === true) ? "y" : "n");' "$here/trust/roots.json") ||
-    fail "trust/roots.json cannot be read"
   pubkey=${TINNOX_RELEASE_PUBKEY:-}
   if [ -n "$pubkey" ]; then
     lines=$(printf '%s\n' "$pubkey" | grep -c .)
@@ -151,7 +144,6 @@ else
   "$here/make-throwaway-trust.sh" "$keys/trust-field" root "$api"
   export TINNOX_FILE_HOST=https://player-releases.invalid
   unset TINNOX_FACTORY_SEQUENCE
-  field_development_root=n
 fi
 
 rm -rf "$ci"
@@ -186,12 +178,12 @@ for variant in $variants; do
   trust_dir=''
   [ "$mode" = release ] || trust_dir="$keys/trust-$variant"
   if [ "$variant" = test ]; then
-    TINNOX_TRUST_DIR=$trust_dir TINNOX_TRUST_DEVELOPMENT_ROOT=n TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
+    TINNOX_TRUST_DIR=$trust_dir TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
     expect test 'present  /usr/sbin/sshd' 'present  /usr/sbin/avahi-daemon' \
       'present  /etc/ssh/sshd_config.d/01pubkey-only.conf' \
       'Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2282000)'
   else
-    TINNOX_TRUST_DIR=$trust_dir TINNOX_TRUST_DEVELOPMENT_ROOT=$field_development_root "$here/build.sh" field
+    TINNOX_TRUST_DIR=$trust_dir "$here/build.sh" field
     expect field 'absent   /usr/sbin/sshd' 'absent   /usr/sbin/avahi-daemon' \
       'absent   /etc/ssh/sshd_config.d/01pubkey-only.conf' \
       'Wi-Fi WPA3 (SAE): driver default'
@@ -305,25 +297,15 @@ for variant in $variants; do
     "$here/out/$variant/inspection.txt" || fail "the $variant image's kernel command line sets an environment"
   # The updates of step 15 (README.md section 19), from the image check's own lines: build.sh ran
   # it, the device's readers, on /opt/tinnox as the finished image file holds it, for this product,
-  # origin, variant and switch, and it ended with ok. So the roots read (a development root only on
-  # the test build, or on a field build with the switch), the key set counts under them and admits
-  # a release key for this image, and the factory release is whole, unsigned and for this origin.
-  # The throwaway trust of check mode is known exactly; the committed trust of a release is
-  # whatever the owner made (trust/README.md). A field image trusts a development root only with
-  # the switch (RES-110), and the test image is built without it.
+  # origin and variant, and it ended with ok. So the roots read (a development root only on the
+  # test build), the key set counts under them and admits a release key for this image, and the
+  # factory release is whole, unsigned and for this origin. The throwaway trust of check mode is
+  # known exactly; the committed trust of a release is whatever the owner made (trust/README.md).
   expect "$variant" 'image-check: ok'
   if [ "$mode" = check ] && [ "$variant" = test ]; then
     expect test 'image-check: roots: 1, threshold 1, development roots: 1'
   fi
-  if [ "$variant" = field ] && [ "$field_development_root" = y ]; then
-    expect field 'build switch trust_development_root: y' \
-      'image-check: a field image that trusts a development root: tinnox.trust_development_root is y'
-    grep -Eq '^image-check: roots: [1-8], threshold [1-8], development roots: [1-8]$' "$here/out/field/inspection.txt" ||
-      fail "the field image was built with trust_development_root y but its roots hold no development root"
-  else
-    expect "$variant" 'build switch trust_development_root: n'
-  fi
-  if [ "$variant" = field ] && [ "$field_development_root" = n ]; then
+  if [ "$variant" = field ]; then
     grep -Eq '^image-check: roots: [1-8], threshold [1-8], development roots: 0$' "$here/out/field/inspection.txt" ||
       fail "the field image's roots hold a development root"
   fi
@@ -589,9 +571,6 @@ for variant in $variants; do
   else
     holds="Holds no SSH server, no mDNS responder, no Wi-Fi profile, no key, no password and no sudo grant. Nobody can log in"
     key=''
-    if grep -qx 'build switch trust_development_root: y' "$here/out/field/inspection.txt"; then
-      holds="$holds. **Trusts the pilot's development root** (\`tinnox.trust_development_root: y\`, RES-110): whoever holds that one key file can sign updates for every device running it"
-    fi
   fi
   notes_images="$notes_images
 ### \`$name.img.gz\`
