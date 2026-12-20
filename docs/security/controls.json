@@ -467,7 +467,7 @@
       "title": "Testing, positive and negative, against the threat model",
       "threats": [],
       "proof": "ci-step",
-      "step": "npm run test:integration"
+      "step": "npm run test:integration -- --shard=\"$VITEST_SHARD\""
     },
     {
       "id": "F5",

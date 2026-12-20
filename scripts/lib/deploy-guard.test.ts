@@ -200,11 +200,16 @@ describe('deploy guard (CMS-66)', () => {
   it('names exactly the jobs of ci.yml', () => {
     const workflow = mapOf(parseWorkflowYaml(readFileSync(CI_WORKFLOW_PATH, 'utf8')));
     const jobs = mapOf(workflow.jobs);
-    const names = Object.values(jobs).map((job) => mapOf(job).name);
+    // The integration tests' parts are one matrix job, whose check names carry the matrix values
+    // ("…, part 1"): the guard reads them through job integration, which needs them and fails
+    // unless every part passed (scripts/lib/ci-workflow-check.ts holds that shape).
+    const named = Object.entries(jobs).filter(([id]) => id !== 'integration-part');
+    expect(Object.keys(jobs)).toContain('integration-part');
+    const names = named.map(([, job]) => mapOf(job).name);
     expect(names.sort()).toEqual([...REQUIRED_JOBS].sort());
     // A job-level `if:` could skip a required job; a skipped job refuses, but keep none. The one
-    // exception is `always()`, which never skips: the quality job's summary runs that way
-    // behind its parts (scripts/lib/ci-workflow-check.ts).
+    // exception is `always()`, which never skips: the summaries of the quality job and of the
+    // integration tests run that way behind their parts (scripts/lib/ci-workflow-check.ts).
     for (const job of Object.values(jobs)) {
       const condition = mapOf(job).if;
       if (condition !== undefined) expect(bareExpression(condition)).toBe('always()');

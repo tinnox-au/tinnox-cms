@@ -148,5 +148,5 @@ if (findings.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check:docs passed: ${BUGBOT_PATH} matches ${AGENTS_PATH}, ${candidates.length} path candidates, decision ranges, pins, live counts, the player state chart, the e2e workflow's shape (D14) and its parts, and the quality job's shape`,
+  `check:docs passed: ${BUGBOT_PATH} matches ${AGENTS_PATH}, ${candidates.length} path candidates, decision ranges, pins, live counts, the player state chart, the e2e workflow's shape (D14) and its parts, and the shapes of the quality job and the integration tests in parts`,
 );
