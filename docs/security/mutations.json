@@ -904,7 +904,7 @@
         }
       ],
       "failedOn": "2026-12-20",
-      "digest": "4f9cee8a801e2351accdfe9fa4ca6ae4ddfe09aa484c800ce8946c3a2fae05a9"
+      "digest": "19f253b99a2711e9ed9fb521db189bad720494b9bd66852295a8d9187cb45444"
     },
     {
       "id": "member-isolation-off",
@@ -1456,7 +1456,7 @@
         }
       ],
       "failedOn": "2026-12-20",
-      "digest": "71684d0444113ef5997547655020a9f6da3df4e408acfc3fcbd8c69616fae4b9"
+      "digest": "8105640a60db309099b091c2c5074be8e74a76b478e7f2a225c8d1a3e1b5dbb7"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -5713,7 +5713,9 @@
           "file": "apps/api/test/wayfinding.integration.test.ts",
           "title": "[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "b09e2e273849ad3adfa47166c7c0e04c65b935239b4a1ff91efc89407e657140"
     },
     {
       "id": "map-open-malformed-token-told-apart",
@@ -5730,7 +5732,9 @@
           "file": "tests/integration/map-open.test.ts",
           "title": "[B27.2] answers unknown, malformed, revoked, deleted, withdrawn, never published and switched-off alike, byte for byte"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "8654cb7a2d8b2acc35664eab6aaff14ef91c0ae821b97c05335a24d93dca4fea"
     },
     {
       "id": "map-open-read-miss-told-apart",
@@ -5747,7 +5751,9 @@
           "file": "tests/integration/map-open.test.ts",
           "title": "[B27.2] answers a link revoked between the lookup and the read exactly like a token never issued"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "167b0bdb03e947a69bd62700405391e7ae6489faf9dad84581f1b029c207ce54"
     },
     {
       "id": "map-open-failure-guard-off",
@@ -5764,7 +5770,9 @@
           "file": "tests/integration/map-open.test.ts",
           "title": "[B27.3] throttles failed lookups per client address, lets a recently verified link through, and audits per address, not per token"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "19ff980a33ad63797d7f23a99d453927f5f7bb6cd40e00135d0f36dda02cb7a7"
     },
     {
       "id": "map-open-link-ceiling-off",
@@ -5781,7 +5789,9 @@
           "file": "tests/integration/map-open.test.ts",
           "title": "[B27.3] holds one link to its ceiling of opens a minute, and counts only the opens it answered"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "da2cc6e2a45404778932d50524b913128867fabd58b7db53f1e0393e06ac4c2c"
     },
     {
       "id": "map-document-kept-without-its-version",
@@ -5802,7 +5812,9 @@
           "file": "tests/integration/map-open.test.ts",
           "title": "[B27.4] never serves one organisation a document kept for another"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "4e07ea4c092681ecf5d7c2ccd6fe0073cf66625afe514ace9da143c6330da404"
     },
     {
       "id": "wayfinding-import-depth-unchecked",
@@ -5819,16 +5831,23 @@
           "file": "apps/api/src/wayfinding-documents.test.ts",
           "title": "[B27.5] refuses text that is not JSON, nests too deeply, or is not a checked map"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "92f05e1fcb95c63b54c64092afe82a8b56a4637905ea84306a2fd75fe99636de"
     },
     {
       "id": "wayfinding-sheet-without-host",
-      "change": "The printed sheet of a link's code no longer writes the map host under the code",
+      "change": "The printed sheet of a link's code no longer names the map host: neither under the code nor in its note",
       "edits": [
         {
           "file": "apps/portal/src/features/wayfinding/LinkCodeDialog.tsx",
           "find": "<p className=\"tx-wf-sheet__host\">{host}</p>",
           "replace": "<p className=\"tx-wf-sheet__host\" />"
+        },
+        {
+          "file": "apps/portal/src/features/wayfinding/LinkCodeDialog.tsx",
+          "find": "The map opens on {host}. It never",
+          "replace": "The map opens on its own site. It never"
         }
       ],
       "tests": [
@@ -5853,7 +5872,9 @@
           "file": "packages/domain/src/wayfinding-route-v2.test.ts",
           "title": "[B27.7] never takes stairs or an escalator, whatever their step_free says"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "035349c29e2493af61a50080d9253b2ad7d26ab245a78fb6b711475b2bfc404b"
     },
     {
       "id": "edge-forwards-map-on-portal-host",
@@ -5870,7 +5891,9 @@
           "file": "apps/wayfinding-web/src/build-checks.test.ts",
           "title": "[B27.8] forwards exactly /map/v1/* to the API, compressed, and no other host forwards it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "b4864442444d23e18665c2dd70c6823153c14d024dbacf25f1bd90823e200dac"
     },
     {
       "id": "edge-logs-visitor-address",
@@ -5887,7 +5910,9 @@
           "file": "apps/wayfinding-web/src/build-checks.test.ts",
           "title": "[B27.8] takes the visitor’s address, the headers and a signature out of every line"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "19ef5a5da38a06358d45d40a3535e38263e74e0636e09a95a11a6b73da7f4d8d"
     }
   ]
 }
