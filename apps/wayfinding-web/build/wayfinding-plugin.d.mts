@@ -19,10 +19,19 @@ export function resolveDevMapDir(value: string | undefined): string;
  * symbolic link; refused here otherwise), or null when it is unset.
  */
 export function resolveDevSiteDir(value: string | undefined): string | null;
+/**
+ * WAYFINDING_DEV_API: a local `http://<127.0.0.1, localhost or [::1]>:<port>` address, to which
+ * `/map/v1/*` is forwarded; null when unset. Throws for anything else.
+ */
+export function resolveDevApiOrigin(value: string | undefined): string | null;
+/** Vite's `proxy` option for that origin: `/map/v1` only; undefined for null. */
+export function devApiProxy(
+  origin: string | null,
+): Record<string, { target: string; changeOrigin: false; secure: false }> | undefined;
 /** The most a served map file may be, in bytes. */
 export const MAX_SERVED_BYTES: number;
 
-/** null: not under /map/. Otherwise 404, or 200 with one of MAP_FILE_NAMES or SITE_FILE_NAME. */
+/** null: not under /map/, or under /map/v1/ (the API's). Otherwise 404, or 200 with one of MAP_FILE_NAMES or SITE_FILE_NAME. */
 export function mapFileFor(
   rawUrl: string | undefined,
 ): { status: 404 } | { status: 200; name: string } | null;

@@ -142,7 +142,12 @@ export function AlertsPage() {
               ? `${state.data.length} of ${MAX_ALERT_RECIPIENTS} addresses`
               : ''}
           </p>
-          <div className="tx-toolbar__end">{addButton('md')}</div>
+          <div className="tx-toolbar__end">
+            {/* Only once the list is known: an empty list swaps this toolbar for the empty
+                state's own button, and a press on this one, focused while loading, would land
+                on nothing. */}
+            {state.status === 'ready' && addButton('md')}
+          </div>
         </div>
         <DataTable
           caption="Alert addresses"
