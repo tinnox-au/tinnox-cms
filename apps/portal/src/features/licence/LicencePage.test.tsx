@@ -8,6 +8,8 @@ import {
   CAPPED_LICENCE,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
+  TRIAL_ENDED_LICENCE,
+  TRIAL_LICENCE,
   TRYOUT_LICENCE,
   WithSession,
 } from '../../session/session.test-support.tsx';
@@ -62,7 +64,7 @@ describe('the Licence page (licence spec section 7)', () => {
         .element(screen.getByTestId('licence-state-line'))
         .toHaveTextContent('A licence counts now, until the end of 30 June 2036.');
       expect(rowsOf(screen)).toEqual([
-        ['TNX-7K3M-9QWZ', 'Essential', '10', '1 July 2026', '30 June 2036', 'Current'],
+        ['TNX-7K3M-9QWZ', 'Licence', 'Essential', '10', '1 July 2026', '30 June 2036', 'Current'],
       ]);
       // Nothing to change: no button, no field.
       expect(screen.getByRole('button').elements()).toEqual([]);
@@ -89,13 +91,34 @@ describe('the Licence page (licence spec section 7)', () => {
         'No licence counts now: the last one ended on 30 June 2028. The organisation is read-only.',
       );
     expect(rowsOf(screen)).toEqual([
-      ['TNX-7K3M-9QWZ', 'Professional', '120', '1 July 2027', '30 June 2028', 'Ended'],
+      ['TNX-7K3M-9QWZ', 'Licence', 'Professional', '120', '1 July 2027', '30 June 2028', 'Ended'],
       // A void licence never counted: it has neither a first nor a last day, as words.
-      ['TNX-2B4C-6D8E', 'Custom', '20', 'Never counted', 'Never counted', 'Void'],
+      ['TNX-2B4C-6D8E', 'Licence', 'Custom', '20', 'Never counted', 'Never counted', 'Void'],
     ]);
     await expect
       .element(screen.getByTestId('licence-days-note'))
       .toMatchTextContent(/^Days are in Sydney time/);
+  });
+
+  it('names a trial: the pill, the state line and the Kind column', async () => {
+    const screen = await renderPage(TRIAL_LICENCE);
+    await expect.element(screen.getByTestId('licence-state')).toHaveTextContent('Trial');
+    await expect
+      .element(screen.getByTestId('licence-state-line'))
+      .toHaveTextContent('A trial counts now. It ends on 30 June 2028.');
+    await expect.element(screen.getByRole('columnheader', { name: 'Kind' })).toBeVisible();
+    expect(rowsOf(screen)).toEqual([
+      ['TNX-TR1A-3D0K', 'Trial', 'Professional', '3', '31 May 2028', '30 June 2028', 'Current'],
+    ]);
+  });
+
+  it('names a trial that ended: the pill and the state line', async () => {
+    const screen = await renderPage(TRIAL_ENDED_LICENCE);
+    await expect.element(screen.getByTestId('licence-state')).toHaveTextContent('Trial ended');
+    await expect
+      .element(screen.getByTestId('licence-state-line'))
+      .toHaveTextContent('The trial ended on 30 June 2028. The organisation is read-only.');
+    expect(rowsOf(screen)[0]?.[1]).toBe('Trial');
   });
 
   it('shows a try-out its empty list honestly', async () => {

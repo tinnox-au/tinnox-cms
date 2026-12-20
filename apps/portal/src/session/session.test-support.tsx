@@ -149,6 +149,40 @@ export function withUpcoming(
 /** A try-out whose first licence is on file and starts on 15 July 2028 (org-create --from). */
 export const BOOKED_TRYOUT_LICENCE: LicenceSummary = withUpcoming(TRYOUT_LICENCE);
 
+/**
+ * A 30-day trial of 3 screens (docs/licence-trials-design.md), the only licence that counts: it
+ * started at 14:00 on 31 May 2028 in Sydney and its last day is 30 June 2028, as
+ * ENDING_SOON_LICENCE's, so ENDING_SOON_NOW stands inside it. Two screens connected.
+ */
+export const TRIAL_LICENCE: LicenceSummary = {
+  state: 'active',
+  trial: true,
+  screens: { limit: 3, inUse: 2, drop: null },
+  activeUntil: '2028-06-30T14:00:00.000Z',
+  lockedSince: null,
+  licences: [
+    {
+      number: 'TNX-TR1A-3D0K',
+      kind: 'trial',
+      plan: 'professional',
+      screens: 3,
+      startsAt: '2028-05-31T04:00:00.000Z',
+      endsAt: '2028-06-30T14:00:00.000Z',
+      status: 'current',
+    },
+  ],
+};
+
+/** TRIAL_LICENCE after its last day, with nothing after it: locked after a trial alone. */
+export const TRIAL_ENDED_LICENCE: LicenceSummary = {
+  ...TRIAL_LICENCE,
+  state: 'locked',
+  screens: { limit: 0, inUse: 2, drop: null },
+  activeUntil: null,
+  lockedSince: '2028-06-30T14:00:00.000Z',
+  licences: [{ ...(TRIAL_LICENCE.licences[0] as LicenceSummaryItem), status: 'ended' }],
+};
+
 /** Active and over its limit (a licence ended while more screens were connected; spec 9). */
 export const OVER_LIMIT_LICENCE: LicenceSummary = {
   ...ACTIVE_LICENCE,

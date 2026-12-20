@@ -5,7 +5,13 @@
  * Guided entries of guidance.ts, which the banner reads with `<Guidance>`; this module picks the
  * state's words and fills in the dates.
  */
-import type { LicencePlan, LicenceState, LicenceStatus, LicenceSummary } from '@tinnox/contracts';
+import type {
+  LicenceKind,
+  LicencePlan,
+  LicenceState,
+  LicenceStatus,
+  LicenceSummary,
+} from '@tinnox/contracts';
 import { lastSydneyDayOf } from '@tinnox/domain';
 import { isApiRequestError } from '../api/client.ts';
 import { formatCount } from './dashboard.ts';
@@ -18,6 +24,13 @@ import {
 
 /** The banner shows from this long before the licence ends (spec 7). */
 export const ENDING_SOON_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * The trial's banner is a warning from this long before the trial ends, and information before
+ * (shared decision 8: "trials warn 3 days and 1 day before the end"; docs/licence-trials-design.md
+ * section 3.7 and section 9, item 12).
+ */
+export const TRIAL_WARNING_MS = 3 * 24 * 60 * 60 * 1000;
 
 const DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
@@ -55,7 +68,7 @@ export function firstDayLabel(startsAt: string): string {
 
 /** What the banner says: a short title, its tone and its words (LicenceBannerWords). */
 export interface LicenceBannerView {
-  readonly kind: 'tryout' | 'locked' | 'ending';
+  readonly kind: 'tryout' | 'locked' | 'ending' | 'trial' | 'trial-ended';
   readonly tone: 'info' | 'warn';
   readonly title: string;
   /** Read with `<Guidance>`, so each role reads its own (shell/LicenceBanner.tsx). */
@@ -66,7 +79,21 @@ const BANNER_LOOK = {
   tryout: { tone: 'info', title: 'Try-out' },
   locked: { tone: 'warn', title: 'Licence ended' },
   ending: { tone: 'warn', title: 'Licence ending soon' },
+  // docs/licence-trials-design.md section 3.7, and the one banner table's trial rows.
+  trial: { tone: 'info', title: 'Trial' },
+  'trial-ended': { tone: 'warn', title: 'Trial ended' },
 } as const;
+
+/**
+ * The end of the trial that counts now: the latest end of the current trials, or null when none
+ * counts (a trial's last day, which `activeUntil` walks past when a licence follows it).
+ */
+export function trialEndOf(licence: LicenceSummary): string | null {
+  const ends = licence.licences
+    .filter((item) => item.kind === 'trial' && item.status === 'current')
+    .map((item) => Date.parse(item.endsAt));
+  return ends.length === 0 ? null : new Date(Math.max(...ends)).toISOString();
+}
 
 /**
  * The first day, in Sydney, of the licence on file that starts next (status `upcoming`) and not
@@ -86,7 +113,9 @@ export function nextLicenceStart(licence: LicenceSummary, after: number): string
  * The banner over every page, or null when there is none: a try-out, a locked organisation (with
  * its last licensed day), and an active one from ENDING_SOON_MS before it would lock (spec 7).
  * A licence on file that starts later is named in place of whom to ask; while ending, only one
- * that starts after the end (one that starts sooner and runs on would have moved the end).
+ * that starts after the end (one that starts sooner and runs on would have moved the end). While
+ * a trial alone counts, the trial's banner for the whole trial, in place of "ending"; locked after
+ * a trial alone, the trial's words (docs/licence-trials-design.md sections 3.7 and 4.6).
  */
 export function licenceBanner(licence: LicenceSummary, now: number): LicenceBannerView | null {
   const view = (kind: LicenceBannerView['kind'], words: LicenceBannerWords): LicenceBannerView => ({
@@ -99,12 +128,20 @@ export function licenceBanner(licence: LicenceSummary, now: number): LicenceBann
   }
   if (licence.state === 'locked') {
     return view(
-      'locked',
-      licenceBannerWords.locked(
+      licence.trial ? 'trial-ended' : 'locked',
+      (licence.trial ? licenceBannerWords.trialEnded : licenceBannerWords.locked)(
         licence.lockedSince === null ? null : lastDayLabel(licence.lockedSince),
         nextLicenceStart(licence, -Infinity),
       ),
     );
+  }
+  const trialEnd = licence.trial ? trialEndOf(licence) : null;
+  if (trialEnd !== null) {
+    const trial = view(
+      'trial',
+      licenceBannerWords.trial(lastDayLabel(trialEnd), nextLicenceStart(licence, -Infinity)),
+    );
+    return Date.parse(trialEnd) - now <= TRIAL_WARNING_MS ? { ...trial, tone: 'warn' } : trial;
   }
   if (licence.activeUntil === null) return null;
   const until = Date.parse(licence.activeUntil);
@@ -283,6 +320,19 @@ export const LICENCE_STATE_LABELS: { readonly [S in LicenceState]: string } = {
   locked: 'Locked',
 };
 
+/** The Licence page's state pill: the state, or "Trial" and "Trial ended" (section 3.7). */
+export function licenceStateLabel(licence: LicenceSummary): string {
+  if (licence.trial && licence.state === 'active') return 'Trial';
+  if (licence.trial && licence.state === 'locked') return 'Trial ended';
+  return LICENCE_STATE_LABELS[licence.state];
+}
+
+/** The Kind column of the Licence page's list (section 3.7). */
+export const LICENCE_KIND_LABELS: { readonly [K in LicenceKind]: string } = {
+  licence: 'Licence',
+  trial: 'Trial',
+};
+
 export const LICENCE_STATUS_LABELS: { readonly [S in LicenceStatus]: string } = {
   current: 'Current',
   upcoming: 'Upcoming',
@@ -313,6 +363,11 @@ export const LICENCE_PLAN_LABELS: { readonly [P in LicencePlan]: string } = {
 
 /** What the Licence page says of the state, under its name. */
 export function licenceStateLine(licence: LicenceSummary): string {
+  const trialEnd = licence.trial && licence.state === 'active' ? trialEndOf(licence) : null;
+  if (trialEnd !== null) return `A trial counts now. It ends on ${lastDayLabel(trialEnd)}.`;
+  if (licence.trial && licence.state === 'locked' && licence.lockedSince !== null) {
+    return `The trial ended on ${lastDayLabel(licence.lockedSince)}. The organisation is read-only.`;
+  }
   if (licence.state === 'tryout')
     return 'No licence has started yet. The organisation is read-only.';
   if (licence.state === 'locked') {
@@ -347,11 +402,13 @@ export function isInUseRefusal(error: unknown): boolean {
  * Under an in-use refusal while the organisation is read-only (Michael's decision of 2026-12-17,
  * "Explain it in the portal"): the refusal says to take the item out of use first, and taking it
  * out of use is a change, which read-only refuses too. Null while the organisation is active.
+ * After a trial alone (`trial`), as for a try-out: there is no licence to renew
+ * (docs/licence-trials-design.md section 4.6).
  */
-export function inUseLicenceNote(state: LicenceState): string | null {
+export function inUseLicenceNote(state: LicenceState, trial: boolean): string | null {
   if (state === 'active') return null;
   const rest =
-    state === 'tryout'
+    state === 'tryout' || trial
       ? 'A licence lets it change the rest.'
       : 'A renewed licence lets it change the rest.';
   return `While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. ${rest}`;

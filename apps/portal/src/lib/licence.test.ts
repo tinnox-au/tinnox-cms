@@ -8,6 +8,8 @@ import {
   ENDING_SOON_NOW,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
+  TRIAL_ENDED_LICENCE,
+  TRIAL_LICENCE,
   TRYOUT_LICENCE,
   withUpcoming,
 } from '../session/session.test-support.tsx';
@@ -20,7 +22,9 @@ import {
   LICENCE_PLAN_LABELS,
   LICENCE_STATE_LABELS,
   LICENCE_STATUS_LABELS,
+  LICENCE_KIND_LABELS,
   licenceBanner,
+  licenceStateLabel,
   licenceStateLine,
   nextLicenceStart,
   overScreenLimit,
@@ -220,18 +224,98 @@ describe("the Licence page's line about the state", () => {
   });
 });
 
+describe('a trial (docs/licence-trials-design.md section 3.7; the one banner table)', () => {
+  const TRIAL_LINE =
+    'This is a trial. It ends on 30 June 2028. After that, screens keep playing for now, but nothing can be changed until a licence starts.';
+  const ENDED_LINE =
+    'Your trial ended on 30 June 2028. Screens keep playing. Nothing can be changed until a licence starts.';
+
+  it("shows the trial's banner for the whole trial, in place of the ending banner, each role its own words", () => {
+    for (const now of [Date.parse('2028-06-01T00:00:00.000Z'), ENDING_SOON_NOW]) {
+      expect(licenceBanner(TRIAL_LICENCE, now)).toMatchObject({
+        kind: 'trial',
+        tone: 'info',
+        title: 'Trial',
+      });
+      expect(readings(TRIAL_LICENCE, now)).toEqual({
+        manager: `${TRIAL_LINE} Ask TINNOX for a licence to keep going.`,
+        editor: `${TRIAL_LINE} An Owner or an Admin of this organisation can ask TINNOX for a licence.`,
+        viewer: TRIAL_LINE,
+      });
+    }
+  });
+
+  it('turns the trial banner into a warning for its last 3 days (shared decision 8)', () => {
+    const end = Date.parse('2028-06-30T14:00:00.000Z');
+    expect(licenceBanner(TRIAL_LICENCE, end - 3 * DAY_MS - 1)?.tone).toBe('info');
+    expect(licenceBanner(TRIAL_LICENCE, end - 3 * DAY_MS)).toMatchObject({
+      kind: 'trial',
+      tone: 'warn',
+      title: 'Trial',
+    });
+    expect(licenceBanner(TRIAL_LICENCE, end - 1)?.tone).toBe('warn');
+  });
+
+  it("names the trial's own last day and the licence on file, in place of whom to ask", () => {
+    // A licence that starts as the trial ends: the cover runs on, but the trial still ends then.
+    const followed = {
+      ...withUpcoming(TRIAL_LICENCE, '2028-06-30T14:00:00.000Z'),
+      activeUntil: '2029-06-30T14:00:00.000Z',
+    };
+    const said = `${TRIAL_LINE} A licence starts on 1 July 2028.`;
+    expect(readings(followed, ENDING_SOON_NOW)).toEqual({
+      manager: said,
+      editor: said,
+      viewer: said,
+    });
+  });
+
+  it('says the trial ended once it has, as a warning, with the trial words for each role', () => {
+    expect(licenceBanner(TRIAL_ENDED_LICENCE, ENDING_SOON_NOW)).toMatchObject({
+      kind: 'trial-ended',
+      tone: 'warn',
+      title: 'Trial ended',
+    });
+    expect(readings(TRIAL_ENDED_LICENCE, ENDING_SOON_NOW)).toEqual({
+      manager: `${ENDED_LINE} Ask TINNOX for a licence.`,
+      editor: `${ENDED_LINE} An Owner or an Admin of this organisation can ask TINNOX for a licence.`,
+      viewer: ENDED_LINE,
+    });
+    const booked = `${ENDED_LINE} The next licence starts on 15 July 2028.`;
+    expect(readings(withUpcoming(TRIAL_ENDED_LICENCE), ENDING_SOON_NOW)?.editor).toBe(booked);
+  });
+
+  it('reads a licence beside a trial as a licence: the trial flag decides, not the list', () => {
+    const together = { ...TRIAL_LICENCE, trial: false };
+    expect(licenceBanner(together, ENDING_SOON_NOW)?.kind).toBe('ending');
+    expect(licenceStateLabel(together)).toBe('Active');
+  });
+
+  it('names the state on the Licence page: the pill, the line, the kind and the in-use note', () => {
+    expect(licenceStateLabel(TRIAL_LICENCE)).toBe('Trial');
+    expect(licenceStateLabel(TRIAL_ENDED_LICENCE)).toBe('Trial ended');
+    expect(licenceStateLabel(LOCKED_LICENCE)).toBe('Locked');
+    expect(licenceStateLine(TRIAL_LICENCE)).toBe('A trial counts now. It ends on 30 June 2028.');
+    expect(licenceStateLine(TRIAL_ENDED_LICENCE)).toBe(
+      'The trial ended on 30 June 2028. The organisation is read-only.',
+    );
+    expect(LICENCE_KIND_LABELS).toEqual({ licence: 'Licence', trial: 'Trial' });
+    expect(inUseLicenceNote('locked', true)).toBe(inUseLicenceNote('tryout', false));
+  });
+});
+
 describe('the note under an in-use refusal (Michael, 2026-12-17: "Explain it in the portal")', () => {
   it('says what a read-only organisation can delete, and what a licence brings back', () => {
-    expect(inUseLicenceNote('tryout')).toBe(
+    expect(inUseLicenceNote('tryout', false)).toBe(
       'While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. A licence lets it change the rest.',
     );
-    expect(inUseLicenceNote('locked')).toBe(
+    expect(inUseLicenceNote('locked', false)).toBe(
       'While this organisation is read-only, it can delete only what is not in use, because taking something out of use is a change too. A renewed licence lets it change the rest.',
     );
   });
 
   it('says nothing while the organisation is active', () => {
-    expect(inUseLicenceNote('active')).toBeNull();
+    expect(inUseLicenceNote('active', false)).toBeNull();
   });
 });
 
@@ -246,6 +330,10 @@ describe('the words in the product (licence spec section 10, item 20)', () => {
       withUpcoming(ENDING_SOON_LICENCE),
       ACTIVE_LICENCE,
       OVER_LIMIT_LICENCE,
+      TRIAL_LICENCE,
+      withUpcoming(TRIAL_LICENCE),
+      TRIAL_ENDED_LICENCE,
+      withUpcoming(TRIAL_ENDED_LICENCE),
     ];
     const texts = [
       ...licences.flatMap((licence) => {
@@ -256,8 +344,11 @@ describe('the words in the product (licence spec section 10, item 20)', () => {
           ...(read === null ? [] : [read.manager, read.editor, read.viewer ?? '']),
         ];
       }),
-      inUseLicenceNote('tryout') ?? '',
-      inUseLicenceNote('locked') ?? '',
+      inUseLicenceNote('tryout', false) ?? '',
+      inUseLicenceNote('locked', false) ?? '',
+      inUseLicenceNote('locked', true) ?? '',
+      ...[TRIAL_LICENCE, TRIAL_ENDED_LICENCE].map(licenceStateLabel),
+      ...Object.values(LICENCE_KIND_LABELS),
       ...[true, false].map((mayAct) => guidanceText(OVER.line, mayAct) ?? ''),
       ...[true, false].map((mayAct) => guidanceText(OVER.ask, mayAct) ?? ''),
       PARKED_TEXT,
