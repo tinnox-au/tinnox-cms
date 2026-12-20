@@ -184,7 +184,7 @@ function claim(operator: Operator, displayId: string, code: string): Promise<Res
 }
 
 describe('parked screens', () => {
-  it('parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish', async () => {
+  it('[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish', async () => {
     const { org, owner, displayIds, players, playlistId } = await fleet('Parked: push', 4);
     const [a = '', b = '', c = '', d = ''] = displayIds;
     // Pushed while licensed for all four: every screen has a publication.
@@ -312,7 +312,7 @@ describe('parked screens', () => {
     expect(await desiredPublicationId(owner, b)).toBe(made.publicationId);
   });
 
-  it('breaks a tie on when screens were added by their id, as the Screens list does', async () => {
+  it('[B26.6] breaks a tie on when screens were added by their id, as the Screens list does', async () => {
     const { org, owner, displayIds } = await fleet('Parked: tie', 3);
     // Arranging only: all three added at the same instant (as the migrator; tinnox_app cannot).
     await asMigratorIn(org.orgId, (client) =>
@@ -327,7 +327,7 @@ describe('parked screens', () => {
     expect(list.items.map((display) => display.id)).toEqual(byId);
   });
 
-  it('moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)', async () => {
+  it('[B26.6] moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)', async () => {
     const { org, owner, displayIds } = await fleet('Parked: rotation', 3);
     const [a = '', b = '', c = ''] = displayIds;
     await shrinkTo(org, 1);
@@ -436,7 +436,7 @@ describe('parked screens', () => {
         ),
       );
 
-    it('limits a message that reaches a parked screen, and leaves one to live screens alone', async () => {
+    it('[B26.6] limits a message that reaches a parked screen, and leaves one to live screens alone', async () => {
       const { org, owner, displayIds, players } = await fleet('Parked: emergency', 3);
       const [a = '', b = '', c = ''] = displayIds;
       await shrinkTo(org, 1);
@@ -495,7 +495,7 @@ describe('parked screens', () => {
       expect(cleared.status).toBe(200);
     });
 
-    it('counts only the last 24 hours, and only Emergency messages, so earlier notices use up nothing', async () => {
+    it('[B26.6] counts only the last 24 hours, and only Emergency messages, so earlier notices use up nothing', async () => {
       const { org, owner, displayIds } = await fleet('Parked: emergency window', 2);
       const [, b = ''] = displayIds;
       // While nothing is parked: three warnings and notices to every screen, which do not count.
@@ -531,7 +531,7 @@ describe('parked screens', () => {
       ]);
     });
 
-    it('limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear', async () => {
+    it('[B26.6] limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear', async () => {
       const { org, owner, displayIds } = await fleet('Parked: emergency, locked', 2);
       const [a = ''] = displayIds;
       await endLicences(org);
@@ -562,7 +562,7 @@ describe('parked screens', () => {
   });
 
   // Last in the file: it moves the API's clock, and puts it back.
-  it('announces a top-up end that will park screens, names them, and parks exactly those when it comes', async () => {
+  it('[B26.6] announces a top-up end that will park screens, names them, and parks exactly those when it comes', async () => {
     const org = await createOrg('Parked: notice', { licenceScreens: 2 });
     const owner = await signIn(t, org);
     // A top-up of one screen that ends in an hour, while the base licence of two carries on.

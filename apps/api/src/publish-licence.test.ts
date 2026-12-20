@@ -119,7 +119,7 @@ const PARKED_SAYS = {
 } as const;
 
 describe('parked screens (docs/licence-parked-screens-design.md sections 3.1 and 3.3)', () => {
-  it('parks the screens in use after the first as many as the licences give, in the order given', () => {
+  it('[B26.6] parks the screens in use after the first as many as the licences give, in the order given', () => {
     expect([...parkingOf([licenceOf(2)], IN_USE, AT).parked]).toEqual([THIRD]);
     expect([...parkingOf([licenceOf(1)], IN_USE, AT).parked]).toEqual([SECOND, THIRD]);
     expect([...parkingOf([licenceOf(3)], IN_USE, AT).parked]).toEqual([]);

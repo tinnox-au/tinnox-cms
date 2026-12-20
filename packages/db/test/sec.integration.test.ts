@@ -1266,7 +1266,7 @@ describe('screens in use', () => {
     expect(await inUse(other, withClaim)).toBe(1);
   });
 
-  it('returns which displays it counts, each once: the player, the claim and the replacement, and none of another organisation', async () => {
+  it('[B26.6] returns which displays it counts, each once: the player, the claim and the replacement, and none of another organisation', async () => {
     const org = await createOrg(migrator, 'In use: which');
     const other = await createOrg(migrator, 'In use: which, theirs');
     const withClaim = await addDisplay(org);
