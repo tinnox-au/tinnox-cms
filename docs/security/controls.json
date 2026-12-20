@@ -3190,7 +3190,7 @@
       ],
       "reason": "The failure guard of POST /map/v1/open counts failed lookups per client address (IPv6 per /64) and refuses an address past 30 in 10 minutes before any lookup, except for a token verified on the same API process in the last 15 minutes. So a prober behind a campus's or a mobile carrier's shared address does not lock out visitors who open a link someone opened lately, but a visitor behind that address whose link nobody opened lately on that process gets 429 until the window ends, up to 10 minutes, as a player behind a throttled address does (prototype-m0 section 9). Accepted because the other choices are worse: no guard lets a source guess at the global limit, and an exception for every token would make the guard nothing; a token is 256 bits, so the guard is about cost and noise, not about guessing. The thresholded wayfinding.link_rejected rows show an address that is being throttled. The stage 2 firewall can throttle by more than the address. Review point L4 of the step 2.3 review (docs/wayfinding-plan.md section 14.10).",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.12), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
+      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.15), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
       "source": "apps/api/src/routes/map.ts:231",
       "controls": [
         "B27.3"
@@ -3207,7 +3207,7 @@
       ],
       "reason": "The ceiling on a link's answered opens (wayfindingLinkOpensPerMinute, 6000 a minute by default) is ten times what one client address may send (the API's global limit of 600 a minute), so one address cannot shut a link, but about ten client keys at their limit (ten IPv4 addresses, or ten IPv6 /64s, which one home /56 holds) can use up a link's minute and shut its code for every visitor until the minute ends, again each minute they keep it up. What one link can cost is bounded by the ceiling times the size of its public document (at most 8 MiB, served from memory after the first read) per API process per minute, ten times what it was before the step 2.3 re-check raised the ceiling. Both limits are per process and in memory (T15). Accepted for the test site and supervised pilots: an in-process limit cannot tell ten addresses of one person from ten visitors, and the stage 2 firewall and load balancer (deployment plan) are the layer that can; a busy real site is far below the ceiling. The Medium left by the re-check of step 2.3 (docs/wayfinding-plan.md section 14.10), which Michael asked to be recorded here.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.12), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
+      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.15), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
       "source": "apps/api/src/routes/map.ts:295",
       "controls": [
         "B27.3"
@@ -3223,7 +3223,7 @@
       ],
       "reason": "The open counter (apps/api/src/map-counts.ts) keeps the OrgId that the token's lookup named, with the link and the day, in memory from an answered open until the counting job writes it, up to a minute and longer while that organisation's write fails (at most three tries). The job writes through changeAsJob in that organisation, so a count kept or handed in wrongly would add opens to another organisation's link row, never read or change anything else: the job writes only wayfinding_link_day, whose key leads with the organisation and whose foreign key refuses a link of another organisation. Today only the route's own record() hands one in, right after the lookup and the read under row-level security answered for that organisation; nothing binds the kept OrgId to its request, as RES-09 says of a verified device. Accepted because binding it would mean a durable queue for a number that only shows whether a code is still scanned; a new caller of MapOpenCounts.record is the thing to look for in review.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.12), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
+      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.15), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
       "source": "apps/api/src/map-counts.ts:35",
       "controls": [
         "B27.4"
@@ -3239,7 +3239,7 @@
       ],
       "reason": "A map link's token is stored readable in its wayfinding_link row, unlike a device token or an alert confirmation token, of which only a hash is kept: tinnox_app reads it under row-level security and every member of the organisation, a Viewer included, gets it in the link list, because the push of phase 3 writes it into the code of every screen that shows the link and the portal draws the code from it. A link is a public, revocable address shown on screens and signs, and its token grants only the public map that scanning the code gives; whoever reads it from the database or a member's browser could also photograph the code. The hash stays for the sec.* lookup, so tinnox_definer never reads the token. Revocation stops it at once. Docs/wayfinding-plan.md section 7.3, item 4, and the step 2.1 review's note for step 2.7 (section 14.9).",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.12), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
+      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-20 by step 2.7 of docs/wayfinding-plan.md (section 14.15), proposed with Michael as owner and the review date given here; not accepted by anyone yet",
       "source": "apps/api/src/routes/wayfinding.ts:1011",
       "controls": [
         "B27.2"

@@ -5855,7 +5855,9 @@
           "file": "apps/portal/src/features/wayfinding/WayfindingPages.test.tsx",
           "title": "[B27.6] makes a link and shows its address, its code drawn here and the host under it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "2e5d9b6b6aeb9b815057f8cd8f5465a51c71a9fdb9060dc7110d90d747bd87d4"
     },
     {
       "id": "wayfinding-step-free-takes-stairs",
