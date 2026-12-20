@@ -3,8 +3,11 @@
 # cookie is same-origin, and under /player for the players), the player
 # (prototype-m0.md D7, D17), and the public map page, which carries the API's /map/v1
 # (docs/wayfinding-plan.md section 6.6).
-# No site has a log directive, so Caddy writes no access log: no visitor's address is kept
-# here (docs/wayfinding-privacy-draft.md; apps/wayfinding-web/src/build-checks.test.ts holds it).
+# No visitor's address is kept here (docs/wayfinding-privacy-draft.md section 3): no site has
+# a log directive, so Caddy writes no access log, and the one global log below takes the
+# visitor's address and headers out of the lines Caddy does write, such as the error line of a
+# request it failed (a 502 while the API is down). apps/wayfinding-web/src/build-checks.test.ts
+# holds both.
 # Caddy obtains and renews the certificates itself. For a name ending in .localhost it
 # signs them with its own local authority, which is how this file is tried on a laptop.
 {
@@ -14,6 +17,25 @@
 	admin off
 	# Nothing is reported to a third party (D18).
 	ocsp_stapling off
+	# Every line Caddy writes (to the container's output, so CloudWatch), on every host: the
+	# address fields of a request go, and its headers as a whole (X-Forwarded-For may carry
+	# the visitor's address, sent by their own network). The path stays, to read the line by;
+	# the signature of a signed media address is blanked (REDACTED_QUERY_PARAMS of
+	# packages/contracts/src/player.ts).
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+				request>uri query {
+					replace sig REDACTED
+				}
+			}
+		}
+	}
 }
 
 # Sent with every page and file. The same five the Vite preview servers send
@@ -32,7 +54,9 @@
 }
 
 # Two directives, not one block: a block that takes a header away is applied only as a
-# handler writes the answer, so a 404 that Caddy writes itself would carry none of it.
+# handler writes the answer, so a 404 that Caddy writes itself would carry none of it. So
+# HSTS reaches every answer, and Server is taken away from every answer but those Caddy
+# writes itself (a missing file's 404 says "Server: Caddy").
 (every_answer) {
 	header Strict-Transport-Security "max-age=31536000"
 	header -Server

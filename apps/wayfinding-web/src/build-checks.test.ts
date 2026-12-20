@@ -31,6 +31,7 @@ import {
   SECURITY_HEADERS,
   wayfindingPlugin,
 } from '../build/wayfinding-plugin.mjs';
+import { REDACTED_QUERY_PARAMS } from '@tinnox/contracts';
 import { layerPaint, LINE_WIDTHS } from './core/map-style.ts';
 
 const INDEX = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -43,7 +44,8 @@ const DEPLOYED_CADDYFILE = repoFile('infra/deploy/Caddyfile');
 /** The lines of a top-level block of a Caddyfile, `opening {` to the next `}` alone on a line. */
 function caddyBlock(text: string, opening: string): string[] {
   const lines = text.split('\n').filter((line) => !line.trimStart().startsWith('#'));
-  const start = lines.indexOf(`${opening} {`);
+  // '' is the global options block, which opens with a brace alone.
+  const start = lines.indexOf(opening === '' ? '{' : `${opening} {`);
   if (start < 0) throw new Error(`the Caddyfile has no block ${opening}`);
   return lines.slice(start + 1, lines.indexOf('}', start));
 }
@@ -251,9 +253,37 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
   });
 
   // docs/wayfinding-privacy-draft.md says the service keeps no address beyond what it lists.
-  it('writes no access log for any host, so the edge keeps no visitor address', () => {
+  it('writes no access log for any host: the one log is the global one', () => {
     const lines = DEPLOYED_CADDYFILE.split('\n').filter((l) => !l.trimStart().startsWith('#'));
-    expect(lines.filter((line) => /^\s*log\b/.test(line))).toEqual([]);
+    expect(lines.filter((line) => /^\s*log\b/.test(line))).toEqual(['\tlog default {']);
+    // In the global options, the first block of the file; a site's log would be an access log.
+    const global = caddyBlock(DEPLOYED_CADDYFILE, '');
+    expect(global).toContain('\tlog default {');
+  });
+
+  // Every line Caddy writes goes to CloudWatch; a 502's error line would otherwise hold the
+  // visitor's address, their own network's X-Forwarded-For, and a signed media URL's sig.
+  // Tried against Caddy 2.11.9 (the plan's record of step 2.6).
+  it('takes the visitor’s address, the headers and a signature out of every line', () => {
+    const global = caddyBlock(DEPLOYED_CADDYFILE, '');
+    const start = global.indexOf('\tlog default {');
+    const filter = [
+      '\tlog default {',
+      '\t\tformat filter {',
+      '\t\t\twrap json',
+      '\t\t\tfields {',
+      '\t\t\t\trequest>remote_ip delete',
+      '\t\t\t\trequest>remote_port delete',
+      '\t\t\t\trequest>client_ip delete',
+      '\t\t\t\trequest>headers delete',
+      '\t\t\t\trequest>uri query {',
+      ...REDACTED_QUERY_PARAMS.map((name) => `\t\t\t\t\treplace ${name} REDACTED`),
+      '\t\t\t\t}',
+      '\t\t\t}',
+      '\t\t}',
+      '\t}',
+    ];
+    expect(global.slice(start, start + filter.length)).toEqual(filter);
   });
 
   it('serves the public build from the image, with its source maps deleted', () => {
