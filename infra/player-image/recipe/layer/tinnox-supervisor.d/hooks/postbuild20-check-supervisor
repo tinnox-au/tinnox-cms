@@ -436,7 +436,7 @@ mounts=$(grep -hE '^(BindPaths|BindReadOnlyPaths|ReadOnlyPaths|InaccessiblePaths
 [[ -z $mounts ]] || fail "tinnox-supervisor.service mounts a path under /data apart: $mounts"
 ! grep -q '^ReadWritePaths=' "$actions" "$web" 2> /dev/null || fail "a drop-in of the supervisor's unit sets ReadWritePaths="
 # The settings the launcher gets, in the unit and its drop-in together, are exactly these names:
-# no test limits (RES-111), no data or bundle directory (the launcher sets those), no other Node.
+# no test limits (19.7), no data or bundle directory (the launcher sets those), no other Node.
 names=$(cat "$unit" "$actions" "$web" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
 expected='TINNOX_LAUNCHER_DATA_ROOT TINNOX_LAUNCHER_ENVIRONMENT TINNOX_LAUNCHER_FACTORY_DIR TINNOX_LAUNCHER_PRODUCT TINNOX_LAUNCHER_TRUST_DIR '
 if on tinnox_watchdog_actions; then
@@ -496,7 +496,7 @@ joined=$(grep -rlsE "^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=(.
    grep -vxF -e "$unit" -e "$fetcher_unit" || true)
 [[ -z $joined ]] || fail "another unit runs as the fetcher's user or joins its group: ${joined//$fs/}"
 # Test limits nowhere systemd or a script could hand them to the launcher: units, drop-ins, the
-# manager's DefaultEnvironment, environment.d, /etc/environment, scripts, /data (RES-111).
+# manager's DefaultEnvironment, environment.d, /etc/environment, scripts, /data (19.7).
 limits=$(grep -rlsF TINNOX_LAUNCHER_TEST_LIMITS "$fs/etc" "$fs/usr/lib/systemd" "$fs/usr/lib/environment.d" \
    "$fs/usr/local" "$fs/usr/libexec" "$fs/usr/lib/tinnox" "$fs/data" || true)
 [[ -z $limits ]] || fail "TINNOX_LAUNCHER_TEST_LIMITS is set somewhere: ${limits//$fs/}"

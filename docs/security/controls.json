@@ -2618,24 +2618,6 @@
     },
     {
       "findings": [
-        "RES-111"
-      ],
-      "reason": "On an image whose roots hold a development root (a test image only: since 20 December 2026 a field image refuses one, infra/player-image/README.md 19.4), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and tells its child so (TINNOX_UPDATE_TEST_LIMITS=1, apps/player-supervisor/src/launcher/child.ts), which also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it, and every image build refuses the variable in the unit, its drop-ins, the manager's environment and the kernel command line (infra/player-image/README.md 19.7), so it is left to whoever can write the root (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
-      "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
-      "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:439",
-      "round": "2026-12-05-step15",
-      "controls": [
-        "B19.1"
-      ],
-      "threats": [
-        "T18"
-      ],
-      "reviewBy": "2027-03-04"
-    },
-    {
-      "findings": [
         "RES-112"
       ],
       "reason": "The alive reports a trial counts are not authenticated: any local process that sends the local header can report as the page (R6-3, RES-105), so it can make a release whose page is broken pass rule 2 of its trial (rules 1 and 3 come from the supervisor itself) or a good release fail and be marked bad. It cannot choose what is installed (docs/linux-player-update-design.md section 4).",

@@ -292,7 +292,7 @@ for variant in $variants; do
     fail "the $variant image's fetcher unit has other settings than its three"
   ! grep -Eq '^tinnox-fetcher\.service: (EnvironmentFile=|PassEnvironment=|UnsetEnvironment=|PrivateNetwork=|IP(Address|Ingress|Egress)[A-Za-z]*=|ReadWritePaths=|SupplementaryGroups=|ExecStartPre=|ExecStartPost=)' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's fetcher unit has a setting the reviewed unit does not"
-  # Nobody could hand the manager test limits from the kernel command line (RES-111).
+  # Nobody could hand the manager test limits from the kernel command line (README.md 19.7).
   awk '/^== cmdline.txt/ { getline; found = 1; bad = ($0 ~ /systemd\.setenv|TINNOX_/) } END { exit !(found && !bad) }' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's kernel command line sets an environment"
   # The updates of step 15 (README.md section 19), from the image check's own lines: build.sh ran
