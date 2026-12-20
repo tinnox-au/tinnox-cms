@@ -1,0 +1,185 @@
+import {
+  WAYFINDING_LINK_LABEL_MAX_LENGTH,
+  type WayfindingLinkCreate,
+  type WayfindingLinkDto,
+  type WayfindingMapDto,
+} from '@tinnox/contracts';
+import { useId, useState, type FormEvent } from 'react';
+import { isApiRequestError } from '../../api/client.ts';
+import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
+import { linkLabelError, type PublicPlace } from '../../lib/wayfinding.ts';
+import { createdWords } from '../../lib/writeFailure.ts';
+import { Button, Dialog, Field, Select, TextInput, WriteErrorNotice } from '../../ui/index.ts';
+import './wayfinding.css';
+
+export interface CreateLinkDialogProps {
+  /** The map to make a link to; null keeps the dialog closed. */
+  readonly map: WayfindingMapDto | null;
+  /**
+   * The places visitors see on the published version, by level and name: what a link may start
+   * at (the server refuses any other). Null while none is known, when the link starts nowhere and
+   * the visitor chooses.
+   */
+  readonly places: readonly PublicPlace[] | null;
+  readonly onClose: () => void;
+  /** After the server made the link; the dialog has closed. The page shows its code next. */
+  readonly onCreated: (link: WayfindingLinkDto) => void;
+  /** Reads the links again, after a create whose answer was lost (SCR-11). */
+  readonly onReread: () => void;
+}
+
+interface LinkDraft {
+  readonly label: string;
+  /** '' for no starting place. */
+  readonly startRef: string;
+  readonly error: string | undefined;
+}
+
+const START: LinkDraft = { label: '', startRef: '', error: undefined };
+const startDraft = (): LinkDraft => START;
+const changed = (draft: LinkDraft) => draft.label !== '' || draft.startRef !== '';
+
+const CREATE_WORDS = createdWords('The link was not made', 'link', 'The list of links');
+
+/** "Room 1.01 (Level 1)": a place with its level, since names repeat across levels. */
+const placeLabel = (place: PublicPlace): string =>
+  `${place.name}${place.code === null ? '' : ` ${place.code}`} (${place.level})`;
+
+/**
+ * Makes a link to a map (`map.link`): a label that says where its code will be, and an optional
+ * starting place, one of the places visitors see on the published version, so a phone that scans
+ * the code starts there. The link's token is made by the server; its address and code are shown
+ * next.
+ */
+export function CreateLinkDialog({
+  map,
+  places,
+  onClose,
+  onCreated,
+  onReread,
+}: CreateLinkDialogProps) {
+  const formId = useId();
+  const open = map !== null;
+  const subject = useOpening(open);
+  const [shown, setShown] = useState(map);
+  if (map !== null && map !== shown) setShown(map);
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: startDraft,
+    isDirty: changed,
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<null, LinkDraft, { mapId: string; input: WayfindingLinkCreate }>) =>
+      api.createWayfindingLink(value.mapId, value.input),
+    onSaved: (created) => {
+      onClose();
+      onCreated(created);
+    },
+    onFailed: (reason, { draft }) => {
+      if (!isApiRequestError(reason) || reason.code !== 'validation_failed') return;
+      const label = reason.details.find((detail) => detail.path === 'label');
+      if (label !== undefined) form.edit({ ...draft, error: label.message });
+    },
+    reread: onReread,
+  });
+  const { label, startRef, error } = form.draft;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (form.locked || shown === null) return;
+    const problem = linkLabelError(label);
+    if (problem !== undefined) {
+      form.edit({ ...form.draft, error: problem });
+      return;
+    }
+    form.edit({ ...form.draft, error: undefined });
+    form.submit({
+      mapId: shown.id,
+      input: { label: label.trim(), startRef: startRef === '' ? null : startRef },
+    });
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="md"
+      title="Make a link"
+      description="Each place a code is shown gets a link of its own, so one can be revoked without the others."
+      drafts={[form]}
+      testId="wayfinding-link-dialog"
+      footer={
+        <>
+          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            busy={form.pending}
+            data-testid="wayfinding-link-submit"
+          >
+            Make link
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
+        <WriteErrorNotice failure={form.failure} {...CREATE_WORDS} />
+        <Field
+          label="Label"
+          hint="Where the code will be: “Main entrance sign”, “Gate 3 screen”. Visitors never see it."
+          error={error}
+          required
+        >
+          {(control) => (
+            <TextInput
+              {...control}
+              value={label}
+              width="full"
+              maxLength={WAYFINDING_LINK_LABEL_MAX_LENGTH}
+              autoComplete="off"
+              readOnly={form.locked}
+              data-testid="wayfinding-link-label"
+              onChange={(event) => {
+                form.edit({ ...form.draft, label: event.target.value, error: undefined });
+              }}
+            />
+          )}
+        </Field>
+        <Field
+          label="Starting place"
+          hint={
+            places === null
+              ? 'Once a version is published, a link can start at one of its places.'
+              : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
+          }
+          optional
+        >
+          {(control) => (
+            <Select
+              {...control}
+              value={startRef}
+              disabled={form.locked || places === null}
+              data-testid="wayfinding-link-start"
+              onChange={(event) => {
+                form.edit({ ...form.draft, startRef: event.target.value });
+              }}
+            >
+              <option value="">None: visitors choose where they are</option>
+              {(places ?? []).map((place) => (
+                <option key={place.ref} value={place.ref}>
+                  {placeLabel(place)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </form>
+    </Dialog>
+  );
+}

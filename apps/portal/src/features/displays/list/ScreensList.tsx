@@ -723,11 +723,14 @@ export function ScreensList() {
     },
   ];
 
-  const addScreen = canSetup ? (
-    <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
-      Add screen
-    </ButtonLink>
-  ) : null;
+  // Only once the list is known: an empty list swaps the filter row for the empty state's own
+  // link, and a press on this one, focused while loading, would land on nothing.
+  const addScreen =
+    canSetup && displays.status === 'ready' ? (
+      <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
+        Add screen
+      </ButtonLink>
+    ) : null;
 
   // ---- States ---------------------------------------------------------------------------
 

@@ -319,7 +319,9 @@ export function TagsPage() {
               onClick={reload}
               data-testid="settings-tags-refresh"
             />
-            {canCreate && newButton('md')}
+            {/* Only once the list is known: an empty list swaps this row for the empty state's own
+            button, and a press on this one, focused while loading, would land on nothing. */}
+            {canCreate && state.status === 'ready' && newButton('md')}
           </div>
         </div>
         {/* The tab already shows the count; a search's "n of m" is shown, otherwise only announced. */}

@@ -175,6 +175,13 @@ export const ROUTES = Object.freeze({
   /** GET: the map's versions, newest first, never a document. POST: import one (the body is the document). */
   wayfindingMapVersionsPattern: '/api/wayfinding/maps/:id/versions',
   wayfindingMapVersions: (id: string) => `/api/wayfinding/maps/${enc(id)}/versions`,
+  /**
+   * GET: a version's stored document, hidden features included (map.write: Editor and up), for
+   * the portal's publish preview and a link's starting places. A read: no audit row.
+   */
+  wayfindingMapVersionDocumentPattern: '/api/wayfinding/maps/:id/versions/:versionId/document',
+  wayfindingMapVersionDocument: (id: string, versionId: string) =>
+    `/api/wayfinding/maps/${enc(id)}/versions/${enc(versionId)}/document`,
   /** POST: publish a version (map.publish; 409 `stale` when another publish came first). */
   wayfindingMapPublishPattern: '/api/wayfinding/maps/:id/publish',
   wayfindingMapPublish: (id: string) => `/api/wayfinding/maps/${enc(id)}/publish`,

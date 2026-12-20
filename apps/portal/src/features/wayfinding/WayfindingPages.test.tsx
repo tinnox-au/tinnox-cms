@@ -1,0 +1,570 @@
+/**
+ * Apps › Wayfinding (CMS-116, step 2.4; docs/wayfinding-plan.md section 6.2): the list of maps and
+ * a map's page, by role and with the organisation's switch on and off, and the journeys of the
+ * page: import with the browser's check, publish with the preview and the confirmation of W4,
+ * a refused publish, links with their code and print sheet, revoke and delete.
+ */
+import type { Role, WayfindingLinkDto, WayfindingMapDto } from '@tinnox/contracts';
+import type { ReactNode } from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userEvent, type Locator } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
+import { ApiRequestError } from '../../api/client.ts';
+import { PUBLISH_CONFIRMATION_SENTENCE, WAYFINDING_OFF } from '../../lib/wayfinding.ts';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor } from '../../session/session.test-support.tsx';
+import { ToastProvider } from '../../ui/index.ts';
+import { WayfindingMapPage } from './WayfindingMapPage.tsx';
+import { WayfindingMapsPage } from './WayfindingMapsPage.tsx';
+import { WayfindingWayIn } from './WayfindingWayIn.tsx';
+import {
+  inventedMap,
+  LINK_TOKEN,
+  wayfindingLink,
+  wayfindingMap,
+  wayfindingVersion,
+  WID,
+} from './wayfinding.test-support.ts';
+
+const api = vi.hoisted(() => ({
+  listSites: vi.fn(),
+  listWayfindingMaps: vi.fn(),
+  getWayfindingMap: vi.fn(),
+  getWayfindingVersionDocument: vi.fn(),
+  listWayfindingVersions: vi.fn(),
+  listWayfindingLinks: vi.fn(),
+  createWayfindingMap: vi.fn(),
+  patchWayfindingMap: vi.fn(),
+  deleteWayfindingMap: vi.fn(),
+  importWayfindingVersion: vi.fn(),
+  publishWayfindingMap: vi.fn(),
+  withdrawWayfindingMap: vi.fn(),
+  createWayfindingLink: vi.fn(),
+  revokeWayfindingLink: vi.fn(),
+}));
+vi.mock('../../api/index.ts', () => ({ api }));
+// The page frame needs the whole shell (SessionContext, push); the test reads the page body.
+vi.mock('../../shell/Page.tsx', () => ({
+  Page: ({
+    title,
+    actions,
+    children,
+  }: {
+    readonly title: string;
+    readonly actions?: ReactNode;
+    readonly children: ReactNode;
+  }) => (
+    <main id="main" tabIndex={-1}>
+      <h1>{title}</h1>
+      {actions}
+      {children}
+    </main>
+  ),
+}));
+
+const PUBLISHED = wayfindingVersion(1, {
+  status: 'published',
+  importedAt: '2026-12-18T01:00:00.000Z',
+  publishedAt: '2026-12-18T02:00:00.000Z',
+  publishedBy: WID(1),
+  publishConfirmation: 'public_and_safe_1',
+  publicSha256: 'cd'.repeat(32),
+  publicBytes: 900,
+});
+const DRAFT = wayfindingVersion(2, { importedAt: '2026-12-19T03:00:00.000Z' });
+const MAP: WayfindingMapDto = wayfindingMap(1, {
+  publishedVersionId: PUBLISHED.id,
+  versionCount: 2,
+  activeLinkCount: 1,
+});
+const SIGN = wayfindingLink(1, { label: 'Main entrance sign', opensLast30Days: 42 });
+const OLD = wayfindingLink(2, {
+  label: 'Old gate sign',
+  revokedAt: '2026-12-19T04:00:00.000Z',
+  revokedBy: WID(1),
+});
+
+function serve(
+  map: WayfindingMapDto = MAP,
+  versions = [DRAFT, PUBLISHED],
+  links: WayfindingLinkDto[] = [SIGN, OLD],
+) {
+  api.listSites.mockResolvedValue([]);
+  api.listWayfindingMaps.mockResolvedValue([map, wayfindingMap(2)]);
+  api.getWayfindingMap.mockResolvedValue(map);
+  api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+  api.listWayfindingVersions.mockResolvedValue(versions);
+  api.listWayfindingLinks.mockResolvedValue(links);
+}
+
+function frame(role: Role, on: boolean, element: ReactNode, at: string) {
+  return (
+    <AuthenticatedProvider
+      session={sessionFor(role, { features: { webPages: false, wayfinding: on } })}
+    >
+      <ToastProvider>
+        <MemoryRouter initialEntries={[at]}>
+          <Routes>
+            <Route
+              path={at === '/apps/wayfinding' ? '/apps/wayfinding' : '/apps/wayfinding/:id'}
+              element={element}
+            />
+            <Route path="*" element={<p>Elsewhere</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
+    </AuthenticatedProvider>
+  );
+}
+
+const openList = (role: Role, on = true) =>
+  render(frame(role, on, <WayfindingMapsPage />, '/apps/wayfinding'));
+const openMap = (role: Role, on = true) =>
+  render(frame(role, on, <WayfindingMapPage />, `/apps/wayfinding/${MAP.id}`));
+
+const mapFile = (value: unknown, name = 'yard.json') =>
+  new File([JSON.stringify(value)], name, { type: 'application/json' });
+
+/**
+ * Waits until `locator` shows `text` somewhere in its text: toHaveTextContent compares the whole
+ * text here.
+ */
+const shows = async (locator: Locator, text: string) => {
+  await expect.poll(() => locator.query()?.textContent ?? '').toContain(text);
+};
+
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the way in from Apps (W9, W16)', () => {
+  it('is shown only while the organisation’s wayfinding is switched on', async () => {
+    const screen = await render(frame('viewer', true, <WayfindingWayIn />, '/apps/wayfinding'));
+    await expect
+      .element(screen.getByTestId('apps-wayfinding'))
+      .toHaveAttribute('href', '/apps/wayfinding');
+    await screen.rerender(frame('owner', false, <WayfindingWayIn />, '/apps/wayfinding'));
+    await expect.element(screen.getByTestId('apps-wayfinding')).not.toBeInTheDocument();
+  });
+});
+
+describe('the list of maps', () => {
+  it('shows every member the maps, and an Editor Create and Delete', async () => {
+    serve();
+    const screen = await openList('editor');
+    await expect.element(screen.getByText('Map 2')).toBeVisible();
+    await expect
+      .element(screen.getByTestId(`wayfinding-row-${MAP.id}`).getByText('Published'))
+      .toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-create')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-row-menu').first()).toBeVisible();
+  });
+
+  it('gives a Viewer no control, and an empty list words that fit them', async () => {
+    serve();
+    const screen = await openList('viewer');
+    await expect.element(screen.getByText('Map 2')).toBeVisible();
+    expect(screen.getByTestId('wayfinding-create').query()).toBeNull();
+    expect(screen.getByTestId('wayfinding-row-menu').query()).toBeNull();
+    api.listWayfindingMaps.mockResolvedValue([]);
+    const empty = await openList('viewer');
+    await shows(
+      empty.getByTestId('wayfinding-empty'),
+      'An editor creates maps and imports their files.',
+    );
+  });
+
+  it('with the switch off says so, offers no create, and still lets a map be deleted', async () => {
+    serve();
+    const screen = await openList('editor', false);
+    await expect.element(screen.getByTestId('wayfinding-off')).toHaveTextContent(WAYFINDING_OFF);
+    expect(screen.getByTestId('wayfinding-create').query()).toBeNull();
+    await screen.getByRole('button', { name: `Actions for ${MAP.name}` }).click();
+    await expect.element(screen.getByRole('menuitem', { name: 'Delete for good' })).toBeVisible();
+  });
+
+  it('is accessible switched off with nothing stored', async () => {
+    usePortalDocument();
+    api.listWayfindingMaps.mockResolvedValue([]);
+    api.listSites.mockResolvedValue([]);
+    const screen = await openList('owner', false);
+    await expect.element(screen.getByTestId('wayfinding-off')).toBeVisible();
+    await expectAccessible('page wayfinding maps, switched off (light)');
+  });
+
+  it('creates a map and opens its page', async () => {
+    serve();
+    api.createWayfindingMap.mockResolvedValue(wayfindingMap(9, { name: 'North campus' }));
+    const screen = await openList('editor');
+    await screen.getByTestId('wayfinding-create').click();
+    const dialog = screen.getByTestId('wayfinding-create-dialog');
+    await dialog.getByTestId('wayfinding-create-submit').click();
+    // The form's own check, before anything is sent.
+    await expect.element(dialog.getByText('Enter a name.')).toBeVisible();
+    expect(api.createWayfindingMap).not.toHaveBeenCalled();
+    await dialog.getByTestId('wayfinding-create-name').fill('North campus');
+    await dialog.getByTestId('wayfinding-create-title').fill('North campus map');
+    await dialog.getByTestId('wayfinding-create-submit').click();
+    expect(api.createWayfindingMap).toHaveBeenCalledWith({
+      name: 'North campus',
+      publicTitle: 'North campus map',
+      siteId: null,
+    });
+  });
+});
+
+describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
+  it('offers an Owner every action, and the public title in the details', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByRole('heading', { level: 1, name: MAP.name })).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-version-withdraw')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-import')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-make-link')).toBeVisible();
+    await screen.getByTestId('wayfinding-edit').click();
+    await expect
+      .element(screen.getByTestId('wayfinding-details-title'))
+      .not.toHaveAttribute('readonly');
+  });
+
+  it('gives an Editor import, links and details, but no publish and a read-only public title', async () => {
+    serve();
+    const screen = await openMap('editor');
+    await expect.element(screen.getByTestId('wayfinding-import')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-make-link')).toBeVisible();
+    expect(screen.getByTestId('wayfinding-version-publish').query()).toBeNull();
+    await expect
+      .element(screen.getByTestId('wayfinding-draft-waiting'))
+      .toHaveTextContent(
+        'A draft is not published yet: visitors do not see it. An Admin or Owner publishes it.',
+      );
+    await screen.getByTestId('wayfinding-edit').click();
+    const dialog = screen.getByTestId('wayfinding-details-dialog');
+    await expect
+      .element(dialog.getByTestId('wayfinding-details-title'))
+      .toHaveAttribute('readonly');
+    await expect.element(dialog.getByText(/An Admin or Owner changes it\./)).toBeVisible();
+    // A rename sends the name alone, never the title the Editor may not change.
+    api.patchWayfindingMap.mockResolvedValue({ ...MAP, name: 'South campus' });
+    await dialog.getByTestId('wayfinding-details-name').fill('South campus');
+    await dialog.getByTestId('wayfinding-details-submit').click();
+    expect(api.patchWayfindingMap).toHaveBeenCalledWith(MAP.id, { name: 'South campus' });
+  });
+
+  it('shows a Viewer the versions and links, and nothing to change', async () => {
+    serve(MAP, [], []);
+    const screen = await openMap('viewer');
+    await expect
+      .element(screen.getByTestId('wayfinding-no-versions'))
+      .toHaveTextContent('This map has no version yet. An editor imports the map file.');
+    await expect
+      .element(screen.getByTestId('wayfinding-no-links'))
+      .toHaveTextContent('This map has no link yet. An editor makes links and prints their codes.');
+    for (const id of [
+      'wayfinding-edit',
+      'wayfinding-delete',
+      'wayfinding-import',
+      'wayfinding-make-link',
+    ]) {
+      expect(screen.getByTestId(id).query(), id).toBeNull();
+    }
+  });
+
+  it('with the switch off offers only the removals the API still takes', async () => {
+    serve();
+    const screen = await openMap('owner', false);
+    await expect.element(screen.getByTestId('wayfinding-off')).toHaveTextContent(WAYFINDING_OFF);
+    await expect.element(screen.getByTestId('wayfinding-version-withdraw')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-delete')).toBeVisible();
+    for (const id of [
+      'wayfinding-edit',
+      'wayfinding-import',
+      'wayfinding-make-link',
+      'wayfinding-version-publish',
+    ]) {
+      expect(screen.getByTestId(id).query(), id).toBeNull();
+    }
+  });
+
+  it('never shows a link’s token outside its code dialog', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByText('Main entrance sign')).toBeVisible();
+    await expect.element(screen.getByText('42 opens')).toBeVisible();
+    expect(document.body.textContent).not.toContain(LINK_TOKEN);
+  });
+});
+
+describe('import and publish', () => {
+  it('checks the file in the browser, lists its faults, and sends nothing until they are fixed', async () => {
+    serve(MAP, [PUBLISHED]);
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    const broken = inventedMap();
+    const places = broken['places'] as { features: { geometry: { coordinates: number[] } }[] };
+    places.features[1]!.geometry.coordinates = [135.0009, -29.9996];
+    await userEvent.upload(dialog.getByTestId('wayfinding-import-file'), mapFile(broken));
+    const faults = dialog.getByTestId('wayfinding-import-faults');
+    await shows(faults, 'Places, feature 2 kiosk');
+    await shows(faults, 'place_far_from_path');
+    await expect
+      .element(dialog.getByTestId('wayfinding-import-submit'))
+      .toHaveAttribute('aria-disabled', 'true');
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('lists the server’s refusal the same way', async () => {
+    serve(MAP, [PUBLISHED]);
+    api.importWayfindingVersion.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'validation_failed',
+        message: 'The map is not valid.',
+        details: [
+          { path: 'paths.features.0', message: 'Two paths cross. Split them. (paths_cross)' },
+        ],
+        requestId: 'req_1',
+        fromApi: true,
+      }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    await userEvent.upload(dialog.getByTestId('wayfinding-import-file'), mapFile(inventedMap()));
+    await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
+    await dialog.getByTestId('wayfinding-import-submit').click();
+    await expect.element(dialog.getByText('The server’s check refused this map')).toBeVisible();
+    await shows(dialog.getByTestId('wayfinding-import-faults'), 'Paths, feature 1');
+  });
+
+  it('imports a draft, previews what visitors will see, and publishes it with the W4 confirmation', async () => {
+    serve(MAP, [PUBLISHED]);
+    const imported = wayfindingVersion(3, { importedAt: '2026-12-19T05:00:00.000Z' });
+    api.importWayfindingVersion.mockImplementation(() => {
+      api.listWayfindingVersions.mockResolvedValue([imported, PUBLISHED]);
+      return Promise.resolve(imported);
+    });
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    await userEvent.upload(dialog.getByTestId('wayfinding-import-file'), mapFile(inventedMap()));
+    await expect
+      .element(dialog.getByTestId('wayfinding-import-summary'))
+      .toHaveTextContent(
+        'Visitors would see 2 places on 1 level, 1 path. Some features are hidden from them.',
+      );
+    await dialog.getByTestId('wayfinding-import-submit').click();
+    // The checked document is what was sent: the normalised map, never the file's own text.
+    const sent = api.importWayfindingVersion.mock.calls[0];
+    expect(sent?.[0]).toBe(MAP.id);
+
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await expect
+      .element(publish.getByTestId('wayfinding-publish-shown'))
+      .toHaveTextContent('2 places on 1 level, 1 path');
+    await expect
+      .element(publish.getByTestId('wayfinding-publish-hidden'))
+      .toHaveTextContent('Places: 1 hidden; Paths: 1 hidden');
+    await expect.element(publish.getByText(MAP.publicTitle)).toBeVisible();
+    // Nothing can be sent until the sentence is confirmed.
+    await expect
+      .element(publish.getByTestId('wayfinding-publish-submit'))
+      .toHaveAttribute('aria-disabled', 'true');
+    api.publishWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: imported.id });
+    // The sentence of W4, word for word, is the confirmation's label.
+    await expect.element(publish.getByText(PUBLISH_CONFIRMATION_SENTENCE)).toBeVisible();
+    await publish.getByTestId('wayfinding-publish-confirm').click();
+    await publish.getByTestId('wayfinding-publish-submit').click();
+    expect(api.publishWayfindingMap).toHaveBeenCalledWith(MAP.id, {
+      versionId: imported.id,
+      replacesVersionId: PUBLISHED.id,
+      confirmation: 'public_and_safe_1',
+    });
+  });
+
+  it('reads a version this tab did not check from the server, and asks for the confirmation only once it shows what visitors will see', async () => {
+    serve();
+    let answer: (value: unknown) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+    answer(inventedMap());
+    await expect
+      .element(publish.getByTestId('wayfinding-publish-shown'))
+      .toHaveTextContent('2 places on 1 level, 1 path');
+    await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+    expect(api.getWayfindingVersionDocument).toHaveBeenCalledWith(
+      MAP.id,
+      DRAFT.id,
+      expect.anything(),
+    );
+  });
+
+  it('offers a new link the places visitors see on the published version, read from the server', async () => {
+    serve();
+    const screen = await openMap('editor');
+    await screen.getByTestId('wayfinding-make-link').click();
+    const start = screen.getByTestId('wayfinding-link-dialog').getByTestId('wayfinding-link-start');
+    await expect.element(start).toBeEnabled();
+    expect(
+      [...(start.element() as HTMLSelectElement).options].map((option) => option.value),
+    ).toEqual(['', 'front-gate', 'kiosk']);
+    expect(api.getWayfindingVersionDocument).toHaveBeenCalledWith(
+      MAP.id,
+      PUBLISHED.id,
+      expect.anything(),
+    );
+  });
+
+  it('never reads a document for a Viewer, who may not see hidden features', async () => {
+    serve();
+    const screen = await openMap('viewer');
+    await expect.element(screen.getByText('Main entrance sign')).toBeVisible();
+    expect(api.getWayfindingVersionDocument).not.toHaveBeenCalled();
+  });
+
+  it('after 409 stale loads the map again and says what changed', async () => {
+    serve();
+    api.publishWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'stale',
+        message: 'Another version was published or withdrawn after this page was loaded.',
+        requestId: 'req_2',
+        fromApi: true,
+      }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await publish.getByTestId('wayfinding-publish-confirm').click();
+    // Meanwhile someone withdrew the map.
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: null });
+    api.listWayfindingVersions.mockResolvedValue([DRAFT, { ...PUBLISHED, status: 'earlier' }]);
+    await publish.getByTestId('wayfinding-publish-submit').click();
+    // The dialog closes, and the page, read again, says what changed.
+    await expect.element(publish).not.toBeVisible();
+    await expect
+      .element(screen.getByTestId('wayfinding-changed'))
+      .toHaveTextContent('The map was withdrawn meanwhile: visitors see nothing now.');
+  });
+
+  it('names, by their labels, the links whose starting place the version would hide', async () => {
+    serve();
+    api.publishWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'conflict',
+        message: 'Some links start at a place visitors would not see on this version.',
+        details: [
+          {
+            path: 'links',
+            message: `The link ${SIGN.id} starts at a place this version does not show.`,
+          },
+        ],
+        requestId: 'req_3',
+        fromApi: true,
+      }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await publish.getByTestId('wayfinding-publish-confirm').click();
+    await publish.getByTestId('wayfinding-publish-submit').click();
+    await shows(publish.getByTestId('wayfinding-publish-stranded'), 'Main entrance sign');
+  });
+});
+
+describe('links, withdraw and delete', () => {
+  it('makes a link and shows its address, its code drawn here and the host under it', async () => {
+    serve();
+    const made = wayfindingLink(3, { label: 'Gate 3 sign' });
+    api.createWayfindingLink.mockResolvedValue(made);
+    const screen = await openMap('editor');
+    await screen.getByTestId('wayfinding-make-link').click();
+    const dialog = screen.getByTestId('wayfinding-link-dialog');
+    await dialog.getByTestId('wayfinding-link-label').fill('Gate 3 sign');
+    await dialog.getByTestId('wayfinding-link-submit').click();
+    expect(api.createWayfindingLink).toHaveBeenCalledWith(MAP.id, {
+      label: 'Gate 3 sign',
+      startRef: null,
+    });
+    const code = screen.getByTestId('wayfinding-code-dialog');
+    await expect
+      .element(code.getByTestId('wayfinding-code-address'))
+      .toHaveTextContent(made.address ?? '');
+    await expect
+      .element(code.getByTestId('wayfinding-code-host'))
+      .toHaveTextContent('map.example.test');
+    // Drawn as SVG in the page: no image is fetched for it.
+    await expect.element(code.getByTestId('wayfinding-code-qr')).toBeVisible();
+    expect(code.element().querySelector('img')).toBeNull();
+    expect(
+      code.getByTestId('wayfinding-code-qr').element().querySelector('path')?.getAttribute('d'),
+    ).toMatch(/^M\d/);
+
+    // The print sheet: the title, the code and the host, alone in print.
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    await code.getByTestId('wayfinding-code-print').click();
+    await expect.poll(() => print.mock.calls.length).toBe(1);
+    const sheet = document.querySelector('[data-testid="wayfinding-print-sheet"]');
+    expect(sheet?.parentElement).toBe(document.body);
+    expect(sheet?.textContent).toContain(MAP.publicTitle);
+    expect(sheet?.textContent).toContain('map.example.test');
+    window.dispatchEvent(new Event('afterprint'));
+    await expect
+      .poll(() => document.querySelector('[data-testid="wayfinding-print-sheet"]'))
+      .toBeNull();
+  });
+
+  it('revokes a link after saying it is for good', async () => {
+    serve();
+    api.revokeWayfindingLink.mockResolvedValue({ ...SIGN, revokedAt: '2026-12-19T06:00:00.000Z' });
+    const screen = await openMap('editor');
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Revoke' }).click();
+    const dialog = screen.getByTestId('wayfinding-revoke-dialog');
+    await shows(dialog, 'stops opening the map at once');
+    await dialog.getByTestId('wayfinding-revoke-dialog-confirm').click();
+    expect(api.revokeWayfindingLink).toHaveBeenCalledWith(SIGN.id);
+  });
+
+  it('withdraws the version the page shows as published', async () => {
+    serve();
+    api.withdrawWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: null });
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-withdraw').click();
+    await screen.getByTestId('wayfinding-withdraw-dialog-confirm').click();
+    expect(api.withdrawWayfindingMap).toHaveBeenCalledWith(MAP.id, PUBLISHED.id);
+  });
+
+  it('deletes a map only after saying it is permanent and that every printed code stops for good', async () => {
+    serve();
+    api.deleteWayfindingMap.mockResolvedValue(undefined);
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-delete').click();
+    const dialog = screen.getByTestId('wayfinding-delete-dialog');
+    await shows(dialog, 'Deleting a map is permanent: it cannot be undone.');
+    await shows(
+      dialog.getByTestId('wayfinding-delete-codes'),
+      'Every printed code of this map stops working for good, the codes of its 1 active link included.',
+    );
+    await dialog.getByTestId('wayfinding-delete-dialog-confirm').click();
+    expect(api.deleteWayfindingMap).toHaveBeenCalledWith(MAP.id);
+    await expect.element(screen.getByText('Elsewhere')).toBeVisible();
+  });
+});

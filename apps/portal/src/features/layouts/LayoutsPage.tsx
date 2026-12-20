@@ -276,7 +276,9 @@ export function LayoutsPage() {
               onClick={refresh}
               data-testid="layouts-refresh"
             />
-            {canCreate && createButton('md')}
+            {/* Only once the list is known: an empty list swaps this row for the empty state's own
+            button, and a press on this one, focused while loading, would land on nothing. */}
+            {canCreate && ready && createButton('md')}
           </div>
         </div>
 

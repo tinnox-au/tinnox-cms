@@ -69,6 +69,7 @@ import { LogoutResponseSchema, SessionResponseSchema } from './session.ts';
 import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './status.ts';
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
 import { WayfindingOpenResponseSchema } from './wayfinding-map.ts';
+import { WayfindingMapV2Schema } from './wayfinding-v2.ts';
 import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
 import {
   WayfindingLinkDtoSchema,
@@ -251,6 +252,7 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`DELETE ${ROUTES.wayfindingMapPattern}`]: noContent,
   [`GET ${ROUTES.wayfindingMapVersionsPattern}`]: json(WayfindingVersionListResponseSchema),
   [`POST ${ROUTES.wayfindingMapVersionsPattern}`]: json(WayfindingVersionDtoSchema),
+  [`GET ${ROUTES.wayfindingMapVersionDocumentPattern}`]: json(WayfindingMapV2Schema),
   [`POST ${ROUTES.wayfindingMapPublishPattern}`]: json(WayfindingMapDtoSchema),
   [`POST ${ROUTES.wayfindingMapWithdrawPattern}`]: json(WayfindingMapDtoSchema),
   [`GET ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkListResponseSchema),

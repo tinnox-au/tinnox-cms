@@ -1,0 +1,253 @@
+import type { WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
+import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { useId, useState, type ChangeEvent, type FormEvent } from 'react';
+import { isApiRequestError } from '../../api/client.ts';
+import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
+import {
+  checkPickedFiles,
+  filesTooLarge,
+  findingsFromApi,
+  hiddenLines,
+  MAP_FILE_ACCEPT,
+  previewLine,
+  TOO_LARGE_MESSAGE,
+  type CheckedHere,
+  type MapFileCheck,
+  type MapFinding,
+  type PublicPreview,
+} from '../../lib/wayfinding.ts';
+import type { WriteErrorWords } from '../../lib/writeFailure.ts';
+import { Banner, Button, Dialog, Field, useToast, WriteErrorNotice } from '../../ui/index.ts';
+import { MapFindings } from './MapFindings.tsx';
+import './wayfinding.css';
+
+export interface ImportMapDialogProps {
+  /** The map to import a version of; null keeps the dialog closed. */
+  readonly map: WayfindingMapDto | null;
+  readonly onClose: () => void;
+  /**
+   * After the server stored the draft; the dialog has closed. `checked` is what the browser's
+   * check found, kept by the page for the publish's preview of what visitors will see.
+   */
+  readonly onImported: (version: WayfindingVersionDto, checked: CheckedHere) => void;
+  /** Reads the versions again, after an import whose answer was lost (SCR-11). */
+  readonly onReread: () => void;
+}
+
+/** What was picked and what the browser's checker said, with the server's refusal if any. */
+interface ImportDraft {
+  readonly picked: { readonly names: readonly string[]; readonly check: MapFileCheck } | null;
+  /** The findings of the server's own check, when it refused what the browser passed. */
+  readonly serverFaults: readonly MapFinding[];
+}
+
+/** What one press of Import sends, and what the page keeps of it once stored. */
+interface ImportValue {
+  readonly mapId: string;
+  readonly checked: CheckedWayfindingMap;
+  readonly preview: PublicPreview;
+  readonly warnings: readonly MapFinding[];
+}
+
+const START: ImportDraft = { picked: null, serverFaults: [] };
+const startDraft = (): ImportDraft => START;
+const changed = (draft: ImportDraft) => draft.picked !== null;
+
+const IMPORT_WORDS: WriteErrorWords = {
+  refused: 'The map was not imported',
+  unconfirmed: 'The import could not be confirmed',
+  reread:
+    'The versions are read again: look for a new draft there before you import the file again.',
+};
+
+/**
+ * Imports a version of a map as a draft (`map.write`; plan 6.2). The person picks the map's file:
+ * one format 2 file, or the roads, places and areas files of a format 1 map. The browser runs
+ * the checker first and lists its faults with where they are and what to do; only with none is
+ * the checked document sent. The server checks it again, and its refusal is listed the same way.
+ * Nothing is published here: visitors see a version only once an Admin or Owner publishes it.
+ */
+export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMapDialogProps) {
+  const toast = useToast();
+  const formId = useId();
+  const open = map !== null;
+  const subject = useOpening(open);
+  // The files are being read and checked: a large map takes a moment, before any save.
+  const [reading, setReading] = useState(false);
+  const [shown, setShown] = useState(map);
+  if (map !== null && map !== shown) setShown(map);
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: startDraft,
+    isDirty: changed,
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<null, ImportDraft, ImportValue>) =>
+      api.importWayfindingVersion(value.mapId, value.checked),
+    onSaved: (version, { value }) => {
+      onClose();
+      onImported(version, { preview: value.preview, warnings: value.warnings });
+      toast.success('Draft imported', {
+        detail: 'Visitors do not see it until it is published.',
+      });
+    },
+    onFailed: (reason, { draft }) => {
+      if (!isApiRequestError(reason) || reason.code !== 'validation_failed') return;
+      if (reason.details.length === 0) return;
+      // The server's checker found what the browser's did not: its findings are the list.
+      form.dismissFailure();
+      form.edit({ ...draft, serverFaults: findingsFromApi(reason.details) });
+    },
+    reread: onReread,
+  });
+  const { picked, serverFaults } = form.draft;
+  const check = picked?.check ?? null;
+  const ready = check?.ok === true && serverFaults.length === 0;
+
+  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
+    if (form.locked || files.length === 0) return;
+    const names = files.map((file) => file.name);
+    if (filesTooLarge(files.map((file) => file.size))) {
+      form.edit({
+        picked: {
+          names,
+          check: {
+            ok: false,
+            faults: [
+              {
+                key: 'size',
+                where: 'The files',
+                feature: null,
+                message: TOO_LARGE_MESSAGE,
+                code: null,
+              },
+            ],
+            warnings: [],
+          },
+        },
+        serverFaults: [],
+      });
+      return;
+    }
+    setReading(true);
+    try {
+      const texts = await Promise.all(
+        files.map(async (file) => ({ name: file.name, text: await file.text() })),
+      );
+      form.edit({ picked: { names, check: checkPickedFiles(texts) }, serverFaults: [] });
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (form.locked || shown === null || check === null || !check.ok) return;
+    form.submit({
+      mapId: shown.id,
+      checked: check.checked,
+      preview: check.preview,
+      warnings: check.warnings,
+    });
+  };
+
+  const faults = serverFaults.length > 0 ? serverFaults : check?.ok === false ? check.faults : [];
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={shown === null ? 'Import map file' : `Import a version of ${shown.name}`}
+      description="The file is checked here first. Nothing is shown to visitors until a version is published."
+      drafts={[form]}
+      testId="wayfinding-import-dialog"
+      footer={
+        <>
+          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            busy={form.pending}
+            aria-disabled={!ready || reading || undefined}
+            data-testid="wayfinding-import-submit"
+          >
+            Import draft
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
+        <WriteErrorNotice failure={form.failure} {...IMPORT_WORDS} />
+        <Field
+          label="Map file"
+          hint="A format 2 map is one .json or .geojson file. A format 1 map is three files, its roads, places and areas: choose them together."
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="file"
+              multiple
+              accept={MAP_FILE_ACCEPT}
+              className="tx-wf-file"
+              disabled={form.locked}
+              data-testid="wayfinding-import-file"
+              onChange={(event) => {
+                void pick(event);
+              }}
+            />
+          )}
+        </Field>
+        <div aria-live="polite" className="tx-stack" data-testid="wayfinding-import-result">
+          {reading && <p className="tx-muted">Checking the map…</p>}
+          {!reading && picked !== null && faults.length > 0 && (
+            <Banner
+              tone="danger"
+              title={
+                serverFaults.length > 0
+                  ? 'The server’s check refused this map'
+                  : 'Fix these faults in the map, then choose its file again'
+              }
+            >
+              <p>
+                Each fault names the layer and the feature to open in your mapping tool, and what to
+                change.
+              </p>
+            </Banner>
+          )}
+          {!reading && check?.ok === true && serverFaults.length === 0 && (
+            <Banner tone="ok" title="The map passed the check">
+              <p data-testid="wayfinding-import-summary">
+                {check.format === 1 ? 'A format 1 map, converted to format 2. ' : ''}
+                Visitors would see {previewLine(check.preview)}.
+                {hiddenLines(check.preview).length > 0 && ' Some features are hidden from them.'}
+              </p>
+            </Banner>
+          )}
+        </div>
+        {!reading && (
+          <>
+            <MapFindings
+              findings={faults}
+              label="Faults to fix"
+              tone="fault"
+              testId="wayfinding-import-faults"
+            />
+            <MapFindings
+              findings={check?.warnings ?? []}
+              label="Warnings"
+              tone="warning"
+              testId="wayfinding-import-warnings"
+            />
+          </>
+        )}
+      </form>
+    </Dialog>
+  );
+}

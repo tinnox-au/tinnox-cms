@@ -1344,6 +1344,25 @@ describe('organisation isolation through the API', () => {
           NOT_FOUND('The map'),
         ),
       ),
+      'GET /api/wayfinding/maps/:id/versions/:versionId/document': probes(
+        notFound(
+          (x) =>
+            as(
+              'GET',
+              `/api/wayfinding/maps/${x.wayfindingMapId}/versions/${x.wayfindingVersionId}/document`,
+            ),
+          NOT_FOUND('The map'),
+        ),
+        // A version of A's under B's own map: looked up under B's map, never A's.
+        notFound(
+          (x) =>
+            as(
+              'GET',
+              `/api/wayfinding/maps/${b.wayfindingMapId}/versions/${x.wayfindingVersionId}/document`,
+            ),
+          NOT_FOUND('The map version'),
+        ),
+      ),
       'POST /api/wayfinding/maps/:id/publish': probes(
         notFound(
           (x) =>

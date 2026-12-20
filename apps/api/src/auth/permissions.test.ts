@@ -96,6 +96,7 @@ const EXPECTED_ROUTES = [
   'DELETE /api/wayfinding/maps/:id',
   'GET /api/wayfinding/maps/:id/versions',
   'POST /api/wayfinding/maps/:id/versions',
+  'GET /api/wayfinding/maps/:id/versions/:versionId/document',
   'POST /api/wayfinding/maps/:id/publish',
   'POST /api/wayfinding/maps/:id/withdraw',
   'GET /api/wayfinding/maps/:id/links',
@@ -111,8 +112,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18) and the 12 of wayfinding maps (CMS-116), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(88);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18) and the 13 of wayfinding maps (CMS-116), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(89);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -121,15 +122,20 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(39);
+    expect(reads).toHaveLength(40);
   });
 
-  it('gives every read org.read, activity.read, member.read, report.read or alerts.manage and no write org.read', () => {
+  it('gives every read org.read, activity.read, member.read, report.read, alerts.manage or (a map document) map.write and no write org.read', () => {
     for (const [key, rule] of Object.entries(ROUTE_PERMISSIONS)) {
       const keys = 'all' in rule ? rule.all : rule.any;
       // The alert list holds addresses, so reading it needs alerts.manage (stage-c-alerts.md A2).
       if (key === `GET ${ROUTES.alertRecipients}`) {
         expect(keys).toEqual(['alerts.manage']);
+        continue;
+      }
+      // A stored map document holds hidden features, so reading it needs map.write (CMS-116).
+      if (key === `GET ${ROUTES.wayfindingMapVersionDocumentPattern}`) {
+        expect(keys).toEqual(['map.write']);
         continue;
       }
       const readKeys: PermissionKey[] = ['org.read', 'activity.read', 'member.read', 'report.read'];
@@ -345,7 +351,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(88);
+    expect(checkRouteTable(new Set())).toHaveLength(89);
   });
 });
 

@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 124
+next_id: 125
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -81,13 +81,14 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
-| CMS-122 | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | Michael 20 Dec | #222 | 20 Dec |
 | CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
+| CMS-124 | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | Michael 20 Dec | #224 | 20 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-122 | 20 Dec | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
 | CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
 | CMS-105 | 20 Dec | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
 | CMS-120 | 19 Dec | Quality job in three parallel parts behind a summary of the same name (about 6 minutes instead of 12 to 14) | #218 |
@@ -646,6 +647,11 @@ PR 218 CI: the slowest part, the unit tests, took 6m31s against 12 to 14.5 minut
 
 **Evidence**
 Merged with all 15 checks green. Full CI=true npm test passed 11,816 tests. A throwaway flaky test was red when not listed and green when quarantined. Three entries owned by Michael, review 18 Jan 2027.
+
+### CMS-122
+
+**Evidence**
+Merged with all 13 checks green, including the four e2e parts. The new component test fails on all eight pages without the fix and passes with it; npm run test:component passed 1,783 tests.
 
 ### CMS-123
 from: CMS-121

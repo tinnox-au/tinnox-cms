@@ -118,6 +118,19 @@ function lastDayInSydney(endsAt: string): string {
   }).format(new Date(Date.parse(endsAt) - 1));
 }
 
+/**
+ * Waits until the Screens page knows its list: the empty state, or a count that no longer says
+ * "Loading screens". Add screen is drawn only then (CMS-122), so its absence afterwards is the
+ * licence's doing and not the load's.
+ */
+async function expectScreensListKnown(page: Page): Promise<void> {
+  await expect(
+    page
+      .getByTestId('screens-empty')
+      .or(page.getByTestId('screens-count').filter({ hasNotText: 'Loading screens' })),
+  ).toBeAttached();
+}
+
 let browserOfRun: Browser;
 
 /** A browser player in a context of its own (closed in afterAll), showing its pairing code. */
@@ -229,6 +242,7 @@ test('staff make the second organisation a try-out: its Owner reads the banner, 
   await expect(banner).toContainText('Try-out');
   await expect(page.getByTestId('licence-banner-text')).toHaveText(TRYOUT_TEXT);
   await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 0 of 0 in use.');
+  await expectScreensListKnown(page);
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Add screen' })).toHaveCount(0);
   await expect(page.getByTestId('push-button')).toHaveCount(0);
@@ -384,6 +398,7 @@ test('staff end the licence now: the Owner reads the locked banner with its last
   );
   // The two players stay connected; no licence counts now.
   await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 2 of 0 in use.');
+  await expectScreensListKnown(page);
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByTestId('push-button')).toHaveCount(0);
 

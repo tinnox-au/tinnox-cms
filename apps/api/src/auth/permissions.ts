@@ -339,6 +339,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     'wayfinding.map_delete',
   ),
   [`GET ${ROUTES.wayfindingMapVersionsPattern}`]: read(all('org.read')),
+  // The stored document holds hidden features, so reading it needs map.write, as the export of
+  // phase 5 will (plan 6.2); Michael, 19 December 2026.
+  [`GET ${ROUTES.wayfindingMapVersionDocumentPattern}`]: read(all('map.write')),
   [`POST ${ROUTES.wayfindingMapVersionsPattern}`]: write(
     all('map.write'),
     'active',

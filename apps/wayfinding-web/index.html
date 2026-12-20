@@ -28,7 +28,12 @@
     -->
     <div class="app" id="app">
       <header id="masthead" class="masthead">
-        <h1 class="visually-hidden">Wayfinding</h1>
+        <!--
+          In a link's page the title is the organisation's public title and the host is this
+          page's own address, both set as text; in the development files mode they stay hidden.
+        -->
+        <h1 id="page-title" class="visually-hidden">Wayfinding</h1>
+        <p id="page-host" class="page-host" hidden></p>
         <p id="safety" class="safety" hidden>
           Set your destination before you drive. Keep the phone in a cradle. Site signs and staff
           come first.
@@ -121,6 +126,7 @@
           <p id="position-alert" class="position-alert" aria-live="polite" hidden></p>
           <p id="position-detail" class="position-detail" hidden></p>
           <p id="wake-note" class="wake-note" hidden></p>
+          <p id="closure-note" class="closure-note" hidden></p>
         </div>
 
         <section id="problems" class="problems" aria-labelledby="problems-heading" hidden>
@@ -151,9 +157,48 @@
           <p class="steps-intro">Choose a step to see where it is on the map.</p>
           <ol id="steps" class="steps"></ol>
         </section>
+
+        <!--
+          The visitor's own words on what this page is and keeps. A draft for a lawyer's read
+          before the first external customer (docs/wayfinding-privacy-draft.md holds the same
+          text and the matching paragraph of the privacy statement); shown with a link's map.
+        -->
+        <details id="about" class="about" hidden>
+          <summary>About this map</summary>
+          <div class="about-body">
+            <p>
+              The organisation that gave you this link or code published this map and chose the
+              title at the top of the page. TINNOX provides the page for them. To check where you
+              are, look at your browser’s address bar: the line under the title is written by the
+              page itself.
+            </p>
+            <p>
+              This page never asks for your name, a password or a payment. If a page that looks like
+              this one asks for any of them, do not enter them.
+            </p>
+            <p>
+              This page keeps nothing on your phone. It sets no cookie, uses no storage and has no
+              analytics. Your browser’s history may keep the address you opened, as it does for any
+              page; delete that entry if other people use your phone. What you search for, where you
+              start and where you are going stay on your phone.
+            </p>
+            <p>
+              Your location is used only after you tap “Show my position” or “Use my position
+              (GPS)”. It is used on your phone to place the dot, and it is never sent anywhere. You
+              can stop sharing it at any time in your phone’s settings.
+            </p>
+            <p>
+              As with any website, the service that runs this page sees the network address your
+              phone connects from. It counts that the link was opened, and when, in a daily count
+              with no address in it. It does not learn your name or where you are. If a link from
+              your address does not open a map, the service keeps a record with a scrambled form of
+              that address, and no more, so that it can stop someone guessing links.
+            </p>
+          </div>
+        </details>
       </section>
 
-      <nav class="actions" aria-label="Position and map">
+      <nav id="actions" class="actions" aria-label="Position and map">
         <button id="locate" type="button" class="action action--primary">Show my position</button>
         <button id="recentre" type="button" class="action">Recentre</button>
       </nav>

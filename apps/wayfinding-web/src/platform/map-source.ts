@@ -1,9 +1,24 @@
-import { WAYFINDING_FILES, WAYFINDING_V2_LIMITS, type WayfindingFile } from '@tinnox/contracts';
+import {
+  ROUTES,
+  WAYFINDING_CLOSURE_MAX_REFS,
+  WAYFINDING_FILES,
+  WAYFINDING_OPEN_MAX_CLOSURES,
+  WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
+  WAYFINDING_V2_LIMITS,
+  WayfindingOpenResponseSchema,
+  type WayfindingFile,
+  type WayfindingRef,
+} from '@tinnox/contracts';
+import type { ClosureWindow } from '../core/closures.ts';
 import type { LoadProblem } from '../core/findings.ts';
 import type { SiteFiles } from '../core/site.ts';
 
-// Where the page gets its map. Same-origin files next to the page, by fixed names only: one
-// format 2 file (map/site.json), or, when the server has none, the three format 1 files.
+// Where the page gets its map, and the only two ways it talks to its own origin:
+// - through a link (openMap): one POST of the token to /map/v1/open, which is how a visitor's
+//   page gets a map (plan 6.3 and 6.4);
+// - from same-origin files next to the page, by fixed names only (loadMap): one format 2 file
+//   (map/site.json), or, when the server has none, the three format 1 files. The development
+//   and preview servers serve them (README.md); a deployed host has none.
 
 /**
  * A map file larger than this is refused, and no more of it is read. The format's own limits
@@ -28,7 +43,12 @@ export const MAP_FILE_DEADLINE_MS = 15_000;
 /** What was read, not yet checked (src/core/site.ts checks it), or what could not be read. */
 export type MapLoad =
   | { readonly kind: 'files'; readonly files: SiteFiles }
-  | { readonly kind: 'unreadable'; readonly problems: readonly LoadProblem[] };
+  | {
+      readonly kind: 'unreadable';
+      readonly problems: readonly LoadProblem[];
+      /** True when the server has no map file at all: every file asked for answered 404. */
+      readonly absent?: true;
+    };
 
 /**
  * The only addresses this module asks for: the format 2 file and the three format 1 files,
@@ -119,6 +139,12 @@ async function readFile(
       await discard(response.body);
       return problem(`could not be fetched (HTTP ${response.status})`, response.status === 404);
     }
+    // A host that answers an address it has no file for with its own page (a single-page host)
+    // has no such file: say so, so a visitor never reads "not valid JSON" about a web page.
+    if (response.headers.get('content-type')?.toLowerCase().startsWith('text/html') === true) {
+      await discard(response.body);
+      return problem('is not there (the server answered with a web page)', true);
+    }
     text = await readCapped(response, maxBytes);
   } catch (error) {
     return problem(
@@ -142,8 +168,8 @@ async function readFile(
  * checks nothing: src/core/site.ts runs the checkers on what it returns, the same checkers the
  * portal and the API will run.
  *
- * A later stage replaces this function with one POST to the API carrying the link token; the
- * rest of the page stays as it is.
+ * This is the development and preview mode (README.md): a visitor's page opens a link instead
+ * (`openMap`), and never reads files.
  */
 export async function loadMap(): Promise<MapLoad> {
   const site = await readFile(
@@ -170,7 +196,8 @@ export async function loadMap(): Promise<MapLoad> {
     read === undefined ? [] : read.ok ? [] : [read.problem],
   );
   if (roads?.ok !== true || places?.ok !== true || areas?.ok !== true) {
-    return { kind: 'unreadable', problems };
+    const absent = [roads, places, areas].every((read) => read?.ok === false && read.notFound);
+    return absent ? { kind: 'unreadable', problems, absent } : { kind: 'unreadable', problems };
   }
   return {
     kind: 'files',
@@ -186,4 +213,114 @@ export async function loadMap(): Promise<MapLoad> {
  */
 export function logoAddress(ref: string): string {
   return `map/logos/${encodeURIComponent(ref)}.svg`;
+}
+
+// ------------------------------------------------------------------------- through a link
+
+/**
+ * What an open that did not give a map is, as far as the visitor is told (the page says no more,
+ * so nothing here tells an unknown link from a revoked one):
+ * - `not_answering`: the route's one 404, or a token the page never sent for its shape;
+ * - `try_again`: no connection, a deadline, 429, 408 or a server error: the same link may work
+ *   in a moment;
+ * - `bad_answer`: the server answered, but not with an answer of the contract (another status, a
+ *   body that is not JSON, too large or of the wrong shape).
+ */
+export type OpenFailure = 'not_answering' | 'try_again' | 'bad_answer';
+
+/** What the open answered, once checked against the contract (`WayfindingOpenResponseSchema`). */
+export interface OpenedMap {
+  readonly publicTitle: string;
+  readonly startRef: WayfindingRef | null;
+  readonly closures: readonly ClosureWindow[];
+  /** The public map document as the answer carries it: for the checker, not yet checked. */
+  readonly document: unknown;
+  /**
+   * The server's clock less the phone's, from the answer's `Date` header (0 when it has none): a
+   * closure ends at the server's time, and a phone's own clock may be minutes out.
+   */
+  readonly clockOffsetMs: number;
+}
+
+export type OpenResult =
+  | { readonly kind: 'opened'; readonly opened: OpenedMap }
+  | { readonly kind: 'failed'; readonly failure: OpenFailure };
+
+/**
+ * The most an answer can hold: the largest public document, the most closures each at the most
+ * references (a reference at most 64 characters, quoted and separated), the title at its
+ * longest (every character escaped, six bytes), and the keys around them. Larger is not from the
+ * route.
+ */
+export const MAX_OPEN_ANSWER_BYTES =
+  WAYFINDING_V2_LIMITS.maxDocumentBytes +
+  WAYFINDING_OPEN_MAX_CLOSURES *
+    (WAYFINDING_CLOSURE_MAX_REFS * (WAYFINDING_V2_LIMITS.maxRefLength + 3) + 128) +
+  WAYFINDING_PUBLIC_TITLE_MAX_LENGTH * 6 +
+  1024;
+
+/** The failure of an answer that is not a 200: only the 404 means the link does not answer. */
+function failureOfStatus(status: number): OpenFailure {
+  if (status === 404) return 'not_answering';
+  if (status === 408 || status === 429 || status >= 500) return 'try_again';
+  return 'bad_answer';
+}
+
+/**
+ * Opens the link: `POST /map/v1/open` on the page's own origin with the token alone in the body,
+ * no cookie, no referrer, no cache and no redirect. Nothing else of the address goes with it (the
+ * fragment never leaves the page), and the token is in no URL. The answer is checked against the
+ * contract; the map in it is for `src/core/site.ts` to check. Never throws.
+ */
+export async function openMap(token: string, now: () => number = Date.now): Promise<OpenResult> {
+  const failed = (failure: OpenFailure): OpenResult => ({ kind: 'failed', failure });
+  let text: string | null;
+  let serverDate: string | null;
+  let receivedAt: number;
+  try {
+    const response = await fetch(ROUTES.mapOpen, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token }),
+      cache: 'no-store',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      signal: AbortSignal.timeout(MAP_FILE_DEADLINE_MS),
+    });
+    receivedAt = now();
+    serverDate = response.headers.get('date');
+    if (!response.ok) {
+      await discard(response.body);
+      return failed(failureOfStatus(response.status));
+    }
+    text = await readCapped(response, MAX_OPEN_ANSWER_BYTES);
+  } catch {
+    return failed('try_again');
+  }
+  if (text === null) return failed('bad_answer');
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return failed('bad_answer');
+  }
+  const answer = WayfindingOpenResponseSchema.safeParse(json);
+  if (!answer.success) return failed('bad_answer');
+  const server = serverDate === null ? Number.NaN : Date.parse(serverDate);
+  return {
+    kind: 'opened',
+    opened: {
+      publicTitle: answer.data.publicTitle,
+      startRef: answer.data.startRef,
+      closures: answer.data.closures.map((closure) => ({
+        pathRefs: closure.pathRefs,
+        connectorRefs: closure.connectorRefs,
+        reason: closure.reason,
+        endsAtMs: Date.parse(closure.endsAt),
+      })),
+      document: answer.data.map,
+      clockOffsetMs: Number.isFinite(server) ? server - receivedAt : 0,
+    },
+  };
 }
