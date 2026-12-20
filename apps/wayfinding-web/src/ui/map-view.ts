@@ -48,15 +48,18 @@ import {
   FIT_MARGIN,
   LEVEL_MAX_ZOOM,
   ROUTE_MAX_ZOOM,
+  ROUTE_SIDE_ROOM,
   type Box,
 } from '../core/map-fit.ts';
 import {
   amenityDetail,
   amenityRank,
   declutter,
+  detailOnLevel,
   labelDetail,
   nameFits,
   metresPerPixel,
+  spotAt,
   type LabelDetail,
   type Spot,
 } from '../core/map-symbols.ts';
@@ -121,11 +124,13 @@ function asLngLatBounds(bounds: Bounds): [[number, number], [number, number]] {
 
 /**
  * Creates the map in `container`, fitted to the map's bounds, north up, or returns null when the
- * browser cannot create it (no WebGL). The page then works without a map.
+ * browser cannot create it (no WebGL). The page then works without a map. A tap on a place's
+ * marker, or inside a shop, is told to `onPlaceTapped`; what it then means is the page's to say.
  */
 export function createMapView(
   container: HTMLElement,
   checked: CheckedWayfindingMap,
+  onPlaceTapped: (ref: string) => void,
 ): MapView | null {
   const map = checked.map;
   addStylesheet();
@@ -184,13 +189,18 @@ export function createMapView(
     readonly marker: PlaceMarker;
     readonly levelKey: string;
     readonly kind: WayfindingPlaceKindV2;
+    readonly ref: string;
     /** The place itself, where the destination's pin stands. */
     readonly at: [number, number];
+    /** Where the marker stands: the middle of its shop, or the place. */
+    readonly anchor: [number, number];
     readonly widthM: number | null;
     readonly heightM: number | null;
     shown: LabelDetail | null;
   }
   const labels = new Map<string, Label>();
+  // The place of each shop's area, for a tap inside the shop; the first place when two share one.
+  const placeOfArea = new Map<unknown, string>();
   for (const place of map.places.features) {
     const [lon, lat] = place.geometry.coordinates;
     const marker = placeMarker(place.properties);
@@ -205,8 +215,11 @@ export function createMapView(
         );
     const middle = area === null ? null : boxCentre(area.geometry.coordinates);
     marker.element.hidden = true;
+    if (area !== null && !placeOfArea.has(area)) placeOfArea.set(area, place.properties.ref);
     labels.set(wayfindingRefKey(place.properties.ref), {
       marker,
+      ref: place.properties.ref,
+      anchor: middle ?? [lon, lat],
       levelKey: wayfindingRefKey(place.properties.level),
       kind: place.properties.kind,
       at: [lon, lat],
@@ -217,6 +230,10 @@ export function createMapView(
     new Marker({ element: marker.element, anchor: middle === null ? 'top' : 'center' })
       .setLngLat(middle ?? [lon, lat])
       .addTo(view);
+  }
+  const placesOnLevel = new Map<string, number>();
+  for (const label of labels.values()) {
+    placesOnLevel.set(label.levelKey, (placesOnLevel.get(label.levelKey) ?? 0) + 1);
   }
   const paintMarkers = () => {
     const colours = CATEGORY_COLOURS[palette()];
@@ -264,9 +281,10 @@ export function createMapView(
     const screen = document.documentElement;
     return fitInsets(mapBox, covers, { width: screen.clientWidth, height: screen.clientHeight });
   };
-  const fitTo = (bounds: Bounds, maxZoom: number) => {
+  const fitTo = (bounds: Bounds, maxZoom: number, sideRoom = 0) => {
+    const inset = padding();
     view.fitBounds(asLngLatBounds(bounds), {
-      padding: padding(),
+      padding: { ...inset, left: inset.left + sideRoom, right: inset.right + sideRoom },
       bearing: 0,
       maxZoom,
       animate: !prefersReducedMotion(),
@@ -312,7 +330,8 @@ export function createMapView(
         : (levelOutlineBounds(map, target.shownLevelRef) ?? levelBounds(map, target.shownLevelRef));
     const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole);
     if (bounds === null) return;
-    fitTo(bounds, route.length === 0 ? LEVEL_MAX_ZOOM : ROUTE_MAX_ZOOM);
+    if (route.length === 0) fitTo(bounds, LEVEL_MAX_ZOOM);
+    else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM);
     autoFitted = true;
   };
   /**
@@ -332,18 +351,22 @@ export function createMapView(
     // hidden, badge kept, when it does not fit even so. Writes and reads are batched, so the page
     // is laid out twice a frame at most, not once a label.
     const fitting: { label: Label; heightPx: number; marked: boolean }[] = [];
-    // Amenity symbols that would sit on one another (a toilet beside the accessible one): the
-    // first by AMENITY_PRIORITY shows, the other when zooming in parts them.
+    // Symbols that would sit on one another (a toilet beside the accessible one, a gate beside
+    // its kiosk): the first by AMENITY_PRIORITY shows, the other when zooming in parts them.
     const spots: Spot[] = [];
     for (const [ref, label] of labels) {
       const marked = ref === destination || ref === start;
       const detail: LabelDetail =
         shown === null || label.levelKey !== shown
           ? 'none'
-          : label.marker.amenity !== null
-            ? amenityDetail(label.marker.amenity, zoom, marked)
-            : labelDetail(zoom, label.at[1], label.widthM, label.heightM, marked);
-      if (label.marker.amenity !== null && detail !== 'none') {
+          : detailOnLevel(
+              label.marker.amenity !== null
+                ? amenityDetail(label.marker.amenity, zoom, marked)
+                : labelDetail(zoom, label.at[1], label.widthM, label.heightM, marked),
+              placesOnLevel.get(label.levelKey) ?? 0,
+            );
+      // Every marker that stands at its place, not in a shop of its own, may sit on another.
+      if (label.widthM === null && detail !== 'none') {
         const point = view.project(label.at);
         spots.push({ id: ref, x: point.x, y: point.y, rank: amenityRank(label.kind, marked) });
       }
@@ -406,6 +429,32 @@ export function createMapView(
     }
     void live.setData(liveFeatures(target, map));
   };
+
+  // A tap: the marker under it, else the shop it is inside. Markers take no pointer events (a pan
+  // may start on one), so the tap comes from the map, and never at the end of a drag.
+  view.on('click', (event) => {
+    if (latest === null || latest.shownLevelRef === null) return;
+    const spots: Spot[] = [];
+    for (const [id, label] of labels) {
+      if (label.shown === null || label.shown === 'none') continue;
+      const point = view.project(label.anchor);
+      spots.push({ id, x: point.x, y: point.y, rank: 0 });
+    }
+    const tapped = spotAt(spots, event.point.x, event.point.y);
+    const marker = tapped === null ? undefined : labels.get(tapped);
+    if (marker !== undefined) {
+      onPlaceTapped(marker.ref);
+      return;
+    }
+    const area = smallestAreaAt(
+      map,
+      latest.shownLevelRef,
+      [event.lngLat.lng, event.lngLat.lat],
+      NOT_A_SHOP,
+    );
+    const ref = area === null ? undefined : placeOfArea.get(area);
+    if (ref !== undefined) onPlaceTapped(ref);
+  });
 
   // The map follows its box (the page changes its height when a picker opens), and fits again
   // while the view is still the page's own fit.

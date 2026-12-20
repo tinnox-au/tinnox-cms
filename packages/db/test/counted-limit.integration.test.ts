@@ -47,6 +47,8 @@ const OLD_KEYS: Record<CountedLock, (org: string) => string> = {
   emergency_trigger_count: (org) => `tinnox.emergency_trigger_count:${org}`,
   // New with the screen limit of a licence (0026; the pairing claim): no older release took it.
   screen_licence: (org) => `tinnox.screen_licence:${org}`,
+  // New with the wayfinding ceilings (CMS-116): no older release took it.
+  wayfinding_count: (org) => `tinnox.wayfinding_count:${org}`,
 };
 
 describe('withCountedLimit lock keys (SCX-05)', () => {

@@ -26,8 +26,14 @@ env:
   NPM_CONFIG_UPDATE_NOTIFIER: 'false'
 
 jobs:
-  quality:
-    name: Lint, types, unit tests, build, audit
+  # The quality job runs in three parts on separate runners, so it takes as long as its slowest
+  # part, the unit tests, not the sum of them all (about 12 to 14.5 minutes in one job until 19
+  # December 2026). Job quality sums the parts up under the check name the ruleset on main
+  # requires. scripts/lib/ci-workflow-check.ts (run by `npm run check:docs`) holds this shape:
+  # the parts have no `if:`, `needs` or `continue-on-error`, and the summary needs every part and
+  # runs always.
+  quality-checks:
+    name: Lint, format, repository checks, types, build, audit
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -65,22 +71,56 @@ jobs:
       # pull request or branch it compares db/migrations with the merge-base of HEAD and
       # origin/main, on main it reads HEAD's first-parent history; plus names, text rules and
       # db/upgrade-tests.json. The main ruleset (id 28037660, active since 2026-11-25) requires
-      # this job and allows merge commits or squash merges only. A fast-forward or rebase merge
-      # would put a branch's own migration revisions on main's first-parent history (CHK-1).
+      # the quality job and allows merge commits or squash merges only. A fast-forward or rebase
+      # merge would put a branch's own migration revisions on main's first-parent history (CHK-1).
       - run: npm run check:migrations
       - run: npm run typecheck
+      - run: npm run build
+      # Fails on high or critical advisories, apart from the dated development-only exceptions in
+      # scripts/audit-exceptions.json. Lower-severity findings are tracked in the docs.
+      - run: npm run audit
+
+  quality-unit:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    # The slowest part: about 5 minutes of tests when the parts were made (19 December 2026).
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       # Chromium before the unit tests: one of them drives the device player in headless Chromium
       # through a whole update (apps/player-supervisor/src/update/device-update.process.test.ts).
       - run: npx playwright install --with-deps chromium
       - run: npm test
+
+  quality-browser:
+    name: Component and layout tests (Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       # Portal components render in real Chromium (the portal relies on the popover attribute).
       - run: npm run test:component
       # The browser checks that need no running service (tests/playwright.layout.config.ts: the
       # player's information screens, their layout and their axe scans, and the app renderer,
-      # FCU-01 and FCU-02; adoption plan 4.5 item 4), in the Chromium
-      # installed above and before the build, which they do not need. The full suite, which also
-      # runs them, is in .github/workflows/e2e.yml. scripts/lib/playwright-configs.test.ts fails
-      # when no step that runs on every pull request runs a Playwright config (CHK-8).
+      # FCU-01 and FCU-02; adoption plan 4.5 item 4), in the Chromium installed above; they need
+      # no build. The full suite, which also runs them, is in .github/workflows/e2e.yml.
+      # scripts/lib/playwright-configs.test.ts fails when no step that runs on every pull request
+      # runs a Playwright config (CHK-8).
       - id: layout
         run: npx playwright test -c tests/playwright.layout.config.ts
       # Playwright exits 0 with a test skipped at run time: the gate reads the step's report
@@ -88,13 +128,51 @@ jobs:
       - name: Every expected layout check ran once and passed
         if: ${{ !cancelled() && steps.layout.outcome != 'skipped' }}
         run: npm run check:test-results -- --counts layout
-      - run: npm run build
-      # Fails on high or critical advisories, apart from the dated development-only exceptions in
-      # scripts/audit-exceptions.json. Lower-severity findings are tracked in the docs.
-      - run: npm run audit
 
-  integration:
-    name: Integration and security-boundary tests (PostgreSQL, API, media worker)
+  # The check the ruleset on main requires (and Deploy's guard, scripts/lib/deploy-guard.ts). It
+  # needs the parts, so `if: always()` makes it run whatever they did: without it, a failed,
+  # cancelled or skipped part would skip this job, and a required check whose job is skipped
+  # reports as passed. Its one step fails unless every part passed.
+  quality:
+    name: Lint, types, unit tests, build, audit
+    needs: [quality-checks, quality-unit, quality-browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # needs.*.result has one word per part: success only when it succeeded.
+      - name: Every part of the quality job passed
+        if: ${{ always() }}
+        env:
+          PARTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [ -z "$PARTS" ]; then
+            echo "::error::no part of the quality job reported a result"
+            exit 1
+          fi
+          for result in $PARTS; do
+            if [ "$result" != success ]; then
+              echo "::error::the parts ended as: $PARTS. This check passes only when every part passed; see the part's job that did not pass in this run."
+              exit 1
+            fi
+          done
+          echo "every part passed"
+
+  # The integration tests run in two parts on separate runners, each with a stack of its own, so
+  # they take about as long as the slower part, not the sum (about 10 minutes of tests in one job
+  # until 20 December 2026). --shard splits them by run time (scripts/lib/integration-parts.ts):
+  # part 1 runs the slowest files that file lists, about half the time between them, and part 2
+  # every other file, so a new file needs no entry. Each part writes a blob report, and job
+  # integration merges them under the check name the ruleset on main requires. No `if:` or
+  # `needs`, and `fail-fast: false`, so both parts run on every pull request and each reports its
+  # own failures.
+  # scripts/lib/ci-workflow-check.ts (run by `npm run check:docs`) holds this shape.
+  integration-part:
+    name: Integration and security-boundary tests, part ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -118,13 +196,84 @@ jobs:
       # It reads .env and infra/.generated from npm run setup and prints no secret. It waits
       # for the next 30-second one-time code once, so it takes up to about a minute. The name
       # carries the control id it proves (docs/security/controls.json, B1.1), and check:controls
-      # fails when that control's command is not this step's.
+      # fails when that control's command is not this step's. Both parts run it, against their
+      # own Keycloak.
       - name: 'Real Keycloak sign-in: password and one-time code [B1.1]'
         run: npm run verify:oidc
         timeout-minutes: 3
       - run: npm run fixtures
       # The vitest global setup rebuilds tinnox_test from db/migrations before the tests run.
-      - run: npm run test:integration
+      # --shard picks the part's files; VITEST_SHARD adds the blob report (.vitest/blob) that job
+      # integration merges (vitest.config.ts). The results check still fails the part on a skipped
+      # or flaky test. Control F4 names this command (docs/security/controls.json).
+      - run: npm run test:integration -- --shard="$VITEST_SHARD"
+        env:
+          VITEST_SHARD: ${{ matrix.part }}/2
+      # One artifact per part, which job integration fetches by its name. A re-run replaces the
+      # part's file (`overwrite`). It holds test names, outcomes, times, what the tests print and,
+      # on a failing run, each error's message and stack; the job log shows the same.
+      - name: Keep the part's blob report (test names, outcomes and failure messages)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-part-blob-${{ matrix.part }}
+          path: .vitest/blob/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  # The check the ruleset on main requires (and Deploy's guard, scripts/lib/deploy-guard.ts). One
+  # plain job with a fixed name, because GitHub adds the matrix values to a matrix job's check
+  # name. It needs the parts, so `if: always()` makes it run whatever they did: without it a
+  # failed, cancelled or skipped part would skip this job, and a required check whose job is
+  # skipped reports as passed. It merges the parts' blob reports with the results check, which
+  # counts the floor of tests/test-counts.json over both parts as over one whole run, and fails
+  # when a part's report is missing. Its last step fails unless every part passed.
+  integration:
+    name: Integration and security-boundary tests (PostgreSQL, API, media worker)
+    needs: integration-part
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Fetch the parts' blob reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: integration-part-blob-*
+          path: .vitest/blob
+          merge-multiple: true
+      # No database: a merge replays the parts' results through the config's reporters, with no
+      # global setup and no test run.
+      - name: The parts' reports, merged, hold every test file and the floor
+        if: ${{ !cancelled() }}
+        run: npx vitest --merge-reports
+      # The last word, also when the run was cancelled: a part that failed, was cancelled or did
+      # not run fails this check even when the merged reports look whole. needs.*.result is
+      # success only when every part of the matrix succeeded.
+      - name: Every part finished and passed
+        if: ${{ always() }}
+        env:
+          PARTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [ -z "$PARTS" ]; then
+            echo "::error::no part of the integration tests reported a result"
+            exit 1
+          fi
+          for result in $PARTS; do
+            if [ "$result" != success ]; then
+              echo "::error::the parts ended as: $PARTS. This check passes only when every part passed; see the part's job that did not pass in this run."
+              exit 1
+            fi
+          done
+          echo "every part passed"
 
   # The API as it ships (CMS-39). The jobs above test the source on the Node of .nvmrc through
   # vitest and tsx; Deploy ships an image in which Node 24 runs the same source with its own

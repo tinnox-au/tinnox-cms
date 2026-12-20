@@ -48,29 +48,32 @@ export function Pagination({
           </Select>
         </span>
       )}
-      <span className="tx-pagination__range" aria-live="polite">
-        {rangeLabel(info)}
-      </span>
-      <span className="tx-pagination__buttons">
-        <IconButton
-          icon={ChevronLeft}
-          label="Previous page"
-          size="sm"
-          // Not `disabled`: reaching the first page must not throw keyboard focus away.
-          aria-disabled={!info.hasPrevious || undefined}
-          onClick={() => {
-            onPageChange(info.page - 1);
-          }}
-        />
-        <IconButton
-          icon={ChevronRight}
-          label="Next page"
-          size="sm"
-          aria-disabled={!info.hasNext || undefined}
-          onClick={() => {
-            onPageChange(info.page + 1);
-          }}
-        />
+      {/* The range and the arrows that move it wrap as one, never the arrows alone. */}
+      <span className="tx-pagination__pages">
+        <span className="tx-pagination__range" aria-live="polite">
+          {rangeLabel(info)}
+        </span>
+        <span className="tx-pagination__buttons">
+          <IconButton
+            icon={ChevronLeft}
+            label="Previous page"
+            size="sm"
+            // Not `disabled`: reaching the first page must not throw keyboard focus away.
+            aria-disabled={!info.hasPrevious || undefined}
+            onClick={() => {
+              onPageChange(info.page - 1);
+            }}
+          />
+          <IconButton
+            icon={ChevronRight}
+            label="Next page"
+            size="sm"
+            aria-disabled={!info.hasNext || undefined}
+            onClick={() => {
+              onPageChange(info.page + 1);
+            }}
+          />
+        </span>
       </span>
     </nav>
   );

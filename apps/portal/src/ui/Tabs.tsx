@@ -1,4 +1,4 @@
-import { Fragment, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { moveIndex, navActionForKey } from '../lib/keyboardNav.ts';
 import { reasonRepeatsNote } from '../lib/tabName.ts';
 import { cx } from './cx.ts';
@@ -30,11 +30,30 @@ export interface TabsProps<T extends string> {
   readonly tabs: readonly TabItem<T>[];
   readonly value: T;
   readonly onChange: (id: T) => void;
+  /** Goes on the outer element, which draws the hairline under the row. */
   readonly className?: string;
 }
 
 const tabId = (base: string, id: string): string => `${base}-tab-${id}`;
 const panelId = (base: string): string => `${base}-panel`;
+
+/**
+ * Scrolls a tab row that scrolls sideways (a narrow container, styles/controls.css) so the
+ * selected tab is in view, clear of the faded edges, without moving the page: scrollIntoView
+ * would also scroll the window to a row that is further down. A row that fits is left alone.
+ */
+function revealSelected(list: HTMLElement): void {
+  if (list.scrollWidth <= list.clientWidth) return;
+  const tab = list.querySelector('[role="tab"][aria-selected="true"]');
+  if (tab === null) return;
+  const style = getComputedStyle(list);
+  const view = list.getBoundingClientRect();
+  const box = tab.getBoundingClientRect();
+  const before = box.left - (view.left + (Number.parseFloat(style.scrollPaddingLeft) || 0));
+  const after = box.right - (view.right - (Number.parseFloat(style.scrollPaddingRight) || 0));
+  if (before < 0) list.scrollLeft += before;
+  else if (after > 0) list.scrollLeft += Math.min(after, before);
+}
 
 /**
  * Underline tabs following the ARIA tabs pattern with automatic activation: Tab reaches the
@@ -50,6 +69,12 @@ export function Tabs<T extends string>({
   className,
 }: TabsProps<T>) {
   const listRef = useRef<HTMLDivElement>(null);
+
+  // When the page opens on a later tab (`?tab=alerts`) or the choice changes, a scrolling row
+  // shows the selected tab. Arrow keys need nothing more: the focused tab scrolls into view.
+  useLayoutEffect(() => {
+    if (listRef.current !== null) revealSelected(listRef.current);
+  }, [value]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const action = navActionForKey(event.key, 'horizontal');
@@ -67,54 +92,58 @@ export function Tabs<T extends string>({
   };
 
   return (
-    <div
-      ref={listRef}
-      className={cx('tx-tabs', className)}
-      role="tablist"
-      aria-label={label}
-      onKeyDown={onKeyDown}
-    >
-      {tabs.map((tab) => {
-        const selected = tab.id === value;
-        const disabled = tab.disabled === true;
-        const reason = disabled ? tab.disabledReason : undefined;
-        // "Planned" as the note and "Planned for stage B" as the reason: say it once.
-        const noteInName = !reasonRepeatsNote(tab.note, reason);
-        const button = (
-          <button
-            type="button"
-            role="tab"
-            id={tabId(id, tab.id)}
-            className="tx-tab"
-            aria-selected={selected}
-            aria-controls={selected ? panelId(id) : undefined}
-            aria-disabled={disabled || undefined}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => {
-              if (!disabled) onChange(tab.id);
-            }}
-          >
-            {tab.icon !== undefined && <Icon icon={tab.icon} size={18} />}
-            {tab.label}
-            {tab.note !== undefined && (
-              <span className="tx-tab__note" aria-hidden={noteInName ? undefined : true}>
-                {/* Keeps the label and the note apart in the tab's accessible name. */}
-                {noteInName && <span className="tx-visually-hidden">, </span>}
-                {tab.note}
-              </span>
-            )}
-            {reason !== undefined && <span className="tx-visually-hidden">. {reason}</span>}
-          </button>
-        );
-        // The reason is part of the tab's name above; the tooltip is its visible form.
-        return reason !== undefined ? (
-          <Tooltip key={tab.id} content={reason} placement="bottom">
-            {button}
-          </Tooltip>
-        ) : (
-          <Fragment key={tab.id}>{button}</Fragment>
-        );
-      })}
+    // The outer element is the size container the row's layout is chosen from, and draws the
+    // hairline on the content edges while the row itself may scroll past them.
+    <div className={cx('tx-tabs', className)}>
+      <div
+        ref={listRef}
+        className="tx-tabs__list"
+        role="tablist"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+      >
+        {tabs.map((tab) => {
+          const selected = tab.id === value;
+          const disabled = tab.disabled === true;
+          const reason = disabled ? tab.disabledReason : undefined;
+          // "Planned" as the note and "Planned for stage B" as the reason: say it once.
+          const noteInName = !reasonRepeatsNote(tab.note, reason);
+          const button = (
+            <button
+              type="button"
+              role="tab"
+              id={tabId(id, tab.id)}
+              className="tx-tab"
+              aria-selected={selected}
+              aria-controls={selected ? panelId(id) : undefined}
+              aria-disabled={disabled || undefined}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => {
+                if (!disabled) onChange(tab.id);
+              }}
+            >
+              {tab.icon !== undefined && <Icon icon={tab.icon} size={18} />}
+              {tab.label}
+              {tab.note !== undefined && (
+                <span className="tx-tab__note" aria-hidden={noteInName ? undefined : true}>
+                  {/* Keeps the label and the note apart in the tab's accessible name. */}
+                  {noteInName && <span className="tx-visually-hidden">, </span>}
+                  {tab.note}
+                </span>
+              )}
+              {reason !== undefined && <span className="tx-visually-hidden">. {reason}</span>}
+            </button>
+          );
+          // The reason is part of the tab's name above; the tooltip is its visible form.
+          return reason !== undefined ? (
+            <Tooltip key={tab.id} content={reason} placement="bottom">
+              {button}
+            </Tooltip>
+          ) : (
+            <Fragment key={tab.id}>{button}</Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }

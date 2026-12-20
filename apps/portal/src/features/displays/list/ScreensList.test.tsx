@@ -1,11 +1,18 @@
-import type { DisplayDto, PlaylistSummaryDto, Role, TagDto } from '@tinnox/contracts';
+import type {
+  DeliveryStatusView,
+  DisplayDto,
+  LicenceSummary,
+  PlaylistSummaryDto,
+  Role,
+  TagDto,
+} from '@tinnox/contracts';
 import { useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError, errorFromResponse, type ClientErrorCode } from '../../../api/client.ts';
-import { WithSession } from '../../../session/session.test-support.tsx';
+import { ACTIVE_LICENCE, WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { ScreensList } from './ScreensList.tsx';
@@ -122,10 +129,10 @@ function useServedScreens(): ScreensData {
   };
 }
 
-function renderList(role: Role) {
+function renderList(role: Role, licence?: LicenceSummary) {
   return render(
     <MemoryRouter>
-      <WithSession role={role}>
+      <WithSession role={role} {...(licence === undefined ? {} : { licence })}>
         <ToastProvider>
           <PushContext value={PUSH}>
             <ScreensList />
@@ -1001,5 +1008,104 @@ describe('ScreensList: deleting the selected screens', () => {
     // Nothing deleted: the selection stays.
     await expect.element(screen.getByRole('checkbox', { name: 'Select Screen 1' })).toBeChecked();
     await expect.element(screen.getByRole('checkbox', { name: 'Select Screen 2' })).toBeChecked();
+  });
+});
+
+describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sections 3.9 and 3.10)', () => {
+  const AT = '2027-03-02T13:00:00.000Z';
+  const view = (displayId: string, change: Partial<DeliveryStatusView>): DeliveryStatusView => ({
+    displayId,
+    paired: true,
+    registrationId: ID(700),
+    desired: null,
+    downloaded: null,
+    active: null,
+    playerState: null,
+    staging: null,
+    lastHeartbeatAt: null,
+    stale: true,
+    staleAfterSeconds: 60,
+    errors: [],
+    summary: 'nothing_published',
+    parked: false,
+    parkedFrom: null,
+    asOf: T,
+    ...change,
+  });
+  const CAFE = display(2, { name: 'Café' });
+  const FOYER = display(3, { name: 'Foyer' });
+  /** 3 in use on 2 licences, with a drop to 1 announced: Foyer parked, Café parked from 3 March. */
+  const LICENCE: LicenceSummary = {
+    ...ACTIVE_LICENCE,
+    screens: { limit: 2, inUse: 3, drop: { at: AT, limit: 1 } },
+  };
+
+  beforeEach(() => {
+    mockedScreensData.mockReturnValue({
+      ...screensData([LOBBY, CAFE, FOYER]),
+      statuses: {
+        status: 'ready',
+        data: [
+          view(LOBBY.id, {}),
+          view(CAFE.id, { parkedFrom: AT }),
+          view(FOYER.id, { parked: true }),
+        ],
+        refreshError: null,
+        fetchedAt: 0,
+      },
+    });
+  });
+
+  it('marks a parked screen and one a coming drop will park, and leaves the others alone', async () => {
+    const screen = await renderList('owner', LICENCE);
+    const pills = screen.getByTestId('screens-licence-pills');
+    await expect.element(pills.first()).toBeVisible();
+    expect(pills.all().map((pill) => pill.element().textContent)).toEqual([
+      'Parked from 3 Mar',
+      'ParkedKeeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.',
+    ]);
+    expect(pills.all().map((pill) => pill.element().getAttribute('data-parked'))).toEqual([
+      'soon',
+      'true',
+    ]);
+  });
+
+  it('says to an Owner which screens are parked and which will be, and what to do', async () => {
+    const owner = await renderList('owner', LICENCE);
+    await expect
+      .element(owner.getByTestId('screens-over-limit'))
+      .toHaveTextContent(
+        'Screens parked3 screens are connected and this organisation has 2 screen licences. The screen added last is parked: it keeps playing what it has, and nothing new can be pushed to it. No other screen can be paired. Disconnect screens that are no longer used to unpark the others. Or ask TINNOX for more licences.',
+      );
+    await expect
+      .element(owner.getByTestId('screens-parking-soon'))
+      .toHaveTextContent(
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
+      );
+  });
+
+  it('says to a Viewer only which screens will be parked', async () => {
+    const viewer = await renderList('viewer', LICENCE);
+    await expect
+      .element(viewer.getByTestId('screens-parking-soon'))
+      .toHaveTextContent(
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it.',
+      );
+    expect(viewer.getByTestId('screens-parking-soon').element().textContent).not.toContain(
+      'Disconnect',
+    );
+  });
+
+  it('gives the count without names when the statuses could not be loaded', async () => {
+    mockedScreensData.mockReturnValue({
+      ...screensData([LOBBY, CAFE, FOYER]),
+      statuses: { status: 'error', error: new Error('offline') },
+    });
+    const viewer = await renderList('viewer', LICENCE);
+    await expect
+      .element(viewer.getByTestId('screens-parking-soon'))
+      .toHaveTextContent(
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked. It will keep playing what it has, but nothing new can be pushed to it.',
+      );
   });
 });

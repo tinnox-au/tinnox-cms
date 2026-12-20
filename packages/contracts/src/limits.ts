@@ -38,6 +38,16 @@ export const LimitsSchema = z
     mediaInspectionTimeoutMs: positiveInt,
     /** Pages of one PDF document (CMS-17 decision C); a longer PDF fails `document_too_many_pages`. */
     maxDocumentPages: positiveInt,
+    /**
+     * The ceiling on answered opens of one public map link in a minute, whatever addresses they
+     * come from (docs/wayfinding-plan.md section 6.3, threat T29). A campus puts thousands of
+     * phones behind a few addresses, so the limit per address cannot be tight; this bounds what
+     * one printed code can cost. Past it the link answers 429 until its minute ends. Keep it
+     * well above the API's global limit per address (600 a minute, apps/api/src/app.ts), or
+     * one address alone can use a link up and shut the code for everyone (review of wayfinding
+     * step 2.3, M1).
+     */
+    wayfindingLinkOpensPerMinute: positiveInt,
   })
   .strict()
   .refine((l) => l.minImageItemDurationMs <= l.maxImageItemDurationMs, {
@@ -76,6 +86,8 @@ export const DEFAULT_LIMITS: Limits = Object.freeze({
   playRecordRetentionDays: 93,
   mediaInspectionTimeoutMs: 30_000,
   maxDocumentPages: 50,
+  // A hundred a second, and ten times what one address may send: far above a busy gate.
+  wayfindingLinkOpensPerMinute: 6000,
 });
 
 /** Environment variable name for each limit. */
@@ -103,6 +115,7 @@ export const LIMIT_ENV_VARS: { readonly [K in keyof Limits]: string } = Object.f
   playRecordRetentionDays: 'LIMIT_PLAY_RECORD_RETENTION_DAYS',
   mediaInspectionTimeoutMs: 'LIMIT_MEDIA_INSPECTION_TIMEOUT_MS',
   maxDocumentPages: 'LIMIT_MAX_DOCUMENT_PAGES',
+  wayfindingLinkOpensPerMinute: 'LIMIT_WAYFINDING_LINK_OPENS_PER_MINUTE',
 });
 
 /**

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:files": "vite build --mode files",
     "preview": "vite preview",
     "dev:shopping-centre": "D=$(mktemp -d); trap 'rm -rf \"$D\"' EXIT; cp dev-map-v2/shopping-centre.json \"$D/site.json\"; mkdir \"$D/logos\"; cp dev-map-v2/logos/*.svg \"$D/logos/\"; WAYFINDING_DEV_SITE_DIR=\"$D\" vite",
     "preview:shopping-centre": "D=$(mktemp -d); trap 'rm -rf \"$D\"' EXIT; cp dev-map-v2/shopping-centre.json \"$D/site.json\"; mkdir \"$D/logos\"; cp dev-map-v2/logos/*.svg \"$D/logos/\"; WAYFINDING_DEV_SITE_DIR=\"$D\" vite preview",

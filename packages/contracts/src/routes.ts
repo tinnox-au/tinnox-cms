@@ -4,6 +4,7 @@
  * build concrete paths and always percent-encode their arguments.
  */
 import { PLAYER_UPDATE_PATH } from './player-update.ts';
+import { MAP_OPEN_PATH } from './wayfinding-map.ts';
 
 const enc = encodeURIComponent;
 
@@ -158,6 +159,38 @@ export const ROUTES = Object.freeze({
   emergencyMessageClearPattern: '/api/emergency-messages/:id/clear',
   emergencyMessageClear: (id: string) => `/api/emergency-messages/${enc(id)}/clear`,
 
+  /**
+   * Wayfinding maps (CMS-116; docs/wayfinding-plan.md section 6.2). GET: the maps that are not
+   * deleted (org.read). POST: create one (map.write; refused 409 while the organisation's
+   * wayfinding is switched off).
+   */
+  wayfindingMaps: '/api/wayfinding/maps',
+  /** GET, PATCH (rename, retitle, site; refused 409 while switched off), DELETE (hides it). */
+  wayfindingMapPattern: '/api/wayfinding/maps/:id',
+  wayfindingMap: (id: string) => `/api/wayfinding/maps/${enc(id)}`,
+  /** GET: the map's versions, newest first, never a document. POST: import one (the body is the document). */
+  wayfindingMapVersionsPattern: '/api/wayfinding/maps/:id/versions',
+  wayfindingMapVersions: (id: string) => `/api/wayfinding/maps/${enc(id)}/versions`,
+  /**
+   * GET: a version's stored document, hidden features included (map.write: Editor and up), for
+   * the portal's publish preview and a link's starting places. A read: no audit row.
+   */
+  wayfindingMapVersionDocumentPattern: '/api/wayfinding/maps/:id/versions/:versionId/document',
+  wayfindingMapVersionDocument: (id: string, versionId: string) =>
+    `/api/wayfinding/maps/${enc(id)}/versions/${enc(versionId)}/document`,
+  /** POST: publish a version (map.publish; 409 `stale` when another publish came first). */
+  wayfindingMapPublishPattern: '/api/wayfinding/maps/:id/publish',
+  wayfindingMapPublish: (id: string) => `/api/wayfinding/maps/${enc(id)}/publish`,
+  /** POST: take the published version down (map.write; 409 `stale` when it is not the one named). */
+  wayfindingMapWithdrawPattern: '/api/wayfinding/maps/:id/withdraw',
+  wayfindingMapWithdraw: (id: string) => `/api/wayfinding/maps/${enc(id)}/withdraw`,
+  /** GET: the map's links, revoked ones too. POST: make one (map.link; refused 409 while switched off). */
+  wayfindingMapLinksPattern: '/api/wayfinding/maps/:id/links',
+  wayfindingMapLinks: (id: string) => `/api/wayfinding/maps/${enc(id)}/links`,
+  /** POST: revoke a link (map.link); 404 once it is revoked. */
+  wayfindingLinkRevokePattern: '/api/wayfinding/links/:id/revoke',
+  wayfindingLinkRevoke: (id: string) => `/api/wayfinding/links/${enc(id)}/revoke`,
+
   /** GET: the playback report's summary, JSON (report.read; `PlaybackReportQuerySchema`). CMS-16. */
   reportsPlayback: '/api/reports/playback',
   /** GET `?kind=summary|detail`: the report as a CSV file, streamed (report.read). */
@@ -175,6 +208,12 @@ export const ROUTES = Object.freeze({
   playerUpdate: PLAYER_UPDATE_PATH,
   /** POST: a batch of play records (CMS-16; `PlayBatchEnvelopeSchema`). Device token. */
   playerPlays: '/player/plays',
+
+  /**
+   * POST `{ token }`: public, the map page calls it with the token of its link
+   * (`WayfindingOpenRequestSchema`). Every address that does not answer gets the same 404.
+   */
+  mapOpen: MAP_OPEN_PATH,
 });
 
 export const HEADERS = Object.freeze({

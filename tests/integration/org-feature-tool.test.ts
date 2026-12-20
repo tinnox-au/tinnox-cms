@@ -97,7 +97,7 @@ describe('org-feature set web-pages', () => {
     const neighbour = await createOrg('Not switched');
     const owner = await signIn(t, org);
     const other = await signIn(t, neighbour);
-    expect(await featuresOf(owner)).toEqual({ webPages: false });
+    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
     const refused = await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() });
     expect(refused.status).toBe(409);
 
@@ -127,8 +127,8 @@ describe('org-feature set web-pages', () => {
     ]);
 
     // The same API process, the next request.
-    expect(await featuresOf(owner)).toEqual({ webPages: true });
-    expect(await featuresOf(other)).toEqual({ webPages: false });
+    expect(await featuresOf(owner)).toEqual({ webPages: true, wayfinding: false });
+    expect(await featuresOf(other)).toEqual({ webPages: false, wayfinding: false });
     const created = await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() });
     expect(created.status).toBe(201);
     expect(
@@ -182,7 +182,7 @@ describe('org-feature set web-pages', () => {
       { feature: 'web_pages', enabled: false, requestRef: 'REQ-11', executedBy: STAFF },
     ]);
 
-    expect(await featuresOf(owner)).toEqual({ webPages: false });
+    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
     expect(
       (await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() })).status,
     ).toBe(409);
@@ -208,6 +208,69 @@ describe('org-feature set web-pages', () => {
         "SELECT count(*)::int AS n FROM audit_event WHERE action = 'org.feature_set'",
       ),
     ).toEqual(before);
+  });
+});
+
+describe('org-feature set wayfinding (CMS-116, W16)', () => {
+  const wayfindingOf = async (org: TestOrg): Promise<boolean | undefined> =>
+    (
+      await administrator<{ wayfinding_enabled: boolean }>(
+        'SELECT wayfinding_enabled FROM organization WHERE id = $1',
+        [org.orgId],
+      )
+    )[0]?.wayfinding_enabled;
+  const setWayfinding = (org: TestOrg, enabled: boolean, requestRef: string) =>
+    setFeature(pool, {
+      feature: 'wayfinding',
+      enabled,
+      orgId: org.orgId,
+      requestRef,
+      executedBy: STAFF,
+    } satisfies SetArgs);
+  const newMap = (operator: Operator): Promise<Response> =>
+    operator.fetch('/api/wayfinding/maps', {
+      method: 'POST',
+      json: { name: 'Campus', publicTitle: 'Campus', siteId: null },
+    });
+
+  it('switches wayfinding on and off for one organisation, each with its audit row, and the API reads it with no restart', async () => {
+    const org = await createOrg('Wayfinding switch');
+    const other = await createOrg('Wayfinding switch, another');
+    const owner = await signIn(t, org);
+    const neighbour = await signIn(t, other);
+    expect(await wayfindingOf(org)).toBe(false);
+    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
+    expect((await newMap(owner)).status).toBe(409);
+
+    const on = await setWayfinding(org, true, 'REQ-3001');
+    expect(on.lines).toEqual([
+      `Wayfinding switched on for organisation ${org.orgId} ("Wayfinding switch").`,
+      'The API reads the flag on each request: no release is needed. Links published before a switch-off answer again.',
+    ]);
+    expect(await wayfindingOf(org)).toBe(true);
+    expect(await wayfindingOf(other)).toBe(false);
+    // The session says so on the next request, for the portal's Apps › Wayfinding (step 2.4).
+    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: true });
+    expect(await featuresOf(neighbour)).toEqual({ webPages: false, wayfinding: false });
+    expect((await newMap(owner)).status).toBe(201);
+
+    const again = await setWayfinding(org, true, 'REQ-3002');
+    expect(again.lines).toEqual([
+      `Wayfinding is already on for organisation ${org.orgId} ("Wayfinding switch"); nothing changed.`,
+    ]);
+    const off = await setWayfinding(org, false, 'REQ-3003');
+    expect(off.lines[0]).toBe(
+      `Wayfinding switched off for organisation ${org.orgId} ("Wayfinding switch").`,
+    );
+    expect((await newMap(owner)).status).toBe(409);
+    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
+    // Web pages were not touched.
+    expect(await flagOf(org)).toBe(false);
+    expect((await rowsAbout(org)).map((row) => row['detail'])).toEqual([
+      { feature: 'wayfinding', enabled: true, requestRef: 'REQ-3001', executedBy: STAFF },
+      { feature: 'wayfinding', enabled: false, requestRef: 'REQ-3003', executedBy: STAFF },
+    ]);
+    expect(await rowsAbout(other)).toEqual([]);
   });
 });
 

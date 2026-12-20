@@ -30,7 +30,7 @@ describe('roles and permission keys', () => {
     expect(ROLES).toEqual(['owner', 'admin', 'editor', 'viewer']);
   });
 
-  it('lists exactly the 18 active keys and none of the reserved ones', () => {
+  it('lists exactly the 21 active keys and none of the reserved ones', () => {
     expect(PERMISSION_KEYS).toEqual([
       'org.read',
       'activity.read',
@@ -50,6 +50,9 @@ describe('roles and permission keys', () => {
       'alerts.manage',
       'emergency.trigger',
       'report.read',
+      'map.write',
+      'map.publish',
+      'map.link',
     ]);
     for (const reserved of ['org.rename', 'org.delete', 'site.manage', 'support.grant'])
       expect(PERMISSION_KEYS, reserved).not.toContain(reserved);
@@ -79,10 +82,10 @@ describe('SessionResponseSchema', () => {
     csrfToken: 'c'.repeat(32),
     expiresAt: NOW,
     limits: DEFAULT_LIMITS,
-    features: { webPages: false },
+    features: { webPages: false, wayfinding: false },
     licence: {
       state: 'active',
-      screens: { limit: 10, inUse: 0 },
+      screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
       licences: [

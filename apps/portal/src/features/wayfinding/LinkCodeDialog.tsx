@@ -1,0 +1,137 @@
+import type { WayfindingLinkDto } from '@tinnox/contracts';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { guidanceText, LINK_ADDRESS_KEY } from '../../lib/guidance.ts';
+import { shortHost } from '../../lib/wayfinding.ts';
+import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { Copy, Printer } from '../../ui/icons.ts';
+import { Banner, Button, Dialog, useToast } from '../../ui/index.ts';
+import { LinkQrCode } from './LinkQrCode.tsx';
+import './wayfinding.css';
+
+export interface LinkCodeDialogProps {
+  /** The link whose code to show; null keeps the dialog closed. */
+  readonly link: WayfindingLinkDto | null;
+  /** The title visitors see, printed above the code. */
+  readonly publicTitle: string;
+  readonly onClose: () => void;
+}
+
+/**
+ * A link's address and its QR code, and the printable sheet (plan 6.2). The address holds the
+ * link's token, so this dialog is the one place the portal shows it (plan 7.3, item 4): the list
+ * shows labels only. The code is drawn in the browser and the sheet printed from it, so neither
+ * the address nor the token goes to any other server.
+ *
+ * The sheet writes the map host under the code, in large type (threat T26): a visitor can check
+ * where a code leads before trusting what it opens, and a sticker pasted over it shows another
+ * host. It is printed from a copy kept out of view on screen (wayfinding.css hides the rest of
+ * the page in print), so the print is the sheet alone, whatever the page around it.
+ */
+export function LinkCodeDialog({ link, publicTitle, onClose }: LinkCodeDialogProps) {
+  const toast = useToast();
+  const mayRevoke = useCan('map.link', 'remove');
+  const [shown, setShown] = useState(link);
+  if (link !== null && link !== shown) setShown(link);
+  const address = shown?.address ?? null;
+  const host = address === null ? null : shortHost(address);
+  // The sheet is in the document only while the dialog is open, so nothing else ever prints it.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return undefined;
+    const done = () => {
+      setPrinting(false);
+    };
+    window.addEventListener('afterprint', done);
+    window.print();
+    return () => {
+      window.removeEventListener('afterprint', done);
+    };
+  }, [printing]);
+
+  const copy = () => {
+    if (address === null) return;
+    navigator.clipboard.writeText(address).then(
+      () => toast.success('Address copied'),
+      () => toast.warn('The address could not be copied. Select it and copy it instead.'),
+    );
+  };
+
+  return (
+    <Dialog
+      open={link !== null}
+      onClose={onClose}
+      size="md"
+      title={shown === null ? 'Link code' : `Code for ${shown.label}`}
+      description="Print the sheet and put it where visitors start. Anyone who scans it can open the published map."
+      testId="wayfinding-code-dialog"
+      footer={
+        <>
+          <Button onClick={onClose}>Close</Button>
+          {address !== null && (
+            <Button
+              variant="primary"
+              icon={Printer}
+              onClick={() => {
+                setPrinting(true);
+              }}
+              data-testid="wayfinding-code-print"
+            >
+              Print sheet
+            </Button>
+          )}
+        </>
+      }
+    >
+      {address === null || host === null ? (
+        <Banner tone="warn" title="This environment has no map address">
+          <p>
+            The link exists, but there is no public map host here to open it on, so it has no
+            address or code yet. Ask TINNOX.
+          </p>
+        </Banner>
+      ) : (
+        <div className="tx-wf-code">
+          <LinkQrCode address={address} size={224} testId="wayfinding-code-qr" />
+          <p className="tx-wf-code__host" data-testid="wayfinding-code-host">
+            {host}
+          </p>
+          <div className="tx-wf-code__address">
+            <span className="tx-field__label" id="wayfinding-code-address-label">
+              Address
+            </span>
+            <code
+              className="tx-wf-code__url"
+              aria-labelledby="wayfinding-code-address-label"
+              data-testid="wayfinding-code-address"
+            >
+              {address}
+            </code>
+            <Button size="sm" icon={Copy} onClick={copy} data-testid="wayfinding-code-copy">
+              Copy address
+            </Button>
+          </div>
+          <p className="tx-small tx-muted">
+            The part after <span className="tx-code">#t=</span> is the link’s key.{' '}
+            {guidanceText(LINK_ADDRESS_KEY, mayRevoke)}
+          </p>
+        </div>
+      )}
+      {printing &&
+        address !== null &&
+        host !== null &&
+        createPortal(
+          <div className="tx-wf-sheet" aria-hidden="true" data-testid="wayfinding-print-sheet">
+            <p className="tx-wf-sheet__title">{publicTitle}</p>
+            <p className="tx-wf-sheet__lead">Scan for the map and directions</p>
+            <LinkQrCode address={address} className="tx-wf-sheet__qr" />
+            <p className="tx-wf-sheet__host">{host}</p>
+            <p className="tx-wf-sheet__note">
+              The map opens on {host}. It never asks for a name, a password or a payment.
+            </p>
+          </div>,
+          document.body,
+        )}
+    </Dialog>
+  );
+}

@@ -23,7 +23,7 @@ four images pushed, sixteen migrations applied on RDS, three containers healthy,
 host names answer over https with Let's Encrypt certificates. The organisation "TINNOX Internal" and its first Owner exist (created with
 `provision.sh` on 25 November); the Owner has signed in. `release-files.yml` was written on
 6 December (board card CMS-69); its stack `tinnox-cms-test-release-files` was created the
-same day, and `https://player-releases.test.tinnox-one.com.au` serves release 2 and key set 1. Section 9 lists what is unverified pending runtime.
+same day, and `https://player-releases.test.tinnox-one.com.au` serves release 2 and key set 1. That key set is the pilot's development root's; the images built since 19 December 2026 carry the hardware roots' own version 1 instead (`infra/player-image/trust/README.md`), which is not published there, since a published file never changes. Section 9 lists what is unverified pending runtime.
 
 ## 1. The account
 
@@ -135,8 +135,9 @@ In Sydney, in this order. For every stack:
    - If it fails: read that log, then delete the stack. The server must be stopped first
      (EC2 console, Instance state, Stop), or the data disk may refuse to detach.
    - When it is complete: update the stack with `TerminationProtection` true.
-2. **DNS**, if `HostedZoneId` was empty: two A records, `app.test.tinnox-one.com.au` and
-   `player.test.tinnox-one.com.au`, to the `ServerPublicIp` output. Optionally a CAA record
+2. **DNS**, if `HostedZoneId` was empty: three A records, `app.test.tinnox-one.com.au`,
+   `player.test.tinnox-one.com.au` and `map.test.tinnox-one.com.au` (the public map page,
+   `MapHostName`; docs/wayfinding-plan.md section 6.6), to the `ServerPublicIp` output. Optionally a CAA record
    `0 issue "letsencrypt.org"` on each. Caddy can only get certificates once these resolve.
 3. **`database.yml`** as `tinnox-cms-test-database`. `EnvironmentStackName` is the name
    from step 1; a wrong name fails at once ("No export named …"). About 10 minutes.
@@ -337,6 +338,12 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
    set's spec with the production API's origin as its only environment, a range of
    sequences that starts above every other key's, and sign the set with the roots, offline
    (`infra/player-image/trust/README.md`). Publish the set to the production file host.
+   **Done on 19 December 2026**, except the publishing: `kms-key` printed key id
+   `5c8ef53280076e70`, the one seen on 9 December, and `infra/player-image/trust/keyset.json`
+   is version 1, signed by two of the YubiKey roots, naming this key for
+   `https://app.tinnox-one.com.au` only, sequences 1000000 to 1999999. Publish it as
+   `keyset-1` once the production file host exists; the run of step 5 then takes key set
+   version 1 and a sequence in that range.
 5. **The first signing run.** Actions, Player release, Run workflow on `main`, with the
    sequence, the oldest sequence devices may go back to, and the key set's version. The
    run refuses a commit whose code has not passed CI, builds with no credential, then waits
@@ -395,6 +402,7 @@ release is needed so the API reads its new one.
 | `api/OIDC_ISSUER`, `api/OIDC_CLIENT_ID` | plain | the `Issuer` and `ClientId` outputs |
 | `api/API_PUBLIC_ORIGIN`, `api/PORTAL_ORIGIN` | plain | the `PortalOrigin` output |
 | `api/PLAYER_ORIGIN` | plain | the `PlayerOrigin` output |
+| `api/MAP_ORIGIN` | plain | the `MapOrigin` output: the public map page's origin, which the API compares with a map open's `Origin` and builds link addresses on |
 | `api/PLAYER_DEVICE_ORIGIN` | plain | optional, not written by the script: the Linux device player's loopback origin, `http://127.0.0.1:7421` (`docs/linux-player-build-plan.md`, section 2.5). Put it by hand, as a plain `String`, before a device is tried against this environment; without it `/player` accepts the `PlayerOrigin` alone |
 | `api/PLAYER_UPDATE_ALERT_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses that get the Linux player update alert (`docs/linux-player-update-design.md`, section 14.4), comma separated with **no spaces** (the release refuses a space and fails). Without it the alert is still recorded and nobody is mailed; in production nothing is recorded until `REVIEWED_SMTP_HOSTS` lists a host (design 14.4) |
 | `api/OIDC_REDIRECT_URI` | plain | `<PortalOrigin>/api/auth/callback` |
@@ -628,7 +636,7 @@ credentials in AWS Secrets Manager"). Bringing the restored instance under the s
 
 ### Deleting
 
-1. Remove the A and CAA records of both host names if they were made by hand, and switch
+1. Remove the A and CAA records of the three host names if they were made by hand, and switch
    off or unpair the test players. The fixed address is released with the stack, and
    another AWS customer may later receive it.
 2. Stop the server (EC2 console).

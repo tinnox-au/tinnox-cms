@@ -12,7 +12,8 @@ import type { Role } from '@tinnox/contracts';
  * of portal v2, the 8 people routes of stage C (CMS-13), the 3 alert address routes (CMS-15),
  * the screen delete (CMS-41), the 4 emergency message routes (CMS-14), the 2 playback report
  * routes (CMS-16; every role reads them), the 2 page routes of a document (CMS-17; every
- * role reads them) and the 5 web page routes (CMS-18; an Editor writes them, as apps). session-csrf.test.ts fails when the application serves an operator route
+ * role reads them), the 5 web page routes (CMS-18; an Editor writes them, as apps) and the 12
+ * wayfinding map routes (CMS-116; an Editor writes maps and links, an Admin publishes). session-csrf.test.ts fails when the application serves an operator route
  * that is not listed here, so a new route cannot skip the role checks unnoticed; it probes the
  * session, CSRF and Origin checks of every route from the application's own inventory.
  */
@@ -93,6 +94,19 @@ export const OPERATOR_ROUTE_PATTERNS: readonly (readonly [string, string])[] = [
   ['POST', '/api/emergency-messages/:id/clear'],
   ['GET', '/api/reports/playback'],
   ['GET', '/api/reports/playback/export'],
+  ['GET', '/api/wayfinding/maps'],
+  ['POST', '/api/wayfinding/maps'],
+  ['GET', '/api/wayfinding/maps/:id'],
+  ['PATCH', '/api/wayfinding/maps/:id'],
+  ['DELETE', '/api/wayfinding/maps/:id'],
+  ['GET', '/api/wayfinding/maps/:id/versions'],
+  ['POST', '/api/wayfinding/maps/:id/versions'],
+  ['GET', '/api/wayfinding/maps/:id/versions/:versionId/document'],
+  ['POST', '/api/wayfinding/maps/:id/publish'],
+  ['POST', '/api/wayfinding/maps/:id/withdraw'],
+  ['GET', '/api/wayfinding/maps/:id/links'],
+  ['POST', '/api/wayfinding/maps/:id/links'],
+  ['POST', '/api/wayfinding/links/:id/revoke'],
 ];
 
 /** The people, invite and alert address routes an Editor may not use. */
@@ -115,10 +129,15 @@ const EMERGENCY_TRIGGER = new Set([
   'POST /api/emergency-messages/:id/clear',
 ]);
 
+/** A stored map document, hidden features included: Editor and up (map.write, CMS-116). */
+const MAP_DOCUMENT = new Set(['GET /api/wayfinding/maps/:id/versions/:versionId/document']);
+
+/** Publishing a wayfinding map: Admin and Owner only (CMS-116, decision W4). */
+const MAP_PUBLISH = new Set(['POST /api/wayfinding/maps/:id/publish']);
+
 /**
  * The writes the read-only rule never refuses (docs/licence-phase-1-build-spec.md section 6.1,
- * approvals 6 and 7: "look and remove"): every removal, and sending or clearing an emergency
- * message.
+ * approvals 6 and 7: "look and remove"): every removal, and clearing an emergency message.
  */
 const LICENCE_ALWAYS = new Set([
   'POST /api/displays/:id/revoke-player',
@@ -135,16 +154,24 @@ const LICENCE_ALWAYS = new Set([
   'POST /api/members/:id/sign-out',
   'POST /api/invites/:id/cancel',
   'DELETE /api/alert-recipients/:id',
-  'POST /api/emergency-messages',
   'POST /api/emergency-messages/:id/clear',
+  'DELETE /api/wayfinding/maps/:id',
+  'POST /api/wayfinding/maps/:id/withdraw',
+  'POST /api/wayfinding/links/:id/revoke',
 ]);
 
-/** The writes whose route decides the licence itself, with an audit row (spec 6.2 and 6.3). */
+/**
+ * The writes whose route decides the licence itself, with an audit row (spec 6.2 and 6.3), and
+ * sending an emergency message, whose route judges the licence's limits on it (shared decision
+ * 5; docs/licence-parked-screens-design.md section 3.12).
+ */
 const LICENCE_ROUTE = new Set([
   'POST /api/displays/:id/claim',
   'POST /api/media',
   'POST /api/playlists/:id/publish',
   'POST /api/push',
+  'POST /api/emergency-messages',
+  'POST /api/wayfinding/maps/:id/publish',
 ]);
 
 /**
@@ -175,8 +202,10 @@ export function allowed(role: Role, method: string, pattern: string): boolean {
     case 'admin':
       return true;
     case 'editor':
-      return !MEMBER_MANAGEMENT.has(route) && !EMERGENCY_TRIGGER.has(route);
+      return (
+        !MEMBER_MANAGEMENT.has(route) && !EMERGENCY_TRIGGER.has(route) && !MAP_PUBLISH.has(route)
+      );
     case 'viewer':
-      return method === 'GET' && !MEMBER_MANAGEMENT.has(route);
+      return method === 'GET' && !MEMBER_MANAGEMENT.has(route) && !MAP_DOCUMENT.has(route);
   }
 }

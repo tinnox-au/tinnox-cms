@@ -2201,6 +2201,74 @@ describe('provision-member licences', () => {
     expect(await everywhere()).toEqual(before);
   });
 
+  it('warns when a coming end of a licence would park screens, one line for each drop, with its Sydney day, at any distance', async () => {
+    const name = `Licence drop ${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name, { licenceScreens: 3 });
+    const [fixture] = await licences(org.orgId);
+    const owner = await signIn(t, org);
+    for (const label of ['Drop one', 'Drop two', 'Drop three']) {
+      await pairPlayer(t, owner, (await createDisplay(owner, org, label)).id);
+    }
+    const drop = (day: number, limit: number, parked: string) =>
+      `WARNING: from ${sydneyDay(day)} (Sydney) the limit will be ${limit === 1 ? '1 screen' : `${String(limit)} screens`} and 3 are connected: ${parked} will be parked then, unless screens are disconnected or another licence is granted.`;
+    const warnings = (lines: readonly string[]) =>
+      lines.filter((line) => line.startsWith('WARNING'));
+    // Staff replace the fixture by a base licence of 1 screen for a year: 3 connected, over now.
+    await licenceEnd(pool, directory(), {
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber: fixture?.licence_number ?? '',
+      end: { how: 'void' },
+      requestRef: 'REQ-D0',
+      executedBy: STAFF,
+    });
+    const base = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 1,
+      requestRef: 'REQ-D1',
+    });
+    expect(warnings(base.lines)).toEqual([
+      'WARNING: 3 screens connected, more than the limit of 1: the 2 added last are parked.',
+    ]);
+    // A top-up of 2 screens to day 200: none parked now, and its end parks two.
+    const topUp = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 2,
+      until: sydneyDay(200),
+      requestRef: 'REQ-D2',
+    });
+    expect(warnings(topUp.lines)).toEqual([drop(201, 1, 'the 2 added last')]);
+    const listed = await cli(['licence-list', '--org', org.orgId]);
+    expect(listed.out.slice(-2)).toEqual([
+      'Screens connected: 3.',
+      drop(201, 1, 'the 2 added last'),
+    ]);
+
+    // Staff end the top-up earlier, on day 100: its end prints the new day.
+    const [second] = (await licences(org.orgId)).filter((row) => row.request_ref === 'REQ-D2');
+    const ended = await licenceEnd(pool, directory(), {
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber: second?.licence_number ?? '',
+      end: { how: 'until', until: sydneyDay(100) },
+      requestRef: 'REQ-D3',
+      executedBy: STAFF,
+    });
+    expect(warnings(ended.lines)).toEqual([drop(101, 1, 'the 2 added last')]);
+
+    // A third licence of 1 screen to day 150: two drops are coming, one line for each.
+    const third = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 1,
+      until: sydneyDay(150),
+      requestRef: 'REQ-D4',
+    });
+    expect(warnings(third.lines)).toEqual([
+      drop(101, 2, 'the one added last'),
+      drop(151, 1, 'the 2 added last'),
+    ]);
+  });
+
   it('warns when more screens are connected than the limit', async () => {
     // Its screens are paired under a two-screen licence, as pairing is a licensed write; then the
     // licence is voided and a smaller one granted, so more screens are connected than the limit.
@@ -2231,9 +2299,11 @@ describe('provision-member licences', () => {
     ]);
     await licenceGrant(pool, directory(), { ...licenceArgs(org, name), screens: 1 });
     const over = await cli(['licence-list', '--org', org.orgId]);
+    // Active and over: the screen added last is parked (docs/licence-parked-screens-design.md
+    // section 3.10). Its licence then simply ends, which is the lock: no drop line.
     expect(over.out.slice(-2)).toEqual([
       'Screens connected: 2.',
-      'WARNING: 2 screens connected, more than the limit of 1.',
+      'WARNING: 2 screens connected, more than the limit of 1: the one added last is parked.',
     ]);
     // A revoked player is no longer connected: it leaves the count, and the warning goes.
     const revoked = await owner.fetch(`/api/displays/${second.id}/revoke-player`, {

@@ -221,12 +221,17 @@ describe('web page settings and shapes', () => {
     expect(WebPageDtoSchema.safeParse({ ...dto, settings: {} }).success).toBe(false);
   });
 
-  it('tells the portal whether web pages are on, and nothing else', () => {
-    expect(SessionFeaturesSchema.safeParse({ webPages: true }).success).toBe(true);
-    expect(SessionFeaturesSchema.safeParse({}).success).toBe(false);
-    expect(SessionFeaturesSchema.safeParse({ webPages: false, documents: true }).success).toBe(
-      false,
+  it('tells the portal whether web pages and wayfinding are on, and nothing else', () => {
+    expect(SessionFeaturesSchema.safeParse({ webPages: true, wayfinding: false }).success).toBe(
+      true,
     );
+    expect(SessionFeaturesSchema.safeParse({}).success).toBe(false);
+    expect(SessionFeaturesSchema.safeParse({ webPages: true }).success).toBe(false);
+    expect(SessionFeaturesSchema.safeParse({ wayfinding: true }).success).toBe(false);
+    expect(
+      SessionFeaturesSchema.safeParse({ webPages: false, wayfinding: false, documents: true })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -242,7 +247,7 @@ describe('the audit shapes of web pages never carry the address', () => {
   it("lists org.feature_set, the staff tool's action, under its own category (step 3)", () => {
     expect(AUDIT_ACTIONS).toContain('org.feature_set');
     expect(AUDIT_CATEGORIES).toContain('org');
-    expect(ORG_FEATURES).toEqual(['web_pages']);
+    expect(ORG_FEATURES).toEqual(['web_pages', 'wayfinding']);
   });
 
   it('names fields, never values', () => {
@@ -265,7 +270,7 @@ describe('the audit shapes of web pages never carry the address', () => {
     expectTypeOf<keyof Detail>().toEqualTypeOf<
       'feature' | 'enabled' | 'requestRef' | 'executedBy' | 'approvedBy' | 'confirmedWith'
     >();
-    expectTypeOf<Detail['feature']>().toEqualTypeOf<'web_pages'>();
+    expectTypeOf<Detail['feature']>().toEqualTypeOf<'web_pages' | 'wayfinding'>();
     expectTypeOf<Detail['enabled']>().toEqualTypeOf<boolean>();
   });
 });

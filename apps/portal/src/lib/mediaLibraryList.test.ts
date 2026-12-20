@@ -161,10 +161,13 @@ describe('media library column priorities', () => {
 
   it('drops Size and Details together, as section 3.2 says', () => {
     expect(hiddenAt(1)).toEqual(['details', 'size']);
-    expect(hiddenAt(2)).toEqual(['details', 'size']);
   });
 
-  it('keeps Kind, Tags and Modified until the last step', () => {
+  it('drops Tags on its own before Kind and Modified', () => {
+    expect(hiddenAt(2)).toEqual(['details', 'size', 'tags']);
+  });
+
+  it('keeps Kind and Modified until the last step', () => {
     expect(hiddenAt(3)).toEqual(['details', 'kind', 'modified', 'size', 'tags']);
   });
 });

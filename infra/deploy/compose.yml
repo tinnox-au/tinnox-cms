@@ -4,7 +4,7 @@
 #
 #   docker compose --env-file /etc/tinnox/deploy.env -f infra/deploy/compose.yml up -d
 #
-# deploy.env names the three images, the two hostnames and the API's settings file.
+# deploy.env names the three images, the three hostnames and the API's settings file.
 # It holds no secret. The API's settings file does, and only the api service reads it.
 name: tinnox-cms-deploy
 
@@ -27,6 +27,7 @@ services:
     environment:
       PORTAL_HOST: ${PORTAL_HOST:?}
       PLAYER_HOST: ${PLAYER_HOST:?}
+      MAP_HOST: ${MAP_HOST:?}
     ports:
       - '${HTTP_BIND:-0.0.0.0:80}:8080'
       - '${HTTPS_BIND:-0.0.0.0:443}:8443'

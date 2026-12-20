@@ -371,9 +371,21 @@ describe('buildDeliveryStatusView', () => {
     reported,
     now,
     staleAfterSeconds: 60,
+    parked: false,
+    parkedFrom: null,
   };
   const summary = (overrides: Partial<StatusViewInput>) =>
     buildDeliveryStatusView({ ...base, ...overrides });
+
+  it('passes parked and parkedFrom through, whatever the delivery', () => {
+    expect(summary({})).toMatchObject({ parked: false, parkedFrom: null });
+    const parked = summary({ parked: true });
+    expect(DeliveryStatusViewSchema.safeParse(parked).success).toBe(true);
+    expect(parked).toMatchObject({ parked: true, parkedFrom: null, summary: 'in_sync' });
+    const soon = summary({ parkedFrom: '2026-11-28T13:00:00.000Z' });
+    expect(DeliveryStatusViewSchema.safeParse(soon).success).toBe(true);
+    expect(soon).toMatchObject({ parked: false, parkedFrom: '2026-11-28T13:00:00.000Z' });
+  });
 
   it('reports in_sync only for a fresh playing report of the desired publication', () => {
     const view = summary({});

@@ -33,6 +33,7 @@ function serve(answers: Record<string, () => Answer>): Asked[] {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const ok = (text: string) => (): Answer => new Response(text);
@@ -122,8 +123,32 @@ describe('loadMap: one format 2 file, or else the three format 1 files', () => {
         redirect: 'error',
       });
       expect(init?.signal).toBeInstanceOf(AbortSignal);
-      expect(init?.signal?.aborted).toBe(false);
     }
+  });
+
+  it('gives each request the deadline, as the signal it was sent with', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const asked = serve(DEV);
+    await loadMap();
+    expect(timeout).toHaveBeenCalledWith(MAP_FILE_DEADLINE_MS);
+    expect(timeout).toHaveBeenCalledTimes(asked.length);
+    asked.forEach(({ init }, at) => expect(init?.signal).toBe(timeout.mock.results[at]?.value));
+  });
+
+  it('takes a web page where a file should be as no file there, not as a broken one', async () => {
+    const page = () =>
+      new Response('<!doctype html><title>A page</title>', {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    serve({
+      [SITE_PATH]: page,
+      'map/roads.geojson': page,
+      'map/places.geojson': page,
+      'map/areas.geojson': page,
+    });
+    const load = await loadMap();
+    expect(load).toMatchObject({ kind: 'unreadable', absent: true });
+    expect(JSON.stringify(load)).not.toContain('valid JSON');
   });
 
   it('does not fall back for a format 2 file that is there but wrong: it says what is wrong', async () => {

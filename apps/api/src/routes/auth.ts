@@ -63,6 +63,7 @@ import { readLicenceSummary } from '../licence.ts';
 import { routeStatement } from '../route-audit.ts';
 import { randomToken } from '../security.ts';
 import { webPagesSwitchedOn } from '../web-page-rows.ts';
+import { wayfindingSwitchedOn } from '../wayfinding-switch.ts';
 
 const LOGIN_STATE_TTL_SECONDS = 600;
 
@@ -463,18 +464,24 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       return { authenticated: false };
     }
     const now = ctx.now();
-    const { name, webPages, licence } = await readOrg(ctx.db, session.orgId, async (tx) => ({
-      name: await tx.query<{ display_name: string | null }>(
-        'SELECT display_name FROM membership WHERE id = $1 AND org_id = app_org_id()',
-        [session.membershipId],
-      ),
-      // Both switches, read on every request (CMS-18 section 4.2): the environment's, and the
-      // organisation's flag, which TINNOX staff set with no deploy.
-      webPages: await webPagesSwitchedOn(ctx, tx),
-      // The organisation's licence now, by the API's clock, for every role
-      // (docs/licence-phase-1-build-spec.md section 6.4).
-      licence: await readLicenceSummary(tx, now),
-    }));
+    const { name, webPages, wayfinding, licence } = await readOrg(
+      ctx.db,
+      session.orgId,
+      async (tx) => ({
+        name: await tx.query<{ display_name: string | null }>(
+          'SELECT display_name FROM membership WHERE id = $1 AND org_id = app_org_id()',
+          [session.membershipId],
+        ),
+        // Both switches, read on every request (CMS-18 section 4.2): the environment's, and the
+        // organisation's flag, which TINNOX staff set with no deploy.
+        webPages: await webPagesSwitchedOn(ctx, tx),
+        // The organisation's wayfinding flag (CMS-116, W16), read on every request like the above.
+        wayfinding: await wayfindingSwitchedOn(tx),
+        // The organisation's licence now, by the API's clock, for every role
+        // (docs/licence-phase-1-build-spec.md section 6.4).
+        licence: await readLicenceSummary(tx, now),
+      }),
+    );
     return {
       authenticated: true,
       user: {
@@ -489,7 +496,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       csrfToken: session.csrfToken,
       expiresAt: session.expiresAt,
       limits: ctx.config.limits,
-      features: { webPages },
+      features: { webPages, wayfinding },
       licence,
     };
   });

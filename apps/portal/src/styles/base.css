@@ -298,6 +298,83 @@ body {
   white-space: nowrap;
 }
 
+/*
+ * Words a phone (under 480 px) leaves out of a control so the line keeps its room: the push
+ * button's name, the words of a sort select's label, the second word of an editor's buttons.
+ * They stay in the control's name for assistive technology.
+ */
+@media (max-width: 479px) {
+  .tx-visually-hidden-phone {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * The edge fade of a kit scroller that runs sideways on one line: the narrow tab strip
+ * (controls.css) and the chip rail (layout.css). A phone draws a scrollbar only while it
+ * scrolls, so the scroller's edge with more behind it fades out to show there is more: the
+ * fade grows over the first and last few per cent of the scroll and is gone at either end.
+ * Each scroller turns it on with `mask-image: var(--tx-edge-fade, none)` in the rule that makes
+ * it scroll, and only there: the mask clips what hangs outside the box (a first tab's padding),
+ * so a row that wraps must not have it. A row that fits has no scroll timeline, so the lengths
+ * stay 0 and nothing fades; a browser that cannot tie an animation to scrolling has no fade.
+ */
+@property --tx-edge-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tx-edge-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tx-edge-fade {
+  0% {
+    --tx-edge-fade-start: 0px;
+    --tx-edge-fade-end: var(--s-8);
+  }
+
+  8% {
+    --tx-edge-fade-start: var(--s-8);
+  }
+
+  92% {
+    --tx-edge-fade-end: var(--s-8);
+  }
+
+  100% {
+    --tx-edge-fade-start: var(--s-8);
+    --tx-edge-fade-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .tx-tabs__list,
+  .tx-chip-rail {
+    --tx-edge-fade: linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--tx-edge-fade-start),
+      #000 calc(100% - var(--tx-edge-fade-end)),
+      transparent 100%
+    );
+
+    animation: tx-edge-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
 /* First in the tab order; slides into view when focused. */
 .tx-skip-link {
   position: fixed;

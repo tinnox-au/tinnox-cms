@@ -87,7 +87,7 @@ Unit tests for the new domain function and contract schemas. Integration tests f
 
 ### 3.2 Media library
 
-- The list page pattern from the design system. Columns: checkbox, thumbnail and name, Kind (on All media only; a kind page's title already says it), Details (dimensions; length for video), Size, Tags, Modified, Status, actions. Narrow screens drop Size and Details together; the name's second line shows both from then on.
+- The list page pattern from the design system. Columns: checkbox, thumbnail and name, Kind (on All media only; a kind page's title already says it), Details (dimensions; length for video), Size, Tags, Modified, Status, actions. Narrow screens drop Size and Details together; the name's second line shows both from then on. Tags leaves next, on its own; Kind and Modified last, on a phone.
 - Filters: search by name; folder (a row of folder chips: All, each folder, with "New folder"); tag chips (multi-select); status (Ready, Processing, Failed).
 - Sorting by Name, Modified, Size. Client-side pagination (10, 25, 50, 100). List or grid.
 - **Add media** opens the dialog: tabs Upload (active), and Stock, Web page, Document, Audio shown disabled with "Planned". Upload has a drop zone and a file button, accepts several files, shows one row per file with progress, cancel, and the server's verdict; it keeps the M0 sequential queue and never judges the file type in the browser. Dropping files anywhere on the library page opens the dialog with those files.

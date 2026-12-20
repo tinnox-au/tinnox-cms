@@ -1,0 +1,40 @@
+{
+  "note": "The spec files of tests/e2e in the parts .github/workflows/e2e.yml runs, each part on a runner of its own against its own stack (E2E_PART=<n> npm run test:e2e runs part n here). The End-to-end job merges the parts' result files (npm run e2e:merge-parts) and runs the results gate over the whole suite. Every spec file is in exactly one part, which npm run check:docs holds (scripts/lib/e2e-parts.ts). The parts were balanced by the time each file took in the scheduled run of 18 December 2026; 20-emergency-journey alone sets the floor of a part. Put a new spec file in the part whose jobs end soonest (the workflow's runs show each part's time). In a part the files run in name order on one worker, as in a whole run, so 25-licence-journey still runs last in its part.",
+  "parts": [
+    [
+      "03-isolation.spec.ts",
+      "08-apps-portal.spec.ts",
+      "19-emergency-portal.spec.ts",
+      "20-emergency-journey.spec.ts"
+    ],
+    [
+      "01-journey.spec.ts",
+      "12-layouts-portal.spec.ts",
+      "21-playback-report-journey.spec.ts",
+      "26-wayfinding-portal.spec.ts"
+    ],
+    [
+      "06-stage-b.spec.ts",
+      "09-schedules-portal.spec.ts",
+      "10-schedules-player.spec.ts",
+      "11-accessibility.spec.ts",
+      "17-rendering-properties.spec.ts",
+      "24-web-pages-player.spec.ts"
+    ],
+    [
+      "02-canvases.spec.ts",
+      "04-portal-details.spec.ts",
+      "05-hardening.spec.ts",
+      "07-apps-player.spec.ts",
+      "09-review-round-2.spec.ts",
+      "13-layouts-player.spec.ts",
+      "14-roles.spec.ts",
+      "15-alerts.spec.ts",
+      "16-screen-delete.spec.ts",
+      "18-device-player.spec.ts",
+      "22-documents-journey.spec.ts",
+      "23-web-pages-portal.spec.ts",
+      "25-licence-journey.spec.ts"
+    ]
+  ]
+}

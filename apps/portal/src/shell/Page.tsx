@@ -29,8 +29,8 @@ export interface PageProps {
  * screens". The content column scrolls under it.
  *
  * Every list and overview page renders exactly one `Page`. It must be below `AppShell`.
- * The organisation capsule shows from 1440 px up and under 760 px; the account menu's heading carries the name
- * at every width.
+ * The organisation capsule shows from 1440 px up only; the account menu's heading carries the
+ * name at every width.
  */
 export function Page({ title, documentTitle, subtitle, back, actions, children }: PageProps) {
   const session = useSession();

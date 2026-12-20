@@ -24,6 +24,16 @@
   min-inline-size: 0;
 }
 
+/*
+ * On a page's card the control column is at most 560 px wide at every width, label above or
+ * label left (section 8), so a stacked editor on a tablet does not stretch its fields across
+ * the card. A dialog's own width already bounds its fields. Without specificity, so a part
+ * that sets its own narrower width keeps it.
+ */
+:where(.tx-card .tx-field > :not(.tx-field__label)) {
+  max-inline-size: 560px;
+}
+
 .tx-field__hint {
   color: var(--ink-2);
   font: 400 13px/18px var(--font-body);
@@ -515,4 +525,23 @@
 /* A legend is laid out by the fieldset, not by the grid, so it brings its own gap. */
 legend.tx-field__label {
   margin-block-end: 6px;
+}
+
+/* ---------- Touch screens ---------- */
+
+/*
+ * Field text is 16 px on a touch screen: iOS Safari zooms the page into a field whose text is
+ * smaller when it takes focus, and the page stays zoomed after the field is left. The
+ * viewport keeps pinch zoom (no maximum-scale), so this is the way to avoid it. The fields
+ * keep their heights; the compact select is listed for its own smaller size.
+ */
+@media (pointer: coarse) {
+  .tx-input,
+  .tx-textarea,
+  .tx-select__control,
+  .tx-select--sm .tx-select__control,
+  .tx-search__input {
+    font-size: 16px;
+    line-height: 22px;
+  }
 }

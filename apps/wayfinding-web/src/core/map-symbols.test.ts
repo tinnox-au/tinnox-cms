@@ -7,6 +7,10 @@ import {
   amenityRank,
   amenitySymbol,
   declutter,
+  detailOnLevel,
+  SPARSE_LEVEL_PLACES,
+  spotAt,
+  TAP_REACH_PX,
   nameFits,
   SYMBOL_GAP_PX,
   BADGE_MIN_PX,
@@ -146,5 +150,36 @@ describe('amenity symbols that would overlap', () => {
     for (const kind of Object.keys(AMENITY_SYMBOLS)) {
       expect(AMENITY_PRIORITY, kind).toContain(kind);
     }
+  });
+});
+
+describe('the marker a tap lands on', () => {
+  const at = (id: string, x: number, y: number, rank = 0) => ({ id, x, y, rank });
+
+  it('is the nearest within reach, and none beyond it', () => {
+    const spots = [at('a', 100, 100), at('b', 130, 100)];
+    expect(spotAt(spots, 112, 100)).toBe('a');
+    expect(spotAt(spots, 120, 100)).toBe('b');
+    expect(spotAt(spots, 100, 100 + TAP_REACH_PX)).toBe('a');
+    expect(spotAt(spots, 100, 101 + TAP_REACH_PX)).toBeNull();
+    expect(spotAt([], 0, 0)).toBeNull();
+  });
+
+  it('breaks a tie by rank, then by id, whatever the order given', () => {
+    const spots = [at('b', 10, 0, 1), at('a', -10, 0, 1), at('c', 0, 10, 0)];
+    expect(spotAt(spots, 0, 0)).toBe('c');
+    expect(spotAt([...spots].reverse(), 0, 0)).toBe('c');
+    expect(spotAt(spots.slice(0, 2), 0, 0)).toBe('a');
+    expect(spotAt(spots.slice(0, 2).reverse(), 0, 0)).toBe('a');
+  });
+});
+
+describe('markers on a sparse level', () => {
+  it('shows the symbol the zoom would hide, and leaves a crowded level to the zoom', () => {
+    expect(detailOnLevel('none', 6)).toBe('badge');
+    expect(detailOnLevel('none', SPARSE_LEVEL_PLACES)).toBe('badge');
+    expect(detailOnLevel('none', SPARSE_LEVEL_PLACES + 1)).toBe('none');
+    expect(detailOnLevel('full', 6)).toBe('full');
+    expect(detailOnLevel('badge', 60)).toBe('badge');
   });
 });

@@ -21,8 +21,8 @@
           "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "57974964d6c7a0532f3c6d7bf52b5a788bdc9168f6693b83268b0f96db85c036"
+      "failedOn": "2026-12-19",
+      "digest": "12727935edd5cedb354cf9588d7cbf7420888c4fd06c672b56c9e4d819a1c91c"
     },
     {
       "id": "origin-unchecked",
@@ -49,8 +49,8 @@
           "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "912f47ec43386f2cbafe604b1df38b6317f24e130481571f423db9c3bbda85a6"
+      "failedOn": "2026-12-19",
+      "digest": "23fd2418f02836b9980963ebced10bac1d080bf4796da0892d53e94860c7cc7e"
     },
     {
       "id": "made-up-session-accepted",
@@ -64,8 +64,8 @@
           "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "729bffc41c5326902c28c3b82248a478b5fe3e5143f2a65feb01dff3b06869e5"
+      "failedOn": "2026-12-19",
+      "digest": "f938f439fdb84b261e035276ccc42e2a19e3103c8b4c980cfebbb3099d7cd958"
     },
     {
       "id": "player-cors-any-origin",
@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "c5c511839944742df8c9cab9c64c61bb196bb847a516f9c056ca58fb6dbdcd60"
+      "failedOn": "2026-12-19",
+      "digest": "14a20cc05ee0682941d64d89ea15ed01dc2e8752a677ae7e27604e2995c15500"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "e2ba165da143f3c8c88596efef187d8d18d289f587aa96253445a13b5ce91d2b"
+      "failedOn": "2026-12-20",
+      "digest": "4f9cee8a801e2351accdfe9fa4ca6ae4ddfe09aa484c800ce8946c3a2fae05a9"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "20b504c271af20ecba80d32dfc2209a2f87d8a572353d62f050d70f2b347d297"
+      "failedOn": "2026-12-20",
+      "digest": "7f73e99419291ea4593eee5673c3cd4e9a11c3e39b49b62594c401e4f20fcc0c"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "3052fce5ae98a6d17ef8e489624b993291066b844fe82a82aac377042913e637"
+      "failedOn": "2026-12-20",
+      "digest": "71684d0444113ef5997547655020a9f6da3df4e408acfc3fcbd8c69616fae4b9"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "2f18a9233e27d52afcec7bde7de6871d0de95b60e8d853dc750a6688421e1d6b"
+      "failedOn": "2026-12-20",
+      "digest": "745255bc59b6112bf6b5af911c8eb4508977b12025debba54dd712a1b1300ce8"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "3ac4bd044f5efe3ada8243d89da219f00352274fba32819d96882a2708324a98"
+      "failedOn": "2026-12-20",
+      "digest": "d6098fbf91bfe9e774ae07113271da8c8ca3cff77e16fcaf4539e7528ac1573a"
     },
     {
       "id": "editor-triggers-emergency",
@@ -2188,8 +2188,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "83832de1283458de6a8f4a6c172997f7470cb1ab74ce05e5151196626e4aa082"
+      "failedOn": "2026-12-19",
+      "digest": "78bbe2f366a2eec53da861c929d8d33a8e2d53199ff74c81b8e80d49d0a8db3a"
     },
     {
       "id": "schedule-playlist-key-without-org",
@@ -3288,8 +3288,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'always',\n    'emergency.trigger',\n  ),",
-          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'always', 'emergency.trigger'),"
+          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(\n    all('emergency.trigger'),\n    'route',\n    'emergency.trigger',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'route', 'emergency.trigger'),"
         },
         {
           "file": "apps/api/src/auth/permissions.ts",
@@ -3303,8 +3303,8 @@
           "title": "[B20] refuses an Editor and a Viewer before any lookup, the same for every id, and records it"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "de280d0b4baaab32288cb310a86f234884fce6a2110458d596626b564a3e2971"
+      "failedOn": "2026-12-20",
+      "digest": "6580155ff21a2597002f91b09668fdd2bde696bc3514cd9f491b7bd9d47beca2"
     },
     {
       "id": "emergency-screens-unchecked",
@@ -3424,6 +3424,380 @@
       ],
       "failedOn": "2026-12-09",
       "digest": "40b5bc805d23447b02e41346dcc46f93726dbb9280792837753ff86cbf2391ca"
+    },
+    {
+      "id": "yubikey-imported-key",
+      "change": "The release tool takes a root key that was imported into the YubiKey, of which a copy may exist, as if it had been made on it",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (about['generated'] !== true) {",
+          "replace": "  if (false) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        },
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] keyset --root-yubikey and yubikey-key"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "52643532f974a01638ebbfb337218ad5ce1e5ddfc5814e88e8083df2a5a01121"
+    },
+    {
+      "id": "yubikey-policy-not-always",
+      "change": "The release tool takes a root key that the YubiKey uses without the PIN or without a touch at every signature",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (about['pinPolicy'] !== 'ALWAYS' || about['touchPolicy'] !== 'ALWAYS') {",
+          "replace": "  if (about['pinPolicy'] === 'NEVER' && about['touchPolicy'] === 'NEVER') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "7169383a752cfa07d16e4f6f57b077742d502ae3212a7093a253b4a878b02590"
+    },
+    {
+      "id": "yubikey-not-ed25519",
+      "change": "The release tool takes a key of another type in slot 9c as a root",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (about['keyType'] !== 'ED25519') throw new ToolError(`${name} is not an Ed25519 key`);",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "378576056d6d51eea09a1b51bd35badf2a9525a57c7c2d3dba8ddf5ea3518a11"
+    },
+    {
+      "id": "yubikey-same-key-twice",
+      "change": "The release tool takes the same YubiKey twice, so one key could count as two roots; the check of yubikeySigners that refuses the same key twice, and that of signKeySet, are left, so only the wording of the refusal changes",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "  if (new Set(serials).size !== serials.length) {\n    throw new ToolError('the same YubiKey is given twice');\n  }",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "c68e8780f158062d0ffa3845ad6c391cc7a5af2dc99e3e05c4731a62bcc1199e"
+    },
+    {
+      "id": "yubikey-signs-before-threshold",
+      "change": "The release tool asks the YubiKeys to sign a key set before it knows that enough roots are given; the device check after signing still refuses the set, but the PINs and touches are spent",
+      "edits": [
+        {
+          "file": "scripts/player-release/trust.ts",
+          "find": "  if (counted < read.roots.threshold) {",
+          "replace": "  if (counted < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "155c0aec26ff7ecc055f2cba972b16a460f13abe8c1968b5a24d55660c28b686"
+    },
+    {
+      "id": "yubikey-signs-for-non-root",
+      "change": "The release tool asks a YubiKey whose key is not a root to sign a key set; the device check after signing still refuses the set, but the PIN and touch are spent",
+      "edits": [
+        {
+          "file": "scripts/player-release/trust.ts",
+          "find": "    if (!read.roots.roots.has(key.keyId)) {",
+          "replace": "    if (read.roots.roots.size === 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "d34b29f2b7ec5df26d1b4f0db90e6061fb31ad1eab34f1888dadf2598f848bd7"
+    },
+    {
+      "id": "yubikey-signature-unchecked",
+      "change": "The release tool uses a YubiKey's signature without checking it with the public key the YubiKey reported; the device check of the whole set after signing is left, and refuses it for another reason",
+      "edits": [
+        {
+          "file": "scripts/player-release/common.ts",
+          "find": "    if (sig.length !== 64 || !verify(null, message, signer.publicKey, sig)) {",
+          "replace": "    if (sig.length !== 64 && !verify(null, message, signer.publicKey, sig)) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        },
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] keyset --root-yubikey and yubikey-key"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "334b779aef7d955c648b262cf099f9e4594eb5083590a7252f064019e9b2e607"
+    },
+    {
+      "id": "yubikey-not-isolated",
+      "change": "The helper is run without Python's isolated mode, so a module in the working directory or PYTHONPATH could load before yubikit and read the PIN",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "      const child = spawn(python, ['-I', YUBIKEY_HELPER, ...args], {",
+          "replace": "      const child = spawn(python, [YUBIKEY_HELPER, ...args], {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the YubiKey helper and how it is run"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "2038d3ae4b78008a6e722cee2d7b0d5875784638c6dcf614554ac03355e2b4d5"
+    },
+    {
+      "id": "yubikey-full-env",
+      "change": "The helper is given the tool's whole environment, the release tool's credentials and Python's start-up variables included",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "        env: { LANG: 'C.UTF-8' },",
+          "replace": "        env: { ...env, LANG: 'C.UTF-8' },"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the YubiKey helper and how it is run"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "5571b026f161c5744b523819bb985f9da854e15062d9a89822848029a2512d2f"
+    },
+    {
+      "id": "yubikey-pin-before-key-check",
+      "change": "The helper asks for the PIN, and spends a try of it, on a YubiKey whose slot 9c holds another key than the root the tool expects",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "    if about[\"keyType\"] != \"ED25519\" or raw != expected:",
+          "replace": "    if about[\"keyType\"] != \"ED25519\":"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "878bab0be6ef6bef06f0b4893f1b30d57bdbf93361af4e7d06e974b56abf9f9f"
+    },
+    {
+      "id": "yubikey-stand-in-skipped",
+      "change": "The release tool asks the YubiKeys to sign a key set before the stand-in set has shown that a device would read it; the device check after signing refuses the set with the same words, but the PINs and touches are spent",
+      "edits": [
+        {
+          "file": "scripts/player-release/trust.ts",
+          "find": "  if (!tried.ok) {\n    throw new ToolError(`the device would refuse this key set (${tried.reason})`);\n  }\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "d070379516deb4054a71823eac5ebd1e6d2e0b3b0e633b519c6c08e46ef276fb"
+    },
+    {
+      "id": "yubikey-message-unbounded",
+      "change": "A message longer than a YubiKey signs is sent to it: both halves taken out, the bound signFile checks before any signer and the one the YubiKey signer checks itself",
+      "edits": [
+        {
+          "file": "scripts/player-release/common.ts",
+          "find": "    if (signer.maxMessageBytes !== undefined && message.length > signer.maxMessageBytes) {",
+          "replace": "    if (signer.maxMessageBytes === -1) {"
+        },
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "    if (message.length > YUBIKEY_MESSAGE_MAX_BYTES) {",
+          "replace": "    if (message.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] a root key on a YubiKey"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "490c5829cd3ed1579c8b6b434044e2293d872caabff77519f47caa14967760e2"
+    },
+    {
+      "id": "yubikey-signs-when-out-unwritable",
+      "change": "keyset asks the YubiKeys for their PINs and touches when the key set cannot be written where --out says",
+      "edits": [
+        {
+          "file": "scripts/player-release/cli.ts",
+          "find": "  await refuseUnwritable(target);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] keyset --root-yubikey and yubikey-key"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "154f9986c3fc6ebe80ff8cdc8c1ee3efd86b3d9d62cec8ed235623be726fc6a6"
+    },
+    {
+      "id": "yubikey-ykman-in-node-modules",
+      "change": "The Python that is given the PIN may be named by a package's ykman, which npm run puts first on the PATH",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey.ts",
+          "find": "    if (directory.split(sep).includes('node_modules')) continue;",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the YubiKey helper and how it is run"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "cc290d95edd57aebd5f5f9a06000ebaee1ffe15f57802cc6e59588b134adbca8"
+    },
+    {
+      "id": "yubikey-pin-length-unchecked",
+      "change": "The helper sends a PIN of the wrong length, an empty one included, to the YubiKey, which spends one of its three tries",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "        if not PIN_BYTES[0] <= len(pin.encode(\"utf-8\")) <= PIN_BYTES[1]:",
+          "replace": "        if False:"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "c2d9528f5c1ae6ce53b1b65b4f52906b3c606159fb0ec3c44ca12ebe5e9b6010"
+    },
+    {
+      "id": "yubikey-nfc-allowed",
+      "change": "The helper uses a YubiKey on an NFC reader, where a tap may stand for the touch",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "    if connection.transport != TRANSPORT.USB:",
+          "replace": "    if False:"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "ff88792915856b16d489ef31898e819dea96e7601fc918eb118f88509871080b"
+    },
+    {
+      "id": "yubikey-helper-policy-unchecked",
+      "change": "The helper asks for the PIN for a key that was imported or that needs no PIN or touch at every use, as long as it is the key the tool expects; the tool's own check of the same, before it runs the helper to sign, is left",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "        not about[\"generated\"]\n        or about[\"pinPolicy\"] != \"ALWAYS\"\n        or about[\"touchPolicy\"] != \"ALWAYS\"",
+          "replace": "        False"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "2278595ad19db6a9309a9eb6d88daa9203f150203a9b486986c3e900d0d7d273"
+    },
+    {
+      "id": "yubikey-pin-from-stdin",
+      "change": "The helper reads the PIN from its standard input, which the release tool fills with the message, instead of the terminal",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "        fd = os.open(\"/dev/tty\", os.O_RDWR | os.O_NOCTTY)",
+          "replace": "        fd = os.dup(0)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "3258cde73e32346973ceb4b99ab74d9d4333090479b3f45cda8aa78b8881584b"
+    },
+    {
+      "id": "yubikey-echo-left-off",
+      "change": "The helper leaves SIGTERM and SIGHUP to Python's own handling, which ends it without its finally, so the terminal is left without echo after the tool's time limit or a closed window",
+      "edits": [
+        {
+          "file": "scripts/player-release/yubikey-sign.py",
+          "find": "    signal.signal(signal.SIGTERM, stop)\n    signal.signal(signal.SIGHUP, stop)\n",
+          "replace": "    pass\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/yubikey.test.ts",
+          "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
+        }
+      ],
+      "failedOn": "2026-12-18",
+      "digest": "52fb11fbbac60a149481520b62c8c9cbba44478c7ca04d17c7a954b1706073a0"
     },
     {
       "id": "play-record-zone-unchecked",
@@ -4416,8 +4790,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "9071de5db7127598c1a66d8e85c6096a47033042b45b4ce019341a16e5c3ac6e"
+      "failedOn": "2026-12-20",
+      "digest": "d2e0f53081f3baf943ee297af56b1027c219ce015052dfbe210e33f9ec4daf38"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4439,8 +4813,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "6ed650f8bdb0e15e22a590da3237b9b87873ed2b2583fcc64daeeae221453c44"
+      "failedOn": "2026-12-20",
+      "digest": "df1da24592a45c2ca7da02ce7862f14fbceb07c96c829fc6ea464d9ef4e499a7"
     },
     {
       "id": "web-item-added-while-switched-off",
@@ -4819,8 +5193,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "347bd933990292381f02d2044fab8782f4f6feed21490024f8eb064f7b0448b5"
+      "failedOn": "2026-12-19",
+      "digest": "88839092c189eba62ad31bcf9d2cdabd3b16fc5f54b9c9e1b60db3bba46dbefc"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -5020,8 +5394,305 @@
           "title": "[B26.5] carries no staff column: exactly the keys of the contract"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "081cef8f81ccfd83eef6a2b619528de833425ada530a8c857f5e1d51c6a18032"
+      "failedOn": "2026-12-18",
+      "digest": "5ea0edcfb97ccef38a8d8e3dce168907da3435b12b24ab0e41b8bfeca3f2eae4"
+    },
+    {
+      "id": "editor-retitles-published-map",
+      "change": "A wayfinding map's PATCH that names the public title needs map.write alone, so an Editor changes the title visitors see of a published map without an Admin's or Owner's act (decision W4; finding 2 of the step 2.2 review)",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "    return Object.hasOwn(body, 'publicTitle') ? ['map.write', 'map.publish'] : ['map.write'];",
+          "replace": "    return ['map.write'];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/auth/permissions.test.ts",
+          "title": "[B16] needs map.publish as well to change a map’s public title, whatever else the PATCH names (decision W4)"
+        },
+        {
+          "file": "apps/api/test/wayfinding.integration.test.ts",
+          "title": "[B16] lets an Editor rename and set the site, and only an Admin or Owner change the title visitors see"
+        }
+      ],
+      "failedOn": "2026-12-19",
+      "digest": "8f7042ce85ce4ee434c10d9c75cf11b746ef812df2a9e4d6f1a12f97ab4cdb76"
+    },
+    {
+      "id": "publish-parked-unchecked",
+      "change": "A publish asks whether a screen with no id is parked, never the screen it publishes to, so a parked screen takes a new publication from the publish route (the push route's check is left, which push-parked-unchecked takes out)",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/playlists.ts",
+          "find": "readLicenceIssuesFor(tx, ctx, displayId, 'playlist')",
+          "replace": "readLicenceIssuesFor(tx, ctx, '00000000-0000-4000-8000-000000000000', 'playlist')"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "d52b63e492be078f50fcf7cb2a6f14b10ddb715c8335388e86d391bbcbe12fcc"
+    },
+    {
+      "id": "push-parked-unchecked",
+      "change": "A push asks whether a screen with no id is parked, never the screen it pushes to, so every parked screen takes the new publication of a push (the publish route's check is left, which publish-parked-unchecked takes out)",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/push.ts",
+          "find": "          tx,\n          ctx,\n          displayId,\n          contentPathOf(assessment),",
+          "replace": "          tx,\n          ctx,\n          '00000000-0000-4000-8000-000000000000',\n          contentPathOf(assessment),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "41591c3f4bd22190d1f4c2b9e52aaf6d928a1494200b38704ba7c339e855ead5"
+    },
+    {
+      "id": "push-plan-shows-parked-pending",
+      "change": "The push plan shows a parked screen as its content would be, not blocked by screen_parked, so a parked screen with changes counts as pending and the portal offers to push it",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "  return assessments.map((assessment) => parkAssessment(assessment, parking));",
+          "replace": "  return assessments;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "2e5b4c29e9d0648539629d8920cb49703da2be6b000b91ff12222c304ff07dc8"
+    },
+    {
+      "id": "parked-offset-off-by-one",
+      "change": "The parked screens start one past the limit, so one screen more than the licences give stays live and can take new publications",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  const parked = new Set(inUse.slice(state.limit));",
+          "replace": "  const parked = new Set(inUse.slice(state.limit + 1));"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/publish-licence.test.ts",
+          "title": "[B26.6] parks the screens in use after the first as many as the licences give, in the order given"
+        },
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "284e96f67520f4c81ba50cc2c26dedb1a1da409f95752115348be42d29fd4f1b"
+    },
+    {
+      "id": "parked-order-not-the-list",
+      "change": "The screens in use are ordered newest first, so the screens added first are parked and the ones added last stay live: not the rule, and not the order the Screens list shows",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "     ORDER BY created_at, id`,",
+          "replace": "     ORDER BY created_at DESC, id`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] parks the screens added last, as many as are over: publish and push refuse each with screen_parked and an audit row, whatever its push state, and the others publish"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "74d4dd89c5e467de3927f15df0150f5d6b42cb0aa457eb8b8003f540d1b7f3ba"
+    },
+    {
+      "id": "parked-tie-not-by-id",
+      "change": "Screens added at the same instant are ordered by id backwards, so the parked set no longer follows the Screens list on a tie",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "     ORDER BY created_at, id`,",
+          "replace": "     ORDER BY created_at, id DESC`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] breaks a tie on when screens were added by their id, as the Screens list does"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "c954dc6faeaf3b5ec50e4bb38d6538290f44acf4858f67764b838b4f54bade07"
+    },
+    {
+      "id": "parked-set-ignores-claims",
+      "change": "The parked set is built from live player registrations alone, not from sec.displays_in_use, so while a live screen's replacement player waits to collect (its old registration revoked at the claim) a parked screen moves up into its slot and can take a push: the rotation through free replacements",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  const ids = await displaysInUse(tx);",
+          "replace": "  const ids = (\n    await tx.query<{ display_id: string }>(\n      'SELECT display_id FROM player_registration WHERE org_id = app_org_id() AND revoked_at IS NULL',\n    )\n  ).rows.map((row) => row.display_id);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "f6c51a1e9efb56a0dfec3af03f3dc9d1e2ca138e1f4a6dcca2ec94ecc6142692"
+    },
+    {
+      "id": "displays-in-use-skips-claims",
+      "change": "sec.displays_in_use returns live players only, not displays whose new player has not collected its credential, so such a display drops out of the parked set's order",
+      "function": "sec.displays_in_use()",
+      "find": "    WHERE ps.org_id = v_org AND ps.status = 'claimed'",
+      "replace": "    WHERE ps.org_id = v_org AND ps.status = 'claimed' AND false",
+      "tests": [
+        {
+          "file": "packages/db/test/sec.integration.test.ts",
+          "title": "[B26.6] returns which displays it counts, each once: the player, the claim and the replacement, and none of another organisation"
+        },
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] moves no parked screen up while a live screen waits for its new player to collect (no rotation through free replacements)"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "1a9291f9c6720ddc14ccce056c93338a957e89a4d48e9b38929641df56de4cb4"
+    },
+    {
+      "id": "limit-drop-misses-a-top-up-end",
+      "change": "A coming drop of the limit is found only where a licence starts, never where one ends, so the end of a top-up while the base licence carries on parks screens with no warning in the session or the status view",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence.ts",
+          "find": "    if (inUse - limit > parked) {",
+          "replace": "    if (inUse - limit > parked && grants.some((grant) => grant.startsAt === at)) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] announces a top-up end that will park screens, names them, and parks exactly those when it comes"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "0b19a0daec1b695f6c2b25b32c64871b34798a27d4c95703fa16617be9a1c2b5"
+    },
+    {
+      "id": "emergency-parked-rule-unchecked",
+      "change": "A message of an active organisation is never restricted, so a Warning or a day-long message reaches parked screens, as many as the hourly limit allows",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  if (parking.parked.size === 0) return null;",
+          "replace": "  if (parking.parked.size >= 0) return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits a message that reaches a parked screen, and leaves one to live screens alone"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "472906eed56e04d50ea7d51bc9224de95fc2d0342921a2fd85d58e8777ffada6"
+    },
+    {
+      "id": "emergency-read-only-unrestricted",
+      "change": "A try-out or locked organisation's messages are not restricted, so it can send any severity for a day at a time, a free sign",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "  if (parking.state.state !== 'active') return { kind: 'read_only' };",
+          "replace": "  if (parking.state.state !== 'active') return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "c3e63746a2a21bdd8eb5039c300e0a5588db2e49c758d76269f4f7070dc4b82e"
+    },
+    {
+      "id": "emergency-restricted-count-unchecked",
+      "change": "The count lets a restricted message through while 3 were already sent in the last 24 hours, so a fourth (and, sent together, more) reaches parked screens or a read-only organisation's screens",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "              if (today.n >= LICENCE_RESTRICTED_EMERGENCY.perDay) {",
+          "replace": "              if (today.n > LICENCE_RESTRICTED_EMERGENCY.perDay) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits a message that reaches a parked screen, and leaves one to live screens alone"
+        },
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "d3feed70999e2e366843a153da8db9cde886b818acfd2cdd77e6ea6bcddbdc19"
+    },
+    {
+      "id": "emergency-window-shortened",
+      "change": "The count looks back one hour, not 24, so 3 restricted messages an hour, 72 a day, reach parked screens",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "       AND m.created_at > now() - interval '24 hours'",
+          "replace": "       AND m.created_at > now() - interval '1 hour'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] counts only the last 24 hours, and only Emergency messages, so earlier notices use up nothing"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "9f6a1810d854e1e50ce286ca7da869a75f2596ed9790f154a2dc9dd8f015eb7b"
+    },
+    {
+      "id": "emergency-count-takes-every-severity",
+      "change": "The count takes messages of every severity, so routine notices and warnings sent before screens were parked use up the 3 a day and an organisation cannot send a real Emergency",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "AND m.severity = $3",
+          "replace": "AND (m.severity = $3 OR m.severity IS DISTINCT FROM $3)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-parked.test.ts",
+          "title": "[B26.6] counts only the last 24 hours, and only Emergency messages, so earlier notices use up nothing"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "f127aa9dab32736e8a4b1b833d222fc417cfbae1b144c8b5012aa195835e71c7"
     }
   ]
 }
