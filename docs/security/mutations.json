@@ -5112,8 +5112,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  if (state !== 'active') throw licenceRequired(state);",
-          "replace": "  if (String(state) === 'never') throw licenceRequired(state);"
+          "find": "  if (state !== 'active') throw licenceRequired(state, trial);",
+          "replace": "  if (String(state) === 'never') throw licenceRequired(state, trial);"
         }
       ],
       "tests": [
@@ -5202,8 +5202,8 @@
       "edits": [
         {
           "file": "apps/api/src/routes/displays.ts",
-          "find": "          if (state !== 'active') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };",
-          "replace": "          if (String(state) === 'never') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };"
+          "find": "          if (state !== 'active') {\n            return {\n              value: refuse(licenceRequired(state, trial)),",
+          "replace": "          if (String(state) === 'never') {\n            return {\n              value: refuse(licenceRequired(state, trial)),"
         }
       ],
       "tests": [

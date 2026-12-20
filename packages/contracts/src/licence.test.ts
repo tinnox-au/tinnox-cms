@@ -35,6 +35,7 @@ const ok = (schema: { safeParse(v: unknown): { success: boolean } }, value: unkn
 
 const ITEM = {
   number: 'TNX-7K3M-9QWZ',
+  kind: 'licence',
   plan: 'professional',
   screens: 120,
   startsAt: '2027-06-30T14:00:00.000Z',
@@ -47,6 +48,7 @@ const SUMMARY: LicenceSummary = {
   screens: { limit: 120, inUse: 37, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
+  trial: false,
   licences: [ITEM],
 };
 
@@ -148,6 +150,7 @@ describe('licence summary', () => {
         screens: { limit: 0, inUse: 0, drop: null },
         activeUntil: null,
         lockedSince: null,
+        trial: false,
         licences: [],
       }),
     ).toBe(true);

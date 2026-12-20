@@ -24,12 +24,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const ACTIVE_LICENCE: LicenceSummary = {
   state: 'active',
+  trial: false,
   screens: { limit: 10, inUse: 0, drop: null },
   activeUntil: '2036-06-30T14:00:00.000Z',
   lockedSince: null,
   licences: [
     {
       number: 'TNX-7K3M-9QWZ',
+      kind: 'licence',
       plan: 'essential',
       screens: 10,
       startsAt: '2026-06-30T14:00:00.000Z',
@@ -42,6 +44,7 @@ export const ACTIVE_LICENCE: LicenceSummary = {
 /** A try-out: no licence has counted. The API lists none (or only upcoming or void ones). */
 export const TRYOUT_LICENCE: LicenceSummary = {
   state: 'tryout',
+  trial: false,
   screens: { limit: 0, inUse: 0, drop: null },
   activeUntil: null,
   lockedSince: null,
@@ -54,12 +57,14 @@ export const TRYOUT_LICENCE: LicenceSummary = {
  */
 export const LOCKED_LICENCE: LicenceSummary = {
   state: 'locked',
+  trial: false,
   screens: { limit: 0, inUse: 3, drop: null },
   activeUntil: null,
   lockedSince: '2028-06-30T14:00:00.000Z',
   licences: [
     {
       number: 'TNX-7K3M-9QWZ',
+      kind: 'licence',
       plan: 'professional',
       screens: 120,
       startsAt: '2027-06-30T14:00:00.000Z',
@@ -68,6 +73,7 @@ export const LOCKED_LICENCE: LicenceSummary = {
     },
     {
       number: 'TNX-2B4C-6D8E',
+      kind: 'licence',
       plan: 'custom',
       screens: 20,
       startsAt: '2027-03-31T13:00:00.000Z',
@@ -84,6 +90,7 @@ export const LOCKED_LICENCE: LicenceSummary = {
 export const ENDING_SOON_LICENCE: LicenceSummary = {
   ...LOCKED_LICENCE,
   state: 'active',
+  trial: false,
   screens: { limit: 120, inUse: 37, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
@@ -127,6 +134,7 @@ export function withUpcoming(
     licences: [
       {
         number: `TNX-3C5D-7E${String(licence.licences.length).padStart(2, '0')}`,
+        kind: 'licence',
         plan: 'professional',
         screens: 120,
         startsAt,
@@ -153,6 +161,7 @@ export const CAPPED_LICENCE: LicenceSummary = {
   licences: Array.from({ length: LICENCE_SUMMARY_MAX }, (_, index): LicenceSummaryItem => {
     return {
       number: `TNX-AAAA-AA${String(index).padStart(2, '0')}`,
+      kind: 'licence',
       plan: 'essential',
       screens: 1,
       startsAt: '2020-06-30T14:00:00.000Z',

@@ -40,9 +40,11 @@ function sessionBody(csrfToken: string, as: { member?: string; org?: string } = 
       screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
+      trial: false,
       licences: [
         {
           number: 'TNX-7K3M-9QWZ',
+          kind: 'licence',
           plan: 'essential',
           screens: 10,
           startsAt: '2026-06-30T14:00:00.000Z',

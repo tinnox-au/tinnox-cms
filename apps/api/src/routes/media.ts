@@ -176,7 +176,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       if (licence.state !== 'active') {
         await recordUploadRefusal(request, session, 'denied', { reason: 'licence_required' });
         abandonBody(request, reply);
-        throw licenceRequired(licence.state);
+        throw licenceRequired(licence.state, licence.trial);
       }
       const remaining = limits.maxOrgStorageBytes - used;
       if (remaining <= 0) {
@@ -265,10 +265,10 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
         // Before the lock and with none (RES-136), as the pairing claim reads it
         // (routes/displays.ts): no licence write takes the lock, so reading after it would order
         // nothing.
-        const { state } = await readLicenceState(tx, ctx.now());
+        const { state, trial } = await readLicenceState(tx, ctx.now());
         if (state !== 'active') {
           return {
-            value: refuse(licenceRequired(state)),
+            value: refuse(licenceRequired(state, trial)),
             audit: {
               actorType: 'operator',
               actorId: session.membershipId,

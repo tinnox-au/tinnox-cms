@@ -40,14 +40,14 @@ const LAYOUT = '00000000-0000-4000-8000-0000000000f1';
 describe('licenceIssuesOf', () => {
   it('finds nothing to refuse while the organisation is active', () => {
     for (const path of ['playlist', 'schedule', 'layout'] as const) {
-      expect(licenceIssuesOf('active', path), path).toEqual([]);
+      expect(licenceIssuesOf('active', false, path), path).toEqual([]);
     }
   });
 
   it('gives a try-out or locked organisation one issue, licence_required with the sentence of its state, at the path of what was to be published', () => {
     for (const state of ['tryout', 'locked'] as const) {
       for (const path of ['playlist', 'schedule', 'layout'] as const) {
-        const issues = licenceIssuesOf(state, path);
+        const issues = licenceIssuesOf(state, false, path);
         expect(issues, `${state} ${path}`).toEqual([
           { index: null, code: 'licence_required', message: SAYS[state], path },
         ]);
@@ -60,7 +60,7 @@ describe('licenceIssuesOf', () => {
   });
 
   it('answers a publish with 422 publication_rejected, the sentence as its message and the issue as its one detail', () => {
-    const refusal = publicationRejected(licenceIssuesOf('locked', 'playlist'));
+    const refusal = publicationRejected(licenceIssuesOf('locked', false, 'playlist'));
     expect(refusal).toBeInstanceOf(HttpError);
     expect(refusal).toMatchObject({
       statusCode: 422,
@@ -83,7 +83,7 @@ describe('licenceIssuesOf', () => {
           scheduleId,
           layoutId,
           displayId: DISPLAY,
-          issues: licenceIssuesOf('tryout', objectType),
+          issues: licenceIssuesOf('tryout', false, objectType),
           via: 'push',
         }),
       ).toEqual({
@@ -271,7 +271,7 @@ describe('readLicenceIssuesFor on a connection', () => {
       await readOrg(db, ORG, (tx) =>
         readLicenceIssuesFor(tx, clockAt('2028-06-01T00:00:00.000Z'), DISPLAY, 'layout'),
       ),
-    ).toEqual(licenceIssuesOf('locked', 'layout'));
+    ).toEqual(licenceIssuesOf('locked', false, 'layout'));
     expect(sent.filter(readsLicences)).toHaveLength(2);
   });
 
@@ -281,7 +281,7 @@ describe('readLicenceIssuesFor on a connection', () => {
       await readOrg(db, ORG, (tx) =>
         readLicenceIssuesFor(tx, clockAt('2027-06-01T00:00:00.000Z'), DISPLAY, 'schedule'),
       ),
-    ).toEqual(licenceIssuesOf('tryout', 'schedule'));
+    ).toEqual(licenceIssuesOf('tryout', false, 'schedule'));
   });
 
   it('refuses a parked screen with screen_parked, after the state, and lets the others through', async () => {
@@ -299,7 +299,7 @@ describe('readLicenceIssuesFor on a connection', () => {
       await readOrg(db, ORG, (tx) =>
         readLicenceIssuesFor(tx, clockAt('2028-06-01T00:00:00.000Z'), THIRD, 'layout'),
       ),
-    ).toEqual(licenceIssuesOf('locked', 'layout'));
+    ).toEqual(licenceIssuesOf('locked', false, 'layout'));
     expect(sent.slice(reads).some((text) => text.includes('sec.displays_in_use()'))).toBe(false);
   });
 });
