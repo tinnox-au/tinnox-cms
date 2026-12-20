@@ -155,7 +155,9 @@ export function CreateLinkDialog({
           label="Starting place"
           hint={
             places === null
-              ? 'Once a version is published, a link can start at one of its places.'
+              ? (shown?.publishedVersionId ?? null) === null
+                ? 'Once a version is published, a link can start at one of its places.'
+                : 'The published version’s places are not here yet: they are loading or could not be read. Reload the page to try again, or make the link with no starting place.'
               : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
           }
           optional

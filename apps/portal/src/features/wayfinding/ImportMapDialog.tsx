@@ -12,6 +12,7 @@ import {
   hiddenLines,
   MAP_FILE_ACCEPT,
   previewLine,
+  READ_FAILED_MESSAGE,
   TOO_LARGE_MESSAGE,
   type CheckedHere,
   type MapFileCheck,
@@ -110,27 +111,22 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
   const pick = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];
     if (form.locked || files.length === 0) return;
+    const input = event.target;
     const names = files.map((file) => file.name);
-    if (filesTooLarge(files.map((file) => file.size))) {
-      form.edit({
-        picked: {
-          names,
-          check: {
-            ok: false,
-            faults: [
-              {
-                key: 'size',
-                where: 'The files',
-                feature: null,
-                message: TOO_LARGE_MESSAGE,
-                code: null,
-              },
-            ],
-            warnings: [],
-          },
-        },
-        serverFaults: [],
+    const show = (check: MapFileCheck) => {
+      form.edit({ picked: { names, check }, serverFaults: [] });
+      // A refused pick empties the picker, so the same file, once fixed, can be chosen again.
+      if (!check.ok) input.value = '';
+    };
+    const refuse = (key: string, message: string) => {
+      show({
+        ok: false,
+        faults: [{ key, where: 'The files', feature: null, message, code: null }],
+        warnings: [],
       });
+    };
+    if (filesTooLarge(files.map((file) => file.size))) {
+      refuse('size', TOO_LARGE_MESSAGE);
       return;
     }
     setReading(true);
@@ -138,7 +134,9 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
       const texts = await Promise.all(
         files.map(async (file) => ({ name: file.name, text: await file.text() })),
       );
-      form.edit({ picked: { names, check: checkPickedFiles(texts) }, serverFaults: [] });
+      show(checkPickedFiles(texts));
+    } catch {
+      refuse('read', READ_FAILED_MESSAGE);
     } finally {
       setReading(false);
     }

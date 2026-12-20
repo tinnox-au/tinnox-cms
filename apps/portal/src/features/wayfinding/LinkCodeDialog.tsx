@@ -1,7 +1,9 @@
 import type { WayfindingLinkDto } from '@tinnox/contracts';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { guidanceText, LINK_ADDRESS_KEY } from '../../lib/guidance.ts';
 import { shortHost } from '../../lib/wayfinding.ts';
+import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Copy, Printer } from '../../ui/icons.ts';
 import { Banner, Button, Dialog, useToast } from '../../ui/index.ts';
 import { LinkQrCode } from './LinkQrCode.tsx';
@@ -28,6 +30,7 @@ export interface LinkCodeDialogProps {
  */
 export function LinkCodeDialog({ link, publicTitle, onClose }: LinkCodeDialogProps) {
   const toast = useToast();
+  const mayRevoke = useCan('map.link', 'remove');
   const [shown, setShown] = useState(link);
   if (link !== null && link !== shown) setShown(link);
   const address = shown?.address ?? null;
@@ -109,8 +112,8 @@ export function LinkCodeDialog({ link, publicTitle, onClose }: LinkCodeDialogPro
             </Button>
           </div>
           <p className="tx-small tx-muted">
-            The part after <span className="tx-code">#t=</span> is the link’s key. Share the address
-            only where the code may be seen; to stop it, revoke the link.
+            The part after <span className="tx-code">#t=</span> is the link’s key.{' '}
+            {guidanceText(LINK_ADDRESS_KEY, mayRevoke)}
           </p>
         </div>
       )}
