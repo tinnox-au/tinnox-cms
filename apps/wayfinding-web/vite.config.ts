@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import {
+  devApiProxy,
+  resolveDevApiOrigin,
   resolveDevMapDir,
   resolveDevSiteDir,
   wayfindingPlugin,
@@ -8,7 +10,8 @@ import {
 import { wayfindingLogosPlugin } from './build/wayfinding-logos.mjs';
 
 // Wayfinding phone page (README.md): a static page on its own origin,
-// http://127.0.0.1:5175. It calls no API. In dev and preview the plugin serves the three
+// http://127.0.0.1:5175. Its one call is POST /map/v1/open, which the dev and preview servers
+// forward to a local API only when WAYFINDING_DEV_API names one. In dev and preview the plugin serves the three
 // format 1 map files under /map/ from WAYFINDING_DEV_MAP_DIR (default: the synthetic dev-map/),
 // a format 2 map as /map/site.json and its logos as /map/logos/<ref>.svg (from the folder `logos`
 // beside it) from WAYFINDING_DEV_SITE_DIR when set, and sets the
@@ -18,6 +21,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'WAYFINDING_');
   const mapDir = resolveDevMapDir(env.WAYFINDING_DEV_MAP_DIR);
   const siteDir = resolveDevSiteDir(env.WAYFINDING_DEV_SITE_DIR);
+  const proxy = devApiProxy(resolveDevApiOrigin(env.WAYFINDING_DEV_API));
   return {
     // The logos first: the plugin's own /map/ handler answers any other /map/ path with a 404.
     plugins: [wayfindingLogosPlugin({ siteDir }), wayfindingPlugin({ mapDir, siteDir })],
@@ -30,8 +34,8 @@ export default defineConfig(({ mode }) => {
         },
       ],
     },
-    server: { host: '127.0.0.1', port: 5175, strictPort: true },
-    preview: { host: '127.0.0.1', port: 5175, strictPort: true },
+    server: { host: '127.0.0.1', port: 5175, strictPort: true, proxy },
+    preview: { host: '127.0.0.1', port: 5175, strictPort: true, proxy },
     build: {
       sourcemap: true,
       target: 'es2023',
