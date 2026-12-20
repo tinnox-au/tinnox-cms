@@ -81,12 +81,12 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
-| CMS-131 | Nightly mutation runs: CI re-proves a rotating share of docs/security/mutations.json each night on main, every entry within a week (CI/CD plan 11) | Michael 20 Dec | #247 | 20 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-131 | 21 Dec | Nightly mutation runs: CI re-proves a rotating share of docs/security/mutations.json each night on main, every entry within a week (CI/CD plan 11) | #247 |
 | CMS-130 | 20 Dec | Wayfinding e2e publish check matches the public title exactly: e2e part 2 failed on every PR since PR 232 | #244 |
 | CMS-128 | 20 Dec | Dependabot offers no major PostgreSQL, Node image or @types/node updates; a runtime major stays a decision | #238 |
 | CMS-127 | 20 Dec | Dependabot version updates: weekly grouped PRs for npm, actions, base and compose images, with a 7-day cooldown on new releases | #230 |
@@ -122,14 +122,6 @@ None.
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 | CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
 | CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
-| CMS-70 | 6 Dec | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | #108 |
-| CMS-69 | 6 Dec | Test file host live: https://player-releases.test.tinnox-one.com.au (S3 Sydney + CloudFront), release 2 and key set 1 published, Range 206 checked | #104 |
-| CMS-67 | 6 Dec | Linux player updates, server side: pointer route, staff tool for channels and pins, rollback alert; staff-only (U7, U10) | #102 |
-| CMS-66 | 6 Dec | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | #105 |
-| CMS-65 | 6 Dec | Nightly e2e failures fixed: QR caption no longer drawn over the code (FCU-02, #99); pairing journey helper no longer races the playlist read (B5) | #100 |
-| CMS-48 | 6 Dec | Release gate applied 6 Dec: player-image-release (owner reviews, no admin bypass, tags only), tag rulesets, immutable releases, variables set | #109 |
-| CMS-40 | 6 Dec | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | #108 |
-| CMS-29 | 6 Dec | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | #107 |
 
 ## Parked
 
@@ -232,12 +224,6 @@ No work left: all five were already fixed with tests on main. LYX-04, LYX-05 in 
 ### CMS-27
 from: CMS-23
 
-### CMS-29
-from: CMS-28
-
-**Evidence**
-PR 107 merged after PR 102; all CI green including the full quality job and End-to-end; migration 0019 with its upgrade test
-
 ### CMS-35
 from: CMS-27
 
@@ -274,12 +260,6 @@ from: CMS-37
 **Evidence**
 CI job 'Shipped API image' builds the API, release and worker images with Deploy's script and runs the live check on the running container; a break only it catches was shown. Deploy path not yet run.
 
-### CMS-40
-from: CMS-32
-
-**Evidence**
-PR 108 merged with all CI green, End-to-end included; sign-in routes redirect to the sign-in page with a fixed server_error code
-
 ### CMS-42
 from: CMS-4
 
@@ -308,9 +288,6 @@ from: CMS-32
 **Notes**
 - 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
 - 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job can meet the time limit of D14; D14 amended there (the End-to-end job now runs if: always() behind its parts). Whether the scheduled runs from before the parts count towards step 37 is Michael's call.
-
-### CMS-48
-from: CMS-42
 
 ### CMS-59
 from: CMS-42
@@ -347,18 +324,6 @@ from: CMS-59
 **Evidence**
 PRs 212, 213, 231 merged; bench Pi on the YubiKey roots
 
-### CMS-65
-from: CMS-45
-
-### CMS-66
-from: CMS-37
-
-**Evidence**
-PR 105 merged with all CI green; guard unit tests pass; the guard has not yet run inside a real Deploy
-
-### CMS-67
-from: CMS-42
-
 ### CMS-68
 from: CMS-59
 
@@ -370,18 +335,6 @@ from: CMS-59
 
 **Evidence**
 PR 133 merged; key and signing role created in Sydney 9 Dec, admin's kms:Sign refused; environment player-release-signing set up
-
-### CMS-69
-from: CMS-59
-
-### CMS-70
-
-**Notes**
-- 6 Dec: SSO design note written (docs/sso-design.md, PROPOSED), PR 106. Michael decides before the production pool (CMS-37): e-mail attribute Required true or false in identity.yml line 74, fixed at creation; recommended false, after a half-day scratch-pool trial (note section 9)
-- 6 Dec: SSO design note merged (PR 106, PROPOSED). Open for Michael before the production pool (CMS-37): e-mail attribute Required true or false (note recommends false after a scratch-pool trial). Code part is PR 108.
-
-**Evidence**
-PRs 106 (design note, PROPOSED) and 108 (code and tests) merged with CI green; the e-mail Required decision before the production pool is still open for Michael
 
 ### CMS-71
 from: CMS-70
@@ -706,3 +659,8 @@ from: CMS-123
 
 **Evidence**
 Merged with every e2e part green; part 2 ran all five wayfinding journey tests, including the three that had never run on CI.
+
+### CMS-131
+
+**Evidence**
+Merged with every check green; mutations.yml runs a seventh of the register nightly on main, first run 15:41 UTC
