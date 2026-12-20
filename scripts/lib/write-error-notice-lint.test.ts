@@ -9,6 +9,7 @@ import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import tinnox from '../eslint-rules/index.ts';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULE = 'tinnox/write-error-notice';
 const repository = new ESLint({ cwd: repoRoot });
@@ -37,7 +38,7 @@ function withRule(entry: Linter.RuleEntry | undefined, ignores: readonly string[
 
 /** The rule's messages for `code` at `path`, with the entry eslint.config.js resolves there. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const [result] = await withRule(resolved[RULE]).lintText(code, { filePath: path });
   return (result?.messages ?? []).map((message) => message.message);
 }

@@ -15,6 +15,7 @@ import tinnox from '../eslint-rules/index.ts';
 import { ACTIONS_WITHOUT_A_DRAFT } from '../eslint-rules/no-write-outside-draft-save.ts';
 import { DRAFT_SAVE_NOT_YET_MOVED } from './draft-save-map.ts';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULE = 'tinnox/no-write-outside-draft-save';
 const repository = new ESLint({ cwd: repoRoot });
@@ -43,7 +44,7 @@ function withRule(entry: Linter.RuleEntry | undefined, ignores: readonly string[
 
 /** The rule's messages for `code` at `path`, with the entry eslint.config.js resolves there. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const [result] = await withRule(resolved[RULE]).lintText(code, { filePath: path });
   return (result?.messages ?? []).map((message) => message.message);
 }

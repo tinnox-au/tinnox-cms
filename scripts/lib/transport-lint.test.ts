@@ -23,13 +23,14 @@ import ts from 'typescript';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULES = ['no-restricted-globals', 'no-restricted-properties'] as const;
 const repository = new ESLint({ cwd: repoRoot });
 
 /** The messages of the two rules for `code` at `path`. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = (await repository.calculateConfigForFile(path)) as Linter.Config;
+  const resolved = await resolvedConfig(repository, path);
   const rules: Linter.RulesRecord = {};
   for (const rule of RULES) {
     const entry = resolved.rules?.[rule];

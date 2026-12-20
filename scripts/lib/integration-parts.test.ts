@@ -11,8 +11,8 @@ describe('partSequencer', { timeout: 30_000 }, () => {
   /**
    * Two projects in a temporary folder, "one" (one/a, one/b, one/c) and "two" (two/d to two/g),
    * the sequencer splitting "one" by `partOne`. Returns the files each `--shard` value runs, and
-   * the errors of the runs (Vitest records an error the sequencer throws as one; the command line
-   * then exits 1 with it).
+   * the errors of the runs: an error the sequencer throws, which Vitest 5.1.0 recorded as a run
+   * error and 5.1.2 throws from start(). The command line exits 1 with it either way.
    */
   async function partsOf(
     shards: string[],
@@ -43,12 +43,15 @@ describe('partSequencer', { timeout: 30_000 }, () => {
           },
           {},
         );
+        const message = (error: unknown): string =>
+          error instanceof Error ? error.message : String(error);
         try {
           const { testModules } = await vitest.start();
           parts.push(testModules.map((module) => relative(dir, module.moduleId)).sort());
-          for (const error of vitest.state.getUnhandledErrors()) {
-            errors.push(error instanceof Error ? error.message : String(error));
-          }
+          errors.push(...vitest.state.getUnhandledErrors().map(message));
+        } catch (error) {
+          parts.push([]);
+          errors.push(message(error));
         } finally {
           await vitest.close();
         }

@@ -3,18 +3,19 @@
 // this file takes the entry the config resolves for each path, so a block that turned the rule
 // off for a feature folder or for the rest of ui/, or left it on for ModalSurface.tsx, would fail
 // here.
-import { ESLint, type Linter } from 'eslint';
+import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import tinnox from '../eslint-rules/index.ts';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULE = 'tinnox/no-raw-dialog';
 const repository = new ESLint({ cwd: repoRoot });
 
 /** The rule's messages for `code` at `path`, with the entry eslint.config.js resolves there. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const entry = resolved[RULE];
   // Without type information: the rule reads syntax only.
   const fixture = new ESLint({

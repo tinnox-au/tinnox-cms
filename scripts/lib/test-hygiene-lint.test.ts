@@ -5,13 +5,14 @@ import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULES = ['no-restricted-syntax', 'no-restricted-properties'] as const;
 const repository = new ESLint({ cwd: repoRoot });
 
 /** The messages of the restricted-syntax and restricted-properties rules for `code` at `path`. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const rules: Linter.RulesRecord = {};
   for (const rule of RULES) {
     const entry = resolved[rule];
@@ -127,7 +128,7 @@ describe('skipped and focused tests (U-15)', { timeout: 30_000 }, () => {
   it.each(['apps/portal/test/fixture.ts', 'apps/portal/src/componentTests.setup.ts'])(
     'keeps the portal selectors in %s',
     async (path) => {
-      const resolved = (await repository.calculateConfigForFile(path)) as Linter.Config;
+      const resolved = await resolvedConfig(repository, path);
       expect(JSON.stringify(resolved.rules?.['no-restricted-syntax'])).toContain(
         'dangerouslySetInnerHTML',
       );

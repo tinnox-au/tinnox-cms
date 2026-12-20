@@ -20,6 +20,7 @@ import {
   disabledOutboundRules,
   outboundFindings,
 } from './server-no-fetch.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 /**
  * What neither lint nor the reader sees, left to review (design section 9.3):
@@ -267,7 +268,7 @@ describe(
 
     /** The messages of the outbound rules for `code` at `path`, under the repository's own config. */
     async function flagged(path: string, code: string): Promise<string[]> {
-      const resolved = (await repository.calculateConfigForFile(path)) as Linter.Config;
+      const resolved = await resolvedConfig(repository, path);
       const rules: Linter.RulesRecord = {};
       for (const rule of OUTBOUND_LINT_RULES) {
         const entry = resolved.rules?.[rule];
