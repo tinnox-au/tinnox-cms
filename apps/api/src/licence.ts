@@ -410,28 +410,55 @@ export function restrictedMessageAllowed(
   );
 }
 
+/** "an hour", "5 hours", "12 minutes": how long until a restricted message may be sent again. */
+function waitText(seconds: number): string {
+  if (seconds >= 3600) {
+    const hours = Math.ceil(seconds / 3600);
+    return hours === 1 ? 'an hour' : `${String(hours)} hours`;
+  }
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return minutes === 1 ? 'a minute' : `${String(minutes)} minutes`;
+}
+
 /**
  * What the sender of a restricted message reads when it is refused (section 3.12): for its
- * severity or duration (`shape`), or because 3 restricted messages were sent in the last 24
- * hours (`count`). The sender is an Admin or an Owner (emergency.trigger), who can choose.
+ * severity or duration (`shape`), or because 3 Emergency messages that count were sent in the
+ * last 24 hours (`count`), with how long until the oldest of them leaves the 24 hours when it is
+ * known. The sender is an Admin or an Owner (emergency.trigger), who can choose.
  */
 export function emergencyRestrictedMessage(
   restriction: EmergencyRestriction,
   why: 'shape' | 'count',
+  retryAfterSeconds?: number,
 ): string {
   const { perDay, maxDurationMinutes } = LICENCE_RESTRICTED_EMERGENCY;
+  const again =
+    retryAfterSeconds === undefined
+      ? 'try again later.'
+      : `try again in about ${waitText(retryAfterSeconds)}.`;
   if (restriction.kind === 'read_only') {
     return why === 'shape'
       ? `This organisation is read-only, so only an Emergency message of up to ${String(maxDurationMinutes)} minutes may be sent, at most ${String(perDay)} in 24 hours.`
-      : `This organisation is read-only, and ${String(perDay)} emergency messages were sent in the last 24 hours, the most it may send. Try again later.`;
+      : `This organisation is read-only, and ${String(perDay)} Emergency messages were sent in the last 24 hours, the most it may send. Please ${again}`;
   }
   return why === 'shape'
-    ? `Some of these screens are parked. A parked screen shows only Emergency messages of up to ${String(maxDurationMinutes)} minutes, at most ${String(perDay)} in 24 hours. Choose Emergency and ${String(maxDurationMinutes)} minutes or less, or leave the parked screens out.`
-    : `Some of these screens are parked, and ${String(perDay)} emergency messages reached parked screens in the last 24 hours, the most allowed. Leave the parked screens out, or try again later.`;
+    ? `This message reaches a parked screen, and a parked screen shows only Emergency messages of up to ${String(maxDurationMinutes)} minutes, at most ${String(perDay)} in 24 hours. Choose Emergency and ${String(maxDurationMinutes)} minutes or less, or send it only to screens that are not parked.`
+    : `In the last 24 hours, ${String(perDay)} Emergency messages were sent to every screen or to screens that are parked now, the most a parked screen may show. Send this one only to screens that are not parked, or ${again}`;
 }
 
-/** The refusal of a restricted message: 409 licence_restricted (STATUS_OF). */
+/**
+ * The refusal of a restricted message: 409 licence_restricted (STATUS_OF), with a Retry-After of
+ * `retryAfterSeconds` when the count refused it and the wait is known.
+ */
 export const licenceRestricted = (
   restriction: EmergencyRestriction,
   why: 'shape' | 'count',
-): HttpError => new HttpError('licence_restricted', emergencyRestrictedMessage(restriction, why));
+  retryAfterSeconds?: number,
+): HttpError =>
+  new HttpError(
+    'licence_restricted',
+    emergencyRestrictedMessage(restriction, why, retryAfterSeconds),
+    retryAfterSeconds === undefined
+      ? undefined
+      : { headers: { 'retry-after': String(retryAfterSeconds) } },
+  );

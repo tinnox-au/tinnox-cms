@@ -74,10 +74,11 @@ export type KeyRule =
  * (approval 7).
  * - `active`: refused with 409 licence_required unless the organisation is active, in the
  *   permit's re-check (`assertLicenceAllows`), before the route looks anything up.
- * - `always`: never refused for a licence: a removal, and sending or clearing an emergency
- *   message.
+ * - `always`: never refused for a licence: a removal, and clearing an emergency message.
  * - `route`: the gate lets it through, because the route decides for itself: its refusal must
- *   commit an audit row (the pairing claim, upload, publish and push; spec 6.2 and 6.3, which
+ *   commit an audit row (sending an emergency message, within the licence's limits while
+ *   read-only or to a parked screen: docs/licence-parked-screens-design.md section 3.12; and the
+ *   pairing claim, upload, publish and push; spec 6.2 and 6.3, which
  *   slices S7 and S8 of its section 11 build).
  */
 export type LicenceRule = 'active' | 'always' | 'route';

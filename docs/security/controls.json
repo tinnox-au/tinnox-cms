@@ -1568,7 +1568,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:705",
+      "source": "apps/api/src/auth/permissions.ts:706",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2360,7 +2360,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:367",
+      "source": "apps/api/src/auth/permissions.ts:368",
       "controls": [
         "B16"
       ],
@@ -2374,7 +2374,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:367",
+      "source": "apps/api/src/auth/permissions.ts:368",
       "controls": [
         "B16"
       ],
@@ -3035,7 +3035,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start). That acceptance covers the gate and the claim only. Upload, publish and push read the licence the same way since slice S8, so slice S11 named them here too, pending Michael's confirmation: until he confirms, those three places are recorded, not accepted",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:628",
+      "source": "apps/api/src/auth/permissions.ts:629",
       "controls": [
         "B26.1",
         "B26.2",

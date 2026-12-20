@@ -487,11 +487,11 @@ const RESTRICTED_SAYS = {
   readOnlyShape:
     'This organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.',
   readOnlyCount:
-    'This organisation is read-only, and 3 emergency messages were sent in the last 24 hours, the most it may send. Try again later.',
+    'This organisation is read-only, and 3 Emergency messages were sent in the last 24 hours, the most it may send. Please try again in about 5 hours.',
   parkedShape:
-    'Some of these screens are parked. A parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours. Choose Emergency and 60 minutes or less, or leave the parked screens out.',
+    'This message reaches a parked screen, and a parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours. Choose Emergency and 60 minutes or less, or send it only to screens that are not parked.',
   parkedCount:
-    'Some of these screens are parked, and 3 emergency messages reached parked screens in the last 24 hours, the most allowed. Leave the parked screens out, or try again later.',
+    'In the last 24 hours, 3 Emergency messages were sent to every screen or to screens that are parked now, the most a parked screen may show. Send this one only to screens that are not parked, or try again in about 5 hours.',
 } as const;
 
 describe("the licence's limits on an emergency message (shared decision 5, parked screens section 3.12)", () => {
@@ -536,16 +536,38 @@ describe("the licence's limits on an emergency message (shared decision 5, parke
   it('says which limit refused it, as a 409 licence_restricted', () => {
     const readOnly = { kind: 'read_only' } as const;
     const parked = { kind: 'parked', parked: [C] } as const;
+    const fiveHours = 4 * 3600 + 1;
     expect(emergencyRestrictedMessage(readOnly, 'shape')).toBe(RESTRICTED_SAYS.readOnlyShape);
-    expect(emergencyRestrictedMessage(readOnly, 'count')).toBe(RESTRICTED_SAYS.readOnlyCount);
+    expect(emergencyRestrictedMessage(readOnly, 'count', fiveHours)).toBe(
+      RESTRICTED_SAYS.readOnlyCount,
+    );
     expect(emergencyRestrictedMessage(parked, 'shape')).toBe(RESTRICTED_SAYS.parkedShape);
-    expect(emergencyRestrictedMessage(parked, 'count')).toBe(RESTRICTED_SAYS.parkedCount);
+    expect(emergencyRestrictedMessage(parked, 'count', fiveHours)).toBe(
+      RESTRICTED_SAYS.parkedCount,
+    );
+    // How long, in the words a person reads, and "later" when it is not known.
+    for (const [seconds, words] of [
+      [3600, 'an hour'],
+      [3601, '2 hours'],
+      [86_400, '24 hours'],
+      [59 * 60 + 1, '60 minutes'],
+      [60, 'a minute'],
+      [1, 'a minute'],
+    ] as const) {
+      expect(emergencyRestrictedMessage(readOnly, 'count', seconds)).toContain(
+        `try again in about ${words}.`,
+      );
+    }
+    expect(emergencyRestrictedMessage(readOnly, 'count')).toContain('Please try again later.');
     const refusal = licenceRestricted(parked, 'shape');
     expect(refusal).toBeInstanceOf(HttpError);
     expect(refusal).toMatchObject({
       statusCode: 409,
       code: 'licence_restricted',
       message: RESTRICTED_SAYS.parkedShape,
+    });
+    expect(licenceRestricted(parked, 'count', 120)).toMatchObject({
+      headers: { 'retry-after': '120' },
     });
   });
 });

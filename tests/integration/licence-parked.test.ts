@@ -385,13 +385,13 @@ describe('parked screens', () => {
 
   describe("the licence's limits on an emergency message (shared decision 5, section 3.12)", () => {
     const PARKED_SHAPE =
-      'Some of these screens are parked. A parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours. Choose Emergency and 60 minutes or less, or leave the parked screens out.';
+      'This message reaches a parked screen, and a parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours. Choose Emergency and 60 minutes or less, or send it only to screens that are not parked.';
     const PARKED_COUNT =
-      'Some of these screens are parked, and 3 emergency messages reached parked screens in the last 24 hours, the most allowed. Leave the parked screens out, or try again later.';
+      'In the last 24 hours, 3 Emergency messages were sent to every screen or to screens that are parked now, the most a parked screen may show. Send this one only to screens that are not parked, or try again in about 24 hours.';
     const READ_ONLY_SHAPE =
       'This organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.';
     const READ_ONLY_COUNT =
-      'This organisation is read-only, and 3 emergency messages were sent in the last 24 hours, the most it may send. Try again later.';
+      'This organisation is read-only, and 3 Emergency messages were sent in the last 24 hours, the most it may send. Please try again in about 24 hours.';
 
     type Target = { scope: 'all' } | { scope: 'screens'; displayIds: string[] };
     const send = (
@@ -410,6 +410,10 @@ describe('parked screens', () => {
         },
         headers: { 'idempotency-key': randomUUID() },
       });
+    const sent = async (response: Response): Promise<string> => {
+      expect(response.status, await response.clone().text()).toBe(201);
+      return ((await response.json()) as { message: { id: string } }).message.id;
+    };
     const screens = (...displayIds: string[]): Target => ({ scope: 'screens', displayIds });
 
     /** The organisation's refusals of a message by the licence's limits, newest first. */
@@ -421,17 +425,30 @@ describe('parked screens', () => {
           row.detail?.['reason'] === 'licence_restricted',
       );
 
+    /** Arranging only: a message started `interval` earlier (its expiry moves with it). */
+    const age = (org: TestOrg, id: string, interval: string) =>
+      asMigratorIn(org.orgId, (client) =>
+        client.query(
+          `UPDATE emergency_message
+           SET created_at = created_at - $2::interval, expires_at = expires_at - $2::interval
+           WHERE id = $1`,
+          [id, interval],
+        ),
+      );
+
     it('limits a message that reaches a parked screen, and leaves one to live screens alone', async () => {
-      const { org, owner, displayIds } = await fleet('Parked: emergency', 3);
+      const { org, owner, displayIds, players } = await fleet('Parked: emergency', 3);
       const [a = '', b = '', c = ''] = displayIds;
       await shrinkTo(org, 1);
       expect(await parkedIds(owner)).toEqual([b, c]);
 
-      // Not the highest severity, or too long: refused, with a denied row and no object.
+      // Not the highest severity, or too long: refused, with a denied row and no object. The id
+      // is matched in any letter case.
       for (const [target, severity, minutes] of [
         [{ scope: 'all' }, 'warning', 60],
         [screens(a, c), 'notice', 15],
         [screens(c), 'emergency', 240],
+        [screens(c.toUpperCase()), 'warning', 15],
       ] as const) {
         const refused = await expectError(
           await send(owner, target, severity, minutes),
@@ -440,51 +457,107 @@ describe('parked screens', () => {
         expect(refused.message).toBe(PARKED_SHAPE);
       }
       const rows = await restrictedRows(owner);
-      expect(rows).toHaveLength(3);
+      expect(rows).toHaveLength(4);
       expect(rows[0]).toMatchObject({ objectType: 'emergency_message', objectId: null });
 
       // To live screens only: any severity and length, and it does not count.
-      expect((await send(owner, screens(a), 'notice', 1440)).status).toBe(201);
+      await sent(await send(owner, screens(a), 'notice', 1440));
 
-      // Three within the limits reach parked screens; the fourth is refused for the count.
-      expect((await send(owner, screens(c), 'emergency', 60)).status).toBe(201);
-      expect((await send(owner, { scope: 'all' }, 'emergency', 15)).status).toBe(201);
-      expect((await send(owner, screens(a, b), 'emergency', 60)).status).toBe(201);
-      const fourth = await expectError(
-        await send(owner, screens(c), 'emergency', 15),
-        'licence_restricted',
-      );
-      expect(fourth.message).toBe(PARKED_COUNT);
-      expect(await restrictedRows(owner)).toHaveLength(4);
+      // Three within the limits reach parked screens; the fourth is refused for the count, with
+      // how long until the oldest leaves the 24 hours.
+      const first = await sent(await send(owner, screens(c), 'emergency', 60));
+      await sent(await send(owner, { scope: 'all' }, 'emergency', 15));
+      await sent(await send(owner, screens(a, b), 'emergency', 60));
+      const fourth = await send(owner, screens(c), 'emergency', 15);
+      const retryAfter = Number(fourth.headers.get('retry-after'));
+      expect(retryAfter).toBeGreaterThan(86_000);
+      expect(retryAfter).toBeLessThanOrEqual(86_400);
+      expect((await expectError(fourth, 'licence_restricted')).message).toBe(PARKED_COUNT);
+      expect(await restrictedRows(owner)).toHaveLength(5);
       // Live screens still get any message.
-      expect((await send(owner, screens(a), 'warning', 60)).status).toBe(201);
-    });
+      await sent(await send(owner, screens(a), 'warning', 60));
 
-    it('limits every message of a locked organisation, and still lets it send the highest severity and clear', async () => {
-      const { org, owner, displayIds } = await fleet('Parked: emergency, locked', 2);
-      const [a = ''] = displayIds;
-      await endLicences(org);
-      const refused = await expectError(
-        await send(owner, screens(a), 'notice', 15),
-        'licence_restricted',
+      // A message that was sent reaches the parked screen through its heartbeat, as before, and
+      // clearing it works.
+      const parkedPlayer = players[2];
+      if (parkedPlayer === undefined) throw new Error('no player for the third screen');
+      const beat = await sendHeartbeat(
+        t,
+        parkedPlayer,
+        heartbeatBody(c, 1, { schemaVersion: 2, emergency: null }),
       );
-      expect(refused.message).toBe(READ_ONLY_SHAPE);
-      let last = '';
-      for (const target of [{ scope: 'all' } as const, screens(a), screens(a)]) {
-        const sent = await send(owner, target, 'emergency', 15);
-        expect(sent.status).toBe(201);
-        last = ((await sent.json()) as { message: { id: string } }).message.id;
-      }
-      const fourth = await expectError(
-        await send(owner, { scope: 'all' }, 'emergency', 15),
-        'licence_restricted',
-      );
-      expect(fourth.message).toBe(READ_ONLY_COUNT);
-      expect(await restrictedRows(owner)).toHaveLength(2);
-      const cleared = await owner.fetch(`/api/emergency-messages/${last}/clear`, {
+      expect(beat.status).toBe(200);
+      const reply = (await beat.json()) as { emergency: { id: string } | null };
+      expect(reply.emergency).not.toBeNull();
+      const cleared = await owner.fetch(`/api/emergency-messages/${first}/clear`, {
         method: 'POST',
       });
       expect(cleared.status).toBe(200);
+    });
+
+    it('counts only the last 24 hours, and only Emergency messages, so earlier notices use up nothing', async () => {
+      const { org, owner, displayIds } = await fleet('Parked: emergency window', 2);
+      const [, b = ''] = displayIds;
+      // While nothing is parked: three warnings and notices to every screen, which do not count.
+      for (const severity of ['warning', 'notice', 'warning'] as const) {
+        await sent(await send(owner, { scope: 'all' }, severity, 15));
+      }
+      await shrinkTo(org, 1);
+      expect(await parkedIds(owner)).toEqual([b]);
+      const old = await sent(await send(owner, screens(b), 'emergency', 15));
+      const recent = await sent(await send(owner, screens(b), 'emergency', 15));
+      await sent(await send(owner, screens(b), 'emergency', 15));
+      // The oldest moved back 23 hours: still inside the 24, so the fourth is refused.
+      await age(org, old, '23 hours');
+      await expectError(await send(owner, screens(b), 'emergency', 15), 'licence_restricted');
+      // Moved back 25 hours: outside them, so one more may be sent, and no more.
+      await age(org, old, '2 hours');
+      await sent(await send(owner, screens(b), 'emergency', 15));
+      await expectError(await send(owner, screens(b), 'emergency', 15), 'licence_restricted');
+      expect(recent).not.toBe(old);
+    });
+
+    it('puts restricted messages sent at the same moment in order: one more of the three, never more', async () => {
+      const { org, owner, displayIds } = await fleet('Parked: emergency race', 2);
+      const [, b = ''] = displayIds;
+      await shrinkTo(org, 1);
+      await sent(await send(owner, screens(b), 'emergency', 15));
+      await sent(await send(owner, screens(b), 'emergency', 15));
+      const answers = await Promise.all(
+        Array.from({ length: 8 }, () => send(owner, screens(b), 'emergency', 15)),
+      );
+      expect(answers.map((answer) => answer.status).sort()).toEqual([
+        201, 409, 409, 409, 409, 409, 409, 409,
+      ]);
+    });
+
+    it('limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear', async () => {
+      const { org, owner, displayIds } = await fleet('Parked: emergency, locked', 2);
+      const [a = ''] = displayIds;
+      await endLicences(org);
+      const tryOutOrg = await createOrg('Parked: emergency, try-out', { tryOut: true });
+      const tryOut = await signIn(t, tryOutOrg);
+      for (const operator of [owner, tryOut]) {
+        const target = operator === owner ? screens(a) : ({ scope: 'all' } as const);
+        const refused = await expectError(
+          await send(operator, target, 'notice', 15),
+          'licence_restricted',
+        );
+        expect(refused.message).toBe(READ_ONLY_SHAPE);
+        let last = '';
+        for (let n = 0; n < 3; n += 1)
+          last = await sent(await send(operator, target, 'emergency', 15));
+        const fourth = await expectError(
+          await send(operator, { scope: 'all' }, 'emergency', 15),
+          'licence_restricted',
+        );
+        expect(fourth.message).toBe(READ_ONLY_COUNT);
+        expect(await restrictedRows(operator)).toHaveLength(2);
+        const cleared = await operator.fetch(`/api/emergency-messages/${last}/clear`, {
+          method: 'POST',
+        });
+        expect(cleared.status).toBe(200);
+      }
     });
   });
 
