@@ -7,8 +7,10 @@
 // selects some tests of its files (-t, a file:line, an IDE's test ids, a tag filter, or the
 // watch mode's `t`) skips the rest on purpose and is not checked. A project whose every file
 // ran must also hold at least the tests its floor in tests/test-counts.json names; a run of
-// some files only is not counted. A quarantined test that passed only on a retry is printed and,
-// in GitHub Actions, listed in the job summary, so the quarantine stays in sight.
+// some files only is not counted, but a run of merged reports (`vitest --merge-reports`, the
+// summary of a job run in parts) fails for a project it holds only some files of. A quarantined
+// test that passed only on a retry is printed and, in GitHub Actions, listed in the job summary,
+// so the quarantine stays in sight.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type {
@@ -24,6 +26,8 @@ import { repoRoot } from './lib/env.ts';
 import {
   type AllowEntry,
   filteredRun,
+  type MergedProject,
+  mergedRunFindings,
   parseAllowlist,
   parseCounts,
   type VitestCase,
@@ -140,11 +144,15 @@ export default class ResultsReporter implements Reporter {
       }
     }
     // Only a project whose every test file ran is counted: a run of some files (a path,
-    // --changed, --shard) holds fewer tests by request.
+    // --changed, --shard) holds fewer tests by request. Merged reports are another matter: they
+    // are the parts of one whole run, so a project they hold only some files of is a finding.
     const ran = new Map<string, number>();
+    const merged: MergedProject[] = [];
     for (const [project, ids] of filesRun) {
       const { testFiles } = await project.globTestFiles();
-      if (testFiles.some((file) => !ids.has(file))) continue;
+      const present = testFiles.filter((file) => ids.has(file)).length;
+      merged.push({ project: project.name, ran: present, files: testFiles.length });
+      if (present < testFiles.length) continue;
       ran.set(project.name, cases.filter((test) => test.project === project.name).length);
     }
     const flaky = vitestFlakyVerdict(
@@ -158,6 +166,8 @@ export default class ResultsReporter implements Reporter {
       ...vitestFindings(cases),
       ...flaky.blocking,
       ...vitestCountFindings(ran, this.#floors),
+      // Set only for `vitest --merge-reports`: Vitest merges instead of running when it is.
+      ...(this.#vitest?.config.mergeReports ? mergedRunFindings(merged) : []),
     ];
     if (findings.length > 0) this.#fail(findings);
   }

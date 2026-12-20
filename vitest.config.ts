@@ -27,16 +27,28 @@ import { componentAxeCommands } from './tests/support/component-axe.ts';
  * test again (CI_RETRIES in scripts/lib/vitest-projects.ts), so a flaky test shows as flaky, not
  * as a failure; the results reporter fails it unless tests/skip-allowlist.json quarantines it.
  * `CI=true npm test` does the same locally.
+ *
+ * A part of a run split across runners also writes its blob report to .vitest/blob, so that
+ * `npx vitest --merge-reports` checks the parts together: CI runs the integration tests in two
+ * parts so (.github/workflows/ci.yml). VITEST_SHARD names the part as `<index>/<count>` and
+ * turns the blob report on; Vitest's --shard, given the same value, picks the part's files by a
+ * hash of each path: `VITEST_SHARD=1/2 npm run test:integration -- --shard=1/2`.
  */
 const inCi = (process.env['CI'] ?? '') !== '' && process.env['CI'] !== 'false';
 const retry = (project: VitestProject): number => (inCi ? CI_RETRIES[project] : 0);
+const inPart = (process.env['VITEST_SHARD'] ?? '') !== '';
 
 export default defineConfig({
   test: {
     // Vitest's own reporters, then the results check: a test skipped or todo at run time, or
     // never started, or a full project below its floor in tests/test-counts.json, fails the run
-    // of any project (U-15, scripts/vitest-results-reporter.ts).
-    reporters: [...configDefaults.reporters, './scripts/vitest-results-reporter.ts'],
+    // of any project (U-15, scripts/vitest-results-reporter.ts). A part (VITEST_SHARD) also
+    // writes its blob report.
+    reporters: [
+      ...configDefaults.reporters,
+      './scripts/vitest-results-reporter.ts',
+      ...(inPart ? ['blob'] : []),
+    ],
     projects: [
       {
         test: {

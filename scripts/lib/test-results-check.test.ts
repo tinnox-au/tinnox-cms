@@ -16,6 +16,7 @@ import {
   e2eVerdict,
   filteredRun,
   jobSummary,
+  mergedRunFindings,
   PLAYWRIGHT_SUITES,
   parseAllowlist,
   parseCounts,
@@ -760,6 +761,20 @@ describe('vitestCountFindings', () => {
   });
 });
 
+describe('mergedRunFindings', () => {
+  it('fails a project the merged reports hold only some files of, and passes a whole one', () => {
+    expect(
+      mergedRunFindings([
+        { project: 'integration', ran: 52, files: 103 },
+        { project: 'unit', ran: 10, files: 10 },
+      ]),
+    ).toEqual([
+      "[integration] the merged reports hold 52 of its 103 test files: a part's report is missing, so that part's tests and the floor of tests/test-counts.json went unchecked (U-15). Run the part that did not report again; this check passes only on the reports of every part.",
+    ]);
+    expect(mergedRunFindings([{ project: 'integration', ran: 103, files: 103 }])).toEqual([]);
+  });
+});
+
 // Runs a real Vitest instance over throwaway files, so the reporter is proven against the
 // objects Vitest 5 really hands it. Starting Vitest is a cold start a busy CI runner can
 // stretch past the 5 s default.
@@ -959,6 +974,94 @@ describe('the Vitest results reporter', { timeout: 30_000 }, () => {
     expect(found).toEqual([]);
     expect(quarantined).toEqual([
       `${FLAKY_ID}: flaky, allowed until 2026-12-20, owner Michael Fu: a timer`,
+    ]);
+  });
+  /**
+   * Runs `files` in `count` parts (`--shard`), each writing a blob report as a part of the
+   * integration job does, then merges the reports with the reporter as that job's summary does
+   * (`vitest --merge-reports`) and returns its findings. `lost` names parts whose report is not
+   * written, as when a part's upload went missing.
+   */
+  async function mergedFindingsOf(
+    files: Record<string, string[]>,
+    floors: ReadonlyMap<string, number>,
+    count: number,
+    lost: readonly number[] = [],
+  ): Promise<string[]> {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tinnox-results-')));
+    const blobs = join(dir, 'blobs');
+    try {
+      for (const [name, lines] of Object.entries(files)) {
+        writeFileSync(join(dir, name), lines.join('\n'));
+      }
+      for (let index = 1; index <= count; index += 1) {
+        if (lost.includes(index)) continue;
+        const part = await createVitest(
+          'test',
+          {
+            root: dir,
+            config: false,
+            globals: true,
+            watch: false,
+            shard: `${String(index)}/${String(count)}`,
+            reporters: [
+              ['blob', { outputFile: join(blobs, `blob-${String(index)}-${String(count)}.json`) }],
+            ],
+          },
+          {},
+        );
+        try {
+          await part.start();
+        } finally {
+          await part.close();
+        }
+      }
+      const found: string[] = [];
+      const merge = await createVitest(
+        'test',
+        {
+          root: dir,
+          config: false,
+          globals: true,
+          watch: false,
+          mergeReports: blobs,
+          reporters: [
+            new ResultsReporter({
+              fail: (findings) => found.push(...findings),
+              floors,
+              allowlist: [],
+            }),
+          ],
+        },
+        {},
+      );
+      try {
+        await merge.mergeReports();
+      } finally {
+        await merge.close();
+      }
+      return found;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // Two files of two tests: --shard=1/2 runs one, --shard=2/2 the other.
+  const IN_PARTS = {
+    'a.test.js': ["test('a1', () => {});", "test('a2', () => {});"],
+    'b.test.js': ["test('b1', () => {});", "test('b2', () => {});"],
+  };
+
+  it('counts the floor over the merged reports of every part, as a whole run', async () => {
+    expect(await mergedFindingsOf(IN_PARTS, new Map([['', 4]]), 2)).toEqual([]);
+    expect(await mergedFindingsOf(IN_PARTS, new Map([['', 5]]), 2)).toEqual([
+      '[] holds 4 test(s), tests/test-counts.json expects at least 5 (U-15): a describe, a loop over no cases or a file that no longer loads dropped tests. Bring them back; if the drop is deliberate, lower "" under "vitest" in tests/test-counts.json in the same change',
+    ]);
+  });
+
+  it("fails merged reports that lack a part's report, which would otherwise skip the floor", async () => {
+    expect(await mergedFindingsOf(IN_PARTS, new Map([['', 5]]), 2, [2])).toEqual([
+      "[] the merged reports hold 1 of its 2 test files: a part's report is missing, so that part's tests and the floor of tests/test-counts.json went unchecked (U-15). Run the part that did not report again; this check passes only on the reports of every part.",
     ]);
   });
 });
