@@ -12,6 +12,12 @@ export const API_URL = 'http://localhost:4000';
  * which must be exactly http://127.0.0.1:<port> (docs/linux-player-build-plan.md, step 10).
  */
 export const DEVICE_URL = 'http://127.0.0.1:5175';
+/**
+ * The public map page's origin (CMS-116, MAP_ORIGIN): a map link's address is built on it. Nothing
+ * listens there in this run: the portal's pages show the address and draw its code, and the phone
+ * page is tested by its own suite. It differs from every other origin, as loadConfig requires.
+ */
+export const MAP_URL = 'http://localhost:5177';
 /** Mailpit's web and HTTP API (15-alerts.spec.ts reads the run's e-mail there). */
 export const MAILPIT_URL = 'http://127.0.0.1:8025';
 /**

@@ -1,0 +1,89 @@
+import type { WayfindingMapDto } from '@tinnox/contracts';
+import { useState } from 'react';
+import { api } from '../../api/index.ts';
+import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { ConfirmDialog, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
+
+const WITHDRAW_WORDS: WriteErrorWords = {
+  refused: 'The map was not withdrawn',
+  unconfirmed: 'The withdrawal could not be confirmed',
+  reread:
+    'The map is read again: if it no longer shows a published version, it was withdrawn. Withdrawing again is safe: it names the version you saw, so it changes nothing twice.',
+  stale: {
+    title: 'What visitors see has changed since this page was loaded',
+    detail:
+      'Another version was published or withdrawn meanwhile. Nothing was changed. The map is read again: check what is published now.',
+  },
+};
+
+export interface WithdrawMapDialogProps {
+  /** The map whose published version to take down; null keeps the dialog closed. */
+  readonly map: WayfindingMapDto | null;
+  readonly onClose: () => void;
+  /** After the server answered, or an answer that says the map may have changed. */
+  readonly onChanged: (map: WayfindingMapDto | null) => void;
+  readonly returnFocus: ReturnFocus;
+}
+
+/**
+ * Confirms taking a map off the public host (`map.write`; allowed while read-only and while
+ * wayfinding is switched off, as a removal). It names the version the page showed as published,
+ * so a withdrawal never takes down one its member did not see (409 `stale`). The map's links
+ * answer "not found" until a version is published again; they are not revoked.
+ */
+export function WithdrawMapDialog({
+  map,
+  onClose,
+  onChanged,
+  returnFocus,
+}: WithdrawMapDialogProps) {
+  const [shown, setShown] = useState(map);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  if (map !== null && map !== shown) {
+    setShown(map);
+    setBusy(false);
+    setFailure(null);
+  }
+
+  const confirm = () => {
+    const versionId = shown?.publishedVersionId ?? null;
+    if (busy || shown === null || versionId === null) return;
+    setBusy(true);
+    setFailure(null);
+    api.withdrawWayfindingMap(shown.id, versionId).then(
+      (answer) => {
+        setBusy(false);
+        onClose();
+        onChanged(answer);
+      },
+      (reason: unknown) => {
+        setBusy(false);
+        const next = writeFailureOf(reason);
+        setFailure(next);
+        if (next.kind !== 'refused') onChanged(null);
+      },
+    );
+  };
+
+  return (
+    <ConfirmDialog
+      open={map !== null}
+      title="Withdraw the published map?"
+      confirmLabel="Withdraw map"
+      tone="danger"
+      busy={busy}
+      onConfirm={confirm}
+      onCancel={onClose}
+      testId="wayfinding-withdraw-dialog"
+      returnFocus={returnFocus}
+    >
+      <p>
+        Visitors can no longer open {shown?.name ?? 'the map'}: every link of it answers that the
+        map cannot be found until a version is published again. The links are kept, and their
+        printed codes work again after the next publish.
+      </p>
+      <WriteErrorNotice failure={failure} {...WITHDRAW_WORDS} />
+    </ConfirmDialog>
+  );
+}

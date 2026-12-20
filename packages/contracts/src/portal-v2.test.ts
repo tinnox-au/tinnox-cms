@@ -1513,7 +1513,10 @@ describe('errors and routes', () => {
       expect(typeof build, key).toBe('function');
       const pattern = routes[key] as string;
       const built = (build as (id: string, n: number) => string)(U(7), 2);
-      expect(built, key).toBe(pattern.replace(/:[A-Za-z]+/, U(7)).replace(/:n(?=$|\/)/, '2'));
+      // The second parameter, `:n` of a document page or `:versionId` of a map version, gets 2.
+      expect(built, key).toBe(
+        pattern.replace(/:[A-Za-z]+/, U(7)).replace(/:(n|versionId)(?=$|\/)/, '2'),
+      );
     }
   });
 });

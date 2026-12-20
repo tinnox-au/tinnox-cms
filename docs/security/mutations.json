@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "219dfd07423fe99b84a075b501bcdf42f1cd03d91e5a45089e70e99590fdf6b3"
+      "failedOn": "2026-12-20",
+      "digest": "4f9cee8a801e2351accdfe9fa4ca6ae4ddfe09aa484c800ce8946c3a2fae05a9"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "b2cd4a3a8ce546fd20126dce82511c5589794edcfef719e0d3031d93dd8f9565"
+      "failedOn": "2026-12-20",
+      "digest": "7f73e99419291ea4593eee5673c3cd4e9a11c3e39b49b62594c401e4f20fcc0c"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "85381f3d77db38a932ffc42017214570af0e0d8a7ec100328c2706b7fe178a10"
+      "failedOn": "2026-12-20",
+      "digest": "71684d0444113ef5997547655020a9f6da3df4e408acfc3fcbd8c69616fae4b9"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "c9d3d05594e24d672f5b348a2cd9fbf3f626b91d3c4480a5ee6d5d37e9533817"
+      "failedOn": "2026-12-20",
+      "digest": "745255bc59b6112bf6b5af911c8eb4508977b12025debba54dd712a1b1300ce8"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "72870790a5669b58597c8b2e5e5da085f476cee70e3cc56c1cff778df58c6d03"
+      "failedOn": "2026-12-20",
+      "digest": "d6098fbf91bfe9e774ae07113271da8c8ca3cff77e16fcaf4539e7528ac1573a"
     },
     {
       "id": "editor-triggers-emergency",
@@ -4790,8 +4790,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "9071de5db7127598c1a66d8e85c6096a47033042b45b4ce019341a16e5c3ac6e"
+      "failedOn": "2026-12-20",
+      "digest": "d2e0f53081f3baf943ee297af56b1027c219ce015052dfbe210e33f9ec4daf38"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4813,8 +4813,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "6ed650f8bdb0e15e22a590da3237b9b87873ed2b2583fcc64daeeae221453c44"
+      "failedOn": "2026-12-20",
+      "digest": "df1da24592a45c2ca7da02ce7862f14fbceb07c96c829fc6ea464d9ef4e499a7"
     },
     {
       "id": "web-item-added-while-switched-off",

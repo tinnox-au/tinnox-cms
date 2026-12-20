@@ -50,6 +50,7 @@ import {
   WayfindingMapPatchSchema,
   WayfindingPublishConfirmationSchema,
   WayfindingPublishRequestSchema,
+  WayfindingVersionParamsSchema,
   WayfindingVersionStatusSchema,
   WayfindingWithdrawRequestSchema,
   wayfindingRefKey,
@@ -540,6 +541,24 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       });
     },
   );
+
+  // A version's stored document as the bytes kept (map.write: it holds hidden features), for the
+  // portal's publish preview and a link's starting places. A read: no audit row. Answered with the
+  // API's default no-store; the document is never logged.
+  app.get(ROUTES.wayfindingMapVersionDocumentPattern, async (request, reply) => {
+    const session = operatorOf(request);
+    const { id, versionId } = parseInput(WayfindingVersionParamsSchema, request.params, 'address');
+    const document = await readOrg(db, session.orgId, async (tx) => {
+      found(await loadMap(tx, id), MAP);
+      const { rows } = await tx.query<{ document: Buffer }>(
+        `SELECT document FROM wayfinding_map_version
+         WHERE id = $1 AND map_id = $2 AND org_id = app_org_id()`,
+        [versionId, id],
+      );
+      return found(rows[0], VERSION).document;
+    });
+    return reply.type('application/json; charset=utf-8').send(document);
+  });
 
   // The import: the body is the document itself. Its own parser keeps the JSON as text, so the
   // nesting is measured before anything parses it, and its own body limit refuses an upload

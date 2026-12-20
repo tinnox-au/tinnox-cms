@@ -89,7 +89,7 @@ const PAGES = [
 beforeEach(() => {
   serveOrganisation();
   vi.mocked(apiClient.loadSession).mockResolvedValue(
-    sessionFor('owner', { features: { webPages: true } }),
+    sessionFor('owner', { features: { webPages: true, wayfinding: false } }),
   );
 });
 

@@ -335,3 +335,42 @@ export const ALERT_ADDRESSES_EMPTY: Guided = {
   action: 'Add an address to receive an e-mail when a screen stops reporting.',
   otherwise: 'An address added here receives an e-mail when a screen stops reporting.',
 };
+
+// ---------------------------------------------------------------------------
+// Apps › Wayfinding (CMS-116, step 2.4): maps by `map.write`, publishing by `map.publish` (Admin
+// and Owner, decision W4), links by `map.link`.
+
+/** The empty list of maps. */
+export const WAYFINDING_MAPS_EMPTY: Guided = {
+  fact: '',
+  action:
+    'Create a map, import its file, then publish it and make a link whose code visitors scan.',
+  otherwise: 'An editor creates maps and imports their files.',
+};
+
+/** A map with no version yet. */
+export const MAP_NO_VERSIONS: Guided = {
+  fact: 'This map has no version yet.',
+  action: 'Import the map file to make a draft.',
+  otherwise: 'An editor imports the map file.',
+};
+
+/** A draft newer than what visitors see, for the reader who may or may not publish it. */
+export const MAP_DRAFT_WAITING: Guided = {
+  fact: 'A draft is not published yet: visitors do not see it.',
+  action: 'Publish it once you have checked what visitors will see.',
+  otherwise: 'An Admin or Owner publishes it.',
+};
+
+/** A map with no link yet. */
+export const MAP_NO_LINKS: Guided = {
+  fact: 'This map has no link yet.',
+  action: 'Make a link, then print its code where visitors start.',
+  otherwise: 'An editor makes links and prints their codes.',
+};
+
+/** The public title in the details dialog, for a reader who may not change it (W4). */
+export const MAP_PUBLIC_TITLE_HINT: Guided = {
+  fact: 'Visitors see this title at the top of the map.',
+  otherwise: 'An Admin or Owner changes it.',
+};

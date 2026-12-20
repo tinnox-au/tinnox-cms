@@ -47,7 +47,9 @@ async function renderPage(role: Role, on: boolean, items: WebPageDto[] = [BOARD,
   listWebPages.mockResolvedValue(items);
   listMedia.mockResolvedValue({ items: [IMAGE], storage: { usedBytes: 0, limitBytes: 1000 } });
   return render(
-    <AuthenticatedProvider session={sessionFor(role, { features: { webPages: on } })}>
+    <AuthenticatedProvider
+      session={sessionFor(role, { features: { webPages: on, wayfinding: false } })}
+    >
       <ToastProvider>
         <MemoryRouter initialEntries={['/media/web-pages']}>
           <WebPagesPage />
@@ -60,7 +62,9 @@ async function renderPage(role: Role, on: boolean, items: WebPageDto[] = [BOARD,
 /** The page with the switch as given and whatever the mocks answer. */
 function renderBare(on: boolean, role: Role = 'owner') {
   return render(
-    <AuthenticatedProvider session={sessionFor(role, { features: { webPages: on } })}>
+    <AuthenticatedProvider
+      session={sessionFor(role, { features: { webPages: on, wayfinding: false } })}
+    >
       <ToastProvider>
         <MemoryRouter>
           <WebPagesPage />
@@ -283,7 +287,9 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
 
   /** The same page, its session now saying the switch is off. */
   const switchedOff = (
-    <AuthenticatedProvider session={sessionFor('editor', { features: { webPages: false } })}>
+    <AuthenticatedProvider
+      session={sessionFor('editor', { features: { webPages: false, wayfinding: false } })}
+    >
       <ToastProvider>
         <MemoryRouter initialEntries={['/media/web-pages']}>
           <WebPagesPage />
