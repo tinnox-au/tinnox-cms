@@ -82,12 +82,12 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
 | CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
-| CMS-124 | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | Michael 20 Dec | #224 | 20 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-124 | 20 Dec | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
 | CMS-122 | 20 Dec | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
 | CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
 | CMS-105 | 20 Dec | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
@@ -655,3 +655,8 @@ Merged with all 13 checks green, including the four e2e parts. The new component
 
 ### CMS-123
 from: CMS-121
+
+### CMS-124
+
+**Evidence**
+Merged with every check green. The summary merged both parts: 103 files and 1,993 tests, floor checked, no findings. Parts took 4.6 and 10.2 minutes against 11.6 in one job; the backup and restore test bounds part 2.
