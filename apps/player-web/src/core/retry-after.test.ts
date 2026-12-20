@@ -270,6 +270,7 @@ describe('Retry-After on 429 (FCX-06)', () => {
       // The holds are what is tested here; the version 1 reply above answers version 1.
       startVersion: 1,
       clock: { now: () => Date.now() },
+      run: '6c0e7d4b-1a2f-4c3d-8e9f-0a1b2c3d4e5f',
       sleep,
       // Upper edge of the jitter: ordinary backoff is 5 s, still under 30 s.
       random: () => 1,

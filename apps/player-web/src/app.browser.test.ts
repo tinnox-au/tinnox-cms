@@ -394,7 +394,8 @@ describe('PlayerApp clock (OFF-06)', () => {
           await online;
           const serverTime = new Date(TRUE_TIME).toISOString();
           heartbeats.push(serverTime);
-          // A server with heartbeat version 2 answers in the version it was asked in.
+          // A server with heartbeat version 3 answers in the version it was asked in (version 3
+          // with the version 2 reply).
           const asked = (JSON.parse(init?.body as string) as { schemaVersion: number })
             .schemaVersion;
           return Response.json({
@@ -403,7 +404,7 @@ describe('PlayerApp clock (OFF-06)', () => {
             desiredPublicationId: manifest.publicationId,
             serverTime,
             nextHeartbeatInMs: 1_000,
-            ...(asked === 2 ? { emergency: null } : {}),
+            ...(asked >= 2 ? { emergency: null } : {}),
           });
         }
         if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
@@ -507,11 +508,15 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     readonly errors: { code: string; message: string; publicationId: string | null }[];
   }
 
-  /** A server with heartbeat version 2 (or, with `refuseV2`, without), and what it was told. */
+  /**
+   * A server with heartbeat version 3 (or, with `refuseV3`, without it; with `refuseV2`, without
+   * versions 2 and 3), and what it was told.
+   */
   function server() {
     const s = {
       message: null as object | null,
       refuseV2: false,
+      refuseV3: false,
       down: false,
       revoked: false,
       malformed: false,
@@ -532,7 +537,7 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
       if (!url.endsWith('/player/heartbeat')) return new Response(null, { status: 404 });
       const report = JSON.parse(init?.body as string) as Report;
       s.reports.push(report);
-      if (s.refuseV2 && report.schemaVersion === 2)
+      if ((s.refuseV2 && report.schemaVersion >= 2) || (s.refuseV3 && report.schemaVersion === 3))
         return Response.json({ error: { code: 'validation_failed' } }, { status: 400 });
       const reply = {
         accepted: true,
@@ -541,7 +546,7 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
         serverTime: new Date().toISOString(),
         nextHeartbeatInMs: 1_000,
       };
-      if (report.schemaVersion !== 2) return Response.json(reply);
+      if (report.schemaVersion < 2) return Response.json(reply);
       if (s.malformed)
         return Response.json({ ...reply, emergency: { ...MESSAGE, remainingMs: -5 } });
       return Response.json({ ...reply, emergency: s.message });
@@ -598,19 +603,20 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     expect(item.isConnected).toBe(true);
     expect(document.querySelector('[data-testid="content"]')?.firstElementChild).toBe(item);
     expect(app.phase).toBe('playing');
-    expect(s.reports.every((r) => r.schemaVersion === 2)).toBe(true);
+    expect(s.reports.every((r) => r.schemaVersion === 3)).toBe(true);
     await app.reset();
   }, 30_000);
 
-  it('new player, old server: falls back to version 1 once, says so in diagnostics (not as a delivery error), and shows no message', async () => {
+  it('new player, old server: falls back to versions 2 and 1 once, says so in diagnostics (not as a delivery error), and shows no message', async () => {
     const s = server();
     s.refuseV2 = true;
     s.message = MESSAGE;
     const { app } = await playing();
     await vi.waitFor(() => expect(s.reports.length).toBeGreaterThanOrEqual(4), { timeout: 8_000 });
+    expect(s.reports.filter((r) => r.schemaVersion === 3)).toHaveLength(1);
     expect(s.reports.filter((r) => r.schemaVersion === 2)).toHaveLength(1);
-    expect(s.reports[0]?.schemaVersion).toBe(2);
-    expect(s.reports.slice(1).every((r) => r.schemaVersion === 1 && !('emergency' in r))).toBe(
+    expect(s.reports.slice(0, 2).map((r) => r.schemaVersion)).toEqual([3, 2]);
+    expect(s.reports.slice(2).every((r) => r.schemaVersion === 1 && !('emergency' in r))).toBe(
       true,
     );
     expect(s.reports.every((r) => r.errors.length === 0)).toBe(true);
@@ -624,6 +630,28 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     app.closeDiagnostics();
     expect(document.getElementById('emergency')?.hidden).toBe(true);
     expect(app.phase).toBe('playing');
+    await app.reset();
+  }, 30_000);
+
+  it('API without version 3: falls back to version 2 once and still shows the message', async () => {
+    const s = server();
+    s.refuseV3 = true;
+    s.message = MESSAGE;
+    const { app, shown } = await playing();
+    await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(s.reports.length).toBeGreaterThanOrEqual(3), { timeout: 8_000 });
+    expect(s.reports.slice(0, 2).map((r) => r.schemaVersion)).toEqual([3, 2]);
+    expect(s.reports.slice(1).every((r) => r.schemaVersion === 2)).toBe(true);
+    expect(s.reports.every((r) => r.errors.length === 0)).toBe(true);
+    const diagnostics = document.getElementById('diagnostics')!;
+    diagnostics.hidden = true;
+    app.toggleDiagnostics();
+    const row = (label: string): string | null | undefined =>
+      [...diagnostics.querySelectorAll('dt')].find((dt) => dt.textContent === label)
+        ?.nextElementSibling?.textContent;
+    await vi.waitFor(() => expect(row('Heartbeat version')).toContain('refused version 3'));
+    app.closeDiagnostics();
+    s.message = null;
     await app.reset();
   }, 30_000);
 
@@ -970,4 +998,135 @@ describe('[B23.5] PlayerApp web pages (CMS-18)', () => {
       await (app as Awaited<ReturnType<typeof boot>> | null)?.reset();
     }
   }, 40_000);
+});
+
+describe('PlayerApp run (copied players, docs/licence-copied-players-design.md section 6.2)', () => {
+  interface Sent {
+    readonly url: string;
+    readonly text: string;
+  }
+
+  /** An API with heartbeat version 3; every request is kept whole, headers and body. */
+  function server() {
+    const sent: Sent[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const headers = JSON.stringify([...new Headers(init?.headers).entries()]);
+      sent.push({
+        url,
+        text: `${url} ${headers} ${typeof init?.body === 'string' ? init.body : ''}`,
+      });
+      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      if (url.endsWith('/player/plays')) {
+        const body = JSON.parse(init?.body as string) as PlayBatch;
+        return Response.json({ stored: body.records.length, dropped: 0, duplicate: false });
+      }
+      if (!url.endsWith('/player/heartbeat')) return new Response(null, { status: 204 });
+      return Response.json({
+        accepted: true,
+        ignoredReason: null,
+        desiredPublicationId: null,
+        serverTime: new Date().toISOString(),
+        nextHeartbeatInMs: 1_000,
+        emergency: null,
+      });
+    });
+    const reports = () =>
+      sent
+        .filter((s) => s.url.endsWith('/player/heartbeat'))
+        .map(
+          (s) =>
+            JSON.parse(s.text.slice(s.text.indexOf(' {') + 1)) as {
+              schemaVersion: number;
+              run?: string;
+            },
+        );
+    return { sent, reports };
+  }
+
+  async function page(state: MemoryStateStore) {
+    const platform = fakePlatform({
+      retryMs: null,
+      opens: [() => Promise.resolve(state)],
+      assets: new MemoryAssetStore(),
+    });
+    const { app, diagnostics } = mount(platform);
+    await app.boot();
+    await vi.waitFor(() => expect(app.phase).toBe('playing'), { timeout: 8_000 });
+    return { app, diagnostics };
+  }
+
+  it('sends one run in every report of a page and another after a reload, and keeps it nowhere else', async () => {
+    const logged: string[] = [];
+    for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        logged.push(
+          args.map((a) => (typeof a === 'string' ? a : String(JSON.stringify(a)))).join(' '),
+        );
+      });
+    }
+    const state = new MemoryStateStore();
+    state.active = {
+      manifest: makeManifestV3([makeAppItem(3_600_000)]),
+      activatedAt: '2026-11-14T02:00:00.000Z',
+    };
+
+    const first = server();
+    const { app: before } = await page(state);
+    await vi.waitFor(() => expect(first.reports().length).toBeGreaterThanOrEqual(3), {
+      timeout: 8_000,
+    });
+    const runs = new Set(first.reports().map((r) => r.run));
+    expect(first.reports().every((r) => r.schemaVersion === 3)).toBe(true);
+    expect(runs.size).toBe(1);
+    const [run] = [...runs];
+    expect(run).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    if (run === undefined) throw new Error('no run');
+    await before.reset(); // its release request is checked below too
+    vi.unstubAllGlobals();
+
+    // A reload, with the same storage.
+    const second = server();
+    const { app: after, diagnostics } = await page(state);
+    await vi.waitFor(() => expect(second.reports().length).toBeGreaterThanOrEqual(2), {
+      timeout: 8_000,
+    });
+    const again = new Set(second.reports().map((r) => r.run));
+    expect(again.size).toBe(1);
+    expect(again.has(run)).toBe(false);
+
+    // Nowhere else: no other request, no state the page keeps (the store every platform writes;
+    // web storage is refused by lint), no cookie, no console line.
+    const elsewhere = [...first.sent, ...second.sent].filter(
+      (s) => !s.url.endsWith('/player/heartbeat'),
+    );
+    expect(elsewhere.some((s) => s.url.endsWith('/player/manifest'))).toBe(true);
+    expect(elsewhere.some((s) => s.url.endsWith('/player/registration'))).toBe(true);
+    for (const s of elsewhere) expect(s.text).not.toContain(run);
+    const kept = JSON.stringify({
+      registration: state.registration,
+      active: state.active,
+      staging: state.staging,
+      errors: state.errors,
+      pairing: state.pairing,
+      clock: state.clock,
+      seq: state.seq,
+    });
+    expect(kept).not.toContain(run);
+    expect(document.cookie).not.toContain(run);
+    expect(logged.join('\n')).not.toContain(run);
+    // Nor the page: the diagnostics panel (opened), the rest of the DOM, the window's name.
+    diagnostics.hidden = true;
+    after.toggleDiagnostics();
+    await vi.waitFor(() => expect(diagnostics.textContent).toContain('Heartbeat version'), {
+      timeout: 5_000,
+    });
+    const again2 = [...again][0] ?? '';
+    for (const r of [run, again2]) {
+      expect(new XMLSerializer().serializeToString(document)).not.toContain(r);
+      expect(window.name).not.toContain(r);
+    }
+    after.closeDiagnostics();
+    await after.reset();
+  }, 30_000);
 });

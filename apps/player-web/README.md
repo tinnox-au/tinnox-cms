@@ -462,7 +462,7 @@ Nothing is queued. While the server is unreachable, reports are not sent (backof
 state at that moment. A failed send is shown in diagnostics; it is not added to the
 reported error list.
 
-The heartbeat contract (`HeartbeatV1Schema`, `HeartbeatV2Schema`) is strict and has no field
+The heartbeat contract (`HeartbeatV1Schema` to `HeartbeatV3Schema`) is strict and has no field
 for the storage estimate, so usage and quota are shown in diagnostics only.
 
 Since `player-web/0.6.0` the player sends heartbeat version 2 (CMS-14), which adds the
@@ -473,6 +473,21 @@ in diagnostics (not in the reported error list: the portal already shows a playe
 reports version 1 as too old), and shows no emergency messages while on version 1. Only a
 `400` does this; a timeout, a 5xx, a 429 or a reply that is not a version 2 reply keep
 version 2.
+
+Since `player-web/0.10.0` the player sends heartbeat version 3, version 2 and `run`
+(copied players, `docs/licence-copied-players-design.md` section 6). The run is a random id the
+page draws once leadership is won, before its first heartbeat, and keeps in memory only: it is
+never stored, logged, shown in diagnostics or sent on another route, so every page start, a
+reload included, draws a new one. Two pages that send one credential in turn show up on the
+server as runs that return. The reply is the version 2 reply. A server without version 3 answers
+it `400`: the player asks again at once in version 2 (and, if that is refused too, in version 1),
+says so once per version in the console and in diagnostics, and asks in version 3 again once an
+hour. Emergency messages stay on in version 2. The Linux device's page is the same code, so the
+supervisor does not change.
+
+**Release order.** The API with heartbeat version 3 is deployed before 0.10.0 is served or
+released, then the `player-web` release, then a device release. Until then a 0.10.0 player
+reports in version 2 and nothing else changes.
 
 ### Emergency messages
 

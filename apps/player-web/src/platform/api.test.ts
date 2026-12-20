@@ -536,6 +536,7 @@ describe('heartbeat replies in the version asked (CMS-14)', () => {
   };
   const v1 = { schemaVersion: 1 } as HeartbeatV1;
   const v2 = { schemaVersion: 2 } as Heartbeat;
+  const v3 = { schemaVersion: 3 } as Heartbeat;
   const answer = (body: unknown, status = 200) =>
     api(() => new Response(JSON.stringify(body), { status })).client.forDevice(TOKEN);
 
@@ -557,6 +558,14 @@ describe('heartbeat replies in the version asked (CMS-14)', () => {
         emergency: MESSAGE,
       }).heartbeat(v2),
     ).toMatchObject({ accepted: false, emergency: MESSAGE });
+  });
+
+  it('reads the version 2 reply to version 3, and refuses a version 1 reply to it', async () => {
+    expect(await answer({ ...V1_REPLY, emergency: MESSAGE }).heartbeat(v3)).toEqual({
+      ...V1_REPLY,
+      emergency: MESSAGE,
+    });
+    await expect(answer(V1_REPLY).heartbeat(v3)).rejects.toMatchObject({ code: 'internal_error' });
   });
 
   it('reads a version 1 reply to version 1 and refuses one that carries a message', async () => {
