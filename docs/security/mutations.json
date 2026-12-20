@@ -5398,6 +5398,168 @@
       "digest": "7bbb7e294fe3d29b7d5f0a5e02fda844654ad52c2a1d378a541567d98127b37e"
     },
     {
+      "id": "second-trial-allowed",
+      "change": "The database's one-trial index (licence_grant_one_trial, 0029) is gone, so an organisation can hold a second trial that is not void, before, beside or after its first, and two staff runs at once can each write one. The staff tool's own look for a trial before its insert is left: it still refuses a second trial run after the first committed, so the tests that prove the index write the rows directly or race two runs past that look",
+      "migration": "DROP INDEX public.licence_grant_one_trial;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds one unique index over the trials that are not void, by organisation"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] refuses a second trial that is not void, whenever it lies"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] still refuses a second after the first was ended: an ended trial keeps its place"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "28209d292aa82725487900b148275f10f69562749a82eb143a0fe301eba02f87"
+    },
+    {
+      "id": "trial-screens-unbounded",
+      "change": "The database's cap of a trial at 5 screens (licence_grant_trial_screens, 0029) is gone, so a trial written by hand gives any number. The staff tool's parse check is the other layer, left here and taken out by trial-screens-unbounded-in-the-tool",
+      "migration": "ALTER TABLE public.licence_grant DROP CONSTRAINT licence_grant_trial_screens;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds the two limits of a trial, validated against the rows that existed"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] gives at most 5 screens; a licence that is no trial still gives more"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "399d340c791e7b0e0985b26a768c7fc13902ba7c34248be5f7e4f9b6bbb30a62"
+    },
+    {
+      "id": "trial-screens-unbounded-in-the-tool",
+      "change": "The staff tool's parse of --trial takes any --screens a licence takes, so staff are not told that a trial gives 1 to 5 screens. The database's check, the other layer, is left (trial-screens-unbounded takes it out)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "if (screens > LICENCE_TRIAL_SCREENS_MAX) {",
+          "replace": "if (screens < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] gives 1 to 5 screens, and refuses 6 with the reason"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "afde48eda8876f8240bb5d1a702df5982a12dc778059abf245be3f6b5434ded8"
+    },
+    {
+      "id": "trial-term-unbounded",
+      "change": "The database's cap of a trial at 32 days (licence_grant_trial_term, 0029) is gone, so a trial written by hand lasts as long as any licence. The staff tool's own periods (7 or 30 days, moved to the 30th day at most) are left",
+      "migration": "ALTER TABLE public.licence_grant DROP CONSTRAINT licence_grant_trial_term;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds the two limits of a trial, validated against the rows that existed"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] lasts at most 32 days of 24 hours, to the microsecond; a licence that is no trial still lasts longer"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "0318933c5224a4d758f8a536647b2b39818bc299980e836a910039d4abc1fe6c"
+    },
+    {
+      "id": "trial-voided-after-start",
+      "change": "licence-end --void no longer refuses a licence that has started, so a trial that counted can be voided, which frees the organisation's one trial and puts it back in try-out (shared decision 2)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "    if (startsAt <= now) {",
+          "replace": "    if (startsAt < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] --void sets the end to the start; a void licence is never changed again"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "38d30eafcc09294ea060bc9b8b6e7a8a2c35a3ff19b9e542a2eb6f5deb171890"
+    },
+    {
+      "id": "licence-during-trial-starts-now",
+      "change": "A licence granted without --from while a trial counts starts now instead of when the trial ends, so the customer loses the rest of the trial and the two add up (shared decision 1)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "const period = periodNamed(terms, trial?.endsAt ?? now);",
+          "replace": "const period = periodNamed(terms, now);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "4dbe264670bd7f47f0eb05c7eeb28a809a774bb2f0d521c85e9a94bc2bb3b1e3"
+    },
+    {
+      "id": "trial-granted-outside-try-out",
+      "change": "licence-grant --trial no longer refuses an organisation that is not in try-out, so an active or locked organisation is given a free trial. The refusal of a second trial (the tool's look and licence_grant_one_trial) is left",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "if (state !== 'tryout') {",
+          "replace": "if (now < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] refuses a trial, writing nothing, unless the organisation is in try-out, and a second trial once one was given"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "4a9ee0c067c92aefa7e873c03413ed79d9d6faa46eb18401111ed73953ff4724"
+    },
+    {
+      "id": "session-trial-unmarked",
+      "change": "The API reads no licence row as a trial, so the session never says trial, every item's kind is licence, and a write refused after a trial alone gets the licence's sentence, not that the trial has ended",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    trial: row.reason === 'trial',\n  };",
+          "replace": "    trial: false,\n  };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-trial.test.ts",
+          "title": "[B26.7] the session marks a trial as a trial while it alone counts, and each licence by its kind; a licence beside it is not a trial"
+        },
+        {
+          "file": "tests/integration/licence-trial.test.ts",
+          "title": "[B26.7] after a trial alone, the organisation is locked and a write is refused with the trial sentence; after a licence, with the licence one"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "b847efb21bbf772209f5578b2036bdc7b76b313dada724fdab78457f0caa5e14"
+    },
+    {
       "id": "editor-retitles-published-map",
       "change": "A wayfinding map's PATCH that names the public title needs map.write alone, so an Editor changes the title visitors see of a published map without an Admin's or Owner's act (decision W4; finding 2 of the step 2.2 review)",
       "edits": [
