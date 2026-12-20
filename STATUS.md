@@ -82,12 +82,12 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
 | CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
-| CMS-125 | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | Michael 20 Dec | #227 | 20 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-125 | 20 Dec | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | #227 |
 | CMS-124 | 20 Dec | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
 | CMS-122 | 20 Dec | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
 | CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
@@ -661,3 +661,8 @@ from: CMS-121
 
 **Evidence**
 Merged with every check green. The summary merged both parts: 103 files and 1,993 tests, floor checked, no findings. Parts took 4.6 and 10.2 minutes against 11.6 in one job; the backup and restore test bounds part 2.
+
+### CMS-125
+
+**Evidence**
+Merged with all 15 checks green. Integration halves took 5.4 and 6.8 minutes (were 4.6 and 10.2); the merge held 103 files and 1,994 tests with the floor checked.
