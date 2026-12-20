@@ -160,11 +160,12 @@ jobs:
 
   # The integration tests run in two parts on separate runners, each with a stack of its own, so
   # they take about as long as the slower part, not the sum (about 10 minutes of tests in one job
-  # until 20 December 2026). Vitest splits the files by a hash of their path (--shard), so a new
-  # file needs no list; the split is uneven while one file, the backup and restore check, takes
-  # about 2.5 minutes. Each part writes a blob report, and job integration merges them under the
-  # check name the ruleset on main requires. No `if:` or `needs`, and `fail-fast: false`, so both
-  # parts run on every pull request and each reports its own failures.
+  # until 20 December 2026). --shard splits them by run time (scripts/lib/integration-parts.ts):
+  # part 1 runs the slowest files that file lists, about half the time between them, and part 2
+  # every other file, so a new file needs no entry. Each part writes a blob report, and job
+  # integration merges them under the check name the ruleset on main requires. No `if:` or
+  # `needs`, and `fail-fast: false`, so both parts run on every pull request and each reports its
+  # own failures.
   # scripts/lib/ci-workflow-check.ts (run by `npm run check:docs`) holds this shape.
   integration-part:
     name: Integration and security-boundary tests, part ${{ matrix.part }}

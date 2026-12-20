@@ -5,6 +5,7 @@ import {
   VITEST_PROJECT_FILES,
   type VitestProject,
 } from './scripts/lib/vitest-projects.ts';
+import { INTEGRATION_PART_ONE, partSequencer } from './scripts/lib/integration-parts.ts';
 import { componentAxeCommands } from './tests/support/component-axe.ts';
 
 /**
@@ -31,8 +32,10 @@ import { componentAxeCommands } from './tests/support/component-axe.ts';
  * A part of a run split across runners also writes its blob report to .vitest/blob, so that
  * `npx vitest --merge-reports` checks the parts together: CI runs the integration tests in two
  * parts so (.github/workflows/ci.yml). VITEST_SHARD names the part as `<index>/<count>` and
- * turns the blob report on; Vitest's --shard, given the same value, picks the part's files by a
- * hash of each path: `VITEST_SHARD=1/2 npm run test:integration -- --shard=1/2`.
+ * turns the blob report on; Vitest's --shard, given the same value, picks the part's files:
+ * `VITEST_SHARD=1/2 npm run test:integration -- --shard=1/2`. The integration files are split by
+ * run time (scripts/lib/integration-parts.ts: part 1 the slowest files it lists, part 2 the rest);
+ * any other project's by Vitest's hash of each path.
  */
 const inCi = (process.env['CI'] ?? '') !== '' && process.env['CI'] !== 'false';
 const retry = (project: VitestProject): number => (inCi ? CI_RETRIES[project] : 0);
@@ -49,6 +52,8 @@ export default defineConfig({
       './scripts/vitest-results-reporter.ts',
       ...(inPart ? ['blob'] : []),
     ],
+    // Vitest's own sequencer, but for --shard, which splits the integration files by run time.
+    sequence: { sequencer: partSequencer('integration', INTEGRATION_PART_ONE) },
     projects: [
       {
         test: {
