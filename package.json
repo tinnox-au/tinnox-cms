@@ -45,6 +45,7 @@
     "check:controls": "tsx scripts/controls.ts",
     "check:docs": "tsx scripts/check-docs.ts",
     "check:migrations": "tsx scripts/check-migrations.ts",
+    "check:sast": "tsx scripts/check-sast.ts",
     "check:shortcuts": "tsx scripts/shortcuts.ts",
     "check:test-results": "tsx scripts/check-test-results.ts",
     "mutations": "tsx scripts/mutations.ts",
