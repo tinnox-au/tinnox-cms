@@ -23,7 +23,7 @@
 # provision target below is tested by no job.
 # Base: the same Node.js 24 (LTS) on Alpine 3.24 as the media worker, pinned by tag and digest.
 
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
+FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS deps
 WORKDIR /app
 # Only manifests: the lockfile decides every version. Install scripts are not run.
 COPY package.json package-lock.json ./
@@ -47,7 +47,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
       --include-workspace-root=false \
  && rm -rf /root/.npm
 
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
+FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS base
 RUN addgroup -S -g 10002 api \
  && adduser -S -D -H -u 10002 -G api -s /sbin/nologin api \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

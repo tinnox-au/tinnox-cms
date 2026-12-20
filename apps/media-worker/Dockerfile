@@ -12,7 +12,7 @@
 # same command and runs it behind the API image (scripts/image-check.sh), and the integration
 # job builds it from this file through compose for tests/integration/media-worker.test.ts.
 
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
+FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS deps
 WORKDIR /app
 # Only manifests: the lockfile decides every version. Install scripts are not run.
 COPY package.json package-lock.json ./
@@ -36,12 +36,12 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 # tinnox-confine, built static so it needs nothing of the runtime image. The compiler, the C
 # library and the kernel headers (which name the system calls the filter refuses) are pinned as
 # the parsers are: a rebuild must not silently change what the helper denies.
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS confine
+FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS confine
 RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r3' 'linux-headers=7.0.0-r1'
 COPY apps/media-worker/confine/confine.c /src/confine.c
 RUN cc -O2 -static -Wall -Wextra -Werror -o /tinnox-confine /src/confine.c
 
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
+FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS runtime
 # ffprobe ships in Alpine's ffmpeg package. Pinned to the exact build: ffprobe parses
 # untrusted uploads, so a rebuild must not silently pick up another parser version.
 # Alpine drops superseded package builds from its mirrors, so this line fails to build
