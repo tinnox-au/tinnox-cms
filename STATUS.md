@@ -685,3 +685,6 @@ Merged with all 17 checks green; Dependabot now ignores major updates of @types/
 
 ### CMS-129
 from: CMS-123
+
+**Notes**
+- 20 Dec: PR 242 open (claude/downloader-test-waits); moves to review once Michael agrees
