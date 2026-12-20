@@ -14,15 +14,14 @@ storage and no analytics.
 | Mode | The address | Where the map comes from | For whom |
 |---|---|---|---|
 | **Link** | has a fragment with `t=<token>` (`https://<map host>/#t=<token>`) | One `POST /map/v1/open` to the page's own origin, with the token alone. The answer (title, starting place, closures in force, the public map) is checked against the contract and the map against the format's own parser and checker before anything is drawn. | **A visitor.** This is the page of a QR code or a link (plan 6.3 and 6.4, step 2.5). |
-| **Files** | has no `t` | The same-origin files the Vite dev and preview servers serve (below): one format 2 file, or the three GeoJSON files of format 1, converted. | **A developer or a demo.** A host with no such files answers a bare address with one sentence about links; so does a host that answers an unknown address with a web page of its own (a single-page host), which counts as having no file. |
+| **Files** | has no `t`, in `vite dev` and the files build only | The same-origin files the Vite dev and preview servers serve (below): one format 2 file, or the three GeoJSON files of format 1, converted. | **A developer or a demo.** A host with no such files answers a bare address with one sentence about links; so does a host that answers an unknown address with a web page of its own (a single-page host), which counts as having no file. |
 
 The files mode is the stage 1A page, as it was; its title and "About this map" panel stay hidden,
 and it shows the checker's faults and warnings in full, as before. The link mode never reads a
 file, shows a visitor only fixed sentences (`src/core/page-messages.ts`: a link that does not
 open a map, no connection or too many tries, a map that cannot be shown) and keeps the detail
-for development (`vite dev`) only. A deployed host (edge, image, test site) is step 2.6 of the
-plan; until then the page is served only by the Vite servers and the development Caddy edge
-below, and the production build contains no map.
+for `vite dev` and the files build. The public build has no files mode and no detail at all
+(below); it is what the deployed map host serves (step 2.6), and no build contains a map.
 
 The address fragment (`#t=...&from=...&to=...&step-free=1&level=...`) is never sent anywhere;
 `docs/wayfinding-deep-links.md` is its contract, and `src/core/fragment.ts` is its parser.
@@ -39,19 +38,41 @@ From the repository root (dependencies are already installed by `npm ci`):
 | Command | What it does |
 |---|---|
 | `npm run dev -w @tinnox/wayfinding-web` | Vite development server on `127.0.0.1:5175`. |
-| `npm run build -w @tinnox/wayfinding-web` | Production build into `apps/wayfinding-web/dist` (no map file in it). |
+| `npm run build -w @tinnox/wayfinding-web` | The public build into `apps/wayfinding-web/dist` (no map file, no files mode, no developer text; see below). What the deployed edge serves. |
+| `npm run build:files -w @tinnox/wayfinding-web` | The files build: the same page with the files mode and the checker's lists, for trying map files with `vite preview` or the development Caddy edge. Never deployed. |
 | `npm run preview -w @tinnox/wayfinding-web` | Serves the build on `127.0.0.1:5175`. |
 | `npm run dev:shopping-centre -w @tinnox/wayfinding-web` | `vite dev` on the shopping centre test site (format 2, five levels). |
-| `npm run preview:shopping-centre -w @tinnox/wayfinding-web` | The same with `vite preview` (build first). |
+| `npm run preview:shopping-centre -w @tinnox/wayfinding-web` | The same with `vite preview` (run `build:files` first: the public build shows the bare address's sentence about links). |
 | `WAYFINDING_DEV_API=http://127.0.0.1:4000 npm run dev -w @tinnox/wayfinding-web` | The link mode against a local API: the dev (and preview) server forwards `/map/v1/*` to that address, a local one only, and nothing else. The API needs `MAP_ORIGIN=http://127.0.0.1:5175`, the page's own origin, which its Origin check compares; and open the page at `http://127.0.0.1:5175/#t=<token>`, not at `localhost`. With `WAYFINDING_DEV_API` unset a link answers 404. |
 | `npm run typecheck -w @tinnox/wayfinding-web` | Type check the page. |
 | `npx vitest run --project unit apps/wayfinding-web` | Unit tests of this app only. |
 
 The page is not part of the root `npm run dev` or `npm run start:built`.
 
+### The public build and the files build
+
+`DEVELOPER_TEXT` (`src/developer-text.ts`) is a literal in each build (`vite.config.ts`):
+
+- **The public build** (`npm run build`, what `infra/deploy/Dockerfile.web` ships): false. An
+  address with no link gets the one sentence about links and reads no file (there is no files
+  mode), and a map that cannot be shown gets its fixed sentence
+  (`src/core/page-messages.ts`) and never a list of what the checker or the open said, faults
+  or warnings. The code of both is left out of the bundle, and the build fails if any of its
+  text is still there (`assertBuildText` of `build/wayfinding-plugin.mjs`, with
+  `DEVELOPER_TEXT_MARKERS`).
+- **The files build** (`npm run build:files`, `vite build --mode files`) and `vite dev`: true.
+  The files mode below with the checker's lists in it, and the detail under a link's
+  sentence.
+
+Every build also fails when it holds the portal's or the API's route and role tables
+(`FOREIGN_TABLE_MARKERS`: the page imports only the wayfinding parts of `@tinnox/contracts` and
+`@tinnox/domain`, which `vite.config.ts` treats as free of side effects), and ships the licences
+of MapLibre (BSD-3) and zod (MIT) as `licences/maplibre-gl.txt` and `licences/zod.txt` beside
+the page.
+
 ### Which map (the files mode)
 
-With no link in the address, the page first asks for `map/site.json`, a **format 2** map in one file. When the server has none
+In `vite dev` and the files build only. With no link in the address, the page first asks for `map/site.json`, a **format 2** map in one file. When the server has none
 (404), it asks for the three **format 1** files `map/roads.geojson`, `map/places.geojson` and
 `map/areas.geojson`, and converts them (`convertWayfindingFormat1`: one outdoor level, roads for
 vehicles). Any other failure of `site.json` (not JSON, too large, server error, timeout) is shown
@@ -209,15 +230,16 @@ keyboard, or a screen reader.
 One constant, `POLICY` in `build/wayfinding-plugin.mjs`:
 
 ```
-default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
 connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'
 ```
 
 It is sent twice, and `src/build-checks.test.ts` holds both to the constant word for word:
 
 - as a **response header on every response**, with `frame-ancestors 'none'` added (a `<meta>`
-  policy cannot set that one): by the plugin in `vite dev` and `vite preview`, and by
-  `infra/dev/Caddyfile.wayfinding`, whose header text the test reads;
+  policy cannot set that one): by the plugin in `vite dev` and `vite preview`, by
+  `infra/dev/Caddyfile.wayfinding`, and by the deployed edge (`infra/deploy/Caddyfile`, the map
+  host), whose header texts the test reads;
 - as a `<meta>` element in `index.html`, the first thing in `<head>` after the character set, so
   the page keeps the policy when a server sends no header.
 
@@ -225,8 +247,7 @@ It is sent twice, and `src/build-checks.test.ts` holds both to the constant word
 started from a file of the page's origin takes its policy from the response that carries that
 file, and not from the page that starts it. Served without the header, the worker would run with
 no `script-src` and no `connect-src` at all, whatever the page's `<meta>` says. Any server that
-serves this page has to send the header on the worker's file too; stage 1B's deployed edge must
-do the same. Tried in a Chromium browser against `vite dev` and `vite preview`: the map and a
+serves this page has to send the header on the worker's file too, as the deployed edge does. Tried in a Chromium browser against `vite dev` and `vite preview`: the map and a
 route draw with the header on every response and nothing is reported as blocked. Not tried in
 Safari.
 
@@ -246,8 +267,11 @@ MapLibre runs under it unchanged:
   under the header the worker could import only a file of this origin and evaluate nothing: the
   policy has no `'unsafe-eval'`.
 - MapLibre's stylesheet is bundled into the page's CSS (`@import` in `src/styles.css`). It draws
-  its controls with `data:` SVG images, hence `img-src data:`; `blob:` is for images MapLibre
-  decodes itself.
+  its own controls with `data:` SVG images, but the page uses none of them (no attribution
+  control, its own zoom buttons), and its one MapLibre image, the route's arrow, is given as
+  pixels (`addImage`), not as an address; nothing else is decoded from an address (no sprite, no
+  tiles). So `img-src` is `'self'` alone (step 2.6; it allowed `data:` and `blob:` before), and
+  the shops' logos are files of this origin. Tried in Chromium: nothing reported as blocked.
 - Every `zod` import goes through `src/zodJitless.ts`, as in the player, so zod never probes
   `new Function`.
 
@@ -309,7 +333,8 @@ one, for development only. It serves the built page and the three map files on p
 certificate from Caddy's own local authority, and proxies nothing.
 
 1. Install Caddy on the Mac: `brew install caddy`.
-2. Build the page: `npm run build -w @tinnox/wayfinding-web`.
+2. Build the page with its files mode: `npm run build:files -w @tinnox/wayfinding-web` (the
+   public build, `npm run build`, reads no map file).
 3. From the repository root, start Caddy with the Mac's local name and **one** map:
 
    - **The private format 1 map** (the site walk), exactly as before: the directory holding
@@ -383,9 +408,11 @@ Caddy profile, Remove Profile. On the Mac, deleting
   *server's* clock (the answer's `Date` header sets the difference from the phone's), so a phone
   with the wrong time does not open a closed path early. A link's page also holds "About this
   map" (`index.html`; the draft text is `docs/wayfinding-privacy-draft.md`).
-- **Still to come (step 2.6):** the deployed origin and edge. That edge sends the whole policy as
-  a header on every response, the worker's file included (see "Content-Security-Policy"), forwards
-  only `/map/v1/` to the API, and builds the page without the developer detail.
+- **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public
+  build from the web image and forwards exactly `/map/v1/*` to the API. It sends the whole policy
+  and the other headers on every answer of the page and its files, the worker's file and a 404
+  included (see "Content-Security-Policy"); answers a path with no file with a plain 404, never
+  the page and never a redirect; and, like the other hosts, writes no access log.
 
 ## Tests
 

@@ -135,8 +135,9 @@ In Sydney, in this order. For every stack:
    - If it fails: read that log, then delete the stack. The server must be stopped first
      (EC2 console, Instance state, Stop), or the data disk may refuse to detach.
    - When it is complete: update the stack with `TerminationProtection` true.
-2. **DNS**, if `HostedZoneId` was empty: two A records, `app.test.tinnox-one.com.au` and
-   `player.test.tinnox-one.com.au`, to the `ServerPublicIp` output. Optionally a CAA record
+2. **DNS**, if `HostedZoneId` was empty: three A records, `app.test.tinnox-one.com.au`,
+   `player.test.tinnox-one.com.au` and `map.test.tinnox-one.com.au` (the public map page,
+   `MapHostName`; docs/wayfinding-plan.md section 6.6), to the `ServerPublicIp` output. Optionally a CAA record
    `0 issue "letsencrypt.org"` on each. Caddy can only get certificates once these resolve.
 3. **`database.yml`** as `tinnox-cms-test-database`. `EnvironmentStackName` is the name
    from step 1; a wrong name fails at once ("No export named …"). About 10 minutes.
@@ -401,6 +402,7 @@ release is needed so the API reads its new one.
 | `api/OIDC_ISSUER`, `api/OIDC_CLIENT_ID` | plain | the `Issuer` and `ClientId` outputs |
 | `api/API_PUBLIC_ORIGIN`, `api/PORTAL_ORIGIN` | plain | the `PortalOrigin` output |
 | `api/PLAYER_ORIGIN` | plain | the `PlayerOrigin` output |
+| `api/MAP_ORIGIN` | plain | the `MapOrigin` output: the public map page's origin, which the API compares with a map open's `Origin` and builds link addresses on |
 | `api/PLAYER_DEVICE_ORIGIN` | plain | optional, not written by the script: the Linux device player's loopback origin, `http://127.0.0.1:7421` (`docs/linux-player-build-plan.md`, section 2.5). Put it by hand, as a plain `String`, before a device is tried against this environment; without it `/player` accepts the `PlayerOrigin` alone |
 | `api/PLAYER_UPDATE_ALERT_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses that get the Linux player update alert (`docs/linux-player-update-design.md`, section 14.4), comma separated with **no spaces** (the release refuses a space and fails). Without it the alert is still recorded and nobody is mailed; in production nothing is recorded until `REVIEWED_SMTP_HOSTS` lists a host (design 14.4) |
 | `api/OIDC_REDIRECT_URI` | plain | `<PortalOrigin>/api/auth/callback` |
@@ -634,7 +636,7 @@ credentials in AWS Secrets Manager"). Bringing the restored instance under the s
 
 ### Deleting
 
-1. Remove the A and CAA records of both host names if they were made by hand, and switch
+1. Remove the A and CAA records of the three host names if they were made by hand, and switch
    off or unpair the test players. The fixed address is released with the stack, and
    another AWS customer may later receive it.
 2. Stop the server (EC2 console).

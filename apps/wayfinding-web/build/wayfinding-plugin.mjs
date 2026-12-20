@@ -1,5 +1,5 @@
 // Build helper for the wayfinding phone page. Plain Node code; no dependencies beyond Vite.
-import { constants, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { constants, existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ const MAP_PATH = /^\/map\/(?:(roads|places|areas)\.geojson|(site)\.json)$/;
  * (assertPolicyMeta) and every response carries it as a header (HEADER_POLICY).
  */
 export const POLICY =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
 
 /**
  * The policy as a response header: POLICY, and frame-ancestors, which a <meta> policy cannot
@@ -355,6 +355,64 @@ export function assertNoMapFile(files) {
   }
 }
 
+/**
+ * Text of the page's developer paths, each written once in src/: the class of the list of the
+ * checker's findings, the warning count's words, and two sentences of the files mode. The public
+ * build holds none of them (assertBuildText); src/build-checks.test.ts holds that each is still
+ * in the source, so a sentence reworded there cannot slip past this list.
+ */
+export const DEVELOPER_TEXT_MARKERS = Object.freeze([
+  'finding-list',
+  ' about the map',
+  'The map files could not be read',
+  'Export it again',
+]);
+
+/**
+ * Text of tables the page has no use for: an API route of the portal or the player, and a
+ * permission key of the roles (packages/domain/src/permissions.ts). No build holds any.
+ */
+export const FOREIGN_TABLE_MARKERS = Object.freeze(['/api/', '/player/', 'content.write']);
+
+/**
+ * Throws when a script or page of the build holds a foreign table, or, in the public build
+ * (`developerText` false), any developer text. `read` gives a built file's text by its name.
+ */
+export function assertBuildText(files, read, developerText) {
+  const markers = developerText
+    ? FOREIGN_TABLE_MARKERS
+    : [...FOREIGN_TABLE_MARKERS, ...DEVELOPER_TEXT_MARKERS];
+  const found = files
+    .filter((file) => /\.(?:m?js|html)$/.test(file))
+    .flatMap((file) => {
+      const text = read(file);
+      return markers.filter((marker) => text.includes(marker)).map((m) => `${file}: "${m}"`);
+    });
+  if (found.length > 0) {
+    throw new Error(
+      `The ${developerText ? 'files' : 'public'} build holds text it must not (README.md, "The public build and the files build"): ${found.join(', ')}`,
+    );
+  }
+}
+
+/**
+ * The licences of the libraries the page's script carries, shipped beside the page under these
+ * names (MapLibre's BSD-3 notice asks for it; zod's MIT notice too).
+ */
+export const LICENCE_FILES = Object.freeze({
+  'licences/maplibre-gl.txt': ['maplibre-gl', 'LICENSE.txt'],
+  'licences/zod.txt': ['zod', 'LICENSE'],
+});
+
+/** A file of an installed package, found as Node finds the package: up from this app. */
+function packageFile(name, file) {
+  for (let dir = APP_DIR; ; dir = dirname(dir)) {
+    const path = join(dir, 'node_modules', name, file);
+    if (existsSync(path)) return path;
+    if (dirname(dir) === dir) throw new Error(`${name}/${file} is not installed`);
+  }
+}
+
 function listFiles(dir, root = dir) {
   const out = [];
   for (const name of readdirSync(dir).sort()) {
@@ -365,7 +423,11 @@ function listFiles(dir, root = dir) {
   return out;
 }
 
-export function wayfindingPlugin({ mapDir, siteDir = null }) {
+/**
+ * `developerText`: true for `vite dev` and the files build, false for the public build
+ * (vite.config.ts), which closeBundle then checks for developer text.
+ */
+export function wayfindingPlugin({ mapDir, siteDir = null, developerText = false }) {
   let outDir = join(APP_DIR, 'dist');
   let isBuild = false;
   return {
@@ -392,6 +454,11 @@ export function wayfindingPlugin({ mapDir, siteDir = null }) {
         return html;
       },
     },
+    generateBundle() {
+      for (const [fileName, [name, file]] of Object.entries(LICENCE_FILES)) {
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(packageFile(name, file)) });
+      }
+    },
     closeBundle() {
       if (!isBuild) return;
       const files = listFiles(outDir);
@@ -400,6 +467,9 @@ export function wayfindingPlugin({ mapDir, siteDir = null }) {
       assertPolicyMeta(html);
       assertNoInlineScript(html);
       assertNoMapFile(files);
+      assertBuildText(files, (file) => readFileSync(join(outDir, file), 'utf8'), developerText);
+      const missing = Object.keys(LICENCE_FILES).filter((file) => !files.includes(file));
+      if (missing.length > 0) throw new Error(`The build must ship ${missing.join(', ')}`);
     },
   };
 }

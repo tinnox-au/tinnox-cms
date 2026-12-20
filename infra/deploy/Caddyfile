@@ -1,7 +1,10 @@
 # Edge for a deployed environment (docs/deployment-plan-2026-11-24.md, section 3.2).
-# Two public origins: the portal, which also carries the API (under /api, so the session
-# cookie is same-origin, and under /player for the players), and the player
-# (prototype-m0.md D7, D17).
+# Three public origins: the portal, which also carries the API (under /api, so the session
+# cookie is same-origin, and under /player for the players), the player
+# (prototype-m0.md D7, D17), and the public map page, which carries the API's /map/v1
+# (docs/wayfinding-plan.md section 6.6).
+# No site has a log directive, so Caddy writes no access log: no visitor's address is kept
+# here (docs/wayfinding-privacy-draft.md; apps/wayfinding-web/src/build-checks.test.ts holds it).
 # Caddy obtains and renews the certificates itself. For a name ending in .localhost it
 # signs them with its own local authority, which is how this file is tried on a laptop.
 {
@@ -28,11 +31,11 @@
 	}
 }
 
+# Two directives, not one block: a block that takes a header away is applied only as a
+# handler writes the answer, so a 404 that Caddy writes itself would carry none of it.
 (every_answer) {
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		-Server
-	}
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
 }
 
 # A built single-page app. Hashed files under /assets never change, and a missing one is
@@ -73,4 +76,45 @@
 {$PLAYER_HOST} {
 	import every_answer
 	import static_app /srv/player
+}
+
+# The public map page (docs/wayfinding-plan.md sections 6.4 and 6.6). Its headers are sent on
+# every answer of the page, its files and the 404 for a missing one: the whole
+# Content-Security-Policy, because MapLibre's worker takes its policy from its own answer, not
+# from the page's <meta> policy, and the permissions the page needs. The same set, word for
+# word, as SECURITY_HEADERS of apps/wayfinding-web/build/wayfinding-plugin.mjs;
+# src/build-checks.test.ts there reads this block and fails when they differ.
+(map_page_headers) {
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+	}
+}
+
+# It forwards exactly /map/v1/* to the API, the page's one call (POST /map/v1/open); the portal
+# host does not. The API's answers keep the API's own headers, as on the portal host, and are
+# compressed here. Everything else is the page's build: the page at /, its hashed files and the
+# licences. A path with no file is a plain 404, never the page (no try_files) and never a
+# redirect (disable_canonical_uris): the page has no routes, and reads a 404 as "no file".
+{$MAP_HOST} {
+	import every_answer
+	encode zstd gzip
+	handle /map/v1/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		import map_page_headers
+		root * /srv/map
+		@hashed path /assets/*
+		@other not path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header @other Cache-Control "no-cache"
+		file_server {
+			disable_canonical_uris
+		}
+	}
 }

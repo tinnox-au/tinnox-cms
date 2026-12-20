@@ -17,14 +17,25 @@ import { wayfindingLogosPlugin } from './build/wayfinding-logos.mjs';
 // beside it) from WAYFINDING_DEV_SITE_DIR when set, and sets the
 // security headers, the Content-Security-Policy among them, on every response; the build contains
 // no map.
-export default defineConfig(({ mode }) => {
+//
+// Two builds (README.md, "The public build and the files build"): `vite build` is the public
+// page, with no files mode and no list of the checker's findings; `vite build --mode files`
+// (`npm run build:files`) keeps both, for trying map files on a phone. `vite dev` has both.
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'WAYFINDING_');
+  const developerText = command === 'serve' || mode === 'files';
   const mapDir = resolveDevMapDir(env.WAYFINDING_DEV_MAP_DIR);
   const siteDir = resolveDevSiteDir(env.WAYFINDING_DEV_SITE_DIR);
   const proxy = devApiProxy(resolveDevApiOrigin(env.WAYFINDING_DEV_API));
   return {
     // The logos first: the plugin's own /map/ handler answers any other /map/ path with a 404.
-    plugins: [wayfindingLogosPlugin({ siteDir }), wayfindingPlugin({ mapDir, siteDir })],
+    plugins: [
+      wayfindingLogosPlugin({ siteDir }),
+      wayfindingPlugin({ mapDir, siteDir, developerText }),
+    ],
+    // Read by src/developer-text.ts; a literal in the build, so the public build drops the code
+    // behind it (the plugin checks that it did).
+    define: { 'import.meta.env.WAYFINDING_DEVELOPER_TEXT': JSON.stringify(developerText) },
     // Every `zod` import goes through src/zodJitless.ts (no `new Function` probe, see there).
     resolve: {
       alias: [
@@ -44,6 +55,14 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit: 0,
       // MapLibre alone is about 1.1 MB minified (350 kB gzipped); one page, one script.
       chunkSizeWarningLimit: 1600,
+      // The contracts and the domain rules are plain definitions, so a module of theirs that the
+      // page imports nothing from is left out: without this the bundle carried every route and
+      // role table of the portal (the plugin's closeBundle checks that it does not).
+      rollupOptions: {
+        treeshake: {
+          moduleSideEffects: (id: string) => !/\/packages\/(contracts|domain)\/src\//.test(id),
+        },
+      },
     },
   };
 });
