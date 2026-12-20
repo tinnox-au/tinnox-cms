@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 129
+next_id: 130
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -49,6 +49,7 @@ None.
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | proposed | - | 18 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
+| CMS-129 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | proposed | - | 20 Dec |
 
 ## To do
 
@@ -681,3 +682,6 @@ Merged with every check green. Dependabot accepted the config: all four ecosyste
 
 **Evidence**
 Merged with all 17 checks green; Dependabot now ignores major updates of @types/node, the images' node and postgres.
+
+### CMS-129
+from: CMS-123
