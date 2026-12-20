@@ -299,6 +299,7 @@ describe('scripts/seed.ts', () => {
             screens: row.screens,
             startsAt: row.starts_at.getTime(),
             endsAt: row.ends_at.getTime(),
+            trial: false,
           },
         ],
         row.now.getTime(),

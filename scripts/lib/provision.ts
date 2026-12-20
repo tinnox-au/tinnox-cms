@@ -1010,13 +1010,14 @@ async function licenceReport(
     screens: row.screens,
     startsAt: row.starts_at.getTime(),
     endsAt: row.ends_at.getTime(),
+    trial: row.reason === 'trial',
   }));
   const state = licenceStateOf(grants, now);
   const lines = [
     `Organisation ${JSON.stringify(printable(org.name))} (${org.id}): ${plural(rows.length, 'licence')}.`,
   ];
   for (const [index, row] of rows.entries()) {
-    const grant = grants[index] ?? { screens: row.screens, startsAt: 0, endsAt: 0 };
+    const grant = grants[index] ?? { screens: row.screens, startsAt: 0, endsAt: 0, trial: false };
     const status = licenceStatusOf(grant, now);
     const days =
       status === 'void'

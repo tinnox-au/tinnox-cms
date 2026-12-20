@@ -78,6 +78,9 @@ export function licenceGrantOf(row: LicenceRow): LicenceGrant {
     screens: row.screens,
     startsAt: epochOf(row.starts_at, 'starts_at'),
     endsAt: epochOf(row.ends_at, 'ends_at'),
+    // The API cannot read the reason until migration 0029 grants it (docs/licence-trials-design.md
+    // section 4.4, slice T4), and no row can have the reason `trial` before 0029.
+    trial: false,
   };
 }
 

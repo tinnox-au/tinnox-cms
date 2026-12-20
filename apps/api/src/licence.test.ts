@@ -62,6 +62,7 @@ describe('licenceGrantOf', () => {
       screens: 7,
       startsAt: at(-10).getTime(),
       endsAt: at(20).getTime(),
+      trial: false,
     });
   });
 

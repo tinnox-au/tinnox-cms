@@ -52,6 +52,18 @@ export const LICENCE_SCREENS_MAX = 10000;
  */
 export const LICENCE_TERM_MAX_DAYS = 3660;
 
+/**
+ * Most screens a trial gives; a trial gives 1 to this many (docs/licence-trials-design.md section
+ * 3.2). Twin of `licence_grant_trial_screens` (0029).
+ */
+export const LICENCE_TRIAL_SCREENS_MAX = 5;
+
+/**
+ * The lengths of a trial staff may grant, in Sydney days after the day it starts (section 3.3).
+ * The longest is also how far `licence-end --until` may move a trial's last day.
+ */
+export const LICENCE_TRIAL_DAYS = [7, 30] as const;
+
 /** Most licences the session summary lists: the newest (spec 6.4). */
 export const LICENCE_SUMMARY_MAX = 50;
 

@@ -21,12 +21,22 @@ const screensArb = fc.integer({ min: 1, max: LICENCE_SCREENS_MAX });
 
 /** Any licence the table can hold: `endsAt >= startsAt`, so some are void. */
 export const grantArb: fc.Arbitrary<LicenceGrant> = fc
-  .tuple(screensArb, instantArb, fc.integer({ min: 0, max: SPAN }))
-  .map(([screens, startsAt, length]) => ({ screens, startsAt, endsAt: startsAt + length * STEP }));
+  .tuple(screensArb, instantArb, fc.integer({ min: 0, max: SPAN }), fc.boolean())
+  .map(([screens, startsAt, length, trial]) => ({
+    screens,
+    startsAt,
+    endsAt: startsAt + length * STEP,
+    trial,
+  }));
 
 /** A void licence, including one whose end is before its start (never written, but harmless). */
 export const voidGrantArb: fc.Arbitrary<LicenceGrant> = fc
-  .tuple(screensArb, instantArb, fc.integer({ min: 0, max: SPAN }))
-  .map(([screens, startsAt, back]) => ({ screens, startsAt, endsAt: startsAt - back * STEP }));
+  .tuple(screensArb, instantArb, fc.integer({ min: 0, max: SPAN }), fc.boolean())
+  .map(([screens, startsAt, back, trial]) => ({
+    screens,
+    startsAt,
+    endsAt: startsAt - back * STEP,
+    trial,
+  }));
 
 export const grantsArb: fc.Arbitrary<LicenceGrant[]> = fc.array(grantArb, { maxLength: 8 });
