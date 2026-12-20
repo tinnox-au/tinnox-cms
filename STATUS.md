@@ -82,7 +82,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
-| CMS-126 | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | Michael 20 Dec | #229 | 20 Dec |
 
 ## Done, last 14 days
 
@@ -91,6 +90,7 @@ None.
 | CMS-130 | 20 Dec | Wayfinding e2e publish check matches the public title exactly: e2e part 2 failed on every PR since PR 232 | #244 |
 | CMS-128 | 20 Dec | Dependabot offers no major PostgreSQL, Node image or @types/node updates; a runtime major stays a decision | #238 |
 | CMS-127 | 20 Dec | Dependabot version updates: weekly grouped PRs for npm, actions, base and compose images, with a 7-day cooldown on new releases | #230 |
+| CMS-126 | 20 Dec | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | #229 |
 | CMS-125 | 20 Dec | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | #227 |
 | CMS-124 | 20 Dec | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
 | CMS-122 | 20 Dec | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
@@ -676,6 +676,11 @@ Merged with every check green. The summary merged both parts: 103 files and 1,99
 
 **Evidence**
 Merged with all 15 checks green. Integration halves took 5.4 and 6.8 minutes (were 4.6 and 10.2); the merge held 103 files and 1,994 tests with the floor checked.
+
+### CMS-126
+
+**Evidence**
+sast.yml runs report-only on every PR since 20 Dec; PR 241's CodeQL checks ran and passed
 
 ### CMS-127
 
