@@ -27,6 +27,11 @@ export const API_ERROR_CODES = [
   // Never 403: the refusal is about the organisation's licence, not the caller's role.
   'licence_required',
   'licence_limit_reached',
+  // 409 of an emergency message to a screen the licence limits (shared decision 5 of the later
+  // licence phases; docs/licence-parked-screens-design.md section 3.12): in try-out, while
+  // locked, or to a parked screen, only the highest severity, at most 60 minutes, at most 3 in
+  // 24 hours.
+  'licence_restricted',
   // 409 of a whole-document PUT (playlist, schedule, layout) whose `expectedUpdatedAt` is not the
   // stored version: someone saved the document after the edit started, and nothing was changed
   // (D24, adoption plan step 41c). The client keeps its draft and offers the current version.
@@ -93,6 +98,7 @@ export const STATUS_OF = Object.freeze({
   last_owner: 409,
   licence_required: 409,
   licence_limit_reached: 409,
+  licence_restricted: 409,
   stale: 409,
   publication_rejected: 422,
   report_too_large: 422,

@@ -69,7 +69,7 @@ import type { AppContext } from './context.ts';
 import { bigintToNumber } from './db-helpers.ts';
 import { HttpError, parseInput } from './errors.ts';
 import { contentRectOf } from './display-state.ts';
-import { readLicenceState } from './licence.ts';
+import { readParking, screenParkedMessage, type Parking } from './licence.ts';
 import { MEDIA_WINDOW_COLUMNS } from './media/rows.ts';
 import { webPagesSwitchedOn } from './web-page-rows.ts';
 
@@ -1018,7 +1018,9 @@ export async function assessDisplays<T extends OrgReadTx>(
 
 /**
  * The push plan of the organisation: one assessment per display, in the order
- * of the display list. At most `ABSOLUTE.maxListItems` displays are assessed.
+ * of the display list. At most `ABSOLUTE.maxListItems` displays are assessed. A parked screen
+ * with content assigned is `blocked` with the one issue `screen_parked`, so it is not pending
+ * (parkAssessment; docs/licence-parked-screens-design.md section 3.3).
  */
 export async function loadPushPlan(tx: OrgReadTx, ctx: AppContext): Promise<DisplayAssessment[]> {
   const { rows } = await tx.query<DisplayPlanRow>(
@@ -1028,7 +1030,38 @@ export async function loadPushPlan(tx: OrgReadTx, ctx: AppContext): Promise<Disp
      LIMIT $1`,
     [ABSOLUTE.maxListItems],
   );
-  return assessDisplays(tx, ctx, rows, { lock: false, keepDraft: false });
+  const assessments = await assessDisplays(tx, ctx, rows, { lock: false, keepDraft: false });
+  const parking = await readParking(tx, ctx.now());
+  return assessments.map((assessment) => parkAssessment(assessment, parking));
+}
+
+/** Where the one licence issue of a screen's content is reported: what is assigned, as a whole. */
+export function contentPathOf(assessment: {
+  readonly schedule: unknown;
+  readonly layout: unknown;
+}): 'playlist' | 'schedule' | 'layout' {
+  return assessment.layout !== null
+    ? 'layout'
+    : assessment.schedule !== null
+      ? 'schedule'
+      : 'playlist';
+}
+
+/**
+ * A display's assessment as the push plan shows it while it is parked (section 3.3): `blocked`
+ * with the one issue `screen_parked`, and no draft, whatever the content would have made; a
+ * screen with nothing assigned stays `nothing_assigned`. Any other display is returned as it is.
+ */
+export function parkAssessment(assessment: DisplayAssessment, parking: Parking): DisplayAssessment {
+  if (assessment.state === 'nothing_assigned' || !parking.parked.has(assessment.display.id)) {
+    return assessment;
+  }
+  return {
+    ...assessment,
+    state: 'blocked',
+    draft: null,
+    issues: parkedIssues(parking, assessment.display.id, contentPathOf(assessment)),
+  };
 }
 
 /** How many displays a push would act on: the rows in `never_pushed` or `changes`. */
@@ -1150,12 +1183,12 @@ export async function createPublication(
 }
 
 /**
- * What a publication is refused for by the organisation's licences
+ * What a publication is refused for by the organisation's licence state
  * (docs/licence-phase-1-build-spec.md section 6.3): nothing while the organisation is active, and
  * otherwise one issue, `licence_required` with the read-only rule's sentence for its state. A
  * try-out or locked organisation publishes nothing whatever its content, so the content is not
- * judged and this is the only issue. The state alone decides, not the screen count: an
- * organisation over its screen limit still publishes to every connected screen (RES-138).
+ * judged and this is the only issue. The state alone decides here; over the screen limit, a
+ * parked screen is refused by parkedIssues (docs/licence-parked-screens-design.md section 3.3).
  * `path` names what was to be published, a playlist, or a schedule or a layout as a whole (the
  * paths of PushIssueSchema).
  */
@@ -1170,19 +1203,46 @@ export function licenceIssuesOf(
 }
 
 /**
- * licenceIssuesOf for the organisation of `tx` by the API's clock, as the read-only gate and the
- * pairing claim judge it. Read inside the publication's own change, after the key's replay (a
- * repeat of a publication already made answers as before) and after the display and its content
- * were found under row-level security (404 first, so a refusal row names only the organisation's
- * own objects). No lock (RES-136): tinnox_app holds SELECT alone on licence_grant (0026).
+ * What a publication to `displayId` is refused for because the screen is parked
+ * (docs/licence-parked-screens-design.md section 3.3): nothing unless it is, and otherwise one
+ * issue, `screen_parked`, with the numbers that park it. No fault of the content, so it is the
+ * only issue, at `path`, as `licence_required` is.
  */
-export async function readLicenceIssues(
+export function parkedIssues(
+  parking: Parking,
+  displayId: string,
+  path: 'playlist' | 'schedule' | 'layout',
+): PublishIssue[] {
+  if (!parking.parked.has(displayId)) return [];
+  return [
+    {
+      index: null,
+      code: 'screen_parked',
+      message: screenParkedMessage(parking.inUse.length, parking.state.limit),
+      path,
+    },
+  ];
+}
+
+/**
+ * What a publication to `displayId` is refused for by the organisation's licences, by the API's
+ * clock, as the read-only gate and the pairing claim judge them: licenceIssuesOf for a try-out or
+ * locked organisation, else parkedIssues for a parked screen, else nothing. Read inside the
+ * publication's own change, after the key's replay (a repeat of a publication already made
+ * answers as before) and after the display and its content were found under row-level security
+ * (404 first, so a refusal row names only the organisation's own objects). No lock (RES-136,
+ * accepted for upload, publish, push and the parked decision by Michael on 2026-12-18): tinnox_app
+ * holds SELECT alone on licence_grant (0026).
+ */
+export async function readLicenceIssuesFor(
   tx: OrgReadTx,
   ctx: AppContext,
+  displayId: string,
   path: 'playlist' | 'schedule' | 'layout',
 ): Promise<PublishIssue[]> {
-  const { state } = await readLicenceState(tx, ctx.now());
-  return licenceIssuesOf(state, path);
+  const parking = await readParking(tx, ctx.now());
+  const refused = licenceIssuesOf(parking.state.state, path);
+  return refused.length > 0 ? refused : parkedIssues(parking, displayId, path);
 }
 
 /**

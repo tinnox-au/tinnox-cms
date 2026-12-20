@@ -118,6 +118,11 @@
       "file": "0027_wayfinding_maps.sql",
       "test": "packages/db/test/migration-0027.integration.test.ts",
       "reason": "It changes no existing row, constraint or grant: it adds one column to organization, wayfinding_enabled, false for every organisation, five empty tenant tables (wayfinding_map, wayfinding_map_version, wayfinding_link, wayfinding_closure and wayfinding_link_day) and one read-only function, sec.wayfinding_link_by_token_hash. The test upgrades a database at 0026 seeded by every level (organisations with sites and members), checks that no organisation, site or member changed and that no organisation is switched on, and then judges the grants, isolation and constraints of the new tables and which addresses the function answers."
+    },
+    {
+      "file": "0028_displays_in_use.sql",
+      "test": "packages/db/test/migration-0028.integration.test.ts",
+      "reason": "It changes no row, column, constraint or grant on a table: it adds one read-only function, sec.displays_in_use. The test upgrades a database at 0027 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation, display, player registration or pairing session changed, that the new function returns exactly the displays sec.screens_in_use counts for each organisation those levels left (live players only: migration 0012 cancelled every claim the levels could still complete, so no claim of theirs is counted), and then judges its definition and grant. Claims, case by case, are held by packages/db/test/sec.integration.test.ts, where every count of sec.screens_in_use is also checked against it."
     }
   ]
 }

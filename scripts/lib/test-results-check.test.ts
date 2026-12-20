@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createVitest } from 'vitest/node';
-import ResultsReporter from '../vitest-results-reporter.ts';
+import ResultsReporter, { type ResultsReporterOptions } from '../vitest-results-reporter.ts';
 import { repoRoot } from './env.ts';
 import {
   type AllowEntry,
@@ -16,13 +16,16 @@ import {
   e2eVerdict,
   filteredRun,
   jobSummary,
+  mergedRunFindings,
   PLAYWRIGHT_SUITES,
   parseAllowlist,
   parseCounts,
   parseGateArguments,
   playwrightTests,
+  type VitestCase,
   vitestCountFindings,
   vitestFindings,
+  vitestFlakyVerdict,
 } from './test-results-check.ts';
 
 // Trimmed from real reports of Playwright 1.65.1 on 2026-11-23 (see the header). Only the
@@ -435,6 +438,17 @@ describe('e2eVerdict', () => {
     expect(verdict.allowed).toEqual([]);
   });
 
+  it('leaves the Vitest entries to the results reporter, so they are never stale here', () => {
+    const vitest = entry({ test: '[unit] scripts/lib/a.test.ts > case', result: 'flaky' });
+    const verdict = e2eVerdict(
+      PASSED,
+      new Map([['12-layouts-portal.spec.ts', 2]]),
+      [vitest],
+      TODAY,
+    );
+    expect(verdict.blocking).toEqual([]);
+  });
+
   it('refuses the same entry twice', () => {
     const blocking = e2eVerdict(SHAPES, SPEC_02, [entry(), entry()], TODAY).blocking;
     expect(blocking).toContain(
@@ -577,6 +591,7 @@ describe('vitestFindings', () => {
     name: 'group > case',
     mode: 'run',
     hookFailed: false,
+    flaky: false,
   };
 
   it('names a test skipped or todo at run time, and one that never started', () => {
@@ -599,6 +614,102 @@ describe('vitestFindings', () => {
     expect(vitestFindings([{ ...base, state: 'skipped', hookFailed: true }])).toEqual([
       '[unit] scripts/lib/a.test.ts > group > case did not run: a beforeAll hook or the file failed before it (U-15). Fix that failure; the runner output above names it. The test itself needs no change.',
     ]);
+  });
+});
+
+describe('vitestFlakyVerdict (the quarantine)', () => {
+  const test = (overrides: Partial<VitestCase> = {}): VitestCase => ({
+    project: 'unit',
+    file: 'scripts/lib/a.test.ts',
+    name: 'group > case',
+    state: 'passed',
+    mode: 'run',
+    hookFailed: false,
+    flaky: true,
+    ...overrides,
+  });
+  const ID = '[unit] scripts/lib/a.test.ts > group > case';
+  const quarantine = (overrides: Partial<AllowEntry> = {}): AllowEntry =>
+    entry({ test: ID, result: 'flaky', reason: 'waits on a timer', ...overrides });
+  const UNIT = new Set(['unit']);
+
+  it('fails a test that passed only on a retry, with the entry that would quarantine it', () => {
+    const { blocking, allowed } = vitestFlakyVerdict([test()], [], TODAY, UNIT);
+    expect(allowed).toEqual([]);
+    expect(blocking).toHaveLength(1);
+    expect(blocking[0]).toMatch(
+      /^\[unit\] scripts\/lib\/a\.test\.ts > group > case failed, then passed on a retry: a flaky test is a red run \(U-15\)\. Fix the race or the wait\. If it cannot be fixed in this change, quarantine it instead of running the job again: add \{"test":"\[unit\] scripts\/lib\/a\.test\.ts > group > case","result":"flaky",/,
+    );
+    expect(blocking[0]).toContain('to the "entries" of tests/skip-allowlist.json.');
+  });
+
+  it('tells a property test that its first try may have found a failing case', () => {
+    const [line] = vitestFlakyVerdict(
+      [test({ file: 'packages/domain/src/a.property.test.ts' })],
+      [],
+      TODAY,
+      UNIT,
+    ).blocking;
+    expect(line).toContain('Replay that seed before calling it flaky.');
+  });
+
+  it('leaves alone a test that passed on its first try, and one that failed every try', () => {
+    expect(
+      vitestFlakyVerdict(
+        [test({ flaky: false }), test({ flaky: false, state: 'failed' })],
+        [],
+        TODAY,
+        UNIT,
+      ),
+    ).toEqual({ blocking: [], allowed: [] });
+  });
+
+  it('lets an entry in date quarantine the flaky test, and says so', () => {
+    expect(vitestFlakyVerdict([test()], [quarantine()], TODAY, UNIT)).toEqual({
+      blocking: [],
+      allowed: [`${ID}: flaky, allowed until 2026-12-20, owner Michael Fu: waits on a timer`],
+    });
+  });
+
+  it.each([
+    [{ result: 'did-not-run' }, '"result" must be "flaky" for a Vitest test'],
+    [{ owner: '' }, 'test, owner and reason are required'],
+    [{ reviewBy: '2026-11-22' }, 'passed its review date 2026-11-22'],
+    [{ reviewBy: '2027-02-22' }, 'reviewBy 2027-02-22 is more than 90 days ahead'],
+    [
+      { test: '[integration] apps/api/test/a.integration.test.ts > case' },
+      '"[integration]" is not a project that tries a failed test again in CI (unit, process, component;',
+    ],
+    [{ test: '[unit] scripts/lib/gone.test.ts > case' }, 'names no test of this run'],
+  ])('refuses an entry with %j, and quarantines nothing with it', (overrides, message) => {
+    const { blocking, allowed } = vitestFlakyVerdict(
+      [test()],
+      [quarantine(overrides)],
+      TODAY,
+      UNIT,
+    );
+    expect(blocking.some((line) => line.includes(message))).toBe(true);
+    expect(allowed).toEqual([]);
+  });
+
+  it('refuses the same entry twice', () => {
+    expect(
+      vitestFlakyVerdict([test()], [quarantine(), quarantine()], TODAY, UNIT).blocking,
+    ).toEqual([`tests/skip-allowlist.json entry "${ID}": listed twice for "flaky"`]);
+  });
+
+  it('calls an entry stale only when its project ran in full, and judges its date in every run', () => {
+    const gone = quarantine({ test: '[unit] scripts/lib/gone.test.ts > case' });
+    expect(vitestFlakyVerdict([], [gone], TODAY, new Set()).blocking).toEqual([]);
+    expect(
+      vitestFlakyVerdict([], [{ ...gone, reviewBy: '2026-11-01' }], TODAY, new Set()).blocking,
+    ).toEqual([
+      'tests/skip-allowlist.json entry "[unit] scripts/lib/gone.test.ts > case" passed its review date 2026-11-01: fix the test and remove the entry, or renew it with a new date',
+    ]);
+  });
+
+  it('leaves the Playwright entries to the e2e gate', () => {
+    expect(vitestFlakyVerdict([], [entry()], TODAY, UNIT)).toEqual({ blocking: [], allowed: [] });
   });
 });
 
@@ -650,6 +761,20 @@ describe('vitestCountFindings', () => {
   });
 });
 
+describe('mergedRunFindings', () => {
+  it('fails a project the merged reports hold only some files of, and passes a whole one', () => {
+    expect(
+      mergedRunFindings([
+        { project: 'integration', ran: 52, files: 103 },
+        { project: 'unit', ran: 10, files: 10 },
+      ]),
+    ).toEqual([
+      "[integration] the merged reports hold 52 of its 103 test files: a part's report is missing, so that part's tests and the floor of tests/test-counts.json went unchecked (U-15). Run the part that did not report again; this check passes only on the reports of every part.",
+    ]);
+    expect(mergedRunFindings([{ project: 'integration', ran: 103, files: 103 }])).toEqual([]);
+  });
+});
+
 // Runs a real Vitest instance over throwaway files, so the reporter is proven against the
 // objects Vitest 5 really hands it. Starting Vitest is a cold start a busy CI runner can
 // stretch past the 5 s default.
@@ -664,6 +789,7 @@ describe('the Vitest results reporter', { timeout: 30_000 }, () => {
     floors: ReadonlyMap<string, number>,
     filters: string[] = [],
     options: Parameters<typeof createVitest>[1] = {},
+    reporter: ResultsReporterOptions = {},
   ): Promise<string[]> {
     // The real path: on macOS the temporary folder is behind the /var link, and Vitest matches
     // a location filter against the resolved path.
@@ -680,7 +806,14 @@ describe('the Vitest results reporter', { timeout: 30_000 }, () => {
           config: false,
           globals: true,
           watch: false,
-          reporters: [new ResultsReporter({ fail: (findings) => found.push(...findings), floors })],
+          reporters: [
+            new ResultsReporter({
+              fail: (findings) => found.push(...findings),
+              floors,
+              allowlist: [],
+              ...reporter,
+            }),
+          ],
           ...options,
         },
         {},
@@ -786,6 +919,7 @@ describe('the Vitest results reporter', { timeout: 30_000 }, () => {
       const reporter = new ResultsReporter({
         fail: (findings) => found.push(findings),
         floors: new Map([['', 3]]),
+        allowlist: [],
       });
       const vitest = await createVitest(
         'test',
@@ -808,6 +942,127 @@ describe('the Vitest results reporter', { timeout: 30_000 }, () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  // A test that fails on its first try and passes on the second, in a project named as the
+  // repository's unit project, retried as CI retries it.
+  const FLAKES_ONCE = {
+    'flaky.test.js': [
+      'let tries = 0;',
+      "test('flakes once', () => { tries += 1; if (tries === 1) throw new Error('first try'); });",
+      "test('passes', () => {});",
+    ],
+  };
+  const RETRIED = { name: 'unit', retry: 2 };
+  const FLAKY_ID = '[unit] flaky.test.js > flakes once';
+
+  it('fails a test that passed only on a retry, which Vitest itself passes', async () => {
+    const found = await findingsOf(FLAKES_ONCE, new Map([['unit', 2]]), [], RETRIED);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(
+      new RegExp(`^\\[unit\\] flaky\\.test\\.js > flakes once failed, then passed on a retry`),
+    );
+  });
+
+  it('passes it when tests/skip-allowlist.json quarantines it, and lists it as quarantined', async () => {
+    const quarantined: string[] = [];
+    const found = await findingsOf(FLAKES_ONCE, new Map([['unit', 2]]), [], RETRIED, {
+      allowlist: [entry({ test: FLAKY_ID, result: 'flaky', reason: 'a timer' })],
+      today: TODAY,
+      quarantined: (lines) => quarantined.push(...lines),
+    });
+    expect(found).toEqual([]);
+    expect(quarantined).toEqual([
+      `${FLAKY_ID}: flaky, allowed until 2026-12-20, owner Michael Fu: a timer`,
+    ]);
+  });
+  /**
+   * Runs `files` in `count` parts (`--shard`), each writing a blob report as a part of the
+   * integration job does, then merges the reports with the reporter as that job's summary does
+   * (`vitest --merge-reports`) and returns its findings. `lost` names parts whose report is not
+   * written, as when a part's upload went missing.
+   */
+  async function mergedFindingsOf(
+    files: Record<string, string[]>,
+    floors: ReadonlyMap<string, number>,
+    count: number,
+    lost: readonly number[] = [],
+  ): Promise<string[]> {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tinnox-results-')));
+    const blobs = join(dir, 'blobs');
+    try {
+      for (const [name, lines] of Object.entries(files)) {
+        writeFileSync(join(dir, name), lines.join('\n'));
+      }
+      for (let index = 1; index <= count; index += 1) {
+        if (lost.includes(index)) continue;
+        const part = await createVitest(
+          'test',
+          {
+            root: dir,
+            config: false,
+            globals: true,
+            watch: false,
+            shard: `${String(index)}/${String(count)}`,
+            reporters: [
+              ['blob', { outputFile: join(blobs, `blob-${String(index)}-${String(count)}.json`) }],
+            ],
+          },
+          {},
+        );
+        try {
+          await part.start();
+        } finally {
+          await part.close();
+        }
+      }
+      const found: string[] = [];
+      const merge = await createVitest(
+        'test',
+        {
+          root: dir,
+          config: false,
+          globals: true,
+          watch: false,
+          mergeReports: blobs,
+          reporters: [
+            new ResultsReporter({
+              fail: (findings) => found.push(...findings),
+              floors,
+              allowlist: [],
+            }),
+          ],
+        },
+        {},
+      );
+      try {
+        await merge.mergeReports();
+      } finally {
+        await merge.close();
+      }
+      return found;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // Two files of two tests: --shard=1/2 runs one, --shard=2/2 the other.
+  const IN_PARTS = {
+    'a.test.js': ["test('a1', () => {});", "test('a2', () => {});"],
+    'b.test.js': ["test('b1', () => {});", "test('b2', () => {});"],
+  };
+
+  it('counts the floor over the merged reports of every part, as a whole run', async () => {
+    expect(await mergedFindingsOf(IN_PARTS, new Map([['', 4]]), 2)).toEqual([]);
+    expect(await mergedFindingsOf(IN_PARTS, new Map([['', 5]]), 2)).toEqual([
+      '[] holds 4 test(s), tests/test-counts.json expects at least 5 (U-15): a describe, a loop over no cases or a file that no longer loads dropped tests. Bring them back; if the drop is deliberate, lower "" under "vitest" in tests/test-counts.json in the same change',
+    ]);
+  });
+
+  it("fails merged reports that lack a part's report, which would otherwise skip the floor", async () => {
+    expect(await mergedFindingsOf(IN_PARTS, new Map([['', 5]]), 2, [2])).toEqual([
+      "[] the merged reports hold 1 of its 2 test files: a part's report is missing, so that part's tests and the floor of tests/test-counts.json went unchecked (U-15). Run the part that did not report again; this check passes only on the reports of every part.",
+    ]);
   });
 });
 

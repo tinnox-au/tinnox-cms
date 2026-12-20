@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { CI_WORKFLOW, checkCiWorkflow } from './ci-workflow-check.ts';
 import { repoRoot } from './env.ts';
 
-// The smallest workflow that holds every condition, with two parts; each case below breaks one.
+// The smallest workflow that holds every condition: the quality job in two parts and the
+// integration tests in a matrix of two; each case below breaks one. `swap` changes a line's first
+// occurrence, so a line both summaries share is the quality job's.
 const GOOD = [
   'on:',
   '  push:',
@@ -29,11 +31,27 @@ const GOOD = [
   '        env:',
   "          PARTS: ${{ join(needs.*.result, ' ') }}",
   '        run: test "$PARTS" = "success success"',
-  '  integration:',
-  '    needs: [quality]',
+  '  integration-part:',
+  '    strategy:',
+  '      matrix:',
+  '        part: [1, 2]',
   '    runs-on: ubuntu-24.04',
   '    steps:',
-  '      - run: npm run test:integration',
+  '      - run: npm run test:integration -- --shard="$VITEST_SHARD"',
+  '        env:',
+  '          VITEST_SHARD: ${{ matrix.part }}/2',
+  '  integration:',
+  '    name: Integration and security-boundary tests (PostgreSQL, API, media worker)',
+  '    needs: integration-part',
+  '    if: ${{ always() }}',
+  '    runs-on: ubuntu-24.04',
+  '    steps:',
+  '      - if: ${{ !cancelled() }}',
+  '        run: npx vitest --merge-reports',
+  '      - if: ${{ always() }}',
+  '        env:',
+  "          PARTS: ${{ join(needs.*.result, ' ') }}",
+  '        run: test "$PARTS" = success',
 ];
 
 const check = (lines: string[]): string[] => checkCiWorkflow(lines.join('\n'));
@@ -43,7 +61,7 @@ const swap = (from: string, to: string[]): string[] => {
   return [...GOOD.slice(0, index), ...to, ...GOOD.slice(index + 1)];
 };
 
-describe('checkCiWorkflow (the quality job in parts, 19 December 2026)', () => {
+describe('checkCiWorkflow (the quality job in parts, 19 December 2026; the integration tests, 20 December)', () => {
   it('passes the shape the ruleset on main depends on', () => {
     expect(check(GOOD)).toEqual([]);
     // A bare `if:` is the same expression.
@@ -128,7 +146,7 @@ describe('checkCiWorkflow (the quality job in parts, 19 December 2026)', () => {
       expect.stringMatching(/job quality: needs a step with/),
     ]);
     const start = GOOD.indexOf('  quality:');
-    const end = GOOD.indexOf('  integration:');
+    const end = GOOD.indexOf('  integration-part:');
     expect(check([...GOOD.slice(0, start), ...GOOD.slice(end)])).toEqual([
       expect.stringMatching(/has no job "quality"/),
     ]);
@@ -149,6 +167,58 @@ describe('checkCiWorkflow (the quality job in parts, 19 December 2026)', () => {
         swap('      - run: npm test', ['      - run: npm test', '    continue-on-error: true']),
       ),
     ).toEqual([finding]);
+  });
+
+  it('holds the integration tests in parts as it holds the quality job (20 December 2026)', () => {
+    expect(
+      check(
+        swap('    name: Integration and security-boundary tests (PostgreSQL, API, media worker)', [
+          '    name: Integration tests, part ${{ matrix.part }}',
+        ]),
+      ),
+    ).toEqual([
+      expect.stringMatching(
+        /job integration: its name must be exactly "Integration and security-boundary tests \(PostgreSQL, API, media worker\)"/,
+      ),
+    ]);
+    expect(check(swap('    needs: integration-part', []))).toEqual([
+      expect.stringMatching(
+        /job integration: must need every part of the integration tests \(the jobs whose id starts with "integration-": integration-part\)/,
+      ),
+    ]);
+    expect(check(swap('        part: [1, 2]', ['        part: [1, 2]', '    if: false']))).toEqual([
+      expect.stringMatching(
+        /job integration-part: a part of the integration tests has no `if:`, `needs` or `continue-on-error`/,
+      ),
+    ]);
+    const start = GOOD.indexOf('  integration:');
+    expect(check(GOOD.slice(0, start))).toEqual([
+      expect.stringMatching(/has no job "integration": .* the parts of the integration tests/),
+    ]);
+  });
+
+  it("fails job integration without a merge of the parts' reports that only a cancellation skips", () => {
+    const finding = `${CI_WORKFLOW}: job integration: needs a step that runs \`npx vitest --merge-reports\`, with no \`continue-on-error\` and no \`if:\` but \`\${{ !cancelled() }}\` or \`\${{ always() }}\`: the merged reports are where the floor of tests/test-counts.json is counted over every part, and where a part's missing report fails. Restore it.`;
+    const merge = GOOD.indexOf('      - if: ${{ !cancelled() }}');
+    expect(check([...GOOD.slice(0, merge), ...GOOD.slice(merge + 2)])).toEqual([finding]);
+    expect(
+      check(
+        swap('        run: npx vitest --merge-reports', [
+          '        run: npx vitest --merge-reports',
+          '        continue-on-error: true',
+        ]),
+      ),
+    ).toEqual([finding]);
+    expect(
+      check(swap('      - if: ${{ !cancelled() }}', ['      - if: ${{ failure() }}'])),
+    ).toEqual([finding]);
+    expect(
+      check(swap('        run: npx vitest --merge-reports', ['        run: npx vitest run'])),
+    ).toEqual([finding]);
+    // Running it always, or with no condition, keeps it.
+    expect(check(swap('      - if: ${{ !cancelled() }}', ['      - if: ${{ always() }}']))).toEqual(
+      [],
+    );
   });
 
   it('passes the repository workflow', () => {

@@ -774,6 +774,15 @@
   display: none;
 }
 
+/* ---------- ScreenLicencePills (parked screens) ---------- */
+
+.tx-shared-licence-pills {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
+
 /* ---------- ScreenStatusPill, PushStatePill ---------- */
 
 .tx-shared-status {

@@ -318,8 +318,8 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
 
   // It belongs in this one only when it needs the organisation and changes nothing: the handle
   // of readOrg serves it, and so does an OrgTx, which is one too (SCR-34).
-  it('what needs the organisation and only reads takes an OrgReadTx: the count of screens in use', () => {
-    expectTypeOf<Taking<Wrappers, OrgReadTx>>().toEqualTypeOf<'screensInUse'>();
+  it('what needs the organisation and only reads takes an OrgReadTx: the count of screens in use, and which they are', () => {
+    expectTypeOf<Taking<Wrappers, OrgReadTx>>().toEqualTypeOf<'screensInUse' | 'displaysInUse'>();
   });
 
   it('what changes data before the organisation is known, and the unscoped audit writer, take a PreOrgTx', () => {
@@ -394,6 +394,11 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       await sec.screensInUse(read, 'a-display-id');
       // @ts-expect-error and not before the organisation is known
       await sec.screensInUse(pre, null);
+      // Which screens are in use, the same way.
+      await sec.displaysInUse(org);
+      await sec.displaysInUse(read);
+      // @ts-expect-error and not before the organisation is known
+      await sec.displaysInUse(pre);
     };
     expect(cases).toBeTypeOf('function');
   });
@@ -409,6 +414,8 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       await sec.sessionRevokeMembership(autocommit, 'a-member-id');
       // @ts-expect-error nor the count of screens in use: no organisation is set on it
       await sec.screensInUse(autocommit, null);
+      // @ts-expect-error nor which screens they are
+      await sec.displaysInUse(autocommit);
     };
     expect(cases).toBeTypeOf('function');
   });

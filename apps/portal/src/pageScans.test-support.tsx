@@ -39,6 +39,13 @@ import {
 } from './dialogScans.test-support.tsx';
 import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { report } from './features/reports/playback.test-support.ts';
+import {
+  inventedMap,
+  wayfindingLink,
+  wayfindingMap,
+  wayfindingVersion,
+  WID,
+} from './features/wayfinding/wayfinding.test-support.ts';
 import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
 import {
@@ -79,6 +86,8 @@ function status(displayId: string, change: Partial<DeliveryStatusView> = {}): De
     staleAfterSeconds: 120,
     errors: [],
     summary: 'in_sync',
+    parked: false,
+    parkedFrom: null,
     asOf: T,
     ...change,
   };
@@ -276,6 +285,39 @@ export function serveOrganisation(): void {
   vi.mocked(api.getEmergencyMessage).mockResolvedValue(detail());
   // A report with obscured time, a deleted screen and app, and a time-uncertain row (CMS-16).
   vi.mocked(api.getPlaybackReport).mockResolvedValue(report());
+  // Two maps, the first published with a newer draft and two links, one of them revoked (CMS-116).
+  const published = wayfindingVersion(1, {
+    status: 'published',
+    publishedAt: '2026-12-19T02:00:00.000Z',
+    publishedBy: WID(1),
+    publishConfirmation: 'public_and_safe_1',
+    publicSha256: 'cd'.repeat(32),
+    publicBytes: 1024,
+  });
+  const map = wayfindingMap(1, {
+    siteId: SITE.id,
+    publishedVersionId: published.id,
+    versionCount: 2,
+    activeLinkCount: 1,
+  });
+  vi.mocked(api.listWayfindingMaps).mockResolvedValue([map, wayfindingMap(2)]);
+  vi.mocked(api.getWayfindingMap).mockResolvedValue(map);
+  vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
+  vi.mocked(api.listWayfindingVersions).mockResolvedValue([
+    wayfindingVersion(2, {
+      importedAt: '2026-12-19T03:00:00.000Z',
+      warningCodes: ['place_off_path'],
+    }),
+    published,
+  ]);
+  vi.mocked(api.listWayfindingLinks).mockResolvedValue([
+    wayfindingLink(1, { label: 'Main entrance sign', opensLast30Days: 42 }),
+    wayfindingLink(2, {
+      label: 'Old gate sign',
+      revokedAt: '2026-12-19T04:00:00.000Z',
+      revokedBy: WID(1),
+    }),
+  ]);
 }
 
 /** What a scan's `ready` can query: the whole page. */
@@ -406,7 +448,7 @@ export const PAGE_SCANS = {
   '/media/web-pages': {
     at: '/media/web-pages',
     name: 'media, web pages',
-    features: { webPages: true },
+    features: { webPages: true, wayfinding: false },
     ready: (screen) => screen.getByText('Web page 1'),
   },
   '/media/:id': {
@@ -427,7 +469,32 @@ export const PAGE_SCANS = {
     },
   },
 
-  '/apps': { at: '/apps', name: 'apps', ready: (screen) => screen.getByText('Clock 1') },
+  // With the organisation's wayfinding on, so the way in to Apps › Wayfinding is judged too.
+  '/apps': {
+    at: '/apps',
+    name: 'apps',
+    features: { webPages: false, wayfinding: true },
+    ready: (screen) => [screen.getByText('Clock 1'), screen.getByTestId('apps-wayfinding')],
+  },
+  // Scanned with the switch on; the page with it off is scanned in
+  // features/wayfinding/WayfindingPages.test.tsx.
+  '/apps/wayfinding': {
+    at: '/apps/wayfinding',
+    name: 'wayfinding maps',
+    features: { webPages: false, wayfinding: true },
+    ready: (screen) => screen.getByText('Map 2'),
+  },
+  '/apps/wayfinding/:id': {
+    at: `/apps/wayfinding/${WID(101)}`,
+    name: 'wayfinding map',
+    features: { webPages: false, wayfinding: true },
+    // The versions and the links answer with the map: wait for one row of each.
+    ready: (screen) => [
+      heading('Map 1')(screen),
+      screen.getByText('Main entrance sign'),
+      screen.getByText('Old gate sign'),
+    ],
+  },
   // The editor pages wait on their heading only: residual RES-100 in docs/security/controls.json.
   '/apps/:id': { at: `/apps/${ID(1)}`, name: 'app editor', ready: heading('Clock 1') },
   '/layouts': { at: '/layouts', name: 'layouts', ready: (screen) => screen.getByText('Layout 1') },
@@ -562,6 +629,19 @@ const alongside =
 const bannerOver = (path: PagePath) =>
   alongside(path, (screen) => screen.getByTestId('licence-banner'));
 
+/** 3 screens in use on 2 licences, with a drop to 1 announced (parked screens section 3.10). */
+const PARKING_LICENCE: LicenceSummary = {
+  ...OVER_LIMIT_LICENCE,
+  screens: { limit: 2, inUse: 3, drop: { at: '2027-03-02T13:00:00.000Z', limit: 1 } },
+};
+
+/** Reception parked, Lobby parked from the drop: what the API says of PARKING_LICENCE. */
+const PARKING_STATUSES: DeliveryStatusView[] = [
+  status(ID(1), { parkedFrom: '2027-03-02T13:00:00.000Z' }),
+  status(ID(2), { summary: 'stale', stale: true, parked: true }),
+  ...STATUSES.slice(2),
+];
+
 export const LICENCE_SCANS: readonly LicenceScan[] = [
   {
     name: 'dashboard, try-out',
@@ -660,6 +740,33 @@ export const LICENCE_SCANS: readonly LicenceScan[] = [
     role: 'admin',
     licence: () => OVER_LIMIT_LICENCE,
     ready: alongside('/screens', (screen) => screen.getByTestId('screens-over-limit')),
+  },
+  // Parked screens (docs/licence-parked-screens-design.md sections 3.9 and 3.10): one screen
+  // parked, another a coming drop will park, both notices and both badges.
+  {
+    name: 'screens, parked and a coming drop',
+    at: '/screens',
+    role: 'admin',
+    licence: () => PARKING_LICENCE,
+    serve: () => {
+      vi.mocked(api.listDisplayStatuses).mockResolvedValue(PARKING_STATUSES);
+    },
+    ready: (screen) => [
+      screen.getByTestId('screens-over-limit'),
+      screen.getByTestId('screens-parking-soon'),
+      screen.getByTestId('screens-licence-pills').first(),
+      ...[scanOf('/screens').ready(screen)].flat(),
+    ],
+  },
+  {
+    name: 'screen details, parked',
+    at: `/screens/${ID(1)}`,
+    role: 'admin',
+    licence: () => PARKING_LICENCE,
+    serve: () => {
+      vi.mocked(api.getDisplayStatus).mockResolvedValue(status(ID(1), { parked: true }));
+    },
+    ready: alongside('/screens/:id', (screen) => screen.getByTestId('screen-detail-parked')),
   },
 ];
 

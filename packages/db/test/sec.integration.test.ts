@@ -2,7 +2,8 @@
  * The SECURITY DEFINER functions in schema `sec`, called as the runtime role
  * tinnox_app through the typed wrappers: sessions, login state, pairing
  * (expiry, single use, concurrent claims, attempt limits), the count of screens
- * that use a licence, device tokens, and the public address of a wayfinding map.
+ * that use a licence and which screens they are, device tokens, and the public address of a
+ * wayfinding map.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import type pg from 'pg';
@@ -28,6 +29,7 @@ import {
   readOrg,
   revokeDisplayPlayer,
   screensInUse,
+  displaysInUse,
   sessionByIdHash,
   sessionCreate,
   sessionPurgeExpired,
@@ -969,11 +971,26 @@ describe('[B5] pairing', () => {
 
 // sec.screens_in_use (0026; docs/licence-phase-1-build-spec.md section 6.2): what the screen
 // limit of an organisation's licences is counted from. It is called through screensInUse, as
-// the pairing claim and the session summary will call it.
+// the pairing claim and the session summary will call it. sec.displays_in_use (0028;
+// docs/licence-parked-screens-design.md section 3.6) returns the displays it counts, for the
+// parked screens: every count below is also a check that the two agree.
 describe('screens in use', () => {
-  /** How many screens of `org` use a licence now, leaving out `except`. */
+  /**
+   * How many screens of `org` use a licence now, leaving out `except`. In the same transaction,
+   * sec.displays_in_use must return each display once and, with `except` left out, exactly as
+   * many: the two functions hold one definition of "in use".
+   */
   const inUse = (org: TestOrg, except: string | null = null) =>
-    withOrg(pool, org.orgId, (tx) => screensInUse(tx, except));
+    withOrg(pool, org.orgId, async (tx) => {
+      const count = await screensInUse(tx, except);
+      const ids = await displaysInUse(tx);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids.filter((id) => id !== except)).toHaveLength(count);
+      return count;
+    });
+  /** Which screens of `org` use a licence now, sorted. */
+  const inUseIds = (org: TestOrg) =>
+    withOrg(pool, org.orgId, async (tx) => (await displaysInUse(tx)).sort());
 
   /** Adds a display to an organisation; returns its id. */
   async function addDisplay(org: TestOrg): Promise<string> {
@@ -1251,7 +1268,41 @@ describe('screens in use', () => {
     expect(await inUse(other, withClaim)).toBe(1);
   });
 
+  it('[B26.6] returns which displays it counts, each once: the player, the claim and the replacement, and none of another organisation', async () => {
+    const org = await createOrg(migrator, 'In use: which');
+    const other = await createOrg(migrator, 'In use: which, theirs');
+    const withClaim = await addDisplay(org);
+    const unused = await addDisplay(org);
+    await paired(org);
+    await claimed(org, withClaim);
+    await paired(other);
+    expect(await inUseIds(org)).toEqual([org.displayId, withClaim].sort());
+    expect(await inUseIds(other)).toEqual([other.displayId]);
+    expect(await inUseIds(org)).not.toContain(unused);
+    // A replacement player: the old registration is revoked at the claim, and the display stays.
+    const replacement = await claimed(org);
+    expect(await inUseIds(org)).toEqual([org.displayId, withClaim].sort());
+    expect((await collect(replacement)).outcome).toBe('completed');
+    expect(await inUseIds(org)).toEqual([org.displayId, withClaim].sort());
+    // Ended: the player revoked, the claim cancelled.
+    await withOrg(pool, org.orgId, (tx) => revokeDisplayPlayer(tx, org.displayId));
+    await withOrg(pool, org.orgId, (tx) => pairingCancelClaims(tx, withClaim));
+    expect(await inUseIds(org)).toEqual([]);
+    expect(await readOrg(databaseOn(pool), other.orgId, (tx) => displaysInUse(tx))).toEqual([
+      other.displayId,
+    ]);
+  });
+
   it('refuses to run without an organisation context', async () => {
+    await expect(
+      withoutOrg(pool, (tx) => withNoOrgSet(tx).query('SELECT * FROM sec.displays_in_use()')),
+    ).rejects.toMatchObject({
+      code: PG.insufficientPrivilege,
+      message: 'displays_in_use requires an organisation context',
+    });
+    await expect(db.query('SELECT * FROM sec.displays_in_use()')).rejects.toMatchObject({
+      code: PG.insufficientPrivilege,
+    });
     const refusal = {
       code: PG.insufficientPrivilege,
       message: 'screens_in_use requires an organisation context',

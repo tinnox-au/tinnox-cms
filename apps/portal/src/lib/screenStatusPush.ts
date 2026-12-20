@@ -1,4 +1,4 @@
-import { PUSH_STATES, type PushIssue, type PushState } from '@tinnox/contracts';
+import { PUSH_STATES, type PushIssue, type PushPlanRow, type PushState } from '@tinnox/contracts';
 import type { ScreenStatusTone } from './screenStatus.ts';
 
 /**
@@ -53,6 +53,49 @@ export function presentPushState(state: PushState): PushStatePresentation {
 /** Every push state with its wording, in the order of the contract. */
 export const PUSH_STATE_PRESENTATIONS: readonly PushStatePresentation[] =
   PUSH_STATES.map(presentPushState);
+
+// ---------------------------------------------------------------------------
+// A parked screen
+
+/**
+ * What a parked screen's badge says, and the line under it (docs/licence-parked-screens-design.md
+ * section 3.9). Here rather than in `licence.ts`, which re-exports them, so that the push wording
+ * needs no import of the licence module.
+ */
+export const PARKED_LABEL = 'Parked';
+export const PARKED_TEXT =
+  'Keeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.';
+
+/**
+ * A plan row the push plan blocks only because its screen is parked (`screen_parked` alone,
+ * section 3.3): nothing is wrong with its content, so it reads "Parked", never "Blocked". A
+ * parked screen whose content has problems of its own as well stays blocked.
+ */
+export function isParkedPlanRow(row: Pick<PushPlanRow, 'state' | 'issues'>): boolean {
+  return (
+    row.state === 'blocked' &&
+    row.issues.length > 0 &&
+    row.issues.every((issue) => issue.code === 'screen_parked')
+  );
+}
+
+/**
+ * The wording of a parked row: the warning tone of the Parked badge, not the danger of Blocked.
+ * Its sentence is about the push, not the badge's `PARKED_TEXT`, which the screen page shows
+ * beside it already.
+ */
+export const PARKED_PUSH_PRESENTATION: PushStatePresentation = {
+  state: 'blocked',
+  tone: 'warn',
+  label: PARKED_LABEL,
+  detail:
+    'Nothing is wrong with the assigned content: it can be pushed to this screen once the screen is no longer parked.',
+};
+
+/** A plan row's wording: "Parked" for a parked row, else its state's. */
+export function presentPushRow(row: Pick<PushPlanRow, 'state' | 'issues'>): PushStatePresentation {
+  return isParkedPlanRow(row) ? PARKED_PUSH_PRESENTATION : presentPushState(row.state);
+}
 
 // ---------------------------------------------------------------------------
 // Why a screen cannot be pushed to

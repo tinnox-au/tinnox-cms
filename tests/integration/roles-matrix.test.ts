@@ -132,8 +132,8 @@ describe('[B16][B17] the role-by-route matrix', () => {
     return found;
   };
 
-  it('checks all 88 routes', () => {
-    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(88);
+  it('checks all 89 routes', () => {
+    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(89);
   });
 
   it.each(ROLES)('answers every route as the oracle says for an %s', async (role) => {

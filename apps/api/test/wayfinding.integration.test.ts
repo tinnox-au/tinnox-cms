@@ -7,7 +7,7 @@
  * tests/integration/cross-org.test.ts, and each audit row's transaction in
  * tests/integration/audit-failure.test.ts.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import {
   WAYFINDING_LINK_TOKEN_PATTERN,
@@ -283,6 +283,30 @@ describe('the import', () => {
       objectId: version.id,
       detail: { mapId, bytes: version.documentBytes, checkerVersion: 1, warningCodes: 1 },
     });
+  });
+
+  it('gives map.write the stored document as its bytes, writes no audit row, and refuses a Viewer and an unknown version', async () => {
+    const created = await editor.fetch(versionsPath(mapId), {
+      method: 'POST',
+      json: wayfindingTestMap(),
+    });
+    const version = WayfindingVersionDtoSchema.parse(await created.json());
+    const path = `${versionsPath(mapId)}/${version.id}/document`;
+    const before = (await rowsOf('wayfinding.version_import')).length;
+    const response = await editor.fetch(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    // The bytes the database hashed, hidden place included: nothing added, nothing left out.
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(version.documentSha256);
+    expect(bytes.toString('utf8')).toContain('"store"');
+    expect((await rowsOf('wayfinding.version_import')).length).toBe(before);
+
+    expect((await viewer.fetch(path)).status).toBe(403);
+    expect((await editor.fetch(`${versionsPath(mapId)}/${randomUUID()}/document`)).status).toBe(
+      404,
+    );
   });
 
   it('lists versions with their columns and never a document', async () => {

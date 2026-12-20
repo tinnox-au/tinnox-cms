@@ -7,7 +7,12 @@
       "19-emergency-portal.spec.ts",
       "20-emergency-journey.spec.ts"
     ],
-    ["01-journey.spec.ts", "12-layouts-portal.spec.ts", "21-playback-report-journey.spec.ts"],
+    [
+      "01-journey.spec.ts",
+      "12-layouts-portal.spec.ts",
+      "21-playback-report-journey.spec.ts",
+      "26-wayfinding-portal.spec.ts"
+    ],
     [
       "06-stage-b.spec.ts",
       "09-schedules-portal.spec.ts",

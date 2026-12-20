@@ -224,6 +224,13 @@ export interface StatusViewInput {
   readonly reported: ReportedState;
   readonly now: Date;
   readonly staleAfterSeconds: number;
+  /**
+   * Whether the screen is parked now, and when it will be if nothing changes (its organisation's
+   * licences and screens in use decide both; docs/licence-parked-screens-design.md sections 3.1
+   * and 3.10). Passed through as they are.
+   */
+  readonly parked: boolean;
+  readonly parkedFrom: string | null;
 }
 
 /**
@@ -277,6 +284,8 @@ export function buildDeliveryStatusView(input: StatusViewInput): DeliveryStatusV
     staleAfterSeconds: input.staleAfterSeconds,
     errors: reported.errors.map((e) => ({ ...e })),
     summary,
+    parked: input.parked,
+    parkedFrom: input.parkedFrom,
     asOf: input.now.toISOString(),
   };
 }

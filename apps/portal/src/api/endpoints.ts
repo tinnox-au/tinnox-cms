@@ -42,6 +42,12 @@ import {
   TagListResponseSchema,
   WebPageDtoSchema,
   WebPageListResponseSchema,
+  WayfindingLinkDtoSchema,
+  WayfindingLinkListResponseSchema,
+  WayfindingMapDtoSchema,
+  WayfindingMapListResponseSchema,
+  WayfindingVersionDtoSchema,
+  WayfindingVersionListResponseSchema,
   type AlertRecipientDto,
   type AppCreate,
   type AppDto,
@@ -97,7 +103,15 @@ import {
   type WebPageCreate,
   type WebPageDto,
   type WebPagePatch,
+  type WayfindingLinkCreate,
+  type WayfindingLinkDto,
+  type WayfindingMapCreate,
+  type WayfindingMapDto,
+  type WayfindingMapPatch,
+  type WayfindingPublishRequest,
+  type WayfindingVersionDto,
 } from '@tinnox/contracts';
+import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { z } from 'zod';
 import type { ChangedFields } from '../lib/patchOf.ts';
 import { playbackQueryString } from '../lib/playbackReport.ts';
@@ -105,15 +119,20 @@ import type { ApiClient } from './client.ts';
 import { PortalPlaylistListResponseSchema, type PortalPlaylistSummary } from './playlistSummary.ts';
 
 /**
- * True when a push's answer rejected a screen for the organisation's licence (the issue code
- * `licence_required`, licence spec 6.3): the organisation is in try-out or locked.
+ * Why a push's answer rejected a screen for the organisation's licence, or null: the issue code
+ * `licence_required` (licence spec 6.3: the organisation is in try-out or locked), else
+ * `screen_parked` (docs/licence-parked-screens-design.md section 3.3: the screen is parked).
  */
-export function pushRefusedForLicence(answer: PushResponse): boolean {
-  return answer.results.some(
-    (result) =>
-      result.outcome === 'rejected' &&
-      result.issues.some((issue) => issue.code === 'licence_required'),
+export function pushRefusedForLicence(
+  answer: PushResponse,
+): 'licence_required' | 'screen_parked' | null {
+  const codes = new Set(
+    answer.results
+      .filter((result) => result.outcome === 'rejected')
+      .flatMap((result) => result.issues.map((issue) => issue.code)),
   );
+  if (codes.has('licence_required')) return 'licence_required';
+  return codes.has('screen_parked') ? 'screen_parked' : null;
 }
 
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
@@ -213,6 +232,55 @@ export interface Endpoints {
   patchWebPage(id: string, patch: ChangedFields<WebPagePatch>): Promise<WebPageDto>;
   /** 409 `app_in_use` while a live playlist contains the web page. */
   deleteWebPage(id: string): Promise<void>;
+
+  /**
+   * Wayfinding maps (CMS-116; docs/wayfinding-plan.md section 6.2). The maps that are not deleted
+   * (`org.read`); they answer while the organisation's wayfinding is switched off too.
+   */
+  listWayfindingMaps(signal?: AbortSignal): Promise<WayfindingMapDto[]>;
+  getWayfindingMap(id: string, signal?: AbortSignal): Promise<WayfindingMapDto>;
+  /** 409 `conflict` while the organisation's wayfinding is switched off (`map.write`). */
+  createWayfindingMap(input: WayfindingMapCreate): Promise<WayfindingMapDto>;
+  /** A change of `publicTitle` needs `map.publish` too (decision W4). */
+  patchWayfindingMap(
+    id: string,
+    patch: ChangedFields<WayfindingMapPatch>,
+  ): Promise<WayfindingMapDto>;
+  /** Hides the map for good: its links stop answering (`map.write`). */
+  deleteWayfindingMap(id: string): Promise<void>;
+  /**
+   * A version's stored document, hidden features included (`map.write`), as parsed JSON for the
+   * browser's checker: the publish preview and a link's starting places.
+   */
+  getWayfindingVersionDocument(
+    mapId: string,
+    versionId: string,
+    signal?: AbortSignal,
+  ): Promise<Readonly<Record<string, unknown>>>;
+  /** Newest first; never a document, only its size and SHA-256. */
+  listWayfindingVersions(mapId: string, signal?: AbortSignal): Promise<WayfindingVersionDto[]>;
+  /**
+   * Imports a map the browser's checker passed as a draft (`map.write`): only a checked map can be
+   * sent. The body is its normalised document; the server checks it again and answers 400 with
+   * the checker's findings as details.
+   */
+  importWayfindingVersion(
+    mapId: string,
+    checked: CheckedWayfindingMap,
+  ): Promise<WayfindingVersionDto>;
+  /**
+   * Publishes a draft (`map.publish`, W4). 409 `stale` when another publish or a withdrawal came
+   * first; 409 `conflict` with details at `links` when an active link starts at a place the
+   * version does not show. Never changes a screen by itself (DEC-33).
+   */
+  publishWayfindingMap(mapId: string, request: WayfindingPublishRequest): Promise<WayfindingMapDto>;
+  /** Takes the published version down (`map.write`). 409 `stale` for any other version. */
+  withdrawWayfindingMap(mapId: string, versionId: string): Promise<WayfindingMapDto>;
+  /** Every link of the map, revoked ones too, oldest first. */
+  listWayfindingLinks(mapId: string, signal?: AbortSignal): Promise<WayfindingLinkDto[]>;
+  createWayfindingLink(mapId: string, input: WayfindingLinkCreate): Promise<WayfindingLinkDto>;
+  /** Revokes a link for good (`map.link`): its printed code stops working. */
+  revokeWayfindingLink(id: string): Promise<WayfindingLinkDto>;
 
   /** A summary's `holdsWebPage` says whether the playlist holds a web page (`playlistSummary.ts`). */
   listPlaylists(signal?: AbortSignal): Promise<PortalPlaylistSummary[]>;
@@ -484,6 +552,82 @@ export function createEndpoints(client: ApiClient): Endpoints {
       return client.requestNoContent({ method: 'DELETE', path: ROUTES.webPage(id) });
     },
 
+    async listWayfindingMaps(signal) {
+      return (
+        await client.request(get(ROUTES.wayfindingMaps, signal), WayfindingMapListResponseSchema)
+      ).items;
+    },
+    getWayfindingMap(id, signal) {
+      return client.request(get(ROUTES.wayfindingMap(id), signal), WayfindingMapDtoSchema);
+    },
+    createWayfindingMap(input) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingMaps, body: input },
+        WayfindingMapDtoSchema,
+      );
+    },
+    patchWayfindingMap(id, patch) {
+      return client.request(
+        { method: 'PATCH', path: ROUTES.wayfindingMap(id), body: patch },
+        WayfindingMapDtoSchema,
+      );
+    },
+    deleteWayfindingMap(id) {
+      return client.requestNoContent({ method: 'DELETE', path: ROUTES.wayfindingMap(id) });
+    },
+    async listWayfindingVersions(mapId, signal) {
+      return (
+        await client.request(
+          get(ROUTES.wayfindingMapVersions(mapId), signal),
+          WayfindingVersionListResponseSchema,
+        )
+      ).items;
+    },
+    getWayfindingVersionDocument(mapId, versionId, signal) {
+      return client.request(
+        get(ROUTES.wayfindingMapVersionDocument(mapId, versionId), signal),
+        z.record(z.string(), z.unknown()),
+      );
+    },
+    importWayfindingVersion(mapId, checked) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingMapVersions(mapId), body: checked.map },
+        WayfindingVersionDtoSchema,
+      );
+    },
+    publishWayfindingMap(mapId, request) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingMapPublish(mapId), body: request },
+        WayfindingMapDtoSchema,
+      );
+    },
+    withdrawWayfindingMap(mapId, versionId) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingMapWithdraw(mapId), body: { versionId } },
+        WayfindingMapDtoSchema,
+      );
+    },
+    async listWayfindingLinks(mapId, signal) {
+      return (
+        await client.request(
+          get(ROUTES.wayfindingMapLinks(mapId), signal),
+          WayfindingLinkListResponseSchema,
+        )
+      ).items;
+    },
+    createWayfindingLink(mapId, input) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingMapLinks(mapId), body: input },
+        WayfindingLinkDtoSchema,
+      );
+    },
+    revokeWayfindingLink(id) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingLinkRevoke(id), body: {} },
+        WayfindingLinkDtoSchema,
+      );
+    },
+
     async listPlaylists(signal) {
       return (await client.request(get(ROUTES.playlists, signal), PortalPlaylistListResponseSchema))
         .items;
@@ -581,9 +725,11 @@ export function createEndpoints(client: ApiClient): Endpoints {
         PushResponseSchema,
       );
       // A try-out or locked organisation is answered 200 with its screens rejected for the
-      // licence (licence spec 6.3), which the client sees as a success: the session is read
-      // again here, as for a 409 licence refusal.
-      if (pushRefusedForLicence(answer)) client.notifyLicenceRefused('licence_required');
+      // licence (licence spec 6.3), and so is a push to a parked screen (parked screens, section
+      // 3.3), which the client sees as a success: the session is read again here, as for a 409
+      // licence refusal.
+      const refused = pushRefusedForLicence(answer);
+      if (refused !== null) client.notifyLicenceRefused(refused);
       return answer;
     },
 

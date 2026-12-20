@@ -64,6 +64,19 @@ export const EMERGENCY_MAX_DURATION_MS = EMERGENCY_MAX_DURATION_MINUTES * 60_000
 
 /** Triggers per organisation per rolling hour, counted in the database (section 7). */
 export const EMERGENCY_TRIGGERS_PER_HOUR = 20;
+
+/**
+ * The limits on a message the licence restricts (shared decision 5 of the later licence phases,
+ * DECIDED by Michael, 2026-12-18: "In try-out, while locked, or on a parked screen, only the
+ * highest severity may be sent, at most 3 messages in 24 hours, and each lasts at most 60
+ * minutes"; docs/licence-parked-screens-design.md section 3.12). An active organisation's message
+ * to screens that are not parked is not restricted.
+ */
+export const LICENCE_RESTRICTED_EMERGENCY = Object.freeze({
+  severity: 'emergency',
+  maxDurationMinutes: 60,
+  perDay: 3,
+} as const);
 /** The route limit of the trigger, per client and minute, as push's (section 7). */
 export const EMERGENCY_TRIGGER_ROUTE_PER_MINUTE = 30;
 /** Displays named in one trigger: the limit of a push (section 2). */

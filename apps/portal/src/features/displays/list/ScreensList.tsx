@@ -27,6 +27,7 @@ import {
   matchesStatusFilter,
   parseListView,
   parseStatusFilter,
+  parkingSoonOf,
   pushMarkerFor,
   SCREEN_SORT_ACCESSORS,
   SCREEN_STATUS_FILTER_HINTS,
@@ -105,7 +106,12 @@ import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.t
 import { DeleteScreensDialog } from './DeleteScreensDialog.tsx';
 import { ScreenFrame } from './ScreenFrame.tsx';
 import { AssignFailureNotice, PartialNotice, type AssignFailure } from './ScreenNotices.tsx';
-import { OverScreenLimitNotice, ScreenLicencesLine } from './ScreenLicencesLine.tsx';
+import { ScreenLicencePills } from '../../shared/ScreenLicencePills.tsx';
+import {
+  OverScreenLimitNotice,
+  ParkingSoonNotice,
+  ScreenLicencesLine,
+} from './ScreenLicencesLine.tsx';
 import { ScreenRowMenu } from './ScreenRowMenu.tsx';
 import { SendEmergencyButton } from '../../emergency/parts.tsx';
 import './screensList.css';
@@ -355,6 +361,14 @@ export function ScreensList() {
     [displayList, siteList, statusList, plan],
   );
 
+  // The screens a coming drop of the limit will park, in the list's order (section 3.10); null
+  // when the statuses could not be loaded, so the notice falls back to the session's count.
+  const statusesFailed = statuses.status === 'error';
+  const parkingSoon = useMemo(
+    () => (statusesFailed ? null : parkingSoonOf(rows)),
+    [statusesFailed, rows],
+  );
+
   // A tag that was deleted somewhere else stops filtering.
   const tagFilter = useMemo(
     () => (tags.status === 'ready' ? pruneSelection(tagFilterRaw, tags.byId.keys()) : tagFilterRaw),
@@ -523,12 +537,15 @@ export function ScreensList() {
   // ---- Cells ----------------------------------------------------------------------------
 
   const statusCell = (row: ScreenRow) => (
-    <ScreenStatusPill
-      view={row.view}
-      fetchedAt={statusFetchedAt}
-      loading={statuses.status === 'loading'}
-      testId="screens-status"
-    />
+    <>
+      <ScreenStatusPill
+        view={row.view}
+        fetchedAt={statusFetchedAt}
+        loading={statuses.status === 'loading'}
+        testId="screens-status"
+      />{' '}
+      <ScreenLicencePills view={row.view} testId="screens-licence-pills" />
+    </>
   );
 
   const contentCell = (row: ScreenRow) => {
@@ -706,11 +723,14 @@ export function ScreensList() {
     },
   ];
 
-  const addScreen = canSetup ? (
-    <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
-      Add screen
-    </ButtonLink>
-  ) : null;
+  // Only once the list is known: an empty list swaps the filter row for the empty state's own
+  // link, and a press on this one, focused while loading, would land on nothing.
+  const addScreen =
+    canSetup && displays.status === 'ready' ? (
+      <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
+        Add screen
+      </ButtonLink>
+    ) : null;
 
   // ---- States ---------------------------------------------------------------------------
 
@@ -828,6 +848,7 @@ export function ScreensList() {
     >
       <div className="tx-stack tx-screens">
         <OverScreenLimitNotice />
+        <ParkingSoonNotice soon={parkingSoon} />
         {displays.status === 'ready' && displays.refreshError !== null && (
           <ErrorNotice
             error={displays.refreshError}

@@ -58,7 +58,7 @@ work=$(mktemp -d)
 # are required by the file, so they get values that name nothing.
 deploy_compose() {
   env API_IMAGE="$API_IMAGE" WORKER_IMAGE="$WORKER_IMAGE" WEB_IMAGE=unused.invalid/web \
-    PORTAL_HOST=portal.invalid PLAYER_HOST=player.invalid API_ENV_FILE="$work/api.env" \
+    PORTAL_HOST=portal.invalid PLAYER_HOST=player.invalid MAP_HOST=map.invalid API_ENV_FILE="$work/api.env" \
     docker compose --file infra/deploy/compose.yml --project-name "$PROJECT" "$@"
 }
 

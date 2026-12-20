@@ -307,7 +307,10 @@ export type WebPagePatch = z.infer<ReturnType<typeof webPagePatchSchema>>;
 /**
  * What the session tells the portal about features switched on for the organisation (section
  * 4.2): `webPages` is true only when both the environment's switch and the organisation's flag
- * are on.
+ * are on. `wayfinding` is the organisation's flag alone (CMS-116, decision W16: there is no
+ * environment switch), and decides whether the portal shows Apps › Wayfinding.
  */
-export const SessionFeaturesSchema = z.object({ webPages: z.boolean() }).strict();
+export const SessionFeaturesSchema = z
+  .object({ webPages: z.boolean(), wayfinding: z.boolean() })
+  .strict();
 export type SessionFeatures = z.infer<typeof SessionFeaturesSchema>;

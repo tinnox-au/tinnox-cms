@@ -23,6 +23,11 @@ import {
   screenLimitMessage,
   screenLimitOfClaim,
   type LicenceRow,
+  emergencyRestrictedMessage,
+  emergencyRestrictionOf,
+  licenceRestricted,
+  parkingOf,
+  restrictedMessageAllowed,
 } from './licence.ts';
 
 const DAY = 86_400_000;
@@ -113,7 +118,7 @@ describe('licenceSummaryOfRows', () => {
     const summary = licenceSummaryOfRows([ended, current, voided, upcoming], NOW, 4);
     expect(summary).toEqual({
       state: 'active',
-      screens: { limit: 12, inUse: 4 },
+      screens: { limit: 12, inUse: 4, drop: null },
       // The upcoming licence starts where the current one ends, so the cover runs on to its end.
       activeUntil: at(700).toISOString(),
       lockedSince: null,
@@ -196,7 +201,7 @@ describe('licenceSummaryOfRows', () => {
   it('says tryout with no licence, and locked since the latest end once all have ended', () => {
     expect(licenceSummaryOfRows([], NOW, 0)).toEqual({
       state: 'tryout',
-      screens: { limit: 0, inUse: 0 },
+      screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: null,
       licences: [],
@@ -208,10 +213,30 @@ describe('licenceSummaryOfRows', () => {
     );
     expect(summary).toMatchObject({
       state: 'locked',
-      screens: { limit: 0, inUse: 3 },
+      screens: { limit: 0, inUse: 3, drop: null },
       activeUntil: null,
       lockedSince: at(-10).toISOString(),
     });
+  });
+
+  it('announces a drop of the limit that would park screens, from 14 days before it (parked screens, section 3.10)', () => {
+    const base = row({ from: -100, to: 300, screens: 20 });
+    const topUp = (to: number) => row({ from: -10, to, screens: 5 });
+    // 25 in use on 25 licences: the top-up's end parks 5.
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 25).screens).toEqual({
+      limit: 25,
+      inUse: 25,
+      drop: { at: at(14).toISOString(), limit: 20 },
+    });
+    // 15 days ahead is past the notice: nothing yet.
+    expect(licenceSummaryOfRows([base, topUp(15)], NOW, 25).screens.drop).toBeNull();
+    // Screens that still fit: no drop to announce.
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 20).screens.drop).toBeNull();
+    // The end of all cover is the lock, which activeUntil announces.
+    expect(licenceSummaryOfRows([topUp(10)], NOW, 5).screens.drop).toBeNull();
+    expect(
+      LicenceSummarySchema.safeParse(licenceSummaryOfRows([base, topUp(14)], NOW, 25)).success,
+    ).toBe(true);
   });
 
   it('[B26.5] carries no staff field: exactly the keys of the contract', () => {
@@ -454,5 +479,111 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
       message:
         '3 screens are connected and this organisation has 1 screen licence. Ask TINNOX for more, or disconnect screens.',
     });
+  });
+});
+
+/** What an Admin reads when the licence's limits refuse a message (section 3.12), written out. */
+const RESTRICTED_SAYS = {
+  readOnlyShape:
+    'This organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.',
+  readOnlyCount:
+    'This organisation is read-only, and 3 Emergency messages were sent in the last 24 hours, the most it may send. Please try again in about 5 hours.',
+  parkedShape:
+    'This message reaches a parked screen, and a parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours. Choose Emergency and 60 minutes or less, or send it only to screens that are not parked.',
+  parkedCount:
+    'In the last 24 hours, 3 Emergency messages were sent to every screen or to screens that are parked now, the most a parked screen may show. Send this one only to screens that are not parked, or try again in about 5 hours.',
+} as const;
+
+describe("the licence's limits on an emergency message (shared decision 5, parked screens section 3.12)", () => {
+  const A = '00000000-0000-4000-8000-0000000000a1';
+  const B = '00000000-0000-4000-8000-0000000000b2';
+  const C = '00000000-0000-4000-8000-0000000000c3';
+  const licence = (screens: number, to: number) => row({ from: -10, to, screens });
+  const screens = (ids: string[]) => ({ scope: 'screens' as const, displayIds: ids });
+  const all = { scope: 'all' as const };
+
+  it('restricts every message of a try-out or locked organisation', () => {
+    for (const rows of [[], [licence(5, -1)]]) {
+      const parking = parkingOf(rows, [A, B], NOW);
+      expect(emergencyRestrictionOf(parking, all)).toEqual({ kind: 'read_only' });
+      expect(emergencyRestrictionOf(parking, screens([A]))).toEqual({ kind: 'read_only' });
+    }
+  });
+
+  it("restricts an active organisation's message only when it reaches a parked screen", () => {
+    // 3 in use on 2 licences: C, added last, is parked.
+    const over = parkingOf([licence(2, 300)], [A, B, C], NOW);
+    expect(emergencyRestrictionOf(over, all)).toEqual({ kind: 'parked', parked: [C] });
+    expect(emergencyRestrictionOf(over, screens([A, C]))).toEqual({ kind: 'parked', parked: [C] });
+    // Named in another letter case, as a request may send it.
+    expect(emergencyRestrictionOf(over, screens([C.toUpperCase()]))).toEqual({
+      kind: 'parked',
+      parked: [C],
+    });
+    expect(emergencyRestrictionOf(over, screens([A, B]))).toBeNull();
+    // Nothing parked: nothing restricted, to every screen too.
+    expect(emergencyRestrictionOf(parkingOf([licence(5, 300)], [A, B, C], NOW), all)).toBeNull();
+  });
+
+  it('allows a restricted message only at the highest severity and for at most 60 minutes', () => {
+    expect(restrictedMessageAllowed('emergency', 15)).toBe(true);
+    expect(restrictedMessageAllowed('emergency', 60)).toBe(true);
+    expect(restrictedMessageAllowed('emergency', 240)).toBe(false);
+    expect(restrictedMessageAllowed('warning', 15)).toBe(false);
+    expect(restrictedMessageAllowed('notice', 60)).toBe(false);
+  });
+
+  it('says which limit refused it, as a 409 licence_restricted', () => {
+    const readOnly = { kind: 'read_only' } as const;
+    const parked = { kind: 'parked', parked: [C] } as const;
+    const fiveHours = 4 * 3600 + 1;
+    expect(emergencyRestrictedMessage(readOnly, 'shape')).toBe(RESTRICTED_SAYS.readOnlyShape);
+    expect(emergencyRestrictedMessage(readOnly, 'count', fiveHours)).toBe(
+      RESTRICTED_SAYS.readOnlyCount,
+    );
+    expect(emergencyRestrictedMessage(parked, 'shape')).toBe(RESTRICTED_SAYS.parkedShape);
+    expect(emergencyRestrictedMessage(parked, 'count', fiveHours)).toBe(
+      RESTRICTED_SAYS.parkedCount,
+    );
+    // How long, in the words a person reads, and "later" when it is not known.
+    for (const [seconds, words] of [
+      [3600, 'an hour'],
+      [3601, '2 hours'],
+      [86_400, '24 hours'],
+      [59 * 60 + 1, '60 minutes'],
+      [60, 'a minute'],
+      [1, 'a minute'],
+    ] as const) {
+      expect(emergencyRestrictedMessage(readOnly, 'count', seconds)).toContain(
+        `try again in about ${words}.`,
+      );
+    }
+    expect(emergencyRestrictedMessage(readOnly, 'count')).toContain('Please try again later.');
+    const refusal = licenceRestricted(parked, 'shape');
+    expect(refusal).toBeInstanceOf(HttpError);
+    expect(refusal).toMatchObject({
+      statusCode: 409,
+      code: 'licence_restricted',
+      message: RESTRICTED_SAYS.parkedShape,
+    });
+    expect(licenceRestricted(parked, 'count', 120)).toMatchObject({
+      headers: { 'retry-after': '120' },
+    });
+  });
+
+  it('says how many were sent when more than the limit were, before the restriction began', () => {
+    const readOnly = { kind: 'read_only' } as const;
+    const parked = { kind: 'parked', parked: [C] } as const;
+    expect(emergencyRestrictedMessage(readOnly, 'count', 3600, 5)).toBe(
+      'This organisation is read-only, and 5 Emergency messages were sent in the last 24 hours, more than the 3 it may send. Please try again in about an hour.',
+    );
+    expect(emergencyRestrictedMessage(parked, 'count', 3600, 4)).toBe(
+      'In the last 24 hours, 4 Emergency messages were sent to every screen or to screens that are parked now, more than the 3 a parked screen may show. Send this one only to screens that are not parked, or try again in about an hour.',
+    );
+    // At the limit, the words of the limit.
+    expect(emergencyRestrictedMessage(readOnly, 'count', 3600, 3)).toContain(
+      '3 Emergency messages were sent in the last 24 hours, the most it may send.',
+    );
+    expect(licenceRestricted(parked, 'count', 120, 4).message).toContain('4 Emergency messages');
   });
 });

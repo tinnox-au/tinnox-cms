@@ -294,6 +294,7 @@ Layout, decided (Michael, 25 Nov):
 | Hostname | Use |
 | --- | --- |
 | `app.test.tinnox-one.com.au`, `player.test.tinnox-one.com.au` | Stage 0, later the staging environment |
+| `map.test.tinnox-one.com.au` | The public wayfinding map page of the test environment (`docs/wayfinding-plan.md` section 6.6, decision W10); the production name is still open |
 | `app.tinnox-one.com.au`, `player.tinnox-one.com.au` | Production |
 | `tinnox-one.com.au`, `www.tinnox-one.com.au` | No application. A redirect to the company website for now, a product page later |
 
