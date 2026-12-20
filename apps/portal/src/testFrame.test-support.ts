@@ -1,4 +1,5 @@
-import { userEvent } from 'vitest/browser';
+import { expect } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 /** What the Playwright provider throws while its view of the test frames is out of date. */
 const FRAME_NOT_READY = ['Frame was detached', 'Cannot find "vitest-iframe"'];
@@ -26,4 +27,19 @@ export async function settleTestFrame(): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
+}
+
+/**
+ * Makes the page `width` CSS pixels wide, as on a phone or a tablet, whose scrollbar takes no
+ * room. The test browser draws a classic scrollbar and base.css keeps a gutter for it
+ * (`scrollbar-gutter: stable`), so a window of `width` gives a page 15 px narrower while the
+ * media queries still see `width`; a window widened by the gutter gives the page its width but
+ * moves the media queries past it. So the frame's own scrollbar is hidden, as a phone's is, and
+ * the page, the window and the media queries have the one width. The frame is the test file's
+ * own, so this lasts until the file ends.
+ */
+export async function setPageWidth(width: number, height = 900): Promise<void> {
+  document.documentElement.style.scrollbarWidth = 'none';
+  await page.viewport(width, height);
+  expect(document.body.getBoundingClientRect().width, 'the page width').toBe(width);
 }

@@ -89,16 +89,17 @@ export const LIBRARY_SORT_ACCESSORS: SortAccessors<MediaDto> = {
 
 /**
  * When the list's columns do not fit, the kit's DataTable hides every column of priority 4,
- * then 3, then 2 (priority 1 always stays). Size and Details leave together at the first step,
- * because the name cell's second line repeats both from then on and must not repeat a column
- * that still shows; Kind, Tags and Modified stay until the window is narrow (about 768 px).
- * Name and Status always stay.
+ * then 3, then 2 (priority 1 always stays), a whole step at a time. Size and Details leave
+ * together at the first step, because the name cell's second line repeats both from then on and
+ * must not repeat a column that still shows. Tags, the widest of the rest, leaves on its own at
+ * the next step, so a tablet in portrait still shows each file's kind and date; Kind and
+ * Modified leave last, on a phone. Name and Status always stay.
  */
 export const LIBRARY_COLUMN_PRIORITY = {
   kind: 2,
   details: 4,
   size: 4,
-  tags: 2,
+  tags: 3,
   modified: 2,
 } as const satisfies Readonly<Record<string, 2 | 3 | 4>>;
 

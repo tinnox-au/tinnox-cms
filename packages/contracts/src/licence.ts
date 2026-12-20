@@ -55,6 +55,14 @@ export const LICENCE_TERM_MAX_DAYS = 3660;
 /** Most licences the session summary lists: the newest (spec 6.4). */
 export const LICENCE_SUMMARY_MAX = 50;
 
+/**
+ * How many days ahead the session announces a drop of the screen limit that would park screens
+ * (docs/licence-parked-screens-design.md section 3.10; shared decision 8 of the later licence
+ * phases, DECIDED by Michael, 2026-12-18: "warn 14 days ahead when fewer screens are coming,
+ * naming the screens that will be parked").
+ */
+export const LICENCE_DROP_NOTICE_DAYS = 14;
+
 const Count = z.number().int().nonnegative();
 
 /** One licence in the session summary. No staff id, request reference or reason (spec 6.4). */
@@ -124,7 +132,23 @@ export type LicenceEndAuditDetail = Readonly<z.infer<typeof LicenceEndAuditDetai
 export const LicenceSummarySchema = z
   .object({
     state: LicenceStateSchema,
-    screens: z.object({ limit: Count, inUse: Count }).strict(),
+    screens: z
+      .object({
+        limit: Count,
+        inUse: Count,
+        /**
+         * The next moment within LICENCE_DROP_NOTICE_DAYS at which a licence starts or ends and,
+         * if nothing else changes, more screens would be parked than are now, with the limit
+         * from then (docs/licence-parked-screens-design.md section 3.10). Null when there is
+         * none, and unless active. A drop to no licence at all is the lock, which `activeUntil`
+         * announces.
+         */
+        drop: z
+          .object({ at: UtcTimestampSchema, limit: z.number().int().min(1) })
+          .strict()
+          .nullable(),
+      })
+      .strict(),
     /** When the organisation would lock if nothing changes; null unless active. */
     activeUntil: UtcTimestampSchema.nullable(),
     /** The latest end already passed; null unless locked. */

@@ -17,8 +17,12 @@
  * the session and the gate judge by one clock and a test moves both with advanceClock.
  */
 import {
+  LICENCE_DROP_NOTICE_DAYS,
+  LICENCE_RESTRICTED_EMERGENCY,
   LICENCE_SUMMARY_MAX,
   LicencePlanSchema,
+  type EmergencySeverity,
+  type EmergencyTarget,
   type LicencePlan,
   type LicenceSummary,
   type LicenceSummaryItem,
@@ -26,10 +30,12 @@ import {
 import {
   licenceStateOf,
   licenceStatusOf,
+  limitDropsOf,
+  nextLimitDropOf,
   type LicenceGrant,
   type LicenceStateResult,
 } from '@tinnox/domain';
-import { screensInUse, type CountedLimit, type OrgReadTx } from '@tinnox/db';
+import { displaysInUse, screensInUse, type CountedLimit, type OrgReadTx } from '@tinnox/db';
 import { HttpError } from './errors.ts';
 
 /** One row of licence_grant, as far as tinnox_app may read it and the summary needs it. */
@@ -113,11 +119,29 @@ const isoOf = (epochMs: number): string => new Date(epochMs).toISOString();
 const isoOrNullOf = (epochMs: number | null): string | null =>
   epochMs === null ? null : isoOf(epochMs);
 
+/** How far ahead a drop of the limit that would park screens is announced (section 3.10). */
+export const DROP_NOTICE_MS = LICENCE_DROP_NOTICE_DAYS * 24 * 60 * 60 * 1000;
+
+/**
+ * The next drop of the screen limit that would park more screens than are parked at `at`
+ * (nextLimitDropOf), when it comes within DROP_NOTICE_MS; null otherwise
+ * (docs/licence-parked-screens-design.md section 3.10; shared decision 8).
+ */
+function announcedDrop(
+  grants: readonly LicenceGrant[],
+  at: number,
+  inUse: number,
+): { readonly at: number; readonly limit: number } | null {
+  const drop = nextLimitDropOf(grants, at, inUse);
+  return drop !== null && drop.at - at <= DROP_NOTICE_MS ? drop : null;
+}
+
 /**
  * The session's `licence` at `now` (spec 6.4): the state, limit, `activeUntil` and
  * `lockedSince` over every row, and the LICENCE_SUMMARY_MAX newest rows (newestFirst), each with
- * its status. `inUse` is the count of screens in use, which the caller reads. No staff id,
- * request reference or reason: the row type has none.
+ * its status. `inUse` is the count of screens in use, which the caller reads; the next drop that
+ * would park screens within the notice window is worked out from it and every row (parked
+ * screens, section 3.10). No staff id, request reference or reason: the row type has none.
  */
 export function licenceSummaryOfRows(
   rows: readonly LicenceRow[],
@@ -126,6 +150,7 @@ export function licenceSummaryOfRows(
 ): LicenceSummary {
   const at = nowOf(now);
   const result = licenceStateOf(rows.map(licenceGrantOf), at);
+  const drop = announcedDrop(rows.map(licenceGrantOf), at, inUse);
   const licences = [...rows]
     .sort(newestFirst)
     .slice(0, LICENCE_SUMMARY_MAX)
@@ -142,7 +167,11 @@ export function licenceSummaryOfRows(
     });
   return {
     state: result.state,
-    screens: { limit: result.limit, inUse },
+    screens: {
+      limit: result.limit,
+      inUse,
+      drop: drop === null ? null : { at: isoOf(drop.at), limit: drop.limit },
+    },
     activeUntil: isoOrNullOf(result.activeUntil),
     lockedSince: isoOrNullOf(result.lockedSince),
     licences,
@@ -225,3 +254,215 @@ export async function readLicenceSummary(tx: OrgReadTx, now: Date): Promise<Lice
   const rows = await licenceRows(tx);
   return licenceSummaryOfRows(rows, now, await screensInUse(tx, null));
 }
+
+/**
+ * `ids`, displays of the organisation of `tx` that use a licence (displaysInUse), in the Screens
+ * list's order (by when each was added, then its id): the order parked screens are chosen in
+ * (docs/licence-parked-screens-design.md section 3.1). A plain statement under row-level
+ * security, because the API may call sec.displays_in_use only through its wrapper (NO_RAW_SEC in
+ * eslint.config.js), so finding and ordering are two statements. A display's created_at never
+ * changes once written (tinnox_app holds no UPDATE on it). Under READ COMMITTED the second
+ * statement reads a later snapshot: a display deleted in between (the delete ends its player and
+ * its claims) drops out of the order, which only moves screens up, as the committed state says.
+ */
+async function inListOrder(tx: OrgReadTx, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await tx.query<{ id: string }>(
+    `SELECT id FROM display
+     WHERE org_id = app_org_id() AND deleted_at IS NULL AND id = ANY($1::uuid[])
+     ORDER BY created_at, id`,
+    [[...ids]],
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * The organisation's screens that use a licence now (displaysInUse, sec.displays_in_use of 0028,
+ * which sees a claim no player has collected yet as well as a live player), in the Screens list's
+ * order (inListOrder).
+ */
+export async function screensInUseInOrder(tx: OrgReadTx): Promise<string[]> {
+  return inListOrder(tx, await displaysInUse(tx));
+}
+
+/** Which screens of an organisation are parked, and which coming drops of its limit will park. */
+export interface Parking {
+  readonly state: LicenceStateResult;
+  /**
+   * The screens in use; empty unless the organisation is active. In the Screens list's order
+   * whenever a screen is parked or a drop is announced (the order decides nothing otherwise).
+   */
+  readonly inUse: readonly string[];
+  /** Parked now: the screens in use after the first `state.limit`, while active (section 3.1). */
+  readonly parked: ReadonlySet<string>;
+  /** The first drop within the notice window that would park more screens (section 3.10). */
+  readonly drop: { readonly at: number; readonly limit: number } | null;
+  /**
+   * Each screen not parked now that a drop within the notice window will park, with the instant
+   * of the first drop that parks it (epoch milliseconds): every drop in the window, so a screen is
+   * named 14 days before its own drop, not only before the first.
+   */
+  readonly parkedFrom: ReadonlyMap<string, number>;
+}
+
+/** The drops of `limitDropsOf` within DROP_NOTICE_MS of `at`. */
+function announcedDrops(
+  grants: readonly LicenceGrant[],
+  at: number,
+  inUse: number,
+): readonly { readonly at: number; readonly limit: number }[] {
+  return limitDropsOf(grants, at, inUse).filter((drop) => drop.at - at <= DROP_NOTICE_MS);
+}
+
+/**
+ * The parking of an organisation at `now`, from its licence rows and its screens in use in the
+ * Screens list's order (screensInUseInOrder). Pure. Nothing is parked unless the organisation is
+ * active: in try-out or locked every publication is refused with licence_required instead (B26.3).
+ * A parked screen keeps playing its last publication, as it plays: a web page item shows the page
+ * as it is now, and until the e-mail phase holds a parked screen it keeps that content with no end
+ * date (RES-138, narrowed; docs/licence-parked-screens-design.md section 4).
+ */
+export function parkingOf(
+  rows: readonly LicenceRow[],
+  inUse: readonly string[],
+  now: Date,
+): Parking {
+  const at = nowOf(now);
+  const grants = rows.map(licenceGrantOf);
+  const state = licenceStateOf(grants, at);
+  if (state.state !== 'active') {
+    return { state, inUse: [], parked: new Set(), drop: null, parkedFrom: new Map() };
+  }
+  const parked = new Set(inUse.slice(state.limit));
+  const drops = announcedDrops(grants, at, inUse.length);
+  const parkedFrom = new Map<string, number>();
+  for (const drop of drops) {
+    for (const id of inUse.slice(drop.limit)) {
+      if (!parked.has(id) && !parkedFrom.has(id)) parkedFrom.set(id, drop.at);
+    }
+  }
+  return { state, inUse, parked, drop: drops[0] ?? null, parkedFrom };
+}
+
+/**
+ * The parking of the organisation of `tx` at `now`, by the API's clock, as the read-only gate
+ * judges the state. The screens in use are read only while the organisation is active, and put
+ * in order only when one is parked or a drop is announced. No lock (RES-136, accepted for the
+ * parked decision by Michael on 2026-12-18, shared decision 10): under a limit that holds still a
+ * screen can leave the parked set but never enter it (design section 3.8), so only a licence
+ * change racing a write can be missed.
+ */
+export async function readParking(tx: OrgReadTx, now: Date): Promise<Parking> {
+  const rows = await licenceRows(tx);
+  const state = licenceStateOfRows(rows, now);
+  if (state.state !== 'active') return parkingOf(rows, [], now);
+  const ids = await displaysInUse(tx);
+  const ordered =
+    ids.length > state.limit ||
+    announcedDrops(rows.map(licenceGrantOf), nowOf(now), ids.length).length > 0;
+  return parkingOf(rows, ordered ? await inListOrder(tx, ids) : ids, now);
+}
+
+/**
+ * What the person who publishes or pushes to a parked screen reads
+ * (docs/licence-parked-screens-design.md section 3.3): the same for every role, because an Editor
+ * may push. `inUse` screens are in use and `limit` licences count, with `inUse > limit >= 1`.
+ */
+export function screenParkedMessage(inUse: number, limit: number): string {
+  const licences = limit === 1 ? '1 screen licence' : `${String(limit)} screen licences`;
+  const over = inUse - limit;
+  const which =
+    over === 1 ? 'so the one added last is parked' : `so the ${String(over)} added last are parked`;
+  return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.`;
+}
+
+/**
+ * Why an emergency message is restricted by the organisation's licence, or null when it is not
+ * (shared decision 5; docs/licence-parked-screens-design.md section 3.12): `read_only` in try-out
+ * or while locked, for every message; `parked` while active, for a message that reaches a parked
+ * screen (to every screen while one is parked, or to named screens one of which is). A message to
+ * named screens none of which is parked is not restricted. `parked` carries the parked screens,
+ * which the count of messages that reached one is taken over.
+ */
+export type EmergencyRestriction =
+  { readonly kind: 'read_only' } | { readonly kind: 'parked'; readonly parked: readonly string[] };
+
+/** The restriction of a message to `target` under `parking` (pure). */
+export function emergencyRestrictionOf(
+  parking: Parking,
+  target: EmergencyTarget,
+): EmergencyRestriction | null {
+  if (parking.state.state !== 'active') return { kind: 'read_only' };
+  if (parking.parked.size === 0) return null;
+  const reaches =
+    target.scope === 'all' || target.displayIds.some((id) => parking.parked.has(id.toLowerCase()));
+  return reaches ? { kind: 'parked', parked: [...parking.parked] } : null;
+}
+
+/** Whether a restricted message has the one severity and a short enough duration it may have. */
+export function restrictedMessageAllowed(
+  severity: EmergencySeverity,
+  durationMinutes: number,
+): boolean {
+  return (
+    severity === LICENCE_RESTRICTED_EMERGENCY.severity &&
+    durationMinutes <= LICENCE_RESTRICTED_EMERGENCY.maxDurationMinutes
+  );
+}
+
+/** "an hour", "5 hours", "12 minutes": how long until a restricted message may be sent again. */
+function waitText(seconds: number): string {
+  if (seconds >= 3600) {
+    const hours = Math.ceil(seconds / 3600);
+    return hours === 1 ? 'an hour' : `${String(hours)} hours`;
+  }
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return minutes === 1 ? 'a minute' : `${String(minutes)} minutes`;
+}
+
+/**
+ * What the sender of a restricted message reads when it is refused (section 3.12): for its
+ * severity or duration (`shape`), or because `sent` Emergency messages that count (3, the limit,
+ * unless more were sent before the restriction began) were sent in the last 24 hours (`count`),
+ * with how long until one more may be sent when it is known. The sender is an Admin or an Owner
+ * (emergency.trigger), who can choose.
+ */
+export function emergencyRestrictedMessage(
+  restriction: EmergencyRestriction,
+  why: 'shape' | 'count',
+  retryAfterSeconds?: number,
+  sent: number = LICENCE_RESTRICTED_EMERGENCY.perDay,
+): string {
+  const { perDay, maxDurationMinutes } = LICENCE_RESTRICTED_EMERGENCY;
+  const again =
+    retryAfterSeconds === undefined
+      ? 'try again later.'
+      : `try again in about ${waitText(retryAfterSeconds)}.`;
+  const over = sent > perDay;
+  if (restriction.kind === 'read_only') {
+    return why === 'shape'
+      ? `This organisation is read-only, so only an Emergency message of up to ${String(maxDurationMinutes)} minutes may be sent, at most ${String(perDay)} in 24 hours.`
+      : `This organisation is read-only, and ${String(sent)} Emergency messages were sent in the last 24 hours, ${over ? `more than the ${String(perDay)} it may send` : 'the most it may send'}. Please ${again}`;
+  }
+  return why === 'shape'
+    ? `This message reaches a parked screen, and a parked screen shows only Emergency messages of up to ${String(maxDurationMinutes)} minutes, at most ${String(perDay)} in 24 hours. Choose Emergency and ${String(maxDurationMinutes)} minutes or less, or send it only to screens that are not parked.`
+    : `In the last 24 hours, ${String(sent)} Emergency messages were sent to every screen or to screens that are parked now, ${over ? `more than the ${String(perDay)} a parked screen may show` : 'the most a parked screen may show'}. Send this one only to screens that are not parked, or ${again}`;
+}
+
+/**
+ * The refusal of a restricted message: 409 licence_restricted (STATUS_OF), with a Retry-After of
+ * `retryAfterSeconds` when the count refused it and the wait is known.
+ */
+export const licenceRestricted = (
+  restriction: EmergencyRestriction,
+  why: 'shape' | 'count',
+  retryAfterSeconds?: number,
+  sent?: number,
+): HttpError =>
+  new HttpError(
+    'licence_restricted',
+    emergencyRestrictedMessage(restriction, why, retryAfterSeconds, sent),
+    retryAfterSeconds === undefined
+      ? undefined
+      : { headers: { 'retry-after': String(retryAfterSeconds) } },
+  );

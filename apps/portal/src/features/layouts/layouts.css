@@ -39,6 +39,18 @@
   text-underline-offset: 3px;
 }
 
+/*
+ * On a touch screen the link reaches 10 px above and below its 20 px line, a 40 px target in
+ * the 64 px row (as the audit log's object link). The margins give the room back, so the row's
+ * lines do not move, and it stays inside its own cell, clear of the row's other controls.
+ */
+@media (pointer: coarse) {
+  .tx-layout-list__link {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+}
+
 /* ---------- Editor ---------- */
 
 .tx-layout-editor-status {

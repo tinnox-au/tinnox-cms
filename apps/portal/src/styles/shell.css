@@ -506,11 +506,6 @@ html:has(.tx-drawer[open]) {
   padding: var(--s-3) var(--gutter);
 }
 
-/* A back link above the title (editor pages and sub-pages): the controls line up with the title. */
-.tx-page-header--back .tx-page-header__inner {
-  align-items: flex-end;
-}
-
 .tx-page-header__menu {
   margin-inline-start: -8px;
 }
@@ -573,9 +568,26 @@ html:has(.tx-drawer[open]) {
   letter-spacing: -0.005em;
 }
 
-/* The capsule and the controls after it read as one group: 10 px apart, not the header's 16. */
-.tx-org-label + .tx-page-header__global {
-  margin-inline-start: calc(10px - var(--s-4));
+/*
+ * The capsule shows from 1440 px up only: under that the page title and the page's actions
+ * need its room, and the account menu's heading names the organisation (so does the Settings
+ * page).
+ */
+@media (max-width: 1439px) {
+  .tx-org-label {
+    display: none;
+  }
+}
+
+/*
+ * Where it shows, the capsule and the controls after it read as one group: 10 px apart, not the
+ * header's 16. Hidden, it is still the controls' sibling, and the pull would close their gap to
+ * the title or the actions.
+ */
+@media (min-width: 1440px) {
+  .tx-org-label + .tx-page-header__global {
+    margin-inline-start: calc(10px - var(--s-4));
+  }
 }
 
 .tx-org-label__name {
@@ -586,10 +598,9 @@ html:has(.tx-drawer[open]) {
  * From 760 px up a plain page's header keeps to one line wherever it can and never cuts the
  * title. The title is not clipped and its width is the heading's floor (every page title is a
  * short fixed string); a subtitle keeps at least 260 px, so it wraps into two lines at most;
- * the organisation capsule steps aside under 1440 px (the name is in the account menu and on
- * the Settings page); and the global controls drop to a second line, at the end, only when
- * they still do not fit. Editor pages are left alone: their titles are object names and
- * shorten with an ellipsis.
+ * the organisation capsule steps aside under 1440 px (above); and the global controls drop to
+ * a second line, at the end, only when they still do not fit. Editor pages are left alone:
+ * their titles are object names and shorten with an ellipsis.
  */
 @media (min-width: 760px) {
   .tx-page-header:not(.tx-page-header--editor) .tx-page-header__inner {
@@ -614,8 +625,12 @@ html:has(.tx-drawer[open]) {
     min-inline-size: 260px;
   }
 
-  /* Back link 32 + title 40 + 2 x 8 = 88 px: a header with a back link is as tall as a list's. */
+  /*
+   * A back link above the title (editor pages and sub-pages): the controls line up with the
+   * title. Back link 32 + title 40 + 2 x 8 = 88 px: such a header is as tall as a list's.
+   */
   .tx-page-header--back .tx-page-header__inner {
+    align-items: flex-end;
     padding-block: var(--s-2);
   }
 
@@ -633,12 +648,6 @@ html:has(.tx-drawer[open]) {
   .tx-page-header:not(.tx-page-header--editor) .tx-page-header__heading {
     min-block-size: 62px;
     align-content: start;
-  }
-}
-
-@media (min-width: 760px) and (max-width: 1439px) {
-  .tx-page-header:not(.tx-page-header--editor) .tx-org-label {
-    display: none;
   }
 }
 
@@ -742,65 +751,89 @@ html:has(.tx-drawer[open]) {
 }
 
 /*
- * Under 760 px the header takes two lines: the menu button and the title, then the page's
- * actions and the global controls. Document order is unchanged, so focus order still
- * follows what is seen.
+ * Under 760 px the header is a grid of at most two lines. The first holds the menu button, the
+ * title and the global controls (the account button and the push button, which shows only its
+ * icon under 480 px), all centred on the title, so they line up with it whether or not a back
+ * link sits above it or a subtitle under it. The back link and the subtitle span the columns
+ * of the title and the controls, and the page's actions take a second line of their own, at
+ * the end (on an editor: the status, then the buttons). The heading's box steps aside
+ * (`display: contents`) so its back link, title and subtitle are placed in that grid; it is a
+ * plain div, so nothing is lost for assistive technology. The actions are drawn after the
+ * global controls but still come before them in the DOM, so focus goes title, actions, account
+ * menu, push, as on a wide screen (a decision: design-system.md, section 4).
  */
 @media (max-width: 759px) {
   .tx-page-header__inner {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--s-2);
     padding-block: var(--s-2);
   }
 
   .tx-page-header__heading {
-    flex-basis: calc(100% - 48px);
+    display: contents;
+  }
+
+  .tx-page-header__back {
+    grid-area: 1 / 2 / auto / -1;
+    justify-self: start;
+  }
+
+  .tx-page-header__menu {
+    grid-area: 2 / 1;
   }
 
   .tx-page-header__title {
+    grid-area: 2 / 2;
     font-size: 28px;
     line-height: 34px;
   }
 
+  .tx-page-header__global {
+    grid-area: 2 / 3;
+  }
+
   .tx-page-header__subtitle {
+    grid-area: 3 / 2 / auto / -1;
     font-size: 14px;
   }
 
   .tx-page-header__actions {
-    flex: 0 1 auto;
+    grid-area: 4 / 1 / auto / -1;
     flex-wrap: wrap;
-  }
-
-  /* The organisation capsule and the global controls keep to the end of the second line. */
-  .tx-org-label,
-  .tx-page-header__global {
-    margin-inline-start: auto;
-  }
-
-  .tx-org-label + .tx-page-header__global {
-    margin-inline-start: calc(10px - var(--s-4));
+    justify-content: flex-end;
+    margin-block-start: var(--s-2);
   }
 
   /*
-   * Editor pages (a back link above the title): the back link and title, with the account
-   * menu at the end of that first line, then the status and the actions on one second line,
-   * the status first and allowed to shorten, the buttons at the end. Kept to two lines so the
-   * sticky header stays about 120 px tall on a phone instead of stacking into four rows.
-   * The account menu is drawn before the actions here but still follows them in the DOM, so
-   * focus goes title, actions, account menu, as on a wide screen.
+   * A plain page's title is a short fixed string: it wraps, balanced, rather than being cut.
+   * A word still wider than its line is hyphenated where the browser can, and broken only as a
+   * last resort, so it never runs under the controls beside it.
    */
-  .tx-page-header--back .tx-page-header__inner {
-    align-items: center;
+  .tx-page-header:not(.tx-page-header--editor) .tx-page-header__title {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
 
-  .tx-page-header--editor .tx-page-header__heading {
-    flex: 1 1 0;
+  /*
+   * An editor's title is the object's name, which can be long: it takes at most two lines and
+   * then shortens with an ellipsis; the whole name stays in its `title`. A name with no spaces
+   * (a file name) breaks anywhere rather than running out of the line.
+   */
+  .tx-page-header--editor .tx-page-header__title {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 
   .tx-page-header--editor .tx-page-header__actions {
-    order: 1;
-    flex: 1 1 100%;
     flex-wrap: nowrap;
-    justify-content: flex-end;
   }
 
   .tx-page-header--editor .tx-page-header__status {
@@ -811,39 +844,35 @@ html:has(.tx-drawer[open]) {
     text-overflow: ellipsis;
   }
 
-  .tx-page-header--editor .tx-page-header__global {
-    margin-inline-start: 0;
-  }
-
   .tx-page-main {
     padding-block-start: var(--s-2);
   }
 }
 
-/* On a phone the push button keeps its icon and count; its name stays for assistive technology. */
+/*
+ * On a phone the push button keeps its icon and count; its name is visually hidden
+ * (`.tx-visually-hidden-phone`, base.css) and stays for assistive technology.
+ */
 @media (max-width: 479px) {
   .tx-push-button {
     --_pad: 12px;
   }
 
-  .tx-push-button__text {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   .tx-push-button .tx-button__icon:first-child {
     margin-inline-start: 0;
   }
+}
 
-  .tx-org-label {
-    max-inline-size: 132px;
-    padding-inline: 12px;
-    font-size: 13px;
+/*
+ * On the narrowest phones (under 360 px) the controls leave the title about 107 px of its line
+ * at 320 px, less than one long word of a title at 28 px ("Emergency" takes 142 px, 112 at
+ * 22 px), so the title steps down to 20/26, where such a word keeps whole (about 102 px). It is
+ * still the boldest text on the page (a card title is 21/28 at 600).
+ */
+@media (max-width: 359px) {
+  .tx-page-header__title {
+    font-size: 20px;
+    line-height: 26px;
   }
 }
 

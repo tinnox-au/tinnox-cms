@@ -1,7 +1,8 @@
 // The commands of the release tool (docs/linux-player-update-design.md, sections 2 and 3).
 // main.ts runs them; tests call run() with their own arguments and environment.
-import { readFile } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { constants } from 'node:fs';
+import { access, lstat, readFile, stat } from 'node:fs/promises';
+import { delimiter, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { RELEASE_FILE } from '@tinnox/player-supervisor/update/release';
 import { buildRelease, IMAGE_PRODUCT } from './build.ts';
@@ -13,7 +14,8 @@ import { kmsSigner, kmsSigners, runAws, type AwsRunner } from './kms.ts';
 import { publishKeySet, publishRelease } from './publish.ts';
 import { readReleaseBody, signRelease } from './sign.ts';
 import { IMAGE_NODE } from './tree.ts';
-import { buildKeySet, publicKeyId, rootsFile } from './trust.ts';
+import { publicKeyId, rootsFile, signKeySet } from './trust.ts';
+import { helperRunner, readYubikeyRoot, yubikeySigners, type YubikeyRunner } from './yubikey.ts';
 
 export const USAGE = `npm run player-release -- <command> [options]
 
@@ -45,15 +47,24 @@ export const USAGE = `npm run player-release -- <command> [options]
       whose image features are not what build writes (a name that is not known, a list not
       sorted) is refused before any key is asked.
 
-  keyset --spec <spec.json> --roots <roots.json> --root-key-file <pem>... --out <new file>
-         [--held <key set>]
+  keyset --spec <spec.json> --roots <roots.json> [--root-key-file <pem>]...
+         [--root-yubikey <serial>]... --out <new file> [--held <key set>]
       Signs a key set (spec format: scripts/player-release/trust.ts). Root key files also from
-      TINNOX_ROOT_KEY_FILE. --held, the set devices hold now, is required for every version above
-      1: the new set must follow it (no revocation dropped, minSequence not lowered) and be its
-      version plus 1, since a device steps through the published versions.
+      TINNOX_ROOT_KEY_FILE. --root-yubikey names a YubiKey by its serial number: its root key in
+      PIV slot 9c must be Ed25519, made on the YubiKey, with the PIN and a touch at every use; the
+      PIN is asked on the terminal, once for each YubiKey, after every check that needs no
+      signature has passed (YubiKey Manager, ykman, must be installed). --held, the set devices
+      hold now, is required for every version above 1: the new set must follow it (no revocation
+      dropped, minSequence not lowered) and be its version plus 1, since a device steps through
+      the published versions.
 
   roots --root <base64>... [--development-root <base64>]... --threshold <n> --out <new file>
       Writes roots.json from public keys.
+
+  yubikey-key --yubikey <serial>
+      Prints the public key and key id of the root key on a YubiKey, for roots; refuses a key
+      that is not Ed25519, made on the YubiKey, with the PIN and a touch at every use. Asks for no
+      PIN and signs nothing.
 
   keygen --out <new file>
       Makes an Ed25519 key pair, writes the private key (mode 0600) outside every git working
@@ -196,25 +207,63 @@ async function sign(
   }
 }
 
-async function keyset(args: string[], env: Env, out: (line: string) => void): Promise<void> {
+/**
+ * Refuses a path a new file cannot be created at: one that exists, a link included even when it
+ * leads nowhere, or one whose directory is missing or not writable.
+ */
+async function refuseUnwritable(target: string): Promise<void> {
+  if (
+    await lstat(target).then(
+      () => true,
+      () => false,
+    )
+  ) {
+    throw new ToolError(`${target} exists; give a path that does not`);
+  }
+  const dir = dirname(target);
+  const writable = await stat(dir).then(
+    (info) =>
+      info.isDirectory() &&
+      access(dir, constants.W_OK).then(
+        () => true,
+        () => false,
+      ),
+    () => false,
+  );
+  if (!writable) throw new ToolError(`${dir} is not a directory the key set can be written to`);
+}
+
+async function keyset(
+  args: string[],
+  env: Env,
+  out: (line: string) => void,
+  yubikey: YubikeyRunner,
+): Promise<void> {
   const { values } = parseArgs({
     args,
     options: {
       spec: { type: 'string' },
       roots: { type: 'string' },
       'root-key-file': { type: 'string', multiple: true },
+      'root-yubikey': { type: 'string', multiple: true },
       held: { type: 'string' },
       out: { type: 'string' },
     },
   });
   const target = required(values.out, 'out');
   const paths = [...(values['root-key-file'] ?? []), ...fromEnv(env, 'TINNOX_ROOT_KEY_FILE')];
-  const { bytes, keySet } = buildKeySet({
-    spec: await readFile(required(values.spec, 'spec'), 'utf8'),
-    roots: await readFile(required(values.roots, 'roots')),
-    rootKeys: await readKeyFiles(paths),
-    held: values.held === undefined ? undefined : await readFile(values.held),
-  });
+  const spec = await readFile(required(values.spec, 'spec'), 'utf8');
+  const rootsBytes = await readFile(required(values.roots, 'roots'));
+  const held = values.held === undefined ? undefined : await readFile(values.held);
+  // Every file is read, and each YubiKey's key judged, before any PIN is asked; and the place the
+  // set goes must be free, or two PINs and two touches are spent on a set that is not written.
+  await refuseUnwritable(target);
+  const serials = values['root-yubikey'] ?? [];
+  const rootKeys = [...(await readKeyFiles(paths)), ...(await yubikeySigners(serials, yubikey))];
+  if (serials.length > 0 && yubikey.interpreter !== undefined) {
+    out(`YubiKey Manager's Python, which is given the PIN: ${await yubikey.interpreter()}`);
+  }
+  const { bytes, keySet } = await signKeySet({ spec, roots: rootsBytes, rootKeys, held });
   await writeNewFile(target, bytes);
   out(`wrote key set version ${keySet.version} (${keySet.keys.size} keys) to ${target}`);
 }
@@ -249,6 +298,18 @@ async function keygen(args: string[], out: (line: string) => void): Promise<void
   out(`private key: ${made.path} (mode 0600)`);
   out(`public key: ${made.base64}`);
   out(`key id: ${made.keyId}`);
+}
+
+async function yubikeyKey(
+  args: string[],
+  out: (line: string) => void,
+  yubikey: YubikeyRunner,
+): Promise<void> {
+  const { values } = parseArgs({ args, options: { yubikey: { type: 'string' } } });
+  const root = await readYubikeyRoot(required(values.yubikey, 'yubikey'), yubikey);
+  out(`YubiKey ${root.serial}: Ed25519 key made on the YubiKey, PIN and touch at every use`);
+  out(`public key: ${root.base64}`);
+  out(`key id: ${root.keyId}`);
 }
 
 async function kmsKey(args: string[], out: (line: string) => void, aws: AwsRunner): Promise<void> {
@@ -292,6 +353,7 @@ export async function run(
   out: (line: string) => void = console.log,
   err: (line: string) => void = console.error,
   aws: AwsRunner = runAws,
+  yubikey: YubikeyRunner = helperRunner(),
 ): Promise<number> {
   const [command, ...args] = argv;
   try {
@@ -303,13 +365,16 @@ export async function run(
         await sign(args, env, out, aws);
         break;
       case 'keyset':
-        await keyset(args, env, out);
+        await keyset(args, env, out, yubikey);
         break;
       case 'roots':
         await roots(args, out);
         break;
       case 'keygen':
         await keygen(args, out);
+        break;
+      case 'yubikey-key':
+        await yubikeyKey(args, out, yubikey);
         break;
       case 'kms-key':
         await kmsKey(args, out, aws);

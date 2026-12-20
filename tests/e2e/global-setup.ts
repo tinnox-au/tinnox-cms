@@ -13,6 +13,7 @@ import {
 } from './support/stack.ts';
 import {
   FIRST_ORG_ID,
+  setFeatureWithStaffTool,
   setWebPagesWithStaffTool,
   startWebFixtures,
   stopWebFixtures,
@@ -40,6 +41,12 @@ export default async function globalSetup(): Promise<void> {
   const switched = setWebPagesWithStaffTool(FIRST_ORG_ID, 'on', 'e2e-global-setup');
   if (!switched.includes('Web pages switched on for organisation')) {
     throw new Error(`the staff tool did not switch web pages on: ${switched}`);
+  }
+  // Wayfinding maps (CMS-116, W16): the first organisation is switched on the same way, so its
+  // members see Apps › Wayfinding (26-wayfinding-portal.spec.ts, and the accessibility scans).
+  const maps = setFeatureWithStaffTool('wayfinding', FIRST_ORG_ID, 'on', 'e2e-global-setup');
+  if (!maps.includes('Wayfinding switched on for organisation')) {
+    throw new Error(`the staff tool did not switch wayfinding on: ${maps}`);
   }
   if (
     !existsSync(join(fixturesDir, 'h264.mp4')) ||

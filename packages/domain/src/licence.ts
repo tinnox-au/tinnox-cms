@@ -129,6 +129,61 @@ function endOfCover(grants: readonly LicenceGrant[], now: number): number {
   }
 }
 
+/**
+ * Every coming drop of the screen limit that would park more screens than any moment before it
+ * from `now` (docs/licence-parked-screens-design.md section 3.10), if staff write nothing more
+ * and `inUse` screens stay in use, in time order: each instant after `now` at which a licence
+ * starts or ends and the sum of the licences that count from it leaves more screens over than
+ * were over at `now` and at every earlier drop, with the limit from then. A screen is parked from
+ * the first drop whose limit it is past. Empty when the organisation is not active at `now`, and
+ * the walk stops where cover runs out: a drop to no licence at all is the lock, which
+ * `activeUntil` announces, and nothing after a lock is counted. The order of `grants` does not
+ * matter, and a void licence never counts.
+ */
+export function limitDropsOf(
+  grants: readonly LicenceGrant[],
+  now: number,
+  inUse: number,
+): readonly { readonly at: number; readonly limit: number }[] {
+  assertInstant(now, 'now');
+  if (!Number.isInteger(inUse) || inUse < 0) {
+    throw new RangeError(`inUse must be a whole number of at least 0, got ${String(inUse)}`);
+  }
+  for (const grant of grants) assertGrant(grant);
+  const limitAt = (t: number): number =>
+    grants.filter((grant) => countsAt(grant, t)).reduce((sum, grant) => sum + grant.screens, 0);
+  const limitNow = limitAt(now);
+  if (limitNow === 0) return [];
+  let parked = Math.max(0, inUse - limitNow);
+  const changes = [
+    ...new Set(
+      grants
+        .filter((grant) => !voidAt(grant))
+        .flatMap((grant) => [grant.startsAt, grant.endsAt])
+        .filter((t) => t > now),
+    ),
+  ].sort((x, y) => x - y);
+  const drops: { readonly at: number; readonly limit: number }[] = [];
+  for (const at of changes) {
+    const limit = limitAt(at);
+    if (limit === 0) break;
+    if (inUse - limit > parked) {
+      drops.push({ at, limit });
+      parked = inUse - limit;
+    }
+  }
+  return drops;
+}
+
+/** The first of `limitDropsOf`, or null: when the screen limit next drops so that more screens are parked. */
+export function nextLimitDropOf(
+  grants: readonly LicenceGrant[],
+  now: number,
+  inUse: number,
+): { readonly at: number; readonly limit: number } | null {
+  return limitDropsOf(grants, now, inUse)[0] ?? null;
+}
+
 /** One licence's status at `now`, as the session summary lists it (spec 6.4). */
 export function licenceStatusOf(grant: LicenceGrant, now: number): LicenceStatus {
   assertGrant(grant);

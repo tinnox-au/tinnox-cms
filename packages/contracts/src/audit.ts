@@ -7,6 +7,8 @@ import type { Transition } from './manifest.ts';
 import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
 import type { TagScope } from './tag.ts';
+import type { WayfindingMapField } from './wayfinding-operator.ts';
+import type { WayfindingPublishConfirmation } from './wayfinding-map.ts';
 import type { WebAppType, WebPageField } from './web-page.ts';
 
 /**
@@ -73,11 +75,20 @@ export const AUDIT_ACTIONS = [
   'alert_recipient.confirm',
   'emergency.trigger',
   'emergency.clear',
+  'wayfinding.map_create',
+  'wayfinding.map_update',
+  'wayfinding.map_delete',
+  'wayfinding.version_import',
+  'wayfinding.publish',
+  'wayfinding.withdraw',
+  'wayfinding.link_create',
+  'wayfinding.link_revoke',
   'org.feature_set',
   'org.licence_grant',
   'org.licence_end',
   'security.csrf_rejected',
   'security.permission_denied',
+  'wayfinding.link_rejected',
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
@@ -397,6 +408,23 @@ export interface AuditEventShapes {
     };
   };
   /**
+   * A client address whose opens of public map links are failing (`POST /map/v1/open`;
+   * docs/wayfinding-plan.md section 6.3, threat T24): one row when an address starts failing in
+   * a window and one when it is throttled, never one per token, as `player.auth_rejected`.
+   * Unscoped: a token that names no link names no organisation.
+   */
+  'wayfinding.link_rejected': {
+    /** A visitor, or a prober: nobody the API knows. */
+    readonly actorType: 'anonymous';
+    readonly objectType: null;
+    /** `client` is a keyed fingerprint of the address. Never the token, whole or in part. */
+    readonly detail: {
+      readonly client: string;
+      readonly failuresInWindow: number;
+      readonly throttled: boolean;
+    };
+  };
+  /**
    * `licence_required`: the organisation is in try-out or its licences have ended
    * (docs/licence-phase-1-build-spec.md section 6.3), refused before the body is read and again
    * in the change that would write the row, as the storage limit is.
@@ -689,6 +717,9 @@ export interface AuditEventShapes {
    * - refused by the hourly limit: `{ reason: 'rate_limited' }` and no object id, because no
    *   message row was made; written as the value of its own change, as a refused publish
    *   (`auditRejectedPublication`).
+   * - refused by the licence's limits on a message (in try-out, while locked, or to a parked
+   *   screen: shared decision 5; docs/licence-parked-screens-design.md section 3.12):
+   *   `{ reason: 'licence_restricted' }` and no object id, the same way.
    * A role refusal stays `security.permission_denied`; an unknown screen or message is a 404
    * with no row.
    */
@@ -705,13 +736,134 @@ export interface AuditEventShapes {
           /** UTC timestamp, the message's `expires_at`. */
           readonly expiresAt: string;
         }
-      | { readonly reason: 'rate_limited' };
+      | { readonly reason: 'rate_limited' | 'licence_restricted' };
   };
   /** No detail (null, as every action with none), only the message it names. */
   'emergency.clear': {
     readonly actorType: 'operator';
     readonly objectType: 'emergency_message';
     readonly detail: null;
+  };
+  /**
+   * Wayfinding maps (CMS-116; docs/wayfinding-plan.md section 7.3, item 3), written by
+   * apps/api/src/routes/wayfinding.ts on the transaction of each change. Ids, counts and closed
+   * codes only: never a name, a public title, a label, a starting place, a token, an address, a
+   * document or a hash of one (a SHA-256 is a token-shaped run to scripts/lib/audit-row-scan.ts).
+   * The map is named by `siteId`, a row id, and by the object id.
+   */
+  'wayfinding.map_create': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: { readonly siteId: string | null };
+  };
+  /** The fields that changed, by name (WAYFINDING_MAP_FIELDS), never a value but the site's id. */
+  'wayfinding.map_update': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: {
+      readonly fields: readonly WayfindingMapField[];
+      readonly siteId?: string | null;
+    };
+  };
+  /** Hides the map: what was published on it and how many links stopped answering with it. */
+  'wayfinding.map_delete': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: {
+      readonly publishedVersionId: string | null;
+      readonly activeLinks: number;
+    };
+  };
+  /**
+   * An import, in the class "every attempt at an upload, whatever its result" (D3).
+   * - success: the object is the new version; its map, the size of its normalised document,
+   *   which checker passed it and how many warning codes it kept.
+   * - refused (`denied`): the object is the map; why, from a closed list, and for `faults` how
+   *   many findings the answer listed (at most WAYFINDING_IMPORT_MAX_FAULTS). Never a finding's
+   *   text, a path or a name from the document. `not_json`, `too_deep`, `faults` and
+   *   `too_large` (the checked text over the limit) are the document's; `full` a ceiling of
+   *   versions; `not_checked` an import that could not be checked then (another import of the map
+   *   in flight, every check slot taken, or the time budget spent). Committed as the value of a
+   *   change of its own (the route's), as a refused publish is.
+   * Not in the class, and written by no row: an unknown map (404), the switch and the read-only
+   * rule (409s decided before the attempt, as for a publish's 404), a request the framework
+   * refuses before the route runs (no body or another content type, 400 and 415, and a declared
+   * or read length over the limit, 413), and a role refusal (security.permission_denied).
+   */
+  'wayfinding.version_import': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map_version' | 'wayfinding_map';
+    readonly detail:
+      | {
+          readonly mapId: string;
+          readonly bytes: number;
+          readonly checkerVersion: number;
+          readonly warningCodes: number;
+        }
+      | {
+          readonly mapId: string;
+          readonly reason:
+            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked';
+          readonly faults?: number;
+        };
+  };
+  /**
+   * In the class "every attempt, whatever its result" (D3; plan section 7.3, item 3): a publish
+   * refused because another came first (`stale`), because the version is already published,
+   * because the stored document no longer passes the checker (`check_failed`) or because its
+   * public part lacks the starting place of an active link (`link_start_hidden`) commits its row
+   * as the value of its change, as a refused playlist publish does; so does one refused by the
+   * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or
+   * while the organisation's wayfinding is switched off (`switched_off`), each after the map and
+   * the version were found, and one that could not be checked then (`not_checked`: every check
+   * slot taken, or the time budget spent). A role refusal stays `security.permission_denied`; an unknown map or
+   * version answers 404 and writes none.
+   * - success: the version, the one it replaced (null for none), the sentence confirmed (W4) and
+   *   the size of the public document.
+   */
+  'wayfinding.publish': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail:
+      | {
+          readonly versionId: string;
+          readonly replacedVersionId: string | null;
+          readonly confirmation: WayfindingPublishConfirmation;
+          readonly publicBytes: number;
+        }
+      | {
+          readonly versionId: string;
+          readonly reason:
+            | 'stale'
+            | 'already_published'
+            | 'check_failed'
+            | 'link_start_hidden'
+            | 'licence_required'
+            | 'switched_off'
+            | 'not_checked';
+        };
+  };
+  /** The version taken down. */
+  'wayfinding.withdraw': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_map';
+    readonly detail: { readonly versionId: string };
+  };
+  /** A link made: its map and whether it names a starting place, never which. */
+  'wayfinding.link_create': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_link';
+    readonly detail: { readonly mapId: string; readonly hasStart: boolean };
+  };
+  /**
+   * A link revoked (D3: every attempt at a revocation). A link that is unknown, already revoked
+   * or of a deleted map answers 404 and writes none, as the emergency clear does: one
+   * conditional statement, so no attempt can fail after its lookup.
+   */
+  'wayfinding.link_revoke': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_link';
+    readonly detail: { readonly mapId: string };
   };
   /**
    * The per-organisation switch (CMS-18 section 4.2). Written by the offline tool alone
@@ -778,10 +930,10 @@ export interface AuditEventShapes {
 }
 
 /**
- * The features TINNOX staff switch on per organisation (CMS-18 section 4.2). Closed: a new
- * feature is a decision, recorded here.
+ * The features TINNOX staff switch on per organisation (CMS-18 section 4.2; wayfinding maps,
+ * CMS-116 decision W16). Closed: a new feature is a decision, recorded here.
  */
-export const ORG_FEATURES = ['web_pages'] as const;
+export const ORG_FEATURES = ['web_pages', 'wayfinding'] as const;
 export type OrgFeature = (typeof ORG_FEATURES)[number];
 
 /**
@@ -873,6 +1025,7 @@ export const AUDIT_CATEGORIES = [
   'membership',
   'alert_recipient',
   'emergency',
+  'wayfinding',
   'org',
   'security',
 ] as const;

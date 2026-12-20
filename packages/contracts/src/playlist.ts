@@ -366,6 +366,10 @@ export const PUBLISH_REJECTION_CODES = [
   // section 6.3): the one issue of every screen it publishes or pushes to, decided before the
   // content is checked.
   'licence_required',
+  // The screen is parked: the organisation has more screens in use than licences, and this is
+  // one of those added last (docs/licence-parked-screens-design.md section 3.3). The one issue
+  // of that screen, decided after licence_required and before the content is checked.
+  'screen_parked',
 ] as const;
 export const PublishRejectionCodeSchema = z.enum(PUBLISH_REJECTION_CODES);
 export type PublishRejectionCode = z.infer<typeof PublishRejectionCodeSchema>;

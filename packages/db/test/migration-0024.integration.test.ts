@@ -47,8 +47,10 @@ const TABLES = {
   app: 'SELECT * FROM app ORDER BY id',
   publication: 'SELECT * FROM publication ORDER BY id',
 } as const;
+/** The columns 0024 adds, and after them those of the later files the upgrade also applies. */
 const ADDED: Record<keyof typeof TABLES, readonly string[]> = {
-  organization: ['web_pages_enabled'],
+  // wayfinding_enabled is 0027's (migration-0027.integration.test.ts holds it).
+  organization: ['web_pages_enabled', 'wayfinding_enabled'],
   app: ['fallback_media_id', 'fallback_media_is_page'],
   publication: [],
 };

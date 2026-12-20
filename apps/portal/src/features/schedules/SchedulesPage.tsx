@@ -82,6 +82,9 @@ export function SchedulesPage() {
   };
 
   const now = new Date();
+  // Default playlist, Events and Screens leave together (priority 3): the name cell then says
+  // all three on a line of its own under any description, so a phone still shows what a
+  // schedule plays and whether a screen uses it. Updated is the least telling and leaves first.
   const columns: readonly DataTableColumn<ScheduleSummaryDto>[] = [
     {
       id: 'name',
@@ -98,6 +101,11 @@ export function SchedulesPage() {
             </span>
           }
           meta={schedule.description ?? undefined}
+          summary={[
+            `Default: ${schedule.defaultPlaylist.name}`,
+            eventCountLabel(schedule.eventCount),
+            assignedScreensLabel(schedule.assignedDisplayCount),
+          ]}
         />
       ),
     },
@@ -105,7 +113,7 @@ export function SchedulesPage() {
       id: 'playlist',
       header: 'Default playlist',
       sortable: true,
-      priority: 2,
+      priority: 3,
       cell: (schedule) => (
         <Truncate
           as={Link}
@@ -133,7 +141,7 @@ export function SchedulesPage() {
       header: 'Screens',
       sortable: true,
       nowrap: true,
-      priority: 2,
+      priority: 3,
       cell: (schedule) => (
         <span className={schedule.assignedDisplayCount === 0 ? 'tx-muted' : undefined}>
           {assignedScreensLabel(schedule.assignedDisplayCount)}
@@ -282,7 +290,9 @@ export function SchedulesPage() {
               onClick={refresh}
               data-testid="schedules-refresh"
             />
-            {canCreate && createButton('md')}
+            {/* Only once the list is known: an empty list swaps this row for the empty state's own
+            button, and a press on this one, focused while loading, would land on nothing. */}
+            {canCreate && ready && createButton('md')}
           </div>
         </div>
 

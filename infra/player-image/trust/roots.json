@@ -1,1 +1,1 @@
-{"format":"tinnox-player-roots","formatVersion":1,"threshold":1,"roots":[{"key":"1lvNUY5euGjV1gYrwcm1KO+b6qdvuxbvqjywQ2nfVIk=","algorithm":"ed25519","development":true}]}
+{"format":"tinnox-player-roots","formatVersion":1,"threshold":2,"roots":[{"key":"CE0Ys4rDjO+0o5NhCjXVmO9qbeJgW0bHYlFe+mac5V0=","algorithm":"ed25519","development":false},{"key":"+On371vGEIKDvpWuu33K61Hg1+YKo5ySQG7anvrK65Q=","algorithm":"ed25519","development":false},{"key":"2W1Bc2NdxC+thzijv9o93UhuTtm9PsDmic+geYrt7IU=","algorithm":"ed25519","development":false}]}

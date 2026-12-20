@@ -266,11 +266,6 @@
 
 /* Narrow: the state moves under the name, in line with the text. */
 @media (max-width: 559px) {
-  /* The count takes its own line, so the two buttons stay side by side under it. */
-  .tx-push-dialog .tx-dialog__footer-start {
-    flex-basis: 100%;
-  }
-
   .tx-push-row {
     grid-template-columns: minmax(0, 1fr);
   }

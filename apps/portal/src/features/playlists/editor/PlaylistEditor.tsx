@@ -300,7 +300,8 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
               className="tx-playlist-editor__discard"
               data-testid="playlist-editor-discard"
             >
-              Discard changes
+              {/* A phone shows the first word; the whole name stays for assistive technology. */}
+              Discard <span className="tx-visually-hidden-phone">changes</span>
             </Button>
             <Button
               variant="primary"
@@ -313,7 +314,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
               className="tx-playlist-editor__save"
               data-testid="playlist-editor-save"
             >
-              Save draft
+              Save <span className="tx-visually-hidden-phone">draft</span>
             </Button>
           </>
         )

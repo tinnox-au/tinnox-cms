@@ -160,11 +160,13 @@ async function statusOf(pairing: Pairing): Promise<string> {
   return ((await answer.json()) as { status: string }).status;
 }
 
+/** The session's screen limit and screens in use (its `drop` is licence-parked.test.ts's). */
 async function screensOf(owner: Operator): Promise<{ limit: number; inUse: number }> {
   const session = (await (await owner.fetch('/api/session')).json()) as {
     licence: { screens: { limit: number; inUse: number } };
   };
-  return session.licence.screens;
+  const { limit, inUse } = session.licence.screens;
+  return { limit, inUse };
 }
 
 /** The answer without its request id: what must not depend on the id. */

@@ -86,7 +86,7 @@ test.beforeAll(async ({ browser }) => {
   await watchCspViolations(editor.page);
   const session = (await (await editor.api.get('/api/session')).json()) as {
     organization: { id: string };
-    features: { webPages: boolean };
+    features: { webPages: boolean; wayfinding: boolean };
   };
   expect(session.organization.id, 'the Editor is a member of the first organisation').toBe(
     FIRST_ORG_ID,
@@ -228,7 +228,7 @@ test('an organisation that was never switched on sees the switched-off sentence,
   try {
     const session = (await (await second.api.get('/api/session')).json()) as {
       organization: { id: string };
-      features: { webPages: boolean };
+      features: { webPages: boolean; wayfinding: boolean };
     };
     expect(session.organization.id).not.toBe(FIRST_ORG_ID);
     expect(session.features.webPages).toBe(false);
@@ -287,7 +287,7 @@ test('the switch-off checklist for real: the tool switches the organisation off,
   try {
     // The session says so at once: no release, no restart.
     const session = (await (await editor.api.get('/api/session')).json()) as {
-      features: { webPages: boolean };
+      features: { webPages: boolean; wayfinding: boolean };
     };
     expect(session.features.webPages).toBe(false);
 

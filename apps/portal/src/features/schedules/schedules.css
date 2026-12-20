@@ -39,6 +39,18 @@
   text-underline-offset: 3px;
 }
 
+/*
+ * On a touch screen the link reaches 10 px above and below its 20 px line, a 40 px target in
+ * the 64 px row (as the audit log's object link). The margins give the room back, so the row's
+ * lines do not move, and it stays inside its own cell, clear of the row's other controls.
+ */
+@media (pointer: coarse) {
+  .tx-schedule-list__link {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+}
+
 /* ---------- Editor ---------- */
 
 .tx-schedule-editor-status {
@@ -160,6 +172,52 @@
   color: var(--ink);
   font: 600 15px/20px var(--font-body);
   letter-spacing: -0.01em;
+}
+
+/*
+ * The days are one row of seven where it fits, each day as wide as its box and name, 12 px
+ * apart (the event is a size container for the narrower layouts below). Flow-wrapped, the week
+ * broke after a different day at each width, the columns did not line up and Sunday could be
+ * left alone on a row.
+ */
+.tx-schedule-event {
+  container: tx-schedule-event / inline-size;
+}
+
+.tx-schedule-event__days > .tx-field-group__controls {
+  display: grid;
+  grid-template-columns: repeat(7, max-content);
+  column-gap: var(--s-3);
+}
+
+/*
+ * Where seven days do not fit beside their boxes (a phone, a laptop's editor column), each
+ * name goes under its box and the week is seven equal columns. A three-letter name is at most
+ * 3.5ch; the width is the wide row's: seven boxes (24 px), their 8 px gaps and names, and six
+ * 12 px gaps (a query cannot read the spacing tokens).
+ */
+@container tx-schedule-event (width < calc(7 * (32px + 3.5ch) + 72px)) {
+  .tx-schedule-event__days > .tx-field-group__controls {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    column-gap: var(--s-1);
+    justify-items: center;
+  }
+
+  .tx-schedule-event__days .tx-check {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+}
+
+/*
+ * Where even seven names and their six 4 px gaps do not fit (the narrowest phones), the week is
+ * two rows, Monday to Thursday over Friday to Sunday, each day under the one above it.
+ */
+@container tx-schedule-event (width < calc(7 * 3.5ch + 24px)) {
+  .tx-schedule-event__days > .tx-field-group__controls {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 /* Start and end, then the three buttons at the end of the same line; they wrap on a phone. */

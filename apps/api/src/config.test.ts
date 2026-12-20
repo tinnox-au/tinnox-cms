@@ -1000,3 +1000,57 @@ describe('PLAYER_DEVICE_ORIGIN (docs/linux-player-build-plan.md, step 10)', () =
     ).toEqual(['PLAYER_ORIGIN must use https in production']);
   });
 });
+
+describe('MAP_ORIGIN (docs/wayfinding-plan.md sections 6.3 and 6.6)', () => {
+  it('is null when unset or empty, so the public map route accepts no browser page', () => {
+    expect(loadConfig(development).mapOrigin).toBeNull();
+    expect(loadConfig(production).mapOrigin).toBeNull();
+    expect(loadConfig({ ...development, MAP_ORIGIN: '  ' }).mapOrigin).toBeNull();
+  });
+
+  it('is an exact origin: loopback http in development, https in production', () => {
+    expect(loadConfig({ ...development, MAP_ORIGIN: 'http://localhost:5175' }).mapOrigin).toBe(
+      'http://localhost:5175',
+    );
+    expect(loadConfig({ ...production, MAP_ORIGIN: 'https://map.signage.example' }).mapOrigin).toBe(
+      'https://map.signage.example',
+    );
+    expect(problems({ ...production, MAP_ORIGIN: 'http://map.signage.example' })).toEqual([
+      'MAP_ORIGIN must use https in production',
+    ]);
+    expect(problems({ ...development, MAP_ORIGIN: 'http://map.signage.example' })).toEqual([
+      'MAP_ORIGIN may use http only on a loopback host (localhost, 127.0.0.1)',
+    ]);
+  });
+
+  it.each([
+    ['a trailing slash', 'https://map.signage.example/'],
+    ['a path', 'https://map.signage.example/m'],
+    ['a query', 'https://map.signage.example?x=1'],
+    ['credentials', 'https://user@map.signage.example'],
+    ['a list', 'https://map.signage.example,https://other.example'],
+    ['the null origin', 'null'],
+    ['another scheme', 'ftp://map.signage.example'],
+  ])('refuses %s', (_label, value) => {
+    expect(problems({ ...production, MAP_ORIGIN: value })).toEqual([
+      expect.stringContaining('MAP_ORIGIN must be an origin'),
+    ]);
+  });
+
+  it('refuses the portal, the player, the device or the API origin: the map host is a site of its own', () => {
+    const device = 'http://127.0.0.1:7421';
+    const base = { ...production, PLAYER_DEVICE_ORIGIN: device };
+    for (const taken of [
+      production['PORTAL_ORIGIN'],
+      production['PLAYER_ORIGIN'],
+      production['API_PUBLIC_ORIGIN'],
+    ]) {
+      expect(problems({ ...base, MAP_ORIGIN: taken ?? '' }), taken).toEqual([
+        'MAP_ORIGIN must differ from PORTAL_ORIGIN, PLAYER_ORIGIN, PLAYER_DEVICE_ORIGIN and API_PUBLIC_ORIGIN',
+      ]);
+    }
+    expect(problems({ ...development, PLAYER_DEVICE_ORIGIN: device, MAP_ORIGIN: device })).toEqual([
+      'MAP_ORIGIN must differ from PORTAL_ORIGIN, PLAYER_ORIGIN, PLAYER_DEVICE_ORIGIN and API_PUBLIC_ORIGIN',
+    ]);
+  });
+});

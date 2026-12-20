@@ -16,6 +16,7 @@ import {
   playlistItemCountLabel,
   playlistLengthLabel,
   playlistSummaryLabel,
+  playlistSummaryParts,
 } from '../../lib/mediaName.ts';
 import {
   assignedScreensLabel,
@@ -229,7 +230,8 @@ export function PlaylistsPage() {
 
   const now = new Date();
   // Items, Length and Screens leave together (priority 3): the name cell's second line then
-  // repeats all three, so nothing is shown twice. Modified is said nowhere else and stays longer.
+  // repeats all three, so nothing is shown twice. Modified is said nowhere else and stays longer;
+  // beside it on a phone the second line wraps rather than lose whether a screen uses the list.
   const columns: readonly DataTableColumn<PlaylistSummaryDto>[] = [
     {
       id: 'name',
@@ -241,10 +243,10 @@ export function PlaylistsPage() {
           name={playlist.name}
           to={`/playlists/${playlist.id}`}
           media={mosaic(playlist, 'sm')}
-          meta={{
-            text: `${playlistSummaryLabel(playlist)} · ${assignedScreensLabel(playlist.assignedDisplayCount)}`,
-            className: 'tx-playlists-list__summary',
-          }}
+          summary={[
+            ...playlistSummaryParts(playlist),
+            assignedScreensLabel(playlist.assignedDisplayCount),
+          ]}
         />
       ),
     },
@@ -458,7 +460,7 @@ export function PlaylistsPage() {
           <div className="tx-filter-row__end">
             {view === 'grid' && (
               <label className="tx-playlists-list__sort">
-                <span className="tx-playlists-list__sort-label">Sort by</span>
+                <span className="tx-visually-hidden-phone">Sort by</span>
                 <Select
                   size="sm"
                   value={playlistSortValue(sort)}
@@ -494,7 +496,9 @@ export function PlaylistsPage() {
               onClick={refresh}
               data-testid="playlists-refresh"
             />
-            {canCreate && newButton('md')}
+            {/* Only once the list is known: an empty list swaps this row for the empty state's own
+            button, and a press on this one, focused while loading, would land on nothing. */}
+            {canCreate && ready && newButton('md')}
           </div>
         </div>
 

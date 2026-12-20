@@ -38,6 +38,34 @@ export function mayFailQuietly(value: Yaml | undefined): boolean {
   return value !== undefined && value !== null && value !== 'false';
 }
 
+/** An `if:` or `${{ … }}` value as its bare expression, spaces collapsed; undefined for no string. */
+export function bareExpression(value: Yaml | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const inner = /^\$\{\{([\s\S]*)\}\}$/.exec(value.trim())?.[1] ?? value;
+  return inner.trim().replace(/\s+/g, ' ');
+}
+
+/** The jobs a job needs, as a list. */
+export function needsOf(job: YamlMap): Yaml[] {
+  const needs = job['needs'];
+  return typeof needs === 'string' ? [needs] : listOf(needs);
+}
+
+/** The value a summary job's last step reads: one word per job it needs, each its result. */
+export const NEEDS_RESULTS = "${{ join(needs.*.result, ' ') }}";
+
+/**
+ * A step of a summary job that can fail it on its parts' results: it runs always, cannot fail
+ * quietly, and reads every needed job's result as PARTS. Its shell is not read.
+ */
+export function readsEveryPart(step: YamlMap): boolean {
+  return (
+    bareExpression(step['if']) === 'always()' &&
+    !mayFailQuietly(step['continue-on-error']) &&
+    mapOf(step['env'])['PARTS'] === NEEDS_RESULTS
+  );
+}
+
 const SUBSET =
   'scripts/lib/workflow-yaml.ts reads block mappings and sequences, one-line scalars, `|` and `>` blocks and one-line flow lists of scalars; write the value in one of those forms (a long command as a `|` block)';
 

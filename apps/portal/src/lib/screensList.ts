@@ -26,6 +26,7 @@ import {
   type ScreenStatusGroup,
   type ScreenStatusKind,
 } from './screenStatus.ts';
+import { isParkedPlanRow } from './screenStatusPush.ts';
 
 // ---------------------------------------------------------------------------
 // Rows
@@ -60,6 +61,21 @@ export interface ScreenRowSources {
   readonly statuses: readonly DeliveryStatusView[] | null;
   /** Null until the push plan was read. */
   readonly plan: PushPlanResponse | null;
+}
+
+/**
+ * The screens a coming drop of the limit will park, by name and from when, in the order of the
+ * rows (the Screens list's, which is the order they were added): every row whose status view says
+ * `parkedFrom` (docs/licence-parked-screens-design.md section 3.10).
+ */
+export function parkingSoonOf(
+  rows: readonly Pick<ScreenRow, 'display' | 'view'>[],
+): { readonly name: string; readonly from: string }[] {
+  return rows.flatMap((row) =>
+    row.view?.parkedFrom === null || row.view === null
+      ? []
+      : [{ name: row.display.name, from: row.view.parkedFrom }],
+  );
 }
 
 /** One row per screen, in the order of `displays`. */
@@ -276,6 +292,9 @@ export function pushMarkerFor(row: Pick<ScreenRow, 'display' | 'push'>): PushSta
     assigned.kind === planned.kind &&
     idKey(assigned.id) === idKey(planned.id);
   if (!planIsAboutIt) return null;
+  // A parked screen's Status column carries the Parked badge already, and its content is fine:
+  // no "Blocked" marker here (docs/licence-parked-screens-design.md section 3.9).
+  if (isParkedPlanRow(push)) return null;
   return showsPushMarker(push.state) ? push.state : null;
 }
 

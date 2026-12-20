@@ -6,10 +6,14 @@
 
 /* ---------- The banner, above every page's header ---------- */
 
+/* On the page's own column: the shell's gutter and the content's greatest width (styles/shell.css). */
 .tx-emergency-banner {
   display: grid;
   gap: var(--s-2);
-  padding: var(--s-3) var(--s-6) 0;
+  inline-size: 100%;
+  max-inline-size: var(--content-max);
+  margin-inline: auto;
+  padding: var(--s-3) var(--gutter) 0;
 }
 
 /* ---------- Severity: shape and word, in the tone's colour ---------- */
@@ -185,10 +189,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
-}
-
-@media (max-width: 559px) {
-  .tx-emergency-banner {
-    padding-inline: var(--s-4);
-  }
 }

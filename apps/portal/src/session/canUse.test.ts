@@ -24,6 +24,7 @@ const CHANGES_ONLY: readonly PermissionKey[] = [
   'screen.details',
   'screen.hours',
   'screen.alerts',
+  'map.publish',
 ];
 /** One key, an add and a removal: hidden as an add, kept as a removal. */
 const MIXED: readonly PermissionKey[] = [
@@ -31,6 +32,8 @@ const MIXED: readonly PermissionKey[] = [
   'screen.pair',
   'member.manage',
   'alerts.manage',
+  'map.write',
+  'map.link',
 ];
 /** Removals and emergency messages: never refused for a licence. */
 const ALWAYS: readonly PermissionKey[] = ['content.delete', 'media.delete', 'emergency.trigger'];

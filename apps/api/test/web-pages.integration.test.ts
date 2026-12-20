@@ -577,10 +577,22 @@ describe('the two switches (section 4.2)', () => {
   };
 
   it('[B24] says webPages in the session only when both switches are on', async () => {
-    expect(await features(await signIn(on, enabled))).toEqual({ webPages: true });
-    expect(await features(await signIn(on, disabled))).toEqual({ webPages: false });
-    expect(await features(await signIn(off, enabled))).toEqual({ webPages: false });
-    expect(await features(await signIn(off, disabled))).toEqual({ webPages: false });
+    expect(await features(await signIn(on, enabled))).toEqual({
+      webPages: true,
+      wayfinding: false,
+    });
+    expect(await features(await signIn(on, disabled))).toEqual({
+      webPages: false,
+      wayfinding: false,
+    });
+    expect(await features(await signIn(off, enabled))).toEqual({
+      webPages: false,
+      wayfinding: false,
+    });
+    expect(await features(await signIn(off, disabled))).toEqual({
+      webPages: false,
+      wayfinding: false,
+    });
   });
 
   it('[B24] refuses every gated action while either switch is off, and lets the others through', async () => {

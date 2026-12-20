@@ -415,6 +415,7 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
 
               <FieldGroup
                 legend="Canvas size"
+                className="tx-screen-wizard__pixels"
                 hint={
                   ledWall
                     ? guidanceLine(LED_WALL_HINT, true)
@@ -439,7 +440,7 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
                 <FieldGroup
                   legend="Content rectangle"
                   error={errors.contentRect}
-                  className="tx-screen-wizard__rect"
+                  className="tx-screen-wizard__rect tx-screen-wizard__pixels"
                 >
                   {pixelField('rectX', 'Left offset (px)', 'contentRect')}
                   {pixelField('rectY', 'Top offset (px)', 'contentRect')}

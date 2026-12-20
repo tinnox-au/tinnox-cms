@@ -72,4 +72,28 @@ export const MEMBER_REFERENCES: Readonly<Record<string, MemberReference>> = {
     closes: 'revoked',
     how: 'sec.session_revoke_membership ends the live sessions and sets the cut-off; sec.session_by_id_hash refuses a session of a removed member or from before the cut-off, and sec.session_create refuses a sign-in authenticated before it. A reactivation keeps the cut-off.',
   },
+  'public.wayfinding_closure.cleared_by': {
+    closes: 'record only',
+    how: 'Who ended the closure early; set as it is cleared, and a cleared closure never changes (wayfinding_closure_guard).',
+  },
+  'public.wayfinding_closure.created_by': {
+    closes: 'record only',
+    how: "Who closed the paths or connectors. It is the organisation's closure once made: removing the member, or ending their sessions, does not reopen them. It ends at its end time, or when any holder of map.write clears it (docs/wayfinding-plan.md section 6.2; phase 5 writes closures, no route does yet).",
+  },
+  'public.wayfinding_link.created_by': {
+    closes: 'record only',
+    how: "Who made the link. The link is the organisation's public address of the map, not the member's: removing them, or ending their sessions, leaves it answering, as a printed code must. It ends when any holder of map.link revokes it, when the map is withdrawn or deleted, or when TINNOX switches the organisation's wayfinding off (sec.wayfinding_link_by_token_hash, 0027).",
+  },
+  'public.wayfinding_link.revoked_by': {
+    closes: 'record only',
+    how: 'Who revoked the link; set as it is revoked, and a revoked link never changes (wayfinding_link_guard).',
+  },
+  'public.wayfinding_map_version.imported_by': {
+    closes: 'record only',
+    how: "Who imported the document. A version is the organisation's and authorises nothing by itself: nothing is public until a holder of map.publish publishes it, and that check is on the publisher, at the publish.",
+  },
+  'public.wayfinding_map_version.published_by': {
+    closes: 'record only',
+    how: "The Admin or Owner who published the version (W4); set once, as it is published, and a published version never changes (wayfinding_map_version_guard). What they published is the organisation's public map: removing them, or ending their sessions, does not withdraw it. Any holder of map.publish withdraws it or publishes another (docs/wayfinding-plan.md section 6.2).",
+  },
 };

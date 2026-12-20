@@ -242,6 +242,49 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Clearing an emergency message',
     icon: 'security',
   },
+  // CMS-116: wayfinding maps (Apps › Wayfinding, step 2.4). The rows hold ids, counts and codes,
+  // never a name, a title, a label, a place or a token, so none is shown. A map has no object kind
+  // here: its id names no list the activity reads.
+  'wayfinding.map_create': {
+    done: 'Wayfinding map created',
+    attempt: 'Creating a wayfinding map',
+    icon: 'other',
+  },
+  'wayfinding.map_update': {
+    done: 'Wayfinding map details changed',
+    attempt: 'Changing a wayfinding map’s details',
+    icon: 'other',
+  },
+  'wayfinding.map_delete': {
+    done: 'Wayfinding map deleted for good',
+    attempt: 'Deleting a wayfinding map',
+    icon: 'other',
+  },
+  'wayfinding.version_import': {
+    done: 'Wayfinding map file imported as a draft',
+    attempt: 'Wayfinding map import',
+    icon: 'other',
+  },
+  'wayfinding.publish': {
+    done: 'Wayfinding map published',
+    attempt: 'Publishing a wayfinding map',
+    icon: 'other',
+  },
+  'wayfinding.withdraw': {
+    done: 'Published wayfinding map withdrawn',
+    attempt: 'Withdrawing a published wayfinding map',
+    icon: 'other',
+  },
+  'wayfinding.link_create': {
+    done: 'Wayfinding map link made',
+    attempt: 'Making a wayfinding map link',
+    icon: 'other',
+  },
+  'wayfinding.link_revoke': {
+    done: 'Wayfinding map link revoked',
+    attempt: 'Revoking a wayfinding map link',
+    icon: 'other',
+  },
   // CMS-18: TINNOX's staff tool switches a feature (web pages) on or off for the organisation.
   'org.feature_set': {
     done: 'TINNOX switched a feature on or off for the organisation',
@@ -268,6 +311,12 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     done: 'Refused by role',
     // Every such row is 'denied', so this is what people read, with " refused" after it.
     attempt: 'Request outside the person’s role',
+    icon: 'security',
+  },
+  // Written with no organisation, so no organisation's log shows it; worded for completeness.
+  'wayfinding.link_rejected': {
+    done: 'Failing opens of wayfinding map links recorded',
+    attempt: 'Opening a wayfinding map link',
     icon: 'security',
   },
 };
@@ -322,6 +371,7 @@ const CATEGORY_LABELS: { readonly [category: string]: string } = {
   membership: 'People',
   alert_recipient: 'Alert addresses',
   emergency: 'Emergency messages',
+  wayfinding: 'Wayfinding maps',
   org: 'Organisation features',
   security: 'Security',
 };
@@ -335,6 +385,17 @@ const OBJECT_KIND_OF_TYPE: { readonly [objectType: string]: ActivityObjectKind }
   tag: 'tag',
   folder: 'folder',
 };
+
+/** The fields of a wayfinding map's change, as an operator reads them. */
+const MAP_FIELD_WORDS = {
+  name: 'name',
+  publicTitle: 'title visitors see',
+  siteId: 'site',
+} as const;
+
+/** A count of a detail, or null when the detail holds none. */
+const countOf = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 
 const isSeverity = (value: unknown): value is EmergencySeverity =>
   typeof value === 'string' && Object.hasOwn(EMERGENCY_SEVERITY_LABELS, value);
@@ -555,6 +616,49 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
       }
       break;
     }
+    case 'wayfinding.map_update': {
+      // The fields by name (WAYFINDING_MAP_FIELDS), never a value.
+      const fields = detailValue(event, 'fields');
+      const words = Array.isArray(fields)
+        ? fields.flatMap((field) =>
+            typeof field === 'string' && Object.hasOwn(MAP_FIELD_WORDS, field)
+              ? [MAP_FIELD_WORDS[field as keyof typeof MAP_FIELD_WORDS]]
+              : [],
+          )
+        : [];
+      if (words.length > 0) done = `Wayfinding map details changed: ${words.join(', ')}`;
+      break;
+    }
+    case 'wayfinding.map_delete': {
+      const links = countOf(detailValue(event, 'activeLinks'));
+      if (links !== null && links > 0) {
+        done += ` (${String(links)} ${links === 1 ? 'link' : 'links'} stopped working)`;
+      }
+      break;
+    }
+    case 'wayfinding.version_import': {
+      const warnings = countOf(detailValue(event, 'warningCodes'));
+      if (warnings !== null && warnings > 0) {
+        done += ` with ${String(warnings)} ${warnings === 1 ? 'kind of warning' : 'kinds of warning'}`;
+      }
+      const faults = countOf(detailValue(event, 'faults'));
+      if (faults !== null && faults > 0) {
+        attempt += ` (${String(faults)} ${faults === 1 ? 'fault' : 'faults'})`;
+      }
+      break;
+    }
+    case 'wayfinding.publish':
+      // W4: the sentence the member confirmed is recorded with the publish.
+      if (detailValue(event, 'confirmation') === 'public_and_safe_1') {
+        done =
+          detailValue(event, 'replacedVersionId') === null
+            ? 'Wayfinding map published, confirmed as public and safe to follow'
+            : 'Wayfinding map published in place of the version before, confirmed as public and safe to follow';
+      }
+      break;
+    case 'wayfinding.link_create':
+      if (detailValue(event, 'hasStart') === true) done += ' with a starting place';
+      break;
     // Their wording needs nothing from the detail. Listed by name, not as a default, so a new
     // action fails lint here until someone decides (adoption plan section 3.5).
     case 'alert_recipient.add':
@@ -624,6 +728,10 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'security.csrf_rejected':
     case 'security.permission_denied':
     case 'tag.update':
+    case 'wayfinding.map_create':
+    case 'wayfinding.withdraw':
+    case 'wayfinding.link_revoke':
+    case 'wayfinding.link_rejected':
       break;
   }
 

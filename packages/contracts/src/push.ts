@@ -48,7 +48,9 @@ const MAX_ISSUES = 100;
  * zone's playlist; `layout` is a problem of all its playlists together, or of its zone count).
  * The code `licence_required` is no fault of the content: the organisation may not publish at
  * all (in try-out, or its licences have ended; docs/licence-phase-1-build-spec.md section 6.3).
- * It is then the one issue, at `playlist`, `schedule` or `layout` by what is assigned.
+ * It is then the one issue, at `playlist`, `schedule` or `layout` by what is assigned. So is
+ * `screen_parked`: this screen is parked (more screens are in use than licensed, and it is one
+ * of those added last; docs/licence-parked-screens-design.md section 3.3).
  */
 export const PushIssueSchema = z
   .object({

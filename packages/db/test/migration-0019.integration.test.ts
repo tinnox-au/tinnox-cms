@@ -141,8 +141,9 @@ describe('migration 0019 on a database that already holds organisations, members
     for (const line of REVOKED) expect(before).toContain(line);
     // The upgrade also applies the later files. 0021 gives the definer what sec.play_record_purge
     // reads and removes, on two tables that did not exist at 0019
-    // (migration-0021.integration.test.ts holds those).
-    const grantedLater = ['play_batch: ', 'play_record: '];
+    // (migration-0021.integration.test.ts holds those). 0027 gives it the columns that
+    // sec.wayfinding_link_by_token_hash reads, on two more (migration-0027.integration.test.ts).
+    const grantedLater = ['play_batch: ', 'play_record: ', 'wayfinding_link: ', 'wayfinding_map: '];
     expect(
       (await definerPrivileges(clients().migrator)).filter(
         (line) => !grantedLater.some((table) => line.startsWith(table)),

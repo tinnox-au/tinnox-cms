@@ -173,7 +173,11 @@ test.describe('portal', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('title', name);
   });
 
-  test('FCU-04: at 390 px every screen settings tab is on screen without scrolling the tab list', async () => {
+  // FCU-04 as changed by CMS-110: under a 560 px container the tabs keep one row that scrolls in
+  // its own strip. What FCU-04 asked for still holds: the strip shows its scrollbar, the page
+  // itself never scrolls sideways, and the selected tab is in view, here a later one the strip
+  // has to scroll to.
+  test('FCU-04: at 390 px the screen settings tabs keep one row that scrolls in its own strip, its scrollbar shown', async () => {
     const page = operator.page;
     const { id } = await operator.api.createDisplay({
       name: `E2E round 2 narrow ${runId}`,
@@ -181,21 +185,54 @@ test.describe('portal', () => {
     });
     await page.setViewportSize({ width: 390, height: 844 });
     try {
-      await openScreenPage(page, id);
-      const list = page.getByRole('tablist', { name: 'Screen settings' });
-      const { scroll, client } = await list.evaluate((el) => ({
-        scroll: el.scrollWidth,
-        client: el.clientWidth,
-      }));
-      expect(scroll).toBeLessThanOrEqual(client);
-      // Every tab lies within the window's width (the page itself may scroll down to them).
-      const outside = await list.evaluate(
-        (el) =>
-          [...el.querySelectorAll('[role="tab"]')]
-            .map((tab) => tab.getBoundingClientRect())
-            .filter((box) => box.left < 0 || box.right > window.innerWidth).length,
+      await openScreenPage(page, id, 'alerts');
+      await expect(page.getByRole('tab', { name: 'Alerts' })).toHaveAttribute(
+        'aria-selected',
+        'true',
       );
-      expect(outside).toBe(0);
+      const list = page.getByRole('tablist', { name: 'Screen settings' });
+      const measure = () =>
+        list.evaluate((el) => {
+          const tops = new Set(
+            [...el.querySelectorAll('[role="tab"]')].map((tab) =>
+              Math.round(tab.getBoundingClientRect().top),
+            ),
+          );
+          let scroller: Element | null = el;
+          while (scroller !== null && getComputedStyle(scroller).overflowX !== 'auto') {
+            scroller = scroller.parentElement;
+          }
+          const selected = el.querySelector('[role="tab"][aria-selected="true"]');
+          const box = selected?.getBoundingClientRect();
+          const strip = scroller?.getBoundingClientRect();
+          return {
+            rows: tops.size,
+            scrollbar: scroller === null ? 'none' : getComputedStyle(scroller).scrollbarWidth,
+            scrolls: scroller !== null && scroller.scrollWidth > scroller.clientWidth,
+            scrolled: scroller?.scrollLeft ?? 0,
+            // The body is the page's width: the root's clientWidth also counts the gutter the
+            // page keeps for its scrollbar (base.css: scrollbar-gutter: stable).
+            pageScrolls:
+              document.documentElement.scrollWidth > document.body.getBoundingClientRect().width,
+            selectedInView:
+              box !== undefined &&
+              strip !== undefined &&
+              box.left >= strip.left - 1 &&
+              box.right <= strip.right + 1,
+          };
+        });
+      // Polled: the strip scrolls to the selected tab once it is drawn.
+      await expect
+        .poll(async () => (await measure()).selectedInView, {
+          message: 'Alerts is inside the strip',
+        })
+        .toBe(true);
+      const strip = await measure();
+      expect(strip.rows).toBe(1);
+      expect(strip.scrolls, 'seven tabs are wider than a 390 px phone').toBe(true);
+      expect(strip.scrolled, 'the strip has scrolled along to Alerts').toBeGreaterThan(0);
+      expect(strip.scrollbar).not.toBe('none');
+      expect(strip.pageScrolls).toBe(false);
     } finally {
       await page.setViewportSize({ width: 1280, height: 720 });
     }

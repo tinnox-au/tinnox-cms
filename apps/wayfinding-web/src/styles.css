@@ -165,8 +165,28 @@ button:disabled {
 /* ------------------------------------------------------------------------------------------- */
 /* The layout: a phone first. */
 
-.masthead:has(.safety[hidden]) {
+.masthead:not(.has-title):has(.safety[hidden]) {
   display: none;
+}
+
+/* A link's page: the organisation's public title, and under it this page's own host. */
+.masthead.has-title {
+  padding: 0.75rem 1rem 0.25rem;
+  background: var(--bg);
+}
+
+.page-title {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.page-host {
+  margin: 0.125rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 .safety {
@@ -750,6 +770,37 @@ button:disabled {
   align-items: center;
   font-weight: 600;
   cursor: pointer;
+}
+
+.closure-note {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-weight: 600;
+}
+
+/* "About this map": a quiet panel at the foot of the sheet. */
+.about {
+  margin-top: 0.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--bg);
+}
+
+.about summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.about-body p {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
 }
 
 .finding-list {

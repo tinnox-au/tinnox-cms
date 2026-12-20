@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   parseWayfindingMapV2,
   WAYFINDING_V2_LIMITS,
+  WAYFINDING_VERSION_MAX_WARNING_CODES,
+  WAYFINDING_WARNING_CODE_PATTERN,
   type WayfindingMapV2,
   type WayfindingPathV2,
   type WayfindingPlaceV2,
@@ -2383,6 +2385,18 @@ const WARNINGS: Record<
 describe('warnings: each is shown and the map is accepted', () => {
   it('has a case for every warning code', () => {
     expect(Object.keys(WARNINGS).sort()).toEqual([...WAYFINDING_V2_WARNING_CODES].sort());
+  });
+
+  // A map version's row keeps the codes of its warnings (wayfinding_map_version.warning_codes,
+  // migration 0027), each once, and the database holds their shape and their number.
+  it('has only codes a version row can keep, and no more than one row holds', () => {
+    for (const code of WAYFINDING_V2_WARNING_CODES) {
+      expect(code).toMatch(WAYFINDING_WARNING_CODE_PATTERN);
+    }
+    expect(new Set(WAYFINDING_V2_WARNING_CODES).size).toBe(WAYFINDING_V2_WARNING_CODES.length);
+    expect(WAYFINDING_V2_WARNING_CODES.length).toBeLessThanOrEqual(
+      WAYFINDING_VERSION_MAX_WARNING_CODES,
+    );
   });
 
   it.each(WAYFINDING_V2_WARNING_CODES)('%s', (code) => {

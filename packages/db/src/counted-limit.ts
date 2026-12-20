@@ -17,7 +17,9 @@ import type { OrgTx } from './tx.ts';
  * 'emergency_trigger_count' is the hourly limit of emergency messages (CMS-14).
  * 'screen_licence' is the screen limit of an organisation's licences, for the pairing claim
  * (docs/licence-phase-1-build-spec.md section 6.2), which a revocation also takes
- * (lockScreenLicences): no older release took it.
+ * (lockScreenLicences): no older release took it. 'wayfinding_count' is the ceilings on an
+ * organisation's wayfinding maps, versions and links (CMS-116), one lock for all three, since
+ * none of them is written often: no older release took it either.
  */
 export type CountedLock =
   | 'folder_count'
@@ -26,7 +28,8 @@ export type CountedLock =
   | 'media_quota'
   | 'membership'
   | 'emergency_trigger_count'
-  | 'screen_licence';
+  | 'screen_licence'
+  | 'wayfinding_count';
 
 export interface CountedLimit<T> {
   readonly lock: CountedLock;

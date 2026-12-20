@@ -87,7 +87,10 @@ const a: Org = { orgId: testOrgId(BEFORE_ALERTS_A.org) };
 const b: Org = { orgId: testOrgId(BEFORE_ALERTS_B.org) };
 
 const UNTOUCHED = {
-  organization: 'SELECT to_jsonb(t) AS row FROM organization t ORDER BY t.id',
+  // The upgrade also applies the later files: 0027 adds wayfinding_enabled, which is left out
+  // (migration-0027.integration.test.ts holds it), so the rest of the row compares whole.
+  organization:
+    "SELECT to_jsonb(t) - 'wayfinding_enabled' AS row FROM organization t ORDER BY t.id",
   player_registration: 'SELECT to_jsonb(t) AS row FROM player_registration t ORDER BY t.id',
   pairing_session: 'SELECT to_jsonb(t) AS row FROM pairing_session t ORDER BY t.id',
 } as const;

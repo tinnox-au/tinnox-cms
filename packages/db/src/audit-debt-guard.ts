@@ -102,6 +102,8 @@ export const EXEMPT_TABLES: Readonly<Record<string, string>> = {
     "D3: play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md sections 5.2 and 6.1): the player's own log of what it showed, kept in its own table and never an audit row; the hourly purge only removes rows past their retention",
   login_state:
     'D3: pre-sign-in login state grants nothing, and the outcome of the sign-in it belongs to is audited at the callback',
+  wayfinding_link_day:
+    'D3: how often a public map link was opened on a day is telemetry, as a heartbeat and a play record are (docs/wayfinding-plan.md sections 6.3 and 7.3, item 3; decision W8, b): a number per link and day with no actor, no address and no identifier, written by the counting job alone (apps/api/src/map-counts.ts). Making, revoking and replacing the link are audited by the operator routes. Accepted by Michael on 2026-12-19',
 };
 
 /**

@@ -251,6 +251,9 @@ async function run(
       '--project',
       project,
       ...files,
+      // One try per test, in CI too (CI_RETRIES in scripts/lib/vitest-projects.ts): a test that
+      // passed only on a retry would prove nothing about the safeguard.
+      '--retry=0',
       '--reporter=dot',
       '--reporter=json',
       `--outputFile.json=${output}`,

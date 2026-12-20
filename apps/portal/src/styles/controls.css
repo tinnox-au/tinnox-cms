@@ -315,6 +315,30 @@
   display: none;
 }
 
+/*
+ * On a touch screen the minus and plus buttons fill the field's height (44 px less its border
+ * and a pixel each side), and the number is at least the 24 px target the design system asks
+ * for: with two digits it was 22 px wide. The number is 16 px, as field text is (forms.css), so
+ * iOS Safari does not zoom the page into it on focus; its width is in `ch`, so it grows with
+ * the text. A mouse keeps the compact buttons and 14 px.
+ */
+@media (pointer: coarse) {
+  .tx-stepper {
+    padding-inline: 1px;
+  }
+
+  .tx-stepper__button {
+    inline-size: calc(var(--h-lg) - 4px);
+    block-size: calc(var(--h-lg) - 4px);
+  }
+
+  .tx-stepper__input,
+  .tx-stepper__input:focus-visible {
+    min-inline-size: 24px;
+    font-size: 16px;
+  }
+}
+
 /* ---------- Segmented ---------- */
 
 /*
@@ -422,9 +446,11 @@
 
 /*
  * A phone under 400 px: equal columns no longer fit four labels ("All results" ran into
- * "Succeeded" at 320). Each option takes the width of its label instead, the row wraps inside
- * the track when even that is too wide, and the chosen option paints its own white segment
- * (the sliding one assumes equal columns). The page never scrolls sideways.
+ * "Succeeded" at 320). Each option takes the width of its label instead, and the chosen option
+ * paints its own white segment (the sliding one assumes equal columns). An icon beside a label
+ * leaves and the options are drawn tighter, so the choices stay one row of one control (an
+ * option alone on a second row read as a separate control). The row still wraps inside the
+ * track when even that is too wide, so the page never scrolls sideways.
  */
 @media (max-width: 399px) {
   .tx-segmented {
@@ -447,7 +473,11 @@
   .tx-segmented__option {
     flex: 1 1 auto;
     min-block-size: calc(var(--h-md) - 6px);
-    padding: 0 10px;
+    padding: 0 var(--s-2);
+  }
+
+  .tx-segmented:not(.tx-segmented--icons) .tx-segmented__option > .tx-icon {
+    display: none;
   }
 
   .tx-segmented--sm .tx-segmented__option {
@@ -462,6 +492,19 @@
 
   .tx-segmented__option:has(:checked):has(:focus-visible) {
     box-shadow: var(--focus-ring);
+  }
+}
+
+/*
+ * Under 360 px (narrower than the common Android phone) four labels no longer fit one row even
+ * drawn tighter, and wrapping left the fourth alone on a second row. Four options are then two
+ * rows of two equal columns, which still read as one control (icons alone always fit).
+ */
+@media (max-width: 359px) {
+  .tx-segmented[data-count='4']:not(.tx-segmented--icons) {
+    display: inline-grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -489,16 +532,27 @@
 /* ---------- Tabs ---------- */
 
 /*
- * The tabs wrap onto a second row when they do not fit, at every width, instead of scrolling
- * sideways: a scroller with its scrollbar hidden gave no sign that more tabs were further
- * along (FCU-04 in docs/reviews/2026-11-17-frontend-round-2; the hidden scrollbar stayed
- * between 640 px and a desktop width until step 42 of the adoption plan).
+ * The outer element is a size container: the row's layout depends on the room it has, not on
+ * the window, as tabs sit in cards and dialogs as well as on pages. It draws the hairline, so
+ * the line stays on the content edges when the row inside scrolls past them.
  */
 .tx-tabs {
+  container: tx-tabs / inline-size;
+  border-block-end: 1px solid var(--line);
+}
+
+/*
+ * Where the row has room, the tabs wrap onto a second row when they do not fit instead of
+ * scrolling sideways: a scroller with its scrollbar hidden gave no sign that more tabs were
+ * further along (FCU-04 in docs/reviews/2026-11-17-frontend-round-2). `--tx-tab-pad` is a tab's
+ * side padding, which the narrow row below draws tighter.
+ */
+.tx-tabs__list {
+  --tx-tab-pad: 12px;
+
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1);
-  border-block-end: 1px solid var(--line);
 }
 
 .tx-tab {
@@ -508,7 +562,7 @@
   align-items: center;
   gap: 6px;
   block-size: 40px;
-  padding: 0 12px;
+  padding: 0 var(--tx-tab-pad);
   border: 0;
   border-radius: var(--r-sm) var(--r-sm) 0 0;
   background: transparent;
@@ -522,19 +576,44 @@
 }
 
 /*
- * A row's first label and underline start on the content edge: its 12 px padding hangs into the
+ * A row's first label and underline start on the content edge: its padding hangs into the
  * gutter. Every tab is shifted, not only the first, so a wrapped row starts on the same edge and
  * the tabs wrap at the widths they always did. Not a child selector: a tab with a tooltip sits in
  * the tooltip's `display: contents` anchor.
  */
 .tx-tabs .tx-tab {
-  margin-inline: calc(-1 * var(--s-3)) var(--s-3);
+  margin-inline: calc(-1 * var(--tx-tab-pad)) var(--tx-tab-pad);
+}
+
+/*
+ * In a narrow container (a phone, a dialog that is a sheet) wrapped rows carried no meaning:
+ * the underline sat on one row and the hairline under another. There the tabs stay on one row
+ * that scrolls sideways in its own strip, drawn tighter so short sets fit whole. The strip
+ * reaches out by the first tab's padding so that padding and its focus ring are not cut off.
+ * Its scrollbar is not hidden (FCU-04), but a phone draws it only while the strip scrolls, so
+ * the edge with more tabs behind it fades (the edge fade, base.css). Like every scroller of the
+ * kit it is positioned (ui/README.md). Tabs.tsx scrolls the selected tab into view.
+ */
+@container tx-tabs (max-width: 559px) {
+  .tx-tabs__list {
+    --tx-tab-pad: var(--s-2);
+
+    position: relative;
+    flex-wrap: nowrap;
+    margin-inline: calc(-1 * var(--tx-tab-pad));
+    padding-inline-start: var(--tx-tab-pad);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: var(--s-8);
+    scrollbar-width: thin;
+    mask-image: var(--tx-edge-fade, none);
+  }
 }
 
 .tx-tab::after {
   content: '';
   position: absolute;
-  inset-inline: 12px;
+  inset-inline: var(--tx-tab-pad);
   inset-block-end: 0;
   block-size: 2px;
   border-radius: 2px 2px 0 0;

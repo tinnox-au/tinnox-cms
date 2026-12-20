@@ -856,7 +856,7 @@ The workflow (`.github/workflows/player-release.yml`) is started by hand on `mai
 
 The stack was created on 9 December 2026 from CloudShell (`infra/aws/README.md`, the production release key, with what was seen): AWS validated the template; Sydney created the `ECC_NIST_EDWARDS25519` key (key id `5c8ef53280076e70`); and `kms:Sign` as the account's administrator was refused, so the key's Deny on every principal but the role holds. Unverified until the first signing run: that KMS's signature is plain Ed25519 (the tool refuses it if not); the role's trust and the conditions on the algorithm and message type as AWS evaluates them for the role; the job on GitHub's runner with the AWS CLI it has. No linter has read the template.
 
-For the owner, in this order (`infra/aws/README.md`, the production release key): create the environment `player-release-signing` with its protections (done on 9 December 2026); create the stack (done the same day); set the environment's two variables (done) and the repository's two; print the key's public half with `kms-key` and make a key set that names it for production only (with the roots, offline); then the first signing run. The account's administrators can change the key's policy or the role's trust and then sign, or disable or delete the key, and nothing alerts on it (RES-121, accepted by Michael on 9 December 2026); the test key stays a file (U6). The review round of this change is `docs/reviews/2026-12-09-cms-68-kms/`.
+For the owner, in this order (`infra/aws/README.md`, the production release key): create the environment `player-release-signing` with its protections (done on 9 December 2026); create the stack (done the same day); set the environment's two variables (done) and the repository's two; print the key's public half with `kms-key` and make a key set that names it for production only (with the roots, offline: done on 19 December 2026, 18.7); then the first signing run. The account's administrators can change the key's policy or the role's trust and then sign, or disable or delete the key, and nothing alerts on it (RES-121, accepted by Michael on 9 December 2026); the test key stays a file (U6). The review round of this change is `docs/reviews/2026-12-09-cms-68-kms/`.
 
 ## 17. Image features: a release says what it needs of the image (board card CMS-82)
 
@@ -1071,3 +1071,107 @@ No release declares a need yet. The first one that does follows this order (the 
 - The staff tool does not know what a release needs or what a display has (17.9); the skip is the only net.
 - The limits of the one slot and of the skip (17.7) are registered as RES-127, owner Michael, with the condition that he confirms their cost before the first release built with `--image-feature`.
 - A device on a release older than this section trials a release it should skip. A release under trial that logs its own unmet need was considered and left out; it is taken up only if the bench run shows the log unclear without it.
+
+## 18. The root keys on YubiKeys (board card CMS-64)
+
+Written on 18 December 2026 on `main` at `d32de416`. U2 took three roots, any two needed. DEC-39 named the tokens, three YubiKey 5 keys, and left the pilot on one development root file until they came (RES-110). This section covers the three keys that were made and the part of the release tool that signs with them. The roots do not yet replace the development root in `infra/player-image/trust/roots.json`.
+
+### 18.1 The keys
+
+| Item | Value |
+|---|---|
+| Tokens | Three YubiKey 5C NFC, firmware 5.8.0, called A, B and C. Each one's serial number is printed on it |
+| Key | Ed25519 in PIV slot 9c (SIGNATURE). Made on the YubiKey (`piv keys generate`), never exported, with no backup copy: any two keys sign, so the third is the backup (Michael, 18 December 2026) |
+| Use | PIN policy ALWAYS and touch policy ALWAYS: every signature needs the PIN and a touch, and the YubiKey refuses a signature that has neither |
+| Proof of origin | An attestation certificate for slot 9c, signed by the YubiKey's own slot F9 certificate, which says that the YubiKey made the key and with which policies. On 18 December each was checked by hand: it is signed by its F9, it carries its own serial number and firmware 5.8.0, and its key is the exported public half. It was not checked up to Yubico's root (18.6) |
+| Holder | Michael holds all three, each in a separate place, with their PINs kept apart from them. The factory PIN, PUK and management key were changed. The management key is a new random one, kept on the YubiKey behind the PIN (`--protect`) |
+| Kept | The public halves, attestations and F9 certificates are in `~/tinnox-keys/roots/` on Michael's Mac. Public halves only; no private half exists outside a YubiKey |
+
+How a root is made, and how a key set is signed with two, is in `infra/player-image/trust/README.md`, "The roots of the hardware keys".
+
+### 18.2 Why plain Ed25519 works
+
+The frozen launcher accepts one signature: plain Ed25519 (RFC 8032) over the whole message (3.3). A YubiKey of firmware 5.7 or later signs exactly that in PIV, with the whole message sent to the key, and no prehash or digest is involved. The prefix and line 2 go to the YubiKey as they are, and the signature is the one a key file of the same key would make. The tool checks each signature with the public key the YubiKey reported before it uses it (`signFile`, `scripts/player-release/common.ts`). Then it checks the signed set whole with the device's own reader before it writes it.
+
+### 18.3 The release tool
+
+- `keyset … --root-yubikey <serial>` (repeatable, with or without `--root-key-file`) signs a key set with the root on that YubiKey. `yubikey-key --yubikey <serial>` prints the root's public half and key id for `roots --root`, and signs nothing.
+- Before any PIN, the tool reads the key in slot 9c of each YubiKey and refuses:
+  - a key that is not Ed25519;
+  - a key that was imported (a copy of it may exist);
+  - a key that a signature can use without the PIN or without a touch;
+  - the same YubiKey or key twice.
+
+  It also refuses an `--out` that exists, even as a link that leads nowhere, or whose directory is missing or not writable. Then `prepareKeySet` (`scripts/player-release/trust.ts`) judges everything a device would judge without a signature: membership of the roots, how many distinct roots are given (a root that the held set or this set revokes does not count), the held set, and the version. The rest of the device's rules need a signature to reach. So the same line 2 is signed by throwaway keys under throwaway roots of the same threshold, and read by `verifyKeySet` or `acceptKeySet` first: what refuses the stand-in set refuses the real one. A PIN typed for a set the device then refuses would be a PIN typed for nothing.
+- The tool prints the path of the Python that is given the PIN, then asks each YubiKey in turn. After signing, the device's readers judge the whole set again (`judgeKeySet`), and only then is it written, with an exclusive create.
+
+### 18.4 The helper and the PIN
+
+Node never sees the PIN. `scripts/player-release/yubikey-sign.py` is run with YubiKey Manager's own Python, in isolated mode (`-I`: no working directory, `PYTHONPATH` or user site on the path), with an environment of `LANG` alone, a five-minute deadline, and its output capped. That Python is taken from the first line of the `ykman` script on the `PATH` (a relative entry, a directory and anything under `node_modules` skipped), or from `TINNOX_YKMAN_PYTHON`, which must be absolute. It talks to the YubiKey through yubikit, Yubico's library inside YubiKey Manager, so nothing is added to the lockfile.
+
+The helper receives the serial number, the root's public key as the tool expects it, and the message on standard input. It refuses before any PIN in these cases:
+
+- the YubiKey is not on USB (NFC is refused);
+- slot 9c does not hold that key;
+- the key is not Ed25519, was imported, or does not need the PIN and a touch at every use;
+- the PIN is blocked;
+- the message is over the bound (18.5).
+
+Otherwise it opens `/dev/tty`, turns echo off (which also throws away anything typed before it: `TCSAFLUSH`), and only then shows the prompt and reads the PIN. Echo is restored on return, on Ctrl-C, and on SIGTERM and SIGHUP, which Python's own handling would end without it; SIGQUIT and SIGKILL leave it off, as they leave any program that turned it off. A PIN that is not 6 to 8 characters is not sent, so it costs no try. Any other PIN is tried once: a wrong one stops the run and says how many tries are left. It then asks for a touch, and the YubiKey signs. No touch within the YubiKey's time limit is reported as such, and the tool's own limit of five minutes as no answer in time. The helper prints the signature as JSON, and a refusal as one line on standard error, which the tool shows cleaned and capped at 300 characters.
+
+### 18.5 The bound
+
+yubikit sends a YubiKey 5 at most 3062 bytes in one command. A signature over a message of n bytes takes 7 bytes of header and length and 10 bytes of tags, so **a YubiKey signs at most 3045 bytes**. That limit is yubikit's, not the YubiKey's. A key set's signed message is its prefix (24 bytes) and line 2, so **line 2 may be at most 3021 bytes**: 13 key records that name the production origin, 12 that name the test origin's longer one (a record is about 223 bytes with sequences of eight digits), fewer with revoked roots or a second environment in a record. The device format allows 16 records and 64 KiB, and stays as it is. The tool and the helper both refuse a longer message before any PIN. On 18 December 2026, YubiKey A signed a 3045-byte message, and the device reader accepted the set. A message one byte longer was refused before any PIN. Earlier, a set of 16 records, about 3400 bytes, was stopped in yubikit after the PIN and touch, before it reached the key; that run is why the bound is now checked first.
+
+A set that needs more than 12 records is not expected: one release key per environment, and one more during a rotation. If it ever is, the remedy is fewer records (a retired key can leave once nothing it signed is in use). The limit is yubikit's: whether a YubiKey takes a longer message in chained commands was not tried. Ed25519ph would not help, since the frozen launcher refuses it.
+
+### 18.6 Tests
+
+| What | Where |
+|---|---|
+| A key set two YubiKeys sign is byte for byte the one their key files would sign, and a device takes it. Each key is read with no PIN, then one signature asked over the prefix and line 2, naming the key expected. Refused before any signature: a key that is not Ed25519, imported, without the PIN or touch at every use, or without a 32-byte key; a serial number that is not digits; the same YubiKey or key twice; a set the device would refuse (not a root, too few roots, a version that does not follow, a revoked root, a record it would not read, a revocation taken back); a message over 3045 bytes. Refused before anything is written: a signature that does not verify or is not 64 bytes (control B19.11) | `scripts/player-release/yubikey.test.ts`, "[B19.11] a root key on a YubiKey", against stand-in YubiKeys that sign with key files |
+| `keyset --root-yubikey` signs and writes, and writes nothing on a bad signature. The Python is named before any PIN. No YubiKey is asked when `--out` exists, is a link, or is in a directory that is missing or not writable. `yubikey-key` prints the key and refuses an imported one | the same file, "[B19.11] keyset --root-yubikey and yubikey-key" |
+| The helper is run in isolated mode with the message on standard input and none of the tool's environment. Its refusal is shown as one clean line. ykman's Python is found, and the wrong ones refused. The helper refuses a malformed call itself | the same file, "[B19.11] the YubiKey helper and how it is run", with a stand-in interpreter and the real helper under `python3` |
+| The helper's own code, with yubikit and the terminal replaced (`yubikey-sign.test-support.py`): the key is checked before the PIN; no PIN is asked for another key, another type, an imported key, a key without the PIN or touch policy, or a blocked PIN; a PIN of the wrong length is not sent; a wrong PIN is tried once; a missing touch is reported; NFC is refused; `public` asks no PIN. Its terminal code on a pseudo-terminal (`yubikey-terminal.test-support.py`, on macOS and Linux): echo is off before the prompt shows, the PIN is read from the terminal and not from standard input, the PIN is not echoed, and echo is back after SIGTERM or SIGHUP | the same file, "[B19.11] the helper asks for a PIN only for the expected key, and tries it once" |
+
+Each describe block has mutations in `docs/security/mutations.json` (`yubikey-*`).
+
+### 18.7 Not shown, and for the owner
+
+Shown on real YubiKeys on 18 December 2026, with throwaway key sets whose release keys' private halves were never kept:
+
+- YubiKey A signed through the tool, and the device reader took the set;
+- the bound held at 3045 and 3046 bytes;
+- a set of 16 records failed in yubikit after the PIN and touch;
+- B and C each signed through the tool, under throwaway roots that needed any one of the three, and the device reader took each set;
+- on B and on C, a wrong PIN was tried once and the tool stopped with "2 tries left", and a correct PIN with no touch ended in "no touch in time" (status 6982); in both cases nothing was written;
+- B and C signed the same line 2. Their two signatures, put into one envelope by hand, were accepted under throwaway roots that needed two of the three, and each one alone was refused (`threshold`).
+
+Shown on 19 December 2026, with A and B in ports on either side of the Mac (both in one place, the Mac had seen only one of them): one `keyset` run signed a set with both, under throwaway roots that needed two of the three. Both signatures are valid Ed25519 over the prefix and line 2, the device reader took the set, and each signature alone was refused (`threshold`). In that run a touch on the key not being asked typed two Yubico OTP codes into the terminal; the second PIN prompt threw them away, so neither was read as a PIN.
+
+Not run on hardware:
+
+- a YubiKey on an NFC reader, which only the helper tests cover.
+
+The helper needs a POSIX terminal, so it runs on macOS or Linux, not on Windows or in CI.
+
+What the keys and the tool leave is RES-139, accepted by Michael on 18 December 2026 ("Accept", to be reviewed by 18 March 2027):
+
+- one person holds all three keys and their PINs. There is no backup of any key: two YubiKeys lost, or locked with both PIN and PUK blocked, leave no quorum, and only a new image gives new roots;
+- the Mac and the toolchain that sign are trusted, because a YubiKey has no screen and signs whatever message it is given after the PIN and touch. Code running as the owner at signing time (Node, npm dependencies, YubiKey Manager's Python and yubikit, chosen by the PATH or `TINNOX_YKMAN_PYTHON`) could learn a PIN, have a touch sign its own key set while reporting a failure, or overwrite slot 9c, which loses a root but forges nothing;
+- the attestations were checked against each YubiKey's own F9 certificate, not up to Yubico's root, and the tool does not check them: a counterfeit or altered YubiKey could report falsely. The attestations and F9 certificates are kept in one place, on the signing Mac;
+- YubiKey Manager and yubikit come from Homebrew, unpinned, outside the lockfile; the 3045-byte bound is yubikit 5.9.2's and may move with another version. Firmware 5.8.0 cannot be updated, so a flaw in it means new roots through a new image;
+- a hardware-signed key set holds 12 or 13 records;
+- the helper's terminal code is tested on a pseudo-terminal, but SIGQUIT and SIGKILL leave echo off;
+
+NFC was turned off on the three keys on 18 December 2026, at Michael's choice (`ykman --device <serial> config nfc --disable-all`; `ykman info` shows every application disabled over NFC), so they answer over USB only; the tool also refuses NFC. Yubico OTP was turned off over USB on the three on 19 December 2026, also at Michael's choice (`ykman --device <serial> config usb --disable OTP`; `ykman list` shows `[FIDO+CCID]`), so a touch on a key that is not being asked types nothing.
+
+Then, in this order:
+
+1. Done on 19 December 2026 (above): a USB setup on which the Mac sees two YubiKeys at once, and one `keyset` run with two of them.
+2. Done on 19 December 2026: `infra/player-image/trust/roots.json` holds the three roots, threshold 2, and no development root; `keyset.json` is a first key set signed by A and B. It names the test release key for `https://app.test.tinnox-one.com.au` only (sequences 1 to 999999) and the KMS release key for `https://app.tinnox-one.com.au` only (1000000 to 1999999; 16.6). `kms-key` printed key id `5c8ef53280076e70`, the one seen on 9 December. Both signatures are valid Ed25519, the device reader took the set, each signature alone was refused, and the device's readers admit exactly one key for each of the two origins and none for any other.
+3. Done on 19 December 2026: version 1, Michael's choice. The test file host keeps the development root's `keyset-1`, because a published file never changes; the hardware set's version 1 is in the images and goes to the production file host. A device never fetches the version it holds, and version 2 follows the hardware set, so nothing reads the old file again; a version 2 now would have needed the tool to take a first set above 1 with no held set.
+4. Reflash the pilot's devices.
+5. Destroy `pilot-root.pem`.
+
+RES-110 ends only then. The review round of this change is `docs/reviews/2026-12-18-cms-64-yubikey/`.

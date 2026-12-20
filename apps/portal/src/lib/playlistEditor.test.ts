@@ -926,6 +926,17 @@ describe('push card', () => {
     );
   });
 
+  it('counts a parked screen apart from the blocked ones (parked screens, section 3.9)', () => {
+    const parked = (n: number): PushPlanRow => ({
+      ...row(n, 'blocked'),
+      issues: [{ path: 'playlist', message: 'This screen is parked.', code: 'screen_parked' }],
+    });
+    expect(pushSummary([parked(1)])).toBe('1 screen has this playlist assigned. 1 is parked.');
+    expect(pushSummary([row(1, 'changes'), row(2, 'blocked'), parked(3), parked(4)])).toBe(
+      '4 screens have this playlist assigned. 1 has changes waiting. 1 is blocked. 2 are parked.',
+    );
+  });
+
   it('holds the push while there are unsaved changes, and when no screen has the playlist', () => {
     expect(pushHoldReason(true, [row(1, 'changes')])).toBe(
       'Save the draft first. Only the saved playlist can be pushed.',

@@ -66,7 +66,9 @@ describe('PlaylistsPage: duplicating a playlist that holds a web page (CMS-18)',
       new ApiRequestError({ status: 409, fromApi: true, code: 'conflict', message: sentence }),
     );
     const screen = await render(
-      <AuthenticatedProvider session={sessionFor('editor', { features: { webPages: false } })}>
+      <AuthenticatedProvider
+        session={sessionFor('editor', { features: { webPages: false, wayfinding: false } })}
+      >
         <ToastProvider>
           <PushContext value={PUSH}>
             <MemoryRouter initialEntries={['/playlists']}>

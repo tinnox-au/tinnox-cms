@@ -322,3 +322,21 @@
 .tx-split__toggle[aria-expanded='true'] .tx-button__icon {
   rotate: 180deg;
 }
+
+/* ---------- Touch screens ---------- */
+
+/*
+ * A row's action (the last cell of a DataTable: the three-dot menu, Remove, Cancel) is the
+ * row's one control besides its link, so on a touch screen it takes the large 44 px size, a
+ * finger's width: a 64 px row has room for it, a compact 48 px row grows a little. A mouse
+ * keeps the compact buttons.
+ */
+@media (pointer: coarse) {
+  .tx-table__cell--actions .tx-button {
+    --_h: var(--h-lg);
+  }
+
+  .tx-table__cell--actions .tx-icon-button {
+    --_size: var(--h-lg);
+  }
+}

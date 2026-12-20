@@ -10,7 +10,7 @@
 import type { PermissionKey } from '@tinnox/contracts';
 
 /** An object a page shows by id. A scan opens one its fixture has made. */
-export type ObjectKind = 'media' | 'app' | 'layout' | 'playlist' | 'schedule' | 'screen';
+export type ObjectKind = 'media' | 'app' | 'layout' | 'playlist' | 'schedule' | 'screen' | 'map';
 
 export interface RouteEntry {
   /**
@@ -45,6 +45,11 @@ export const ROUTE_MANIFEST = [
   { path: '/media/:id', kind: 'page', idFrom: 'media' },
 
   { path: '/apps', kind: 'page' },
+  // Apps › Wayfinding (CMS-116, W9): every member reads the maps (org.read). The Apps page offers
+  // the way in only while the organisation's wayfinding is switched on (W16); opened by its
+  // address while it is off, the page says so. A static segment, so it wins over `/apps/:id`.
+  { path: '/apps/wayfinding', kind: 'page' },
+  { path: '/apps/wayfinding/:id', kind: 'page', idFrom: 'map' },
   { path: '/apps/:id', kind: 'page', idFrom: 'app' },
   { path: '/layouts', kind: 'page' },
   { path: '/layouts/:id', kind: 'page', idFrom: 'layout' },

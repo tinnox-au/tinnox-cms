@@ -98,16 +98,17 @@ const COLOURS: Readonly<Record<Palette, Colours>> = {
 /**
  * Line widths in pixels at zoom 14 and zoom 19, interpolated between. The route is wider than a
  * path with its casing at every zoom, so it stands out by width as well as by colour; the chosen
- * step is wider still.
+ * step is wider still. Zoomed in on a floor a pixel is about a quarter of a metre, so the widest
+ * line stays under a corridor's width and never covers the shops' doors.
  */
 export const LINE_WIDTHS = Object.freeze({
-  pathCasing: [5, 22] as const,
-  path: [3, 18] as const,
+  pathCasing: [5, 14] as const,
+  path: [3, 11] as const,
   oneway: [1, 2] as const,
-  routeCasing: [11, 34] as const,
-  route: [7, 28] as const,
-  stepCasing: [9, 30] as const,
-  step: [5, 22] as const,
+  routeCasing: [11, 20] as const,
+  route: [7, 15] as const,
+  stepCasing: [9, 17] as const,
+  step: [5, 12] as const,
   trail: [2, 5] as const,
 });
 

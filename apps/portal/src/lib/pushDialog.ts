@@ -15,7 +15,11 @@ import {
   type PushResult,
   type PushState,
 } from '@tinnox/contracts';
-import { presentPushState as presentSharedPushState } from './screenStatusPush.ts';
+import {
+  isParkedPlanRow,
+  presentPushRow as presentSharedPushRow,
+  presentPushState as presentSharedPushState,
+} from './screenStatusPush.ts';
 import { isApiRequestError, isOutcomeUnknown, isRoleRefusal } from '../api/client.ts';
 import { formatAge } from './format.ts';
 import { matchesSearch } from './listView.ts';
@@ -70,7 +74,13 @@ export function searchRows(rows: readonly PushPlanRow[], query: string): readonl
 // ---------------------------------------------------------------------------
 // Groups
 
-export const PUSH_GROUP_IDS = ['waiting', 'blocked', 'up_to_date', 'nothing_assigned'] as const;
+export const PUSH_GROUP_IDS = [
+  'waiting',
+  'blocked',
+  'parked',
+  'up_to_date',
+  'nothing_assigned',
+] as const;
 export type PushGroupId = (typeof PUSH_GROUP_IDS)[number];
 
 export function pushGroupOf(state: PushState): PushGroupId {
@@ -85,6 +95,14 @@ export function pushGroupOf(state: PushState): PushGroupId {
     case 'nothing_assigned':
       return 'nothing_assigned';
   }
+}
+
+/**
+ * A row's group: its state's, except that a row blocked only because its screen is parked
+ * (`isParkedPlanRow`) has a group of its own, so it is not told to fix content that is fine.
+ */
+export function pushGroupOfRow(row: Pick<PushPlanRow, 'state' | 'issues'>): PushGroupId {
+  return isParkedPlanRow(row) ? 'parked' : pushGroupOf(row.state);
 }
 
 export interface PushGroup {
@@ -108,6 +126,10 @@ const GROUP_TEXT: {
     title: 'Blocked',
     note: 'The assigned content cannot be pushed as it is. Each screen keeps the version it has.',
   },
+  parked: {
+    title: 'Parked',
+    note: 'More screens are connected than licensed, and these were added last. Each keeps playing what it has.',
+  },
   up_to_date: {
     title: 'Up to date',
     note: 'The last push already matches the assigned content. There is nothing to push.',
@@ -125,7 +147,7 @@ const GROUP_TEXT: {
 export function groupRows(rows: readonly PushPlanRow[]): readonly PushGroup[] {
   const groups: PushGroup[] = [];
   for (const id of PUSH_GROUP_IDS) {
-    const members = rows.filter((row) => pushGroupOf(row.state) === id);
+    const members = rows.filter((row) => pushGroupOfRow(row) === id);
     if (members.length === 0) continue;
     groups.push({ id, ...GROUP_TEXT[id], selectable: id === 'waiting', rows: members });
   }
@@ -423,6 +445,12 @@ export interface PushAttemptSummary {
    * try-out or locked; licence spec 6.3), not their content. Counted in `rejected` too.
    */
   readonly rejectedForLicence: number;
+  /**
+   * The rejected screens that are parked (`screen_parked`: more screens are in use than licensed,
+   * and these were added last; docs/licence-parked-screens-design.md section 3.3), not their
+   * content. Counted in `rejected` too, and not in `rejectedForLicence`.
+   */
+  readonly rejectedParked: number;
   readonly skipped: number;
   /** Screens that were sent and got no answer, because a request failed. */
   readonly unanswered: number;
@@ -436,6 +464,16 @@ function rejectedForLicence(result: PushResult): boolean {
   );
 }
 
+/** A rejection of a parked screen: no fault of its content either. */
+function rejectedParked(result: PushResult): boolean {
+  return (
+    result.outcome === 'rejected' && result.issues.some((issue) => issue.code === 'screen_parked')
+  );
+}
+
+/** The issue codes that are no fault of the content, which no change to it mends. */
+const NOT_THE_CONTENT: ReadonlySet<string> = new Set(['licence_required', 'screen_parked']);
+
 export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
   const count = (outcome: PushOutcome) =>
     attempt.results.filter((result) => result.outcome === outcome).length;
@@ -446,6 +484,7 @@ export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
     unchanged: count('unchanged'),
     rejected: count('rejected'),
     rejectedForLicence: attempt.results.filter(rejectedForLicence).length,
+    rejectedParked: attempt.results.filter(rejectedParked).length,
     skipped: count('skipped'),
     unanswered: attempt.requestedIds.filter((id) => !answered.has(idKey(id))).length,
   };
@@ -481,7 +520,7 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
   // Worded by the issue: a rejection for the licence is no fault of the content.
   const keeps = (count: number) =>
     `${count === 1 ? 'It keeps' : 'They keep'} the version ${count === 1 ? 'it has' : 'they have'}.`;
-  const forContent = summary.rejected - summary.rejectedForLicence;
+  const forContent = summary.rejected - summary.rejectedForLicence - summary.rejectedParked;
   if (forContent > 0) {
     lines.push(
       `${was(forContent)} rejected: the assigned content cannot be pushed as it is. ${keeps(forContent)}`,
@@ -490,6 +529,11 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
   if (summary.rejectedForLicence > 0) {
     lines.push(
       `${was(summary.rejectedForLicence)} rejected: the organisation has no active licence, so nothing can be pushed. ${keeps(summary.rejectedForLicence)}`,
+    );
+  }
+  if (summary.rejectedParked > 0) {
+    lines.push(
+      `${was(summary.rejectedParked)} not pushed: ${summary.rejectedParked === 1 ? 'it is' : 'they are'} parked, because more screens are connected than licensed. ${keeps(summary.rejectedParked)}`,
     );
   }
   if (summary.unanswered > 0) {
@@ -555,7 +599,8 @@ export interface PushRowView {
   /**
    * The row offers to open its content: one of its issues is the content's to fix. Not for a
    * rejection by the organisation's licence alone (`licence_required`, licence spec 6.3), which
-   * no change to the content mends and which read-only refuses anyway.
+   * no change to the content mends and which read-only refuses anyway, nor for a parked screen
+   * (`screen_parked`, docs/licence-parked-screens-design.md section 3.3).
    */
   readonly openContent: boolean;
 }
@@ -566,9 +611,12 @@ export function presentRow(row: PushPlanRow, result: PushResult | undefined): Pu
     pill,
     answered,
     issues,
-    openContent: issues.some((issue) => issue.code !== 'licence_required'),
+    openContent: issues.some((issue) => !NOT_THE_CONTENT.has(issue.code)),
   });
-  if (result === undefined) return view(presentPushState(row.state), false, row.issues);
+  if (result === undefined) {
+    const { label, tone } = presentSharedPushRow(row);
+    return view({ label, tone }, false, row.issues);
+  }
   return view(
     presentPushOutcome(result.outcome),
     true,
@@ -588,13 +636,21 @@ export interface PushIdleNotice {
  */
 export function nothingWaitingNotice(rows: readonly PushPlanRow[]): PushIdleNotice | null {
   if (rows.length === 0 || rows.some(isSelectable)) return null;
-  const blocked = rows.filter((row) => row.state === 'blocked').length;
-  if (blocked > 0) {
-    return {
-      tone: 'warn',
-      title: 'Nothing can be pushed right now',
-      text: `${blocked === 1 ? '1 screen is' : `${blocked} screens are`} blocked. Fix the assigned content, then push.`,
-    };
+  const parked = rows.filter(isParkedPlanRow).length;
+  const blocked = rows.filter((row) => row.state === 'blocked').length - parked;
+  if (blocked > 0 || parked > 0) {
+    const says: string[] = [];
+    if (blocked > 0) {
+      says.push(
+        `${blocked === 1 ? '1 screen is' : `${blocked} screens are`} blocked. Fix the assigned content, then push.`,
+      );
+    }
+    if (parked > 0) {
+      says.push(
+        `${parked === 1 ? '1 screen is' : `${parked} screens are`} parked, because more screens are connected than licensed. ${parked === 1 ? 'It keeps' : 'They keep'} playing what ${parked === 1 ? 'it has' : 'they have'}.`,
+      );
+    }
+    return { tone: 'warn', title: 'Nothing can be pushed right now', text: says.join(' ') };
   }
   if (rows.some((row) => row.state === 'up_to_date')) {
     return {

@@ -25,15 +25,18 @@ Plain class names for arranging components (`styles/layout.css`, `styles/base.cs
 | `tx-stack`, `tx-stack--tight`, `tx-stack--loose`                                     | Vertical rhythm: one shrinkable column with 16, 8 or 24 px gaps                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `tx-cluster`, `tx-cluster--end`, `tx-cluster--between`                               | A wrapping row of buttons, chips or facts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `tx-page-intro`                                                                      | A page's lead sentence, first in the content (Emergency messages, Alerts, Audit log, Playback report): 15/20, `--ink-2`, at most 72ch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `tx-filter-row` > `tx-filter-row__filters` + `tx-filter-row__end`                    | List page row 1: `SearchField` (320 px; from 640 px it gives up width down to 200 px before a filter beside it wraps, 180 px on Screens), then the object's filters (status, type). Every control is 40 px tall; filter chips are 32 px pills centred on it. At the end, in this order: sort (grid view), the `Segmented` list or grid toggle, the refresh icon button, and the primary create button last. The row wraps at every width: the filters keep at least 200 px, the end group takes a line of its own when it does not fit beside them and wraps inside itself when wider than that line; under 640 px the search and filters take the first line whole |
+| `tx-filter-row` > `tx-filter-row__filters` + `tx-filter-row__end`                    | List page row 1: `SearchField` (320 px; from 640 px it gives up width down to 200 px before a filter beside it wraps, 180 px on Screens), then the object's filters (status, type). Every control is 40 px tall; filter chips are 32 px pills centred on it. At the end, in this order: sort (grid view), the `Segmented` list or grid toggle, the refresh icon button, and the primary create button last. The row wraps at every width: the filters keep at least 200 px, the end group takes a line of its own when it does not fit beside them and wraps inside itself when wider than that line. Under 640 px the search takes the first line whole and the filters start the next, where the end group joins them if it fits (`tx-filter-row__filters` is then no box). Where the filters start with chips that need the whole next line (Screens, Media), the page renders its create button right after the search under 640 px only (`useMediaQuery`), not in the end group: it shares the search's line, the control after it starts the next, and under 360 px it shows its plus sign only and keeps its name |
+| `tx-chip-rail`                                                                       | A run of filter chips, or groups of them, that under 640 px keeps one line and scrolls sideways inside itself, never the page; as a phone draws its scrollbar only while it scrolls, its edges fade where more chips lie beyond (the edge fade it shares with the tab strip, base.css), and a chip reached with Tab is scrolled clear of the fade (Media: the status and tag chips; the folders). Each child keeps its chips on one line (`flex: none`); the rail keeps 4 px around them for the focus ring and is positioned, so hidden text inside it is clipped. From 640 px it is no box (`display: contents`) and its chips wrap with their row |
 | `tx-toolbar` > `tx-toolbar__count` + `tx-toolbar__end`                               | List page row 2, only where the page has browse content of its own: tag chips (Screens) or folder chips (Media) on the left, the view controls at the end (the filter row's end then holds only the create button). The count is the page subtitle; a `tx-toolbar__count` line shows only while a search or filter narrows the list (keep it in the document, visually hidden, as the live region) or when it says more than the subtitle ("2 of 20 addresses", "Newest 50 events")                                                                                                                                                                                 |
 | `tx-editor`, `tx-editor--even`, `tx-editor__full`                                    | Editor page: one grid, a narrow details column (at most 360 px) and a wide column for the work of the page from 1100 px. `tx-editor__full` spans both columns; use it only after a row whose two cards end on one line, and then add `tx-editor--even` to the grid (it stretches that row's cards)                                                                                                                                                                                                                                                                                                                                                                  |
 | `tx-display`, `tx-h1`, `tx-h2`, `tx-h3`, `tx-body`, `tx-small`, `tx-caption`         | The type styles. `h1` to `h3` elements already carry theirs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `tx-strong`, `tx-muted`, `tx-mono`, `tx-num`                                         | Weight 600, `--ink-2`, monospace, tabular numbers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `tx-list-summary`, `__part`, `__fact` (through `NameCell`'s `summary`)               | The name cell's line that repeats the row's priority 3 columns (Playlists, Schedules). It shows only once the table has dropped them (`data-drop` 2 or 3) and wraps between its facts, never inside one; a fact wider than the line is cut with its tooltip, which holds the fact alone. The dots between facts are hidden from assistive technology, which hears a comma there instead |
 | `tx-truncate` (through `<Truncate>`; never written by hand), `tx-break`, `tx-nowrap` | Ellipsis on one line with the whole text as the title, break anywhere, no wrapping                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `tx-code`                                                                            | An API error code or other literal inside a sentence: ink on `--fill`, no border; it stays whole (wraps as a unit, ellipsis only when wider than the line)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `tx-glass`                                                                           | The translucent fill of the sticky page header (the sidebar is flat on the page)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `tx-visually-hidden`, `tx-skip-link`                                                 | Assistive-technology-only text; the skip link (first in the tab order, `href="#main"`). Hidden text is absolutely positioned: any element of your own that scrolls sideways (`overflow-x: auto`, a filmstrip) needs `position: relative`, or hidden text inside it is placed against the page and makes the whole page scroll sideways. The kit's own scrollers already have it                                                                                                                                                                                                                                                                                     |
+| `tx-visually-hidden`, `tx-skip-link`                                                 | Assistive-technology-only text; the skip link (first in the tab order, `href="#main"`). Hidden text is absolutely positioned: any element of your own that scrolls sideways (`overflow-x: auto`, a filmstrip) needs `position: relative`, or hidden text inside it is placed against the page and makes the whole page scroll sideways. The kit's own scrollers already have it (the tab strip's hidden text sits inside its tabs, which have it)                                                                                                                                                                                                                                                                                     |
+| `tx-visually-hidden-phone`                                                          | Visually hidden under 480 px only: words a phone leaves out of a control so its line keeps its room (a sort select's label, the push button's name, an editor button's second word); they stay in the control's name |
 
 Tokens worth knowing: space `--s-1` to `--s-9` (4 to 56 px), radii `--r-xs` `--r-sm` `--r-md` `--r-lg` `--r-pill`, control heights `--h-sm` `--h-md` `--h-lg` (32, 36, 44), `--header-h` (72), `--sidebar-w` (240), `--sidebar-w-collapsed` (72), `--gutter` (32, or 16 under 900 px), `--content-max` (1440), motion `--t-fast` `--t` `--t-slow` with `--ease` (all zero under reduced motion), stacking `--z-sticky` `--z-drawer` `--z-float` `--z-toast`.
 
@@ -264,7 +267,7 @@ A dialog that saves gives its `useDraftSave` results to `drafts` (adoption plan 
 - **A bulk save is one draft.** One `save` runs the requests one after another and resolves with the `BulkOutcome`: an item that failed is part of the answer, not a throw. The failed run is kept in the draft (`draftAfterSave`), with the selection and the chosen value, for "Try again".
 - **Read, then replace, is one save.** The read and the `PUT` of "Add to playlist" are one `save`, so the picker takes no input from the press to the answer; the `PUT` names the version that was read, so a change made to the playlist in between answers 409 `stale` and is never overwritten (step 41c, D24), and pressing again reads it afresh.
 
-Accessibility: a native `<dialog>` opened with `showModal()` (through `ModalSurface`, below), so it has the dialog role, the page behind is inert and Tab stays inside. It is labelled by its title. Focus on open goes to the element marked `data-autofocus`, else the first control in the body, else the first footer button; on close it returns to the element that opened it. When that element has gone, at once or when the list is read again a moment later (a deleted row's "Actions" button, a selection bar that empties), focus goes to `returnFocus()` if it is a function, else to the page's `main` landmark, never to `<body>`, and goes there again for a few seconds if the control it went to is itself replaced when the list is read again (the last rows deleted, so the empty state replaces the table) (`focusReturn.ts`; it never takes focus from a control the person chose, and stops at the first pointer press). A list that deletes rows passes `returnFocus` that finds the next row's "Actions" button, else the previous row's, else the page's primary action (`useRowFocusReturn` in `features/shared`); `ConfirmDialog` requires the prop, so each confirmation decides (EAX-14). Keep the component mounted and toggle `open`; do not render it conditionally, or the exit transition and the focus return are lost.
+Accessibility: a native `<dialog>` opened with `showModal()` (through `ModalSurface`, below), so it has the dialog role, the page behind is inert and Tab stays inside. It is labelled by its title. Focus on open goes to the element marked `data-autofocus`, else the first control in the body, else the first footer button; on a touch screen (`pointer: coarse`) a search field is passed over and the dialog itself takes focus, so the on-screen keyboard does not cover the list being searched and the footer, while a field the person must type into (a name, an address) keeps it. On close it returns to the element that opened it. When that element has gone, at once or when the list is read again a moment later (a deleted row's "Actions" button, a selection bar that empties), focus goes to `returnFocus()` if it is a function, else to the page's `main` landmark, never to `<body>`, and goes there again for a few seconds if the control it went to is itself replaced when the list is read again (the last rows deleted, so the empty state replaces the table) (`focusReturn.ts`; it never takes focus from a control the person chose, and stops at the first pointer press). A list that deletes rows passes `returnFocus` that finds the next row's "Actions" button, else the previous row's, else the page's primary action (`useRowFocusReturn` in `features/shared`); `ConfirmDialog` requires the prop, so each confirmation decides (EAX-14). Keep the component mounted and toggle `open`; do not render it conditionally, or the exit transition and the focus return are lost.
 
 Look (restyle 2026-11): a borderless `--surface` card with a 24 px radius and `--shadow-3` over the `--scrim` backdrop; the title is the card title (21 px / 600). The footer has no rule while the body fits; when the body scrolls, a `--line` hairline appears above the footer (scroll-driven, so browsers without scroll timelines show none). Footer buttons are the standard pills. Under 560 px the dialog is a sheet on the bottom edge with only its top corners rounded, and its footer buttons share the width.
 
@@ -602,7 +605,7 @@ interface SegmentedProps<T extends string> {
 />
 ```
 
-Look (restyle 2026-11): an iOS segmented control. The track is `--surface-3` with a 12 px radius and 3 px padding; the chosen segment slides under the option as a `--surface` piece with a 9 px radius and `--shadow-1`, and its label is weight 600. In dark the segment is lifted with a `--fill-hover` tint over the track. Under 400 px wide the options take the width of their labels and wrap inside the track when even that does not fit; the chosen option then paints its own segment (no slide).
+Look (restyle 2026-11): an iOS segmented control. The track is `--surface-3` with a 12 px radius and 3 px padding; the chosen segment slides under the option as a `--surface` piece with a 9 px radius and `--shadow-1`, and its label is weight 600. In dark the segment is lifted with a `--fill-hover` tint over the track. Under 400 px wide the options take the width of their labels, an icon beside a label is hidden and the options are drawn tighter, so two or three choices stay one row; they wrap inside the track only when even that does not fit, and the chosen option paints its own segment (no slide). Under 360 px a four-option track (`data-count`) is two rows of two equal columns. Icon-only tracks keep their icons.
 
 Accessibility: native radio buttons in a `radiogroup`: one tab stop, arrow keys move the choice.
 
@@ -623,7 +626,7 @@ interface TabsProps<T extends string> {
   tabs: readonly TabItem<T>[];
   value: T;
   onChange: (id: T) => void;
-  className?: string;
+  className?: string; // on the outer element (the size container that draws the hairline), not the tablist
 }
 interface TabPanelProps {
   tabs: string;
@@ -638,9 +641,9 @@ interface TabPanelProps {
 <TabPanel tabs="screen" tab={tab}>{tab === 'overview' ? <Overview /> : <Canvas />}</TabPanel>
 ```
 
-Look: the first tab's label and underline start on the content edge (every tab is shifted by its 12 px padding, so a wrapped row starts on the same edge). A tab's `note` ("Planned") is a capsule: 11/14 at 600, `--ink-2` on `--surface-3`.
+Look: the first tab's label and underline start on the content edge (every tab is shifted by its side padding, 12 px or 8 px in a narrow row, so a wrapped row starts on the same edge). A tab's `note` ("Planned") is a capsule: 11/14 at 600, `--ink-2` on `--surface-3`.
 
-Accessibility: the ARIA tabs pattern with automatic activation: Tab reaches the selected tab, Arrow Left and Right move and select, Home and End jump. A disabled tab stays focusable and reads its `disabledReason` (also shown as a tooltip): "Planned for stage B". Render one `TabPanel`; keep the selected tab in the URL (`?tab=canvas`) where a page is linked to. Tabs that do not fit the width wrap onto a second row; the list never scrolls sideways, so no scrollbar is hidden (FCU-04).
+Accessibility: the ARIA tabs pattern with automatic activation: Tab reaches the selected tab, Arrow Left and Right move and select, Home and End jump. A disabled tab stays focusable and reads its `disabledReason` (also shown as a tooltip): "Planned for stage B". Render one `TabPanel`; keep the selected tab in the URL (`?tab=canvas`) where a page is linked to. Where the row has 560 px or more, tabs that do not fit wrap onto a second row. In a narrower container (a phone, a dialog that is a sheet) they stay on one row that scrolls sideways in its own strip, with its scrollbar visible (FCU-04) and, where the browser drives animations by scrolling, a fade on the edge with more tabs behind it; the selected tab is scrolled into view.
 
 ## Chip, ChipList
 
@@ -707,7 +710,7 @@ interface DataTableColumn<T> {
   numeric?: boolean; // tabular digits, one line
   nowrap?: boolean;
   grow?: boolean; // takes spare width and truncates: the name column
-  width?: string; // CSS width, also the minimum: give it to columns of wrapping content
+  width?: string; // CSS width, also the least width: give it to columns of wrapping content; squeezed toward its content before the table scrolls
   priority?: 1 | 2 | 3 | 4; // when the columns do not fit, 4 leaves first, then 3, then 2; 1 stays
 }
 interface DataTableProps<T> {
@@ -738,6 +741,7 @@ interface NameCellProps {
   media?: ReactNode;
   meta?: string | { text: string; className?: string; translate?: 'no' }; // a second line of text, cut with its whole as the title
   metaNode?: ReactNode; // a second line that is not text (wraps; never cut): not with `meta`
+  summary?: readonly string[]; // the facts of the priority 3 columns, a line shown once they have left
 }
 ```
 
@@ -791,7 +795,7 @@ const list = applyListView(items, {
 
 Look: one `--surface` card with a 20 px radius and no outer border; no zebra. The header row is 12 px at weight 600 in `--ink-2` with no fill; rows are separated by `--line`; a hovered or selected row takes `--surface-2`. The name in a `NameCell` is the 15 px / 500 row title.
 
-Accessibility: a real table with a caption and column headers. Sortable headers are buttons and the sorted column carries `aria-sort`. The header checkbox selects the rows on the page and shows the mixed state; Shift-click selects a range. Every control in a row is a native button, link or checkbox in reading order; the row itself is not clickable, the name is the link. When the columns no longer fit, they leave by `priority` (every column of priority 4, then 3, then 2) and return when there is room again; only when the columns that always stay do not fit does the table scroll sideways (the scrolling area then becomes focusable). The fit is measured from the content, not from breakpoints, so give every column that can be missed a priority. The `grow` column keeps at least 240 px; in a table narrower than 480 px the `NameCell` drops its thumbnail and keeps 112 px. Helpers: `applyListView`, `nextSort`, `countLabel`, `PAGE_SIZE_OPTIONS` in `lib/listView.ts`; `pruneSelection`, `selectedRows` in `lib/selection.ts` (call `pruneSelection` after a reload or a delete).
+Accessibility: a real table with a caption and column headers. Sortable headers are buttons and the sorted column carries `aria-sort`. The header checkbox selects the rows on the page and shows the mixed state; Shift-click selects a range. Every control in a row is a native button, link or checkbox in reading order; the row itself is not clickable, the name is the link. When the columns no longer fit, they leave by `priority` (every column of priority 4, then 3, then 2) and return when there is room again. When the columns that always stay still do not fit, they are squeezed: the columns with a `width` give up the same share of it, each down to what its content needs, and if that is not enough the table is marked `data-tight` and the name gives up its least width too, down to a third of the card. Only then does the table scroll sideways (the scrolling area then becomes focusable). The fit is measured from the content, not from breakpoints, so give every column that can be missed a priority. The `grow` column keeps at least `--tx-table-name-least`: 240 px, or 112 px in a table narrower than 480 px, where the `NameCell` also drops its thumbnail; a page whose name needs another least width sets the property on its table (the audit log does). Helpers: `applyListView`, `nextSort`, `countLabel`, `PAGE_SIZE_OPTIONS` in `lib/listView.ts`; `pruneSelection`, `selectedRows` in `lib/selection.ts` (call `pruneSelection` after a reload or a delete).
 
 ## Pagination
 
@@ -1233,11 +1237,13 @@ interface FactsProps {
   stacked?: boolean;
   className?: string;
 }
-interface FactProps {
+type FactProps = {
   label: string;
-  children: ReactNode;
-  testId?: string;
-} // testId lands on the value
+  testId?: string; // lands on the value
+} & (
+  | { children: ReactNode }
+  | { time: string; children?: ReactNode } // a timestamp from the API; children follow it
+);
 ```
 
 ```tsx
@@ -1245,11 +1251,14 @@ interface FactProps {
   <Fact label="Desired" testId="status-desired">
     {desired}
   </Fact>
-  <Fact label="Last report" testId="status-last-report">
-    {lastReport}
+  <Fact label="Created" time={schedule.createdAt} />
+  <Fact label="Cleared" time={message.clearedAt}>
+    {` by ${memberLabel(message.clearedBy)}`}
   </Fact>
 </Facts>
 ```
+
+A `time` value is a `<time>` element in local time with its zone (`formatTimestamp`). Its date and its time each hold together, so a value column too narrow for both breaks after the comma, never inside "02:00:00 pm AEDT"; give every timestamp fact `time` rather than formatting it yourself.
 
 Accessibility: a definition list. `testId` keeps the M0 `status-*` hooks on the values.
 
@@ -1273,6 +1282,21 @@ type TruncateProps<Tag extends ElementType = 'span'> = {
 The one way to cut a name with an ellipsis (FCU-03). It renders the element with the class `tx-truncate` (`overflow: hidden`, `text-overflow: ellipsis`, `white-space: nowrap`: the one rule in the stylesheets that declares an ellipsis) and the whole text as its `title`. Give the element a width to cut against in its own rule (a flex or grid item with `min-inline-size: 0`, or a `max-inline-size`), never an ellipsis of its own: `scripts/lib/stylesheet-scan.test.ts` fails a stylesheet that declares `text-overflow: ellipsis` and a source file that writes the class `tx-truncate`. A kit component that cuts its text (`Chip`, `StatusPill`, `NameCell`, `Tile`, `Breadcrumb`, `PageHeader`, the sidebar) goes through it, and one whose text is not a plain string asks for the whole text as a prop of its own (`title`, `metaNode` and `meta` above). The element carries `dir="auto"` (a caller's own `dir` wins): a right-to-left name is cut at its end, not its beginning, and is aligned to the right of its box; a left-to-right name, or one with no letters, is drawn as before.
 
 Accessibility: a `title` is shown to a pointer that rests on the text. It does nothing for a keyboard, a touch screen or a switch, which cannot hover, so a name that matters beyond a glance should also be reachable some other way (the page it links to, or a details view). A screen reader needs nothing from it: the clip is CSS, the whole text is in the page and is read in full. `Truncate` adds no `tabindex`: a stop in the tab order for every name would cost more than the hover text gives.
+
+## BreakableText
+
+```ts
+interface BreakableTextProps {
+  text: string; // an identifier: `session.sign_in`, `unsupported_codec`
+  after: string; // the characters a line may break after: '._'
+}
+```
+
+```tsx
+<BreakableText text={event.action} after="._" />
+```
+
+For identifiers shown in a narrow column (audit actions, media error codes). The text stays whole where it fits and otherwise breaks only after one of its separators (`unsupported_` then `codec`), never in the middle of a word or before a lone letter. Each break is a `<wbr>`, so the text, its copy and what assistive technology reads are unchanged; a part still wider than its column needs the caller's `overflow-wrap`.
 
 ## Icon and icons.ts
 

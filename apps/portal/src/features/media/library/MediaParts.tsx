@@ -2,29 +2,8 @@ import type { MediaDto } from '@tinnox/contracts';
 import { mediaFailureText } from '../../../lib/mediaLibraryList.ts';
 import { mediaKindLabel, presentMediaStatus } from '../../../lib/mediaName.ts';
 import { CircleDashed, Film, Image } from '../../../ui/icons.ts';
-import { cx, Icon, StatusPill } from '../../../ui/index.ts';
+import { BreakableText, cx, Icon, StatusPill } from '../../../ui/index.ts';
 import './mediaLibrary.css';
-
-/**
- * An API error code as text that keeps whole where it fits and, only where it cannot, breaks
- * after an underscore ("unsupported_" then "codec") rather than in the middle of a word.
- */
-export function ErrorCodeText({ code }: { readonly code: string }) {
-  const parts = code.split('_');
-  return (
-    <span className="tx-media-library__failure-code">
-      {parts.map((part, index) =>
-        index < parts.length - 1 ? (
-          <span key={index}>
-            {part}_<wbr />
-          </span>
-        ) : (
-          <span key={index}>{part}</span>
-        ),
-      )}
-    </span>
-  );
-}
 
 /**
  * Why a file failed the server's check, as M0's `MediaFailure` says it: the explanation from
@@ -69,7 +48,9 @@ export function MediaFailureNote({
             // The dot stays with the code, so a wrapped detail never starts with it.
             <span className="tx-media-library__failure-group">
               {' '}
-              <ErrorCodeText code={failure.code} />
+              <span className="tx-media-library__failure-code">
+                <BreakableText text={failure.code} after="_" />
+              </span>
               {detail !== null && (
                 <span className="tx-media-library__failure-dot" aria-hidden="true">
                   {' ·'}

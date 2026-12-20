@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { API_URL, PLAYER_URL, PORTAL_URL } from './e2e/support/urls.ts';
 
@@ -23,7 +24,30 @@ const BUILD_ENV = { NODE_ENV: 'production' };
 // build reads before global set-up runs.
 const PLAYER_BUILD_ENV = { ...BUILD_ENV, VITE_API_BASE_URL: API_URL };
 
+/**
+ * With E2E_PART=<n>, only the spec files tests/e2e-parts.json lists in part n: CI runs each part
+ * on a runner of its own (.github/workflows/e2e.yml), and the End-to-end job merges the parts'
+ * result files (npm run e2e:merge-parts) before the results gate reads the whole suite. The part
+ * goes into the report's metadata, so the merge can tell the parts apart. Unset, the whole suite.
+ */
+function partOfSuite(): { testMatch?: string[]; metadata?: Record<string, number> } {
+  const part = process.env['E2E_PART'];
+  if (part === undefined || part === '') return {};
+  const { parts } = JSON.parse(
+    readFileSync(new URL('./e2e-parts.json', import.meta.url), 'utf8'),
+  ) as { parts: string[][] };
+  const files = /^[1-9]\d*$/.test(part) ? parts[Number(part) - 1] : undefined;
+  if (files === undefined) {
+    throw new Error(`E2E_PART=${part}: tests/e2e-parts.json has parts 1 to ${parts.length}`);
+  }
+  return {
+    testMatch: files.map((file) => `**/${file}`),
+    metadata: { e2ePart: Number(part), e2eParts: parts.length },
+  };
+}
+
 export default defineConfig({
+  ...partOfSuite(),
   testDir: './e2e',
   outputDir: './test-results',
   fullyParallel: false,

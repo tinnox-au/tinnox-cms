@@ -1,0 +1,276 @@
+import type {
+  WayfindingLinkDto,
+  WayfindingMapDto,
+  WayfindingPublishRequest,
+  WayfindingVersionDto,
+} from '@tinnox/contracts';
+import { useId, useState, type FormEvent } from 'react';
+import { isApiRequestError } from '../../api/client.ts';
+import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
+import { formatTimestamp } from '../../lib/format.ts';
+import {
+  findingsFromApi,
+  hiddenLines,
+  previewLine,
+  PUBLISH_CONFIRMATION_SENTENCE,
+  reachLine,
+  type CheckedHere,
+} from '../../lib/wayfinding.ts';
+import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import {
+  Banner,
+  Button,
+  Checkbox,
+  Dialog,
+  ErrorNotice,
+  Fact,
+  Facts,
+  useToast,
+  WriteErrorNotice,
+} from '../../ui/index.ts';
+import { MapFindings } from './MapFindings.tsx';
+import { useCheckedVersion } from './useCheckedVersion.ts';
+import './wayfinding.css';
+
+/** The version to publish, and its check when this tab made it already (else it is read). */
+export interface PublishTarget {
+  readonly version: WayfindingVersionDto;
+  readonly checked: CheckedHere | null;
+}
+
+export interface PublishMapDialogProps {
+  readonly map: WayfindingMapDto;
+  /** The draft to publish; null keeps the dialog closed. */
+  readonly target: PublishTarget | null;
+  /** The map's links, to name those a refused publish lists by their label. */
+  readonly links: readonly WayfindingLinkDto[];
+  readonly onClose: () => void;
+  readonly onPublished: (map: WayfindingMapDto) => void;
+  /**
+   * Another publish or a withdrawal came first (409 `stale`): the dialog closes, and the page
+   * reads the map again and says what changed.
+   */
+  readonly onStale: () => void;
+  /** Reads the map again, after a publish whose answer was lost (SCR-11). */
+  readonly onReread: () => void;
+}
+
+interface ConfirmDraft {
+  readonly confirmed: boolean;
+}
+
+const START: ConfirmDraft = { confirmed: false };
+const startDraft = (): ConfirmDraft => START;
+const changed = (draft: ConfirmDraft) => draft.confirmed;
+
+const PUBLISH_WORDS: WriteErrorWords = {
+  refused: 'The map was not published',
+  unconfirmed: 'The publish could not be confirmed',
+  reread:
+    'The map is read again: if this version now shows as published, it was. If it does not, publish it again.',
+  // Shown only for the moment before the dialog closes: the page then says what changed.
+  stale: {
+    title: 'What visitors see changed after this page was loaded',
+    detail: 'Another version was published or withdrawn meanwhile, so nothing was published.',
+  },
+};
+
+/** The ids a `link_start_hidden` refusal names: "The link <id> starts at a place ...". */
+const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * Publishes a draft (`map.publish`: Admin and Owner, decision W4; plan 6.2). It shows what
+ * visitors will see (the public part: places, levels and paths, and what is left out as hidden),
+ * how many places reach each other, and the checker's warnings; then the member confirms the
+ * sentence of W4, which is recorded with the publish as the code `public_and_safe_1`. The publish
+ * names the version it replaces, so another publish or a withdrawal first answers 409 `stale`
+ * (D24). A publish never changes a screen by itself (DEC-33).
+ */
+export function PublishMapDialog({
+  map,
+  target,
+  links,
+  onClose,
+  onPublished,
+  onStale,
+  onReread,
+}: PublishMapDialogProps) {
+  const toast = useToast();
+  const formId = useId();
+  const open = target !== null;
+  const subject = useOpening(open);
+  const [shown, setShown] = useState(target);
+  if (target !== null && target !== shown) setShown(target);
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: startDraft,
+    isDirty: changed,
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<null, ConfirmDraft, WayfindingPublishRequest>) =>
+      api.publishWayfindingMap(map.id, value),
+    onSaved: (published) => {
+      onClose();
+      onPublished(published);
+      toast.success(`${published.name} published`, {
+        detail: 'Every link of the map opens this version from now on.',
+      });
+    },
+    onFailed: (reason) => {
+      // What visitors see changed since the page was loaded: the page loads it again and says
+      // what changed, so the member decides on the map as it is now (D24).
+      if (!isStale(reason)) return;
+      onClose();
+      onStale();
+    },
+    reread: onReread,
+  });
+  const { confirmed } = form.draft;
+  const version = shown?.version ?? null;
+  // The preview is read from the stored document when this tab did not check it: the member
+  // confirms only what they were shown (plan 6.2, T23).
+  const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
+  const checked = loaded.status === 'ready' ? loaded.data : null;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (form.locked || version === null || checked === null || !confirmed) return;
+    form.submit({
+      versionId: version.id,
+      replacesVersionId: map.publishedVersionId,
+      confirmation: 'public_and_safe_1',
+    });
+  };
+
+  /** A refusal of the server worth more than its message: its findings, or the links it names. */
+  const refusal = (error: unknown) => {
+    if (!isApiRequestError(error) || !error.fromApi || error.details.length === 0) return null;
+    const stranded = error.details.filter((detail) => detail.path === 'links');
+    if (stranded.length > 0) {
+      const labels = stranded.map((detail) => {
+        const id = LINK_ID.exec(detail.message)?.[0]?.toLowerCase();
+        return links.find((link) => link.id === id)?.label ?? 'A link not on this page';
+      });
+      return (
+        <Banner
+          tone="danger"
+          live="assertive"
+          title="Some links start at a place this version hides"
+        >
+          <p>
+            Visitors would not see the starting place of these links on this version. Revoke them,
+            or publish a version that shows their places.{' '}
+            <span className="tx-code">{error.code}</span>
+          </p>
+          <ul data-testid="wayfinding-publish-stranded">
+            {labels.map((label, index) => (
+              <li key={`${String(index)}:${label}`}>{label}</li>
+            ))}
+          </ul>
+        </Banner>
+      );
+    }
+    return (
+      <Banner tone="danger" live="assertive" title={PUBLISH_WORDS.refused}>
+        <p>
+          {error.message} <span className="tx-code">{error.code}</span>
+        </p>
+        <MapFindings
+          findings={findingsFromApi(error.details)}
+          label="Faults the server found"
+          tone="fault"
+          testId="wayfinding-publish-faults"
+        />
+      </Banner>
+    );
+  };
+
+  const hidden = checked === null ? [] : hiddenLines(checked.preview);
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={`Publish ${map.name}?`}
+      description="Check what visitors will see. Publishing changes no screen by itself."
+      drafts={[form]}
+      testId="wayfinding-publish-dialog"
+      footer={
+        <>
+          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            busy={form.pending}
+            aria-disabled={!confirmed || checked === null || undefined}
+            data-testid="wayfinding-publish-submit"
+          >
+            Publish map
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
+        <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
+        <section className="tx-wf-preview" aria-labelledby={`${formId}-preview`}>
+          <h3 id={`${formId}-preview`} className="tx-wf-preview__title">
+            What visitors will see
+          </h3>
+          <Facts>
+            <Fact label="Title at the top">{map.publicTitle}</Fact>
+            {version !== null && (
+              <Fact label="Version">imported {formatTimestamp(version.importedAt)}</Fact>
+            )}
+            {checked !== null && (
+              <Fact label="Shown" testId="wayfinding-publish-shown">
+                {previewLine(checked.preview)}
+              </Fact>
+            )}
+            {checked !== null && (
+              <Fact label="Left out as hidden" testId="wayfinding-publish-hidden">
+                {hidden.length === 0 ? 'Nothing: every feature is public' : hidden.join('; ')}
+              </Fact>
+            )}
+          </Facts>
+          {checked !== null && checked.preview.reach.length > 0 && (
+            <ul className="tx-wf-preview__reach" data-testid="wayfinding-publish-reach">
+              {checked.preview.reach.map((reach) => (
+                <li key={reach.profile}>{reachLine(reach)}</li>
+              ))}
+            </ul>
+          )}
+          {loaded.status === 'loading' && (
+            <p className="tx-muted">Reading what visitors will see…</p>
+          )}
+          {loaded.status === 'error' && (
+            <ErrorNotice error={loaded.error} title="What visitors will see could not be read" />
+          )}
+        </section>
+        {checked !== null && (
+          <MapFindings
+            findings={checked.warnings}
+            label="Warnings"
+            tone="warning"
+            testId="wayfinding-publish-warnings"
+          />
+        )}
+        <Checkbox
+          checked={confirmed}
+          disabled={form.locked || checked === null}
+          label={PUBLISH_CONFIRMATION_SENTENCE}
+          hint="Your confirmation is recorded with the publish."
+          data-testid="wayfinding-publish-confirm"
+          onChange={(next) => {
+            form.edit({ confirmed: next });
+          }}
+        />
+      </form>
+    </Dialog>
+  );
+}

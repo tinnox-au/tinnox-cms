@@ -1,0 +1,646 @@
+import type {
+  SiteDto,
+  WayfindingLinkDto,
+  WayfindingMapDto,
+  WayfindingVersionDto,
+} from '@tinnox/contracts';
+import { useCallback, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { isApiRequestError } from '../../api/client.ts';
+import { api } from '../../api/index.ts';
+import { useLoad } from '../../hooks/useLoad.ts';
+import { formatBytes, formatTimestamp } from '../../lib/format.ts';
+import {
+  guidanceText,
+  MAP_DRAFT_WAITING,
+  MAP_NO_LINKS,
+  MAP_NO_VERSIONS,
+} from '../../lib/guidance.ts';
+import { mediaLoadProblem } from '../../lib/mediaDetailState.ts';
+import {
+  opensLabel,
+  VERSION_STATUS_LABELS,
+  WAYFINDING_OFF,
+  type CheckedHere,
+} from '../../lib/wayfinding.ts';
+import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
+import { Page } from '../../shell/Page.tsx';
+import {
+  ArrowLeft,
+  CloudUpload,
+  Ellipsis,
+  MapPinned,
+  Plus,
+  QrCode,
+  RefreshCw,
+  SquarePen,
+  Trash,
+  Undo2,
+} from '../../ui/icons.ts';
+import {
+  Banner,
+  Button,
+  ButtonLink,
+  Card,
+  CardHeader,
+  DataTable,
+  EmptyState,
+  ErrorNotice,
+  Fact,
+  Facts,
+  IconButton,
+  Menu,
+  MenuItem,
+  Skeleton,
+  SkeletonGroup,
+  StatusPill,
+  useToast,
+  type DataTableColumn,
+} from '../../ui/index.ts';
+import { CreateLinkDialog } from './CreateLinkDialog.tsx';
+import { DeleteMapDialog } from './DeleteMapDialog.tsx';
+import { ImportMapDialog } from './ImportMapDialog.tsx';
+import { LinkCodeDialog } from './LinkCodeDialog.tsx';
+import { MapDetailsDialog } from './MapDetailsDialog.tsx';
+import { PublishMapDialog, type PublishTarget } from './PublishMapDialog.tsx';
+import { RevokeLinkDialog } from './RevokeLinkDialog.tsx';
+import { useCheckedVersion } from './useCheckedVersion.ts';
+import { WithdrawMapDialog } from './WithdrawMapDialog.tsx';
+import './wayfinding.css';
+
+const BACK = { to: '/apps/wayfinding', label: 'Wayfinding' };
+const loadSites = (signal: AbortSignal) => api.listSites(signal);
+
+/** Everything the page shows of one map, read together. */
+interface MapView {
+  readonly map: WayfindingMapDto;
+  readonly versions: readonly WayfindingVersionDto[];
+  readonly links: readonly WayfindingLinkDto[];
+}
+
+/** What a reload after a publish or withdrawal refused as stale (409) found had changed, said once. */
+function changeNote(before: string | null, after: MapView): string {
+  const now = after.map.publishedVersionId;
+  if (before === now) {
+    return 'Another publish or a withdrawal came first. Check what visitors see now before you go on.';
+  }
+  if (now === null) return 'The map was withdrawn meanwhile: visitors see nothing now.';
+  const version = after.versions.find((item) => item.id === now);
+  return version === undefined
+    ? 'Another version was published meanwhile.'
+    : `Another version was published meanwhile: the one imported ${formatTimestamp(version.importedAt)}. Check it before you go on.`;
+}
+
+/**
+ * One map (CMS-116; docs/wayfinding-plan.md section 6.2): its details, its versions (draft,
+ * published, earlier) and its links. Every member sees it; what each role may do follows the
+ * keys: `map.write` imports, edits the name and site, withdraws and deletes; `map.publish`
+ * (Admin and Owner, W4) publishes and changes the public title; `map.link` makes and revokes
+ * links. While wayfinding is switched off (W16) only the removals are offered, which the API
+ * still takes.
+ */
+export function WayfindingMapPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const session = useSession();
+  const on = session.features.wayfinding;
+  // The role alone chooses the role sentences; the switch only hides the controls (W16).
+  const mayWrite = useCan('map.write');
+  const mayPublish = useCan('map.publish');
+  const mayLink = useCan('map.link');
+  const canWrite = mayWrite && on;
+  const canPublish = mayPublish && on;
+  const canLink = mayLink && on;
+  const canRemove = useCan('map.write', 'remove');
+  const canRevoke = useCan('map.link', 'remove');
+
+  const load = useCallback(
+    async (signal: AbortSignal): Promise<MapView> => {
+      const [map, versions, links] = await Promise.all([
+        api.getWayfindingMap(id, signal),
+        api.listWayfindingVersions(id, signal),
+        api.listWayfindingLinks(id, signal),
+      ]);
+      return { map, versions, links };
+    },
+    [id],
+  );
+  const { state, reload, setData } = useLoad(load);
+  const sites = useLoad(loadSites);
+
+  // Kept in this tab's memory only, for the publish's preview: never stored, never in an address.
+  const [checkedHere, setCheckedHere] = useState<ReadonlyMap<string, CheckedHere>>(new Map());
+  const [editing, setEditing] = useState<WayfindingMapDto | null>(null);
+  const [importing, setImporting] = useState<WayfindingMapDto | null>(null);
+  const [publishing, setPublishing] = useState<PublishTarget | null>(null);
+  const [withdrawing, setWithdrawing] = useState<WayfindingMapDto | null>(null);
+  const [deleting, setDeleting] = useState<WayfindingMapDto | null>(null);
+  const [makingLink, setMakingLink] = useState<WayfindingMapDto | null>(null);
+  const [showingCode, setShowingCode] = useState<WayfindingLinkDto | null>(null);
+  const [revoking, setRevoking] = useState<WayfindingLinkDto | null>(null);
+  // What visitors saw before a reload that a stale or lost publish asked for, and when the data
+  // then shown had arrived: the first answer after it says what changed.
+  const [reloadFrom, setReloadFrom] = useState<{
+    readonly published: string | null;
+    readonly fetchedAt: number;
+  } | null>(null);
+  const [changed, setChanged] = useState<string | null>(null);
+
+  const view = state.status === 'ready' ? state.data : null;
+  // The published version's places, for a new link's starting place: only a reader who may make
+  // links reads the document (it holds hidden features: map.write, which every map.link role has).
+  const publishedId = view?.map.publishedVersionId ?? null;
+  const publishedCheck = useCheckedVersion(
+    id,
+    canLink ? publishedId : null,
+    publishedId === null ? null : (checkedHere.get(publishedId) ?? null),
+  );
+  if (reloadFrom !== null && view !== null && state.status === 'ready') {
+    if (state.fetchedAt !== reloadFrom.fetchedAt) {
+      setChanged(changeNote(reloadFrom.published, view));
+      setReloadFrom(null);
+    }
+  }
+
+  const reloadAfterStale = () => {
+    if (state.status === 'ready') {
+      setReloadFrom({ published: state.data.map.publishedVersionId, fetchedAt: state.fetchedAt });
+    }
+    reload();
+  };
+
+  if (state.status === 'error') {
+    const refusal = isApiRequestError(state.error) ? state.error : null;
+    if (mediaLoadProblem(refusal) === 'missing') {
+      return (
+        <Page title="Map not found" back={BACK}>
+          <Card data-testid="wayfinding-map-missing">
+            <EmptyState
+              variant="inline"
+              level={2}
+              icon={MapPinned}
+              title="This map could not be loaded"
+              action={
+                <ButtonLink variant="primary" to="/apps/wayfinding" icon={ArrowLeft}>
+                  Go to all maps
+                </ButtonLink>
+              }
+            >
+              It is not one of this organisation&rsquo;s maps. It may have been deleted, or the
+              address may be wrong.
+            </EmptyState>
+          </Card>
+        </Page>
+      );
+    }
+    return (
+      <Page title="Map" back={BACK}>
+        <ErrorNotice error={state.error} title="The map could not be loaded" onRetry={reload} />
+      </Page>
+    );
+  }
+
+  if (view === null) {
+    return (
+      <Page title="Map" back={BACK}>
+        <SkeletonGroup label="Loading map" className="tx-stack">
+          <Skeleton variant="block" height="160px" />
+          <Skeleton variant="block" height="240px" />
+        </SkeletonGroup>
+      </Page>
+    );
+  }
+
+  const { map, versions, links } = view;
+  const published = versions.find((version) => version.status === 'published') ?? null;
+  const newestDraft = versions.find((version) => version.status === 'draft') ?? null;
+  const draftWaiting =
+    newestDraft !== null && (published === null || newestDraft.importedAt > published.importedAt);
+  const publishedPlaces =
+    publishedCheck.status === 'ready' ? (publishedCheck.data?.preview.places ?? null) : null;
+  const placeName = (ref: string | null): string => {
+    if (ref === null) return 'None: visitors choose';
+    const place = publishedPlaces?.find((item) => item.ref.toLowerCase() === ref.toLowerCase());
+    return place === undefined ? ref : `${place.name} (${place.level})`;
+  };
+  const siteName =
+    map.siteId === null
+      ? 'No site'
+      : sites.state.status === 'ready'
+        ? (sites.state.data.find((site: SiteDto) => site.id === map.siteId)?.name ?? '')
+        : '';
+
+  const versionColumns: readonly DataTableColumn<WayfindingVersionDto>[] = [
+    {
+      id: 'status',
+      header: 'Version',
+      nowrap: true,
+      cell: (version) => (
+        <StatusPill
+          tone={
+            version.status === 'published' ? 'ok' : version.status === 'draft' ? 'warn' : 'neutral'
+          }
+        >
+          {VERSION_STATUS_LABELS[version.status]}
+        </StatusPill>
+      ),
+    },
+    {
+      id: 'imported',
+      header: 'Imported',
+      grow: true,
+      cell: (version) => (
+        <time dateTime={version.importedAt}>{formatTimestamp(version.importedAt)}</time>
+      ),
+    },
+    {
+      id: 'published',
+      header: 'Published',
+      nowrap: true,
+      priority: 3,
+      cell: (version) =>
+        version.publishedAt === null ? (
+          <span className="tx-muted">Never</span>
+        ) : (
+          <time dateTime={version.publishedAt}>{formatTimestamp(version.publishedAt)}</time>
+        ),
+    },
+    {
+      id: 'warnings',
+      header: 'Warnings',
+      numeric: true,
+      priority: 4,
+      cell: (version) => String(version.warningCodes.length),
+    },
+    {
+      id: 'size',
+      header: 'Size',
+      numeric: true,
+      priority: 4,
+      cell: (version) => formatBytes(version.documentBytes),
+    },
+  ];
+
+  const versionActions = (version: WayfindingVersionDto) => {
+    const publishable = version.status === 'draft' && canPublish;
+    const withdrawable = version.status === 'published' && canRemove;
+    if (!publishable && !withdrawable) return null;
+    return publishable ? (
+      <Button
+        size="sm"
+        onClick={() => {
+          setPublishing({ version, checked: checkedHere.get(version.id) ?? null });
+        }}
+        data-testid="wayfinding-version-publish"
+      >
+        Publish
+      </Button>
+    ) : (
+      <Button
+        size="sm"
+        icon={Undo2}
+        onClick={() => {
+          setWithdrawing(map);
+        }}
+        data-testid="wayfinding-version-withdraw"
+      >
+        Withdraw
+      </Button>
+    );
+  };
+
+  const linkColumns: readonly DataTableColumn<WayfindingLinkDto>[] = [
+    {
+      id: 'label',
+      header: 'Label',
+      grow: true,
+      cell: (link) => <span className="tx-wf-link-label">{link.label}</span>,
+    },
+    {
+      id: 'start',
+      header: 'Starting place',
+      priority: 3,
+      cell: (link) => (
+        <span className={link.startRef === null ? 'tx-muted' : undefined}>
+          {placeName(link.startRef)}
+        </span>
+      ),
+    },
+    {
+      id: 'opens',
+      header: 'Opens, 30 days',
+      numeric: true,
+      priority: 2,
+      cell: (link) => opensLabel(link.opensLast30Days),
+    },
+    {
+      id: 'state',
+      header: 'State',
+      nowrap: true,
+      cell: (link) =>
+        link.revokedAt === null ? (
+          <StatusPill tone="ok">Active</StatusPill>
+        ) : (
+          <StatusPill tone="neutral" title={`Revoked ${formatTimestamp(link.revokedAt)}`}>
+            Revoked
+          </StatusPill>
+        ),
+    },
+  ];
+
+  const linkActions = (link: WayfindingLinkDto) => {
+    if (link.revokedAt !== null) return null;
+    return (
+      <Menu
+        placement="bottom-end"
+        trigger={(props) => (
+          <IconButton
+            {...props}
+            icon={Ellipsis}
+            label={`Actions for ${link.label}`}
+            data-testid="wayfinding-link-menu"
+          />
+        )}
+      >
+        <MenuItem
+          icon={QrCode}
+          onSelect={() => {
+            setShowingCode(link);
+          }}
+        >
+          Show code and address
+        </MenuItem>
+        {canRevoke && (
+          <MenuItem
+            icon={Trash}
+            tone="danger"
+            onSelect={() => {
+              setRevoking(link);
+            }}
+          >
+            Revoke
+          </MenuItem>
+        )}
+      </Menu>
+    );
+  };
+
+  return (
+    <Page
+      title={map.name}
+      back={BACK}
+      subtitle={published === null ? 'Not published' : 'Published'}
+      actions={
+        <>
+          {canWrite && (
+            <Button
+              icon={SquarePen}
+              onClick={() => {
+                setEditing(map);
+              }}
+              data-testid="wayfinding-edit"
+            >
+              Edit details
+            </Button>
+          )}
+          {canRemove && (
+            <Button
+              variant="danger"
+              icon={Trash}
+              onClick={() => {
+                setDeleting(map);
+              }}
+              data-testid="wayfinding-delete"
+            >
+              Delete
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="tx-stack">
+        {!on && (
+          <Banner tone="info" title="Wayfinding is not switched on">
+            <p data-testid="wayfinding-off">{WAYFINDING_OFF}</p>
+          </Banner>
+        )}
+        {state.status === 'ready' && state.refreshError !== null && (
+          <ErrorNotice
+            error={state.refreshError}
+            title="The map could not be refreshed"
+            onRetry={reload}
+          />
+        )}
+        {changed !== null && (
+          <Banner
+            tone="warn"
+            live="polite"
+            title="What visitors see has changed"
+            onDismiss={() => {
+              setChanged(null);
+            }}
+          >
+            <p data-testid="wayfinding-changed">{changed}</p>
+          </Banner>
+        )}
+
+        <Card as="section" aria-labelledby="wayfinding-details-title">
+          <CardHeader id="wayfinding-details-title" title="Details" />
+          <Facts>
+            <Fact label="Public title" testId="wayfinding-public-title">
+              {map.publicTitle}
+            </Fact>
+            <Fact label="Site">{siteName}</Fact>
+            <Fact label="Visitors see" testId="wayfinding-visitors-see">
+              {published === null
+                ? 'Nothing: no version is published'
+                : `The version imported ${formatTimestamp(published.importedAt)}`}
+            </Fact>
+          </Facts>
+        </Card>
+
+        <Card as="section" flush aria-labelledby="wayfinding-versions-title">
+          <CardHeader
+            id="wayfinding-versions-title"
+            title="Versions"
+            actions={
+              <>
+                <IconButton
+                  icon={RefreshCw}
+                  label="Refresh"
+                  onClick={reload}
+                  data-testid="wayfinding-map-refresh"
+                />
+                {canWrite && (
+                  <Button
+                    size="sm"
+                    icon={CloudUpload}
+                    onClick={() => {
+                      setImporting(map);
+                    }}
+                    data-testid="wayfinding-import"
+                  >
+                    Import map file
+                  </Button>
+                )}
+              </>
+            }
+          />
+          {versions.length === 0 ? (
+            <p className="tx-wf-card-note" data-testid="wayfinding-no-versions">
+              {guidanceText(MAP_NO_VERSIONS, mayWrite)}
+            </p>
+          ) : (
+            <>
+              {draftWaiting && (
+                <p className="tx-wf-card-note" data-testid="wayfinding-draft-waiting">
+                  {guidanceText(MAP_DRAFT_WAITING, mayPublish)}
+                </p>
+              )}
+              <DataTable
+                caption="Versions"
+                columns={versionColumns}
+                rows={versions}
+                rowId={(version) => version.id}
+                rowActions={canPublish || canRemove ? versionActions : undefined}
+                rowTestId={(version) => `wayfinding-version-${version.id}`}
+              />
+            </>
+          )}
+        </Card>
+
+        <Card as="section" flush aria-labelledby="wayfinding-links-title">
+          <CardHeader
+            id="wayfinding-links-title"
+            title="Links"
+            description="Each link is an address with a code to print. Its opens are counted per day, with no detail of who opened it."
+            actions={
+              canLink ? (
+                <Button
+                  size="sm"
+                  icon={Plus}
+                  onClick={() => {
+                    setMakingLink(map);
+                  }}
+                  data-testid="wayfinding-make-link"
+                >
+                  Make link
+                </Button>
+              ) : undefined
+            }
+          />
+          {links.length === 0 ? (
+            <p className="tx-wf-card-note" data-testid="wayfinding-no-links">
+              {guidanceText(MAP_NO_LINKS, mayLink)}
+            </p>
+          ) : (
+            <DataTable
+              caption="Links"
+              columns={linkColumns}
+              rows={links}
+              rowId={(link) => link.id}
+              rowActions={linkActions}
+              rowTestId={(link) => `wayfinding-link-${link.id}`}
+            />
+          )}
+          {links.length > 0 && published === null && (
+            <p className="tx-wf-card-note">
+              No version is published, so every link answers that the map cannot be found.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      <MapDetailsDialog
+        map={editing}
+        titleEditable={canPublish}
+        sites={sites.state}
+        onClose={() => {
+          setEditing(null);
+        }}
+        onSaved={(saved) => {
+          setData({ ...view, map: saved });
+        }}
+        onReread={reload}
+      />
+      <ImportMapDialog
+        map={importing}
+        onClose={() => {
+          setImporting(null);
+        }}
+        onImported={(version, checked) => {
+          const next = new Map(checkedHere);
+          next.set(version.id, checked);
+          setCheckedHere(next);
+          reload();
+        }}
+        onReread={reload}
+      />
+      <PublishMapDialog
+        map={map}
+        target={publishing}
+        links={links}
+        onClose={() => {
+          setPublishing(null);
+        }}
+        onPublished={() => {
+          reload();
+        }}
+        onStale={reloadAfterStale}
+        onReread={reload}
+      />
+      <WithdrawMapDialog
+        map={withdrawing}
+        onClose={() => {
+          setWithdrawing(null);
+        }}
+        onChanged={(answer) => {
+          if (answer !== null) toast.success(`${answer.name} withdrawn`);
+          reload();
+        }}
+        onStale={reloadAfterStale}
+        returnFocus="opener"
+      />
+      <DeleteMapDialog
+        map={deleting}
+        onClose={() => {
+          setDeleting(null);
+        }}
+        onDeleted={(deleted) => {
+          toast.success(`${deleted.name} deleted`);
+          void navigate('/apps/wayfinding');
+        }}
+        onReread={reload}
+        rowFocus="opener"
+      />
+      <CreateLinkDialog
+        map={makingLink}
+        places={publishedPlaces}
+        onClose={() => {
+          setMakingLink(null);
+        }}
+        onCreated={(link) => {
+          reload();
+          setShowingCode(link);
+        }}
+        onReread={reload}
+      />
+      <LinkCodeDialog
+        link={showingCode}
+        publicTitle={map.publicTitle}
+        onClose={() => {
+          setShowingCode(null);
+        }}
+      />
+      <RevokeLinkDialog
+        link={revoking}
+        onClose={() => {
+          setRevoking(null);
+        }}
+        onRevoked={reload}
+        returnFocus="opener"
+      />
+    </Page>
+  );
+}

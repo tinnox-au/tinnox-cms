@@ -86,8 +86,8 @@
 #
 # X-Env-Var-trust_development_root: n
 # X-Env-Var-trust_development_root-Desc: A field build may trust a
-#  development root (RES-110): the pilot's images, until the hardware
-#  roots exist (README.md 19.4). The image check refuses y when the trust
+#  development root (RES-110): the pilot's images built before the
+#  hardware roots replaced it on 19 December 2026 (README.md 19.4). The image check refuses y when the trust
 #  files list no development root, and a field build refuses a development
 #  root unless it is y. The inspection and the release notes say so.
 #  build.sh sets it from TINNOX_TRUST_DEVELOPMENT_ROOT.

@@ -62,6 +62,12 @@ const PLAY_NOT_BUILT =
   'No route writes play batches or records yet (0021 is step 2 of CMS-16; docs/portal-v2/stage-c-playback-report.md section 11). POST /player/plays of step 3 will write a batch and its records in one statement, for the display and registration of the verified device credential, and only records it has joined to a publication of that display under row-level security, with the item read from the stored manifest (section 5.2). Displays and publications are never deleted (grants.json; deleted_at, 0017). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 const PLAY_BATCH_ONCE =
   'The idempotency key of a play batch (0021; docs/portal-v2/stage-c-playback-report.md section 3.2). No route writes it yet: POST /player/plays of step 3 (CMS-16) will answer a second batch with the same id for the display as a duplicate with 200, by ON CONFLICT on this key or a lookup under a lock, never as a refusal. The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
+const WAYFINDING_MAP_HELD =
+  'Points at a wayfinding map with the organisation in the key. The operator routes (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) write a version or a link only for a map they have locked FOR SHARE in the same transaction WHERE deleted_at IS NULL under row-level security, and answer 404 for a map that is not there, so the map exists; a deletion, which updates the row, waits for that lock. Maps are never deleted: tinnox_app holds no DELETE on wayfinding_map (grants.json).';
+const WAYFINDING_PUBLISH =
+  'The publish (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) sets published_version_id only to the version it has just published, in the same transaction: it locks the map FOR UPDATE WHERE deleted_at IS NULL, locks the version FOR UPDATE WHERE map_id is that map, refuses one already published, and sets its publish columns WHERE published_at IS NULL before it names it, so the key holds. The withdrawal sets it to NULL, which the key does not check (MATCH SIMPLE).';
+const WAYFINDING_CLOSURE_NOT_BUILT =
+  'No route writes closures: tinnox_app holds SELECT on wayfinding_closure and no other right (grants.json), and phase 5 of docs/wayfinding-plan.md brings the routes and their grants. The phase that adds the write decides whether a route maps the name.';
 
 const DOCUMENT_PAGES_NOT_BUILT =
   'No route writes page rows yet (0022 is step 3 of CMS-17; docs/portal-v2/stage-c-documents.md sections 3.1 and 3.2): the API refuses application/pdf. Step 4 inserts the pages of a document with its verdict, in the transaction that reads and updates that document row, numbered 1 to page_count by the server, once each; deleting a document row cascades to its pages (ON DELETE CASCADE). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
@@ -245,7 +251,44 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   play_record_pkey: GENERATED_ID,
   play_record_publication_fk: PLAY_NOT_BUILT,
 
+  // Wayfinding maps (0027): the operator routes of step 2.2 write maps, versions and links.
+  wayfinding_closure_cleared_by_fk: WAYFINDING_CLOSURE_NOT_BUILT,
+  wayfinding_closure_created_by_fk: WAYFINDING_CLOSURE_NOT_BUILT,
+  wayfinding_closure_id_org_id_key: COMPOSITE_TARGET,
+  wayfinding_closure_map_fk: WAYFINDING_CLOSURE_NOT_BUILT,
+  wayfinding_closure_pkey: GENERATED_ID,
+  wayfinding_link_created_by_fk: ACTOR,
+  wayfinding_link_day_link_fk:
+    'Points at a link, with the organisation in the key. Only the count of map link opens writes this table (apps/api/src/map-counts.ts, wayfinding step 2.3), and only for a link and organisation that sec.wayfinding_link_by_token_hash named when the open was answered (apps/api/src/routes/map.ts), inside that organisation. Links are never deleted: tinnox_app holds no DELETE on wayfinding_link (grants.json). A violation is a bug: the job logs it, tries the count twice more and gives it up (tests/integration/map-open.test.ts).',
+  wayfinding_link_day_pkey:
+    'Written with ON CONFLICT on this key by the count of map link opens (apps/api/src/map-counts.ts, wayfinding step 2.3): a second count of a link and day is added to the first, not refused, and one run names each link and day once (tests/integration/map-open.test.ts).',
+  wayfinding_link_id_org_id_key: COMPOSITE_TARGET,
+  wayfinding_link_map_fk: WAYFINDING_MAP_HELD,
+  wayfinding_link_pkey: GENERATED_ID,
+  wayfinding_link_revoked_by_fk: ACTOR,
+  wayfinding_link_token_key: RANDOM,
+  wayfinding_map_id_org_id_key: COMPOSITE_TARGET,
+  wayfinding_map_org_id_fkey: ORG_ONLY,
+  wayfinding_map_pkey: GENERATED_ID,
+  wayfinding_map_published_version_fk: WAYFINDING_PUBLISH,
+  wayfinding_map_site_fk:
+    'Points at a site of the organisation with the organisation in the key. The create and edit routes (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) read the site named under row-level security in the same transaction and answer 404 when it is not one of the organisation, as the screen create does; sites are never deleted (tinnox_app holds no DELETE on site).',
+  wayfinding_map_version_id_org_id_key: COMPOSITE_TARGET,
+  wayfinding_map_version_imported_by_fk: ACTOR,
+  wayfinding_map_version_map_fk: WAYFINDING_MAP_HELD,
+  wayfinding_map_version_pkey: GENERATED_ID,
+  wayfinding_map_version_published_by_fk: ACTOR,
+  wayfinding_map_version_published_key: COMPOSITE_TARGET,
+
   // Named guards.
+  wayfinding_closure_guard:
+    'Refuses any change to a cleared closure (0027). No route writes closures yet; the clear of phase 5 will write WHERE cleared_at IS NULL and answer 404 for a closure that has ended, so it never reaches a cleared row.',
+  wayfinding_link_guard:
+    'Refuses any change to a revoked link, and a change of the token or the map of any link (0027). tinnox_app holds UPDATE on revoked_at and revoked_by alone (grants.json), and the revocation (apps/api/src/routes/wayfinding.ts) writes WHERE revoked_at IS NULL and answers 404 for a link already revoked, so it never reaches a revoked row.',
+  wayfinding_map_guard:
+    'Refuses any change to a deleted map (0027). Every write of the operator routes (apps/api/src/routes/wayfinding.ts) names a map WHERE deleted_at IS NULL, locking it first, and answers 404 when it is gone, as the display routes do (display_deleted_guard), so none reaches a deleted row.',
+  wayfinding_map_version_guard:
+    'Refuses any change to a published version, and a change of anything but the publish columns of any version (0027). tinnox_app holds UPDATE on the four publish columns alone (grants.json), and the publish (apps/api/src/routes/wayfinding.ts) locks the version, answers one already published with 409 (audited as already_published), and writes WHERE published_at IS NULL, so it never reaches a published row.',
   emergency_message_guard:
     'Refuses any change to a cleared emergency message (0020). The clear (apps/api/src/routes/emergency.ts) writes WHERE cleared_at IS NULL and answers 404 for a message that has ended, so it never reaches a cleared row.',
   display_deleted_guard:

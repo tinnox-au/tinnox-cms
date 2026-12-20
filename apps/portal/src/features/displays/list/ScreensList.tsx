@@ -27,6 +27,7 @@ import {
   matchesStatusFilter,
   parseListView,
   parseStatusFilter,
+  parkingSoonOf,
   pushMarkerFor,
   SCREEN_SORT_ACCESSORS,
   SCREEN_STATUS_FILTER_HINTS,
@@ -105,7 +106,12 @@ import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.t
 import { DeleteScreensDialog } from './DeleteScreensDialog.tsx';
 import { ScreenFrame } from './ScreenFrame.tsx';
 import { AssignFailureNotice, PartialNotice, type AssignFailure } from './ScreenNotices.tsx';
-import { OverScreenLimitNotice, ScreenLicencesLine } from './ScreenLicencesLine.tsx';
+import { ScreenLicencePills } from '../../shared/ScreenLicencePills.tsx';
+import {
+  OverScreenLimitNotice,
+  ParkingSoonNotice,
+  ScreenLicencesLine,
+} from './ScreenLicencesLine.tsx';
 import { ScreenRowMenu } from './ScreenRowMenu.tsx';
 import { SendEmergencyButton } from '../../emergency/parts.tsx';
 import './screensList.css';
@@ -225,9 +231,10 @@ export function ScreensList() {
   const toast = useToast();
   const canSetup = useCan('screen.setup');
   // On a phone Add screen follows the search in the markup, so it shares the search's line
-  // and comes next in the tab order too (screensList.css); from 640 px it ends the row. The
-  // link is drawn anew when the window crosses 640 px, so if it has focus just then (a phone
-  // turned on its side), focus goes back to the page: accepted, as rare and recoverable.
+  // and comes next in the tab order too (styles/layout.css, the filter row); from 640 px it
+  // ends the row. The link is drawn anew when the window crosses 640 px, so if it has focus
+  // just then (a phone turned on its side), focus goes back to the page: accepted, as rare and
+  // recoverable.
   const phone = useMediaQuery(PHONE_QUERY);
   const canSendEmergency = useCan('emergency.trigger');
   const canAssign = useCan('screen.assign');
@@ -352,6 +359,14 @@ export function ScreensList() {
         plan,
       }),
     [displayList, siteList, statusList, plan],
+  );
+
+  // The screens a coming drop of the limit will park, in the list's order (section 3.10); null
+  // when the statuses could not be loaded, so the notice falls back to the session's count.
+  const statusesFailed = statuses.status === 'error';
+  const parkingSoon = useMemo(
+    () => (statusesFailed ? null : parkingSoonOf(rows)),
+    [statusesFailed, rows],
   );
 
   // A tag that was deleted somewhere else stops filtering.
@@ -522,12 +537,15 @@ export function ScreensList() {
   // ---- Cells ----------------------------------------------------------------------------
 
   const statusCell = (row: ScreenRow) => (
-    <ScreenStatusPill
-      view={row.view}
-      fetchedAt={statusFetchedAt}
-      loading={statuses.status === 'loading'}
-      testId="screens-status"
-    />
+    <>
+      <ScreenStatusPill
+        view={row.view}
+        fetchedAt={statusFetchedAt}
+        loading={statuses.status === 'loading'}
+        testId="screens-status"
+      />{' '}
+      <ScreenLicencePills view={row.view} testId="screens-licence-pills" />
+    </>
   );
 
   const contentCell = (row: ScreenRow) => {
@@ -668,12 +686,13 @@ export function ScreensList() {
     },
     // A fixed width: the age text ('Last report 59 minutes ago') changes length while the page is
     // open, and the measured fit must not flip Site and Canvas with it. On a phone the age wraps
-    // (shared.css), so it cannot widen the column.
+    // (shared.css), so it cannot widen the column, and the column gives up width with the
+    // table's other fixed columns before the table scrolls (ui/DataTable.tsx).
     {
       id: 'status',
       header: 'Status',
       sortable: true,
-      width: 'min(184px, 40cqi)',
+      width: '184px',
       cell: statusCell,
     },
     {
@@ -704,11 +723,14 @@ export function ScreensList() {
     },
   ];
 
-  const addScreen = canSetup ? (
-    <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
-      Add screen
-    </ButtonLink>
-  ) : null;
+  // Only once the list is known: an empty list swaps the filter row for the empty state's own
+  // link, and a press on this one, focused while loading, would land on nothing.
+  const addScreen =
+    canSetup && displays.status === 'ready' ? (
+      <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
+        Add screen
+      </ButtonLink>
+    ) : null;
 
   // ---- States ---------------------------------------------------------------------------
 
@@ -826,6 +848,7 @@ export function ScreensList() {
     >
       <div className="tx-stack tx-screens">
         <OverScreenLimitNotice />
+        <ParkingSoonNotice soon={parkingSoon} />
         {displays.status === 'ready' && displays.refreshError !== null && (
           <ErrorNotice
             error={displays.refreshError}

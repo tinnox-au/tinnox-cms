@@ -75,6 +75,7 @@ import {
   lastSydneyDayOf,
   licenceStateOf,
   licenceStatusOf,
+  limitDropsOf,
   startOfSydneyDay,
 } from '@tinnox/domain';
 import type { IdpAccount, IdpDirectory } from './idp.ts';
@@ -979,8 +980,12 @@ function describeLicence(row: LicenceRow): string {
 /**
  * What staff read after every licence change and for licence-list (spec section 5): the
  * organisation, each of its licences with its Sydney days and its instants in UTC, its state
- * from licenceStateOf at the database's clock, and a warning when more screens are connected
- * than the limit. Every read is inside the organisation, under row-level security.
+ * from licenceStateOf at the database's clock, a warning when more screens are connected than the
+ * limit (saying, while active, how many of those added last are parked), and a warning when a
+ * coming start or end of a licence would park more screens than now, one line for each, with its
+ * Sydney day (limitDropsOf; docs/licence-parked-screens-design.md section 3.10). Connected screens are
+ * live player registrations, which the migrator reads: no new grant, and no screen is named.
+ * Every read is inside the organisation, under row-level security.
  */
 async function licenceReport(
   tx: OrgTx,
@@ -1034,11 +1039,28 @@ async function licenceReport(
   }
   lines.push(`Screens connected: ${String(connected)}.`);
   if (connected > state.limit) {
+    // While active, the screens over the limit are parked: the ones added last
+    // (docs/licence-parked-screens-design.md section 3.10). In try-out or locked nothing is.
+    const parked =
+      state.state === 'active' ? `: ${addedLast(connected - state.limit, 'is', 'are')} parked` : '';
     lines.push(
-      `WARNING: ${plural(connected, 'screen')} connected, more than the limit of ${String(state.limit)}.`,
+      `WARNING: ${plural(connected, 'screen')} connected, more than the limit of ${String(state.limit)}${parked}.`,
+    );
+  }
+  // Every coming drop of the limit that would park more screens, at any distance (shared
+  // decision 3: staff's tool warns whenever a change leaves the customer over the limit, now or
+  // later), so a change that causes a later drop shows even while an earlier one is pending.
+  for (const drop of limitDropsOf(grants, now, connected)) {
+    lines.push(
+      `WARNING: from ${sydneyDateOf(drop.at)} (Sydney) the limit will be ${plural(drop.limit, 'screen')} and ${String(connected)} are connected: ${addedLast(connected - drop.limit, 'will be', 'will be')} parked then, unless screens are disconnected or another licence is granted.`,
     );
   }
   return lines;
+}
+
+/** "the one added last is" or "the 5 added last are", for the warning lines. */
+function addedLast(count: number, one: string, many: string): string {
+  return count === 1 ? `the one added last ${one}` : `the ${String(count)} added last ${many}`;
 }
 
 /**

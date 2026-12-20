@@ -179,16 +179,15 @@ function MessageDetail({ id, onChanged }: { readonly id: string; readonly onChan
         <MessagePreview severity={message.severity} content={message.content} label="The message" />
         <Facts>
           <Fact label="Sent by">{senderLabel(message)}</Fact>
-          <Fact label="Sent">{formatTimestamp(message.createdAt)}</Fact>
+          <Fact label="Sent" time={message.createdAt} />
           {message.status === 'cleared' && message.clearedAt !== null ? (
-            <Fact label="Cleared">
-              {formatTimestamp(message.clearedAt)}
+            <Fact label="Cleared" time={message.clearedAt}>
               {message.clearedBy !== null && ` by ${memberLabel(message.clearedBy)}`}
             </Fact>
+          ) : active ? (
+            <Fact label="Ends">{endsAtLabel(message.expiresAt, now)}</Fact>
           ) : (
-            <Fact label={active ? 'Ends' : 'Expired'}>
-              {active ? endsAtLabel(message.expiresAt, now) : formatTimestamp(message.expiresAt)}
-            </Fact>
+            <Fact label="Expired" time={message.expiresAt} />
           )}
           <Fact label="Screens">{scopeLabel(message.scope, message.screenCount)}</Fact>
         </Facts>

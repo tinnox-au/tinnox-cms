@@ -342,21 +342,26 @@
   font-weight: 400;
 }
 
+/*
+ * The colours stay on one row: on a sheet too narrow for eight 36 px targets (a 320 px phone)
+ * each column gives up a few pixels, down to the 26 px dot, instead of leaving the last colour
+ * alone on a second row.
+ */
 .tx-settings-swatches__row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-auto-columns: minmax(26px, 36px);
+  grid-auto-flow: column;
+  justify-content: start;
   gap: var(--s-1);
   margin-inline-start: -5px;
 }
 
-/* A radio button drawn as a colour: a 36 px target around a 26 px dot. */
+/* A radio button drawn as a colour: a round 36 px target (a little less on a narrow sheet) around a 26 px dot. */
 .tx-settings-swatch {
   position: relative;
-  flex: none;
   display: grid;
   place-items: center;
-  inline-size: 36px;
-  block-size: 36px;
+  aspect-ratio: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }

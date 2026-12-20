@@ -41,6 +41,15 @@ describe('org-feature arguments (CMS-18 section 4.2)', () => {
     });
   });
 
+  it('parses set wayfinding on and off (CMS-116, W16)', () => {
+    expect(parseInvocation(['set', 'wayfinding', 'on', ...REST]).args).toMatchObject({
+      feature: 'wayfinding',
+      enabled: true,
+      orgId: ORG,
+    });
+    expect(parseInvocation(['set', 'wayfinding', 'off', ...REST]).args.enabled).toBe(false);
+  });
+
   it('refuses anything but one known feature and exactly "on" or "off"', () => {
     expect(usage([])).toBe('name a command');
     expect(usage(['unset', 'web-pages', 'on', ...REST])).toBe('unknown command "unset"');
@@ -49,7 +58,15 @@ describe('org-feature arguments (CMS-18 section 4.2)', () => {
     expect(usage(['set', 'web-pages', 'on', 'now', ...REST])).toBe(
       'set takes a feature and "on" or "off"',
     );
-    for (const feature of ['web_pages', 'webpages', 'documents', '__proto__', 'constructor']) {
+    for (const feature of [
+      'web_pages',
+      'webpages',
+      'documents',
+      'Wayfinding',
+      'wayfinding-maps',
+      '__proto__',
+      'constructor',
+    ]) {
       expect(usage(['set', feature, 'on', ...REST])).toBe(
         `unknown feature ${JSON.stringify(feature)}`,
       );

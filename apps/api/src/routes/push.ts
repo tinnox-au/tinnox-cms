@@ -25,13 +25,14 @@ import {
   assessDisplays,
   auditRejectedPublication,
   changeOncePerKey,
+  contentPathOf,
   createPublication,
   idempotencyKeyOf,
   issueDetails,
   lockDisplayForPublish,
   loadPushPlan,
   pendingCount,
-  readLicenceIssues,
+  readLicenceIssuesFor,
   type DisplayAssessment,
 } from '../publishing.ts';
 
@@ -83,7 +84,9 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
    * of a rejected one, is returned with the result and commits with it.
    * The organisation's licences are read in the same transaction, after the replay and the
    * display (docs/licence-phase-1-build-spec.md section 6.3): a repeat of a publication already
-   * made answers as before, and a screen with nothing assigned is still skipped.
+   * made answers as before, and a screen with nothing assigned is still skipped. A parked screen
+   * is rejected with `screen_parked` whatever its push state (docs/licence-parked-screens-design.md
+   * section 3.3).
    */
   function pushDisplay(
     request: FastifyRequest,
@@ -118,16 +121,14 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
           };
         }
         // A try-out or locked organisation (licence spec 6.3, read without a lock: RES-136) has
-        // every screen with content rejected with licence_required alone, whatever its push
-        // state: nothing is published.
-        const refusedByLicence = await readLicenceIssues(
+        // every screen with content rejected with licence_required alone, and an active one over
+        // its limit every parked screen with content with screen_parked alone (parked screens,
+        // section 3.3), whatever its push state: nothing is published.
+        const refusedByLicence = await readLicenceIssuesFor(
           tx,
           ctx,
-          assessment.layout !== null
-            ? 'layout'
-            : assessment.schedule !== null
-              ? 'schedule'
-              : 'playlist',
+          displayId,
+          contentPathOf(assessment),
         );
         const issues = refusedByLicence.length > 0 ? refusedByLicence : assessment.issues;
         if (refusedByLicence.length > 0 || assessment.state === 'blocked') {

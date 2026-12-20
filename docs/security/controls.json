@@ -289,6 +289,14 @@
       "proof": "test"
     },
     {
+      "id": "B19.11",
+      "title": "Linux device key sets: the release tool signs with a root on a YubiKey only when the key was made on it and needs the PIN and a touch at every use, only after the set passes every check a device makes before a signature, and writes no signature that does not verify; the PIN goes from the terminal to the YubiKey, is asked only for the expected key and is tried once",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B20",
       "title": "Emergency messages: Admin and Owner only, the organisation's own screens, an hourly limit, every attempt audited",
       "threats": [
@@ -431,6 +439,14 @@
       "proof": "test"
     },
     {
+      "id": "B26.6",
+      "title": "Licences, parked screens: while an active organisation has more screens in use than licences, the screens it added last, as many as it is over, take no new publication (publish and push refuse each with screen_parked and its audit row; the push plan shows it blocked); a screen whose new player has not collected its credential keeps its place, so free replacements rotate nothing; a message that reaches a parked screen, and every message of a try-out or locked organisation, is limited to the highest severity, at most 60 minutes and 3 in 24 hours; and a coming drop of the limit is announced 14 days ahead with the screens it will park",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -459,7 +475,7 @@
       "title": "Testing, positive and negative, against the threat model",
       "threats": [],
       "proof": "ci-step",
-      "step": "npm run test:integration"
+      "step": "npm run test:integration -- --shard=\"$VITEST_SHARD\""
     },
     {
       "id": "F5",
@@ -1202,7 +1218,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:574",
+      "source": "packages/db/src/sec.ts:592",
       "threats": [
         "T1"
       ],
@@ -1349,7 +1365,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1742",
+      "source": "eslint.config.js:1746",
       "controls": [
         "B16"
       ],
@@ -1366,7 +1382,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2852",
+      "source": "eslint.config.js:2866",
       "controls": [
         "B4"
       ],
@@ -1383,7 +1399,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1270",
+      "source": "eslint.config.js:1274",
       "controls": [
         "B3"
       ],
@@ -1439,7 +1455,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1149",
+      "source": "eslint.config.js:1150",
       "controls": [
         "B4",
         "B16"
@@ -1454,11 +1470,11 @@
       "findings": [
         "RES-22"
       ],
-      "reason": "NO_API_403 excuses the three files of API_403_BUILDERS whole, and the origin and CSRF 403s stay inline in auth/session.ts, so a new inline 403 in one of those files is held by review only (DOC-8 of the group C review).",
+      "reason": "NO_API_403 excuses the four files of API_403_BUILDERS whole, and the origin and CSRF 403s stay inline in auth/session.ts, so a new inline 403 in one of those files is held by review only (DOC-8 of the group C review).",
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1157",
+      "source": "eslint.config.js:1158",
       "controls": [
         "B4"
       ],
@@ -1475,7 +1491,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1154",
+      "source": "eslint.config.js:1155",
       "controls": [
         "B4"
       ],
@@ -1492,7 +1508,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1204",
+      "source": "eslint.config.js:1208",
       "controls": [
         "B4"
       ],
@@ -1568,7 +1584,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:702",
+      "source": "apps/api/src/auth/permissions.ts:765",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1654,7 +1670,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:520",
+      "source": "apps/api/src/routes/auth.ts:527",
       "controls": [
         "S24",
         "B2.2"
@@ -1747,7 +1763,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1742",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1868",
       "controls": [
         "B2.2"
       ],
@@ -1859,7 +1875,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2738",
+      "source": "eslint.config.js:2752",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1901,7 +1917,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "scripts/lib/e2e-workflow-check.ts:23",
+      "source": "scripts/lib/e2e-workflow-check.ts:33",
       "controls": [
         "B12"
       ],
@@ -2135,7 +2151,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1575",
+      "source": "eslint.config.js:1579",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2163,7 +2179,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1541",
+      "source": "eslint.config.js:1545",
       "controls": [
         "B16"
       ],
@@ -2177,7 +2193,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1468",
+      "source": "eslint.config.js:1472",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2210,7 +2226,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/draftSaves.test-support.tsx:187",
+      "source": "apps/portal/src/draftSaves.test-support.tsx:202",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2285,7 +2301,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:666",
+      "source": "scripts/lib/provision.ts:667",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2324,7 +2340,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "packages/contracts/src/errors.ts:70",
+      "source": "packages/contracts/src/errors.ts:75",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2360,7 +2376,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:364",
+      "source": "apps/api/src/auth/permissions.ts:422",
       "controls": [
         "B16"
       ],
@@ -2374,7 +2390,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:364",
+      "source": "apps/api/src/auth/permissions.ts:422",
       "controls": [
         "B16"
       ],
@@ -2437,7 +2453,7 @@
       "findings": [
         "RES-95"
       ],
-      "reason": "Three two-line clamps are written by hand (a lines option on <Truncate> would take them), and the three ELLIPSIS_ALLOWED entries wait for a code component, a string status on EditorPage and a title on the native select.",
+      "reason": "Four two-line clamps are written by hand: an audit summary, a media failure's explanation, a playlist's description and, on a phone, an editor's page title (`.tx-page-header--editor .tx-page-header__title` in shell.css), the one that sits on <Truncate>, so its full name stays in its title. A lines option on <Truncate> would take all four. The three ELLIPSIS_ALLOWED entries wait for a code component, a string status on EditorPage and a title on the native select.",
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
@@ -2496,7 +2512,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:431",
+      "source": "apps/portal/src/pageScans.test-support.tsx:498",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2604,7 +2620,7 @@
       "findings": [
         "RES-110"
       ],
-      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything.",
+      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything. Since 19 December 2026 the committed roots are the three hardware roots of U2 and no development root, so no image built since carries it; the residual ends when the pilot's devices are reflashed with such an image and the key file is destroyed (docs/linux-player-update-design.md 18.7).",
       "owner": "Michael",
       "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the pilot's field images trusting the development root, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. No field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root in infra/player-image/trust/roots.json (board card CMS-64). Before that, DEC-39 (pull request 90) recorded the development root as a refinement of U2 agreed with Michael on 2026-12-04; the switch that lets a field build trust it was added by the fix round of piece 12 (docs/reviews/2026-12-05-step15/review-12.md, H2).",
       "acceptedOn": "2026-12-05",
@@ -2785,7 +2801,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-09 chat, asked to accept or refuse RES-121 as worded in pull request 133: \"accept\"",
       "acceptedOn": "2026-12-09",
-      "source": "infra/aws/README.md:364",
+      "source": "infra/aws/README.md:371",
       "controls": [
         "B19.10"
       ],
@@ -3031,15 +3047,16 @@
       "findings": [
         "RES-136"
       ],
-      "reason": "The licence is read without a lock in five places: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssues). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\" just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
+      "reason": "The licence is read without a lock in six places: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssuesFor), and the parked decision of publish, push, the push plan, the status view and an emergency message's limits (readParking; docs/licence-parked-screens-design.md section 3.8). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\", or a screen as live, just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. Under a limit that holds still a screen can leave the parked set but never enter it, so the parked decision adds no window of its own. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start). That acceptance covers the gate and the claim only. Upload, publish and push read the licence the same way since slice S8, so slice S11 named them here too, pending Michael's confirmation: until he confirms, those three places are recorded, not accepted",
+      "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:625",
+      "source": "apps/api/src/auth/permissions.ts:688",
       "controls": [
         "B26.1",
         "B26.2",
-        "B26.3"
+        "B26.3",
+        "B26.6"
       ],
       "threats": [
         "T23"
@@ -3054,7 +3071,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:201",
+      "source": "apps/api/src/licence.ts:230",
       "controls": [
         "B26.2",
         "B6"
@@ -3069,18 +3086,37 @@
       "findings": [
         "RES-138"
       ],
-      "reason": "Until parked screens are built (deferred by Michael on 2026-12-17 to a later phase with its own design and approvals; slice S10 of docs/licence-phase-1-build-spec.md is not designed), an active organisation with more screens connected than licensed (a licence ended, or was replaced by a smaller one, while its screens were connected) can still publish and push to every connected screen; it cannot connect another (spec sections 3.6 and 9). Publish and push judge the licence's state, not its count; a try-out or locked organisation publishes nothing (B26.3). Staff's tool prints a WARNING line after every licence change and in licence-list whenever more screens are connected than the limit, which is 0 in try-out and locked, so only a WARNING beside an active state is this residual; the portal's Screens page shows the count over the limit with a notice.",
+      "reason": "Parked screens are built (B26.6; docs/licence-parked-screens-design.md): publish and push refuse a parked screen with screen_parked. Three things stay open. (1) A parked screen keeps its last publication with no end date until the e-mail phase ships the hold Michael decided on 2026-12-18 (shared decision 4, PR 199's rule 6(d): a holding screen 30 days after a warning e-mail about that screen), and in production until the mail provider review finishes (shared decision 16), so one paid licence can keep many parked screens showing content that does not change. (2) A parked screen shows its last publication as it plays: a web page item shows the page as it is now, so an organisation over its limit can still change what a parked screen shows through a page it controls, where TINNOX has switched web pages on for it. (3) Emergency messages reach parked screens within shared decision 5's limits (the highest severity, at most 60 minutes, at most 3 in 24 hours, checked when a message is sent); one sent before a screen was parked runs to its own end, at most 24 hours.",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 18 of section 10 of docs/licence-phase-1-build-spec.md (until slice S10, an organisation over its limit can still publish to every connected screen; accept until S10), recorded at the start of that section; and Michael, 2026-12-17 chat, asked whether to design parked screens (slice S10) now: \"Ok defer it\", so S10 moves to a later phase with its own design and approvals and the limit stays accepted until then (the same record)",
-      "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/publishing.ts:1158",
+      "acceptedBy": "Michael, 2026-12-18 chat: the shared decisions of the later licence phases, \"Approve all\" (shared decision 4: \"PR #199's rule 6(d) stands. Parked screens are built first and keep playing their old content. The e-mail phase then adds the parked screen's own warning e-mail, and the holding screen 30 days after it\"; shared decision 5, the limits on an emergency message; shared decision 15, the review date); and, asked \"Approve the open parked-screens items as recommended, so its build can start?\": \"Approve all\", which accepts item 18 of section 9 of docs/licence-parked-screens-design.md (RES-138 narrowed, not retired, to these three)",
+      "acceptedOn": "2026-12-18",
+      "source": "apps/api/src/licence.ts:323",
       "controls": [
-        "B26.3"
+        "B26.3",
+        "B26.6"
       ],
       "threats": [
         "T23"
       ],
       "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-139"
+      ],
+      "reason": "What the hardware roots of board card CMS-64 leave (docs/linux-player-update-design.md 18.7). One person, Michael, holds the three YubiKeys and their PINs, with no backup of any key: two of three guards against the loss or theft of one key, not against the holder, and two keys lost, or locked with PIN and PUK both blocked, leave no quorum, so only a new image gives new roots. The Mac and the toolchain that sign are trusted: a YubiKey has no screen and signs whatever message the host sends after the PIN and a touch, so code running as the owner at signing time (Node, npm dependencies, YubiKey Manager's Python and yubikit, chosen by the PATH or TINNOX_YKMAN_PYTHON) could learn a PIN, have a touch sign its own key set while reporting a failure, or overwrite slot 9c, which loses a root but forges nothing; the tool prints the interpreter it gives the PIN to and cannot prove the host clean. The attestations were checked against each YubiKey's own F9 certificate, not up to Yubico's root, and the tool does not check them, so a counterfeit or altered YubiKey could report falsely; they are kept in one place, on the signing Mac. YubiKey Manager and yubikit come from Homebrew, unpinned and outside the lockfile, and the 3045-byte bound is yubikit 5.9.2's; firmware 5.8.0 cannot be updated, so a flaw in it means new roots through a new image. A hardware-signed key set holds 12 or 13 records. The helper's terminal code is tested on a pseudo-terminal, but SIGQUIT and SIGKILL during the PIN prompt leave echo off. Not shown on hardware: one keyset run with two YubiKeys plugged in at once (the signing Mac saw one of two).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/linux-player-update-design.md:1158",
+      "controls": [
+        "B19.11"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-18",
+      "round": "2026-12-18-cms-64-yubikey"
     }
   ]
 }

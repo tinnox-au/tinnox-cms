@@ -20,9 +20,14 @@ export const MAIN_BRANCH = 'main';
 export const MAIN_REF = `refs/heads/${MAIN_BRANCH}`;
 /**
  * The jobs of ci.yml, by their `name:` (the check names): each must have succeeded. The test
- * fails when ci.yml no longer has a job of one of these names, or has one that is not here.
+ * fails when ci.yml no longer has a job of one of these names, or has one that is not here, but
+ * for the integration tests' parts: a matrix job, read through job integration, which fails
+ * unless every part passed.
  */
 export const REQUIRED_JOBS: readonly string[] = [
+  'Lint, format, repository checks, types, build, audit',
+  'Unit tests',
+  'Component and layout tests (Chromium)',
   'Lint, types, unit tests, build, audit',
   'Integration and security-boundary tests (PostgreSQL, API, media worker)',
   'Secret scan (gitleaks)',

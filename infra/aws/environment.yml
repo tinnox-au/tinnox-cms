@@ -9,7 +9,7 @@ Metadata:
   AWS::CloudFormation::Interface:
     ParameterGroups:
       - Label: { default: Environment }
-        Parameters: [EnvironmentName, PortalHostName, PlayerHostName, HostedZoneId]
+        Parameters: [EnvironmentName, PortalHostName, PlayerHostName, MapHostName, HostedZoneId]
       - Label: { default: Server }
         Parameters:
           - ImageId
@@ -40,13 +40,20 @@ Parameters:
     Default: player.test.tinnox-one.com.au
     AllowedPattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
     Description: Host name of the player. Used for DNS records and outputs only.
+  MapHostName:
+    Type: String
+    Default: map.test.tinnox-one.com.au
+    AllowedPattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+    Description: >-
+      Host name of the public map page (docs/wayfinding-plan.md section 6.6). Used for DNS
+      records, the edge and outputs only.
   HostedZoneId:
     Type: String
     Default: ''
     AllowedPattern: '^$|^Z[A-Z0-9]{1,31}$'
     Description: >-
-      Route 53 hosted zone that contains both host names. Leave empty when DNS is kept
-      elsewhere, and create the two A records by hand from the ServerPublicIp output.
+      Route 53 hosted zone that contains the three host names. Leave empty when DNS is kept
+      elsewhere, and create the three A records by hand from the ServerPublicIp output.
   ImageId:
     Type: AWS::EC2::Image::Id
     Description: >-
@@ -688,6 +695,16 @@ Resources:
       TTL: '300'
       ResourceRecords: [!GetAtt ServerAddress.PublicIp]
 
+  MapRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasHostedZone
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub '${MapHostName}.'
+      Type: A
+      TTL: '300'
+      ResourceRecords: [!GetAtt ServerAddress.PublicIp]
+
   # Only Let's Encrypt, the authority Caddy uses, may issue certificates for the names.
   PortalCertificateAuthority:
     Type: AWS::Route53::RecordSet
@@ -705,6 +722,16 @@ Resources:
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: !Sub '${PlayerHostName}.'
+      Type: CAA
+      TTL: '3600'
+      ResourceRecords: ['0 issue "letsencrypt.org"']
+
+  MapCertificateAuthority:
+    Type: AWS::Route53::RecordSet
+    Condition: HasHostedZone
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub '${MapHostName}.'
       Type: CAA
       TTL: '3600'
       ResourceRecords: ['0 issue "letsencrypt.org"']
@@ -764,6 +791,7 @@ Resources:
                   export TINNOX_TAG="$TAG"
                   export PORTAL_HOST='${PortalHostName}'
                   export PLAYER_HOST='${PlayerHostName}'
+                  export MAP_HOST='${MapHostName}'
                   exec bash "$DIR/release.sh"
 
 Outputs:
@@ -771,7 +799,7 @@ Outputs:
     Description: The Systems Manager document that releases a commit on the server.
     Value: !Ref ReleaseDocument
   ServerPublicIp:
-    Description: The server's fixed public address. Both host names point here.
+    Description: The server's fixed public address. The three host names point here.
     Value: !GetAtt ServerAddress.PublicIp
   ServerInstanceId:
     Description: The server, for Session Manager and Run Command.
@@ -782,6 +810,9 @@ Outputs:
   PlayerOrigin:
     Description: PLAYER_ORIGIN of the API.
     Value: !Sub 'https://${PlayerHostName}'
+  MapOrigin:
+    Description: MAP_ORIGIN of the API, the public map page's origin.
+    Value: !Sub 'https://${MapHostName}'
   ParameterPath:
     Description: Parameter Store path of this environment's secrets and settings.
     Value: !Sub '/tinnox-cms/${EnvironmentName}/'

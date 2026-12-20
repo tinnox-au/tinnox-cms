@@ -105,8 +105,10 @@
 }
 
 /* On a phone the header's second line holds the state and both buttons: the save icon and
-   the state dot leave (the words stay) and Discard is drawn tighter, so "Unsaved changes"
-   is read whole. */
+   the state dot leave (the words stay), Discard is drawn tighter, and each button shows only
+   its first word, "Discard" and "Save" (`.tx-visually-hidden-phone`, base.css; the whole name
+   is still read out), so "Unsaved changes" is read whole down to 320 px, even beside a desktop
+   browser's scrollbar. */
 @media (max-width: 479px) {
   .tx-playlist-editor__save .tx-button__icon,
   .tx-playlist-editor-state__dot {
@@ -201,9 +203,14 @@
   align-items: flex-start;
 }
 
-.tx-playlist-editor-sequence > .tx-card__header > .tx-card__heading,
-.tx-playlist-editor-library > .tx-card__header > .tx-card__heading {
+.tx-playlist-editor-sequence > .tx-card__header > .tx-card__heading {
   flex: 1 1 240px;
+}
+
+/* The library's only action is an icon button, narrow enough to share the title's line at every
+   width: the heading takes what is left rather than asking for 240 px, all of a 320 px phone. */
+.tx-playlist-editor-library > .tx-card__header > .tx-card__heading {
+  flex: 1 1 0;
 }
 
 .tx-playlist-editor-sequence > .tx-card__header .tx-card__description,
@@ -502,7 +509,9 @@
 
 /* ---------- Library ---------- */
 
+/* The card is the size container its items are laid out from (see the rows further down). */
 .tx-playlist-editor-library {
+  container: tx-playlist-library / inline-size;
   display: grid;
   gap: var(--s-4);
   min-inline-size: 0;
@@ -520,8 +529,11 @@
   min-inline-size: 200px;
 }
 
+/* Under 640 px the search and the folder take a line each, both the full width, as a list's
+   search and filters do (design-system.md section 7). */
 @media (max-width: 639px) {
-  .tx-playlist-editor-library__search {
+  .tx-playlist-editor-library__search,
+  .tx-playlist-editor-library__folder {
     flex-basis: 100%;
   }
 }
@@ -537,12 +549,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-@media (max-width: 479px) {
-  .tx-playlist-editor__library-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .tx-playlist-editor-media {
@@ -655,6 +661,50 @@
 .tx-playlist-editor-media__used > svg {
   flex: none;
   color: var(--link);
+}
+
+/*
+ * Where two tiles of the grid's 156 px minimum and their 12 px gap no longer fit (a phone), the
+ * items are rows instead, as a list's rows are: a 44 px square picture, the name and facts
+ * beside it, and the "+" at the row's end. Split into two narrower tiles, names were cut and the
+ * facts stacked over three lines.
+ */
+@container tx-playlist-library (width < 324px) {
+  .tx-playlist-editor__library-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-2);
+  }
+
+  .tx-playlist-editor-media {
+    position: relative;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-content: center;
+    column-gap: var(--s-3);
+    padding-inline-end: calc(28px + 2 * var(--s-2));
+  }
+
+  .tx-playlist-editor-media__thumb {
+    position: static;
+    grid-row: 1 / span 2;
+    align-self: center;
+    margin-block-end: 0;
+  }
+
+  .tx-playlist-editor-media__thumb :is(.tx-thumb, .tx-playlist-editor-app-thumb) {
+    aspect-ratio: 1;
+  }
+
+  .tx-playlist-editor-media__name,
+  .tx-playlist-editor-media__details {
+    grid-column: 2;
+  }
+
+  .tx-playlist-editor-media__add {
+    inset-block-end: auto;
+    inset-block-start: 50%;
+    inset-inline-end: var(--s-2);
+    translate: 0 -50%;
+  }
 }
 
 /* ---------- Push ---------- */
@@ -816,10 +866,16 @@
   margin: 0;
 }
 
-/* Under 560 px the dialog is a sheet: the time and the skip box go under the page. */
+/* Under 560 px the dialog is a sheet: the time and the skip box go under the page, each across
+   the sheet's width, so the time's label stays on one line and its value is not cut. */
 @media (max-width: 559px) {
   .tx-playlist-editor-pages__row {
     grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .tx-playlist-editor-pages__time,
+  .tx-playlist-editor-pages__skip {
+    grid-column: 1 / -1;
   }
 }
 

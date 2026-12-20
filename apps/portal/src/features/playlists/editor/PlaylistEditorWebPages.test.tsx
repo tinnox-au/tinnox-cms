@@ -72,7 +72,9 @@ async function renderEditor(on: boolean, role: Role = 'editor') {
     { initialEntries: [`/playlists/${PLAYLIST.id}`] },
   );
   return render(
-    <AuthenticatedProvider session={sessionFor(role, { features: { webPages: on } })}>
+    <AuthenticatedProvider
+      session={sessionFor(role, { features: { webPages: on, wayfinding: false } })}
+    >
       <ToastProvider>
         <PushContext value={PUSH}>
           <RouterProvider router={router} />

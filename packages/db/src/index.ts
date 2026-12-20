@@ -55,6 +55,7 @@ export {
   deviceByRegistrationId,
   deviceByTokenHash,
   displayAlertOrgs,
+  displaysInUse,
   heartbeatLogPurge,
   loginStatePut,
   loginStateTake,
@@ -78,6 +79,7 @@ export {
   sessionRevokeMembership,
   sessionRevokeUnaudited,
   sha256,
+  wayfindingLinkByTokenHash,
   type AlertRecipientLookup,
   type AnyScope,
   type AuditInput,
@@ -94,6 +96,7 @@ export {
   type SessionCreateResult,
   type SessionLookup,
   type StandaloneAuditEvent,
+  type WayfindingLinkLookup,
 } from './sec.ts';
 export * from './change.ts';
 export * from './listing.ts';

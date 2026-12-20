@@ -1,6 +1,11 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig } from 'vitest/config';
-import { VITEST_PROJECT_FILES } from './scripts/lib/vitest-projects.ts';
+import {
+  CI_RETRIES,
+  VITEST_PROJECT_FILES,
+  type VitestProject,
+} from './scripts/lib/vitest-projects.ts';
+import { INTEGRATION_PART_ONE, partSequencer } from './scripts/lib/integration-parts.ts';
 import { componentAxeCommands } from './tests/support/component-axe.ts';
 
 /**
@@ -18,18 +23,43 @@ import { componentAxeCommands } from './tests/support/component-axe.ts';
  * Browser end-to-end tests are Playwright tests under tests/e2e (`npm run test:e2e`).
  * The files each project runs are listed in scripts/lib/vitest-projects.ts, which check:controls
  * and npm run mutations read too.
+ *
+ * In CI (CI set, as GitHub Actions sets it) the unit, process and component projects try a failed
+ * test again (CI_RETRIES in scripts/lib/vitest-projects.ts), so a flaky test shows as flaky, not
+ * as a failure; the results reporter fails it unless tests/skip-allowlist.json quarantines it.
+ * `CI=true npm test` does the same locally.
+ *
+ * A part of a run split across runners also writes its blob report to .vitest/blob, so that
+ * `npx vitest --merge-reports` checks the parts together: CI runs the integration tests in two
+ * parts so (.github/workflows/ci.yml). VITEST_SHARD names the part as `<index>/<count>` and
+ * turns the blob report on; Vitest's --shard, given the same value, picks the part's files:
+ * `VITEST_SHARD=1/2 npm run test:integration -- --shard=1/2`. The integration files are split by
+ * run time (scripts/lib/integration-parts.ts: part 1 the slowest files it lists, part 2 the rest);
+ * any other project's by Vitest's hash of each path.
  */
+const inCi = (process.env['CI'] ?? '') !== '' && process.env['CI'] !== 'false';
+const retry = (project: VitestProject): number => (inCi ? CI_RETRIES[project] : 0);
+const inPart = (process.env['VITEST_SHARD'] ?? '') !== '';
+
 export default defineConfig({
   test: {
     // Vitest's own reporters, then the results check: a test skipped or todo at run time, or
     // never started, or a full project below its floor in tests/test-counts.json, fails the run
-    // of any project (U-15, scripts/vitest-results-reporter.ts).
-    reporters: [...configDefaults.reporters, './scripts/vitest-results-reporter.ts'],
+    // of any project (U-15, scripts/vitest-results-reporter.ts). A part (VITEST_SHARD) also
+    // writes its blob report.
+    reporters: [
+      ...configDefaults.reporters,
+      './scripts/vitest-results-reporter.ts',
+      ...(inPart ? ['blob'] : []),
+    ],
+    // Vitest's own sequencer, but for --shard, which splits the integration files by run time.
+    sequence: { sequencer: partSequencer('integration', INTEGRATION_PART_ONE) },
     projects: [
       {
         test: {
           name: 'unit',
           environment: 'node',
+          retry: retry('unit'),
           include: [...VITEST_PROJECT_FILES.unit.include],
           exclude: [...VITEST_PROJECT_FILES.unit.exclude],
         },
@@ -42,6 +72,7 @@ export default defineConfig({
         test: {
           name: 'process',
           environment: 'node',
+          retry: retry('process'),
           include: [...VITEST_PROJECT_FILES.process.include],
           exclude: [...VITEST_PROJECT_FILES.process.exclude],
           fileParallelism: false,
@@ -54,6 +85,7 @@ export default defineConfig({
         optimizeDeps: { include: ['idb'] },
         test: {
           name: 'component',
+          retry: retry('component'),
           include: [...VITEST_PROJECT_FILES.component.include],
           setupFiles: VITEST_PROJECT_FILES.component.setupFiles.map((path) => `./${path}`),
           browser: {
@@ -71,6 +103,7 @@ export default defineConfig({
         test: {
           name: 'integration',
           environment: 'node',
+          retry: retry('integration'),
           include: [...VITEST_PROJECT_FILES.integration.include],
           exclude: [...VITEST_PROJECT_FILES.integration.exclude],
           globalSetup: VITEST_PROJECT_FILES.integration.globalSetup.map((path) => `./${path}`),

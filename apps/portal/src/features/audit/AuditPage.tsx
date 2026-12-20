@@ -34,6 +34,7 @@ import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import { ChevronDown, Eye, Funnel, RefreshCw, ScrollText, SearchX, X } from '../../ui/icons.ts';
 import {
+  BreakableText,
   Button,
   Card,
   DataTable,
@@ -258,7 +259,7 @@ export function AuditPage() {
         <span className="tx-audit-action">
           <span className="tx-audit-action__words">{auditActionLabel(event)}</span>
           <code className="tx-audit-raw" data-testid="audit-raw-action">
-            {event.action}
+            <BreakableText text={event.action} after="._" />
           </code>
         </span>
       ),

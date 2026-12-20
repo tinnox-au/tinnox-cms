@@ -1,9 +1,12 @@
 /**
- * What the two jobs that run with no request may change (adoption plan step 20; SCR-34): the
- * alert check (alerts.ts) and the media pipeline (media/pipeline.ts).
+ * What the jobs that run with no request may change (adoption plan step 20; SCR-34): the
+ * alert check (alerts.ts), the media pipeline (media/pipeline.ts) and the count of map link
+ * opens (map-counts.ts).
  *
  * A job has no operator and no credential. It enters every organisation in turn, each named by
- * its own lookup across all of them (`displayAlertOrgs`, `mediaProcessingJobs` of @tinnox/db).
+ * its own lookup across all of them (`displayAlertOrgs`, `mediaProcessingJobs` of @tinnox/db);
+ * the count of map link opens enters the organisations whose links were opened, each named by
+ * the lookup of the link when the open was answered (`wayfindingLinkByTokenHash`).
  * `changeOrg` still runs no change without a permit, and this module issues the job's, which
  * carries the job's row of JOB_AUDIT (route-audit.ts): a change of the alert check that
  * recorded anything but an alert is refused before COMMIT, as a route's is.

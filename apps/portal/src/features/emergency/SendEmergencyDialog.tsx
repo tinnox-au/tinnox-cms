@@ -18,12 +18,16 @@ import {
   bodyProblem,
   DURATION_LABELS,
   EMERGENCY_SEVERITY_LABELS,
+  EMERGENCY_LIMIT_NOTES,
   EMPTY_DRAFT,
+  emergencyLimitOf,
+  emergencyLimitProblem,
   endsAtLabel,
   headingProblem,
   keyForTrigger,
   lengthCount,
   namesPreview,
+  PARKED_CHOOSER_NOTE,
   retryAfterLabel,
   SEVERITY_HINTS,
   showOnLabel,
@@ -56,6 +60,7 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../ui/index.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { PickRow, PickRowSkeletons } from '../shared/PickRow.tsx';
 import { ScreenStatusPill } from '../shared/ScreenStatusPill.tsx';
 import { TagFilter } from '../shared/TagFilter.tsx';
@@ -145,6 +150,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   const headingRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
+  const limitRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLHeadingElement>(null);
   const reviewRef = useRef<HTMLButtonElement>(null);
   const [focusOn, setFocusOn] = useState<Step | null>(null);
@@ -161,9 +167,18 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
       ? displays
       : // In the order they were ticked, so the confirmation names the first ones chosen.
         draft.displayIds.flatMap((id) => displays.filter((display) => display.id === id));
+  // The licence's limits (shared decision 5; parked screens section 3.12): read-only, or a chosen
+  // screen is parked. Statuses that could not be read name no parked screen; the API decides.
+  const { licence } = useSession();
+  const statusById = screens.status === 'ready' ? screens.data.statusById : null;
+  const limit = emergencyLimitOf(
+    licence.state === 'active',
+    chosen.some((display) => statusById?.get(display.id)?.parked === true),
+  );
   const problems = {
     heading: headingProblem(draft.heading),
     body: bodyProblem(draft.body),
+    limit: emergencyLimitProblem(limit, draft),
     target:
       screens.status !== 'ready'
         ? 'The screens are not loaded yet.'
@@ -191,6 +206,10 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
     }
     if (problems.target !== null) {
       targetRef.current?.focus();
+      return;
+    }
+    if (problems.limit !== null) {
+      limitRef.current?.focus();
       return;
     }
     // The request goes out exactly as the confirmation shows it: the chosen screens that exist
@@ -336,6 +355,24 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
     >
       {step === 'compose' ? (
         <form id={formId} className="tx-stack" noValidate onSubmit={review}>
+          {limit !== null && (
+            <div
+              ref={limitRef}
+              tabIndex={-1}
+              className="tx-stack"
+              data-testid="emergency-send-limit"
+            >
+              <Banner tone="info" title="Limited by the licence">
+                <p>{EMERGENCY_LIMIT_NOTES[limit]}</p>
+              </Banner>
+              {/* Under the banner, not in it: on the banner's tint the error colour is too faint. */}
+              {reviewed && problems.limit !== null && (
+                <p className="tx-field__error" role="alert">
+                  {problems.limit}
+                </p>
+              )}
+            </div>
+          )}
           <div className="tx-field">
             <span className="tx-field__label">Severity</span>
             <Segmented<EmergencySeverity>
@@ -638,7 +675,15 @@ function ScreenChooser({
               </span>
             }
             title={display.name}
-            meta={display.player === null ? 'No player paired' : null}
+            meta={
+              // Parked first: it decides what the message may be (a screen being paired counts
+              // as in use before its player is listed; parked screens section 3.1).
+              data.statusById?.get(display.id)?.parked === true
+                ? PARKED_CHOOSER_NOTE
+                : display.player === null
+                  ? 'No player paired'
+                  : null
+            }
             end={
               data.statusById === null ? undefined : (
                 <ScreenStatusPill

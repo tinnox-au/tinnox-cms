@@ -22,6 +22,7 @@ import {
   API_URL,
   DEVICE_URL,
   MAILPIT_URL,
+  MAP_URL,
   PLAYER_URL,
   PORTAL_URL,
   WEB_FIXTURES_LISTEN_URL,
@@ -41,7 +42,7 @@ export const evidenceDir =
     : join(runDir, 'evidence');
 export const fixturesDir = join(repoRoot, 'apps', 'api', 'test-fixtures', 'out');
 
-export { API_URL, DEVICE_URL, MAILPIT_URL, PLAYER_URL, PORTAL_URL };
+export { API_URL, DEVICE_URL, MAILPIT_URL, MAP_URL, PLAYER_URL, PORTAL_URL };
 
 const pidFile = join(runDir, 'api.pid');
 const apiLog = join(runDir, 'api.log');
@@ -136,6 +137,9 @@ function fixedApiSettings(): Record<string, string> {
     // The first organisation's own switch is set by the staff tool in global set-up.
     WEB_PAGES_ENABLED: 'true',
     WEB_PAGES_TEST_SUFFIX: WEB_FIXTURES_SUFFIX,
+    // Wayfinding maps (CMS-116): the origin a map link's address is built on (support/urls.ts).
+    // The first organisation's switch is set by the staff tool in global set-up.
+    MAP_ORIGIN: MAP_URL,
   };
 }
 

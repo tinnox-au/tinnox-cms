@@ -1,0 +1,208 @@
+/*
+ * Apps › Wayfinding (CMS-116, step 2.4): the map list, a map's page and its dialogs. The frame,
+ * the cards, the tables and the controls come from the kit; this file only arranges the pages'
+ * own parts: the findings of a check, the publish preview, a link's code and its print sheet.
+ */
+
+/* The 44 px tile in a table row: a map has no thumbnail. */
+.tx-wf-icon-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--link);
+}
+
+/* A sentence of a card above or in place of its table. */
+.tx-wf-card-note {
+  margin: 0;
+  padding: var(--s-4) var(--s-6);
+  color: var(--ink-2);
+}
+
+.tx-wf-link-label {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Import: the file and the findings ---------- */
+
+.tx-wf-file {
+  max-inline-size: 100%;
+}
+
+.tx-wf-findings__title {
+  margin: 0 0 var(--s-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tx-wf-findings__list {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tx-wf-finding {
+  display: grid;
+  gap: 2px;
+  padding: var(--s-2) var(--s-3);
+  border-inline-start: 3px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+
+.tx-wf-findings--fault .tx-wf-finding {
+  border-inline-start-color: var(--danger);
+}
+
+.tx-wf-findings--warning .tx-wf-finding {
+  border-inline-start-color: var(--warn);
+}
+
+.tx-wf-finding__where {
+  font-weight: 600;
+}
+
+.tx-wf-finding__code {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ---------- Publish: what visitors will see ---------- */
+
+.tx-wf-preview {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.tx-wf-preview__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tx-wf-preview__reach {
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}
+
+/* ---------- A link's code ---------- */
+
+.tx-wf-code {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-3);
+  text-align: center;
+}
+
+.tx-wf-code__host {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.tx-wf-code__address {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+  inline-size: 100%;
+  text-align: start;
+}
+
+.tx-wf-code__url {
+  display: block;
+  inline-size: 100%;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/*
+ * The print sheet: kept in the document only while a link's code dialog is open, never shown on
+ * screen, and in print the only thing shown (threat T26: the host in large type under the code).
+ */
+.tx-wf-sheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .tx-wf-sheet) > :not(.tx-wf-sheet),
+  body:has(> .tx-wf-sheet) dialog {
+    display: none !important;
+  }
+
+  .tx-wf-sheet {
+    display: grid;
+    justify-items: center;
+    gap: 8mm;
+    padding: 20mm 15mm;
+    color: #000000;
+    background: #ffffff;
+    text-align: center;
+  }
+
+  .tx-wf-sheet__title {
+    margin: 0;
+    font-size: 28pt;
+    font-weight: 700;
+  }
+
+  .tx-wf-sheet__lead {
+    margin: 0;
+    font-size: 16pt;
+  }
+
+  .tx-wf-sheet__qr {
+    inline-size: 110mm;
+    block-size: 110mm;
+  }
+
+  .tx-wf-sheet__host {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 24pt;
+    font-weight: 700;
+  }
+
+  .tx-wf-sheet__note {
+    margin: 0;
+    max-inline-size: 140mm;
+    font-size: 11pt;
+  }
+}
+
+/* ---------- The way in from the Apps page ---------- */
+
+.tx-wf-way-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4);
+}
+
+.tx-wf-way-in__text {
+  flex: 1 1 240px;
+  min-inline-size: 0;
+}
+
+.tx-wf-way-in__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.tx-wf-way-in__intro {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+}

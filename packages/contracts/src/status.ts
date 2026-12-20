@@ -67,6 +67,18 @@ export const DeliveryStatusViewSchema = z
     staleAfterSeconds: z.number().int().positive(),
     errors: z.array(PlayerErrorSchema),
     summary: DeliverySummarySchema,
+    /**
+     * The screen is parked now: its organisation has more screens in use than licences, and it
+     * is one of those added last, so nothing new can be published or pushed to it
+     * (docs/licence-parked-screens-design.md section 3.1).
+     */
+    parked: z.boolean(),
+    /**
+     * When it will be parked if nothing changes: the session's `licence.screens.drop.at`, for
+     * the screens that drop would park (section 3.10). Null when it is parked already, or no
+     * drop is announced.
+     */
+    parkedFrom: UtcTimestampSchema.nullable(),
     /** Server time the view was computed. */
     asOf: UtcTimestampSchema,
   })

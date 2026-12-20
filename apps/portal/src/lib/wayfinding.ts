@@ -1,0 +1,538 @@
+/**
+ * Apps › Wayfinding (CMS-116; docs/wayfinding-plan.md section 6.2, step 2.4 of its section 9):
+ * the pure part of the portal's map pages. No DOM and no React.
+ *
+ * - The import: the files a person picked become one checked format 2 document, or a list of
+ *   findings, each with where it is (the layer or file, the feature), what it is called and what
+ *   to do. Format 2 is one file; format 1 (stage 1A) is three, told apart by their names; both run
+ *   through the same checkers the server runs (packages/domain), so the server's second check
+ *   refuses only what changed in between. The browser's check is a convenience: the server never
+ *   trusts it.
+ * - The public preview: what visitors will see of a checked map (its public part, worked out by
+ *   the publish's own derivation), what is left out as hidden, and how many places reach each
+ *   other.
+ * - The words and small rules of the pages.
+ *
+ * Nothing here logs, and nothing of a map's content goes into an address: the pages keep it in
+ * memory only.
+ */
+import {
+  WAYFINDING_LINK_LABEL_MAX_LENGTH,
+  WAYFINDING_MAP_NAME_MAX_LENGTH,
+  WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
+  WAYFINDING_V2_LAYERS,
+  WAYFINDING_V2_LIMITS,
+  WayfindingLinkLabelSchema,
+  WayfindingMapNameSchema,
+  WayfindingPublicTitleSchema,
+  type ApiErrorDetail,
+  type WayfindingLayerV2,
+  type WayfindingVersionStatus,
+} from '@tinnox/contracts';
+import {
+  checkWayfindingImport,
+  checkWayfindingMapV2,
+  convertWayfindingFormat1,
+  deriveWayfindingPublicMap,
+  type CheckedWayfindingMap,
+  type WayfindingCheckProfile,
+  type WayfindingFinding,
+  type WayfindingFindingV2,
+} from '@tinnox/domain';
+import type { z } from 'zod';
+
+// ------------------------------------------------------------------------------------ words
+
+/** What a person reads for each layer of a format 2 map. */
+export const LAYER_LABELS: { readonly [L in WayfindingLayerV2]: string } = {
+  levels: 'Levels',
+  buildings: 'Buildings',
+  areas: 'Areas',
+  places: 'Places',
+  paths: 'Paths',
+  connectors: 'Lifts, stairs and other connectors',
+};
+
+/** What a person reads for each file of a format 1 map. */
+const FORMAT1_FILE_LABELS = {
+  roads: 'Roads file',
+  places: 'Places file',
+  areas: 'Areas file',
+} as const;
+
+export const VERSION_STATUS_LABELS: { readonly [S in WayfindingVersionStatus]: string } = {
+  draft: 'Draft',
+  published: 'Published',
+  earlier: 'Earlier',
+};
+
+/** Who a route is for, as the reachability lines name them. */
+export const PROFILE_LABELS: { readonly [P in WayfindingCheckProfile]: string } = {
+  walk: 'On foot',
+  step_free: 'Step-free',
+  vehicle: 'By vehicle',
+};
+
+/**
+ * The sentence a member confirms before a publish (plan 6.2, decision W4), sent as the code
+ * `public_and_safe_1`. A new wording is a new code.
+ */
+export const PUBLISH_CONFIRMATION_SENTENCE =
+  'This map shows only what visitors should see, and its routes are safe to follow.';
+
+/** The page's sentence while the organisation's wayfinding is switched off (W16). */
+export const WAYFINDING_OFF =
+  'Wayfinding is not switched on for this organisation. Ask TINNOX to turn it on.';
+
+/** The sentence under the Apps page's way in, and at the top of the list. */
+export const WAYFINDING_INTRO =
+  'Indoor and outdoor maps that visitors open on their phone from a printed code: search a place, then follow the route.';
+
+const plural = (n: number, one: string, many = `${one}s`): string =>
+  `${String(n)} ${n === 1 ? one : many}`;
+
+export const mapCount = (n: number): string => plural(n, 'map');
+export const versionCount = (n: number): string => plural(n, 'version');
+export const linkCount = (n: number): string => plural(n, 'active link');
+export const opensLabel = (n: number): string => plural(n, 'open');
+
+/**
+ * The host a printed sheet writes under its code (threat T26): what a visitor can check before
+ * trusting what the code opens. Null for an address that is not a URL.
+ */
+export function shortHost(address: string): string | null {
+  try {
+    return new URL(address).host;
+  } catch {
+    return null;
+  }
+}
+
+// --------------------------------------------------------------------------------- findings
+
+/** One finding of a check, ready to list. */
+export interface MapFinding {
+  /** Stable within one list, for React. */
+  readonly key: string;
+  /** Where to look: "Places, feature 3", "Roads file, feature 2", "The whole map". */
+  readonly where: string;
+  /** The feature's name or reference, when the check knew it. */
+  readonly feature: string | null;
+  /** What is wrong and what to do, as the checker words it. */
+  readonly message: string;
+  /** The checker's code, for anyone who asks TINNOX about it. */
+  readonly code: string | null;
+}
+
+const WHOLE_MAP = 'The whole map';
+
+function whereOf(label: string | null, index: number | null): string {
+  if (label === null) return WHOLE_MAP;
+  return index === null ? label : `${label}, feature ${String(index + 1)}`;
+}
+
+function fromV2(finding: WayfindingFindingV2<string>, at: number): MapFinding {
+  return {
+    key: `${String(at)}:${finding.code}`,
+    where: whereOf(
+      finding.layer === null ? null : LAYER_LABELS[finding.layer],
+      finding.featureIndex,
+    ),
+    feature: finding.featureRef,
+    message: finding.message,
+    code: finding.code,
+  };
+}
+
+function fromFormat1(finding: WayfindingFinding<string>, at: number): MapFinding {
+  return {
+    key: `${String(at)}:${finding.code}`,
+    where: whereOf(
+      finding.file === null ? null : FORMAT1_FILE_LABELS[finding.file],
+      finding.featureIndex,
+    ),
+    feature: finding.featureName,
+    message: finding.message,
+    code: finding.code,
+  };
+}
+
+const isLayer = (value: string): value is WayfindingLayerV2 =>
+  (WAYFINDING_V2_LAYERS as readonly string[]).includes(value);
+
+/** The checker's code at the end of a server's message: "... (paths_cross)". */
+const TRAILING_CODE = /\s\(([a-z][a-z0-9_]{0,63})\)$/;
+
+/**
+ * The server's refusal of an import or a publish, as the same list: its details carry the
+ * checker's findings at `<layer>.features.<index>` or `map`, and a refusal of the file as a whole
+ * at `document`.
+ */
+export function findingsFromApi(details: readonly ApiErrorDetail[]): MapFinding[] {
+  return details.map((detail, at) => {
+    const [layer, features, index] = detail.path.split('.');
+    const label =
+      layer !== undefined && isLayer(layer)
+        ? LAYER_LABELS[layer]
+        : detail.path === 'map' || detail.path === 'document' || detail.path === ''
+          ? null
+          : detail.path;
+    const position =
+      features === 'features' && index !== undefined && /^\d+$/.test(index) ? Number(index) : null;
+    const code = TRAILING_CODE.exec(detail.message);
+    return {
+      key: `${String(at)}:${detail.path}`,
+      where: whereOf(label, position),
+      feature: null,
+      message: code === null ? detail.message : detail.message.slice(0, code.index),
+      code: code?.[1] ?? null,
+    };
+  });
+}
+
+// ------------------------------------------------------------------------------ the preview
+
+/** A place visitors can see: what a link may start at. */
+export interface PublicPlace {
+  readonly ref: string;
+  readonly name: string;
+  /** The place's level, by name: every level may have its "Toilets". */
+  readonly level: string;
+  readonly code: string | null;
+}
+
+/** How many places a profile serves on the public part, and how many reach one another. */
+export interface PublicReach {
+  readonly profile: WayfindingCheckProfile;
+  readonly places: number;
+  readonly connected: number;
+}
+
+/** What visitors will see of a checked map. */
+export interface PublicPreview {
+  /** Features of each layer that visitors see. */
+  readonly shown: { readonly [L in WayfindingLayerV2]: number };
+  /** Features of each layer left out as hidden. */
+  readonly hidden: { readonly [L in WayfindingLayerV2]: number };
+  /** The places visitors see, by level and then name. */
+  readonly places: readonly PublicPlace[];
+  readonly reach: readonly PublicReach[];
+}
+
+type LayerCounts = { [L in WayfindingLayerV2]: number };
+
+function countsOf(map: {
+  readonly [L in WayfindingLayerV2]: { readonly features: readonly unknown[] };
+}): LayerCounts {
+  return {
+    levels: map.levels.features.length,
+    buildings: map.buildings.features.length,
+    areas: map.areas.features.length,
+    places: map.places.features.length,
+    paths: map.paths.features.length,
+    connectors: map.connectors.features.length,
+  };
+}
+
+/** The public part of a checked map, as the publish derives it, with what is left out. */
+export function publicPreview(
+  checked: CheckedWayfindingMap,
+  reachability: readonly {
+    readonly scope: 'map' | 'public';
+    readonly profile: WayfindingCheckProfile;
+    readonly places: number;
+    readonly connected: number;
+  }[],
+): PublicPreview {
+  const part = deriveWayfindingPublicMap(checked);
+  const all = countsOf(checked.map);
+  const shown = countsOf(part);
+  const hidden = { ...all };
+  for (const layer of WAYFINDING_V2_LAYERS) hidden[layer] = all[layer] - shown[layer];
+  const levelName = new Map(
+    part.levels.features.map((level) => [level.properties.ref, level.properties.name]),
+  );
+  const places = part.places.features
+    .map((place) => ({
+      ref: place.properties.ref,
+      name: place.properties.name,
+      level: levelName.get(place.properties.level) ?? place.properties.level,
+      code: place.properties.code ?? null,
+    }))
+    .sort(
+      (a, b) => a.level.localeCompare(b.level, 'en-AU') || a.name.localeCompare(b.name, 'en-AU'),
+    );
+  const reach = reachability
+    .filter((report) => report.scope === 'public' && report.places > 0)
+    .map(({ profile, places: served, connected }) => ({ profile, places: served, connected }));
+  return { shown, hidden, places, reach };
+}
+
+/** "12 places on 3 levels, 40 paths": the public part in one line. */
+export function previewLine(preview: PublicPreview): string {
+  return `${plural(preview.shown.places, 'place')} on ${plural(preview.shown.levels, 'level')}, ${plural(preview.shown.paths, 'path')}`;
+}
+
+/** What is left out as hidden, layer by layer, or an empty list when nothing is. */
+export function hiddenLines(preview: PublicPreview): string[] {
+  return WAYFINDING_V2_LAYERS.filter((layer) => preview.hidden[layer] > 0).map(
+    (layer) => `${LAYER_LABELS[layer]}: ${String(preview.hidden[layer])} hidden`,
+  );
+}
+
+/** "40 of 42 places reach each other": a profile's line of the reachability report. */
+export function reachLine(reach: PublicReach): string {
+  return reach.connected === reach.places
+    ? `${PROFILE_LABELS[reach.profile]}: all ${plural(reach.places, 'place')} reach each other`
+    : `${PROFILE_LABELS[reach.profile]}: ${String(reach.connected)} of ${plural(reach.places, 'place')} reach each other`;
+}
+
+/** What the browser's check of a version gives the pages: its preview and warnings. */
+export interface CheckedHere {
+  readonly preview: PublicPreview;
+  readonly warnings: readonly MapFinding[];
+}
+
+/**
+ * The check of a stored document. The server stored only what its checker passed, so a fault
+ * means the checker grew stricter since: the publish would refuse it too (`check_failed`).
+ */
+export function checkStoredDocument(value: unknown): CheckedHere {
+  const result = checkWayfindingMapV2(value);
+  if (!result.ok)
+    throw new Error('This version no longer passes the map checker. Import the map again.');
+  return {
+    preview: publicPreview(result.checked, result.reachability),
+    warnings: result.warnings.map(fromV2),
+  };
+}
+
+// ------------------------------------------------------------------------------- the import
+
+/** One file a person picked, as its text. */
+export interface PickedFile {
+  readonly name: string;
+  readonly text: string;
+}
+
+/** The checked map of what was picked, or why it cannot be imported. */
+export type MapFileCheck =
+  | {
+      readonly ok: true;
+      /** 1 for a stage 1A map of three files, converted; 2 for one format 2 file. */
+      readonly format: 1 | 2;
+      readonly checked: CheckedWayfindingMap;
+      readonly warnings: readonly MapFinding[];
+      readonly preview: PublicPreview;
+    }
+  | {
+      readonly ok: false;
+      readonly faults: readonly MapFinding[];
+      readonly warnings: readonly MapFinding[];
+    };
+
+/** File name extensions the picker offers. */
+export const MAP_FILE_ACCEPT = '.json,.geojson,application/json,application/geo+json';
+
+/** Whether files of these sizes, together, are larger than any map may be. */
+export function filesTooLarge(sizes: readonly number[]): boolean {
+  return sizes.reduce((sum, size) => sum + size, 0) > WAYFINDING_V2_LIMITS.maxDocumentBytes;
+}
+
+export const TOO_LARGE_MESSAGE = `The files are larger than ${String(WAYFINDING_V2_LIMITS.maxDocumentBytes / 1024 / 1024)} MiB together, more than any map may be. Export the map again without photos or other data it does not need.`;
+
+export const READ_FAILED_MESSAGE =
+  'The browser could not read the files. Check they are still where you chose them from, then choose them again.';
+
+const fault = (message: string, where = WHOLE_MAP): MapFinding => ({
+  key: `file:${where}:${message}`,
+  where,
+  feature: null,
+  message,
+  code: null,
+});
+
+const refused = (...faults: MapFinding[]): MapFileCheck => ({ ok: false, faults, warnings: [] });
+
+/** The value of a file, or the finding that it is not JSON. */
+function parsed(file: PickedFile): { ok: true; value: unknown } | { ok: false; fault: MapFinding } {
+  try {
+    return { ok: true, value: JSON.parse(file.text) as unknown };
+  } catch {
+    return {
+      ok: false,
+      fault: fault(
+        'This file is not JSON. Export the map again as GeoJSON from the tool that made it.',
+        file.name,
+      ),
+    };
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Which file of a format 1 map a name is: `roads.geojson`, `Site places.json`. */
+function format1Role(name: string): 'roads' | 'places' | 'areas' | null {
+  const lower = name.toLowerCase();
+  const roles = (['roads', 'places', 'areas'] as const).filter((role) => lower.includes(role));
+  return roles.length === 1 ? (roles[0] ?? null) : null;
+}
+
+/** A checked format 2 value, as the list shows it. */
+function checkV2(value: unknown, format: 1 | 2): MapFileCheck {
+  const result = checkWayfindingMapV2(value);
+  const warnings = result.warnings.map(fromV2);
+  if (!result.ok) return { ok: false, faults: result.faults.map(fromV2), warnings };
+  return {
+    ok: true,
+    format,
+    checked: result.checked,
+    warnings,
+    preview: publicPreview(result.checked, result.reachability),
+  };
+}
+
+/**
+ * Checks what a person picked: one format 2 file, or the roads, places and areas files of a
+ * format 1 map. An IMDF archive is not read here (`IMDF_NOT_YET`).
+ */
+export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
+  if (files.length === 0) return refused(fault('Choose the map file to import.'));
+  const archive = files.find((file) => /\.zip$/i.test(file.name));
+  if (archive !== undefined) return refused(fault(IMDF_NOT_YET, archive.name));
+
+  if (files.length === 1) {
+    const [file] = files;
+    if (file === undefined) return refused(fault('Choose the map file to import.'));
+    const read = parsed(file);
+    if (!read.ok) return refused(read.fault);
+    if (isRecord(read.value) && read.value['type'] === 'FeatureCollection') {
+      return refused(
+        fault(
+          'This is one layer of a map. A format 1 map is three files, roads, places and areas: choose them together. A format 2 map is one file whose "format" is 2.',
+          file.name,
+        ),
+      );
+    }
+    return checkV2(read.value, 2);
+  }
+
+  // Format 1: the roads and places files, and the areas file when the map has areas.
+  const byRole = new Map<'roads' | 'places' | 'areas', unknown>();
+  const faults: MapFinding[] = [];
+  for (const file of files) {
+    const role = format1Role(file.name);
+    if (role === null) {
+      faults.push(
+        fault(
+          'Name each file of a format 1 map after its layer: roads, places or areas. To import a format 2 map, choose its one file alone.',
+          file.name,
+        ),
+      );
+      continue;
+    }
+    if (byRole.has(role)) {
+      faults.push(fault(`Two files are named as the ${role} file. Choose one of them.`, file.name));
+      continue;
+    }
+    const read = parsed(file);
+    if (!read.ok) faults.push(read.fault);
+    else byRole.set(role, read.value);
+  }
+  if (faults.length > 0) return refused(...faults);
+  for (const role of ['roads', 'places'] as const) {
+    if (!byRole.has(role)) {
+      faults.push(fault(`The ${role} file is missing. Choose it together with the others.`));
+    }
+  }
+  if (faults.length > 0) return refused(...faults);
+
+  const format1 = checkWayfindingImport({
+    roads: byRole.get('roads'),
+    places: byRole.get('places'),
+    areas: byRole.get('areas') ?? { type: 'FeatureCollection', features: [] },
+  });
+  const warnings = format1.warnings.map(fromFormat1);
+  if (format1.map === null) {
+    return { ok: false, faults: format1.faults.map(fromFormat1), warnings };
+  }
+  const converted = checkV2(convertWayfindingFormat1(format1.map), 1);
+  return { ...converted, warnings: [...warnings, ...converted.warnings] };
+}
+
+/** Why an IMDF archive is refused in this step (docs/wayfinding-plan.md section 5.5). */
+export const IMDF_NOT_YET =
+  'An IMDF archive cannot be imported here yet: IMDF has no paths, and a map needs them to give routes. Convert it to a format 2 map first, or ask TINNOX.';
+
+// ------------------------------------------------------------------------------------ forms
+
+/** The fields of a map as typed. */
+export interface MapFieldsDraft {
+  readonly name: string;
+  readonly publicTitle: string;
+  /** '' for no site. */
+  readonly siteId: string;
+}
+
+export type MapFieldErrors = { readonly [K in keyof MapFieldsDraft]?: string };
+
+export const EMPTY_MAP_FIELDS: MapFieldsDraft = { name: '', publicTitle: '', siteId: '' };
+
+interface FieldWords {
+  /** Said for an empty field. */
+  readonly empty: string;
+  /** The field's name at the start of a sentence: "The name". */
+  readonly what: string;
+  readonly max: number;
+}
+
+/** What is wrong with a typed label, in a sentence, or undefined when nothing is. */
+function messageOf(result: z.ZodSafeParseResult<string>, words: FieldWords): string | undefined {
+  if (result.success) return undefined;
+  const issue = result.error.issues[0];
+  if (issue === undefined || issue.code === 'too_small') return words.empty;
+  if (issue.code === 'too_big') {
+    return `${words.what} can be at most ${String(words.max)} characters.`;
+  }
+  // The label rules' own words: "name must not contain control characters".
+  return `${words.what} must be one line of plain text.`;
+}
+
+/** What is wrong with each field, judged as the API judges it; empty when nothing is. */
+export function mapFieldErrors(fields: MapFieldsDraft): MapFieldErrors {
+  const errors: { -readonly [K in keyof MapFieldsDraft]?: string } = {};
+  const name = messageOf(WayfindingMapNameSchema.safeParse(fields.name), {
+    empty: 'Enter a name.',
+    what: 'The name',
+    max: WAYFINDING_MAP_NAME_MAX_LENGTH,
+  });
+  const title = messageOf(WayfindingPublicTitleSchema.safeParse(fields.publicTitle), {
+    empty: 'Enter the title visitors see.',
+    what: 'The public title',
+    max: WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
+  });
+  if (name !== undefined) errors.name = name;
+  if (title !== undefined) errors.publicTitle = title;
+  return errors;
+}
+
+/** What is wrong with a link's label, or undefined. */
+export function linkLabelError(label: string): string | undefined {
+  return messageOf(WayfindingLinkLabelSchema.safeParse(label), {
+    empty: 'Enter where the code will be shown.',
+    what: 'The label',
+    max: WAYFINDING_LINK_LABEL_MAX_LENGTH,
+  });
+}
+
+/** The server's field details, by field: its words go to the fields they name. */
+export function mapErrorsFromApi(details: readonly ApiErrorDetail[]): MapFieldErrors {
+  const errors: { -readonly [K in keyof MapFieldsDraft]?: string } = {};
+  for (const detail of details) {
+    if (detail.path === 'name' || detail.path === 'publicTitle' || detail.path === 'siteId') {
+      errors[detail.path] ??= detail.message;
+    }
+  }
+  return errors;
+}

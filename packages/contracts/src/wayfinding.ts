@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ABSOLUTE } from './limits.ts';
-import { clearableLabelSchema, labelSchema } from './text.ts';
+import { clearableLabelSchema, labelSchema, WELL_FORMED_TEXT } from './text.ts';
 
 // Wayfinding: the map of one site that a driver's phone draws and routes on. The map is three
 // GeoJSON FeatureCollections in EPSG:4326 (longitude, latitude), as QGIS or GDAL export them:
@@ -103,16 +103,24 @@ function hasVisibleCharacter(name: string): boolean {
 }
 
 /**
- * A required label of a map: single-line, the text rules of every other name (text.ts), and at
- * least one character a person can see. Those rules alone take a name made only of invisible
- * characters (a zero-width space, a Hangul filler, a braille blank, tag characters, half a
- * surrogate pair), which would be a blank button in the destination list. An empty name is
- * left to the rule before this one, so it is reported once. `what` starts the messages.
+ * A required label of a map: single-line, the text rules of every other name (text.ts), no half
+ * of a surrogate pair, and at least one character a person can see. The rules of text.ts alone
+ * take a name made only of invisible characters (a zero-width space, a Hangul filler, a braille
+ * blank, tag characters), which would be a blank button in the destination list. An empty name
+ * is left to the rule before this one, so it is reported once. `what` starts the messages.
+ *
+ * Half a surrogate pair is refused anywhere in a name, not only where it is the whole of it: a
+ * map's labels are stored inside its document as JSON text, where JSON.stringify writes such a
+ * half as an escape that the database's document rule refuses (migration 0027,
+ * wayfinding_map_version_document_json), so an import would otherwise fail in the database
+ * instead of being refused here with a message.
  */
 export function wayfindingLabelSchema(max: number, what: string) {
-  return labelSchema(max, what).refine((name) => name === '' || hasVisibleCharacter(name), {
-    message: `${what} must contain a visible character`,
-  });
+  return labelSchema(max, what)
+    .regex(WELL_FORMED_TEXT, `${what} contains a broken character`)
+    .refine((name) => name === '' || hasVisibleCharacter(name), {
+      message: `${what} must contain a visible character`,
+    });
 }
 
 /**
@@ -121,9 +129,11 @@ export function wayfindingLabelSchema(max: number, what: string) {
  * kept as a name and drawn as an empty label.
  */
 export function wayfindingOptionalLabelSchema(max: number, what: string) {
-  return clearableLabelSchema(max, what).transform((name) =>
-    name !== null && hasVisibleCharacter(name) ? name : null,
-  );
+  return clearableLabelSchema(max, what)
+    .refine((name) => name === null || WELL_FORMED_TEXT.test(name), {
+      message: `${what} contains a broken character`,
+    })
+    .transform((name) => (name !== null && hasVisibleCharacter(name) ? name : null));
 }
 
 /** A place's name: required, with at least one character a driver can see. */

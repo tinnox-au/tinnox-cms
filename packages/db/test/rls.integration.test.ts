@@ -68,6 +68,11 @@ const TENANT_TABLES = [
   'play_batch',
   'play_record',
   'licence_grant',
+  'wayfinding_map',
+  'wayfinding_map_version',
+  'wayfinding_link',
+  'wayfinding_closure',
+  'wayfinding_link_day',
 ] as const;
 /**
  * Rows that `createOrg` gives one organisation, where that is not exactly one:
@@ -75,7 +80,9 @@ const TENANT_TABLES = [
  * layout has two zones, invites are requests nobody has made yet, alert episodes and
  * addresses come from the alert check and an Admin, TINNOX staff assign a display to an
  * update channel, emergency messages are sent by an Admin and acknowledged by a player,
- * play batches and their records come from a player, and TINNOX staff grant a licence.
+ * play batches and their records come from a player, TINNOX staff grant a licence, and an
+ * organisation has no wayfinding map, version, link, closure or count of opens until it
+ * makes one.
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   player_registration: 0,
@@ -92,6 +99,11 @@ const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   play_batch: 0,
   play_record: 0,
   licence_grant: 0,
+  wayfinding_map: 0,
+  wayfinding_map_version: 0,
+  wayfinding_link: 0,
+  wayfinding_closure: 0,
+  wayfinding_link_day: 0,
 };
 const LOCKED_TABLES = [
   'session',

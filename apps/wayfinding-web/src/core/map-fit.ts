@@ -21,6 +21,9 @@ export interface Insets {
 /** The margin left around what is fitted, inside the part that can be seen. */
 export const FIT_MARGIN = 24;
 
+/** More room at each side of a fitted route: half the width of the name under its start or end. */
+export const ROUTE_SIDE_ROOM = 28;
+
 /** How near an edge a cover must reach to count as lying along it. */
 const EDGE = 24;
 

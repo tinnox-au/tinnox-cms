@@ -121,6 +121,22 @@
 }
 
 /*
+ * On a phone the words leave the row (`.tx-visually-hidden-phone`, base.css; they stay the
+ * select's name), as on Playlists, and sort, the view toggle and refresh keep one line: where
+ * even that is too wide (a 320 px phone with the page's scrollbar), the select gives up width
+ * and cuts its choice with an ellipsis rather than leave refresh alone on a line below.
+ */
+@media (max-width: 479px) {
+  .tx-media-library__view {
+    flex-wrap: nowrap;
+  }
+
+  .tx-media-library__sort {
+    min-inline-size: 0;
+  }
+}
+
+/*
  * 40 px, like the view toggle and refresh beside it. forms.css says the same for a compact
  * select in .tx-filter-row and .tx-toolbar__end; this page's view group is neither.
  */
@@ -232,6 +248,27 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+/*
+ * In a phone-narrow table the name column is about 100 to 150 px wide, so the full note turned
+ * one row into a ribbon of ten lines. There the row takes the tile's treatment: the explanation
+ * on two lines (assistive technology still reads all of it) and the code on its own line; the
+ * inspection detail, and the dot that joined it to the code, are left to the details page.
+ */
+@container tx-table (max-width: 479px) {
+  .tx-media-library__failure-message {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .tx-media-library__failure-dot,
+  .tx-media-library__failure-detail {
+    display: none;
+  }
 }
 
 .tx-media-library__tile-meta {

@@ -113,7 +113,7 @@ describe('GET /api/session: the licence summary', () => {
     const { licence: summary } = session;
     expect(summary).toMatchObject({
       state: 'active',
-      screens: { limit: FIXTURE_LICENCE_SCREENS, inUse: 0 },
+      screens: { limit: FIXTURE_LICENCE_SCREENS, inUse: 0, drop: null },
       lockedSince: null,
     });
     expect(summary.licences).toHaveLength(1);
@@ -129,7 +129,7 @@ describe('GET /api/session: the licence summary', () => {
     const org = await createOrg('Licence summary, try-out', { tryOut: true });
     expect(await licenceOf(await signIn(t, org))).toEqual({
       state: 'tryout',
-      screens: { limit: 0, inUse: 0 },
+      screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: null,
       licences: [],
@@ -145,7 +145,7 @@ describe('GET /api/session: the licence summary', () => {
     await arrange(org, [ended, voided, upcoming]);
     expect(await licenceOf(await signIn(t, org))).toEqual({
       state: 'locked',
-      screens: { limit: 0, inUse: 0 },
+      screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: iso(ended.endsAt),
       licences: [
@@ -193,7 +193,7 @@ describe('GET /api/session: the licence summary', () => {
     try {
       expect(await licenceOf(operator)).toEqual({
         state: 'locked',
-        screens: { limit: 0, inUse: 0 },
+        screens: { limit: 0, inUse: 0, drop: null },
         activeUntil: null,
         lockedSince: iso(only.endsAt),
         licences: [
@@ -219,10 +219,10 @@ describe('GET /api/session: the licence summary', () => {
     const display = await createDisplay(owner, paired);
     await pairPlayer(t, owner, display.id);
     const own = await licenceOf(owner);
-    expect(own.screens).toEqual({ limit: FIXTURE_LICENCE_SCREENS, inUse: 1 });
+    expect(own.screens).toEqual({ limit: FIXTURE_LICENCE_SCREENS, inUse: 1, drop: null });
 
     const theirs = await licenceOf(await signIn(t, other));
-    expect(theirs.screens).toEqual({ limit: FIXTURE_LICENCE_SCREENS, inUse: 0 });
+    expect(theirs.screens).toEqual({ limit: FIXTURE_LICENCE_SCREENS, inUse: 0, drop: null });
     const ownNumbers = own.licences.map((item) => item.number);
     const theirNumbers = theirs.licences.map((item) => item.number);
     expect(ownNumbers).toHaveLength(1);
@@ -242,7 +242,7 @@ describe('GET /api/session: the licence summary', () => {
     const summary = await licenceOf(await signIn(t, org));
     expect(summary).toMatchObject({
       state: 'active',
-      screens: { limit: 7, inUse: 0 },
+      screens: { limit: 7, inUse: 0, drop: null },
       activeUntil: iso(counting.endsAt),
       lockedSince: null,
     });
@@ -290,7 +290,7 @@ describe('GET /api/session: the licence summary', () => {
       'screens',
       'state',
     ]);
-    expect(Object.keys(summary.screens).sort()).toEqual(['inUse', 'limit']);
+    expect(Object.keys(summary.screens).sort()).toEqual(['drop', 'inUse', 'limit']);
     expect(summary.licences).toHaveLength(1);
     for (const item of summary.licences) {
       expect(Object.keys(item).sort()).toEqual([

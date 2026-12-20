@@ -82,6 +82,56 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
         ? []
         : [{ name: `licenceBannerWords.${name}.ask`, guided: words.ask }]),
     ]),
+    // The parked screens' notices (features/displays/list/ScreenLicencesLine.tsx and the Licence
+    // page read `line` by screen.pair and `ask` by member.manage; a Viewer gets the fact alone;
+    // docs/licence-parked-screens-design.md sections 3.9 and 3.10), one screen and several.
+    ...(
+      [
+        [
+          'over, one',
+          tables.parkingWords.over(
+            '2',
+            '1 screen licence',
+            'The screen added last is parked',
+            true,
+          ),
+        ],
+        [
+          'over',
+          tables.parkingWords.over(
+            '37',
+            '20 screen licences',
+            'The 17 screens added last are parked',
+            false,
+          ),
+        ],
+        [
+          'coming, one',
+          tables.parkingWords.coming(
+            '3 March 2027',
+            '20 screen licences',
+            '21',
+            'the screen added last',
+            true,
+            ': Bar from 3 March 2027',
+          ),
+        ],
+        [
+          'coming',
+          tables.parkingWords.coming(
+            '3 March 2027',
+            '20 screen licences',
+            '25',
+            'the 5 screens added last',
+            false,
+            '; the Screens page names them',
+          ),
+        ],
+      ] as const
+    ).flatMap(([name, words]) => [
+      { name: `parkingWords.${name}.line`, guided: words.line },
+      { name: `parkingWords.${name}.ask`, guided: words.ask },
+    ]),
     // A colour pair that does not contrast.
     { name: 'contrastGuidance', guided: contrastGuidance('#777777', '#ffffff') ?? { fact: '' } },
   ];

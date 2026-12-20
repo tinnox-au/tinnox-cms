@@ -143,6 +143,19 @@ export function labelDetail(
   return Math.min(wide, high) < BADGE_MIN_PX ? 'none' : 'full';
 }
 
+/** A level with no more places than this is sparse: a yard with a gate, a dock and an office. */
+export const SPARSE_LEVEL_PLACES = 12;
+
+/**
+ * The detail on a level of `placeCount` places. The zoom rules above are sized for a floor of
+ * shops; a yard some hundreds of metres across opens zoomed far out of them, and would show no
+ * gate or dock at all. So on a sparse level a marker the zoom would hide shows its symbol, and
+ * `declutter` keeps any two from overlapping.
+ */
+export function detailOnLevel(detail: LabelDetail, placeCount: number): LabelDetail {
+  return detail === 'none' && placeCount <= SPARSE_LEVEL_PLACES ? 'badge' : detail;
+}
+
 /** A label as the page measured it: its name's box, and the whole label's height. */
 export interface MeasuredLabel {
   /** The name's content width (its longest word, when one is wider than its box). */
@@ -220,6 +233,37 @@ export function declutter(spots: readonly Spot[], gapPx = SYMBOL_GAP_PX): Set<st
     }
   }
   return hidden;
+}
+
+/** A tap this close to a marker's middle, in pixels, is a tap on it (a 44 px target). */
+export const TAP_REACH_PX = 22;
+
+/**
+ * The marker a tap at (x, y) lands on: the nearest within `reachPx`, the lower rank, then the
+ * lower id, when two are as near. Null when the tap is on none.
+ */
+export function spotAt(
+  spots: readonly Spot[],
+  x: number,
+  y: number,
+  reachPx = TAP_REACH_PX,
+): string | null {
+  let best: Spot | null = null;
+  let bestAway = reachPx;
+  for (const spot of spots) {
+    const away = Math.hypot(spot.x - x, spot.y - y);
+    if (away > bestAway) continue;
+    const better =
+      best === null ||
+      away < bestAway ||
+      spot.rank < best.rank ||
+      (spot.rank === best.rank && spot.id < best.id);
+    if (better) {
+      best = spot;
+      bestAway = away;
+    }
+  }
+  return best?.id ?? null;
 }
 
 /** What an amenity's marker shows: the same three steps, by zoom only. */

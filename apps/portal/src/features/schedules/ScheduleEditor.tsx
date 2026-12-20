@@ -19,7 +19,6 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { guidanceText, SCHEDULE_DEFAULT_HINT } from '../../lib/guidance.ts';
-import { formatTimestamp } from '../../lib/format.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
@@ -420,8 +419,8 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
                   <Fact label="Screens" testId="schedule-fact-screens">
                     {assignedScreensLabel(saved.assignedDisplayCount)}
                   </Fact>
-                  <Fact label="Created">{formatTimestamp(saved.createdAt)}</Fact>
-                  <Fact label="Updated">{formatTimestamp(saved.updatedAt)}</Fact>
+                  <Fact label="Created" time={saved.createdAt} />
+                  <Fact label="Updated" time={saved.updatedAt} />
                 </Facts>
               </div>
             </Card>

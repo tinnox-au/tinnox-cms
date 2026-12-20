@@ -122,6 +122,44 @@
   line-height: 18px;
 }
 
+/*
+ * Time on screen: the figure on one line, and under it the notes that qualify it ("Also 12 min
+ * while an emergency message was showing (not counted).") as sentences that wrap. The block is
+ * as wide as its longest line, up to a share of the card, so a note never makes the table wider
+ * than its card or pushes a column out: a numeric cell does not wrap (table.css), and one note
+ * on a line made the column about 420 px, which scrolled the table sideways on a tablet and
+ * cost one screen's card its Last played column while the next card kept it. The rule is the
+ * same at every width: a note keeps one line wherever the share holds it (the 12 min note
+ * above, about 420 px, from a card of about 1170 px), so no break point hangs on how long one
+ * note is. The block sits at the cell's end like the figure; a wrapped note keeps a straight
+ * start edge.
+ */
+.tx-playback-time {
+  display: inline-grid;
+  inline-size: max-content;
+  max-inline-size: 36cqi;
+  text-align: start;
+}
+
+.tx-playback-time__total {
+  justify-self: end;
+}
+
+.tx-playback-time__apart {
+  white-space: normal;
+  text-wrap: pretty;
+}
+
+/*
+ * In a phone-narrow table the item's name needs the width: the notes take no share of the card
+ * and wrap in the width the figure and the column's header give them.
+ */
+@container tx-table (max-width: 479px) {
+  .tx-playback-time {
+    inline-size: auto;
+  }
+}
+
 /* ---------- One screen of the "Screen and item" view ---------- */
 
 .tx-playback-screen__name {
@@ -156,22 +194,6 @@
 .tx-playback-screen .tx-table :is(th, td):last-child,
 .tx-playback-screen .tx-table[data-drop='3'] :is(th, td):nth-last-child(2) {
   padding-inline-end: var(--s-6);
-}
-
-/*
- * On a phone, Time on screen takes a share of the card and its notes ("Also 12 min under an
- * emergency message (not counted).") wrap inside it; the figure itself stays on one line.
- * A numeric cell does not wrap (table.css), so one note on a line made the column about
- * 440 px, and the table scrolled sideways at 390 px.
- */
-@container tx-table (max-width: 479px) {
-  .tx-playback-screen .tx-table :is(th, td):nth-last-child(2) {
-    inline-size: 36cqi;
-  }
-
-  .tx-playback-screen .tx-playback-time__apart {
-    white-space: normal;
-  }
 }
 
 .tx-playback-item-icon {

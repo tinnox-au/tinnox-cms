@@ -8,11 +8,13 @@ import {
   LICENCE_STATUS_LABELS,
   LICENCE_STATUS_TONES,
   licenceStateLine,
-  OVER_LIMIT_TEXT,
-  overScreenLimit,
+  parkedCount,
+  parkedNotice,
+  parkingSoonSummary,
   screensInUseText,
   screensLabel,
 } from '../../lib/licence.ts';
+import { formatCount } from '../../lib/dashboard.ts';
 import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import {
@@ -26,6 +28,7 @@ import {
   type DataTableColumn,
 } from '../../ui/index.ts';
 import { MonitorCheck } from '../../ui/icons.ts';
+import { ParkingText } from '../shared/ParkingText.tsx';
 
 /**
  * The days of a void licence: it never counted (staff voided a mistake), so it has neither a
@@ -88,6 +91,10 @@ const COLUMNS: readonly DataTableColumn<LicenceSummaryItem>[] = [
 export function LicencePage() {
   const { licence } = useSession();
   const capped = licence.licences.length >= LICENCE_SUMMARY_MAX;
+  // Parked screens (docs/licence-parked-screens-design.md sections 3.9 and 3.10).
+  const parked = parkedCount(licence);
+  const over = parkedNotice(licence);
+  const soon = parkingSoonSummary(licence);
   return (
     <Page title="Licence">
       <div className="tx-stack" data-testid="licence-page">
@@ -101,10 +108,20 @@ export function LicencePage() {
             </Fact>
             <Fact label="Screens" testId="licence-screens">
               {screensInUseText(licence.screens)}
+              {parked > 0 && ` (${formatCount(parked)} parked)`}
             </Fact>
           </Facts>
           <p data-testid="licence-state-line">{licenceStateLine(licence)}</p>
-          {overScreenLimit(licence) && <p data-testid="licence-over-limit">{OVER_LIMIT_TEXT}</p>}
+          {over !== null && (
+            <p data-testid="licence-over-limit">
+              <ParkingText words={over} />
+            </p>
+          )}
+          {soon !== null && (
+            <p data-testid="licence-parking-soon">
+              <ParkingText words={soon} />
+            </p>
+          )}
         </Card>
 
         <section className="tx-stack" aria-labelledby="licence-list-title">

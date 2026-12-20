@@ -362,6 +362,7 @@ const PATCH_METHODS = [
   'patchWebPage',
   'patchMember',
   'renameFolder',
+  'patchWayfindingMap',
 ] as const;
 const sentByPatch = () =>
   PATCH_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);

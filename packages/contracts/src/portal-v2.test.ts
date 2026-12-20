@@ -139,6 +139,8 @@ const statusView = (o: Record<string, unknown> = {}) => ({
   staleAfterSeconds: 60,
   errors: [],
   summary: 'unpaired',
+  parked: false,
+  parkedFrom: null,
   asOf: NOW,
   ...o,
 });
@@ -850,6 +852,19 @@ describe('displays', () => {
     expect(ok(DisplayPatchSchema, { assignedLayout: { id: U(80), name: 'Band' } })).toBe(false);
   });
 
+  it('says of each display whether it is parked, and from when it will be (parked screens, sections 3.1 and 3.10)', () => {
+    const list = (view: Record<string, unknown>) =>
+      ok(DeliveryStatusListResponseSchema, { items: [view] });
+    expect(list(statusView({ parked: true }))).toBe(true);
+    expect(list(statusView({ parkedFrom: NOW }))).toBe(true);
+    expect(list(statusView({ parked: 'yes' }))).toBe(false);
+    expect(list(statusView({ parkedFrom: 'next week' }))).toBe(false);
+    const { parked: _parked, ...withoutParked } = statusView();
+    const { parkedFrom: _from, ...withoutFrom } = statusView();
+    expect(list(withoutParked)).toBe(false);
+    expect(list(withoutFrom)).toBe(false);
+  });
+
   it('lists the status of every display', () => {
     expect(ok(DeliveryStatusListResponseSchema, { items: [] })).toBe(true);
     expect(
@@ -1513,7 +1528,10 @@ describe('errors and routes', () => {
       expect(typeof build, key).toBe('function');
       const pattern = routes[key] as string;
       const built = (build as (id: string, n: number) => string)(U(7), 2);
-      expect(built, key).toBe(pattern.replace(/:[A-Za-z]+/, U(7)).replace(/:n(?=$|\/)/, '2'));
+      // The second parameter, `:n` of a document page or `:versionId` of a map version, gets 2.
+      expect(built, key).toBe(
+        pattern.replace(/:[A-Za-z]+/, U(7)).replace(/:(n|versionId)(?=$|\/)/, '2'),
+      );
     }
   });
 });

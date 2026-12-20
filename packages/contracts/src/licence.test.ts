@@ -16,6 +16,7 @@ import {
   LICENCE_STATUSES,
   LICENCE_SCREENS_MAX,
   LICENCE_SUMMARY_MAX,
+  LICENCE_DROP_NOTICE_DAYS,
   LICENCE_TERM_MAX_DAYS,
   LICENCE_END_HOWS,
   LicenceEndAuditDetailSchema,
@@ -41,7 +42,7 @@ const ITEM = {
 
 const SUMMARY: LicenceSummary = {
   state: 'active',
-  screens: { limit: 120, inUse: 37 },
+  screens: { limit: 120, inUse: 37, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
   licences: [ITEM],
@@ -139,7 +140,7 @@ describe('licence summary', () => {
     expect(
       ok(LicenceSummarySchema, {
         state: 'tryout',
-        screens: { limit: 0, inUse: 0 },
+        screens: { limit: 0, inUse: 0, drop: null },
         activeUntil: null,
         lockedSince: null,
         licences: [],
@@ -167,9 +168,15 @@ describe('licence summary', () => {
   });
 
   it('refuses a negative or fractional count', () => {
-    expect(ok(LicenceSummarySchema, { ...SUMMARY, screens: { limit: -1, inUse: 0 } })).toBe(false);
-    expect(ok(LicenceSummarySchema, { ...SUMMARY, screens: { limit: 1, inUse: -1 } })).toBe(false);
-    expect(ok(LicenceSummarySchema, { ...SUMMARY, screens: { limit: 1.5, inUse: 0 } })).toBe(false);
+    expect(
+      ok(LicenceSummarySchema, { ...SUMMARY, screens: { limit: -1, inUse: 0, drop: null } }),
+    ).toBe(false);
+    expect(
+      ok(LicenceSummarySchema, { ...SUMMARY, screens: { limit: 1, inUse: -1, drop: null } }),
+    ).toBe(false);
+    expect(
+      ok(LicenceSummarySchema, { ...SUMMARY, screens: { limit: 1.5, inUse: 0, drop: null } }),
+    ).toBe(false);
   });
 
   it('refuses an unknown state, status or plan', () => {
@@ -219,6 +226,27 @@ describe('licence summary', () => {
     ).toBe(false);
   });
 
+  it('announces the next drop that would park screens: an instant and a limit of at least 1 (parked screens, section 3.10)', () => {
+    expect(LICENCE_DROP_NOTICE_DAYS).toBe(14);
+    const drop = (value: unknown) => ({
+      ...SUMMARY,
+      screens: { limit: 25, inUse: 25, drop: value },
+    });
+    expect(ok(LicenceSummarySchema, drop({ at: '2027-03-11T13:00:00.000Z', limit: 20 }))).toBe(
+      true,
+    );
+    expect(ok(LicenceSummarySchema, drop(null))).toBe(true);
+    expect(ok(LicenceSummarySchema, drop({ at: '2027-03-11T13:00:00.000Z', limit: 0 }))).toBe(
+      false,
+    );
+    expect(ok(LicenceSummarySchema, drop({ at: 'soon', limit: 20 }))).toBe(false);
+    expect(
+      ok(LicenceSummarySchema, drop({ at: '2027-03-11T13:00:00.000Z', limit: 20, ids: [] })),
+    ).toBe(false);
+    // Required: a summary that leaves it out is refused.
+    expect(ok(LicenceSummarySchema, { ...SUMMARY, screens: { limit: 25, inUse: 25 } })).toBe(false);
+  });
+
   it(`lists at most ${LICENCE_SUMMARY_MAX} licences`, () => {
     const many = (n: number) => ({ ...SUMMARY, licences: Array.from({ length: n }, () => ITEM) });
     expect(ok(LicenceSummarySchema, many(LICENCE_SUMMARY_MAX))).toBe(true);
@@ -239,8 +267,9 @@ describe('the licence at upload, publish and push (spec 6.3)', () => {
   const SENTENCE =
     'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.';
 
-  it('makes licence_required a publish rejection code, the last of the closed list', () => {
-    expect(PUBLISH_REJECTION_CODES.at(-1)).toBe('licence_required');
+  it('makes licence_required a publish rejection code, before screen_parked at the end of the closed list', () => {
+    expect(PUBLISH_REJECTION_CODES.slice(-2)).toEqual(['licence_required', 'screen_parked']);
+    expect(ok(PublishRejectionCodeSchema, 'screen_parked')).toBe(true);
     expect(new Set(PUBLISH_REJECTION_CODES).size).toBe(PUBLISH_REJECTION_CODES.length);
     expect(ok(PublishRejectionCodeSchema, 'licence_required')).toBe(true);
     expect(ok(PublishRejectionCodeSchema, 'licence_limit_reached')).toBe(false);

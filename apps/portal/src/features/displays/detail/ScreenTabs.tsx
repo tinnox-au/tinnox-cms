@@ -89,7 +89,7 @@ export function ScreenTabs(props: ScreenTabsProps) {
         onChange={(id) => {
           if (isOpenTab(id)) onTab(id);
         }}
-        className="tx-screen-detail-tabs__list"
+        className="tx-screen-detail-tabs__tabs"
       />
       <TabPanel tabs="screen-detail" tab={tab} className="tx-screen-detail-tabs__panel">
         <TabContent {...props} />

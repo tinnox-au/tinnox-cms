@@ -30,6 +30,7 @@ umask 077
 : "${TINNOX_TAG:?the commit to release is required}"
 : "${PORTAL_HOST:?the portal host name is required}"
 : "${PLAYER_HOST:?the player host name is required}"
+: "${MAP_HOST:?the map host name is required}"
 
 # Systems Manager starts commands without HOME; Docker finds the registry sign-in helper
 # through it (set in the server set-up).
@@ -91,7 +92,7 @@ export API_IMAGE="$TINNOX_REGISTRY/tinnox-cms/api:$TINNOX_TAG"
 export WEB_IMAGE="$TINNOX_REGISTRY/tinnox-cms/web:$TINNOX_TAG"
 export WORKER_IMAGE="$TINNOX_REGISTRY/tinnox-cms/media-worker:$TINNOX_TAG"
 readonly RELEASE_IMAGE="$TINNOX_REGISTRY/tinnox-cms/release:$TINNOX_TAG"
-export PORTAL_HOST PLAYER_HOST API_ENV_FILE
+export PORTAL_HOST PLAYER_HOST MAP_HOST API_ENV_FILE
 
 # The settings file is read by Docker Compose, which treats quotes, "$", "#", a backslash
 # and spaces in a value specially. Rather than quote, a value may only contain characters

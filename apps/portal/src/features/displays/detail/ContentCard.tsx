@@ -21,7 +21,7 @@ import {
 } from '../../../lib/assignedContent.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { pushRowFor } from '../../../lib/screenDetail.ts';
-import { presentPushState, pushIssueText } from '../../../lib/screenStatusPush.ts';
+import { isParkedPlanRow, presentPushRow, pushIssueText } from '../../../lib/screenStatusPush.ts';
 import type { WriteErrorWords } from '../../../lib/writeFailure.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import {
@@ -446,11 +446,15 @@ function PushStatePart({ displayId }: { readonly displayId: string }) {
 
   let body;
   if (row !== null) {
-    const presentation = presentPushState(row.state);
+    const presentation = presentPushRow(row);
     body = (
       <>
         <p className="tx-screen-detail-pushstate__line">
-          <PushStatePill state={row.state} testId="screen-detail-push-state" />
+          <PushStatePill
+            state={row.state}
+            parked={isParkedPlanRow(row)}
+            testId="screen-detail-push-state"
+          />
           {row.lastPushedAt !== null && (
             <span className="tx-screen-detail-note">
               Last pushed {formatTimestamp(row.lastPushedAt)}

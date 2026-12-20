@@ -64,29 +64,13 @@
   color: inherit;
 }
 
-/* Row 2: the tag chips take the room and wrap among themselves; the view controls keep the end. */
+/*
+ * Row 2: the tag chips take the room and wrap among themselves; the view controls keep the end
+ * of the row at every width (section 7, item 2), so on a phone a short run of tags does not
+ * leave them a line of their own.
+ */
 .tx-screens-tags {
   flex: 1 1 0;
-}
-
-@media (max-width: 639px) {
-  .tx-screens-tags {
-    flex-basis: 100%;
-  }
-
-  /*
-   * On a phone Add screen follows the search in the markup (ScreensList.tsx): the search takes
-   * what the button leaves of the first line, and the status track always starts the next.
-   * Without the button (a Viewer) the search has the line to itself.
-   */
-  .tx-screens .tx-filter-row__filters > .tx-search {
-    flex: 1 1 0;
-    inline-size: auto;
-  }
-
-  .tx-screens .tx-screens-status {
-    flex-basis: 100%;
-  }
 }
 
 /* ---------- Content: the assigned playlist and its push marker ---------- */

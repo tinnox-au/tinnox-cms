@@ -20,10 +20,12 @@ import type { AppContext } from './context.ts';
 import { purgePlayRecords, runHousekeeping } from './housekeeping.ts';
 import { createLogger } from './logger.ts';
 import { createMailer, type Mailer } from './mail.ts';
+import { MapOpenCounts, writeMapOpenCounts } from './map-counts.ts';
 import { MediaPipeline } from './media/pipeline.ts';
 
 const HOUSEKEEPING_INTERVAL_MS = 60 * 60 * 1000;
 const ALERT_INTERVAL_MS = 60 * 1000;
+const MAP_COUNTS_INTERVAL_MS = 60 * 1000;
 
 async function main(): Promise<void> {
   let config: AppConfig;
@@ -91,6 +93,7 @@ async function main(): Promise<void> {
     idp: createIdentityProvider(config),
     media,
     mail: createMailer(config.mail),
+    mapOpens: new MapOpenCounts(),
     now,
   };
 
@@ -158,19 +161,49 @@ async function main(): Promise<void> {
     });
   };
 
+  // The count of map link opens (map-counts.ts): once a minute, what the public map route
+  // counted in memory is added to each link's row of the day. A self-rescheduling loop, so runs
+  // never overlap in this process; other instances add their own counts to the same rows.
+  let mapCountsTimer: NodeJS.Timeout | undefined;
+  let mapCountsRun: Promise<void> = Promise.resolve();
+  const writeMapCounts = (): Promise<void> =>
+    writeMapOpenCounts({
+      db,
+      counts: ctx.mapOpens,
+      onError: (error) => logger.error({ err: error }, 'map open counts were not written'),
+    }).then(
+      (result) => {
+        if (result.failed + result.lost > 0) logger.warn(result, 'map open counts written in part');
+      },
+      (error: unknown) => logger.error({ err: error }, 'map open count failed'),
+    );
+  const mapCountsLoop = (): void => {
+    mapCountsTimer = setTimeout(() => {
+      mapCountsRun = writeMapCounts();
+      void mapCountsRun.then(() => {
+        if (!closing) mapCountsLoop();
+      });
+    }, MAP_COUNTS_INTERVAL_MS);
+    mapCountsTimer.unref();
+  };
+
   const shutdown = async (signal: string): Promise<void> => {
     if (closing) return;
     closing = true;
     logger.info({ signal }, 'shutting down');
     clearInterval(housekeepingTimer);
     clearTimeout(alertTimer);
+    clearTimeout(mapCountsTimer);
     // Do not wait for ever on open connections.
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
     try {
       // The alert run stops claiming at its next organisation (shouldStop); the e-mails it has
       // already claimed get the shutdown budget alongside closing the server.
-      await Promise.all([alertRun, app.close(), media.stop()]);
+      await Promise.all([alertRun, mapCountsRun, app.close(), media.stop()]);
+      // Once the listener is closed no open is being counted: write what the last minute
+      // counted, so a restart loses none (map-counts.ts says what a crash loses).
+      await writeMapCounts();
       await db.end();
       process.exit(0);
     } catch (error) {
@@ -193,6 +226,7 @@ async function main(): Promise<void> {
   await media.start();
   await app.listen({ host: config.host, port: config.port });
   void housekeeping();
+  mapCountsLoop();
   if (ctx.mail === null) logger.warn('SMTP_HOST is not set: e-mail alerts are off');
   else alertLoop(ctx.mail);
   if (config.nodeEnv !== 'production') {

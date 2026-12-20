@@ -254,7 +254,7 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
                   </span>
                   <span className="tx-playlists-list__result-end">
                     {state !== undefined ? (
-                      <PushStatePill state={state} />
+                      <PushStatePill state={state} parked={pushView.parkedIds.has(item.id)} />
                     ) : push.planError === null ? (
                       <>
                         <Skeleton variant="pill" width="112px" height="24px" />

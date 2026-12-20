@@ -130,10 +130,20 @@ export function playlistLengthLabel(totalDurationMs: number): string {
   return formatClock(totalDurationMs) ?? '0:00';
 }
 
+/** A playlist's measures as separate facts: ["3 items", "0:45"], or ["No items"]. */
+export function playlistSummaryParts(
+  playlist: Pick<PlaylistSummaryDto, 'itemCount' | 'totalDurationMs'>,
+): string[] {
+  if (playlist.itemCount === 0) return ['No items'];
+  return [
+    playlistItemCountLabel(playlist.itemCount),
+    playlistLengthLabel(playlist.totalDurationMs),
+  ];
+}
+
 /** One line under a playlist's name: "3 items · 0:45". */
 export function playlistSummaryLabel(
   playlist: Pick<PlaylistSummaryDto, 'itemCount' | 'totalDurationMs'>,
 ): string {
-  if (playlist.itemCount === 0) return 'No items';
-  return `${playlistItemCountLabel(playlist.itemCount)} · ${playlistLengthLabel(playlist.totalDurationMs)}`;
+  return playlistSummaryParts(playlist).join(' · ');
 }

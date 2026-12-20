@@ -159,6 +159,7 @@ say "Environment $environment, account $(aws sts get-caller-identity --query Acc
 instance=$(output_of "$STACK" ServerInstanceId)
 portal_origin=$(output_of "$STACK" PortalOrigin)
 player_origin=$(output_of "$STACK" PlayerOrigin)
+map_origin=$(output_of "$STACK" MapOrigin)
 database_host=$(output_of "$STACK-database" DatabaseHost)
 database_port=$(output_of "$STACK-database" DatabasePort)
 master_secret=$(output_of "$STACK-database" MasterUserSecretArn)
@@ -256,9 +257,10 @@ put_plain "$PARAMETERS/api/OIDC_CLIENT_ID" "$client_id"
 put_plain "$PARAMETERS/api/API_PUBLIC_ORIGIN" "$portal_origin"
 put_plain "$PARAMETERS/api/PORTAL_ORIGIN" "$portal_origin"
 put_plain "$PARAMETERS/api/PLAYER_ORIGIN" "$player_origin"
+put_plain "$PARAMETERS/api/MAP_ORIGIN" "$map_origin"
 put_plain "$PARAMETERS/api/OIDC_REDIRECT_URI" "$portal_origin/api/auth/callback"
 put_plain "$PARAMETERS/api/OIDC_POST_LOGOUT_REDIRECT_URI" "$portal_origin/"
-say 'Wrote the sign-in settings and the three origins.'
+say 'Wrote the sign-in settings and the four origins.'
 
 # The API does not start in production without a statement of what proves the second
 # factor. Until a real token has been read (README.md, section 5), ask for "mfa" in the

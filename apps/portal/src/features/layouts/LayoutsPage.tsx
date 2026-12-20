@@ -82,6 +82,9 @@ export function LayoutsPage() {
   };
 
   const now = new Date();
+  // Columns of one priority leave together, and the kit has three steps for four columns, so
+  // the two least telling (Band, Updated) share the first. Main zone and Screens then leave one
+  // at a time: a phone keeps whether the layout is on a screen.
   const columns: readonly DataTableColumn<LayoutDto>[] = [
     {
       id: 'name',
@@ -105,7 +108,7 @@ export function LayoutsPage() {
       id: 'playlist',
       header: 'Main zone',
       sortable: true,
-      priority: 2,
+      priority: 3,
       cell: (layout) => {
         const main = layout.zones[0]?.playlist;
         return main === undefined ? null : (
@@ -120,7 +123,7 @@ export function LayoutsPage() {
       header: 'Band',
       sortable: true,
       nowrap: true,
-      priority: 3,
+      priority: 4,
       cell: (layout) => bandLabel(layout),
     },
     {
@@ -273,7 +276,9 @@ export function LayoutsPage() {
               onClick={refresh}
               data-testid="layouts-refresh"
             />
-            {canCreate && createButton('md')}
+            {/* Only once the list is known: an empty list swaps this row for the empty state's own
+            button, and a press on this one, focused while loading, would land on nothing. */}
+            {canCreate && ready && createButton('md')}
           </div>
         </div>
 

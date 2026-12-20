@@ -24,7 +24,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const ACTIVE_LICENCE: LicenceSummary = {
   state: 'active',
-  screens: { limit: 10, inUse: 0 },
+  screens: { limit: 10, inUse: 0, drop: null },
   activeUntil: '2036-06-30T14:00:00.000Z',
   lockedSince: null,
   licences: [
@@ -42,7 +42,7 @@ export const ACTIVE_LICENCE: LicenceSummary = {
 /** A try-out: no licence has counted. The API lists none (or only upcoming or void ones). */
 export const TRYOUT_LICENCE: LicenceSummary = {
   state: 'tryout',
-  screens: { limit: 0, inUse: 0 },
+  screens: { limit: 0, inUse: 0, drop: null },
   activeUntil: null,
   lockedSince: null,
   licences: [],
@@ -54,7 +54,7 @@ export const TRYOUT_LICENCE: LicenceSummary = {
  */
 export const LOCKED_LICENCE: LicenceSummary = {
   state: 'locked',
-  screens: { limit: 0, inUse: 3 },
+  screens: { limit: 0, inUse: 3, drop: null },
   activeUntil: null,
   lockedSince: '2028-06-30T14:00:00.000Z',
   licences: [
@@ -84,7 +84,7 @@ export const LOCKED_LICENCE: LicenceSummary = {
 export const ENDING_SOON_LICENCE: LicenceSummary = {
   ...LOCKED_LICENCE,
   state: 'active',
-  screens: { limit: 120, inUse: 37 },
+  screens: { limit: 120, inUse: 37, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
   licences: [
@@ -144,7 +144,7 @@ export const BOOKED_TRYOUT_LICENCE: LicenceSummary = withUpcoming(TRYOUT_LICENCE
 /** Active and over its limit (a licence ended while more screens were connected; spec 9). */
 export const OVER_LIMIT_LICENCE: LicenceSummary = {
   ...ACTIVE_LICENCE,
-  screens: { limit: 20, inUse: 37 },
+  screens: { limit: 20, inUse: 37, drop: null },
 };
 
 /** The most licences the session lists (LICENCE_SUMMARY_MAX), all ended but the newest. */
@@ -179,7 +179,7 @@ export function sessionFor(
     csrfToken: 'csrf-token-test-aaaaaaaaaaaa',
     expiresAt: '2026-11-14T10:00:00.000Z',
     limits: DEFAULT_LIMITS,
-    features: { webPages: false },
+    features: { webPages: false, wayfinding: false },
     licence: ACTIVE_LICENCE,
     ...overrides,
   };

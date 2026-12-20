@@ -33,6 +33,7 @@ import {
   type DataTableColumn,
 } from '../../ui/index.ts';
 import { elementByTestId, rowByTestId } from '../shared/index.ts';
+import { WayfindingWayIn } from '../wayfinding/WayfindingWayIn.tsx';
 import { APP_TYPE_ICONS } from './appIcons.ts';
 import { CreateAppDialog } from './CreateAppDialog.tsx';
 import { DeleteAppDialog } from './DeleteAppDialog.tsx';
@@ -216,6 +217,7 @@ export function AppsPage() {
     return (
       <Page title="Apps">
         <div className="tx-stack" data-testid="apps-empty">
+          <WayfindingWayIn />
           {state.refreshError !== null && (
             <ErrorNotice
               error={state.refreshError}
@@ -239,6 +241,7 @@ export function AppsPage() {
   return (
     <Page title="Apps" subtitle={ready ? countLabel(apps.length, 'app') : undefined}>
       <div className="tx-stack">
+        <WayfindingWayIn />
         <div className="tx-filter-row">
           <div className="tx-filter-row__filters">
             <SearchField
@@ -273,7 +276,9 @@ export function AppsPage() {
               onClick={refresh}
               data-testid="apps-refresh"
             />
-            {canCreate && createButton('md')}
+            {/* Only once the list is known: an empty list swaps this row for the empty state's own
+            button, and a press on this one, focused while loading, would land on nothing. */}
+            {canCreate && ready && createButton('md')}
           </div>
         </div>
 

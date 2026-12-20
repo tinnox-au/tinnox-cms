@@ -21,6 +21,8 @@ import {
   deviceByTokenHash,
   poolAsTx,
   sessionByIdHash,
+  sha256,
+  wayfindingLinkByTokenHash,
 } from '../src/index.ts';
 import type { MigrationResult } from '../src/migrate.ts';
 import { databaseOn } from '../src/testing.ts';
@@ -53,6 +55,14 @@ import { DELETED_DISPLAY } from './levels/seed-0017.ts';
 import { DOCUMENT } from './levels/seed-0022.ts';
 import { WEB_PAGE } from './levels/seed-0024.ts';
 import { CREATED_BY, LICENCES } from './levels/seed-0026.ts';
+import {
+  DOCUMENT as MAP_DOCUMENT,
+  LINKS,
+  MAPS,
+  OPENS,
+  PUBLIC_DOCUMENT,
+  VERSIONS,
+} from './levels/seed-0027.ts';
 import { appPool } from './support.ts';
 
 /**
@@ -213,6 +223,11 @@ describe('the chain from 0004 to the newest migration', () => {
       session: 3,
       site: 7,
       tag: 2,
+      wayfinding_closure: 2,
+      wayfinding_link: 4,
+      wayfinding_link_day: 2,
+      wayfinding_map: 3,
+      wayfinding_map_version: 5,
     });
   });
 
@@ -667,15 +682,78 @@ describe('what each migration did to the seeded rows', () => {
       })),
     );
   });
+
+  it('0027 switches wayfinding on for no organisation from before it, and keeps what seed-0027 planted', async () => {
+    expect(await rows('SELECT id FROM organization WHERE wayfinding_enabled ORDER BY id')).toEqual([
+      { id: BEFORE_ALERTS_A.org },
+    ]);
+    expect(
+      await rows(
+        `SELECT id, org_id, site_id, published_version_id, deleted_at IS NOT NULL AS deleted
+         FROM wayfinding_map ORDER BY id`,
+      ),
+    ).toEqual([
+      {
+        id: MAPS.campus.id,
+        org_id: MAPS.campus.org,
+        site_id: MAPS.campus.site,
+        published_version_id: VERSIONS.current.id,
+        deleted: false,
+      },
+      {
+        id: MAPS.deleted.id,
+        org_id: MAPS.deleted.org,
+        site_id: null,
+        published_version_id: VERSIONS.ofDeleted.id,
+        deleted: true,
+      },
+      {
+        id: MAPS.switchedOff.id,
+        org_id: MAPS.switchedOff.org,
+        site_id: null,
+        published_version_id: VERSIONS.ofSwitchedOff.id,
+        deleted: false,
+      },
+    ]);
+    // The rows keep the exact bytes the seeder wrote: the documents are bytea, not jsonb.
+    expect(
+      await rows(
+        `SELECT id, org_id, map_id, published, document, public_document
+         FROM wayfinding_map_version ORDER BY id`,
+      ),
+    ).toEqual(
+      Object.values(VERSIONS).map((version) => ({
+        id: version.id,
+        org_id: version.org,
+        map_id: version.map,
+        published: version.published,
+        document: Buffer.from(MAP_DOCUMENT),
+        public_document: version.published ? Buffer.from(PUBLIC_DOCUMENT) : null,
+      })),
+    );
+    expect(
+      await rows(
+        "SELECT link_id, to_char(day, 'YYYY-MM-DD') AS day, org_id, opens FROM wayfinding_link_day ORDER BY day",
+      ),
+    ).toEqual(
+      OPENS.map(({ day, opens }) => ({
+        link_id: LINKS.gate.id,
+        day,
+        org_id: BEFORE_ALERTS_A.org,
+        opens,
+      })),
+    );
+  });
 });
 
 // The sec.* functions that look up a session and a device credential were replaced after 0004
 // (0010, 0013, 0015), so a row written at 0004 must still be read by today's versions, through
-// the wrappers the API calls, as tinnox_app.
-describe('rows of 0004 through the sec.* functions of the newest migration', () => {
+// the wrappers the API calls, as tinnox_app. And the link lookup of 0027 must find, among the
+// rows seed-0027 planted, the one link that answers and none of the others.
+describe('seeded rows through the sec.* functions of the newest migration', () => {
   const lookups = async <T>(work: (db: ReturnType<typeof poolAsTx>) => Promise<T>): Promise<T> => {
     if (db === undefined) throw new Error('beforeAll did not finish');
-    const pool = appPool('reads rows of 0004 through the newest sec.* functions', 1, db.appUrl);
+    const pool = appPool('reads seeded rows through the newest sec.* functions', 1, db.appUrl);
     try {
       return await work(poolAsTx(databaseOn(pool)));
     } finally {
@@ -706,5 +784,20 @@ describe('rows of 0004 through the sec.* functions of the newest migration', () 
       displayId: A4.published,
     });
     expect(byRegistration).toEqual({ orgId: A4.org, displayId: A4.published });
+  });
+
+  it('a link of seed-0027 resolves only while it is live, of a live published map, in an organisation switched on', async () => {
+    const [gate, revoked, ofDeleted, ofSwitchedOff] = await lookups(async (app) => [
+      await wayfindingLinkByTokenHash(app, sha256(LINKS.gate.token)),
+      await wayfindingLinkByTokenHash(app, sha256(LINKS.revoked.token)),
+      await wayfindingLinkByTokenHash(app, sha256(LINKS.ofDeleted.token)),
+      await wayfindingLinkByTokenHash(app, sha256(LINKS.ofSwitchedOff.token)),
+    ]);
+    expect(gate).toEqual({
+      orgId: BEFORE_ALERTS_A.org,
+      linkId: LINKS.gate.id,
+      mapId: MAPS.campus.id,
+    });
+    expect([revoked, ofDeleted, ofSwitchedOff]).toEqual([null, null, null]);
   });
 });

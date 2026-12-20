@@ -6,6 +6,7 @@
 export { Avatar, type AvatarProps } from './Avatar.tsx';
 export { Badge, type BadgeProps } from './Badge.tsx';
 export { Banner, type BannerProps, type BannerTone } from './Banner.tsx';
+export { BreakableText, type BreakableTextProps } from './BreakableText.tsx';
 export {
   BackLink,
   Breadcrumb,

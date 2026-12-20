@@ -60,12 +60,26 @@ function firstFocusable(root: Element | null): HTMLElement | null {
 }
 
 /**
+ * A search only narrows a list the person can scroll and tap. On a touch screen, focusing it
+ * when the dialog opens would raise the on-screen keyboard over that list and the footer, so
+ * the dialog keeps focus itself there. A field the person has to type into keeps it.
+ */
+function skippedOnTouch(target: HTMLElement): boolean {
+  return (
+    target instanceof HTMLInputElement &&
+    target.type === 'search' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+/**
  * A modal dialog with a title, a scrolling body and a footer, on the portal's modal surface
  * (`ModalSurface`: the native `<dialog>` opened with `showModal()`, with Tab kept inside,
  * Escape, the backdrop and the return of focus written there once).
  *
  * Focus on open goes to the first element marked `data-autofocus`, else the first control
- * in the body, else the first footer button, else the dialog itself. On close it returns
+ * in the body, else the first footer button, else the dialog itself; on a touch screen a search
+ * field is passed over for the dialog itself (see `skippedOnTouch`). On close it returns
  * to the element that had focus before; when that element has gone, to `returnFocus()` or
  * the page's `main` landmark (see `guardReturnedFocus`).
  */
@@ -127,12 +141,14 @@ export function Dialog({
       onClose={onClose}
       busy={held}
       returnFocus={returnFocus}
-      initialFocus={(dialog) =>
-        dialog.querySelector<HTMLElement>('[data-autofocus]') ??
-        firstFocusable(bodyRef.current) ??
-        firstFocusable(footerRef.current) ??
-        dialog
-      }
+      initialFocus={(dialog) => {
+        const target =
+          dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+          firstFocusable(bodyRef.current) ??
+          firstFocusable(footerRef.current) ??
+          dialog;
+        return skippedOnTouch(target) ? dialog : target;
+      }}
       className={cx('tx-dialog', size !== 'sm' && `tx-dialog--${size}`, className)}
       data-testid={testId}
       // The title is in the page whenever the dialog is open or fading out; once the content has

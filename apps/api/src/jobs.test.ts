@@ -144,7 +144,11 @@ describe('a change by a job on changeOrg (SCR-34)', () => {
   });
 
   it('states for each job the row of JOB_AUDIT, by name', () => {
-    expect(Object.keys(JOB_AUDIT).sort()).toEqual(['display_alerts', 'media_pipeline']);
+    expect(Object.keys(JOB_AUDIT).sort()).toEqual([
+      'display_alerts',
+      'media_pipeline',
+      'wayfinding_counts',
+    ]);
     for (const name of Object.keys(JOB_AUDIT) as JobName[]) {
       // Made by issueAuditStatement, as changePreOrg and changeOrgAsMigrator require (review).
       const row = JOB_AUDIT[name];
@@ -181,6 +185,8 @@ describe('the permit of a job comes from the entry of the jobs only (SCR-34)', (
       await changeAsJob(db, 'media_pipeline', ORG, () => Promise.resolve(1));
     };
     expect(cases).toBeTypeOf('function');
-    expectTypeOf(changeAsJob).parameter(1).toEqualTypeOf<'display_alerts' | 'media_pipeline'>();
+    expectTypeOf(changeAsJob)
+      .parameter(1)
+      .toEqualTypeOf<'display_alerts' | 'media_pipeline' | 'wayfinding_counts'>();
   });
 });

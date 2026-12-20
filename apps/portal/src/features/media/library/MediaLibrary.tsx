@@ -50,6 +50,7 @@ import type { RowDeleteMode } from '../../../lib/rowFocus.ts';
 import { pruneSelection, selectedRows, setMany } from '../../../lib/selection.ts';
 import { useCan, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
+import { useMediaQuery } from '../../../shell/useMediaQuery.ts';
 import {
   CloudUpload,
   Folder,
@@ -122,6 +123,9 @@ const STATUS_CHOICES: readonly { readonly status: MediaStatus; readonly label: s
   { status: 'failed', label: 'Failed' },
 ];
 
+/** Under 640 px Add media follows the search (styles/layout.css, the filter row). */
+const PHONE_QUERY = '(max-width: 639px)';
+
 const LIBRARY_PATHS = new Set(['/media', '/media/images', '/media/videos']);
 
 function loadMedia(signal: AbortSignal): Promise<MediaListResponse> {
@@ -148,6 +152,11 @@ const IGNORE_FILES = (): void => undefined;
 export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   const { limits } = useSession();
   const canWrite = useCan('content.write');
+  // On a phone Add media follows the search in the markup, so it shares the search's line and
+  // the status and tag chips get the next line whole; from 640 px it ends the row. As on
+  // Screens, the button is drawn anew when the window crosses 640 px, so if it has focus just
+  // then (a phone turned on its side), focus goes back to the page: accepted, as rare.
+  const phone = useMediaQuery(PHONE_QUERY);
   const canDeleteMedia = useCan('media.delete');
   const canDeleteFolder = useCan('content.delete');
   // Selection and the row menu exist only while one of their actions is left.
@@ -532,34 +541,41 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
               }}
               data-testid="media-library-search"
             />
-            <div
-              className="tx-media-library__statuses"
-              role="group"
-              aria-label="Status"
-              data-testid="media-library-status-filter"
-            >
-              {STATUS_CHOICES.map((choice) => (
-                <Chip
-                  key={choice.status}
-                  selected={query.statuses.includes(choice.status)}
-                  onToggle={(on) => {
-                    change({ statuses: toggleStatus(query.statuses, choice.status, on) });
-                  }}
-                >
-                  {choice.label}
-                </Chip>
-              ))}
+            {phone && addButton('md')}
+            {/*
+              On a phone the status and tag chips share one line that scrolls sideways (the
+              kit's chip rail) instead of stacking above the list.
+            */}
+            <div className="tx-chip-rail">
+              <div
+                className="tx-media-library__statuses"
+                role="group"
+                aria-label="Status"
+                data-testid="media-library-status-filter"
+              >
+                {STATUS_CHOICES.map((choice) => (
+                  <Chip
+                    key={choice.status}
+                    selected={query.statuses.includes(choice.status)}
+                    onToggle={(on) => {
+                      change({ statuses: toggleStatus(query.statuses, choice.status, on) });
+                    }}
+                  >
+                    {choice.label}
+                  </Chip>
+                ))}
+              </div>
+              <TagFilter
+                tags={tags}
+                selected={tagSelection}
+                onChange={(next) => {
+                  change({ tags: [...next] });
+                }}
+                testId="media-library-tag-filter"
+              />
             </div>
-            <TagFilter
-              tags={tags}
-              selected={tagSelection}
-              onChange={(next) => {
-                change({ tags: [...next] });
-              }}
-              testId="media-library-tag-filter"
-            />
           </div>
-          {canWrite && <div className="tx-filter-row__end">{addButton('md')}</div>}
+          {!phone && canWrite && <div className="tx-filter-row__end">{addButton('md')}</div>}
         </div>
 
         <div className="tx-media-library__browse">
@@ -598,7 +614,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
                 query.view === 'list' && 'tx-media-library__sort--list',
               )}
             >
-              Sort by
+              <span className="tx-visually-hidden-phone">Sort by</span>
               <Select
                 size="sm"
                 value={sortParam(query.sort)}

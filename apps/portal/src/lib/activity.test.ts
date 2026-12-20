@@ -99,6 +99,88 @@ describe('describeActivity', () => {
     ).toBe('Emergency message cleared');
   });
 
+  it('words the wayfinding map events from their closed details, with no name (CMS-116)', () => {
+    const MAP = ID(7);
+    const text = (change: Partial<AuditEventDto>) =>
+      describeActivity(event({ objectType: 'wayfinding_map', objectId: MAP, ...change }));
+    expect(text({ action: 'wayfinding.map_create', detail: { siteId: null } }).text).toBe(
+      'Wayfinding map created',
+    );
+    expect(
+      text({ action: 'wayfinding.map_update', detail: { fields: ['name', 'publicTitle'] } }).text,
+    ).toBe('Wayfinding map details changed: name, title visitors see');
+    expect(
+      text({ action: 'wayfinding.map_update', detail: { fields: ['siteId'], siteId: null } }).text,
+    ).toBe('Wayfinding map details changed: site');
+    expect(
+      text({
+        action: 'wayfinding.map_delete',
+        detail: { publishedVersionId: null, activeLinks: 2 },
+      }).text,
+    ).toBe('Wayfinding map deleted for good (2 links stopped working)');
+    expect(
+      text({
+        action: 'wayfinding.version_import',
+        objectType: 'wayfinding_map_version',
+        detail: { mapId: MAP, bytes: 2048, checkerVersion: 1, warningCodes: 1 },
+      }).text,
+    ).toBe('Wayfinding map file imported as a draft with 1 kind of warning');
+    const refusedImport = text({
+      action: 'wayfinding.version_import',
+      result: 'denied',
+      detail: { mapId: MAP, reason: 'faults', faults: 3 },
+    });
+    expect(refusedImport.text).toBe('Wayfinding map import (3 faults) refused');
+    expect(refusedImport.reasonCodes).toEqual(['faults']);
+    expect(
+      text({
+        action: 'wayfinding.publish',
+        detail: {
+          versionId: ID(2),
+          replacedVersionId: null,
+          confirmation: 'public_and_safe_1',
+          publicBytes: 900,
+        },
+      }).text,
+    ).toBe('Wayfinding map published, confirmed as public and safe to follow');
+    expect(
+      text({
+        action: 'wayfinding.publish',
+        detail: {
+          versionId: ID(2),
+          replacedVersionId: ID(1),
+          confirmation: 'public_and_safe_1',
+          publicBytes: 900,
+        },
+      }).text,
+    ).toBe(
+      'Wayfinding map published in place of the version before, confirmed as public and safe to follow',
+    );
+    const stale = text({
+      action: 'wayfinding.publish',
+      result: 'denied',
+      detail: { versionId: ID(2), reason: 'stale' },
+    });
+    expect(stale.text).toBe('Publishing a wayfinding map refused');
+    expect(stale.reasonCodes).toEqual(['stale']);
+    expect(text({ action: 'wayfinding.withdraw', detail: { versionId: ID(2) } }).text).toBe(
+      'Published wayfinding map withdrawn',
+    );
+    const link = (change: Partial<AuditEventDto>) =>
+      describeActivity(event({ objectType: 'wayfinding_link', objectId: ID(5), ...change })).text;
+    expect(link({ action: 'wayfinding.link_create', detail: { mapId: MAP, hasStart: true } })).toBe(
+      'Wayfinding map link made with a starting place',
+    );
+    expect(
+      link({ action: 'wayfinding.link_create', detail: { mapId: MAP, hasStart: false } }),
+    ).toBe('Wayfinding map link made');
+    expect(link({ action: 'wayfinding.link_revoke', detail: { mapId: MAP } })).toBe(
+      'Wayfinding map link revoked',
+    );
+    // No map has a name or a page in the activity: the rows hold ids only.
+    expect(text({ action: 'wayfinding.map_create', detail: { siteId: null } }).subject).toBeNull();
+  });
+
   it('has its own words for every action of the contract, for every result', () => {
     for (const action of AUDIT_ACTIONS) {
       for (const result of AUDIT_RESULTS) {

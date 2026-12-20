@@ -500,8 +500,9 @@ describe('audit actions of emergency messages (section 7)', () => {
       readonly screens: number;
       readonly expiresAt: string;
     }>();
+    // The hourly limit, and the licence's limits (parked screens, section 3.12).
     expectTypeOf<Extract<Trigger, { reason: unknown }>>().toEqualTypeOf<{
-      readonly reason: 'rate_limited';
+      readonly reason: 'rate_limited' | 'licence_restricted';
     }>();
     expectTypeOf<Clear>().toEqualTypeOf<null>();
     const withHeading: Trigger = {

@@ -55,7 +55,7 @@ The lapse rule he decided in the other session the same day (option b: a neutral
 | Sample content in a try-out | Its own decision | No sample media exists in the repository (`scripts/seed.ts:117-138`); writing content from a staff tool needs audit rows or a new exemption |
 | Limits that differ by plan | When a second plan has features | In phase 1 the plan is a label |
 | A list of all organisations whose licences end soon | The e-mail phase, which needs the same cross-organisation read | It needs a new read for `tinnox_definer` |
-| Parked screens | A later phase (deferred by Michael, 2026-12-17) | Needed only when a limit drops below the screens already connected |
+| Parked screens | Built after this phase as slice S10, with its own design (`docs/licence-parked-screens-design.md`, approved by Michael on 2026-12-18) | Needed only when a limit drops below the screens already connected |
 
 ## 3. Licence keys: what the industry does, and the security model
 
@@ -119,7 +119,7 @@ These are the honest limits. Each needs Michael's acceptance, or later work (sec
 
 - **A copied player.** A player's credential is not tied to one device. A copy of a paired player shows the same content on a second screen and uses no second licence. The threat model already records this as not detected and not tested (`docs/security/threat-model.md:87`, `:129`, threat T7). Until now it cost nothing; once screens are what the customer pays for, it is a way to pay for fewer.
 - **A screen that is offline.** A disconnected or over-limit screen that cannot reach the server keeps playing what it has. No design can change that.
-- **Over the limit.** Until parked screens are built (slice S10), an organisation with more screens connected than licensed can still publish to all of them. It cannot connect more.
+- **Over the limit.** Until parked screens are built (slice S10), an organisation with more screens connected than licensed can still publish to all of them. It cannot connect more. Slice S10 (`docs/licence-parked-screens-design.md`) parks the screens added last: they keep playing and take no new publication.
 - **The staff credential.** Whoever holds the database owner's sign-in can write a licence without the tool, and the staff handle in the audit row is typed, not proven. This is the same trust that every staff tool in the repository already has. It is held by few people on a controlled computer, and it wants a regular check of licences against orders by a named person.
 - **A hijacked API process.** The licence checks live in API code, like every business rule. A hijacked API could skip them, and could read every organisation's licence rows. So a request reference must never contain a customer's name.
 
@@ -215,8 +215,8 @@ Every operator write runs through `changeAsOperator` and its write permit (`apps
 | `licence` | Meaning | Rows |
 |---|---|---|
 | `'active'` | Refused with `licence_required` unless the organisation is active. Decided in the permit's re-check, inside the write's own transaction, before the route looks anything up | Every write not named below |
-| `'always'` | Never refused for a licence | Revoke a player; delete a screen; every content `DELETE` (media, apps, web pages, schedules, layouts, tags, folders, playlists); remove a member; sign a member out; cancel an invitation; delete an alert address; clear an emergency message; send an emergency message |
-| `'route'` | The route decides itself, because its refusal must commit an audit row | Pairing claim; upload; publish; push |
+| `'always'` | Never refused for a licence | Revoke a player; delete a screen; every content `DELETE` (media, apps, web pages, schedules, layouts, tags, folders, playlists); remove a member; sign a member out; cancel an invitation; delete an alert address; clear an emergency message |
+| `'route'` | The route decides itself, because its refusal must commit an audit row | Pairing claim; upload; publish; push; send an emergency message (since parked screens were built: `licence-parked-screens-design.md` section 3.12, DEC-51) |
 
 - A change of a member's role or name (`PATCH /api/members/:id`) is `'active'`: in a try-out or locked organisation an Owner may sign a member out or remove them, but not change their role or name. Michael chose this on 2026-12-17: "No, keep it read-only".
 - The refusal is the same for an own, an unknown and another organisation's id, because it is decided before any id is read (`AGENTS.md` section 2). It is a 409, never a 403.
@@ -282,7 +282,7 @@ The list is capped at the 50 newest. The summary carries no staff id, request re
 
 - **No player route reads a licence.** A screen in a try-out, locked or over-limit organisation plays, updates and shows emergency messages as before.
 - **"A lapse locks publishing, never playback" stays true in this phase** (DEC-26, test ENT-01). Michael's holding-screen decision changes that sentence when the e-mail phase builds it, with its own approvals: the notice table and its grant, the protocol amendment and the residuals.
-- **An organisation over its limit** (a licence ended while more screens were connected) shows "37 of 20 in use", cannot connect more, and can still publish to all its screens until slice S10 (parked screens) is built.
+- **An organisation over its limit** (a licence ended while more screens were connected) shows "37 of 20 in use", cannot connect more, and can still publish to all its screens until slice S10 (parked screens) is built. Slice S10 (`docs/licence-parked-screens-design.md`) builds them.
 - **The pairing claim is the only way a screen is registered in the code today** (`db/migrations/0013_roles_and_members.sql:545`). The spec's pre-provisioned claim token and Huidu commissioning are not built. Whoever builds one must count it against the licence the same way.
 
 **The repository's own acceptance tests for licences** (`docs/acceptance-tests.md:214-224`, all PROPOSED), and where this phase leaves each:
@@ -316,7 +316,7 @@ The repository's rule: a migration, a grant to a database role, a `sec.*` functi
 | # | Item | Recommended | The other way |
 |---|---|---|---|
 | 6 | Read-only means "look and remove" (6.1), the same for try-out and locked | Yes | Locked blocks only publishing, uploads, new screens and invitations, and lets other edits through |
-| 7 | A locked organisation may still send an emergency message | Yes in this phase, unchanged. The limit of the other design's decision 7 (highest severity only, a few a day) is built with the holding screen | Refuse it, with an audit row |
+| 7 | A locked organisation may still send an emergency message | Yes in this phase, unchanged. The limit of the other design's decision 7 (highest severity only, a few a day) is built with the holding screen. Since built with parked screens, not with the holding screen: Emergency severity only, at most 60 minutes, at most 3 in 24 hours (`licence-parked-screens-design.md` section 3.12, item 26; DEC-51) | Refuse it, with an audit row |
 | 8 | Staff commands live in the provisioning tool. `AGENTS.md` section 1 lists who may read through `asDefiner` and says to flag any other caller, so one sentence there gains "provisioning's licence commands read an `organization` row". The file is at its size limit: the edit removes as many bytes as it adds | Yes | A separate tool: three lint entries, a longer `AGENTS.md` edit, the image and the cloud script |
 | 9 | `licence-list` is a staff command that reads and writes no audit row | Yes | No list: grant and end print the licences |
 | 10 | Two audit actions, `org.licence_grant` and `org.licence_end`, and the wider refusal reasons of 6.2 and 6.3 | Yes | A new `licence` category |
@@ -356,7 +356,7 @@ Each slice is built, tested and reviewed alone. Slices that touch the same files
 | S7 | The screen limit at the pairing claim | S6 | Fable | Fable and Opus |
 | S8 | Upload, publish and push refusals | S7 | Opus | Fable |
 | S9 | The portal | S5 for the field; merged after S8 | Opus | Fable |
-| S10 | Parked screens: deferred to a later phase (Michael, 2026-12-17) | Its own design and migration first | | |
+| S10 | Parked screens: deferred to a later phase (Michael, 2026-12-17), then designed and built in `docs/licence-parked-screens-design.md` (approved 2026-12-18) | Its own design and migration first (0028) | Opus | Opus and Fable |
 | S11 | Documents, the control row, the runbook | S8; approvals 14 and 15 | Sonnet | Fable |
 
 ## 12. Where this differs from the open sign-up design

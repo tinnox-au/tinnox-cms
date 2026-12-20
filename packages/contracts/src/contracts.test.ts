@@ -1216,6 +1216,7 @@ describe('the status of each error code', () => {
       last_owner: 409,
       licence_required: 409,
       licence_limit_reached: 409,
+      licence_restricted: 409,
       stale: 409,
       payload_too_large: 413,
       storage_quota_exceeded: 413,

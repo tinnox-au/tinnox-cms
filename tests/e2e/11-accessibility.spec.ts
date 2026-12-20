@@ -33,6 +33,7 @@ import { expectAccessible } from './support/a11y.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import { bandLayout } from './support/operator.ts';
 import { pageHeading } from './support/portal.ts';
+import { publishedMap } from './support/wayfinding.ts';
 import { fixturesDir, PORTAL_URL } from './support/stack.ts';
 import { expectViewerWording } from './support/viewer-walk.ts';
 
@@ -44,6 +45,7 @@ let playlistId = '';
 let scheduleId = '';
 let layoutId = '';
 let displayId = '';
+let mapId = '';
 
 /** The object the fixture made of each kind, whose id opens a per-object page. */
 function fixtureId(kind: ObjectKind): string {
@@ -54,6 +56,7 @@ function fixtureId(kind: ObjectKind): string {
     schedule: scheduleId,
     layout: layoutId,
     screen: displayId,
+    map: mapId,
   };
   return ids[kind];
 }
@@ -105,6 +108,8 @@ test.beforeAll(async ({ browser }) => {
     })
   ).id;
   await operator.api.assignSchedule(displayId, scheduleId);
+  // A published wayfinding map with a link (CMS-116): global set-up switched wayfinding on.
+  mapId = await publishedMap(operator.api, `ZZ a11y map ${runId}`);
 });
 test.afterAll(async () => {
   await operator.context.close();
@@ -148,6 +153,8 @@ const SCANS = {
   '/media/web-pages': { name: 'web pages', heading: 'Web pages' },
   '/media/:id': { name: 'media detail', heading: `ZZ a11y ${runId}.png` },
   '/apps': { name: 'apps', heading: 'Apps' },
+  '/apps/wayfinding': { name: 'wayfinding maps', heading: 'Wayfinding' },
+  '/apps/wayfinding/:id': { name: 'wayfinding map', heading: `ZZ a11y map ${runId}` },
   '/apps/:id': { name: 'app editor', heading: `ZZ a11y clock ${runId}` },
   '/layouts': { name: 'layouts', heading: 'Layouts' },
   '/layouts/:id': { name: 'layout editor', heading: `ZZ a11y layout ${runId}` },
@@ -295,6 +302,9 @@ const VIEWER_WALK = {
   '/media/web-pages': 'the page',
   '/media/:id': 'the page',
   '/apps': 'the page',
+  // Every member reads the maps (org.read, CMS-116).
+  '/apps/wayfinding': 'the page',
+  '/apps/wayfinding/:id': 'the page',
   '/apps/:id': 'the page',
   '/layouts': 'the page',
   '/layouts/:id': 'the page',

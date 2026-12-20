@@ -94,11 +94,141 @@
   margin-inline-start: auto;
 }
 
-/* On a phone the search and filters take the first line whole. */
+/*
+ * On a phone the search takes the first line whole. The filters group then lets its other
+ * controls join the row itself, so they start the next line and the end group shares it where
+ * it fits: a short filter (a type select) no longer holds a line of its own while refresh and
+ * the create button wait on a third. The group is only a layout box (no role, no name), so
+ * nothing is lost to assistive technology; the tab order is the markup's, as before. The row
+ * takes the group's own spacing, and as the controls are 40 px tall and the chips 32 px, the
+ * line centres them.
+ */
 @media (max-width: 639px) {
+  .tx-filter-row {
+    align-items: center;
+    column-gap: var(--s-3);
+  }
+
   .tx-filter-row__filters {
+    display: contents;
+  }
+
+  .tx-filter-row__filters > .tx-search {
+    flex: 1 1 100%;
+  }
+
+  /*
+   * Where the filters start with a run of chips that needs the whole of the next line (Screens'
+   * status track, Media's chip rail), the page puts its create button right after the search in
+   * the markup, under 640 px only: the search takes what the button leaves of the first line,
+   * and the control after the button starts the next. The button then comes second in the tab
+   * order too, as it is drawn. Without the button (a Viewer) the search has the line to itself.
+   */
+  .tx-filter-row__filters > .tx-search:has(+ .tx-button) {
+    flex: 1 1 0;
+  }
+
+  .tx-filter-row__filters > .tx-search + .tx-button + * {
     flex-basis: 100%;
   }
+}
+
+/*
+ * On the narrowest phones (under 360 px) the search beside that button would be too short to
+ * show its placeholder, so the button shows its plus sign only, as a 40 px circle, and keeps its
+ * name for assistive technology (as the push button does under 480 px).
+ */
+@media (max-width: 359px) {
+  .tx-filter-row__filters > .tx-search + .tx-button {
+    padding-inline: 0;
+  }
+
+  .tx-filter-row__filters > .tx-search + .tx-button .tx-button__icon:first-child {
+    margin-inline: 0;
+  }
+
+  .tx-filter-row__filters > .tx-search + .tx-button .tx-button__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * A run of filter chips that, on a phone, stays on one line and scrolls sideways inside itself
+ * instead of stacking into rows of chips above the list. The page never scrolls sideways: the
+ * rail is as wide as the line it is given. Its scrollbar is not hidden (FCU-04), but a phone
+ * draws it only while the rail scrolls, so the edge with more chips behind it fades (the edge
+ * fade, base.css), and a chip reached with Tab is scrolled clear of the fade. It keeps 4 px
+ * around its chips for their focus ring, which it would otherwise clip, and gives the same back
+ * with a negative margin, so it lines up with the controls around it. Like every scroller of
+ * the kit it is positioned (ui/README.md), so visually hidden text inside it (a loading tag
+ * filter's status) is clipped by it and cannot widen the page. From 640 px it is no box at all
+ * and its chips wrap with the rest of their row.
+ */
+.tx-chip-rail {
+  display: contents;
+}
+
+@media (max-width: 639px) {
+  .tx-chip-rail {
+    position: relative;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--s-2);
+    min-inline-size: 0;
+    margin: calc(-1 * var(--s-1));
+    padding: var(--s-1);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: var(--s-8);
+    scrollbar-width: thin;
+    mask-image: var(--tx-edge-fade, none);
+  }
+
+  /*
+   * A group of chips inside the rail (the status chips, a tag filter) keeps its chips on the
+   * rail's line: `flex: none` sizes it at its max-content width, so its own wrap never comes
+   * into play.
+   */
+  .tx-chip-rail > * {
+    flex: none;
+  }
+}
+
+/*
+ * A list's summary line (section 7, item 9): the name cell's second line repeats the columns of
+ * priority 3, which leave together, so it shows only once the table has dropped them
+ * (`data-drop` 2 or 3, set by ui/DataTable.tsx) and never while they show. It wraps between its
+ * parts instead of cutting the last one short, so on a phone the last fact (often whether any
+ * screen uses the item) is not the one lost. NameCell draws it from its `summary`.
+ */
+.tx-list-summary {
+  display: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-table:is([data-drop='2'], [data-drop='3']) .tx-list-summary {
+  display: block;
+}
+
+/*
+ * A fact and the dot after it: whole where it fits on a line; a fact wider than the line is cut
+ * (a <Truncate>, with its tooltip) and keeps its dot.
+ */
+.tx-list-summary__part {
+  display: inline-flex;
+  max-inline-size: 100%;
+  vertical-align: top;
+}
+
+.tx-list-summary__fact {
+  min-inline-size: 0;
 }
 
 /*

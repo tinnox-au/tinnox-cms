@@ -11,6 +11,7 @@ import type {
   EmergencyTriggerRequest,
   Role,
   TagDto,
+  LicenceSummary,
 } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -20,7 +21,11 @@ import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { display } from '../../dialogScans.test-support.tsx';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
-import { WithSession } from '../../session/session.test-support.tsx';
+import {
+  ACTIVE_LICENCE,
+  LOCKED_LICENCE,
+  WithSession,
+} from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { EmergencyBanner } from './EmergencyBanner.tsx';
 import { EmergencyProvider } from './EmergencyContext.tsx';
@@ -77,12 +82,17 @@ function Where() {
   return <p data-testid="where">{pathname + search}</p>;
 }
 
-async function renderShell(role: Role, at = '/dashboard') {
+async function renderShell(
+  role: Role,
+  at = '/dashboard',
+  licence?: LicenceSummary,
+  statuses: DeliveryStatusView[] = [],
+) {
   api.listDisplays.mockResolvedValue(SCREENS);
-  api.listDisplayStatuses.mockResolvedValue([]);
+  api.listDisplayStatuses.mockResolvedValue(statuses);
   api.listTags.mockResolvedValue([]);
   return render(
-    <WithSession role={role}>
+    <WithSession role={role} {...(licence === undefined ? {} : { licence })}>
       <ToastProvider>
         <MemoryRouter initialEntries={[at]}>
           <EmergencyProvider>
@@ -493,5 +503,70 @@ describe('the status page', () => {
     await expect
       .element(screen.getByText('The emergency messages could not be loaded'))
       .toBeVisible();
+  });
+});
+
+describe("the licence's limits in the send panel (shared decision 5, parked screens section 3.12)", () => {
+  const status = (displayId: string, parked: boolean): DeliveryStatusView => ({
+    displayId,
+    paired: true,
+    registrationId: null,
+    desired: null,
+    downloaded: null,
+    active: null,
+    playerState: null,
+    staging: null,
+    lastHeartbeatAt: null,
+    stale: true,
+    staleAfterSeconds: 60,
+    errors: [],
+    summary: 'nothing_published',
+    parked,
+    parkedFrom: null,
+    asOf: '2026-11-14T03:00:00.000Z',
+  });
+
+  it('says a read-only organisation may send only an Emergency of up to 60 minutes, and stops a Warning at Review', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    const screen = await renderShell('admin', '/dashboard', LOCKED_LICENCE);
+    await openPanel(screen);
+    await expect
+      .element(screen.getByTestId('emergency-send-limit'))
+      .toHaveTextContent(
+        'Limited by the licenceThis organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.',
+      );
+    await screen.getByTestId('emergency-send-heading').fill('Fire drill');
+    await screen.getByRole('radio', { name: 'Warning' }).click();
+    await screen.getByTestId('emergency-send-review').click();
+    await expect
+      .element(screen.getByText('Choose Emergency and 60 minutes or less.'))
+      .toBeVisible();
+    await expect.element(screen.getByTestId('emergency-send-limit')).toHaveFocus();
+    expect(screen.getByTestId('emergency-send-confirmation').query()).toBeNull();
+    // The highest severity, at its default 60 minutes, goes on to the confirmation.
+    await screen.getByRole('radio', { name: 'Emergency' }).click();
+    await screen.getByTestId('emergency-send-review').click();
+    await expect.element(screen.getByTestId('emergency-send-confirmation')).toBeVisible();
+  });
+
+  it('says so for a message to a parked screen, and not for one to live screens only', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    const [lobby, reception, foyer] = SCREENS;
+    const screen = await renderShell('admin', '/dashboard', ACTIVE_LICENCE, [
+      status(lobby?.id ?? '', false),
+      status(reception?.id ?? '', false),
+      status(foyer?.id ?? '', true),
+    ]);
+    await openPanel(screen);
+    // To every screen, while Foyer is parked.
+    await expect
+      .element(screen.getByTestId('emergency-send-limit'))
+      .toHaveTextContent(
+        'Limited by the licenceThis message reaches a parked screen, and a parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours.',
+      );
+    // To Reception alone: no limit.
+    await chooseScreens(screen);
+    await screen.getByRole('checkbox', { name: /Reception/ }).click();
+    expect(screen.getByTestId('emergency-send-limit').query()).toBeNull();
   });
 });

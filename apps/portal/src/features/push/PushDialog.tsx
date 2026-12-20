@@ -64,6 +64,7 @@ import {
   CircleCheck,
   CircleDashed,
   CircleExclamationPoint,
+  CircleParking,
   LayoutTemplate,
   ListVideo,
   Monitor,
@@ -103,12 +104,14 @@ const NO_ROWS: readonly PushPlanRow[] = [];
 const GROUP_TEST_ID: { readonly [K in PushGroupId]: string } = {
   waiting: 'push-group-waiting',
   blocked: 'push-group-blocked',
+  parked: 'push-group-parked',
   up_to_date: 'push-group-up-to-date',
   nothing_assigned: 'push-group-nothing-assigned',
 };
 
 const STATIC_ICON: { readonly [K in Exclude<PushGroupId, 'waiting'>]: IconComponent } = {
   blocked: CircleExclamationPoint,
+  parked: CircleParking,
   up_to_date: CircleCheck,
   nothing_assigned: CircleDashed,
 };
@@ -670,7 +673,11 @@ function PushRow({
       <div className="tx-push-row__side">
         <span data-testid="push-row-status">
           {result === undefined ? (
-            <PushStatePill state={row.state} testId="push-row-state" />
+            <PushStatePill
+              state={row.state}
+              parked={group.id === 'parked'}
+              testId="push-row-state"
+            />
           ) : (
             <StatusPill tone={view.pill.tone}>{view.pill.label}</StatusPill>
           )}

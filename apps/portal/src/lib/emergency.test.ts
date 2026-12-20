@@ -8,7 +8,10 @@ import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../api/client.ts';
 import {
   bodyProblem,
+  EMERGENCY_LIMIT_NOTES,
   EMPTY_DRAFT,
+  emergencyLimitOf,
+  emergencyLimitProblem,
   endsAtLabel,
   headingProblem,
   keyForTrigger,
@@ -146,5 +149,34 @@ describe('refusals and the Idempotency-Key', () => {
     expect(keyForTrigger({ ...sent, unknown: false }, request, fresh)).toBe('k1');
     expect(keyForTrigger(sent, { ...request, durationMinutes: 15 }, fresh)).toBe('k2');
     expect(keyForTrigger(null, request, fresh)).toBe('k3');
+  });
+});
+
+describe("the licence's limits in the send panel (shared decision 5, parked screens section 3.12)", () => {
+  it('limits a read-only organisation, and an active one only for a chosen parked screen', () => {
+    expect(emergencyLimitOf(false, false)).toBe('read_only');
+    expect(emergencyLimitOf(false, true)).toBe('read_only');
+    expect(emergencyLimitOf(true, true)).toBe('parked');
+    expect(emergencyLimitOf(true, false)).toBeNull();
+  });
+
+  it('says the limit, and what to choose when the draft does not fit it', () => {
+    expect(EMERGENCY_LIMIT_NOTES).toEqual({
+      read_only:
+        'This organisation is read-only, so only an Emergency message of up to 60 minutes may be sent, at most 3 in 24 hours.',
+      parked:
+        'This message reaches a parked screen, and a parked screen shows only Emergency messages of up to 60 minutes, at most 3 in 24 hours.',
+    });
+    const fits = { severity: 'emergency', durationMinutes: 60 } as const;
+    expect(emergencyLimitProblem('parked', fits)).toBeNull();
+    expect(emergencyLimitProblem(null, { severity: 'notice', durationMinutes: 1440 })).toBeNull();
+    expect(emergencyLimitProblem('parked', { ...fits, severity: 'warning' })).toBe(
+      'Choose Emergency and 60 minutes or less, or send it only to screens that are not parked.',
+    );
+    expect(emergencyLimitProblem('read_only', { ...fits, durationMinutes: 240 })).toBe(
+      'Choose Emergency and 60 minutes or less.',
+    );
+    // The panel's default fits: an Emergency of 60 minutes.
+    expect(emergencyLimitProblem('read_only', EMPTY_DRAFT)).toBeNull();
   });
 });

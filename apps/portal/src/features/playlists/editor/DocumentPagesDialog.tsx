@@ -132,6 +132,7 @@ export function DocumentPagesDialog({
               label={`Skip page ${String(row.page)}`}
               checked={row.skip}
               disabled={readOnly}
+              className="tx-playlist-editor-pages__skip"
               data-testid="playlist-editor-page-skip"
               onChange={(skip) => {
                 change(row.page, { skip });

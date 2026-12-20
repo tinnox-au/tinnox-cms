@@ -59,6 +59,13 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   // answer, as push's. The clear is one press.
   'triggerEmergency',
   'clearEmergency',
+  // Wayfinding maps (CMS-116, step 2.4): deleting a map, withdrawing its published version and
+  // revoking a link are each one press in a ConfirmDialog, with nothing typed, like deleteApp,
+  // revokePlayer and clearEmergency. A withdrawal names the version the page shows (409 `stale`
+  // otherwise), so a lost answer and a press again change nothing twice.
+  'deleteWayfindingMap',
+  'withdrawWayfindingMap',
+  'revokeWayfindingLink',
   'logout',
 ];
 

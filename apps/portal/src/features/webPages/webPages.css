@@ -26,6 +26,16 @@
   min-block-size: 24px;
 }
 
+/*
+ * On a phone the address keeps at most a third of the card, as the name keeps at least one, so
+ * the row menu stays in view; the whole address is in the link's title.
+ */
+@container tx-table (max-width: 479px) {
+  .tx-web-page-address {
+    max-inline-size: calc(100cqi / 3);
+  }
+}
+
 .tx-web-page-address > .tx-truncate {
   min-inline-size: 0;
 }

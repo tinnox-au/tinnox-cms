@@ -669,7 +669,7 @@ function shopLevel(b: Builder, level: ShopLevel, tenants: Tenants): void {
 
   // Ground: the information desk at the court, and the services along the concourse.
   if (level === 'g') {
-    b.place('info-g', 'g', 'information', 'Information Desk', [381.5, 43], services);
+    b.place('info-g', 'g', 'information', 'Information Desk', [384, 41.2], services);
     b.place('atm-g-1', 'g', 'atm', 'ATM 1', [398, 41.5], services);
     b.place('atm-g-2', 'g', 'atm', 'ATM 2', [410, 41.5], services);
     b.place('aed-g', 'g', 'aed', 'Defibrillator (AED)', [422, 41.5]);
