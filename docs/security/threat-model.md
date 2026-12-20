@@ -315,7 +315,7 @@ Slices S2 to S9 of `docs/licence-phase-1-build-spec.md` (board card CMS-105, on 
 
 ## 23. Wayfinding phase 2: maps in the CMS and the public link (2026-12-20)
 
-Steps 2.1 to 2.6 of `docs/wayfinding-plan.md` (board card CMS-116, agreed by Michael on 18 December 2026) built maps in the CMS, the public route `POST /map/v1/open`, the portal pages, the phone page and the map host's edge; step 2.7 registered the threats they answer as T24 to T30, with control B27 (parts B27.1 to B27.8) and residuals RES-140 to RES-143, all four pending the owner's acceptance. The plan numbered these threats T23 to T29 before the licence's T23 landed; its section 7.2 says how the numbers moved, and the comments of migration 0027 still carry the plan's old numbers. The kiosk's threat (the plan's T30, T31 here) is registered with phase 4.
+Steps 2.1 to 2.6 of `docs/wayfinding-plan.md` (board card CMS-116, agreed by Michael on 18 December 2026) built maps in the CMS, the public route `POST /map/v1/open`, the portal pages, the phone page and the map host's edge; step 2.7 registered the threats they answer as T24 to T30, with control B27 (parts B27.1 to B27.8) and residuals RES-140 to RES-143, which Michael accepted on 20 December 2026 ("Yes, accept all four"), with himself as owner and a review by 19 March 2027. The plan numbered these threats T23 to T29 before the licence's T23 landed; its section 7.2 says how the numbers moved, and the comments of migration 0027 still carry the plan's old numbers. The kiosk's threat (the plan's T30, T31 here) is registered with phase 4.
 
 | Threat | Change |
 |---|---|
