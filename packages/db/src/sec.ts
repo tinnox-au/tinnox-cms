@@ -655,7 +655,7 @@ export interface WayfindingLinkLookup {
  * phone sent it. Null for every address that does not answer now, all alike: an unknown token, a
  * revoked link, a deleted map, a map with nothing published, and an organisation whose
  * wayfinding is switched off. The public route then reads the map in the organisation with
- * readOrg, and answers every null the same way (threat T24).
+ * readOrg, and answers every null the same way (threat T25).
  *
  * The token is an address printed on a code, not a credential, and the OrgId returned here is
  * the ordinary one: readOrg with it reads anything of that organisation. So only the public map

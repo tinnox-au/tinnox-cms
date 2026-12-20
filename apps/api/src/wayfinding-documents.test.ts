@@ -37,7 +37,7 @@ describe('checkImportText', () => {
     expect(again.ok && again.document).toBe(result.document);
   });
 
-  it('refuses text that is not JSON, nests too deeply, or is not a checked map', () => {
+  it('[B27.5] refuses text that is not JSON, nests too deeply, or is not a checked map', () => {
     expect(checkImportText('{"format":2,')).toEqual({ ok: false, reason: 'not_json' });
     const deep = `${'['.repeat(WAYFINDING_IMPORT_MAX_DEPTH + 1)}${']'.repeat(WAYFINDING_IMPORT_MAX_DEPTH + 1)}`;
     expect(checkImportText(deep)).toEqual({ ok: false, reason: 'too_deep' });
@@ -50,7 +50,7 @@ describe('checkImportText', () => {
 });
 
 describe('derivePublicText', () => {
-  it('leaves the hidden features out', () => {
+  it('[B27.1] leaves the hidden features out', () => {
     const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
     if (!imported.ok) throw new Error('the test map is a checked map');
     const result = derivePublicText(imported.document);

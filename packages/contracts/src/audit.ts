@@ -409,7 +409,7 @@ export interface AuditEventShapes {
   };
   /**
    * A client address whose opens of public map links are failing (`POST /map/v1/open`;
-   * docs/wayfinding-plan.md section 6.3, threat T24): one row when an address starts failing in
+   * docs/wayfinding-plan.md section 6.3, threat T25): one row when an address starts failing in
    * a window and one when it is throttled, never one per token, as `player.auth_rejected`.
    * Unscoped: a token that names no link names no organisation.
    */

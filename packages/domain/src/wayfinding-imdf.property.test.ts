@@ -195,7 +195,7 @@ describe('importImdf: a fuzz of valid-shaped archives, with an audience oracle',
 describe('exportImdf: a fuzz of the maps those archives make', () => {
   // Each accepted draft, with one path, is a map; its exports must not throw, must stay within
   // the time bound, and a public export must equal the export of the map with its hidden
-  // features removed first, `leftOut` included: it depends on nothing hidden (T23, N5).
+  // features removed first, `leftOut` included: it depends on nothing hidden (T24, N5).
   it('never throws, and a public export depends on nothing hidden', () => {
     fc.assert(
       fc.property(fc.integer(), (seed) => {

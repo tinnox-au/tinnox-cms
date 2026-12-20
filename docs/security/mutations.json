@@ -5693,6 +5693,201 @@
       ],
       "failedOn": "2026-12-20",
       "digest": "f127aa9dab32736e8a4b1b833d222fc417cfbae1b144c8b5012aa195835e71c7"
+    },
+    {
+      "id": "wayfinding-public-part-keeps-hidden",
+      "change": "The publish stores the checked map whole as its public document, so a hidden store and its path reach visitors",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-documents.ts",
+          "find": "  const publicMap = deriveWayfindingPublicMap(result.checked);",
+          "replace": "  const publicMap = result.checked.map;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/wayfinding-documents.test.ts",
+          "title": "[B27.1] leaves the hidden features out"
+        },
+        {
+          "file": "apps/api/test/wayfinding.integration.test.ts",
+          "title": "[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces"
+        }
+      ]
+    },
+    {
+      "id": "map-open-malformed-token-told-apart",
+      "change": "The open refuses a token of the wrong length with a 400 before it is hashed and looked up, so a malformed token is told apart from one never issued",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "      const tokenHash = sha256(token);",
+          "replace": "      if (token.length !== 43) throw new HttpError('validation_failed', 'This is not a link.');\n      const tokenHash = sha256(token);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.2] answers unknown, malformed, revoked, deleted, withdrawn, never published and switched-off alike, byte for byte"
+        }
+      ]
+    },
+    {
+      "id": "map-open-read-miss-told-apart",
+      "change": "A link the lookup found and the read under row-level security did not (revoked or withdrawn in between) answers its own 404 message, so it is told apart from a token never issued",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "        throw notAnswering();",
+          "replace": "        throw link === null\n          ? notAnswering()\n          : new HttpError('not_found', 'This link no longer opens a map.');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.2] answers a link revoked between the lookup and the read exactly like a token never issued"
+        }
+      ]
+    },
+    {
+      "id": "map-open-failure-guard-off",
+      "change": "The failure guard never refuses an address, so a prober gets a lookup for every token at the global limit",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "      if (failures.isBlocked(request.ip, credential)) {",
+          "replace": "      if (failures.isBlocked(request.ip, credential) && String(token) === '\\u0000never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.3] throttles failed lookups per client address, lets a recently verified link through, and audits per address, not per token"
+        }
+      ]
+    },
+    {
+      "id": "map-open-link-ceiling-off",
+      "change": "The ceiling per link is never reached, so any number of opens a minute is answered",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "      if (link !== null && !ceiling.take(link.linkId)) {",
+          "replace": "      if (link !== null && !ceiling.take(link.linkId) && String(token) === '\\u0000never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.3] holds one link to its ceiling of opens a minute, and counts only the opens it answered"
+        }
+      ]
+    },
+    {
+      "id": "map-document-kept-without-its-version",
+      "change": "The kept public documents are found without their version, so an open gets the document last kept, of any map or organisation; row-level security on the read that names the version is the layer left",
+      "edits": [
+        {
+          "file": "apps/api/src/map-documents.ts",
+          "find": "    const held = this.#held.get(versionId);",
+          "replace": "    const held = [...this.#held.values()].at(-1);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.4] an open in one organisation only ever returns that organisation’s public document"
+        },
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.4] never serves one organisation a document kept for another"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-import-depth-unchecked",
+      "change": "The import parses a document however deeply it nests, so JSON.parse and the checker read it before any limit",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-documents.ts",
+          "find": "  if (jsonDepth(text, WAYFINDING_IMPORT_MAX_DEPTH) > WAYFINDING_IMPORT_MAX_DEPTH) {",
+          "replace": "  if (jsonDepth(text, WAYFINDING_IMPORT_MAX_DEPTH) > Number.MAX_SAFE_INTEGER) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/wayfinding-documents.test.ts",
+          "title": "[B27.5] refuses text that is not JSON, nests too deeply, or is not a checked map"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-sheet-without-host",
+      "change": "The printed sheet of a link's code no longer writes the map host under the code",
+      "edits": [
+        {
+          "file": "apps/portal/src/features/wayfinding/LinkCodeDialog.tsx",
+          "find": "<p className=\"tx-wf-sheet__host\">{host}</p>",
+          "replace": "<p className=\"tx-wf-sheet__host\" />"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/features/wayfinding/WayfindingPages.test.tsx",
+          "title": "[B27.6] makes a link and shows its address, its code drawn here and the host under it"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-step-free-takes-stairs",
+      "change": "The step-free profile trusts a connector's step_free flag on stairs and escalators",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.ts",
+          "find": "const NOT_STEP_FREE_KINDS: readonly WayfindingConnectorKind[] = ['stairs', 'escalator'];",
+          "replace": "const NOT_STEP_FREE_KINDS: readonly WayfindingConnectorKind[] = [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.test.ts",
+          "title": "[B27.7] never takes stairs or an escalator, whatever their step_free says"
+        }
+      ]
+    },
+    {
+      "id": "edge-forwards-map-on-portal-host",
+      "change": "The portal host forwards /map/v1/* to the API too, so the public route is reached from the portal's origin",
+      "edits": [
+        {
+          "file": "infra/deploy/Caddyfile",
+          "find": "\t@api path /api/* /player/*",
+          "replace": "\t@api path /api/* /player/* /map/v1/*"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/wayfinding-web/src/build-checks.test.ts",
+          "title": "[B27.8] forwards exactly /map/v1/* to the API, compressed, and no other host forwards it"
+        }
+      ]
+    },
+    {
+      "id": "edge-logs-visitor-address",
+      "change": "The edge's log filter keeps the visitor's address in every line Caddy writes",
+      "edits": [
+        {
+          "file": "infra/deploy/Caddyfile",
+          "find": "\t\t\t\trequest>remote_ip delete\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/wayfinding-web/src/build-checks.test.ts",
+          "title": "[B27.8] takes the visitor’s address, the headers and a signature out of every line"
+        }
+      ]
     }
   ]
 }

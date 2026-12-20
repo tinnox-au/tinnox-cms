@@ -97,7 +97,7 @@ export const linkCount = (n: number): string => plural(n, 'active link');
 export const opensLabel = (n: number): string => plural(n, 'open');
 
 /**
- * The host a printed sheet writes under its code (threat T26): what a visitor can check before
+ * The host a printed sheet writes under its code (threat T27): what a visitor can check before
  * trusting what the code opens. Null for an address that is not a URL.
  */
 export function shortHost(address: string): string | null {

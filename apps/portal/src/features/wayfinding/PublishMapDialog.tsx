@@ -131,7 +131,7 @@ export function PublishMapDialog({
   const { confirmed } = form.draft;
   const version = shown?.version ?? null;
   // The preview is read from the stored document when this tab did not check it: the member
-  // confirms only what they were shown (plan 6.2, T23).
+  // confirms only what they were shown (plan 6.2, T24).
   const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
   const checked = loaded.status === 'ready' ? loaded.data : null;
 

@@ -29,7 +29,7 @@ import {
 // list of steps, each a sentence and the data a page needs to list it, highlight it on the map
 // and read it aloud. The phone page and the kiosk (plan 6.9) show the same steps.
 //
-// A wrong turn is a wrong route (threat T28), and these sentences are what a person using a
+// A wrong turn is a wrong route (threat T29), and these sentences are what a person using a
 // screen reader gets instead of the map. So:
 // - Every turn comes from the geometry the route travels. A junction (a point where a path the
 //   audience can see leaves besides the ways in and out) is always judged alone: its way in and
