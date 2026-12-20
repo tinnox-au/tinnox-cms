@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 127
+next_id: 128
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -72,7 +72,6 @@ None.
 | CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
 | CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
-| CMS-126 | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | Michael 20 Dec | - | 20 Dec |
 
 ## In review
 
@@ -83,6 +82,8 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | Michael 18 Dec | #212 | 18 Dec |
 | CMS-123 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | Michael 20 Dec | #223 | 20 Dec |
+| CMS-127 | Dependabot version updates: weekly grouped PRs for npm, actions, base and compose images, with a 7-day cooldown on new releases | Michael 20 Dec | #230 | 20 Dec |
+| CMS-126 | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | Michael 20 Dec | #229 | 20 Dec |
 
 ## Done, last 14 days
 
@@ -336,6 +337,7 @@ from: CMS-59
 - 18 Dec: 18 Dec: three root keys made in PIV slot 9c of YubiKeys A, B, C (Ed25519, PIN and touch always); each attestation checked against the key's own F9 certificate. Public halves and attestations in ~/tinnox-keys/roots. Next: YubiKey signing in the release tool.
 - 18 Dec: 18 Dec, Michael: accepts RES-139 (what the YubiKey roots leave, design 18.7), review 18 Mar 2027; NFC off on all three keys; before the real key set, find a USB setup that sees two YubiKeys at once and test a two-key run. B and C signed through the tool; wrong PIN and missed touch shown.
 - 19 Dec: 19 Dec: two-key run shown on hardware. Michael chose key set version 1 (the test host keeps the dev root's keyset-1) and OTP off on all three keys. PR 213 puts the hardware roots and the signed set in infra/player-image/trust. Then: reflash pilots, destroy pilot-root.pem (ends RES-110).
+- 20 Dec: bench Pi 5 reflashed and playing; pilot-root.pem destroyed. Michael: "Remove the switch": PR 231 ends RES-110. Open: RES-111, Michael's call.
 
 ### CMS-65
 from: CMS-45
