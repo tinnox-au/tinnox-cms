@@ -112,7 +112,7 @@ async function trialOrg(label: string, ...grants: readonly Grant[]) {
 }
 
 describe('licence trials, through the API', () => {
-  it('the session marks a trial as a trial while it alone counts, and each licence by its kind; a licence beside it is not a trial', async () => {
+  it('[B26.7] the session marks a trial as a trial while it alone counts, and each licence by its kind; a licence beside it is not a trial', async () => {
     const { org, owner } = await trialOrg('Trial session', trial(3));
     const during = await licenceOf(owner);
     expect(during).toMatchObject({ state: 'active', trial: true, screens: { limit: 3 } });
@@ -127,7 +127,7 @@ describe('licence trials, through the API', () => {
     expect(together.licences.map((item) => item.kind).sort()).toEqual(['licence', 'trial']);
   });
 
-  it('after a trial alone, the organisation is locked and a write is refused with the trial sentence; after a licence, with the licence one', async () => {
+  it('[B26.7] after a trial alone, the organisation is locked and a write is refused with the trial sentence; after a licence, with the licence one', async () => {
     const { org, owner } = await trialOrg('Trial ended', trial(3, '2 days'));
     const response = () => addScreen(owner, org);
     t.advanceClock(3 * DAY);

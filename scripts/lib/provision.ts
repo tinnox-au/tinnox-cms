@@ -1532,7 +1532,7 @@ export async function grantLicence(
       let running: RunningTrial | undefined;
       if ('trial' in args) {
         // Judged inside the organisation, before anything is written (design section 4.5). No
-        // lock is held: a trial another run commits after this look meets
+        // lock is held (RES-145): a trial another run commits after this look meets
         // licence_grant_one_trial, which insertLicence answers with the same refusal.
         if (trial !== undefined) throw secondTrial(trial);
         const { state } = licenceStateOf((await licenceRows(tx)).map(grantOf), now);

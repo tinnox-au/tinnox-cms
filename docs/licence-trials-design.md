@@ -1,6 +1,6 @@
 # Licence trials (7 and 30 days): design
 
-Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-trials-b2525e`, from `origin/main` at `24e2171` (licence phase 1, PR #206). Status: **APPROVED by Michael, 2026-12-18 ("Approve (b) and all")**: option (b), the slim trial, with every item of section 9 as recommended. Nothing is built yet: trials are built after parked screens (section 7). Until then staff give `pilot` licences (option (a)).
+Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-trials-b2525e`, from `origin/main` at `24e2171` (licence phase 1, PR #206). Status: **APPROVED by Michael, 2026-12-18 ("Approve (b) and all")**: option (b), the slim trial, with every item of section 9 as recommended. **Built on this branch (slices T1 to T6, 2026-12-20).** Still open: the decision row (appendix A) waits for Michael's word, and the e-mail phase (RES-144 stays open until it ships).
 
 **Where this sits.** Michael agreed the build order of the later licence phases on 2026-12-18 ("Yes, that order"): parked screens, then trials, then the e-mail phase, copied players and Stripe. So trials are built after parked screens and use migration **0029** (0027 went to the wayfinding maps of PR #214, so the licence migrations moved up by one: parked screens 0028, trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032) and control part **B26.7**. The decision number is the next free one when the row is written, in that order.
 

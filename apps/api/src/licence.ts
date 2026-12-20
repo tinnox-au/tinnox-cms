@@ -123,6 +123,8 @@ export interface LicenceStanding extends LicenceStateResult {
   readonly trial: boolean;
 }
 
+// A trial that has ended leaves the organisation locked, and its screens keep playing their last
+// content at no charge until the e-mail phase and its hold ship (RES-144).
 function standingOf(grants: readonly LicenceGrant[], at: number): LicenceStanding {
   return { ...licenceStateOf(grants, at), trial: trialCoverOf(grants, at) };
 }

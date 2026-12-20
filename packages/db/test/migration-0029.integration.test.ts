@@ -250,7 +250,7 @@ describe('the constraints and the index, as the catalogue holds them', () => {
     });
   });
 
-  it('holds the two limits of a trial, validated against the rows that existed', async () => {
+  it('[B26.7] holds the two limits of a trial, validated against the rows that existed', async () => {
     const found = await checks();
     expect(found.get('licence_grant_trial_screens')).toEqual({
       name: 'licence_grant_trial_screens',
@@ -267,7 +267,7 @@ describe('the constraints and the index, as the catalogue holds them', () => {
     expect(found.size).toBe(10);
   });
 
-  it('holds one unique index over the trials that are not void, by organisation', async () => {
+  it('[B26.7] holds one unique index over the trials that are not void, by organisation', async () => {
     const { rows } = await clients().migrator.query<Record<string, unknown>>(
       `SELECT i.indisunique AS "unique", i.indisvalid AS valid, pg_get_indexdef(i.indexrelid) AS definition
        FROM pg_index i WHERE i.indexrelid = 'public.licence_grant_one_trial'::regclass`,
@@ -304,7 +304,7 @@ describe('the reason', () => {
 });
 
 describe('a trial', () => {
-  it('gives at most 5 screens; a licence that is no trial still gives more', async () => {
+  it('[B26.7] gives at most 5 screens; a licence that is no trial still gives more', async () => {
     // The refusals first: this organisation has no trial yet, so only the check can refuse.
     for (const screens of [LICENCE_TRIAL_SCREENS_MAX + 1, 10000]) {
       expect(await pgViolation(trial(screensOrg, { screens })), String(screens)).toEqual(
@@ -319,7 +319,7 @@ describe('a trial', () => {
     ).toBeNull();
   });
 
-  it('lasts at most 32 days of 24 hours, to the microsecond; a licence that is no trial still lasts longer', async () => {
+  it('[B26.7] lasts at most 32 days of 24 hours, to the microsecond; a licence that is no trial still lasts longer', async () => {
     for (const ends of [
       `now() + ${TRIAL_TERM_MAX} + interval '1 microsecond'`,
       "now() + interval '1 year'",
@@ -354,7 +354,7 @@ describe('one trial for an organisation', () => {
     first = await trial(a);
   });
 
-  it('refuses a second trial that is not void, whenever it lies', async () => {
+  it('[B26.7] refuses a second trial that is not void, whenever it lies', async () => {
     expect(await pgViolation(trial(a))).toEqual(second);
     // One that would have ended already, and one that starts after the first ends.
     expect(
@@ -369,7 +369,7 @@ describe('one trial for an organisation', () => {
     ).toEqual(second);
   });
 
-  it('still refuses a second after the first was ended: an ended trial keeps its place', async () => {
+  it('[B26.7] still refuses a second after the first was ended: an ended trial keeps its place', async () => {
     await asStaffIn(
       clients().migrator,
       a.orgId,

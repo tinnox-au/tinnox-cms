@@ -1886,7 +1886,7 @@ describe('provision-member licences', () => {
     expect(await audits(org.orgId, 'org.licence_grant')).toEqual([]);
   });
 
-  it('two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial', async () => {
+  it('[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial', async () => {
     const { org, name } = await newOrg('Trial race');
     const refs = ['REQ-T1', 'REQ-T2'] as const;
     const trialArgs = (requestRef: string): LicenceGrantArgs => ({
@@ -2160,7 +2160,7 @@ describe('provision-member licences', () => {
     expect(await audits(result.orgId, 'membership.create')).toHaveLength(1);
   });
 
-  it('refuses a trial, writing nothing, unless the organisation is in try-out, and a second trial once one was given', async () => {
+  it('[B26.7] refuses a trial, writing nothing, unless the organisation is in try-out, and a second trial once one was given', async () => {
     // Active on a licence: refused.
     const activeName = `Trial active ${randomUUID().slice(0, 8)}`;
     const active = await createOrg(activeName, { licenceScreens: 3 });
@@ -2201,7 +2201,7 @@ describe('provision-member licences', () => {
     expect(await everywhere()).toEqual(ended);
   });
 
-  it('a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial', async () => {
+  it('[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial', async () => {
     const { org, name } = await newOrg('Trial then licence');
     const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TL1'));
     const trialEnd = endOfSydneyDay(sydneyDay(7));
@@ -2324,7 +2324,7 @@ describe('provision-member licences', () => {
     expect(await everywhere()).toEqual(before);
   });
 
-  it('licence-end moves a trial to the 30th day after its first and no further, and never voids it', async () => {
+  it('[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it', async () => {
     const { org, name } = await newOrg('Trial extended');
     const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TE1'));
     const end = (how: Parameters<typeof licenceEnd>[2]['end'], requestRef: string) =>

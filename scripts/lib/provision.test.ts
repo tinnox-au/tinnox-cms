@@ -748,7 +748,7 @@ describe('a trial: arguments (docs/licence-trials-design.md section 3.8)', () =>
     }
   });
 
-  it('gives 1 to 5 screens, and refuses 6 with the reason', () => {
+  it('[B26.7] gives 1 to 5 screens, and refuses 6 with the reason', () => {
     expect(parseInvocation(withValue(TRIAL_GRANT, '--screens', '5')).args).toMatchObject({
       screens: 5,
     });
@@ -1067,7 +1067,7 @@ describe('the new end of a licence', () => {
     expect(plannedEnd(ended, { how: 'now' }, NOW)).toMatchObject({ change: false });
   });
 
-  it('--void sets the end to the start; a void licence is never changed again', () => {
+  it('[B26.7] --void sets the end to the start; a void licence is never changed again', () => {
     expect(plannedEnd(upcoming, { how: 'void' }, NOW)).toEqual({
       change: true,
       endsAt: upcoming.startsAt,

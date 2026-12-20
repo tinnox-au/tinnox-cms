@@ -167,7 +167,7 @@ One pure function in `packages/domain`, `licenceStateOf(grants, now)`. The clock
 
 It also returns: the screen limit (0 unless active); `activeUntil`, the instant the organisation would lock if nothing changes (the end of unbroken cover from now); and `lockedSince`, the latest end already passed.
 
-- A void licence is how staff undo a mistake. Ending a wrong first licence would leave the organisation locked for ever; voiding it returns the organisation to try-out.
+- A void licence is how staff undo a mistake. Ending a wrong first licence would leave the organisation locked for ever; voiding it returns the organisation to try-out. _Note, 2026-12-20: since the trials build, shared decision 2 (Michael, 2026-12-18) refuses `--void` once a licence has started; a licence that has started is ended with `--now`._
 - No timer moves a state. Time passing writes nothing, so there is nothing to audit when active becomes locked. Every change to a licence row is audited.
 
 ### 4.3 The licence number
@@ -193,7 +193,7 @@ They are added to the provisioning tool, `npm run provision -- <command>` (`scri
 | `org-create ... --try-out` | As today, and writes no licence |
 | `org-create ... --plan P --screens N --until D [--from D] --reason R` | As today, and writes the first licence in the same transaction, with its audit row. One of the two forms is required: an organisation is never a try-out by oversight |
 | `licence-grant --org ID --org-name "NAME" --plan P --screens N --until D [--from D] --reason R --request-ref X --executed-by S` | Writes one licence. Run twice with the same organisation and request reference, it answers "already written" and changes nothing |
-| `licence-end --org ID --org-name "NAME" --licence TNX-... (--until D | --now | --void) --request-ref X --executed-by S` | Sets a new end. A later date extends. `--void` sets the end to the start. The licence must belong to the named organisation |
+| `licence-end --org ID --org-name "NAME" --licence TNX-... (--until D | --now | --void) --request-ref X --executed-by S` | Sets a new end. A later date extends. `--void` sets the end to the start (since the trials build, only for a licence that has not started: shared decision 2, Michael, 2026-12-18). The licence must belong to the named organisation |
 | `licence-list --org ID` | Prints the organisation's licences. Writes nothing |
 
 - Each command follows the `org-feature` pattern (`scripts/lib/org-feature.ts:153-206`): read the `organization` row by id through `asDefiner`, enter that organisation with the id the row carries, write as `tinnox_migrator` under row-level security. The organisation id comes from the row, never from the argument (`AGENTS.md` section 2).
