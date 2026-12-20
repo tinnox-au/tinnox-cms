@@ -6,6 +6,7 @@ import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const SWITCH = '@typescript-eslint/switch-exhaustiveness-check';
 const NON_NULL = '@typescript-eslint/no-non-null-assertion';
@@ -29,7 +30,7 @@ const SWITCH_FIXTURES = [
  * disk, so the fixture is type-checked alone with the repository's compiler flags.
  */
 async function flagged(path: string, code: string, rules: readonly string[]): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const picked: Linter.RulesRecord = {};
   for (const rule of rules) {
     const entry = resolved[rule];
@@ -153,9 +154,7 @@ describe('no non-null assertion outside tests (section 3.5)', () => {
   );
 
   it('is stated once: the typescript-eslint rule, whose message names no alternative, is off', async () => {
-    const resolved =
-      ((await repository.calculateConfigForFile('apps/api/src/fixture.ts')) as Linter.Config)
-        .rules ?? {};
+    const resolved = (await resolvedConfig(repository, 'apps/api/src/fixture.ts')).rules ?? {};
     const entry = resolved[NON_NULL];
     const severity = Array.isArray(entry) ? entry[0] : entry;
     expect([undefined, 0, 'off']).toContain(severity);

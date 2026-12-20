@@ -120,7 +120,7 @@ export default createRule({
       if (id.type === AST_NODE_TYPES.ObjectPattern) {
         if (!isApi(init)) return undefined;
         const property = id.properties.find(
-          (candidate): candidate is TSESTree.Property =>
+          (candidate): candidate is TSESTree.ObjectPatternProperty =>
             candidate.type === AST_NODE_TYPES.Property &&
             boundName(candidate.value) === definition.name.name,
         );
@@ -235,7 +235,9 @@ function memberName(node: TSESTree.MemberExpression): string | undefined {
 }
 
 /** The key of `{ key: value }` or `{ key }` in a pattern, when the source spells it out. */
-function propertyKey(property: TSESTree.Property): string | undefined {
+function propertyKey(
+  property: TSESTree.Property | TSESTree.ObjectPatternProperty,
+): string | undefined {
   const key = property.key;
   if (!property.computed && key.type === AST_NODE_TYPES.Identifier) return key.name;
   return key.type === AST_NODE_TYPES.Literal && typeof key.value === 'string'

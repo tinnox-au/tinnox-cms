@@ -4748,8 +4748,8 @@
           "title": "[B7] lint's outbound rule at the files that handle the address"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "e1486ac0750525f885ffafdbbfc23b0b935ab4ec194da81aa96f7b60d00053f3"
+      "failedOn": "2026-12-20",
+      "digest": "e24b5c2d5ef13d77793597d1dddd66d63af2820de4fe3ed3ce1d6414b211df23"
     },
     {
       "id": "server-fetch-unseen-by-the-reader",

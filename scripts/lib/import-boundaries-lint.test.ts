@@ -6,18 +6,19 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ESLint, type Linter } from 'eslint';
+import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
 import { loadSpecifiers } from './load-specifiers.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULE = 'no-restricted-imports';
 const repository = new ESLint({ cwd: repoRoot });
 
 /** The no-restricted-imports messages for `code` at `path`. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const entry = resolved[RULE];
   const fixture = new ESLint({
     cwd: repoRoot,
@@ -495,7 +496,7 @@ const SIDE_EFFECTS = '@typescript-eslint/no-import-type-side-effects';
 
 /** The messages of no-import-type-side-effects for `code` at `path`, as eslint.config.js resolves the rule there. */
 async function inlineTypeImportsFlagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const entry = resolved[SIDE_EFFECTS];
   const fixture = new ESLint({
     cwd: repoRoot,
@@ -692,7 +693,7 @@ describe('route files (rule (i), D6)', () => {
 
 /** The no-restricted-syntax messages for `code` at `path`, under the config the path resolves to. */
 async function syntaxFlagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const entry = resolved['no-restricted-syntax'];
   const fixture = new ESLint({
     cwd: repoRoot,

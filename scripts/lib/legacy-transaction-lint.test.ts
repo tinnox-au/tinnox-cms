@@ -15,6 +15,7 @@ import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import tinnox from '../eslint-rules/index.ts';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const LEGACY = 'tinnox/no-legacy-transaction';
 const SYNTAX = 'no-restricted-syntax';
@@ -23,7 +24,7 @@ const repository = new ESLint({ cwd: repoRoot });
 
 /** The entry of `rule` that eslint.config.js resolves for `path`. */
 async function entryFor(path: string, rule: string): Promise<Linter.RuleEntry | undefined> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   return resolved[rule];
 }
 
