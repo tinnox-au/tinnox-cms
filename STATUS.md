@@ -75,7 +75,6 @@ None.
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
-| CMS-141 | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | Michael 21 Dec | - | 21 Dec |
 | CMS-142 | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | Michael 21 Dec | - | 21 Dec |
 
 ## In review
@@ -87,6 +86,7 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
 | CMS-140 | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | Michael 21 Dec | #257 | 21 Dec |
+| CMS-141 | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | Michael 21 Dec | #258 | 21 Dec |
 
 ## Done, last 14 days
 
