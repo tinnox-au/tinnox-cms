@@ -81,12 +81,12 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
-| CMS-133 | SAST: player request destinations come from configuration only, not a network answer or an unchecked fetcher request (SAST Phase 1 step 3) | Michael 21 Dec | #251 | 21 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-133 | 21 Dec | SAST: player request destinations come from configuration only, not a network answer or an unchecked fetcher request (SAST Phase 1 step 3) | #251 |
 | CMS-132 | 21 Dec | Expiring SAST baseline (sast-baseline.json, check:sast): fails on a new finding, expired entry, scan error or missing SARIF (SAST Phase 0 step 2) | #249 |
 | CMS-131 | 21 Dec | Nightly mutation runs: CI re-proves a rotating share of docs/security/mutations.json each night on main, every entry within a week (CI/CD plan 11) | #247 |
 | CMS-130 | 20 Dec | Wayfinding e2e publish check matches the public title exactly: e2e part 2 failed on every PR since PR 232 | #244 |
@@ -671,3 +671,8 @@ Merged with every check green; mutations.yml runs a seventh of the register nigh
 
 **Evidence**
 Every check green, e2e included; the PR's own targeted CodeQL run held its results against the baseline and passed
+
+### CMS-133
+
+**Evidence**
+Every check green, e2e included; the PR's CodeQL job ran the new query with no result on real code, and its planted-flow test passed
