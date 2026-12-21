@@ -909,8 +909,8 @@ Written on 2026-12-20, after the merges, from pull requests 221 and 225 and the 
 
 **Left.**
 
-- L5 in part: a pick that passes keeps its name in the picker, so the same file, changed and picked again, may not be read again.
-- Two observations of the review, not put to Michael and not done: the label of the address in the code dialog, and a "what changed" note that can show late when the reload after a stale answer fails.
+- L5 in part: a pick that passes keeps its name in the picker, so the same file, changed and picked again, may not be read again. *Done 2026-12-21 (section 14.17).*
+- Two observations of the review, not put to Michael and not done: the label of the address in the code dialog, and a "what changed" note that can show late when the reload after a stale answer fails. *Both done 2026-12-21, on Michael's word (section 14.17).*
 - The browser check runs on the main thread, so a map near the size limit may pause the tab for a moment; a worker would need `worker-src` in the portal's policy.
 
 ### 14.14 Phase 2, step 2.5: the page through the link, its review and the fixes (2026-12-20)
@@ -925,7 +925,7 @@ Written on 2026-12-20, after the merge, from pull request 220 and the review.
 2. Medium (M1): the sentence for a link that does not open was not announced to a screen reader. **Fixed:** the heading takes focus, held by a browser test.
 3. Medium (M2): an address with no token chose the files mode, so a host that answers a missing file with a page of its own showed a visitor developer text. **Narrowed** here (a `text/html` answer counts as no file) and **closed** in step 2.6: the public build has no files mode (section 14.11).
 4. Low (L1 to L6): the title's style is applied; the panel points at the browser's address bar, not the host the page prints; it says the browser's history may keep the address; the contract says `step-free=0` is the same as no key, and its test runs each key through `deepLinkEvents`; the try-again sentence no longer says "a minute"; the deadline tests compare the signal sent. **Fixed.**
-5. Low (L7): missing tests. **Fixed in part:** the rule that keeps the checker's words from a visitor has a browser test. The closure's end on the phone and the reload on a changed fragment have none.
+5. Low (L7): missing tests. **Fixed in part:** the rule that keeps the checker's words from a visitor has a browser test. The closure's end on the phone and the reload on a changed fragment have none. *Both have one since 2026-12-21 (section 14.17).*
 
 **Tried in a browser by the build.** After the fixes: the focus on the message for a bad link and a bare address, an 80-character title wrapping at 375 pixels, and the sentence for an address with no link. Not tried: Safari, a phone, a deployed host.
 
@@ -973,3 +973,23 @@ Written on 2026-12-20, after the merge, from pull request 220 and the review.
 - The delete and revoke dialogs say that the act is permanent and that printed codes stop working.
 
 **What phase 2 still lacks.** The test site is not deployed (Michael's, from CloudShell; section 14.11 gives the steps), so nothing has run on a real host. The journey passes on an emulated phone in Chromium only: Safari, an iPhone and an Android phone are untried. Open with Michael: a live probe of the built edge image in CI (section 14.15), the production host name (W10), and a lawyer's read of the privacy texts before the first external customer.
+
+### 14.17 Phase 2: the small items the reviews left (2026-12-21)
+
+Asked of Michael on 21 December 2026 ("Fix the small leftover review items in one follow-up pull request?") and done on his word ("Yes, fix them"). Fable 5.2 built it, each change after a test that failed without it; Opus 5.5 reviewed the commit.
+
+**What changed.**
+
+- **The import's picker** (step 2.4, L5 in part). It is emptied after every pick, not only a refused one: a browser sends no change event for a file the picker still holds, so the same file, changed and chosen again, was not read again. The emptied picker reads "No file chosen", so the dialog says "Last chosen:" with the file names, and the picker is described by that line.
+- **The address in a link's code dialog** (an observation of step 2.4). "Address" labelled a `code` element, which takes no name. The address and its copy button are now a group with that name.
+- **The "what changed" note** (an observation of step 2.4). When the reload after a publish or withdrawal refused as stale failed, the note waited for the next read that succeeded, which could follow something else the member did. A failed reload now says at once that another publish or a withdrawal came first, beside "The map could not be refreshed", and nothing is left to show later.
+- **The phone page's tests** (step 2.5, L7 in part). One holds that a closure is opened again at its end time on the phone, without loading the map again; it fails when the page's one-second look is removed. For the other, the listener for a changed address moved from `index.ts` into `startApp` behind a `restart` dependency, and a test holds that the page starts again when the address changes under it.
+
+**Review** (Opus 5.5; it ran the two changed test files). Fit to merge; no Critical, High or Medium finding. Two Lows, both fixed:
+
+1. The emptied picker said "No file chosen" above a line that said "Chosen:". **Fixed:** the line says "Last chosen:", and the picker is described by it.
+2. The closure test's check that nothing was fetched could not fail, since the test's page never fetches. **Fixed:** the test counts the loads of the map instead (one), and it uses the test clock, not a wait on the machine's second.
+
+**Left.** The line of `index.ts` that reloads the page has no test of its own (a browser test cannot stand in for a reload). No screen reader has been listened to for the "Last chosen:" line or the named group. Every `startApp` in the phone page's tests leaves its listener and its interval on the window, harmless today.
+
+**Not in this change, and still open** (section 14.16 lists the rest): no tool removes old maps or links; the browser's check runs on the main thread; the counter's write at shutdown and several API processes adding to one count are not tested.

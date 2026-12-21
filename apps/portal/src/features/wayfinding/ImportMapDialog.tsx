@@ -191,6 +191,12 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
           {(control) => (
             <input
               {...control}
+              // The emptied picker says "No file chosen": the line below says which it took.
+              aria-describedby={
+                picked === null || reading
+                  ? control['aria-describedby']
+                  : `${control['aria-describedby'] ?? ''} ${formId}-files`.trim()
+              }
               type="file"
               multiple
               accept={MAP_FILE_ACCEPT}
@@ -206,8 +212,8 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
         <div aria-live="polite" className="tx-stack" data-testid="wayfinding-import-result">
           {reading && <p className="tx-muted">Checking the map…</p>}
           {!reading && picked !== null && (
-            <p className="tx-muted" data-testid="wayfinding-import-files">
-              Chosen: {picked.names.join(', ')}
+            <p className="tx-muted" id={`${formId}-files`} data-testid="wayfinding-import-files">
+              Last chosen: {picked.names.join(', ')}
             </p>
           )}
           {!reading && picked !== null && faults.length > 0 && (

@@ -19,6 +19,7 @@ const message = (key: PageMessageKey): PageLoad => ({
 const pageText = (): string => document.body.innerText;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -91,26 +92,23 @@ const opened = (endsAtMs: number): LinkLoad => {
 };
 
 describe('a page opened through a link', () => {
-  it('opens a closure again at its end time, on the phone and with no request', async () => {
+  it('opens a closure again at its end time, on the phone, without loading the map again', async () => {
+    vi.useFakeTimers();
     let now = 1_000;
-    const fetched = vi.spyOn(window, 'fetch');
-    start(opened(60_000), false, { clock: () => now });
+    const loadPage = vi.fn(() => Promise.resolve<PageLoad>(opened(60_000)));
+    start(message('no_link'), false, { clock: () => now, loadPage });
     const note = () => document.getElementById('closure-note');
     await vi.waitFor(() => {
       expect(note()?.textContent).toBe(
         'Some paths are closed for now (works). Routes go around them.',
       );
     });
+    // The closure ends at its end time, not after it; the page looks each second.
     now = 60_000;
-    // The page looks each second, so the note goes within one.
-    await vi.waitFor(
-      () => {
-        expect(note()?.hidden).toBe(true);
-      },
-      { timeout: 5_000 },
-    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(note()?.hidden).toBe(true);
     expect(note()?.textContent).toBe('');
-    expect(fetched).not.toHaveBeenCalled();
+    expect(loadPage).toHaveBeenCalledTimes(1);
   });
 
   it('starts again when the address changes under it, so one link’s map is never under another’s address', () => {

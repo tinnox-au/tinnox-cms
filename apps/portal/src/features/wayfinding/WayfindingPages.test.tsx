@@ -367,9 +367,11 @@ describe('import and publish', () => {
     await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
     // A browser sends no change event for a picker that still holds the file chosen again.
     expect((input.element() as HTMLInputElement).value).toBe('');
-    await expect
-      .element(dialog.getByTestId('wayfinding-import-files'))
-      .toHaveTextContent('Chosen: yard.json');
+    // The emptied picker reads "No file chosen", so the dialog says which file it took, and the
+    // picker is described by that line.
+    const files = dialog.getByTestId('wayfinding-import-files');
+    await expect.element(files).toHaveTextContent('Last chosen: yard.json');
+    await expect.element(input).toHaveAccessibleDescription(/Last chosen: yard\.json$/);
   });
 
   it('lists the server’s refusal the same way', async () => {
