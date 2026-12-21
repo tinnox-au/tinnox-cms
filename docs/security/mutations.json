@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "19f253b99a2711e9ed9fb521db189bad720494b9bd66852295a8d9187cb45444"
+      "failedOn": "2026-12-21",
+      "digest": "1336490b72663882aa1e2d60106df415be091bcfcf8ebc281e38c8199094b028"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "7f73e99419291ea4593eee5673c3cd4e9a11c3e39b49b62594c401e4f20fcc0c"
+      "failedOn": "2026-12-21",
+      "digest": "542ef14c509dd975f479c50bf5572d7f28860623008e99c98edfbb38ab551970"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "8105640a60db309099b091c2c5074be8e74a76b478e7f2a225c8d1a3e1b5dbb7"
+      "failedOn": "2026-12-21",
+      "digest": "2e3bdae8f2f3d073923b5d1dfedaf5d17eb87b1f1ca6e705533cb28d031f2e90"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "745255bc59b6112bf6b5af911c8eb4508977b12025debba54dd712a1b1300ce8"
+      "failedOn": "2026-12-21",
+      "digest": "3a748bcb07157fd935d36c0a12397e86d1dda135b298dfbd100f258122777e29"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "d6098fbf91bfe9e774ae07113271da8c8ca3cff77e16fcaf4539e7528ac1573a"
+      "failedOn": "2026-12-21",
+      "digest": "e52ae715c5879ffe72ded1fd615bca103766c383b213ab7baee33ed49585e00f"
     },
     {
       "id": "editor-triggers-emergency",
@@ -5212,8 +5212,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "53ac17ba35b3741ec653d8e8c2baf2acd6f359a66dff22fff14eae56ea7421ce"
+      "failedOn": "2026-12-21",
+      "digest": "d1cecf55b96bcabc48798013b06fc707fc8085199345ad5cb01bc23224df538a"
     },
     {
       "id": "claim-ignores-the-licence-state",
