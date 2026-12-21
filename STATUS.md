@@ -689,3 +689,8 @@ Every check green, e2e included; the PR's CodeQL job ran the new query with no r
 
 **Evidence**
 check:board ran in the pull request's quality job in branch mode and passed; every check green, end-to-end included
+
+### CMS-136
+
+**Notes**
+- 21 Dec: Merged is not done: Cognito side untested. Next: update tinnox-cms-test-identity from the PR's template, run verify-identity.sh test, try both resets with a throwaway account (infra/aws/README.md section 9). The one-day expiry takes a day to show.
