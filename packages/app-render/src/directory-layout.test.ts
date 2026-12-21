@@ -413,17 +413,24 @@ describe('layoutDirectory: the cut text', () => {
         textSize: 0.5,
         rowSlots: 3,
         columns: [LEVELS[0]!, { kind: 'text', header: '' }],
-        rows: [['x'.repeat(13), '']],
+        rows: [
+          ['x'.repeat(13), ''],
+          ['1', '   '],
+        ],
       }),
       SQUARE,
       measure,
     );
     expect(layout.size).toBe(115);
-    expect(layout.rows).toEqual([{ size: 115, cut: false }]);
+    // Spaces alone are empty too.
+    expect(layout.rows).toEqual([
+      { size: 115, cut: false },
+      { size: 115, cut: false },
+    ]);
     expect(layout.header).toEqual({ size: 115, cut: false });
     expect(layout.overflow).toBe(false);
 
-    // Beside a page marker wider than the column, too.
+    // Beside a page marker wider than the column, too; the marker itself does not fit.
     const paged = layoutDirectory(
       directory({
         textSize: 0.5,
@@ -439,6 +446,7 @@ describe('layoutDirectory: the cut text', () => {
     );
     expect(paged.marker).toBeGreaterThan(paged.columns[1]!);
     expect(paged.header.cut).toBe(false);
+    expect(paged.overflow).toBe(true);
   });
 });
 
