@@ -47,6 +47,8 @@ import {
   expandedItemCount,
   isAppDraftItem,
   isWebPageRecord,
+  MAX_MANIFEST_BYTES,
+  manifestBytesBound,
   manifestSizeIssues,
   planLayoutPublication,
   planPublication,
@@ -60,7 +62,7 @@ import {
   type PlannedPublication,
   type PublishIssue,
 } from '@tinnox/domain';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import {
   changeAsOperator,
   licenceRequiredMessage,
@@ -852,22 +854,52 @@ async function loadCurrentPublications(
 }
 
 /**
- * The size of each manifest document as `publication_manifest_shape` measures it: the database's
- * `pg_column_size` of the text cast to jsonb, before any compression. One round trip for all of
- * them, none when every one is null; null in, null out.
+ * The size of a manifest document as `publication_manifest_shape` measures it: the database's
+ * `pg_column_size` of the text cast to jsonb, before any compression.
  */
-async function measureManifests(
+async function measureManifest(tx: OrgReadTx, document: string): Promise<number> {
+  const { rows } = await tx.query<{ bytes: number }>('SELECT pg_column_size($1::jsonb) AS bytes', [
+    document,
+  ]);
+  const bytes = rows[0]?.bytes;
+  if (bytes === undefined) throw new Error('pg_column_size returned no row');
+  return bytes;
+}
+
+/**
+ * A push plan's assessment without its draft, `blocked` with the one issue `manifest_too_large`
+ * when the manifest a push would store is over the database's cap (CMS-142). Only a pending
+ * display is judged: one up to date already holds its manifest. The manifest is built as a push
+ * builds it; the database measures it only when `manifestBytesBound` cannot clear it.
+ */
+async function judgeManifestSize(
   tx: OrgReadTx,
-  documents: readonly (string | null)[],
-): Promise<(number | null)[]> {
-  if (documents.every((document) => document === null)) return documents.map(() => null);
-  const { rows } = await tx.query<{ bytes: number | null }>(
-    `SELECT pg_column_size(d.document::jsonb) AS bytes
-     FROM unnest($1::text[]) WITH ORDINALITY AS d(document, n) ORDER BY d.n`,
-    [documents],
-  );
-  if (rows.length !== documents.length) throw new Error('pg_column_size returned no size');
-  return rows.map((row) => row.bytes);
+  ctx: AppContext,
+  log: FastifyBaseLogger,
+  assessment: DisplayAssessment,
+): Promise<DisplayAssessment> {
+  const judged = { ...assessment, draft: null };
+  if (assessment.draft === null || !isPushPending(assessment.state)) return judged;
+  let document: string;
+  try {
+    document = JSON.stringify(
+      buildManifest(assessment.draft, { publicationId: randomUUID(), createdAt: ctx.now() }),
+    );
+  } catch (error) {
+    // A draft the builder refuses (an unknown site time zone, say) stays pending, and its push
+    // fails as before; the rest of the plan still answers.
+    log.warn(
+      {
+        displayId: assessment.display.id,
+        errorKind: error instanceof Error ? error.name : typeof error,
+      },
+      'push plan: manifest not built',
+    );
+    return judged;
+  }
+  if (manifestBytesBound(document) <= MAX_MANIFEST_BYTES) return judged;
+  const tooLarge = manifestSizeIssues(await measureManifest(tx, document), contentPathOf(judged));
+  return tooLarge.length > 0 ? { ...judged, state: 'blocked', issues: tooLarge } : judged;
 }
 
 /**
@@ -878,23 +910,24 @@ async function measureManifests(
  * each inside a push), two for the playlists (the assigned ones and those of the
  * schedules and layouts, in one batch), one for their media and one for their apps,
  * whatever the number of displays, then one for every `MANIFEST_BATCH_SIZE` displays
- * to compare with what they were last given, and in the push plan one more for each batch
- * with pending displays, to measure the manifests they would be given.
+ * to compare with what they were last given. The push plan adds one for each pending
+ * display whose manifest is too large for `manifestBytesBound` to clear (`judgeManifestSize`).
  *
  * - `lock` (inside a push): the schedule or the layout, the playlists and their media
  *   are held until the transaction ends, as publishing holds them.
  * - `keepDraft` (inside a push): the answer carries the draft to publish and
- *   every issue. Without it (the push plan) neither a draft nor a manifest
- *   outlives its batch, so memory does not grow with displays times items. The push
- *   plan builds the manifest of each `never_pushed` or `changes` display, as a push
- *   would, and has the database measure it as `createPublication` does: over the
- *   cap, the display is `blocked` with the one issue `manifest_too_large` (CMS-142).
+ *   every issue. Without it (the push plan) a draft and the manifest built from it
+ *   do not outlive their display's assessment, and the current manifests their
+ *   batch, so memory does not grow with displays times items. The push plan judges
+ *   each pending display's manifest size with `log` (`judgeManifestSize`).
  */
 export async function assessDisplays<T extends OrgReadTx>(
   tx: T,
   ctx: AppContext,
   displays: readonly DisplayPlanRow[],
-  options: { readonly lock: LockOn<T>; readonly keepDraft: boolean },
+  options:
+    | { readonly lock: LockOn<T>; readonly keepDraft: true }
+    | { readonly lock: LockOn<T>; readonly keepDraft: false; readonly log: FastifyBaseLogger },
 ): Promise<DisplayAssessment[]> {
   const schedules = await loadScheduleDrafts(
     tx,
@@ -1017,7 +1050,7 @@ export async function assessDisplays<T extends OrgReadTx>(
       schedule: schedule === null ? null : { id: schedule.id, name: schedule.name },
       layout: layout === null ? null : { id: layout.id, name: layout.name },
       state,
-      // Kept for the batch's measuring below, then dropped unless the caller keeps drafts.
+      // The push plan's size judgement drops it (judgeManifestSize).
       draft: plan.ok ? plan.draft : null,
       issues: plan.ok
         ? []
@@ -1036,39 +1069,13 @@ export async function assessDisplays<T extends OrgReadTx>(
       batch.map((d) => d.id),
       batch.filter((d) => contentOf(d) !== undefined).map((d) => d.id),
     );
-    const assessed = batch.map((display) => assess(display, loaded.get(display.id) ?? null));
-    if (options.keepDraft) {
+    for (const display of batch) {
+      const assessment = assess(display, loaded.get(display.id) ?? null);
       // Inside a push, createPublication measures the manifest it builds.
-      assessments.push(...assessed);
-      continue;
-    }
-    // The push plan measures what a push would store, so a screen over the database's cap shows
-    // the refusal a push gives instead of pending (CMS-142). A screen up to date already holds it.
-    const sizes = await measureManifests(
-      tx,
-      assessed.map((assessment) =>
-        assessment.draft !== null && isPushPending(assessment.state)
-          ? JSON.stringify(
-              buildManifest(assessment.draft, {
-                publicationId: randomUUID(),
-                createdAt: ctx.now(),
-              }),
-            )
-          : null,
-      ),
-    );
-    assessed.forEach((assessment, i) => {
-      const bytes = sizes[i];
-      const tooLarge =
-        bytes === null || bytes === undefined
-          ? []
-          : manifestSizeIssues(bytes, contentPathOf(assessment));
       assessments.push(
-        tooLarge.length > 0
-          ? { ...assessment, state: 'blocked', draft: null, issues: tooLarge }
-          : { ...assessment, draft: null },
+        options.keepDraft ? assessment : await judgeManifestSize(tx, ctx, options.log, assessment),
       );
-    });
+    }
   }
   return assessments;
 }
@@ -1079,7 +1086,11 @@ export async function assessDisplays<T extends OrgReadTx>(
  * with content assigned is `blocked` with the one issue `screen_parked`, so it is not pending
  * (parkAssessment; docs/licence-parked-screens-design.md section 3.3).
  */
-export async function loadPushPlan(tx: OrgReadTx, ctx: AppContext): Promise<DisplayAssessment[]> {
+export async function loadPushPlan(
+  tx: OrgReadTx,
+  ctx: AppContext,
+  log: FastifyBaseLogger,
+): Promise<DisplayAssessment[]> {
   const { rows } = await tx.query<DisplayPlanRow>(
     `SELECT ${DISPLAY_PLAN_COLUMNS} FROM display d
      WHERE d.org_id = app_org_id() AND d.deleted_at IS NULL
@@ -1087,7 +1098,7 @@ export async function loadPushPlan(tx: OrgReadTx, ctx: AppContext): Promise<Disp
      LIMIT $1`,
     [ABSOLUTE.maxListItems],
   );
-  const assessments = await assessDisplays(tx, ctx, rows, { lock: false, keepDraft: false });
+  const assessments = await assessDisplays(tx, ctx, rows, { lock: false, keepDraft: false, log });
   const parking = await readParking(tx, ctx.now());
   return assessments.map((assessment) => parkAssessment(assessment, parking));
 }
@@ -1173,10 +1184,8 @@ export async function createPublication(
   const document = JSON.stringify(manifest);
   // The database measures the same text cast to jsonb that publication_manifest_shape measures in
   // the insert below, so a manifest accepted here is never refused there.
-  const [bytes] = await measureManifests(tx, [document]);
-  if (bytes === undefined || bytes === null) throw new Error('pg_column_size returned no size');
   const tooLarge = manifestSizeIssues(
-    bytes,
+    await measureManifest(tx, document),
     contentPathOf({ schedule: input.scheduleId, layout: input.layoutId }),
   );
   if (tooLarge.length > 0) {

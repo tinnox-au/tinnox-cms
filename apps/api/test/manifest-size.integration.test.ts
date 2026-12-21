@@ -12,12 +12,14 @@
 import { randomUUID } from 'node:crypto';
 import { PushPlanResponseSchema, PushResponseSchema } from '@tinnox/contracts';
 import { withOrg } from '@tinnox/db/testing';
-import { MAX_MANIFEST_BYTES } from '@tinnox/domain';
+import { MAX_MANIFEST_BYTES, manifestBytesBound } from '@tinnox/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   appItem,
+  asMigratorIn,
   assignPlaylist,
   auditEvents,
+  capturedLogs,
   createDisplay,
   createOrg,
   createPlaylist,
@@ -49,13 +51,18 @@ const TOO_LARGE = {
 };
 
 describe('a manifest over the database cap (CMS-142)', () => {
+  const logs = capturedLogs();
   let t: TestApp;
   let org: TestOrg;
   let alice: Operator;
   let playlistId: string;
 
   beforeAll(async () => {
-    t = await startTestApp({ WEB_PAGES_ENABLED: 'true', LIMIT_MAX_PLAYLIST_ITEMS: '500' });
+    t = await startTestApp(
+      { WEB_PAGES_ENABLED: 'true', LIMIT_MAX_PLAYLIST_ITEMS: '500' },
+      undefined,
+      { logger: logs.logger },
+    );
     org = await createOrg('Manifest size');
     await switchWebPages(org, true);
     alice = await signIn(t, org);
@@ -261,5 +268,93 @@ describe('a manifest over the database cap (CMS-142)', () => {
         issues: row(grown.id).issues,
       },
     ]);
+  });
+
+  it('manifestBytesBound is never under the size the database measures, worst cases included', async () => {
+    const many = <T>(value: T, n = 20_000): T[] => Array.from({ length: n }, () => value);
+    const documents = {
+      // jsonb stores a number as an aligned numeric with its own entry: the worst case.
+      zeros: many(0),
+      oneDigits: many(7),
+      twoDigits: many(-1),
+      // A one-byte string before each number pushes every numeric to its next 4-byte boundary.
+      misaligned: many(['a', 1]).flat(),
+      keyedNumbers: Object.fromEntries(many(0).map((_, i) => [`k${i}`, i % 10])),
+      emptyStrings: many(''),
+      emptyObjects: many({}),
+      emptyArrays: many([]),
+      literals: many([null, true, false]).flat(),
+      wideNumbers: many([1e300, -1.5e-300, 0.1, 123456789.12345, 10000000001]).flat(),
+      text: many(['é', '漢', '😀', 'line\nbreak "quoted" back\\slash', '\u0001']).flat(),
+      // As a manifest's items: many small numbers, empty strings and empty objects together.
+      manifestLike: {
+        schemaVersion: 3,
+        assets: many({ a: 0, b: '', c: {}, d: [], e: 1, f: null, g: [0, 0, {}] }, 5_000),
+      },
+    };
+    const measured = await withOrg(t.pool, org.orgId, async (tx) => {
+      const sizes: Record<string, { bytes: number; textBytes: number; bound: number }> = {};
+      for (const [name, value] of Object.entries(documents)) {
+        const document = JSON.stringify(value);
+        const { rows } = await tx.query<{ bytes: number }>(
+          'SELECT pg_column_size($1::jsonb) AS bytes',
+          [document],
+        );
+        sizes[name] = {
+          bytes: rows[0]?.bytes ?? Number.NaN,
+          textBytes: Buffer.byteLength(document),
+          bound: manifestBytesBound(document),
+        };
+      }
+      return sizes;
+    });
+    for (const [name, size] of Object.entries(measured)) {
+      expect({ name, under: size.bytes <= size.bound }).toEqual({ name, under: true });
+    }
+    // The worst cases are real: jsonb is several times the text there.
+    const ratio = (name: string) => (measured[name]?.bytes ?? 0) / (measured[name]?.textBytes ?? 1);
+    expect(ratio('oneDigits')).toBeGreaterThan(5);
+    expect(ratio('misaligned')).toBeGreaterThan(3);
+  });
+
+  it('a screen whose manifest cannot be built stays pending, logged, and the rest of the plan answers', async () => {
+    const own = await createOrg('Manifest not built');
+    await switchWebPages(own, true);
+    const carol = await signIn(t, own);
+    // Arranging: a second site with a zone the manifest builder refuses (site.timezone is
+    // length-checked only: buildManifest's shortcut).
+    const mars = randomUUID();
+    await asMigratorIn(own.orgId, (client) =>
+      client.query(
+        "INSERT INTO site (id, org_id, name, timezone) VALUES ($1, $2, 'Mars', 'Mars/Olympus_Mons')",
+        [mars, own.orgId],
+      ),
+    );
+    const page = await createWebPage(carol);
+    const playlist = await createPlaylist(carol, 'Fine', [appItem(page.id, 10)]);
+    const broken = await createDisplay(carol, { ...own, siteId: mars }, 'On Mars');
+    await assignPlaylist(carol, broken.id, playlist);
+    const fine = await createDisplay(carol, own, 'On Earth');
+    await assignPlaylist(carol, fine.id, playlist);
+
+    const planResponse = await carol.fetch('/api/push');
+    expect(planResponse.status).toBe(200);
+    const plan = PushPlanResponseSchema.parse(await planResponse.json());
+    expect(
+      plan.items.map((item) => ({ id: item.display.id, state: item.state, issues: item.issues })),
+    ).toEqual([
+      { id: broken.id, state: 'never_pushed', issues: [] },
+      { id: fine.id, state: 'never_pushed', issues: [] },
+    ]);
+    expect(plan.pendingCount).toBe(2);
+    expect((await carol.fetch('/api/overview')).status).toBe(200);
+    expect(
+      logs.lines
+        .filter((line) => line.msg === 'push plan: manifest not built')
+        .map(({ level, displayId, errorKind }) => ({ level, displayId, errorKind })),
+    ).toContainEqual({ level: 40, displayId: broken.id, errorKind: 'RangeError' });
+
+    // Its push fails as it did before the plan built manifests.
+    expect((await push(carol, [broken.id])).status).toBe(500);
   });
 });
