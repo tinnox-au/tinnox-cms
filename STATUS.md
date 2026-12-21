@@ -47,7 +47,6 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | proposed | - | 16 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
-| CMS-117 | Wayfinding phase 3: maps on screens | proposed | - | 18 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
 | CMS-129 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | proposed | - | 20 Dec |
 
@@ -75,6 +74,7 @@ None.
 | CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
 | CMS-137 | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | Michael 21 Dec | - | 21 Dec |
+| CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | - | 21 Dec |
 
 ## In review
 
