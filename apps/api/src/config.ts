@@ -194,9 +194,11 @@ const EnvSchema = z.object({
     .transform((value) => value === 'true'),
   /**
    * The Directory app (CMS-142; docs/portal-v2/directory-app-plan.md section 11, decided
-   * 2026-12-22): "true" lets an operator create a directory; "false" (default) refuses that,
-   * because no player reads the manifest version a directory needs until wayfinding step 3.3.
-   * Directories already stored are left alone. Any other value stops the API at start-up.
+   * 2026-12-22): "true" lets an operator create a directory, add one to a playlist and publish
+   * or push content that holds one; "false" (default) refuses all three, because no player
+   * reads the manifest version a directory needs until wayfinding step 3.3. Stored directories
+   * stay listed, editable and deletable, and a playlist keeps one it holds. Any other value
+   * stops the API at start-up.
    */
   DIRECTORY_APPS_ENABLED: z
     .enum(['true', 'false'])
@@ -360,7 +362,7 @@ export interface AppConfig {
   readonly mediaJobsDir: string;
   /** MEDIA_DOCUMENTS_ENABLED: PDF uploads are accepted and their pages stored (CMS-17). */
   readonly mediaDocumentsEnabled: boolean;
-  /** DIRECTORY_APPS_ENABLED: an operator may create a directory (CMS-142). */
+  /** DIRECTORY_APPS_ENABLED: a directory may be created, added to a playlist and published (CMS-142). */
   readonly directoryAppsEnabled: boolean;
   /** Web pages on screens (CMS-18). */
   readonly webPages: {

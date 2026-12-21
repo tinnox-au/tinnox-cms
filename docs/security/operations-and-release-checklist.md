@@ -443,7 +443,7 @@ CMS-142 (the Directory plan, section 11, decided by Michael on 2026-12-22). A di
 **Switch-off:**
 
 1. Set `DIRECTORY_APPS_ENABLED=false` (or delete the parameter) and release. The release log says "directories are switched off for this environment".
-2. Push to every screen that shows a directory: a publication is immutable, so a screen keeps the directory it holds until its next push, and from now on that push is refused (`directory_not_enabled`) until the directory is taken out of the screen's playlists, layouts and schedules. The push plan names those screens as blocked.
+2. Open the push plan. A screen whose content holds a directory shows as blocked (`directory_not_enabled`). For each, take the directory out of its playlists, layouts and schedules, then push. Not urgent: these screens already run players that read version 7 and keep playing what they hold until the push.
 
 ## 8. Migrating and starting the services
 

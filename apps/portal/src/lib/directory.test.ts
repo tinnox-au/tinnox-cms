@@ -182,7 +182,7 @@ describe('the preview notes', () => {
 describe('a directory refused at publish (DIRECTORY_APPS_ENABLED off)', () => {
   it('says in plain words that screens cannot show one yet', () => {
     expect(pushIssueText({ code: 'directory_not_enabled', message: 'server' })).toBe(
-      'Directories cannot be shown on screens yet: they are not switched on until the players are updated.',
+      'Directories cannot be shown on screens yet: they will be switched on once the players are updated.',
     );
   });
 });

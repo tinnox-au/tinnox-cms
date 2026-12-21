@@ -114,7 +114,7 @@ const PLAIN_REASONS: Partial<Record<PushIssue['code'], string>> = {
   wayfinding_not_enabled:
     'Maps cannot be shown on this screen yet: wayfinding is not switched on for this organisation, or this screen cannot show maps.',
   directory_not_enabled:
-    'Directories cannot be shown on screens yet: they are not switched on until the players are updated.',
+    'Directories cannot be shown on screens yet: they will be switched on once the players are updated.',
 };
 
 /** The sentence shown for an issue: the portal's plain reason where it has one, else the server's. */
