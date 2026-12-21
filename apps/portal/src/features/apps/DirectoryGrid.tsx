@@ -66,7 +66,7 @@ type Rows = Row[];
 
 /**
  * A row's identity for React keys, focus and Undo: rows are never changed in place, so the
- * array object is the row, and an edit hands its id on to the new array (`keep`).
+ * array object is the row, and an edit hands its id on to the new array (`keepRowId`).
  */
 const ROW_IDS = new WeakMap<Row, string>();
 let lastRowId = 0;
@@ -79,7 +79,8 @@ function rowId(row: Row): string {
   }
   return id;
 }
-function keep(old: Row, next: Row): Row {
+/** `next` takes the place of `old`: it keeps its id, so its inputs stay (and keep focus). */
+export function keepRowId(old: Row, next: Row): Row {
   ROW_IDS.set(next, rowId(old));
   return next;
 }
@@ -234,7 +235,9 @@ export function DirectoryGrid({
   };
 
   const setCell = (row: number, cell: number, text: string) => {
-    setRows(rows.map((cells, at) => (at === row ? keep(cells, cells.with(cell, text)) : cells)));
+    setRows(
+      rows.map((cells, at) => (at === row ? keepRowId(cells, cells.with(cell, text)) : cells)),
+    );
   };
 
   const addRow = (at: number) => {
@@ -320,7 +323,7 @@ export function DirectoryGrid({
       withColumns(
         value,
         next,
-        rows.map((cells) => keep(cells, change(cells))),
+        rows.map((cells) => keepRowId(cells, change(cells))),
       ),
     );
   };
@@ -400,9 +403,11 @@ export function DirectoryGrid({
   };
 
   // A spreadsheet's rows go to the editor's import, which asks first; one line of text is typed.
+  // Excel ends even a one-cell copy with a line break, which does not make it rows.
   const onCellPaste = (row: number, column: number) => (event: ClipboardEvent<HTMLElement>) => {
     const text = event.clipboardData.getData('text/plain');
-    if (onPasteTable === undefined || frozen || !/[\t\r\n]/u.test(text)) return;
+    const line = text.replace(/\r?\n$/u, '');
+    if (onPasteTable === undefined || frozen || !/[\t\r\n]/u.test(line)) return;
     event.preventDefault();
     onPasteTable({ row, column }, text);
   };

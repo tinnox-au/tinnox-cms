@@ -88,6 +88,15 @@ function paste(target: Locator, text: string) {
     );
 }
 
+/** A file chosen in Import CSV's file picker. */
+function choose(screen: RenderResult, file: File) {
+  const input = screen.getByTestId('directory-import-file').element() as HTMLInputElement;
+  const files = new DataTransfer();
+  files.items.add(file);
+  input.files = files.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 afterEach(() => {
   vi.resetAllMocks();
 });
@@ -184,7 +193,14 @@ describe('the Directory block of the app editor', () => {
 
   it('plan 5.3: a paste of rows says what it changes first, keeps the rows it leaves, and can be undone', async () => {
     const screen = await open(SMALL);
-    const untouched = screen.getByTestId('directory-row-0').element().getAttribute('data-row-id');
+    const rowId = (row: number) =>
+      screen
+        .getByTestId(`directory-row-${String(row)}`)
+        .element()
+        .getAttribute('data-row-id');
+    const untouched = rowId(0);
+    const replaced = rowId(1);
+    await cell(screen, 1, 0).click();
     paste(cell(screen, 1, 0), '3\tCedar Cafe\r\n4\tDelta Design\r\n');
 
     const dialog = screen.getByTestId('directory-import-dialog');
@@ -196,9 +212,9 @@ describe('the Directory block of the app editor', () => {
 
     await expect.element(cell(screen, 2, 1)).toHaveValue('Delta Design');
     expect(names(screen, 3)).toEqual(['Acme Legal', 'Cedar Cafe', 'Delta Design']);
-    expect(screen.getByTestId('directory-row-0').element().getAttribute('data-row-id')).toBe(
-      untouched,
-    );
+    // The rows keep their ids, so the cell pasted into is still there and has focus back.
+    expect([rowId(0), rowId(1)]).toEqual([untouched, replaced]);
+    await expect.element(cell(screen, 1, 0)).toHaveFocus();
     const toasts = screen.getByRole('region', { name: 'Notifications' });
     await expect
       .element(toasts.getByText(/^Pasted rows applied\. This adds 1 row and replaces 1 row\./u))
@@ -214,6 +230,9 @@ describe('the Directory block of the app editor', () => {
     const dialog = screen.getByTestId('directory-import-dialog');
     paste(cell(screen, 0, 1), 'Acme');
     await expect.element(dialog).not.toBeVisible();
+    // Excel ends a one-cell copy with a line break.
+    paste(cell(screen, 0, 1), 'Acme\r\n');
+    await expect.element(dialog).not.toBeVisible();
 
     paste(cell(screen, 0, 1), 'A\nB\nC');
     await expect.element(dialog).toBeVisible();
@@ -223,13 +242,43 @@ describe('the Directory block of the app editor', () => {
     expect(screen.getByTestId('directory-row-2').query()).toBeNull();
   });
 
+  it('withdraws Undo when the table changes again, also by its sort or columns', async () => {
+    const screen = await open(SMALL);
+    paste(cell(screen, 0, 0), '3\tCedar Cafe\n4\tDelta Design');
+    await screen.getByTestId('directory-import-dialog-confirm').click();
+    const undo = screen
+      .getByRole('region', { name: 'Notifications' })
+      .getByRole('button', { name: 'Undo' });
+    await expect.element(undo).toBeVisible();
+    await screen.getByRole('radio', { name: 'A to Z' }).click();
+    await expect.element(undo).not.toBeInTheDocument();
+
+    paste(cell(screen, 0, 0), '5\tEcho Media\n6\tFern Physio');
+    await screen.getByTestId('directory-import-dialog-confirm').click();
+    await expect.element(undo).toBeVisible();
+    await screen.getByTestId('directory-column-0-header').fill('Level');
+    await expect.element(undo).not.toBeInTheDocument();
+  });
+
+  it('keeps Apply from applying, and says why, when the file leaves no rows', async () => {
+    const screen = await open(SMALL);
+    choose(screen, new File(['Level,Tenant\n'], 'headers.csv'));
+    const dialog = screen.getByTestId('directory-import-dialog');
+    await expect.element(dialog).toMatchTextContent('This replaces 1 row.');
+    await screen.getByTestId('directory-import-headers').click();
+
+    const apply = screen.getByTestId('directory-import-dialog-confirm');
+    await expect.element(apply).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(apply).toHaveAccessibleDescription('There are no rows to add.');
+    // A press the browser lets through still applies nothing.
+    (apply.element() as HTMLElement).click();
+    await expect.element(dialog).toBeVisible();
+    expect(names(screen, 2)).toEqual(['Acme Legal', 'Birch Dental']);
+  });
+
   it('imports a CSV file from the first cell, with its first row as the headers when ticked', async () => {
     const screen = await open({ ...SMALL, rows: [...SMALL.rows, ['3', 'Cedar Cafe']] });
-    const input = screen.getByTestId('directory-import-file').element() as HTMLInputElement;
-    const files = new DataTransfer();
-    files.items.add(new File(['Level,Tenant\n5,Zeta Labs\n6,"Young, Yew & Co"\n'], 'tenants.csv'));
-    input.files = files.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    choose(screen, new File(['Level,Tenant\n5,Zeta Labs\n6,"Young, Yew & Co"\n'], 'tenants.csv'));
 
     const dialog = screen.getByTestId('directory-import-dialog');
     await expect.element(dialog).toMatchTextContent('Import tenants.csv?');
@@ -274,6 +323,17 @@ describe('the Directory block of the app editor', () => {
     await expect.element(screen.getByTestId('app-editor-contrast-title')).not.toBeInTheDocument();
   });
 
+  it('gives one note when the stripe is the background colour', async () => {
+    const screen = await open({
+      ...SMALL,
+      textColour: '#777777',
+      backgroundColour: '#ffffff',
+      rowStripeColour: '#ffffff',
+    });
+    await expect.element(screen.getByTestId('app-editor-contrast')).toBeVisible();
+    expect(screen.getByTestId('app-editor-contrast-stripe').query()).toBeNull();
+  });
+
   it('pages the preview with Previous and Next, keeps the page through a redraw, and says the time', async () => {
     const screen = await open(LONG_LIST);
     await screen.getByTestId('app-editor-preview-shape').selectOptions('portrait');
@@ -312,7 +372,11 @@ describe('the Directory block of the app editor', () => {
     });
     await screen.getByTestId('app-editor-preview-shape').selectOptions('portrait');
     const note = screen.getByTestId('app-editor-fit-note');
-    await expect.element(note).toMatchTextContent('On Portrait 1080 × 1920, these names are');
+    await expect
+      .element(note)
+      .toMatchTextContent(
+        /^On Portrait 1080 × 1920, 1 name is (drawn smaller to fit|cut short): /u,
+      );
     await expect.element(note).toMatchTextContent(long);
     expect(note.element().textContent).not.toContain('Acme Legal');
   });
@@ -348,6 +412,20 @@ describe('the Directory block of the app editor', () => {
     await expect
       .poll(() => document.querySelector('[data-testid="directory-print-sheet"]'))
       .toBeNull();
+    print.mockRestore();
+  });
+
+  it('prints again when no afterprint came, and takes the sheet away with the editor', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const sheet = () => document.querySelector('[data-testid="directory-print-sheet"]');
+    const screen = await open(SMALL);
+    await screen.getByTestId('directory-print').click();
+    await screen.getByTestId('directory-print').click();
+    expect(print).toHaveBeenCalledTimes(2);
+    expect(sheet()).not.toBeNull();
+
+    await screen.unmount();
+    expect(sheet()).toBeNull();
     print.mockRestore();
   });
 

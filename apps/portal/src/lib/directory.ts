@@ -69,6 +69,8 @@ function rowName(settings: DirectorySettings, at: number): string {
   return name === '' ? `Row ${String(at + 1)}` : name;
 }
 
+const FIT_NOTE_NAMES = 5;
+
 /**
  * The note under the preview on names that do not fit the chosen shape at the table's size, or
  * null when every name does: `shrunk` and `cut` are row indexes, from the renderer's layout.
@@ -79,13 +81,19 @@ export function directoryFitNote(
   shrunk: readonly number[],
   cut: readonly number[],
 ): string | null {
-  const names = (rows: readonly number[]) => rows.map((at) => rowName(settings, at)).join(', ');
+  // The count and the first five names: a list of up to 100 is no note.
+  const said = (rows: readonly number[], what: string) => {
+    const names = rows.slice(0, FIT_NOTE_NAMES).map((at) => rowName(settings, at));
+    const many = rows.length > FIT_NOTE_NAMES;
+    const subject = rows.length === 1 ? '1 name is' : `${String(rows.length)} names are`;
+    return `${subject} ${what}${many ? ', including' : ':'} ${names.join(', ')}.`;
+  };
   const parts = [
-    shrunk.length === 0 ? null : `drawn smaller to fit: ${names(shrunk)}.`,
-    cut.length === 0 ? null : `cut short: ${names(cut)}.`,
+    shrunk.length === 0 ? null : said(shrunk, 'drawn smaller to fit'),
+    cut.length === 0 ? null : said(cut, 'cut short'),
   ].filter((part) => part !== null);
   if (parts.length === 0) return null;
-  return `On ${shape}, these names are ${parts.join(' These are ')}`;
+  return `On ${shape}, ${parts.join(' ')}`;
 }
 
 const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;

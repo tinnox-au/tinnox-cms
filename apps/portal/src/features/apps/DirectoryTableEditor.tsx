@@ -1,12 +1,12 @@
 import { DIRECTORY_ARROWS, type DirectorySettings } from '@tinnox/contracts';
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { AppErrors } from '../../lib/apps.ts';
 import { importSummaryLines, sortDirectoryRows, type DirectoryTable } from '../../lib/directory.ts';
 import { importTable, readTableFile, type Separator } from '../../lib/directoryImport.ts';
 import { CircleExclamationPoint, Printer, Upload } from '../../ui/icons.ts';
-import { Banner, Button, Checkbox, ConfirmDialog, Icon, useToast } from '../../ui/index.ts';
-import { DirectoryGrid } from './DirectoryGrid.tsx';
+import { Banner, Button, Checkbox, Dialog, Icon, useToast } from '../../ui/index.ts';
+import { DirectoryGrid, keepRowId } from './DirectoryGrid.tsx';
 import './apps.css';
 
 const ARROW_WORDS: { readonly [A in (typeof DIRECTORY_ARROWS)[number]]: string } = {
@@ -63,13 +63,13 @@ export function DirectoryTableEditor({
   readOnly,
 }: DirectoryTableEditorProps) {
   const toast = useToast();
+  const baseId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [printing, setPrinting] = useState(false);
+  /** Counts the presses of Print list until the print is done: each press prints again. */
+  const [printing, setPrinting] = useState(0);
   /** The Undo of the last import, while the table is still as it left it. */
-  const undo = useRef<{ readonly id: string; readonly after: DirectorySettings['rows'] } | null>(
-    null,
-  );
+  const undo = useRef<{ readonly id: string; readonly after: DirectoryTable } | null>(null);
   const { columns, rows, sort } = settings;
 
   /** The error keys a change of the table answers: its rows' where they moved or changed. */
@@ -92,7 +92,12 @@ export function DirectoryTableEditor({
   useLayoutEffect(() => {
     latest.current = change;
     const held = undo.current;
-    if (held !== null && (held.after !== rows || readOnly || locked)) {
+    const same =
+      held !== null &&
+      held.after.rows === rows &&
+      held.after.columns === columns &&
+      held.after.sort === sort;
+    if (held !== null && (!same || readOnly || locked)) {
       toast.dismiss(held.id);
       undo.current = null;
     }
@@ -105,9 +110,9 @@ export function DirectoryTableEditor({
   );
 
   useEffect(() => {
-    if (!printing) return undefined;
+    if (printing === 0) return undefined;
     const done = () => {
-      setPrinting(false);
+      setPrinting(0);
     };
     window.addEventListener('afterprint', done);
     window.print();
@@ -153,10 +158,12 @@ export function DirectoryTableEditor({
     if (pending === null || result === null || !result.ok || locked) return;
     const { at } = pending;
     const headers = result.headers;
-    // Rows the import did not change stay the same arrays: the grid knows a row by its array.
+    // The grid knows a row by its array: a row the import did not change stays the same array,
+    // and one it changed keeps its id, so its cells stay and the one pasted into gets focus back.
     const kept = result.rows.map((row, index) => {
       const old = rows[index];
-      return old !== undefined && old.every((cell, c) => cell === row[c]) ? old : row;
+      if (old === undefined) return row;
+      return old.every((cell, c) => cell === row[c]) ? old : keepRowId(old, row);
     });
     const nextColumns =
       headers === null
@@ -188,8 +195,20 @@ export function DirectoryTableEditor({
         },
       },
     });
-    undo.current = { id, after: next.rows };
+    undo.current = { id, after: next };
   };
+
+  const cancel = () => {
+    setPending(null);
+  };
+  // Why Apply does nothing now, shown beside it.
+  const refusal =
+    result !== null && !result.ok
+      ? result.message
+      : locked
+        ? 'The changes are being saved. Apply the rows once the save is done.'
+        : null;
+  const refusalId = `${baseId}-refusal`;
 
   const after = (() => {
     if (pending === null || result === null || !result.ok) return 0;
@@ -246,7 +265,7 @@ export function DirectoryTableEditor({
           icon={Printer}
           data-testid="directory-print"
           onClick={() => {
-            setPrinting(true);
+            setPrinting((presses) => presses + 1);
           }}
         >
           Print list
@@ -259,31 +278,50 @@ export function DirectoryTableEditor({
         </p>
       )}
 
-      <ConfirmDialog
+      <Dialog
         open={pending !== null}
+        onClose={cancel}
         title={
           pending === null || pending.file === null
             ? 'Apply the pasted rows?'
             : `Import ${pending.file}?`
         }
-        confirmLabel="Apply"
-        onConfirm={apply}
-        onCancel={() => {
-          setPending(null);
-        }}
         testId="directory-import-dialog"
         returnFocus="opener"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={cancel}
+              data-autofocus
+              data-testid="directory-import-dialog-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              aria-disabled={refusal !== null || undefined}
+              aria-describedby={refusal === null ? undefined : refusalId}
+              onClick={apply}
+              data-testid="directory-import-dialog-confirm"
+            >
+              Apply
+            </Button>
+          </>
+        }
       >
         <div className="tx-stack" data-testid="directory-import-summary">
-          {result !== null && !result.ok ? (
-            <Banner tone="warn">{result.message}</Banner>
-          ) : (
+          {result?.ok === true && (
             <ul>
-              {result !== null &&
-                importSummaryLines(result.summary, after).map((line, index) => (
-                  <li key={index}>{line}</li>
-                ))}
+              {importSummaryLines(result.summary, after).map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
             </ul>
+          )}
+          {refusal !== null && (
+            <div id={refusalId}>
+              <Banner tone="warn">{refusal}</Banner>
+            </div>
           )}
           <Checkbox
             checked={pending?.headers === true}
@@ -295,9 +333,9 @@ export function DirectoryTableEditor({
             }}
           />
         </div>
-      </ConfirmDialog>
+      </Dialog>
 
-      {printing &&
+      {printing > 0 &&
         createPortal(
           <div
             className="tx-directory-print"

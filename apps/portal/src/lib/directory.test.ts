@@ -110,10 +110,24 @@ describe('the preview notes', () => {
     };
     expect(directoryFitNote(settings, 'Portrait 1080 × 1920', [], [])).toBeNull();
     expect(directoryFitNote(settings, 'Portrait 1080 × 1920', [0, 1], [])).toBe(
-      'On Portrait 1080 × 1920, these names are drawn smaller to fit: Acme, Row 2.',
+      'On Portrait 1080 × 1920, 2 names are drawn smaller to fit: Acme, Row 2.',
     );
     expect(directoryFitNote(settings, 'Square 1080 × 1080', [0], [2])).toBe(
-      'On Square 1080 × 1080, these names are drawn smaller to fit: Acme. These are cut short: Zeta.',
+      'On Square 1080 × 1080, 1 name is drawn smaller to fit: Acme. 1 name is cut short: Zeta.',
+    );
+  });
+
+  it('gives the count and the first five names of a long list', () => {
+    const rows = Array.from({ length: 12 }, (_, at) => [String(at), `Tenant ${String(at + 1)}`]);
+    expect(
+      directoryFitNote(
+        { ...SETTINGS, rows },
+        'Square 1080 × 1080',
+        rows.map((_, at) => at),
+        [],
+      ),
+    ).toBe(
+      'On Square 1080 × 1080, 12 names are drawn smaller to fit, including Tenant 1, Tenant 2, Tenant 3, Tenant 4, Tenant 5.',
     );
   });
 

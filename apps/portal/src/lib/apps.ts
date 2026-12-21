@@ -315,7 +315,9 @@ export function validateAppDraft(draft: AppDraft, saved: AppDto): AppDraftResult
     } else if (issue.code === 'too_small') {
       errors[field] = REQUIRED[field] ?? 'Enter a value.';
     } else if (issue.code === 'too_big' && 'maximum' in issue) {
-      errors[field] = `Use at most ${String(issue.maximum)} characters.`;
+      // A directory's rows and columns are counted in rows and columns, any other text in characters.
+      const unit = field === 'rows' || field === 'columns' ? field : 'characters';
+      errors[field] = `Use at most ${String(issue.maximum)} ${unit}.`;
     } else if (issue.code === 'invalid_format' && field.endsWith('Colour')) {
       errors[field] = 'Choose a colour.';
     } else if (issue.code === 'invalid_format' && issue.message.endsWith('broken character')) {

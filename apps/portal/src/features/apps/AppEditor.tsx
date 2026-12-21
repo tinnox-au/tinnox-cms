@@ -9,6 +9,7 @@ import {
   TICKER_SPEEDS,
   type AppContent,
   type AppDto,
+  type DirectorySettings,
 } from '@tinnox/contracts';
 import { useCallback, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -91,6 +92,9 @@ function withSettings<C extends AppContent>(content: C, change: Partial<C['setti
 }
 
 /** A directory's seconds per page, as offered: every 5 from the least to the most. */
+/** The colours of any app, and the five more a directory has. */
+type ColourField = Extract<keyof DirectorySettings, `${string}Colour`>;
+
 const PAGE_SECONDS = Array.from(
   { length: DIRECTORY_LIMITS.maxPageSeconds / 5 },
   (_, at) => DIRECTORY_LIMITS.minPageSeconds + 5 * at,
@@ -642,7 +646,7 @@ export function AppEditor({ initial }: AppEditorProps) {
     }
   };
 
-  const colour = (field: string, label: string, value: string) => (
+  const colour = (field: ColourField, label: string, value: string) => (
     <Field className={fieldClass(field)} label={label} error={errors[field]}>
       {(control) => (
         <TextInput
@@ -784,7 +788,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                     setPage(Math.max(0, shownPage - 1));
                   }}
                 >
-                  Previous
+                  Previous page
                 </Button>
                 <span role="status" data-testid="app-editor-page">
                   Page {shownPage + 1} of {pages}
@@ -798,7 +802,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                     setPage(Math.min(pages - 1, shownPage + 1));
                   }}
                 >
-                  Next
+                  Next page
                 </Button>
               </div>
             )}
@@ -956,15 +960,17 @@ export function AppEditor({ initial }: AppEditorProps) {
                       'Row stripe colour',
                       content.settings.rowStripeColour,
                     )}
-                    {contrastNote(
-                      'app-editor-contrast-stripe',
-                      contrastWarning(
-                        content.settings.textColour,
-                        content.settings.rowStripeColour,
-                        readOnly,
-                        'text and row stripe',
-                      ),
-                    )}
+                    {/* A stripe the colour of the background is no stripe: the note above says it. */}
+                    {content.settings.rowStripeColour !== content.settings.backgroundColour &&
+                      contrastNote(
+                        'app-editor-contrast-stripe',
+                        contrastWarning(
+                          content.settings.textColour,
+                          content.settings.rowStripeColour,
+                          readOnly,
+                          'text and row stripe',
+                        ),
+                      )}
                     {colour('titleBarColour', 'Title bar colour', content.settings.titleBarColour)}
                     {colour(
                       'titleTextColour',

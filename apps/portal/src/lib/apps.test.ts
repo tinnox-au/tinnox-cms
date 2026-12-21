@@ -221,6 +221,16 @@ describe('the app draft', () => {
         'rows.0.1': 'Remove the tabs, line breaks or hidden direction characters.',
       },
     });
+    // Rows and columns are counted as such.
+    expect(
+      check({
+        rows: Array.from({ length: 101 }, () => ['1', 'Acme']),
+        columns: Array.from({ length: 4 }, () => ({ kind: 'text' as const, header: '' })),
+      }),
+    ).toMatchObject({
+      ok: false,
+      errors: { rows: 'Use at most 100 rows.', columns: 'Use at most 3 columns.' },
+    });
     // The rules across cells, once every cell passes on its own.
     expect(
       check({
