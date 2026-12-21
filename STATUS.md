@@ -602,6 +602,9 @@ from: CMS-112
 ### CMS-117
 from: CMS-112
 
+**Notes**
+- 21 Dec: Step 3.1, first part (manifest version 7, the wayfinding item, migration 0030, the backup check for maps) is up for review as PR 256 with two Opus reviews and their fixes; not merged. Second part (app routes, push, player file routes) not started.
+
 ### CMS-118
 from: CMS-112
 
