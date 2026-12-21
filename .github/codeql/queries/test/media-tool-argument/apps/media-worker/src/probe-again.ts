@@ -1,6 +1,6 @@
 // What a parser read from the customer's file, put in a tool's arguments: each marked reported or not.
-import { fileTypeFromFile } from 'file-type';
-import sharp from 'sharp';
+declare function fileTypeFromFile(path: string): Promise<{ ext: string } | undefined>;
+declare function sharp(path: string): { metadata(): Promise<{ format?: string }> };
 import { argumentsFor, probeWith } from './with-codec.ts';
 import { runTool } from './tool.ts';
 

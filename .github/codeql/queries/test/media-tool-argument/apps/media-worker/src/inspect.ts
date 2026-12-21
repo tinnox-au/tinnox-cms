@@ -1,5 +1,5 @@
 // The worker's own arguments, as inspect.ts and document.ts write them: none is reported.
-import { fileTypeFromFile } from 'file-type';
+declare function fileTypeFromFile(path: string): Promise<{ mime: string } | undefined>;
 import { runTool } from './tool.ts';
 
 const FFPROBE = '/usr/bin/ffprobe';
