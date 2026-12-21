@@ -21,7 +21,7 @@ import {
 } from '@tinnox/contracts';
 import { readOrg, type OrgReadTx } from '@tinnox/db';
 import type { FastifyInstance } from 'fastify';
-import { APP_COLUMNS, toAppDto, type AppRow } from '../app-rows.ts';
+import { APP_COLUMNS, directoriesOff, toAppDto, type AppRow } from '../app-rows.ts';
 import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
@@ -40,18 +40,6 @@ async function loadApp(tx: OrgReadTx, id: string): Promise<AppDto | null> {
 
 const appInUse = (message: string, details?: { path: string; message: string }[]): HttpError =>
   new HttpError('app_in_use', message, details === undefined ? {} : { details });
-
-/**
- * A directory is created only where DIRECTORY_APPS_ENABLED is on (CMS-142, decided 2026-12-22):
- * no player reads the manifest version it needs until wayfinding step 3.3. 409 as the web pages
- * switch answers (../web-page-rows.ts), decided from the environment alone before the insert,
- * after the role is checked again; a business-rule refusal, so no audit row (D3). Editing and deleting a stored one are not gated.
- */
-const directoriesOff = (): HttpError =>
-  new HttpError(
-    'conflict',
-    'Directories are not switched on yet: screens cannot show one until their player is updated.',
-  );
 
 /** A playlist took the app between the check of its delete and the DELETE. */
 const ADDED_MEANWHILE = {
@@ -79,6 +67,7 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
     const session = operatorOf(request);
     const input = parseInput(AppCreateSchema, request.body, 'app');
     const dto = await changeAsOperator(ctx, request, async (tx) => {
+      // Decided after the role is checked again, before the insert (CMS-142).
       if (input.content.type === 'directory' && !ctx.config.directoryAppsEnabled) {
         throw directoriesOff();
       }

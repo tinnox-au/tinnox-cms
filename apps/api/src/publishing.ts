@@ -813,6 +813,7 @@ export function planDraft(
     playback: { transition: playlist.transition, shuffle: playlist.shuffle },
     route: ctx.delivery.get(display.route),
     webPagesEnabled,
+    directoryEnabled: ctx.config.directoryAppsEnabled,
   });
 }
 

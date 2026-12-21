@@ -300,6 +300,11 @@ export interface PlanPublicationInput {
    * organisation's flag, both on. Absent or false: a web item is refused.
    */
   readonly webPagesEnabled?: boolean;
+  /**
+   * Whether directories are switched on (DIRECTORY_APPS_ENABLED, CMS-142). Absent or false: a
+   * directory item is refused.
+   */
+  readonly directoryEnabled?: boolean;
 }
 
 // The type only: markPlanned stays off the package's entry (planned.ts, DEC-23).
@@ -324,6 +329,7 @@ export function planPublication(input: PlanPublicationInput): PlanPublicationRes
     input.limits,
     input.playback,
     { enabled: input.webPagesEnabled === true },
+    input.directoryEnabled === true,
   );
   if (!built.ok) return built;
   const issues = input.route.validate(built.draft);

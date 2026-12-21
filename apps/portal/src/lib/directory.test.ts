@@ -1,6 +1,7 @@
 import type { AppContent, DirectorySettings } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { defaultContent } from './apps.ts';
+import { pushIssueText } from './screenStatusPush.ts';
 import {
   directoryFitNote,
   directoryTimeHint,
@@ -174,6 +175,14 @@ describe('the preview notes', () => {
   it('says how long the pages take on the shape (plan 5.5)', () => {
     expect(directoryTimeHint('Portrait 1080 × 1920', 2, 10)).toBe(
       'On Portrait 1080 × 1920: 2 pages, 20 seconds. Give the playlist item that long to show every page.',
+    );
+  });
+});
+
+describe('a directory refused at publish (DIRECTORY_APPS_ENABLED off)', () => {
+  it('says in plain words that screens cannot show one yet', () => {
+    expect(pushIssueText({ code: 'directory_not_enabled', message: 'server' })).toBe(
+      'Directories cannot be shown on screens yet: they are not switched on until the players are updated.',
     );
   });
 });

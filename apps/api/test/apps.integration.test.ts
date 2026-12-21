@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 import {
   AppDtoSchema,
   AppListResponseSchema,
+  PushPlanResponseSchema,
+  PushResponseSchema,
   SessionResponseSchema,
   type AppContent,
 } from '@tinnox/contracts';
@@ -13,10 +15,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CLOCK,
   appItem,
+  assignPlaylist,
   auditEvents,
   createApp,
+  createDisplay,
   createOrg,
   createPlaylist,
+  desiredPublicationId,
+  push,
   replaceDocument,
   signIn,
   startTestApp,
@@ -317,5 +323,123 @@ describe('the directory switch (DIRECTORY_APPS_ENABLED, CMS-142)', () => {
     });
     expect(patched.status).toBe(200);
     expect((await operator.fetch(`/api/apps/${stored.id}`, { method: 'DELETE' })).status).toBe(204);
+  });
+
+  it('refuses a playlist save that adds a directory while it is off, keeps one already held, and refuses a copy', async () => {
+    const maker = await signIn(on, org);
+    const held = await createApp(maker, DIRECTORY, 'Held directory');
+    const spare = await createApp(maker, DIRECTORY, 'Never in the playlist');
+    const clock = await createApp(maker, CLOCK, 'Held clock');
+    const playlistId = await createPlaylist(maker, 'Held playlist', [
+      appItem(held.id, 60),
+      appItem(clock.id, 10),
+      appItem(held.id, 30),
+    ]);
+    const operator = await signIn(off, org);
+    const path = `/api/playlists/${playlistId}`;
+
+    // Held directory items may be kept, moved, retimed or removed.
+    const unchanged = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(held.id, 60), appItem(clock.id, 10), appItem(held.id, 30)],
+    });
+    expect(unchanged.status).toBe(200);
+    const moved = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(clock.id, 10), appItem(held.id, 45)],
+    });
+    expect(moved.status).toBe(200);
+
+    // None may be added: a second showing of the held one now, and one never held.
+    const more = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(clock.id, 10), appItem(held.id, 45), appItem(held.id, 20)],
+    });
+    expect(more.status).toBe(400);
+    expect(((await more.json()) as ErrorBody).error).toMatchObject({
+      code: 'validation_failed',
+      message:
+        'Directories are not switched on yet, so a directory cannot be added to a playlist: screens cannot show one until their player is updated.',
+      details: [
+        {
+          path: 'items[2]',
+          message: 'This directory cannot be added: directories are not switched on yet.',
+        },
+      ],
+    });
+    const another = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(spare.id, 60), appItem(held.id, 45)],
+    });
+    expect(another.status).toBe(400);
+    expect(((await another.json()) as ErrorBody).error.details?.map((d) => d.path)).toEqual([
+      'items[0]',
+    ]);
+
+    // A copy would put the directory into a new playlist; an unknown id is still 404.
+    const copied = await operator.fetch(`${path}/duplicate`, { method: 'POST' });
+    expect(copied.status).toBe(409);
+    expect(((await copied.json()) as ErrorBody).error.code).toBe('conflict');
+    const unknown = await operator.fetch(`/api/playlists/${randomUUID()}/duplicate`, {
+      method: 'POST',
+    });
+    expect(unknown.status).toBe(404);
+
+    // Switched on, the same save and the copy go through.
+    const onAgain = await replaceDocument(maker, path, {
+      name: 'Held playlist',
+      items: [appItem(clock.id, 10), appItem(held.id, 45), appItem(spare.id, 20)],
+    });
+    expect(onAgain.status).toBe(200);
+    expect((await maker.fetch(`${path}/duplicate`, { method: 'POST' })).status).toBe(201);
+  });
+
+  it('refuses publish, the plan and push of a directory while it is off, and publishes once it is on', async () => {
+    const maker = await signIn(on, org);
+    const directory = await createApp(maker, DIRECTORY, 'Lobby directory');
+    const clock = await createApp(maker, CLOCK, 'Lobby clock');
+    const playlistId = await createPlaylist(maker, 'Lobby loop', [
+      appItem(clock.id, 10),
+      appItem(directory.id, 60),
+    ]);
+    const display = await createDisplay(maker, org, 'Lobby screen');
+    await assignPlaylist(maker, display.id, playlistId);
+    const sentence =
+      'Item 2 is a directory, and directories are not switched on yet: screens cannot show one until their player is updated.';
+
+    const operator = await signIn(off, org);
+    const published = await operator.fetch(`/api/playlists/${playlistId}/publish`, {
+      method: 'POST',
+      headers: { 'idempotency-key': randomUUID() },
+      json: { displayId: display.id },
+    });
+    expect(published.status).toBe(422);
+    expect(((await published.json()) as { error: unknown }).error).toMatchObject({
+      code: 'publication_rejected',
+      message: sentence,
+      details: [{ path: 'items[1]', message: sentence, code: 'directory_not_enabled' }],
+    });
+    const plan = PushPlanResponseSchema.parse(await (await operator.fetch('/api/push')).json());
+    expect(plan.items.find((row) => row.display.id === display.id)).toMatchObject({
+      state: 'blocked',
+      issues: [{ code: 'directory_not_enabled' }],
+    });
+    const refused = PushResponseSchema.parse(await (await push(operator, [display.id])).json());
+    expect(refused.results).toMatchObject([
+      { outcome: 'rejected', publicationId: null, issues: [{ code: 'directory_not_enabled' }] },
+    ]);
+    expect(await desiredPublicationId(operator, display.id)).toBeNull();
+    // Audited as every publish refusal is: one failure row per attempt, with the code.
+    const rejected = (await auditEvents(operator)).filter(
+      (e) => e.action === 'publication.create' && e.objectId === playlistId,
+    );
+    expect(rejected.map((e) => [e.result, e.detail])).toEqual([
+      ['failure', { displayId: display.id, reasons: ['directory_not_enabled'], via: 'push' }],
+      ['failure', { displayId: display.id, reasons: ['directory_not_enabled'], via: 'publish' }],
+    ]);
+
+    const pushed = PushResponseSchema.parse(await (await push(maker, [display.id])).json());
+    expect(pushed.results).toMatchObject([{ outcome: 'published' }]);
+    expect(await desiredPublicationId(maker, display.id)).not.toBeNull();
   });
 });

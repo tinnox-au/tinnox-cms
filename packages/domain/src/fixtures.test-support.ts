@@ -278,6 +278,8 @@ export interface PlanScheduleOptions {
   readonly route?: PublicationValidator;
   /** Both web page switches on (CMS-18 section 4.2); off by default, as publishing defaults. */
   readonly webPagesEnabled?: boolean;
+  /** Directories switched on (DIRECTORY_APPS_ENABLED, CMS-142); off by default, as publishing. */
+  readonly directoryEnabled?: boolean;
 }
 
 /**
@@ -305,6 +307,7 @@ function planPlaylistOf(
           playback: playlist.playback ?? playback,
           route: target,
           webPagesEnabled: options.webPagesEnabled === true,
+          directoryEnabled: options.directoryEnabled === true,
         }),
     };
   };

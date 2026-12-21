@@ -91,6 +91,7 @@ const flat = (items: readonly DraftItem[]) =>
       playback,
       route: route(),
       webPagesEnabled: true,
+      directoryEnabled: true,
     }),
   );
 /** A flat draft of `items` with a map put after them, as the push resolves one. */
@@ -110,12 +111,15 @@ const scheduled = (main: readonly DraftItem[], other: readonly DraftItem[]) =>
         defaultPlaylistId: ID.listDefault,
         events: [{ playlistId: ID.listBand, days: WEEKDAYS, start: '09:00', end: '17:00' }],
       },
-      { appsById },
+      { appsById, directoryEnabled: true },
     ),
   );
 const zoned = (main: readonly DraftItem[], other: readonly DraftItem[]) =>
   draftOf(
-    planLayout(playlists(main, other), bandZones(20, ID.listDefault, ID.listBand), { appsById }),
+    planLayout(playlists(main, other), bandZones(20, ID.listDefault, ID.listBand), {
+      appsById,
+      directoryEnabled: true,
+    }),
   );
 
 describe('a draft with a directory', () => {
@@ -139,5 +143,34 @@ describe('a draft with a directory', () => {
     expect(manifestVersionFor(flat([image, clock]))).toBe(3);
     expect(manifestVersionFor(scheduled([image], [clock]))).toBe(4);
     expect(manifestVersionFor(zoned([image], [clock]))).toBe(5);
+  });
+});
+
+describe('the environment switch (DIRECTORY_APPS_ENABLED; plan section 11, 2026-12-22)', () => {
+  const plan = (items: readonly DraftItem[], directoryEnabled?: boolean) =>
+    planPublication({
+      display: display(),
+      items,
+      mediaById: library(),
+      appsById,
+      limits,
+      playback,
+      route: route(),
+      ...(directoryEnabled === undefined ? {} : { directoryEnabled }),
+    });
+
+  it.each([false, undefined])('refuses every directory item while it is %s', (enabled) => {
+    const result = plan([image, directory, clock, directory], enabled);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues.map((issue) => [issue.index, issue.code])).toEqual([
+      [1, 'directory_not_enabled'],
+      [3, 'directory_not_enabled'],
+    ]);
+  });
+
+  it('lets a draft with no directory through while it is off, and a directory while it is on', () => {
+    expect(plan([image, clock], false).ok).toBe(true);
+    expect(plan([image, directory], true).ok).toBe(true);
   });
 });

@@ -432,7 +432,7 @@ Licence phase 1 (board card CMS-105; `docs/licence-phase-1-build-spec.md` sectio
 
 ### 7.3 Directories: switching an environment on or off
 
-CMS-142 (the Directory plan, section 11, decided by Michael on 2026-12-22). A directory needs manifest version 7, and a screen whose player reads less refuses a publication that holds one and keeps its old content. So one switch per environment, `DIRECTORY_APPS_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), decides whether a directory can be created. There is no flag per organisation. With it off, `POST /api/apps` refuses a directory (409) and the Apps page does not offer one to create; directories already stored stay listed, editable and deletable.
+CMS-142 (the Directory plan, section 11, decided by Michael on 2026-12-22). A directory needs manifest version 7, and a screen whose player reads less refuses a publication that holds one and keeps its old content. So one switch per environment, `DIRECTORY_APPS_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), gates three things, as the web pages switch does: creating a directory, adding one to a playlist, and publishing or pushing content that holds one. There is no flag per organisation. With it off, `POST /api/apps` refuses a directory (409) and the Apps page does not offer one to create; a playlist save that adds a directory is refused (400), while one already held may be kept, moved, retimed or removed, and a playlist that holds one cannot be copied (409); publish, the push plan and push refuse content that holds one (`directory_not_enabled`). Directories already stored stay listed, editable and deletable.
 
 **Before a switch-on**, every line, in this order:
 
@@ -443,7 +443,7 @@ CMS-142 (the Directory plan, section 11, decided by Michael on 2026-12-22). A di
 **Switch-off:**
 
 1. Set `DIRECTORY_APPS_ENABLED=false` (or delete the parameter) and release. The release log says "directories are switched off for this environment".
-2. Look at what is stored. The switch stops only new directories: stored ones stay in their playlists, layouts and schedules, and nothing at publish refuses them yet, so take a directory out of what any screen without a version 7 player shows, then push to those screens.
+2. Push to every screen that shows a directory: a publication is immutable, so a screen keeps the directory it holds until its next push, and from now on that push is refused (`directory_not_enabled`) until the directory is taken out of the screen's playlists, layouts and schedules. The push plan names those screens as blocked.
 
 ## 8. Migrating and starting the services
 
