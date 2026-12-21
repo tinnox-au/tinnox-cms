@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { directoryPage, layoutDirectory, type DirectoryInput } from './directory-layout.ts';
 
-const measure = (text: string, px: number): number => text.length * 0.5 * px;
+const measure = (texts: readonly string[], px: number): number[] =>
+  texts.map((text) => text.length * 0.5 * px);
 
 const LEVELS: DirectoryInput['columns'] = [
   { kind: 'text', header: 'LVL' },
@@ -150,6 +151,31 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
     expect(layout.columns[0]).toBeCloseTo(800, 9);
     expect(layout.columns[1]).toBeCloseTo(1000, 9);
     expect(layout.columns[2]).toBeCloseTo(2120, 9);
+  });
+
+  it('measures every text it needs once per size, in one call, and no arrow', () => {
+    const calls: { texts: readonly string[]; px: number }[] = [];
+    layoutDirectory(
+      directory({
+        title: 'CARLOW',
+        columns: [{ kind: 'arrow', header: '' }, ...LEVELS],
+        rows: [
+          ['left', '1', 'Acme'],
+          ['right', '1', 'Birch'],
+        ],
+      }),
+      SQUARE,
+      (texts, px) => {
+        calls.push({ texts, px });
+        return measure(texts, px);
+      },
+    );
+    expect(new Set(calls.map((call) => call.px)).size).toBe(calls.length);
+    for (const { texts } of calls) {
+      expect([...texts].sort()).toEqual(
+        ['', '1 / 1', '1', 'Acme', 'Birch', 'CARLOW', 'LVL', 'TENANTS'].sort(),
+      );
+    }
   });
 
   it('takes a fixed text size as a share of the slot height, with no search', () => {

@@ -29,8 +29,12 @@ export interface DirectoryInput {
   readonly textSize: 'auto' | number;
 }
 
-/** The width in px of one line of `text` at a font size of `px`, in the directory's font. */
-export type MeasureText = (text: string, px: number) => number;
+/**
+ * The widths in px of one line of each of `texts` at a font size of `px`, in the directory's font,
+ * in order. The layout asks once per size with every text it needs, each once, so a DOM measure
+ * lays them all out together.
+ */
+export type MeasureText = (texts: readonly string[], px: number) => readonly number[];
 
 export interface DirectoryLayout {
   /** The height of the title bar, of the header row and of every row slot. */
@@ -87,22 +91,39 @@ export function layoutDirectory(
   const pageCount = Math.max(1, Math.ceil(input.rows.length / slotCount));
   // The marker's widest text: no page's has more digits.
   const pages = String(pageCount);
-  const marker = (px: number): number =>
-    pageCount === 1 ? 0 : measure(`${pages} / ${pages}`, px) + pad * px;
+  const markerText = `${pages} / ${pages}`;
 
   // The last text column is the wide one; the others take their content's width.
   let wide = -1;
   input.columns.forEach((column, index) => {
     if (column.kind === 'text') wide = index;
   });
+
+  const texts = new Set([input.title, markerText, ...input.columns.map((c) => c.header)]);
+  input.columns.forEach((column, index) => {
+    if (column.kind === 'text') for (const row of input.rows) texts.add(row[index] ?? '');
+  });
+  const textList = [...texts];
+  const bySize = new Map<number, Map<string, number>>();
+  const measured = (text: string, px: number): number => {
+    let widths = bySize.get(px);
+    if (widths === undefined) {
+      const found = measure(textList, px);
+      widths = new Map(textList.map((t, i) => [t, found[i] ?? 0]));
+      bySize.set(px, widths);
+    }
+    return widths.get(text) ?? 0;
+  };
+  const marker = (px: number): number =>
+    pageCount === 1 ? 0 : measured(markerText, px) + pad * px;
   const content = (index: number, px: number): number => {
     let most = 0;
     const column = input.columns[index];
-    if (column !== undefined) most = measure(column.header, px);
+    if (column !== undefined) most = measured(column.header, px);
     // The page marker sits in the header row, beside the wide column's header.
     if (index === wide) most += marker(px);
     if (column?.kind === 'arrow') most = Math.max(most, DIRECTORY_ARROW_EM * px);
-    else for (const row of input.rows) most = Math.max(most, measure(row[index] ?? '', px));
+    else for (const row of input.rows) most = Math.max(most, measured(row[index] ?? '', px));
     return most + pad * px;
   };
   const narrow = (px: number): number =>
@@ -121,7 +142,7 @@ export function layoutDirectory(
   // A name too long for the wide column shrinks on its own, down to the floor, then is cut.
   const room = rest - pad * size;
   const rows = input.rows.map((row) => {
-    const fits = (px: number): boolean => wide === -1 || measure(row[wide] ?? '', px) <= room;
+    const fits = (px: number): boolean => wide === -1 || measured(row[wide] ?? '', px) <= room;
     const own = searchFontSize(fits, floor, size);
     return { size: own, cut: !fits(own) };
   });
@@ -129,11 +150,11 @@ export function layoutDirectory(
   // So does the wide column's header, in what the page marker leaves of its row.
   const wideHeader = input.columns[wide]?.header ?? '';
   const headerFits = (px: number): boolean =>
-    wide === -1 || measure(wideHeader, px) <= room - marker(size);
+    wide === -1 || measured(wideHeader, px) <= room - marker(size);
   const headerSize = searchFontSize(headerFits, floor, size);
   const header = { size: headerSize, cut: !headerFits(headerSize) };
 
-  const titleFits = (px: number): boolean => measure(input.title, px) + pad * px <= width;
+  const titleFits = (px: number): boolean => measured(input.title, px) + pad * px <= width;
   const titleSize = searchFontSize(titleFits, floor, tallest);
   const title = input.title === '' ? null : { size: titleSize, cut: !titleFits(titleSize) };
 

@@ -137,6 +137,19 @@ describe('renderDirectory: example (b) on a portrait 1080 x 1920 box', () => {
       expect(band.getBoundingClientRect().height).toBeCloseTo(1834 / 28, 1);
     }
     expect(onOverflow).toHaveBeenLastCalledWith(false);
+    // Nothing else is in the view: the measuring element is emptied after the layout.
+    expect(view.element.textContent).toBe(
+      [CARLOW.title, 'LVL', 'TENANTS - A to Z', ...CARLOW.rows.flat()].join(''),
+    );
+  });
+
+  it('lays out again when its box changes size', async () => {
+    const view = await draw(CARLOW);
+    const box = view.element.parentElement!;
+    box.style.setProperty('height', '960px');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // 960 - 2 x 38 px over 28 bands.
+    expect(part(view, 'slot')[0]!.getBoundingClientRect().height).toBeCloseTo(884 / 28, 1);
   });
 
   it('stripes every second slot, the empty ones included', async () => {
@@ -179,7 +192,42 @@ describe('renderDirectory: example (b) on a portrait 1080 x 1920 box', () => {
     expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
     expect(onOverflow).toHaveBeenLastCalledWith(true);
   });
+
+  it('tells the preview which rows were shrunk or cut, and keeps a shrunk name on the line', async () => {
+    const onDirectoryLayout = vi.fn();
+    const shrunk = 'Birch & Partners Chartered Accountants Pty';
+    const cut = 'Wide Name '.repeat(8).trim();
+    const view = await draw(
+      { ...CARLOW, textSize: 'medium', rows: [['1', cut], ['2', shrunk], ...CARLOW.rows.slice(2)] },
+      { onDirectoryLayout },
+    );
+    expect(onDirectoryLayout).toHaveBeenCalledOnce();
+    expect(onDirectoryLayout).toHaveBeenCalledWith({ pageCount: 1, shrunkRows: [1], cutRows: [0] });
+
+    const [level, name] = [...part(view, 'slot')[1]!.children] as HTMLElement[];
+    expect(parseFloat(getComputedStyle(name!).fontSize)).toBeLessThan(
+      parseFloat(getComputedStyle(level!).fontSize),
+    );
+    // A zero-height inline box sits on its line's baseline.
+    const baseline = (el: HTMLElement): number => {
+      const mark = document.createElement('span');
+      mark.style.setProperty('display', 'inline-block');
+      el.append(mark);
+      return mark.getBoundingClientRect().bottom;
+    };
+    expect(baseline(name!)).toBeCloseTo(baseline(level!), 0);
+  });
 });
+
+/** Where each arrow points, as signs of x and y on the screen (y grows downwards). */
+const POINTING: Record<string, number[]> = {
+  left: [-1, 0],
+  right: [1, 0],
+  up: [0, -1],
+  down: [0, 1],
+  'up-left': [-1, -1],
+  'up-right': [1, -1],
+};
 
 describe('renderDirectory: arrows', () => {
   it('draws each direction as an SVG hidden from assistive technology, and none as nothing', async () => {
@@ -203,6 +251,11 @@ describe('renderDirectory: arrows', () => {
       expect(svg?.getAttribute('data-arrow')).toBe(arrow);
       expect(svg?.getAttribute('aria-hidden')).toBe('true');
       expect(svg!.getBoundingClientRect().width).toBeGreaterThan(0);
+      // The tip of the shape (24-unit box, drawn pointing right) after its turn.
+      const matrix = svg!.querySelector('path')!.transform.baseVal.consolidate()!.matrix;
+      const tip = new DOMPoint(22, 12).matrixTransform(matrix);
+      const direction = [tip.x - 12, tip.y - 12].map((d) => Math.sign(Math.round(d)));
+      expect(direction).toEqual(POINTING[arrow]);
     });
   });
 });
@@ -234,7 +287,7 @@ describe('renderDirectory: pages (decision Q6 a)', () => {
     watch.disconnect();
   });
 
-  it('fades a new page in, and changes it at once with reduced motion', async () => {
+  it('fades the text of a new page in, not the stripes, and at once with reduced motion', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     let now = 0;
     const moving = await draw(LONG, { now: () => now }, 1080, 1080);
@@ -243,19 +296,55 @@ describe('renderDirectory: pages (decision Q6 a)', () => {
     vi.advanceTimersByTime(10_000);
     expect(marker(moving)).toBe('2 / 3');
     expect(marker(still)).toBe('2 / 3');
-    expect(moving.element.getAnimations({ subtree: true })).not.toHaveLength(0);
     expect(still.element.getAnimations({ subtree: true })).toHaveLength(0);
+    expect(moving.element.getAnimations({ subtree: true })).not.toHaveLength(0);
+    const [first, striped] = part(moving, 'slot');
+    expect(getComputedStyle(first!.children[1]!).color).not.toBe(rgb('#ffffff'));
+    expect(getComputedStyle(striped!).backgroundColor).toBe(rgb('#203040'));
+    expect(getComputedStyle(striped!.parentElement!).opacity).toBe('1');
   });
 
-  it("shows the preview's chosen page whatever the clock says", async () => {
+  it('cancels a fade when it lays out again or is disposed', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     let now = 0;
-    const view = await draw(LONG, { now: () => now, page: 2 }, 1080, 1080);
+    const view = await draw(LONG, { now: () => now }, 1080, 1080);
+    now = 10_000;
+    vi.advanceTimersByTime(10_000);
+    expect(view.element.getAnimations({ subtree: true })).not.toHaveLength(0);
+    view.element.parentElement!.style.setProperty('width', '1000px');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(view.element.getAnimations({ subtree: true })).toHaveLength(0);
+
+    now = 20_000;
+    vi.advanceTimersByTime(10_000);
+    expect(view.element.getAnimations({ subtree: true })).not.toHaveLength(0);
+    view.dispose();
+    expect(view.element.getAnimations({ subtree: true })).toHaveLength(0);
+  });
+
+  it('tells the preview the page count and shows its chosen page whatever the clock says', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let now = 0;
+    const onDirectoryLayout = vi.fn();
+    const view = await draw(LONG, { now: () => now, onDirectoryLayout }, 1080, 1080);
+    expect(onDirectoryLayout).toHaveBeenLastCalledWith({
+      pageCount: 3,
+      shrunkRows: [],
+      cutRows: [],
+    });
+    const header = part(view, 'header')[0];
+    view.setPage(2);
+    // At once, in the same drawing.
     expect(marker(view)).toBe('3 / 3');
+    expect(part(view, 'header')[0]).toBe(header);
     now = 10_000;
     vi.advanceTimersByTime(10_000);
     expect(marker(view)).toBe('3 / 3');
     expect(firstCells(view)[0]).toBe('Tenant 63');
+    view.setPage(7);
+    expect(marker(view)).toBe('3 / 3');
+    view.setPage(0);
+    expect(marker(view)).toBe('1 / 3');
   });
 
   it('stops its timer on dispose', async () => {

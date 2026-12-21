@@ -8,6 +8,7 @@ import type {
   TickerSettings,
 } from '@tinnox/contracts';
 import { directory } from './directory.ts';
+import { div, px, setStyles, svg } from './dom.ts';
 import { fitText } from './fit.ts';
 import { qrPath } from './qr.ts';
 import { clockText, countdownText, dateText } from './text.ts';
@@ -22,10 +23,20 @@ export interface AppEnv {
   /** Called when the text starts or stops overflowing (portal preview warning). */
   onOverflow?(overflowing: boolean): void;
   /**
-   * Portal preview only: the page of a paged directory to show, from 0 (past the last shows the
-   * last), in place of the clock's. The player never sets it.
+   * Portal preview only, for its page buttons and its note on long names: a directory's pages
+   * and the rows (from 0) whose name is drawn smaller than the rest or cut. Called after a layout
+   * when any of it changed. The player sets none.
    */
-  page?: number;
+  onDirectoryLayout?(layout: DirectoryFit): void;
+}
+
+/** What a directory's layout tells the portal preview (`AppEnv.onDirectoryLayout`). */
+export interface DirectoryFit {
+  readonly pageCount: number;
+  /** Shrunk on their own to fit, and whole. */
+  readonly shrunkRows: readonly number[];
+  /** Cut with an ellipsis even at the floor. */
+  readonly cutRows: readonly number[];
 }
 
 export interface AppView {
@@ -35,14 +46,17 @@ export interface AppView {
   readonly ready: Promise<void>;
   /** Clears timers, cancels animations, disconnects observers. */
   dispose(): void;
+  /**
+   * Portal preview only: shows this page of a paged directory (from 0; past the last shows the
+   * last) from now on, in place of the clock's, without drawing the app again. Other types
+   * ignore it; the player never calls it.
+   */
+  setPage(page: number): void;
 }
 
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
-const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Character heights per second (stage-b.md section 14). */
 const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium: 3, fast: 4.5 };
-
-type Styles = Record<string, string>;
 
 /** The root's content box (inside its padding) and the sizes derived from its short side. */
 export interface Box {
@@ -73,19 +87,8 @@ export interface Ctx {
 export interface Drawn {
   layout(box: Box): boolean;
   dispose?(): void;
-}
-
-const px = (n: number): string => `${String(n)}px`;
-
-function setStyles(el: HTMLElement | SVGElement, styles: Styles): void {
-  for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value);
-}
-
-function div(styles: Styles, text?: string): HTMLDivElement {
-  const el = document.createElement('div');
-  setStyles(el, styles);
-  if (text !== undefined) el.textContent = text;
-  return el;
+  /** See `AppView.setPage`. */
+  setPage?(page: number): void;
 }
 
 /** A centred column filling the root's content box; the box text is fitted against. */
@@ -273,15 +276,6 @@ function ticker(root: HTMLElement, s: TickerSettings, ctx: Ctx): Drawn {
   };
 }
 
-function svg<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string>,
-): SVGElementTagNameMap[K] {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
-  return el;
-}
-
 function qr(root: HTMLElement, s: QrSettings): Drawn {
   const { size, d } = qrPath(s.content);
   const outer = String(size + 8);
@@ -451,5 +445,6 @@ function mount(
       observer.disconnect();
       drawn.dispose?.();
     },
+    setPage: (page) => drawn.setPage?.(page),
   };
 }
