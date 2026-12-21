@@ -3,30 +3,21 @@
  * docs/portal-v2/directory-app-plan.md section 5.3). Pure but for `readTableFile`, which reads a
  * file the operator chose, in their own browser: nothing is uploaded, and the result goes only
  * to the draft, which the server validates as any save.
- *
- * The grid types mirror the plan's section 3.1 until the contract's own (slice 1b) land.
  */
-import { appTextSchema } from '@tinnox/contracts';
+import {
+  appTextSchema,
+  DIRECTORY_LIMITS,
+  type DirectorySettings,
+  type DIRECTORY_ARROWS,
+} from '@tinnox/contracts';
 
-export type DirectoryArrow = 'none' | 'left' | 'right' | 'up' | 'down' | 'up-left' | 'up-right';
-
-export interface DirectoryColumn {
-  kind: 'text' | 'arrow';
-  header: string;
-}
+export type DirectoryArrow = (typeof DIRECTORY_ARROWS)[number];
 
 /** One cell per column in each row; an arrow cell holds a `DirectoryArrow`. */
-export interface DirectoryGrid {
-  columns: DirectoryColumn[];
-  rows: string[][];
-}
+export type DirectoryGrid = Pick<DirectorySettings, 'columns' | 'rows'>;
 
 export type Separator = '\t' | ',';
 
-/** Plan section 9. */
-export const DIRECTORY_MAX_ROWS = 100;
-export const DIRECTORY_CELL_MAX_LENGTH = 80;
-export const DIRECTORY_HEADER_MAX_LENGTH = 40;
 const FILE_MAX_BYTES = 1_048_576;
 const BYTE_ORDER_MARK = '\uFEFF';
 const REPLACEMENT_CHARACTER = '\uFFFD';
@@ -148,11 +139,11 @@ export interface ImportSummary {
   unreadArrows: number;
   /** Pasted columns holding text past the grid's last column, left out. */
   columnsLeftOut: number;
-  /** Cells over `DIRECTORY_CELL_MAX_LENGTH`, kept whole for the operator to shorten. */
+  /** Cells over `DIRECTORY_LIMITS.cell`, kept whole for the operator to shorten. */
   longCells: { row: number; column: number; length: number }[];
   /** Cells holding characters a save refuses (control, text-direction, broken), kept as they are. */
   badCharacterCells: { row: number; column: number }[];
-  /** Headers over `DIRECTORY_HEADER_MAX_LENGTH`; `index` is the place in `headers`. */
+  /** Headers over `DIRECTORY_LIMITS.header`; `index` is the place in `headers`. */
   longHeaders: { index: number; length: number }[];
 }
 
@@ -165,7 +156,7 @@ const CELL_CHARACTERS = appTextSchema(Number.MAX_SAFE_INTEGER, 'A cell');
 
 /**
  * The grid's rows with `text` filled in from `options.at`, to the right and down, adding rows
- * as needed; the grid itself is not changed. Refuses past `DIRECTORY_MAX_ROWS` rows in total.
+ * as needed; the grid itself is not changed. Refuses past `DIRECTORY_LIMITS.rows` rows in total.
  */
 export function importTable(
   grid: DirectoryGrid,
@@ -186,10 +177,10 @@ export function importTable(
   const pasted = options.firstRowIsHeaders ? parsed.slice(1) : parsed;
   if (pasted.length === 0) return { ok: false, message: 'There are no rows to add.' };
   const total = Math.max(grid.rows.length, top + pasted.length);
-  if (total > DIRECTORY_MAX_ROWS) {
+  if (total > DIRECTORY_LIMITS.rows) {
     return {
       ok: false,
-      message: `That would make ${total} rows. A directory holds at most ${DIRECTORY_MAX_ROWS}.`,
+      message: `That would make ${total} rows. A directory holds at most ${DIRECTORY_LIMITS.rows}.`,
     };
   }
   const empty = grid.columns.map((column) => (column.kind === 'arrow' ? 'none' : ''));
@@ -206,7 +197,7 @@ export function importTable(
     longCells: [],
     badCharacterCells: [],
     longHeaders: (headers ?? []).flatMap((header, index) =>
-      header.length > DIRECTORY_HEADER_MAX_LENGTH ? [{ index, length: header.length }] : [],
+      header.length > DIRECTORY_LIMITS.header ? [{ index, length: header.length }] : [],
     ),
   };
   pasted.forEach((cells, offset) => {
@@ -223,7 +214,7 @@ export function importTable(
         return;
       }
       target[column] = value;
-      if (value.length > DIRECTORY_CELL_MAX_LENGTH) {
+      if (value.length > DIRECTORY_LIMITS.cell) {
         summary.longCells.push({ row, column, length: value.length });
       }
       if (!CELL_CHARACTERS.safeParse(value).success) {

@@ -1,0 +1,340 @@
+import { DIRECTORY_ARROWS, type DirectorySettings } from '@tinnox/contracts';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
+import { createPortal } from 'react-dom';
+import type { AppErrors } from '../../lib/apps.ts';
+import { importSummaryLines, sortDirectoryRows, type DirectoryTable } from '../../lib/directory.ts';
+import { importTable, readTableFile, type Separator } from '../../lib/directoryImport.ts';
+import { CircleExclamationPoint, Printer, Upload } from '../../ui/icons.ts';
+import { Banner, Button, Checkbox, ConfirmDialog, Icon, useToast } from '../../ui/index.ts';
+import { DirectoryGrid } from './DirectoryGrid.tsx';
+import './apps.css';
+
+const ARROW_WORDS: { readonly [A in (typeof DIRECTORY_ARROWS)[number]]: string } = {
+  none: '',
+  left: 'Left',
+  right: 'Right',
+  up: 'Up',
+  down: 'Down',
+  'up-left': 'Up and left',
+  'up-right': 'Up and right',
+};
+
+/** Text waiting for the operator to read its summary: a paste, or a chosen file. */
+interface Pending {
+  readonly text: string;
+  readonly separator: Separator;
+  readonly at: { readonly row: number; readonly column: number };
+  /** The file's name; null for a paste. */
+  readonly file: string | null;
+  readonly headers: boolean;
+}
+
+/** The row and cell keys of the editor's errors (`rows.3.1`) as the grid takes them (`3.1`). */
+function gridErrors(errors: AppErrors): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(errors).flatMap(([key, message]) =>
+      key.startsWith('rows.') ? [[key.slice('rows.'.length), message]] : [],
+    ),
+  );
+}
+
+export interface DirectoryTableEditorProps {
+  readonly settings: DirectorySettings;
+  readonly errors: AppErrors;
+  /** The table changed; `fixed` are the error keys the change answers. */
+  readonly onChange: (next: DirectoryTable, fixed: readonly string[]) => void;
+  /** The save is on its way: nothing takes input. */
+  readonly locked: boolean;
+  /** The role may not change the app: the table is shown as text, and can still be printed. */
+  readonly readOnly: boolean;
+}
+
+/**
+ * A directory's table in the app editor (docs/portal-v2/directory-app-plan.md, sections 5.1 to
+ * 5.3 and 5.6): the grid; rows pasted from a spreadsheet into a cell, or read from a CSV or TSV
+ * file in this browser, applied only after a summary of what they change, with Undo until the
+ * table changes again; and the rows printed as a plain checking list (Q9 a).
+ */
+export function DirectoryTableEditor({
+  settings,
+  errors,
+  onChange,
+  locked,
+  readOnly,
+}: DirectoryTableEditorProps) {
+  const toast = useToast();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [printing, setPrinting] = useState(false);
+  /** The Undo of the last import, while the table is still as it left it. */
+  const undo = useRef<{ readonly id: string; readonly after: DirectorySettings['rows'] } | null>(
+    null,
+  );
+  const { columns, rows, sort } = settings;
+
+  /** The error keys a change of the table answers: its rows' where they moved or changed. */
+  const fixedBy = (next: DirectoryTable): string[] => {
+    const keys = Object.keys(errors).filter((key) => key === 'rows' || key.startsWith('rows.'));
+    if (next.columns !== columns || next.rows.length !== rows.length) {
+      return ['columns', ...keys];
+    }
+    return keys.filter((key) => {
+      const at = Number(key.split('.')[1]);
+      return key === 'rows' || next.rows[at] !== rows[at];
+    });
+  };
+  const change = (next: DirectoryTable) => {
+    onChange(next, fixedBy(next));
+  };
+  // Undo runs after later edits of other fields: it must change the draft as it is then.
+  const latest = useRef(change);
+
+  useLayoutEffect(() => {
+    latest.current = change;
+    const held = undo.current;
+    if (held !== null && (held.after !== rows || readOnly || locked)) {
+      toast.dismiss(held.id);
+      undo.current = null;
+    }
+  });
+  useEffect(
+    () => () => {
+      if (undo.current !== null) toast.dismiss(undo.current.id);
+    },
+    [toast],
+  );
+
+  useEffect(() => {
+    if (!printing) return undefined;
+    const done = () => {
+      setPrinting(false);
+    };
+    window.addEventListener('afterprint', done);
+    window.print();
+    return () => {
+      window.removeEventListener('afterprint', done);
+    };
+  }, [printing]);
+
+  const result =
+    pending === null
+      ? null
+      : importTable(settings, pending.text, {
+          at: pending.at,
+          firstRowIsHeaders: pending.headers,
+          separator: pending.separator,
+        });
+
+  const offer = (next: Pending) => {
+    const first = importTable(settings, next.text, {
+      at: next.at,
+      firstRowIsHeaders: false,
+      separator: next.separator,
+    });
+    if (first.ok) setPending(next);
+    else toast.warn(first.message);
+  };
+
+  const chooseFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    // The same file can be chosen again.
+    input.value = '';
+    if (file === undefined) return;
+    const read = await readTableFile(file);
+    if (!read.ok) {
+      toast.warn(read.message);
+      return;
+    }
+    offer({ ...read, at: { row: 0, column: 0 }, file: file.name, headers: false });
+  };
+
+  const apply = () => {
+    if (pending === null || result === null || !result.ok || locked) return;
+    const { at } = pending;
+    const headers = result.headers;
+    // Rows the import did not change stay the same arrays: the grid knows a row by its array.
+    const kept = result.rows.map((row, index) => {
+      const old = rows[index];
+      return old !== undefined && old.every((cell, c) => cell === row[c]) ? old : row;
+    });
+    const nextColumns =
+      headers === null
+        ? columns
+        : columns.map((column, index) => {
+            const header = headers[index - at.column];
+            return index < at.column || header === undefined ? column : { ...column, header };
+          });
+    const before: DirectoryTable = { columns, rows, sort };
+    const next: DirectoryTable = {
+      columns: nextColumns,
+      sort,
+      rows: sortDirectoryRows({ columns: nextColumns, rows: kept, sort }),
+    };
+    change(next);
+    setPending(null);
+    const said = importSummaryLines(result.summary, 0)[0] ?? '';
+    if (undo.current !== null) toast.dismiss(undo.current.id);
+    const what = pending.file === null ? 'Pasted rows' : `Rows from ${pending.file}`;
+    const id = toast.info(`${what} applied. ${said} Choose Undo to go back.`, {
+      durationMs: null,
+      action: {
+        label: 'Undo',
+        onAction: () => {
+          if (undo.current?.id !== id) return;
+          undo.current = null;
+          latest.current(before);
+          toast.info('The rows are back as they were.');
+        },
+      },
+    });
+    undo.current = { id, after: next.rows };
+  };
+
+  const after = (() => {
+    if (pending === null || result === null || !result.ok) return 0;
+    const written = result.summary.added + result.summary.replaced;
+    return Math.max(0, rows.length - (pending.at.row + written));
+  })();
+  const printed = sortDirectoryRows(settings);
+
+  return (
+    <div className="tx-stack" data-testid="directory-table">
+      {(['columns', 'rows'] as const).map((field) =>
+        errors[field] === undefined ? null : (
+          <p key={field} className="tx-field__error" data-testid={`directory-error-${field}`}>
+            <Icon icon={CircleExclamationPoint} size={16} />
+            <span>{errors[field]}</span>
+          </p>
+        ),
+      )}
+      <DirectoryGrid
+        value={{ columns, rows, sort }}
+        onChange={change}
+        errors={gridErrors(errors)}
+        readOnly={readOnly}
+        locked={locked}
+        onPasteTable={(at, text) => {
+          offer({ text, separator: '\t', at, file: null, headers: false });
+        }}
+      />
+      <div className="tx-cluster">
+        {!readOnly && (
+          <>
+            <Button
+              icon={Upload}
+              aria-disabled={locked || undefined}
+              data-testid="directory-import"
+              onClick={() => fileRef.current?.click()}
+            >
+              Import CSV
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              hidden
+              accept=".csv,.tsv,text/csv,text/tab-separated-values"
+              disabled={locked}
+              data-testid="directory-import-file"
+              onChange={(event) => {
+                void chooseFile(event);
+              }}
+            />
+          </>
+        )}
+        <Button
+          icon={Printer}
+          data-testid="directory-print"
+          onClick={() => {
+            setPrinting(true);
+          }}
+        >
+          Print list
+        </Button>
+      </div>
+      {!readOnly && (
+        <p className="tx-small tx-muted">
+          Paste rows copied from a spreadsheet into any cell, or import a CSV or TSV file. You see
+          what changes before it is applied.
+        </p>
+      )}
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={
+          pending === null || pending.file === null
+            ? 'Apply the pasted rows?'
+            : `Import ${pending.file}?`
+        }
+        confirmLabel="Apply"
+        onConfirm={apply}
+        onCancel={() => {
+          setPending(null);
+        }}
+        testId="directory-import-dialog"
+        returnFocus="opener"
+      >
+        <div className="tx-stack" data-testid="directory-import-summary">
+          {result !== null && !result.ok ? (
+            <Banner tone="warn">{result.message}</Banner>
+          ) : (
+            <ul>
+              {result !== null &&
+                importSummaryLines(result.summary, after).map((line, index) => (
+                  <li key={index}>{line}</li>
+                ))}
+            </ul>
+          )}
+          <Checkbox
+            checked={pending?.headers === true}
+            label="First row is headers"
+            hint="Its cells become the column headers, from the column the rows start in."
+            data-testid="directory-import-headers"
+            onChange={(headers) => {
+              if (pending !== null) setPending({ ...pending, headers });
+            }}
+          />
+        </div>
+      </ConfirmDialog>
+
+      {printing &&
+        createPortal(
+          <div
+            className="tx-directory-print"
+            aria-hidden="true"
+            data-testid="directory-print-sheet"
+          >
+            {settings.title.trim() !== '' && <h1>{settings.title}</h1>}
+            <table>
+              <thead>
+                <tr>
+                  {columns.map((column, index) => (
+                    <th key={index} scope="col">
+                      {column.header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {printed.map((row, index) => (
+                  <tr key={index}>
+                    {columns.map((column, c) => {
+                      const cell = row[c] ?? '';
+                      return (
+                        <td key={c}>
+                          {column.kind === 'arrow'
+                            ? ARROW_WORDS[DIRECTORY_ARROWS.find((a) => a === cell) ?? 'none']
+                            : cell}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

@@ -1,8 +1,11 @@
+import type { DirectoryFit } from '@tinnox/app-render';
 import {
   ABSOLUTE,
   APP_TEXT_LIMITS,
   AppContentSchema,
   DATE_FORMATS,
+  DIRECTORY_LIMITS,
+  DIRECTORY_TEXT_SIZES,
   TICKER_SPEEDS,
   type AppContent,
   type AppDto,
@@ -16,11 +19,11 @@ import { useLoad } from '../../hooks/useLoad.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { APP_OVERFLOW, guidanceText } from '../../lib/guidance.ts';
 import {
-  APP_FIELD_LABELS,
   APP_TYPE_LABELS,
   appDraftFromDto,
   appErrorFields,
   appErrorsFromApi,
+  appFieldLabel,
   appIsDirty,
   contrastWarning,
   countdownPassed,
@@ -34,13 +37,21 @@ import {
   type AppDraft,
   type AppErrors,
 } from '../../lib/apps.ts';
+import { directoryFitNote, directoryTimeHint, sortedForSave } from '../../lib/directory.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
 import { savedWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
-import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  Ellipsis,
+  Trash,
+} from '../../ui/icons.ts';
 import {
   Banner,
   Button,
@@ -67,6 +78,7 @@ import { usePush } from '../push/PushContext.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { AppPreview } from './AppPreview.tsx';
 import { DeleteAppDialog } from './DeleteAppDialog.tsx';
+import { DirectoryTableEditor } from './DirectoryTableEditor.tsx';
 import './apps.css';
 
 export const APPS_BACK = { to: '/apps', label: 'Apps' } as const;
@@ -77,6 +89,12 @@ const loadDisplays = (signal: AbortSignal) => api.listDisplays(signal);
 function withSettings<C extends AppContent>(content: C, change: Partial<C['settings']>): C {
   return { ...content, settings: { ...content.settings, ...change } };
 }
+
+/** A directory's seconds per page, as offered: every 5 from the least to the most. */
+const PAGE_SECONDS = Array.from(
+  { length: DIRECTORY_LIMITS.maxPageSeconds / 5 },
+  (_, at) => DIRECTORY_LIMITS.minPageSeconds + 5 * at,
+);
 
 function fieldClass(field: string): string {
   return `tx-app-field tx-app-field--${field}`;
@@ -164,6 +182,16 @@ export function AppEditor({ initial }: AppEditorProps) {
   const shapes = previewShapes(displays.state.status === 'ready' ? displays.state.data : []);
   const shape = shapes.find((option) => option.value === shapeValue) ?? shapes[0];
 
+  // A directory's pages and long names on the shape shown, as the preview last laid them out:
+  // kept by value, since each new view of the preview reports afresh.
+  const [fit, setFit] = useState<DirectoryFit | null>(null);
+  const [page, setPage] = useState(0);
+  const onDirectoryLayout = useCallback((next: DirectoryFit) => {
+    setFit((held) =>
+      held !== null && JSON.stringify(held) === JSON.stringify(next) ? held : next,
+    );
+  }, []);
+
   const invalid = appErrorFields(errors);
   const { content } = draft;
   const nowMs = Date.now();
@@ -172,12 +200,22 @@ export function AppEditor({ initial }: AppEditorProps) {
     content.settings.backgroundColour,
     readOnly,
   );
+  /** A contrast warning under the colours it is about, or nothing. */
+  const contrastNote = (testId: string, warning: string | null) =>
+    warning === null ? null : (
+      <div className="tx-app-editor-note" data-testid={testId}>
+        <Banner tone="warn" live="polite">
+          {warning}
+        </Banner>
+      </div>
+    );
 
-  /** A field changed: its message goes (a Text message also clears the heading's). */
-  const change = (field: string, next: AppDraft) => {
+  /** Fields changed: their messages go (a Text message also clears the heading's). */
+  const change = (field: string | readonly string[], next: AppDraft) => {
     // Refused while the save is on its way, and for a role that may not change the app.
     if (!form.edit(next)) return;
-    const fixed = field === 'body' ? [field, 'heading'] : [field];
+    const fixed =
+      typeof field !== 'string' ? field : field === 'body' ? [field, 'heading'] : [field];
     if (fixed.some((key) => errors[key] !== undefined)) {
       const rest: Record<string, string> = { ...errors };
       for (const key of fixed) delete rest[key];
@@ -189,16 +227,27 @@ export function AppEditor({ initial }: AppEditorProps) {
   };
 
   const focusField = (field: string) => {
-    formRef.current
-      ?.querySelector<HTMLElement>(`.tx-app-field--${field} :is(input, textarea, select)`)
-      ?.focus();
+    // A directory's cell, row (its first cell) or columns are in its grid.
+    const [, row = '0', cell = '0'] = field.split('.');
+    const selector =
+      field === 'columns'
+        ? '[data-testid="directory-column-0-kind"]'
+        : field === 'rows' || field.startsWith('rows.')
+          ? `[data-testid="directory-row-${row}-cell-${cell}"]`
+          : `.tx-app-field--${field} :is(input, textarea, select)`;
+    formRef.current?.querySelector<HTMLElement>(selector)?.focus();
   };
 
   const save = () => {
     if (readOnly || saving || !dirty) return;
+    // A directory's rows go in the order its sort gives (Q4 a), before they are checked, so an
+    // error names the row where it will be.
+    const sorted = sortedForSave(draft.content);
+    const ready = sorted === draft.content ? draft : { ...draft, content: sorted };
+    if (ready !== draft && !form.edit(ready)) return;
     // Nothing to send is decided against the app as stored now, as Save always did: a draft that
     // differs from it only in spaces the server would tidy away stays as it is.
-    const now = validateAppDraft(draft, saved);
+    const now = validateAppDraft(ready, saved);
     if (now.ok && now.value === null) {
       setErrors(NO_APP_ERRORS);
       return;
@@ -208,7 +257,7 @@ export function AppEditor({ initial }: AppEditorProps) {
     // the draft would count as changed and could be refused without the person having touched it
     // (BEH-1 of the group E review). A draft that differs from that version in nothing is sent
     // all the same: `save` then sends nothing and answers the app as stored, which the form shows.
-    const result = validateAppDraft(draft, form.editedFrom());
+    const result = validateAppDraft(ready, form.editedFrom());
     if (!result.ok) {
       setErrors(result.errors);
       form.dismissFailure();
@@ -484,19 +533,123 @@ export function AppEditor({ initial }: AppEditorProps) {
             )}
           </>
         );
-      case 'directory':
-        return <p>The directory’s table editor comes in the next step.</p>;
+      case 'directory': {
+        const s = content.settings;
+        return (
+          <>
+            {text(
+              'title',
+              'Title',
+              s.title,
+              DIRECTORY_LIMITS.title,
+              (title) => {
+                setContent('title', withSettings(content, { title }));
+              },
+              { optional: true, hint: 'Drawn in a bar above the table. Empty leaves the bar out.' },
+            )}
+            <div className="tx-app-editor-note">
+              <DirectoryTableEditor
+                settings={s}
+                errors={errors}
+                locked={locked}
+                readOnly={readOnly}
+                onChange={(table, fixed) => {
+                  change(fixed, { ...draft, content: withSettings(content, table) });
+                }}
+              />
+            </div>
+            <Field
+              className={fieldClass('rowSlots')}
+              label="Row slots"
+              hint="Auto sizes the rows to fill the screen. A fixed number keeps the gaps even as tenants come and go."
+              error={errors['rowSlots']}
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  width="sm"
+                  value={String(s.rowSlots)}
+                  disabled={locked}
+                  data-testid="app-editor-rowSlots"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    const rowSlots = value === 'auto' ? 'auto' : Number(value);
+                    setContent('rowSlots', withSettings(content, { rowSlots }));
+                  }}
+                >
+                  <option value="auto">Auto</option>
+                  {Array.from(
+                    { length: DIRECTORY_LIMITS.maxRowSlots - DIRECTORY_LIMITS.minRowSlots + 1 },
+                    (_, at) => String(DIRECTORY_LIMITS.minRowSlots + at),
+                  ).map((slots) => (
+                    <option key={slots} value={slots}>
+                      {slots} rows
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Text size" hint="Auto is the largest size at which every row fits.">
+              {(control) => (
+                <div id={control.id}>
+                  <Segmented
+                    label="Text size"
+                    disabled={locked}
+                    value={s.textSize}
+                    options={DIRECTORY_TEXT_SIZES.map((size) => ({
+                      value: size,
+                      label: `${size.charAt(0).toUpperCase()}${size.slice(1)}`,
+                    }))}
+                    onChange={(textSize) => {
+                      if (!locked) setContent('textSize', withSettings(content, { textSize }));
+                    }}
+                  />
+                </div>
+              )}
+            </Field>
+            <Field
+              className={fieldClass('pageSeconds')}
+              label="Seconds per page"
+              hint="When the rows take more than one page, each page shows this long."
+              error={errors['pageSeconds']}
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  width="sm"
+                  value={String(s.pageSeconds)}
+                  disabled={locked}
+                  data-testid="app-editor-pageSeconds"
+                  onChange={(event) => {
+                    const pageSeconds = Number(event.target.value);
+                    setContent('pageSeconds', withSettings(content, { pageSeconds }));
+                  }}
+                >
+                  {/* Every 5 seconds, and a stored value between them. */}
+                  {[...new Set([...PAGE_SECONDS, s.pageSeconds])]
+                    .sort((a, b) => a - b)
+                    .map((seconds) => (
+                      <option key={seconds} value={String(seconds)}>
+                        {seconds} seconds
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
+          </>
+        );
+      }
     }
   };
 
-  const colour = (field: 'textColour' | 'backgroundColour', label: string) => (
+  const colour = (field: string, label: string, value: string) => (
     <Field className={fieldClass(field)} label={label} error={errors[field]}>
       {(control) => (
         <TextInput
           {...control}
           type="color"
           width="xs"
-          value={content.settings[field]}
+          value={value}
           disabled={locked}
           data-testid={`app-editor-${field}`}
           onChange={(event) => {
@@ -516,6 +669,13 @@ export function AppEditor({ initial }: AppEditorProps) {
 
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const canvas = shape?.shape.canvas;
+  // A directory's pages on the shape shown, the page chosen (kept within them) and its long names.
+  const pages = shown.type === 'directory' && fit !== null ? fit.pageCount : null;
+  const shownPage = pages === null ? 0 : Math.min(page, pages - 1);
+  const fitWords =
+    shown.type === 'directory' && fit !== null && shape !== undefined
+      ? directoryFitNote(shown.settings, shape.label, fit.shrunkRows, fit.cutRows)
+      : null;
 
   return (
     <EditorPage
@@ -603,8 +763,42 @@ export function AppEditor({ initial }: AppEditorProps) {
                 description={`Preview of this app on a ${String(canvas.width)} × ${String(canvas.height)} canvas.`}
                 testId="app-editor-preview"
               >
-                <AppPreview content={shown} onOverflow={onOverflow} />
+                <AppPreview
+                  content={shown}
+                  onOverflow={onOverflow}
+                  onDirectoryLayout={onDirectoryLayout}
+                  page={shown.type === 'directory' ? shownPage : undefined}
+                />
               </CanvasFrame>
+            )}
+            {pages !== null && pages > 1 && (
+              <div className="tx-directory-pages" data-testid="app-editor-pages">
+                <Button
+                  size="sm"
+                  icon={ChevronLeft}
+                  aria-disabled={shownPage === 0 || undefined}
+                  data-testid="app-editor-page-previous"
+                  onClick={() => {
+                    setPage(Math.max(0, shownPage - 1));
+                  }}
+                >
+                  Previous
+                </Button>
+                <span role="status" data-testid="app-editor-page">
+                  Page {shownPage + 1} of {pages}
+                </span>
+                <Button
+                  size="sm"
+                  icon={ChevronRight}
+                  aria-disabled={shownPage === pages - 1 || undefined}
+                  data-testid="app-editor-page-next"
+                  onClick={() => {
+                    setPage(Math.min(pages - 1, shownPage + 1));
+                  }}
+                >
+                  Next
+                </Button>
+              </div>
             )}
             <Field label="Preview on">
               {(control) => (
@@ -626,6 +820,22 @@ export function AppEditor({ initial }: AppEditorProps) {
             </Field>
             {isTimeBased(content.type) && (
               <p className="tx-small tx-muted">{previewZoneNote(zone)}</p>
+            )}
+            {shown.type === 'directory' && fit !== null && shape !== undefined && (
+              <>
+                {fit.pageCount > 1 && (
+                  <p className="tx-small tx-muted" data-testid="app-editor-time-hint">
+                    {directoryTimeHint(shape.label, fit.pageCount, shown.settings.pageSeconds)}
+                  </p>
+                )}
+                {fitWords !== null && (
+                  <div data-testid="app-editor-fit-note">
+                    <Banner tone="info" live="polite">
+                      {fitWords}
+                    </Banner>
+                  </div>
+                )}
+              </>
             )}
             {overflow && (
               <div data-testid="app-editor-overflow">
@@ -684,7 +894,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                       {invalid.map((field) => (
                         <li key={field}>
                           {field === 'form' ? (
-                            APP_FIELD_LABELS[field]
+                            appFieldLabel(field)
                           ) : (
                             <a
                               href={`#${field}`}
@@ -693,7 +903,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                                 focusField(field);
                               }}
                             >
-                              {APP_FIELD_LABELS[field]}
+                              {appFieldLabel(field)}
                             </a>
                           )}
                           : {errors[field]}
@@ -729,14 +939,64 @@ export function AppEditor({ initial }: AppEditorProps) {
               </FormSection>
 
               <FormSection title="Style" layout="rows">
-                {colour('textColour', 'Text colour')}
-                {colour('backgroundColour', 'Background colour')}
-                {contrast !== null && (
-                  <div className="tx-app-editor-note" data-testid="app-editor-contrast">
-                    <Banner tone="warn" live="polite">
-                      {contrast}
-                    </Banner>
-                  </div>
+                {colour('textColour', 'Text colour', content.settings.textColour)}
+                {colour('backgroundColour', 'Background colour', content.settings.backgroundColour)}
+                {contrastNote('app-editor-contrast', contrast)}
+                {content.type === 'directory' && (
+                  // Each of a directory's other colour pairs is warned about under its colours:
+                  // the row text on the stripe, the title text on its bar (only with a title,
+                  // since an empty one leaves the bar out), and the header text on its row.
+                  <>
+                    {colour(
+                      'rowStripeColour',
+                      'Row stripe colour',
+                      content.settings.rowStripeColour,
+                    )}
+                    {contrastNote(
+                      'app-editor-contrast-stripe',
+                      contrastWarning(
+                        content.settings.textColour,
+                        content.settings.rowStripeColour,
+                        readOnly,
+                        'text and row stripe',
+                      ),
+                    )}
+                    {colour('titleBarColour', 'Title bar colour', content.settings.titleBarColour)}
+                    {colour(
+                      'titleTextColour',
+                      'Title text colour',
+                      content.settings.titleTextColour,
+                    )}
+                    {content.settings.title.trim() !== '' &&
+                      contrastNote(
+                        'app-editor-contrast-title',
+                        contrastWarning(
+                          content.settings.titleTextColour,
+                          content.settings.titleBarColour,
+                          readOnly,
+                          'title text and title bar',
+                        ),
+                      )}
+                    {colour(
+                      'headerRowColour',
+                      'Header row colour',
+                      content.settings.headerRowColour,
+                    )}
+                    {colour(
+                      'headerTextColour',
+                      'Header text colour',
+                      content.settings.headerTextColour,
+                    )}
+                    {contrastNote(
+                      'app-editor-contrast-header',
+                      contrastWarning(
+                        content.settings.headerTextColour,
+                        content.settings.headerRowColour,
+                        readOnly,
+                        'header text and header row',
+                      ),
+                    )}
+                  </>
                 )}
               </FormSection>
             </form>

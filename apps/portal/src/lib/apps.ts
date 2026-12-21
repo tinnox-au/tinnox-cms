@@ -190,16 +190,53 @@ export const APP_FIELD_LABELS: Readonly<Record<string, string>> = {
   caption: 'Caption',
   heading: 'Heading',
   body: 'Message',
+  title: 'Title',
+  columns: 'Columns',
+  sort: 'Sort',
+  rows: 'Rows',
+  rowSlots: 'Row slots',
+  textSize: 'Text size',
+  pageSeconds: 'Seconds per page',
   textColour: 'Text colour',
   backgroundColour: 'Background colour',
+  rowStripeColour: 'Row stripe colour',
+  titleBarColour: 'Title bar colour',
+  titleTextColour: 'Title text colour',
+  headerRowColour: 'Header row colour',
+  headerTextColour: 'Header text colour',
   form: 'App',
 };
 
-/** The fields in the order of the form, so the summary reads top to bottom. */
-const FIELD_ORDER = Object.keys(APP_FIELD_LABELS);
+/** A directory's row (`rows.3`) or cell (`rows.3.1`): its numbers, from 0, or null. */
+function rowField(field: string): readonly number[] | null {
+  return /^rows(?:\.\d+){1,2}$/u.test(field) ? field.split('.').slice(1).map(Number) : null;
+}
 
+/** What the summary calls a field: "Row 4, column 2" for a directory's cell. */
+export function appFieldLabel(field: string): string {
+  const at = rowField(field);
+  if (at === null) return APP_FIELD_LABELS[field] ?? field;
+  const [row = 0, cell] = at;
+  const label = `Row ${String(row + 1)}`;
+  return cell === undefined ? label : `${label}, column ${String(cell + 1)}`;
+}
+
+/**
+ * The fields in the order of the form, so the summary reads top to bottom: a directory's rows
+ * and cells after its other row errors, by row and then cell.
+ */
 export function appErrorFields(errors: AppErrors): readonly string[] {
-  return FIELD_ORDER.filter((field) => errors[field] !== undefined);
+  const cells = Object.keys(errors)
+    .flatMap((field) => {
+      const at = rowField(field);
+      return at === null ? [] : [{ field, row: at[0] ?? 0, cell: at[1] ?? -1 }];
+    })
+    .sort((a, b) => a.row - b.row || a.cell - b.cell)
+    .map(({ field }) => field);
+  return Object.keys(APP_FIELD_LABELS).flatMap((field) => [
+    ...(errors[field] === undefined ? [] : [field]),
+    ...(field === 'rows' ? cells : []),
+  ]);
 }
 
 /** The fields of an app that `PATCH /api/apps/:id` takes. */
@@ -237,12 +274,19 @@ const REQUIRED: Readonly<Record<string, string>> = {
 };
 const DATE_MESSAGE = 'Enter a full date and time, year 1000 or later.';
 
-/** The field an issue or a server detail belongs to: `content.settings.text` is `text`. */
+/**
+ * The field an issue or a server detail belongs to: `content.settings.text` is `text`, and a
+ * directory's `content.settings.rows.3.1` its cell `rows.3.1`, `content.settings.rows.3` its row.
+ */
 function fieldOf(path: readonly PropertyKey[]): string {
-  const [first, second, third] = path;
+  const [first, second, third, row, cell] = path;
   if (first === 'name' || first === 'description') return first;
-  if (first === 'content' && second === 'settings' && typeof third === 'string') return third;
-  return 'form';
+  if (first !== 'content' || second !== 'settings' || typeof third !== 'string') return 'form';
+  const field = [third, row, cell]
+    .filter((part) => part !== undefined)
+    .map(String)
+    .join('.');
+  return third === 'rows' && rowField(field) !== null ? field : third;
 }
 
 export type AppDraftResult =
@@ -278,6 +322,9 @@ export function validateAppDraft(draft: AppDraft, saved: AppDto): AppDraftResult
       errors[field] = 'Remove the broken character.';
     } else if (issue.code === 'invalid_format') {
       errors[field] = 'Remove the tabs, line breaks or hidden direction characters.';
+    } else if (issue.code === 'custom') {
+      // A directory's own rules ("choose an arrow"), as a sentence.
+      errors[field] = `${issue.message.charAt(0).toUpperCase()}${issue.message.slice(1)}.`;
     } else {
       errors[field] = issue.message;
     }
@@ -310,7 +357,11 @@ export const CONTRAST_THRESHOLD = 4.5;
  * enough: the fact for everyone, the instruction to choose other colours for a role that can
  * change the app, and for one that cannot, only what reads well.
  */
-export function contrastGuidance(text: string, background: string): Guided | null {
+export function contrastGuidance(
+  text: string,
+  background: string,
+  pair = 'text and background',
+): Guided | null {
   const a = parseColour(text);
   const b = parseColour(background);
   if (a === null || b === null) return null;
@@ -319,15 +370,23 @@ export function contrastGuidance(text: string, background: string): Guided | nul
   // Rounded down, so a ratio just under the threshold never reads as 4.5.
   const shown = (Math.floor(ratio * 10) / 10).toFixed(1);
   return {
-    fact: `The text and background colours are hard to tell apart (${shown}:1).`,
+    fact: `The ${pair} colours are hard to tell apart (${shown}:1).`,
     action: 'Choose colours with more contrast; 4.5:1 or more reads well from a distance.',
     otherwise: '4.5:1 or more reads well from a distance.',
   };
 }
 
-/** The warning in words for a reader who `readOnly` or not; null when the colours contrast enough. */
-export function contrastWarning(text: string, background: string, readOnly = false): string | null {
-  const guided = contrastGuidance(text, background);
+/**
+ * The warning in words for a reader who `readOnly` or not; null when the colours contrast enough.
+ * `pair` names the two colours, for a directory's title, header and stripe.
+ */
+export function contrastWarning(
+  text: string,
+  background: string,
+  readOnly = false,
+  pair?: string,
+): string | null {
+  const guided = contrastGuidance(text, background, pair);
   return guided === null ? null : guidanceText(guided, !readOnly);
 }
 

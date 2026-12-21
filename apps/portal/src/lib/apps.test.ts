@@ -10,7 +10,9 @@ import {
   APP_TYPE_DESCRIPTIONS,
   APP_TYPE_LABELS,
   appDraftFromDto,
+  appErrorFields,
   appErrorsFromApi,
+  appFieldLabel,
   appIsDirty,
   contrastGuidance,
   contrastWarning,
@@ -203,6 +205,54 @@ describe('the app draft', () => {
     expect(sameOnceTidied({ showSeconds: true }, { showSeconds: false })).toBe(false);
   });
 
+  it("files a directory's errors on its cells and rows, in the order of the form", () => {
+    const saved = withContent(defaultContent('directory', NOW));
+    if (saved.content.type !== 'directory') throw new Error('not a directory');
+    const settings = saved.content.settings;
+    const check = (change: Partial<typeof settings>) =>
+      validateAppDraft(
+        edit(saved, { content: { type: 'directory', settings: { ...settings, ...change } } }),
+        saved,
+      );
+    expect(check({ title: 'x'.repeat(81), rows: [['1', 'Tab\there']] })).toEqual({
+      ok: false,
+      errors: {
+        title: 'Use at most 80 characters.',
+        'rows.0.1': 'Remove the tabs, line breaks or hidden direction characters.',
+      },
+    });
+    // The rules across cells, once every cell passes on its own.
+    expect(
+      check({
+        columns: [{ kind: 'arrow', header: '' }, ...settings.columns],
+        rows: [
+          ['north', '1', 'Acme'],
+          ['up', '3'],
+        ],
+      }),
+    ).toEqual({
+      ok: false,
+      errors: {
+        'rows.0.0': 'Choose an arrow.',
+        'rows.1': 'Each row needs 3 cells, one per column.',
+      },
+    });
+    const errors = { title: 't', 'rows.0.0': 'a', 'rows.1.2': 'b', 'rows.2': 'c' };
+    expect(appErrorFields({ ...errors, 'rows.10.0': 'x', name: 'y' })).toEqual([
+      'name',
+      'title',
+      'rows.0.0',
+      'rows.1.2',
+      'rows.2',
+      'rows.10.0',
+    ]);
+    expect(['rows.1.2', 'rows.2', 'title'].map(appFieldLabel)).toEqual([
+      'Row 2, column 3',
+      'Row 3',
+      'Title',
+    ]);
+  });
+
   it('puts a server refusal at its field', () => {
     expect(
       appErrorsFromApi([
@@ -214,6 +264,15 @@ describe('the app draft', () => {
       text: 'The server refused this value: too long',
       form: "The server refused this value: An app's type cannot be changed.",
       name: 'The server refused this value.',
+    });
+    expect(
+      appErrorsFromApi([
+        { path: 'content.settings.rows.3.1', message: 'too long' },
+        { path: 'content.settings.rows.4', message: 'each row needs 2 cells, one per column' },
+      ]),
+    ).toEqual({
+      'rows.3.1': 'The server refused this value: too long',
+      'rows.4': 'The server refused this value: each row needs 2 cells, one per column',
     });
     expect(
       inUsePlaylistNames([
@@ -239,6 +298,12 @@ describe('style and preview', () => {
       'The text and background colours are hard to tell apart (4.4:1). 4.5:1 or more reads well from a distance.',
     );
     expect(contrastWarning('#ffffff', '#000000', true)).toBeNull();
+  });
+
+  it("names a directory's colour pair in its warning", () => {
+    expect(contrastWarning('#777777', '#ffffff', false, 'title text and title bar')).toBe(
+      'The title text and title bar colours are hard to tell apart (4.4:1). Choose colours with more contrast; 4.5:1 or more reads well from a distance.',
+    );
   });
 
   it('says the contrast warning as a fact, an action and what reads well (SCR-18)', () => {

@@ -283,3 +283,56 @@
   flex-basis: 100%;
   margin: 0;
 }
+
+/* ---------- Directory: the preview's pages ---------- */
+
+.tx-directory-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/*
+ * The checking list (plan 5.6, Q9 a): in the document only while it prints, never shown on
+ * screen, and in print the only thing shown, black on white.
+ */
+.tx-directory-print {
+  display: none;
+}
+
+@media print {
+  body:has(> .tx-directory-print) > :not(.tx-directory-print),
+  body:has(> .tx-directory-print) dialog {
+    display: none !important;
+  }
+
+  .tx-directory-print {
+    display: block;
+    padding: 10mm;
+    color: #000000;
+    background: #ffffff;
+    font-size: 11pt;
+  }
+
+  .tx-directory-print h1 {
+    margin: 0 0 6mm;
+    font-size: 16pt;
+  }
+
+  .tx-directory-print table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+
+  .tx-directory-print th,
+  .tx-directory-print td {
+    padding: 2mm 3mm;
+    border: 0.3mm solid #000000;
+    text-align: start;
+  }
+
+  .tx-directory-print tr {
+    break-inside: avoid;
+  }
+}

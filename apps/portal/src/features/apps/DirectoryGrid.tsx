@@ -1,19 +1,18 @@
+import { DIRECTORY_ARROWS, DIRECTORY_LIMITS } from '@tinnox/contracts';
 import {
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type DragEvent,
   type FocusEvent,
   type KeyboardEvent,
 } from 'react';
 import {
-  DIRECTORY_ARROWS,
-  DIRECTORY_LIMITS,
   sortColumn,
   sortDirectoryRows,
-  type DirectoryArrow,
   type DirectoryColumn,
   type DirectorySort,
   type DirectoryTable,
@@ -40,7 +39,9 @@ import {
 import './apps.css';
 
 /** Each arrow as the select shows it: a drawn arrow, then its name in words. */
-const ARROW_OPTIONS: { readonly [A in DirectoryArrow]: { glyph: string; label: string } } = {
+const ARROW_OPTIONS: {
+  readonly [A in (typeof DIRECTORY_ARROWS)[number]]: { glyph: string; label: string };
+} = {
   none: { glyph: '', label: 'None' },
   left: { glyph: '←', label: 'Left' },
   right: { glyph: '→', label: 'Right' },
@@ -60,8 +61,8 @@ const SORTS: readonly { readonly value: DirectorySort; readonly label: string }[
   { value: 'level', label: 'By level' },
 ];
 
-type Row = readonly string[];
-type Rows = readonly Row[];
+type Row = string[];
+type Rows = Row[];
 
 /**
  * A row's identity for React keys, focus and Undo: rows are never changed in place, so the
@@ -105,7 +106,7 @@ function moved(rows: Rows, from: number, to: number): Rows {
  * The columns changed: the rows keep their order unless a sort reads a column that moved, and
  * By level falls back to manual order when no text column is left for it.
  */
-function withColumns(table: DirectoryTable, columns: readonly DirectoryColumn[], rows: Rows) {
+function withColumns(table: DirectoryTable, columns: DirectoryColumn[], rows: Rows) {
   const sort = sortColumn(columns, table.sort) === null ? 'manual' : table.sort;
   return { columns, sort, rows: sortDirectoryRows({ columns, rows, sort }) };
 }
@@ -129,13 +130,23 @@ export interface DirectoryGridProps {
   /** The columns, rows and sort; slice 6d passes those of the contract's `DirectorySettings`. */
   readonly value: DirectoryTable;
   readonly onChange: (next: DirectoryTable) => void;
-  /** Messages for cells, keyed `"<row>.<cell>"`, both from 0 (`content.settings.rows.3.1`). */
+  /**
+   * Messages for cells, keyed `"<row>.<cell>"`, both from 0 (`content.settings.rows.3.1`), and
+   * for a row as a whole, keyed `"<row>"` and shown under its first cell.
+   */
   readonly errors?: Readonly<Record<string, string>>;
   /**
    * Nothing can be typed, chosen, added, moved or removed: the cells are shown as text and the
    * row and column buttons are left out, so the table holds no dead tab stops.
    */
   readonly readOnly?: boolean;
+  /** The table's save is on its way: every control stays where it is but takes no input. */
+  readonly locked?: boolean;
+  /**
+   * Text with tabs or line breaks pasted into a cell (rows from a spreadsheet), with the cell it
+   * landed in; the grid then changes nothing itself. Other text is typed into the cell.
+   */
+  readonly onPasteTable?: (at: { row: number; column: number }, text: string) => void;
 }
 
 /**
@@ -159,12 +170,15 @@ export function DirectoryGrid({
   onChange,
   errors = {},
   readOnly = false,
+  locked = false,
+  onPasteTable,
 }: DirectoryGridProps) {
   const toast = useToast();
   const baseId = useId();
   const { columns, rows, sort } = value;
   const manual = sort === 'manual';
   const full = rows.length >= DIRECTORY_LIMITS.rows;
+  const frozen = readOnly || locked;
   const rootRef = useRef<HTMLDivElement>(null);
   const focusRequest = useRef<FocusTarget | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -216,7 +230,7 @@ export function DirectoryGrid({
   }, []);
 
   const setRows = (next: Rows) => {
-    if (!readOnly) onChange({ ...value, rows: next });
+    if (!frozen) onChange({ ...value, rows: next });
   };
 
   const setCell = (row: number, cell: number, text: string) => {
@@ -224,7 +238,7 @@ export function DirectoryGrid({
   };
 
   const addRow = (at: number) => {
-    if (readOnly) return;
+    if (frozen) return;
     if (full) {
       toast.warn(`A directory holds at most ${String(DIRECTORY_LIMITS.rows)} rows.`);
       return;
@@ -236,7 +250,7 @@ export function DirectoryGrid({
 
   const moveRow = (from: number, to: number, focus: 'up' | 'down' | null) => {
     const row = rows[from];
-    if (readOnly || !manual || row === undefined) return;
+    if (frozen || !manual || row === undefined) return;
     const next = moved(rows, from, to);
     if (next === rows) return;
     if (focus !== null) focusRequest.current = rowPart(rowId(row), focus);
@@ -245,7 +259,7 @@ export function DirectoryGrid({
 
   const deleteRow = (at: number) => {
     const row = rows[at];
-    if (readOnly || row === undefined) return;
+    if (frozen || row === undefined) return;
     const before = rows[at - 1];
     const after = rows[at + 1];
     // The row that takes its place, else the one before it, else "Add row".
@@ -299,8 +313,8 @@ export function DirectoryGrid({
   }
 
   /** The columns change shape: no deleted row can be put back as it was. */
-  const changeColumns = (next: readonly DirectoryColumn[], change: (cells: Row) => Row) => {
-    if (readOnly) return;
+  const changeColumns = (next: DirectoryColumn[], change: (cells: Row) => Row) => {
+    if (frozen) return;
     dropUndo();
     onChange(
       withColumns(
@@ -324,7 +338,7 @@ export function DirectoryGrid({
   };
 
   const retype = (at: number, kind: DirectoryColumn['kind']) => {
-    if (readOnly || columns[at]?.kind === kind) return;
+    if (frozen || columns[at]?.kind === kind) return;
     if (rows.some((cells) => hasContent(cells[at]))) {
       afterDialog.current = partAt('column-kind', at);
       setPending({ kind: 'retype', column: at, to: kind });
@@ -334,6 +348,7 @@ export function DirectoryGrid({
   };
 
   const askRemove = (at: number) => {
+    if (frozen) return;
     afterDialog.current = partAt('column-remove', at);
     setPending({ kind: 'remove', column: at });
   };
@@ -355,12 +370,12 @@ export function DirectoryGrid({
 
   const setHeader = (at: number, header: string) => {
     const column = columns[at];
-    if (readOnly || column === undefined) return;
+    if (frozen || column === undefined) return;
     onChange({ ...value, columns: columns.with(at, { ...column, header }) });
   };
 
   const chooseSort = (next: DirectorySort) => {
-    if (readOnly) return;
+    if (frozen) return;
     onChange({ ...value, sort: next, rows: sortDirectoryRows({ ...value, sort: next }) });
   };
 
@@ -368,7 +383,7 @@ export function DirectoryGrid({
   // typed in, not when the window loses focus, and not on a press inside the table that takes
   // focus nowhere (Safari and Firefox on macOS do not focus a pressed button).
   const settle = (event: FocusEvent<HTMLTableElement>) => {
-    if (manual || readOnly) return;
+    if (manual || frozen) return;
     const table = event.currentTarget;
     const next = event.relatedTarget;
     if (next instanceof Node && table.contains(next)) return;
@@ -382,6 +397,14 @@ export function DirectoryGrid({
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
     if (last) addRow(row + 1);
+  };
+
+  // A spreadsheet's rows go to the editor's import, which asks first; one line of text is typed.
+  const onCellPaste = (row: number, column: number) => (event: ClipboardEvent<HTMLElement>) => {
+    const text = event.clipboardData.getData('text/plain');
+    if (onPasteTable === undefined || frozen || !/[\t\r\n]/u.test(text)) return;
+    event.preventDefault();
+    onPasteTable({ row, column }, text);
   };
 
   const dragOver = (at: number) => (event: DragEvent<HTMLTableRowElement>) => {
@@ -424,7 +447,7 @@ export function DirectoryGrid({
                         {...control}
                         width="sm"
                         value={column.kind}
-                        disabled={readOnly}
+                        disabled={frozen}
                         data-part="column-kind"
                         data-testid={`${id}-kind`}
                         onChange={(event) => {
@@ -448,7 +471,7 @@ export function DirectoryGrid({
                         value={column.header}
                         maxLength={DIRECTORY_LIMITS.header}
                         autoComplete="off"
-                        readOnly={readOnly}
+                        readOnly={frozen}
                         data-part="column-header"
                         data-testid={`${id}-header`}
                         onChange={(event) => {
@@ -461,7 +484,7 @@ export function DirectoryGrid({
                     <IconButton
                       icon={Trash}
                       label={`Remove column ${String(at + 1)}`}
-                      aria-disabled={onlyText || undefined}
+                      aria-disabled={onlyText || locked || undefined}
                       aria-describedby={onlyText ? onlyTextId : undefined}
                       data-part="column-remove"
                       data-testid={`${id}-remove`}
@@ -484,7 +507,7 @@ export function DirectoryGrid({
           <div>
             <Button
               icon={Plus}
-              aria-disabled={columns.length >= DIRECTORY_LIMITS.columns || undefined}
+              aria-disabled={columns.length >= DIRECTORY_LIMITS.columns || locked || undefined}
               data-part="add-column"
               data-testid="directory-add-column"
               onClick={addColumn}
@@ -507,7 +530,7 @@ export function DirectoryGrid({
           <div id={control.id}>
             <Segmented
               label="Sort"
-              disabled={readOnly}
+              disabled={frozen}
               value={sort}
               options={SORTS.map((option) => ({
                 ...option,
@@ -585,7 +608,9 @@ export function DirectoryGrid({
                         </td>
                       );
                     }
-                    const error = errors[`${String(row)}.${String(cell)}`];
+                    const error =
+                      errors[`${String(row)}.${String(cell)}`] ??
+                      (cell === 0 ? errors[String(row)] : undefined);
                     const errorId = `${baseId}-${key}-${String(cell)}-error`;
                     const control = {
                       'aria-label': `${columnName(column, cell)}, row ${number}`,
@@ -594,6 +619,7 @@ export function DirectoryGrid({
                       'data-part': `cell-${String(cell)}`,
                       'data-testid': `${id}-cell-${String(cell)}`,
                       onKeyDown: onCellKey(row, cell === columns.length - 1),
+                      onPaste: onCellPaste(row, cell),
                     };
                     return (
                       <td key={cell}>
@@ -601,6 +627,7 @@ export function DirectoryGrid({
                           <Select
                             {...control}
                             value={text}
+                            disabled={locked}
                             onChange={(event) => {
                               setCell(row, cell, event.target.value);
                             }}
@@ -621,6 +648,7 @@ export function DirectoryGrid({
                             value={text}
                             maxLength={DIRECTORY_LIMITS.cell}
                             autoComplete="off"
+                            readOnly={locked}
                             onChange={(event) => {
                               setCell(row, cell, event.target.value);
                             }}
@@ -643,7 +671,7 @@ export function DirectoryGrid({
                             className="tx-directory-grid__handle"
                             // Dragging is the extra; Move up and Move down are the way for keys.
                             aria-hidden="true"
-                            draggable
+                            draggable={!locked}
                             data-testid={`${id}-handle`}
                             onDragStart={(event) => {
                               event.dataTransfer.effectAllowed = 'move';
@@ -662,7 +690,7 @@ export function DirectoryGrid({
                             icon={ArrowUp}
                             size="sm"
                             label={`Move row ${number} up`}
-                            aria-disabled={row === 0 || undefined}
+                            aria-disabled={row === 0 || locked || undefined}
                             data-part="up"
                             data-testid={`${id}-up`}
                             onClick={() => {
@@ -673,7 +701,7 @@ export function DirectoryGrid({
                             icon={ArrowDown}
                             size="sm"
                             label={`Move row ${number} down`}
-                            aria-disabled={row === rows.length - 1 || undefined}
+                            aria-disabled={row === rows.length - 1 || locked || undefined}
                             data-part="down"
                             data-testid={`${id}-down`}
                             onClick={() => {
@@ -686,6 +714,7 @@ export function DirectoryGrid({
                         icon={Trash}
                         size="sm"
                         label={`Delete row ${number}`}
+                        aria-disabled={locked || undefined}
                         data-part="delete"
                         data-testid={`${id}-delete`}
                         onClick={() => {
@@ -705,7 +734,7 @@ export function DirectoryGrid({
         {!readOnly && (
           <Button
             icon={Plus}
-            aria-disabled={full || undefined}
+            aria-disabled={full || locked || undefined}
             aria-describedby={countId}
             data-part="add-row"
             data-testid="directory-add-row"

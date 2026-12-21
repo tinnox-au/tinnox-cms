@@ -3,7 +3,7 @@
  * (CMS-142, slice 3c): example (a), one section of a square board, and example (b), the portrait
  * board, at the sizes they are shown at, and a list too long for a page.
  */
-import { renderDirectory, type AppEnv, type AppView } from '@tinnox/app-render';
+import { renderApp, type AppEnv, type AppView } from '@tinnox/app-render';
 import type { DirectorySettings } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CARLOW_HOUSE, LONG_LIST, SQUARE_A_TO_G } from './directoryFixtures';
@@ -33,12 +33,10 @@ async function draw(
   box.style.setProperty('width', `${String(width)}px`);
   box.style.setProperty('height', `${String(height)}px`);
   document.body.append(box);
-  const view = renderDirectory(settings, {
-    now: () => 0,
-    timeZone: null,
-    reducedMotion: false,
-    ...env,
-  });
+  const view = renderApp(
+    { type: 'directory', settings },
+    { now: () => 0, timeZone: null, reducedMotion: false, ...env },
+  );
   box.append(view.element);
   views.push(view);
   await view.ready;

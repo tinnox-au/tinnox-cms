@@ -1,5 +1,20 @@
+import type { AppContent, DirectorySettings } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
-import { sortDirectoryRows, type DirectoryColumn } from './directory.ts';
+import { defaultContent } from './apps.ts';
+import {
+  directoryFitNote,
+  directoryTimeHint,
+  importSummaryLines,
+  sortDirectoryRows,
+  sortedForSave,
+  type DirectoryColumn,
+  type DirectorySort,
+} from './directory.ts';
+
+const NEW_DIRECTORY = defaultContent('directory', 0);
+if (NEW_DIRECTORY.type !== 'directory') throw new Error('not a directory');
+/** Level and tenant, as a new directory has them. */
+const SETTINGS: DirectorySettings = NEW_DIRECTORY.settings;
 
 const LEVEL_NAME: readonly DirectoryColumn[] = [
   { kind: 'arrow', header: '' },
@@ -50,5 +65,101 @@ describe('sortDirectoryRows', () => {
     const one: readonly DirectoryColumn[] = [{ kind: 'text', header: 'Name' }];
     const names = [['b'], ['a']];
     expect(sortDirectoryRows({ columns: one, rows: names, sort: 'level' })).toBe(names);
+  });
+});
+
+describe('sortedForSave', () => {
+  const directory = (sort: DirectorySort, rows: string[][]): AppContent => ({
+    type: 'directory',
+    settings: { ...SETTINGS, sort, rows },
+  });
+
+  it('sorts the rows a sort orders, keeping each row itself', () => {
+    const acme = ['1', 'Acme'];
+    const zeta = ['2', 'Zeta'];
+    const saved = sortedForSave(directory('a-z', [zeta, acme]));
+    expect(saved.type === 'directory' && saved.settings.rows).toEqual([acme, zeta]);
+    expect(saved.type === 'directory' && saved.settings.rows[0]).toBe(acme);
+  });
+
+  it('returns content already in order, manual order and other types as they are', () => {
+    const sorted = directory('a-z', [
+      ['1', 'Acme'],
+      ['2', 'Zeta'],
+    ]);
+    const manual = directory('manual', [
+      ['2', 'Zeta'],
+      ['1', 'Acme'],
+    ]);
+    const clock = defaultContent('clock', 0);
+    expect(sortedForSave(sorted)).toBe(sorted);
+    expect(sortedForSave(manual)).toBe(manual);
+    expect(sortedForSave(clock)).toBe(clock);
+  });
+});
+
+describe('the preview notes', () => {
+  it('names the rows drawn smaller or cut, by their tenant, else their number', () => {
+    const settings = {
+      ...SETTINGS,
+      rows: [
+        ['1', 'Acme'],
+        ['2', ' '],
+        ['3', 'Zeta'],
+      ],
+    };
+    expect(directoryFitNote(settings, 'Portrait 1080 × 1920', [], [])).toBeNull();
+    expect(directoryFitNote(settings, 'Portrait 1080 × 1920', [0, 1], [])).toBe(
+      'On Portrait 1080 × 1920, these names are drawn smaller to fit: Acme, Row 2.',
+    );
+    expect(directoryFitNote(settings, 'Square 1080 × 1080', [0], [2])).toBe(
+      'On Square 1080 × 1080, these names are drawn smaller to fit: Acme. These are cut short: Zeta.',
+    );
+  });
+
+  it('says what a paste or import does and what to fix before saving (plan 5.3)', () => {
+    const none = {
+      added: 0,
+      replaced: 0,
+      unreadArrows: 0,
+      columnsLeftOut: 0,
+      longCells: [],
+      badCharacterCells: [],
+      longHeaders: [],
+    };
+    expect(importSummaryLines({ ...none, added: 18, replaced: 3 }, 0)).toEqual([
+      'This adds 18 rows and replaces 3 rows.',
+    ]);
+    expect(
+      importSummaryLines(
+        {
+          added: 0,
+          replaced: 1,
+          unreadArrows: 2,
+          columnsLeftOut: 1,
+          longCells: [{ row: 0, column: 1, length: 90 }],
+          badCharacterCells: [
+            { row: 0, column: 0 },
+            { row: 0, column: 1 },
+          ],
+          longHeaders: [{ index: 0, length: 41 }],
+        },
+        4,
+      ),
+    ).toEqual([
+      'This replaces 1 row.',
+      'The 4 rows after them stay as they are.',
+      '1 column past the last column of the table is left out.',
+      '2 arrow cells name no arrow and are left as None.',
+      '1 cell is over 80 characters: shorten it before saving.',
+      '1 header is over 40 characters: shorten it before saving.',
+      '2 cells hold hidden or broken characters a save refuses: remove them before saving.',
+    ]);
+  });
+
+  it('says how long the pages take on the shape (plan 5.5)', () => {
+    expect(directoryTimeHint('Portrait 1080 × 1920', 2, 10)).toBe(
+      'On Portrait 1080 × 1920: 2 pages, 20 seconds. Give the playlist item that long to show every page.',
+    );
   });
 });
