@@ -28,15 +28,15 @@ function directory(over: Partial<DirectoryInput> = {}): DirectoryInput {
 const rows = (count: number): string[][] =>
   Array.from({ length: count }, (_, i) => [String(i + 1), 'Tenant']);
 
-const SQUARE = { width: 1000, height: 1000 }; // inner box 920 x 920, floor 25 px
-const WIDE = { width: 4000, height: 1000 }; // inner box 3920 x 920
-const PORTRAIT = { width: 1080, height: 1920 }; // inner box 994 x 1834, floor 27 px
+// The boxes inside the root's padding of 4% of its short side.
+const SQUARE = { width: 920, height: 920, short: 1000 }; // root 1000 x 1000, floor 25 px
+const WIDE = { width: 3920, height: 920, short: 1000 }; // root 4000 x 1000
+const TALL = { width: 920, height: 1920, short: 1000 }; // root 1000 x 2000
+const PORTRAIT = { width: 994, height: 1834, short: 1080 }; // root 1080 x 1920, floor 27 px
 
 describe('layoutDirectory: the boxes (section 4.1)', () => {
-  it('pads by 4% of the short side, then header and row slots share the height evenly', () => {
-    const layout = layoutDirectory(directory(), { width: 1000, height: 2000 }, measure);
-    expect(layout.padding).toBe(40);
-    expect(layout.width).toBe(920);
+  it('shares the height evenly between the header and the row slots', () => {
+    const layout = layoutDirectory(directory(), TALL, measure);
     expect(layout.title).toBeNull();
     // 1920 px over the header and three rows.
     expect(layout.slotHeight).toBe(480);
@@ -44,11 +44,7 @@ describe('layoutDirectory: the boxes (section 4.1)', () => {
   });
 
   it('gives a title a bar of its own', () => {
-    const layout = layoutDirectory(
-      directory({ title: 'CARLOW' }),
-      { width: 1000, height: 2000 },
-      measure,
-    );
+    const layout = layoutDirectory(directory({ title: 'CARLOW' }), TALL, measure);
     expect(layout.slotHeight).toBe(384); // 1920 / 5
     expect(layout.title).not.toBeNull();
   });
@@ -59,7 +55,6 @@ describe('layoutDirectory: the boxes (section 4.1)', () => {
       PORTRAIT,
       measure,
     );
-    expect(layout.padding).toBe(43);
     expect(layout.slotCount).toBe(26);
     expect(layout.slotHeight).toBeCloseTo(1834 / 28, 9);
     expect(layout.pageCount).toBe(1);
@@ -189,6 +184,43 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
     expect(layout.overflow).toBe(true);
   });
 
+  it('shrinks the wide header too long for a fixed size on its own, then cuts it', () => {
+    const headed = (header: string): DirectoryInput =>
+      directory({
+        textSize: 0.5,
+        columns: [
+          { kind: 'text', header: 'LVL' },
+          { kind: 'text', header },
+        ],
+      });
+    const fits = layoutDirectory(headed('TENANTS'), SQUARE, measure);
+    expect(fits.header).toEqual({ size: 115, cut: false });
+    // The wide column holds 517.5 px of text: 16 characters at 64.7 px.
+    const shrunk = layoutDirectory(headed('TENANTS - A to Z'), SQUARE, measure);
+    expect(shrunk.header.cut).toBe(false);
+    expect(shrunk.header.size).toBeLessThanOrEqual(517.5 / 8);
+    expect(shrunk.header.size).toBeGreaterThan(517.5 / 8 - 0.1);
+    expect(shrunk.overflow).toBe(false);
+    // 40 characters at the floor of 25 px need 500 px, 42 need 525.
+    expect(layoutDirectory(headed('x'.repeat(40)), SQUARE, measure).header.cut).toBe(false);
+    const cut = layoutDirectory(headed('x'.repeat(42)), SQUARE, measure);
+    expect(cut.header).toEqual({ size: 25, cut: true });
+    expect(cut.overflow).toBe(true);
+  });
+
+  it('reports a wide header cut when the search stops at the floor', () => {
+    // 1.5 + 1 em for 'LVL' and 20 + 1 em for the header: 587.5 px at the floor, in 500 px.
+    const layout = layoutDirectory(
+      directory({ columns: [LEVELS[0]!, { kind: 'text', header: 'x'.repeat(40) }] }),
+      { width: 500, height: 920, short: 1000 },
+      measure,
+    );
+    expect(layout.size).toBe(25);
+    expect(layout.header).toEqual({ size: 25, cut: true });
+    expect(layout.rows.every((row) => !row.cut)).toBe(true);
+    expect(layout.overflow).toBe(true);
+  });
+
   it('fits the title to its bar on its own', () => {
     const layout = layoutDirectory(
       directory({ title: 'CARLOW HOUSE | 289 FLINDERS LANE' }),
@@ -231,6 +263,31 @@ describe('layoutDirectory: the floor and the pages (decisions Q5 a and Q6 a)', (
     expect(layout.rows).toHaveLength(59);
     expect(layout.size).toBeGreaterThanOrEqual(27);
     expect(layout.overflow).toBe(false);
+  });
+
+  it('keeps room for the page marker beside the wide header', () => {
+    expect(layoutDirectory(directory(), SQUARE, measure).marker).toBe(0);
+    // Three pages of five rows in six bands of 920 / 6 px. '3 / 3' is 2.5 em, and 1 em of padding.
+    const paged = directory({ rowSlots: 5, rows: rows(12) });
+    const auto = layoutDirectory(paged, SQUARE, measure);
+    // 1.5 + 1 em for 'LVL', and 3.5 + 3.5 + 1 em for 'TENANTS' with the marker: 10.5 em in 920 px.
+    expect(auto.size).toBeLessThanOrEqual(920 / 10.5);
+    expect(auto.size).toBeGreaterThan(920 / 10.5 - 0.2);
+    expect(auto.marker).toBeCloseTo(3.5 * auto.size, 9);
+    expect(auto.header).toEqual({ size: auto.size, cut: false });
+
+    // Fixed at 0.3 of the slot, 46 px: the marker takes 161 px of the wide column's 759 px of
+    // text, so a 28-character header (644 px) no longer fits at that size.
+    const fixed = layoutDirectory(
+      { ...paged, textSize: 0.3, columns: [LEVELS[0]!, { kind: 'text', header: 'x'.repeat(28) }] },
+      SQUARE,
+      measure,
+    );
+    expect(fixed.size).toBeCloseTo(46, 9);
+    expect(fixed.marker).toBeCloseTo(161, 9);
+    expect(fixed.header.cut).toBe(false);
+    expect(fixed.header.size).toBeLessThanOrEqual(598 / 14);
+    expect(fixed.header.size).toBeGreaterThan(598 / 14 - 0.1);
   });
 
   it('leaves room for the title bar when it pages', () => {

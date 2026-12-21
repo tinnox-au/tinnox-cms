@@ -2,6 +2,9 @@
  * The Directory app's layout, without the DOM (docs/portal-v2/directory-app-plan.md sections 4.1
  * to 4.3): the boxes, one text size for the whole table, and the pages. The builder measures
  * text and draws what this returns.
+ *
+ * With `textSize: 'auto'` one long name pulls the size of every row on every page down, to the
+ * floor at worst: the size is the largest at which the longest cell of each column fits.
  */
 import { searchFontSize } from './fit.ts';
 
@@ -30,10 +33,6 @@ export interface DirectoryInput {
 export type MeasureText = (text: string, px: number) => number;
 
 export interface DirectoryLayout {
-  /** The root's padding. */
-  readonly padding: number;
-  /** The width of the box inside the padding. */
-  readonly width: number;
   /** The height of the title bar, of the header row and of every row slot. */
   readonly slotHeight: number;
   /** The title's own text size, or null with no title. `cut`: too long even at the floor. */
@@ -44,8 +43,18 @@ export interface DirectoryLayout {
   readonly pageCount: number;
   /** The text size of the header and of every row. */
   readonly size: number;
-  /** Column widths, padding included; with a text column they sum to `width`. */
+  /** Column widths, padding included; with a text column they sum to the box's width. */
   readonly columns: readonly number[];
+  /**
+   * The last text column's header: its size (under `size` only when it was shrunk on its own)
+   * and whether it is still too long and is cut with an ellipsis.
+   */
+  readonly header: { readonly size: number; readonly cut: boolean };
+  /**
+   * The width kept at the right of the header row for the "1 / 2" page marker, drawn at `size`
+   * with its padding; 0 with one page.
+   */
+  readonly marker: number;
   /**
    * Per row, for its cell in the last text column: its size (under `size` only when the name
    * was shrunk on its own) and whether it is still too long and is cut with an ellipsis.
@@ -55,17 +64,17 @@ export interface DirectoryLayout {
   readonly overflow: boolean;
 }
 
-/** `box` is the root's border box, as `renderApp` reads it. */
+/**
+ * `box` is the box inside the root's padding, as `renderApp` gives its builders, and `short` the
+ * short side of the root itself.
+ */
 export function layoutDirectory(
   input: DirectoryInput,
-  box: { readonly width: number; readonly height: number },
+  box: { readonly width: number; readonly height: number; readonly short: number },
   measure: MeasureText,
 ): DirectoryLayout {
-  const short = Math.min(box.width, box.height);
-  const padding = Math.round(0.04 * short);
-  const width = box.width - 2 * padding;
-  const height = box.height - 2 * padding;
-  const floor = short * DIRECTORY_FLOOR_SHARE;
+  const { width, height } = box;
+  const floor = box.short * DIRECTORY_FLOOR_SHARE;
   const pad = 2 * DIRECTORY_CELL_PADDING_EM;
 
   const headBands = input.title === '' ? 1 : 2;
@@ -75,13 +84,23 @@ export function layoutDirectory(
     input.rowSlots === 'auto' ? Math.max(1, Math.min(input.rows.length, atFloor)) : input.rowSlots;
   const slotHeight = height / (slotCount + headBands);
   const tallest = slotHeight / DIRECTORY_LINE_HEIGHT;
+  const pageCount = Math.max(1, Math.ceil(input.rows.length / slotCount));
+  // The marker's widest text: no page's has more digits.
+  const pages = String(pageCount);
+  const marker = (px: number): number =>
+    pageCount === 1 ? 0 : measure(`${pages} / ${pages}`, px) + pad * px;
 
   // The last text column is the wide one; the others take their content's width.
-  const wide = input.columns.findLastIndex((column) => column.kind === 'text');
+  let wide = -1;
+  input.columns.forEach((column, index) => {
+    if (column.kind === 'text') wide = index;
+  });
   const content = (index: number, px: number): number => {
     let most = 0;
     const column = input.columns[index];
     if (column !== undefined) most = measure(column.header, px);
+    // The page marker sits in the header row, beside the wide column's header.
+    if (index === wide) most += marker(px);
     if (column?.kind === 'arrow') most = Math.max(most, DIRECTORY_ARROW_EM * px);
     else for (const row of input.rows) most = Math.max(most, measure(row[index] ?? '', px));
     return most + pad * px;
@@ -107,6 +126,13 @@ export function layoutDirectory(
     return { size: own, cut: !fits(own) };
   });
 
+  // So does the wide column's header, in what the page marker leaves of its row.
+  const wideHeader = input.columns[wide]?.header ?? '';
+  const headerFits = (px: number): boolean =>
+    wide === -1 || measure(wideHeader, px) <= room - marker(size);
+  const headerSize = searchFontSize(headerFits, floor, size);
+  const header = { size: headerSize, cut: !headerFits(headerSize) };
+
   const titleFits = (px: number): boolean => measure(input.title, px) + pad * px <= width;
   const titleSize = searchFontSize(titleFits, floor, tallest);
   const title = input.title === '' ? null : { size: titleSize, cut: !titleFits(titleSize) };
@@ -114,19 +140,20 @@ export function layoutDirectory(
   // A hair of tolerance: both sides are quotients.
   const over = (a: number, b: number): boolean => a > b + 1e-6;
   return {
-    padding,
-    width,
     slotHeight,
     title,
     slotCount,
-    pageCount: Math.max(1, Math.ceil(input.rows.length / slotCount)),
+    pageCount,
     size,
     columns,
+    header,
+    marker: marker(size),
     rows,
     overflow:
       over(size * DIRECTORY_LINE_HEIGHT, slotHeight) ||
       over(taken, width) ||
       rows.some((row) => row.cut) ||
+      header.cut ||
       title?.cut === true,
   };
 }
