@@ -26,7 +26,7 @@ export type AppType = z.infer<typeof AppTypeSchema>;
 /**
  * Every type an app row may have: the built-in apps, the web page (CMS-18,
  * `web-page.ts`) and the Wayfinding app (CMS-117, `wayfinding-screen.ts`). The twin of
- * `app_type_known` (migrations 0024 and 0030). A web page is an app
+ * `app_type_known` (migrations 0024, 0030 and 0031). A web page is an app
  * row so that "where is this used", the playlist item of kind `app` and the play
  * record's `app_id` work for it unchanged; it is not a built-in app, so it is not in
  * `APP_TYPES`, which the Apps page and the manifest's `app` item read.

@@ -34,6 +34,32 @@ const TICKER: AppContent = {
   },
 };
 
+const DIRECTORY: AppContent = {
+  type: 'directory',
+  settings: {
+    title: 'Level 2 tenants',
+    columns: [
+      { kind: 'arrow', header: '' },
+      { kind: 'text', header: 'Tenant' },
+    ],
+    rows: [
+      ['left', 'Harbour Coffee'],
+      ['right', 'Quill Books'],
+    ],
+    sort: 'manual',
+    textColour: '#ffffff',
+    backgroundColour: '#000000',
+    titleBarColour: '#111111',
+    titleTextColour: '#ffffff',
+    headerRowColour: '#222222',
+    headerTextColour: '#ffffff',
+    rowStripeColour: '#181818',
+    rowSlots: 'auto',
+    textSize: 'auto',
+    pageSeconds: 10,
+  },
+};
+
 describe('apps', () => {
   let t: TestApp;
   let org: TestOrg;
@@ -90,6 +116,40 @@ describe('apps', () => {
       description: null,
       content: { type: 'clock', settings },
     });
+  });
+
+  it('creates, reads, edits one cell of and deletes a directory, auditing the type and field names only', async () => {
+    const created = await createApp(alice, DIRECTORY, 'Level 2 directory');
+    expect(created.content).toEqual(DIRECTORY);
+    const read = AppDtoSchema.parse(await (await alice.fetch(`/api/apps/${created.id}`)).json());
+    expect(read.content).toEqual(DIRECTORY);
+
+    // An edit sends the whole settings object; one cell differs.
+    const rows = [...DIRECTORY.settings.rows];
+    rows[1] = ['right', 'Quill Stationery'];
+    const patched = await alice.fetch(`/api/apps/${created.id}`, {
+      method: 'PATCH',
+      json: { content: { type: 'directory', settings: { ...DIRECTORY.settings, rows } } },
+    });
+    expect(patched.status).toBe(200);
+    const after = AppDtoSchema.parse(await patched.json());
+    expect(after.content).toMatchObject({ type: 'directory', settings: { rows } });
+
+    expect((await alice.fetch(`/api/apps/${created.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await alice.fetch(`/api/apps/${created.id}`)).status).toBe(404);
+
+    const events = (await auditEvents(alice, '&category=app')).filter(
+      (e) => e.objectId === created.id,
+    );
+    expect(events.map((e) => [e.action, e.result, e.objectType, e.detail])).toEqual([
+      ['app.delete', 'success', 'app', { type: 'directory' }],
+      ['app.update', 'success', 'app', { fields: ['content'] }],
+      ['app.create', 'success', 'app', { type: 'directory' }],
+    ]);
+    const text = JSON.stringify(events);
+    for (const cell of ['Harbour Coffee', 'Quill Books', 'Quill Stationery', 'Level 2 tenants']) {
+      expect(text).not.toContain(cell);
+    }
   });
 
   it('refuses settings outside the contract and fields it does not know', async () => {
