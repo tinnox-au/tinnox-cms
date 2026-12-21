@@ -61,9 +61,38 @@ export function SignInScreen({ reason, authError = null, loginHref }: SignInScre
         >
           Sign in
         </ButtonLink>
+        <SignInHelp />
         <p className="tx-screen__note">{PROTOTYPE_NOTE}</p>
       </div>
     </main>
+  );
+}
+
+/**
+ * What to do about a forgotten password or a lost authenticator app: one quiet line under the
+ * button that opens in place (a native `details`, so it needs no script and no state). The
+ * password is reset on the identity provider's own pages; the authenticator only by TINNOX, on
+ * the word of the organisation's Owner or an Admin, with a temporary password as at the first
+ * sign-in (operations checklist section 7).
+ */
+function SignInHelp() {
+  return (
+    <details className="tx-screen__help">
+      <summary className="tx-screen__help-summary">Trouble signing in?</summary>
+      <dl className="tx-screen__help-list">
+        <dt>Forgot your password</dt>
+        <dd>
+          Choose Sign in, then “Forgot your password?” on the next page. A code is sent to your
+          e-mail address. You still need the one-time code from your authenticator app.
+        </dd>
+        <dt>Lost your authenticator app, or have a new phone</dt>
+        <dd>
+          Ask the Owner or an Admin of your organisation. They ask TINNOX to reset your sign-in, and
+          you are e-mailed a temporary password that lasts one day. Sign in with it, choose a new
+          password and set the app up again. If you are the only Owner, contact TINNOX support.
+        </dd>
+      </dl>
+    </details>
   );
 }
 

@@ -148,6 +148,15 @@ const SCANS = {
       element: () => <SignInScreen reason="signed_out" loginHref="/api/auth/login" />,
       ready: (screen) => screen.getByText('You have signed out.'),
     },
+    {
+      name: 'sign-in with the help open',
+      element: () => <SignInScreen reason="none" loginHref="/api/auth/login" />,
+      ready: (screen) => {
+        const help = screen.getByText('Trouble signing in?');
+        (help.element().parentElement as HTMLDetailsElement).open = true;
+        return screen.getByText('Forgot your password');
+      },
+    },
   ],
   SessionCheckingScreen: [
     {

@@ -489,6 +489,19 @@ bundle the image build fails until the checksum is updated, in the Dockerfile an
 `DesiredDeliveryMediums EMAIL`). A person signs in with the e-mail address and sets up
 an authenticator app at the first sign-in.
 
+**Forgotten password, lost authenticator.** A person resets a forgotten password
+themselves: "Forgot your password?" on the sign-in pages sends a code to their e-mail
+address (`AccountRecoverySetting` in `identity.yml`). Cognito sends it only to a verified
+address, so an account created with `AdminCreateUser` needs `email_verified` set to
+`true`. The reset leaves the authenticator in place, so the one-time code is still
+asked for. A lost authenticator is never reset on the person's own request: they ask
+the Owner or an Admin of their organisation, who asks TINNOX, and staff remove the
+authenticator and send a new temporary password, as
+`docs/security/operations-and-release-checklist.md` section 7 says. A temporary
+password, at the invitation or after such a reset, lasts one day. The portal's sign-in page
+says both under "Trouble signing in?". Update this stack before the portal release that
+carries that text, or the page names a link Cognito does not show yet.
+
 ## 5. Open before the first deployment
 
 1. **RDS and the `BYPASSRLS` role: settled, RDS accepts it.** Tested on 25 November on
@@ -778,5 +791,20 @@ What stays behind on purpose, and keeps costing until removed by hand:
   --user-pool-id … --client-id … --return-merged-resources`, which shows what Cognito
   kept.
 - Managed login with only `ALLOW_REFRESH_TOKEN_AUTH` among the explicit flows, the first
-  sign-in of a user created by an administrator when account recovery is `admin_only`,
-  and what the ID token then contains.
+  sign-in of a user created by an administrator, and what the ID token then contains.
+- Password reset by e-mail (`verified_email`, 21 December 2026), read in the AWS
+  documentation and not yet tried on a pool: that the sign-in pages show "Forgot your
+  password?" once the stack is updated; that the code arrives from Cognito's own sender;
+  that the next sign-in still asks for the authenticator code; what the pages answer for
+  an address with no account (the app client has `PreventUserExistenceErrors`); and
+  whether a person who has not yet used their temporary password can reset it, or must
+  be sent a new invitation.
+- The reset of a lost authenticator (operations checklist section 7), read in the AWS
+  documentation on 21 December 2026 and not yet tried on a pool: that
+  `admin-delete-software-token` followed by `admin-create-user --message-action RESEND
+  --desired-delivery-mediums EMAIL` works on an account that has already signed in, or
+  needs `admin-set-user-password` (temporary) between them; that the next sign-in asks
+  for a new password and then the authenticator's set-up; that the temporary password
+  stops working after one day; and whether "Forgot your password?" is refused while the
+  account is on a temporary password (if it is not, nothing changes: the mailbox gets
+  the temporary password anyway).

@@ -926,6 +926,54 @@ html:has(.tx-drawer[open]) {
   margin-block-start: var(--s-2);
 }
 
+/* "Trouble signing in?": a quiet link-coloured line that opens its two answers in place. */
+.tx-screen__help {
+  justify-self: stretch;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tx-screen__help-summary {
+  display: inline-block;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-xs);
+  color: var(--link);
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+  }
+}
+
+.tx-screen__help-list {
+  display: grid;
+  gap: var(--s-1);
+  margin: var(--s-3) 0 0;
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+
+  & dt {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  & dd {
+    margin: 0;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  & dd + dt {
+    margin-block-start: var(--s-3);
+  }
+}
+
 .tx-screen__note {
   color: var(--ink-2);
   font-size: 12px;
