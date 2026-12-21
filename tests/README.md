@@ -28,7 +28,9 @@ layout; phone width; no CSP violation and no web storage) and `e2e/13-layouts-pl
 version 5, the zone boxes within 1 px, the ticker size, the reduced-motion wrap, a band-height
 change, and back to version 1). `support/operator.ts` gains `bandLayout`, `createLayout`,
 `replaceLayout` and `assignLayout`; `support/portal.ts` gains `createLayoutInPortal`,
-`saveLayout` and `assignLayoutOnScreenPage`; `support/player.ts` gains `zoneBox`.
+`saveLayout` and `assignLayoutOnScreenPage`; `support/player.ts` gains `zoneBox`. The layout
+canvas editor plan (question 5) added a test to `e2e/13-layouts-player.spec.ts`: four zones with
+gaps between them and one inset zone, each in its box, the gaps black.
 
 Stage B slice 3 (schedules) added `e2e/09-schedules-portal.spec.ts` (creating a schedule
 through the dialog by keyboard; an event with no playlist refused, with the error summary
