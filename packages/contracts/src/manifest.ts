@@ -525,8 +525,9 @@ export type ManifestItemV7 = z.infer<typeof ManifestItemV7Schema>;
 
 /**
  * Manifest version 7 (docs/wayfinding-plan.md section 6.5): version 6 with one more item kind,
- * `wayfinding`, a map drawn by the screen (./wayfinding-screen.ts). Written exactly when an item
- * of the publication is a wayfinding item; every other screen keeps getting versions 1 to 6. A
+ * `wayfinding`, a map drawn by the screen (./wayfinding-screen.ts), and one more app type,
+ * `directory` (CMS-142, ./directory.ts). Written exactly when an item of the publication is a
+ * wayfinding item or a directory app; every other screen keeps getting versions 1 to 6. A
  * released player that does not know 7 reports `manifest_unsupported_version` and keeps its last
  * content.
  */

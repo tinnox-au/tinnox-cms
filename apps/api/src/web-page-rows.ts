@@ -6,7 +6,7 @@
  * The address is tenant content and is treated as a secret (section 2.3): nothing here puts it,
  * or its host, into an error message, a log line or an audit detail.
  */
-import { WEB_APP_TYPE, WebPageSettingsSchema, type WebPageDto } from '@tinnox/contracts';
+import { APP_TYPES, WEB_APP_TYPE, WebPageSettingsSchema, type WebPageDto } from '@tinnox/contracts';
 import type { OrgReadTx } from '@tinnox/db';
 import type { AppContext } from './context.ts';
 import { bigintToNumber, iso } from './db-helpers.ts';
@@ -32,8 +32,11 @@ export const WEB_PAGE_COLUMNS = `a.id, a.name, a.description, a.settings, a.fall
 
 /** The rows of `app a` that are web pages: every statement that reads one carries it. */
 export const IS_WEB_PAGE = `a.type = '${WEB_APP_TYPE}'`;
-/** The rows of `app a` that are built-in apps: what the Apps routes read and change. */
-export const IS_BUILT_IN_APP = `a.type <> '${WEB_APP_TYPE}'`;
+/**
+ * The rows of `app a` that are built-in apps (`APP_TYPES`, a directory included): what the Apps
+ * routes read and change. Named, not "not a web page", so a map (`wayfinding`, 0030) is left out.
+ */
+export const IS_BUILT_IN_APP = `a.type IN (${APP_TYPES.map((type) => `'${type}'`).join(', ')})`;
 
 /**
  * The stored settings of a web page row. They were judged under the full address rules when

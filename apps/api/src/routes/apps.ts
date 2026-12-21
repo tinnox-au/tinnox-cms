@@ -1,14 +1,14 @@
 /**
  * Built-in apps (stage B, slice 2): Clock, Date, Countdown, Ticker, QR code and
- * Text. An app is a row whose settings are always validated by the contract
+ * Text, and the Directory (CMS-142). An app is a row whose settings are always validated by the contract
  * schema before they are written; its type is fixed for life. Publishing copies
  * the settings into the manifest, so editing or deleting an app never changes a
  * publication.
  *
  * A web page (CMS-18) is an app row too, of the type `web`, with routes of its own
- * (./web-pages.ts). Every statement here leaves that type out (IS_BUILT_IN_APP), so these routes
- * neither list a web page nor read, change or delete one: its id answers 404 here, as an id
- * never issued.
+ * (./web-pages.ts), and so is a map (`wayfinding`). Every statement here leaves those types out
+ * (IS_BUILT_IN_APP), so these routes neither list one nor read, change or delete one: its id
+ * answers 404 here, as an id never issued.
  */
 import {
   ABSOLUTE,

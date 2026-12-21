@@ -5,7 +5,7 @@
  * dispose. The arithmetic is tested in Node (packages/app-render/src/directory-layout.test.ts);
  * this measures real text in the browser.
  */
-import { renderDirectory, type AppEnv, type AppView } from '@tinnox/app-render';
+import { renderApp, type AppEnv, type AppView } from '@tinnox/app-render';
 import type { DirectorySettings } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -91,12 +91,15 @@ async function draw(
   box.style.setProperty('width', `${String(width)}px`);
   box.style.setProperty('height', `${String(height)}px`);
   document.body.append(box);
-  const view = renderDirectory(settings, {
-    now: () => 0,
-    timeZone: null,
-    reducedMotion: false,
-    ...env,
-  });
+  const view = renderApp(
+    { type: 'directory', settings },
+    {
+      now: () => 0,
+      timeZone: null,
+      reducedMotion: false,
+      ...env,
+    },
+  );
   box.append(view.element);
   views.push(view);
   await view.ready;
@@ -110,7 +113,7 @@ const cells = (row: HTMLElement): string[] => [...row.children].map((c) => c.tex
 const marker = (view: AppView): string | undefined => part(view, 'marker')[0]?.textContent;
 const firstCells = (view: AppView): string[] => part(view, 'slot').map((s) => cells(s)[1] ?? '');
 
-describe('renderDirectory: example (b) on a portrait 1080 x 1920 box', () => {
+describe('renderApp, a directory: example (b) on a portrait 1080 x 1920 box', () => {
   it('draws the title bar, the header row and 26 even slots, 21 of them filled', async () => {
     const onOverflow = vi.fn();
     const view = await draw(CARLOW, { onOverflow });
@@ -229,7 +232,7 @@ const POINTING: Record<string, number[]> = {
   'up-right': [1, -1],
 };
 
-describe('renderDirectory: arrows', () => {
+describe('renderApp, a directory: arrows', () => {
   it('draws each direction as an SVG hidden from assistive technology, and none as nothing', async () => {
     const arrows = ['left', 'right', 'up', 'down', 'up-left', 'up-right', 'none'];
     const view = await draw({
@@ -260,7 +263,7 @@ describe('renderDirectory: arrows', () => {
   });
 });
 
-describe('renderDirectory: pages (decision Q6 a)', () => {
+describe('renderApp, a directory: pages (decision Q6 a)', () => {
   it("shows the clock's page, and turns at the next page's time", async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     let now = 10_000; // page 2 of 3 at 10 s a page

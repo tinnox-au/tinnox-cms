@@ -1,13 +1,25 @@
 import { z } from 'zod';
 import { ColourSchema } from './colour.ts';
+import { DirectorySettingsSchema } from './directory.ts';
 import { AppIdSchema, LocalDateTimeSchema, UtcTimestampSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { appTextSchema, DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
 import { WAYFINDING_APP_TYPE } from './wayfinding-screen.ts';
 import { WEB_APP_TYPE } from './web-page.ts';
 
-/** Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0007). */
-export const APP_TYPES = ['clock', 'date', 'countdown', 'ticker', 'qr', 'text'] as const;
+/**
+ * Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0007).
+ * A directory (CMS-142) rides in manifest version 7 only; versions 3 to 6 take the other six.
+ */
+export const APP_TYPES = [
+  'clock',
+  'date',
+  'countdown',
+  'ticker',
+  'qr',
+  'text',
+  'directory',
+] as const;
 export const AppTypeSchema = z.enum(APP_TYPES);
 export type AppType = z.infer<typeof AppTypeSchema>;
 
@@ -106,6 +118,7 @@ export const AppContentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ticker'), settings: TickerSettingsSchema }).strict(),
   z.object({ type: z.literal('qr'), settings: QrSettingsSchema }).strict(),
   z.object({ type: z.literal('text'), settings: TextSettingsSchema }).strict(),
+  z.object({ type: z.literal('directory'), settings: DirectorySettingsSchema }).strict(),
 ]);
 export type AppContent = z.infer<typeof AppContentSchema>;
 

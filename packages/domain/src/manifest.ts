@@ -49,14 +49,22 @@ export function needsV2(draft: PublicationDraft): boolean {
 }
 
 /**
- * The oldest manifest version that carries the draft: 7 with a map (wayfinding step 3.1; with a
- * layout, a schedule or neither, and with web items or none), else 6 with a web item (CMS-18),
- * else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2 option, else 1. So version
- * 7 is written exactly when an item is a map and version 6 exactly when one is a web item and
- * none a map, and every other screen keeps getting the version it got before.
+ * The oldest manifest version that carries the draft: 7 with a map (wayfinding step 3.1) or a
+ * directory app (CMS-142; with a layout, a schedule or neither, and with web items or none),
+ * else 6 with a web item (CMS-18), else 5 with a layout, 4 with a schedule, 3 with an app, 2
+ * with a v2 option, else 1. So version 7 is written exactly when an item is a map or a
+ * directory, which versions 3 to 6 refuse, and version 6 exactly when one is a web item and
+ * neither, and every other screen keeps getting the version it got before.
  */
 export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
-  if (draft.items.some((item) => item.kind === 'wayfinding')) return MANIFEST_SCHEMA_VERSION_V7;
+  if (
+    draft.items.some(
+      (item) =>
+        item.kind === 'wayfinding' || (item.kind === 'app' && item.content.type === 'directory'),
+    )
+  ) {
+    return MANIFEST_SCHEMA_VERSION_V7;
+  }
   if (draft.items.some((item) => item.kind === 'web')) return MANIFEST_SCHEMA_VERSION_V6;
   if (draft.zones !== null) return MANIFEST_SCHEMA_VERSION_V5;
   if (draft.schedule !== null) return MANIFEST_SCHEMA_VERSION_V4;

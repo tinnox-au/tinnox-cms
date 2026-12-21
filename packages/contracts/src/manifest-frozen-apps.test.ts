@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  APP_TYPES,
+  AppContentSchema,
   ManifestAppContentV3Schema,
   ManifestAppItemSchema,
   ManifestAppItemV3Schema,
@@ -20,9 +22,26 @@ import {
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const STYLE = { textColour: '#ffffff', backgroundColour: '#000000' };
 const CLOCK = { type: 'clock', settings: { hourCycle: '24', showSeconds: false, ...STYLE } };
-// When `directory` joins `AppContentSchema`, make this a directory that schema accepts, so that
-// what refuses it below is the version and not its settings.
-const DIRECTORY = { type: 'directory', settings: { rows: [['Level 1', 'Reception']], ...STYLE } };
+// A directory `AppContentSchema` accepts, so that what refuses it below is the version and not
+// its settings.
+const DIRECTORY = {
+  type: 'directory',
+  settings: {
+    title: 'Level 1',
+    columns: [{ kind: 'text', header: 'Tenant' }],
+    rows: [['Reception']],
+    sort: 'manual',
+    titleBarColour: '#000000',
+    titleTextColour: '#ffffff',
+    headerRowColour: '#222222',
+    headerTextColour: '#ffffff',
+    rowStripeColour: '#111111',
+    rowSlots: 'auto',
+    textSize: 'auto',
+    pageSeconds: 10,
+    ...STYLE,
+  },
+};
 
 const media = {
   assetId: U(11),
@@ -488,5 +507,14 @@ describe('the app item of manifest versions 3 to 6', () => {
   it.each([3, 4, 5])('a stored record of level 1, version %i, refuses a directory', (version) => {
     expect(ManifestBeforeV6Schema.safeParse(manifest(version, CLOCK)).success).toBe(true);
     expect(ManifestBeforeV6Schema.safeParse(manifest(version, DIRECTORY)).success).toBe(false);
+  });
+});
+
+describe('the app item of manifest version 7', () => {
+  it('takes a directory, which is a built-in app (decision Q7 a)', () => {
+    expect(APP_TYPES).toContain('directory');
+    expect(AppContentSchema.safeParse(DIRECTORY).success).toBe(true);
+    expect(ManifestSchema.safeParse(manifest(7, DIRECTORY)).success).toBe(true);
+    expect(parseManifest(manifest(7, DIRECTORY))).toMatchObject({ ok: true });
   });
 });

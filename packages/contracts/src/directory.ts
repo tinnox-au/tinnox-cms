@@ -1,7 +1,6 @@
 // The Directory app's settings (CMS-142; docs/portal-v2/directory-app-plan.md sections 3 and 9):
 // a titled table of up to three columns and 100 rows, which the shared renderer lays out and
-// pages through. Not yet an arm of `AppContentSchema` nor in `APP_TYPES`: that waits for its
-// manifest version (plan section 10.1, slice 1d).
+// pages through. A built-in app (`APP_TYPES`), carried by manifest version 7 only (decision Q7 a).
 //
 // Rows are arrays of string cells, one per column (decision Q2 a): jsonb keeps an array's order,
 // so the push comparison can compare them cell by cell. The cells are tenant content; they never

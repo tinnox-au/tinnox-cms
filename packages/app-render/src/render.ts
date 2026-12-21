@@ -3,7 +3,6 @@ import type {
   ClockSettings,
   CountdownSettings,
   DateSettings,
-  DirectorySettings,
   QrSettings,
   TickerSettings,
 } from '@tinnox/contracts';
@@ -350,27 +349,14 @@ function build(root: HTMLElement, content: AppContent, ctx: Ctx): Drawn {
       return qr(root, content.settings);
     case 'text':
       return textBlock(root, content.settings.heading, content.settings.body);
+    case 'directory':
+      return directory(root, content.settings, ctx);
   }
 }
 
 /** Draws `content` into a new root element sized entirely from its own box. */
 export function renderApp(content: AppContent, env: AppEnv): AppView {
-  return mount(content.settings, env, (root, ctx) => build(root, content, ctx));
-}
-
-/**
- * Draws a directory. `renderApp` draws it once the type joins `AppContent` (slice 1d of CMS-142,
- * docs/portal-v2/directory-app-plan.md section 10.1), which makes this one redundant.
- */
-export function renderDirectory(settings: DirectorySettings, env: AppEnv): AppView {
-  return mount(settings, env, (root, ctx) => directory(root, settings, ctx));
-}
-
-function mount(
-  { textColour, backgroundColour }: { textColour: string; backgroundColour: string },
-  env: AppEnv,
-  draw: (root: HTMLElement, ctx: Ctx) => Drawn,
-): AppView {
+  const { textColour, backgroundColour } = content.settings;
   const root = div({
     position: 'absolute',
     inset: '0',
@@ -412,7 +398,7 @@ function mount(
       run();
     },
   };
-  const drawn = draw(root, ctx);
+  const drawn = build(root, content, ctx);
 
   let resolveReady!: () => void;
   const ready = new Promise<void>((resolve) => (resolveReady = resolve));
