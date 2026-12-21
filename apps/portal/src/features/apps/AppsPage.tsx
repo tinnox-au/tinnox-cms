@@ -53,7 +53,6 @@ export function AppsPage() {
   const toast = useToast();
   const canCreate = useCan('content.write');
   const canDelete = useCan('content.delete');
-  const types = offeredAppTypes(useSession().features.directory);
   const { state, reload } = useLoad(loadApps);
   const [query, setQuery] = useState('');
   const [type, setType] = useState<AppType | null>(null);
@@ -67,6 +66,9 @@ export function AppsPage() {
   const loading = state.status === 'loading';
   const refreshing = refreshFrom !== null && refreshFrom === state;
   const apps = ready ? state.data : NO_APPS;
+  // With the switch off, Directory stays in the filter while a stored one is listed.
+  const directoryOn = useSession().features.directory;
+  const types = offeredAppTypes(directoryOn || apps.some((a) => a.content.type === 'directory'));
   const filtered = query.trim() !== '' || type !== null;
   const rows = useMemo(
     () => sortRows(filterAppList(apps, query, type), sort, APP_SORT_ACCESSORS),

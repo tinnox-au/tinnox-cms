@@ -345,7 +345,10 @@ export interface PageScan {
    * things waits for one text from each, so it is not scanned as a skeleton (review of step 42).
    */
   readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
-  /** The session's features, where the page differs with them; all off when omitted. */
+  /**
+   * The session's features, where the page differs with them; when omitted, `sessionFor`'s:
+   * web pages and wayfinding off, directories on.
+   */
   readonly features?: SessionFeatures;
   /**
    * What shows for a role that sees less, where `ready` waits for a control only the others have
