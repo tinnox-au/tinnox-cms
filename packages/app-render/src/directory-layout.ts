@@ -36,11 +36,28 @@ export interface DirectoryInput {
  */
 export type MeasureText = (texts: readonly string[], px: number) => readonly number[];
 
+/**
+ * A text's size, and whether it is too long even at the floor; a cut one comes with `text`, the
+ * longest start of it that fits with an ellipsis, which the builder draws in its place.
+ */
+export type DirectoryTextFit =
+  | { readonly size: number; readonly cut: false }
+  | { readonly size: number; readonly cut: true; readonly text: string };
+
+let segmenter: Intl.Segmenter | undefined;
+
+/** The graphemes of `text`, or its code points where there is no `Intl.Segmenter`. */
+function graphemes(text: string): string[] {
+  if (!('Segmenter' in Intl)) return Array.from(text);
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  return Array.from(segmenter.segment(text), (g) => g.segment);
+}
+
 export interface DirectoryLayout {
   /** The height of the title bar, of the header row and of every row slot. */
   readonly slotHeight: number;
   /** The title's own text size, or null with no title. `cut`: too long even at the floor. */
-  readonly title: { readonly size: number; readonly cut: boolean } | null;
+  readonly title: DirectoryTextFit | null;
   /** Row slots drawn on every page; those with no row are drawn striped and empty. */
   readonly slotCount: number;
   /** Page `p` shows rows `p * slotCount` up to `(p + 1) * slotCount`. */
@@ -53,7 +70,7 @@ export interface DirectoryLayout {
    * The last text column's header: its size (under `size` only when it was shrunk on its own)
    * and whether it is still too long and is cut with an ellipsis.
    */
-  readonly header: { readonly size: number; readonly cut: boolean };
+  readonly header: DirectoryTextFit;
   /**
    * The width kept at the right of the header row for the "1 / 2" page marker, drawn at `size`
    * with its padding; 0 with one page.
@@ -63,7 +80,7 @@ export interface DirectoryLayout {
    * Per row, for its cell in the last text column: its size (under `size` only when the name
    * was shrunk on its own) and whether it is still too long and is cut with an ellipsis.
    */
-  readonly rows: readonly { readonly size: number; readonly cut: boolean }[];
+  readonly rows: readonly DirectoryTextFit[];
   /** Something does not fit at the floor: a slot is too short for a line, or a text is cut. */
   readonly overflow: boolean;
 }
@@ -121,6 +138,21 @@ export function layoutDirectory(
     list.forEach((t, i) => seen.set(t, found[i] ?? 0));
     return seen.get(text) ?? 0;
   };
+  /** The widths of `list` at `px`, measuring those not yet known in one call. */
+  const measuredAll = (list: readonly string[], px: number): number[] => {
+    let widths = bySize.get(px);
+    if (widths === undefined) {
+      widths = new Map();
+      bySize.set(px, widths);
+    }
+    const seen = widths;
+    const unknown = [...new Set(list.filter((t) => !seen.has(t)))];
+    if (unknown.length > 0) {
+      const found = measure(unknown, px);
+      unknown.forEach((t, i) => seen.set(t, found[i] ?? 0));
+    }
+    return list.map((t) => seen.get(t) ?? 0);
+  };
   const marker = (px: number): number =>
     pageCount === 1 ? 0 : measured(markerText, px, true) + pad * px;
   const content = (index: number, px: number): number => {
@@ -148,22 +180,32 @@ export function layoutDirectory(
 
   // A name too long for the wide column shrinks on its own, down to the floor, then is cut.
   const room = rest - pad * size;
-  const rows = input.rows.map((row) => {
-    const fits = (px: number): boolean => wide === -1 || measured(row[wide] ?? '', px) <= room;
-    const own = searchFontSize(fits, floor, size);
-    return { size: own, cut: !fits(own) };
-  });
+  /** The texts cut even at the floor, each with the room it has: searched together below. */
+  const cuts: { text: string; px: number; room: number }[] = [];
+  /** Fits `text` from `largest` down to the floor; a text that is cut joins `cuts`. */
+  const fit = (text: string, space: (px: number) => number, largest: number) => {
+    const fits = (px: number): boolean => measured(text, px) <= space(px);
+    const px = searchFontSize(fits, floor, largest);
+    if (fits(px)) return () => ({ size: px, cut: false as const });
+    const at = cuts.push({ text, px, room: space(px) }) - 1;
+    return () => ({ size: px, cut: true as const, text: cutTexts[at] ?? '…' });
+  };
+  const rowFits = input.rows.map((row) =>
+    wide === -1 ? () => ({ size, cut: false as const }) : fit(row[wide] ?? '', () => room, size),
+  );
 
   // So does the wide column's header, in what the page marker leaves of its row.
-  const wideHeader = input.columns[wide]?.header ?? '';
-  const headerFits = (px: number): boolean =>
-    wide === -1 || measured(wideHeader, px) <= room - marker(size);
-  const headerSize = searchFontSize(headerFits, floor, size);
-  const header = { size: headerSize, cut: !headerFits(headerSize) };
+  const headerFit =
+    wide === -1
+      ? () => ({ size, cut: false as const })
+      : fit(input.columns[wide]?.header ?? '', () => room - marker(size), size);
 
-  const titleFits = (px: number): boolean => measured(input.title, px) + pad * px <= width;
-  const titleSize = searchFontSize(titleFits, floor, tallest);
-  const title = input.title === '' ? null : { size: titleSize, cut: !titleFits(titleSize) };
+  const titleFit = input.title === '' ? null : fit(input.title, (px) => width - pad * px, tallest);
+
+  const cutTexts = ellipsized(cuts, measuredAll);
+  const rows: DirectoryTextFit[] = rowFits.map((f) => f());
+  const header: DirectoryTextFit = headerFit();
+  const title: DirectoryTextFit | null = titleFit?.() ?? null;
 
   // A hair of tolerance: both sides are quotients.
   const over = (a: number, b: number): boolean => a > b + 1e-6;
@@ -184,6 +226,44 @@ export function layoutDirectory(
       header.cut ||
       title?.cut === true,
   };
+}
+
+/**
+ * The longest start of each text that fits its room with an ellipsis, spaces before the ellipsis
+ * dropped; an ellipsis alone when none does. One binary search over the graphemes of each text,
+ * run in step for all of them: each step measures every text still being searched at one size in
+ * one call.
+ */
+function ellipsized(
+  cuts: readonly { readonly text: string; readonly px: number; readonly room: number }[],
+  measureAll: (texts: readonly string[], px: number) => readonly number[],
+): string[] {
+  const parts = cuts.map((cut) => graphemes(cut.text));
+  const lo = cuts.map(() => 0);
+  // The whole text does not fit, so at most all but its last grapheme.
+  const hi = parts.map((p) => Math.max(0, p.length - 1));
+  const candidate = (k: number, n: number): string =>
+    `${(parts[k] ?? []).slice(0, n).join('').trimEnd()}…`;
+  for (;;) {
+    const byPx = new Map<number, number[]>();
+    cuts.forEach((cut, k) => {
+      if ((lo[k] ?? 0) < (hi[k] ?? 0)) byPx.set(cut.px, [...(byPx.get(cut.px) ?? []), k]);
+    });
+    if (byPx.size === 0) break;
+    for (const [px, open] of byPx) {
+      const mids = open.map((k) => Math.ceil(((lo[k] ?? 0) + (hi[k] ?? 0)) / 2));
+      const widths = measureAll(
+        open.map((k, i) => candidate(k, mids[i] ?? 0)),
+        px,
+      );
+      open.forEach((k, i) => {
+        const mid = mids[i] ?? 0;
+        if ((widths[i] ?? Infinity) <= (cuts[k]?.room ?? 0)) lo[k] = mid;
+        else hi[k] = mid - 1;
+      });
+    }
+  }
+  return cuts.map((_, k) => candidate(k, lo[k] ?? 0));
 }
 
 /**

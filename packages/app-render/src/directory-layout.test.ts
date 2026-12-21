@@ -239,7 +239,8 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
     expect(layout.rows[1]!.size).toBeLessThanOrEqual(51.75);
     expect(layout.rows[1]!.size).toBeGreaterThan(51.6);
     // 50 characters would need 20.7 px, under the floor.
-    expect(layout.rows[2]).toEqual({ size: 25, cut: true });
+    // At the floor 41 characters fit in 517.5 px: 40 and the ellipsis.
+    expect(layout.rows[2]).toEqual({ size: 25, cut: true, text: `${'x'.repeat(40)}…` });
     expect(layout.overflow).toBe(true);
   });
 
@@ -263,7 +264,7 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
     // 40 characters at the floor of 25 px need 500 px, 42 need 525.
     expect(layoutDirectory(headed('x'.repeat(40)), SQUARE, measure).header.cut).toBe(false);
     const cut = layoutDirectory(headed('x'.repeat(42)), SQUARE, measure);
-    expect(cut.header).toEqual({ size: 25, cut: true });
+    expect(cut.header).toEqual({ size: 25, cut: true, text: `${'x'.repeat(40)}…` });
     expect(cut.overflow).toBe(true);
   });
 
@@ -275,7 +276,8 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
       measure,
     );
     expect(layout.size).toBe(25);
-    expect(layout.header).toEqual({ size: 25, cut: true });
+    // 437.5 px of column less 1 em of padding hold 33 characters: 32 and the ellipsis.
+    expect(layout.header).toEqual({ size: 25, cut: true, text: `${'x'.repeat(32)}…` });
     expect(layout.rows.every((row) => !row.cut)).toBe(true);
     expect(layout.overflow).toBe(true);
   });
@@ -293,8 +295,80 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
     expect(layout.overflow).toBe(false);
 
     const long = layoutDirectory(directory({ title: 'x'.repeat(80) }), SQUARE, measure);
-    expect(long.title).toEqual({ size: 25, cut: true });
+    // 895 px hold 71 characters: 70 and the ellipsis.
+    expect(long.title).toEqual({ size: 25, cut: true, text: `${'x'.repeat(70)}…` });
     expect(long.overflow).toBe(true);
+  });
+});
+
+describe('layoutDirectory: the cut text', () => {
+  const cutRow = (name: string, m = measure) =>
+    layoutDirectory(directory({ textSize: 0.5, rowSlots: 3, rows: [['1', name]] }), SQUARE, m)
+      .rows[0]!;
+  const cutText = (name: string, m = measure): string | null => {
+    const fit = cutRow(name, m);
+    return fit.cut ? fit.text : null;
+  };
+
+  it('is the longest start that fits with an ellipsis, without the spaces before it', () => {
+    // 517.5 px at the floor of 25 px hold 41 characters.
+    expect(cutText(`${'x'.repeat(39)} ${'y'.repeat(20)}`)).toBe(`${'x'.repeat(39)}…`);
+  });
+
+  it('cuts whole graphemes', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    const graphemeMeasure = (texts: readonly string[], px: number): number[] =>
+      texts.map((text) => [...new Intl.Segmenter().segment(text)].length * 0.5 * px);
+    expect(cutText(`${'x'.repeat(40)}${family.repeat(5)}`, graphemeMeasure)).toBe(
+      `${'x'.repeat(40)}…`,
+    );
+    expect(cutText(`${'x'.repeat(39)}${family.repeat(5)}`, graphemeMeasure)).toBe(
+      `${'x'.repeat(39)}${family}…`,
+    );
+  });
+
+  it('cuts by code point where there is no Intl.Segmenter', () => {
+    const segmenter = Intl.Segmenter;
+    Reflect.deleteProperty(Intl, 'Segmenter');
+    try {
+      expect(cutText('x'.repeat(50))).toBe(`${'x'.repeat(40)}…`);
+    } finally {
+      Object.defineProperty(Intl, 'Segmenter', {
+        value: segmenter,
+        writable: true,
+        configurable: true,
+      });
+    }
+  });
+
+  it('gets an ellipsis when it is too long by under a pixel', () => {
+    // 41 characters are 512.5 px; 0.3 px more than the 517.5 px of room for this name alone.
+    const name = 'x'.repeat(42);
+    const row = cutRow(name, (texts, px) =>
+      texts.map((text) => (text === name && px === 25 ? 517.8 : text.length * 0.5 * px)),
+    );
+    expect(row).toEqual({ size: 25, cut: true, text: `${'x'.repeat(40)}…` });
+  });
+
+  it('searches every cut text together, one measure call per step', () => {
+    const calls: { texts: readonly string[]; px: number }[] = [];
+    const names = Array.from(
+      { length: 100 },
+      (_, i) => `${String(i).padStart(3, '0')}${'x'.repeat(77)}`,
+    );
+    const layout = layoutDirectory(
+      directory({ textSize: 0.5, rowSlots: 10, rows: names.map((name, i) => [String(i), name]) }),
+      SQUARE,
+      (texts, px) => {
+        calls.push({ texts, px });
+        return measure(texts, px);
+      },
+    );
+    expect(layout.rows.every((row) => row.cut)).toBe(true);
+    const cutting = calls.filter((call) => call.texts.some((text) => text.endsWith('…')));
+    // 80 graphemes: at most 7 halvings, each one call with every row still being searched.
+    expect(cutting.length).toBeLessThanOrEqual(7);
+    expect(cutting[0]!.texts).toHaveLength(100);
   });
 });
 
@@ -302,7 +376,8 @@ describe('layoutDirectory: the floor and the pages (decisions Q5 a and Q6 a)', (
   it('never goes under one fortieth of the short side', () => {
     const layout = layoutDirectory(directory({ rows: [['1', 'x'.repeat(80)]] }), PORTRAIT, measure);
     expect(layout.size).toBe(27);
-    expect(layout.rows).toEqual([{ size: 27, cut: true }]);
+    // 994 - 67.5 px of column less 1 em hold 66 characters at 27 px: 65 and the ellipsis.
+    expect(layout.rows).toEqual([{ size: 27, cut: true, text: `${'x'.repeat(65)}…` }]);
     expect(layout.overflow).toBe(true);
   });
 

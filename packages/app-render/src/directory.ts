@@ -7,6 +7,7 @@ import {
   layoutDirectory,
   type DirectoryInput,
   type DirectoryLayout,
+  type DirectoryTextFit,
   type MeasureText,
 } from './directory-layout.ts';
 import { div, px, setStyles, svg, type Styles } from './dom.ts';
@@ -30,6 +31,9 @@ const ARROW_TURNS: ReadonlyMap<string, number> = new Map([
   ['up-left', -135],
   ['up-right', -45],
 ]);
+
+/** The text to draw: the layout's cut text with its ellipsis, or the whole text. */
+const textOf = (fit: DirectoryTextFit, text: string): string => (fit.cut ? fit.text : text);
 
 function part<T extends Element>(el: T, name: string): T {
   el.setAttribute('data-part', name);
@@ -118,8 +122,8 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
   const page = (l: DirectoryLayout): number =>
     directoryPage(l.pageCount, s.pageSeconds, ctx.env.now(), override);
 
-  /** A cell as wide as its column; its text gets an ellipsis only when the layout says it is cut. */
-  const cell = (l: DirectoryLayout, index: number, cut = false): HTMLDivElement => {
+  /** A cell as wide as its column. */
+  const cell = (l: DirectoryLayout, index: number): HTMLDivElement => {
     const kind = s.columns[index]?.kind;
     return div({
       flex: 'none',
@@ -128,7 +132,6 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       padding: `0 ${px(DIRECTORY_CELL_PADDING_EM * l.size)}`,
       'white-space': 'nowrap',
       overflow: 'hidden',
-      'text-overflow': cut ? 'ellipsis' : 'clip',
       // The level lines up by its last digit (tabular digits); the arrow sits in the middle.
       'text-align': kind === 'arrow' ? 'center' : index === wide ? 'left' : 'right',
     });
@@ -154,7 +157,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       name,
     );
 
-  function titleBar(l: DirectoryLayout, title: { size: number; cut: boolean }): HTMLElement {
+  function titleBar(l: DirectoryLayout, title: DirectoryTextFit): HTMLElement {
     const bar = part(
       div({
         flex: 'none',
@@ -175,9 +178,8 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
           'white-space': 'nowrap',
           overflow: 'hidden',
           'font-size': px(title.size),
-          'text-overflow': title.cut ? 'ellipsis' : 'clip',
         },
-        s.title,
+        textOf(title, s.title),
       ),
     );
     return bar;
@@ -198,14 +200,8 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       // The wide header shares its cell with the page marker, in the room the layout kept for it.
       setStyles(el, { display: 'flex', 'align-items': 'baseline' });
       const text = div(
-        {
-          flex: '1 1 0',
-          'min-width': '0',
-          overflow: 'hidden',
-          'font-size': px(l.header.size),
-          'text-overflow': l.header.cut ? 'ellipsis' : 'clip',
-        },
-        column.header,
+        { flex: '1 1 0', 'min-width': '0', overflow: 'hidden', 'font-size': px(l.header.size) },
+        textOf(l.header, column.header),
       );
       el.append(text);
       if (l.pageCount > 1) {
@@ -228,7 +224,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       const fit = l.rows[index];
       if (row !== undefined && fit !== undefined) {
         s.columns.forEach((column, k) => {
-          const el = cell(l, k, k === wide && fit.cut);
+          const el = cell(l, k);
           if (column.kind === 'arrow') {
             // A box one line tall, at the top of the line, with the arrow in its middle.
             setStyles(el, {
@@ -241,7 +237,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
             const shape = arrow(row[k] ?? 'none', l.size);
             if (shape !== null) el.append(shape);
           } else {
-            el.textContent = row[k] ?? '';
+            el.textContent = k === wide ? textOf(fit, row[k] ?? '') : (row[k] ?? '');
             if (k === wide) el.style.setProperty('font-size', px(fit.size));
           }
           slot.append(el);
