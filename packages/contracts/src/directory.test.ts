@@ -106,6 +106,10 @@ describe('DirectorySettingsSchema', () => {
     expect(paths({ ...BOARD, rows: rows(101) })).toEqual(['rows']);
     expect(paths({ ...BOARD, rows: [...rows(3), ['4']] })).toEqual(['rows.3']);
     expect(paths({ ...BOARD, rows: [...rows(3), ['4', 'Acme', 'extra']] })).toEqual(['rows.3']);
+    const four = DirectorySettingsSchema.safeParse({ ...BOARD, rows: [['1', '2', '3', '4']] });
+    expect(four.error?.issues).toMatchObject([
+      { path: ['rows', 0], message: 'each row needs 2 cells, one per column' },
+    ]);
     expect(paths({ ...BOARD, rows: [['1', 2]] })).toEqual(['rows.0.1']);
   });
 
@@ -144,7 +148,7 @@ describe('DirectorySettingsSchema', () => {
     expect(paths({ ...BOARD, sort: 'z-a' })).toEqual(['sort']);
   });
 
-  it('takes the nine colours as lower-case hex', () => {
+  it('takes the seven colours as lower-case hex', () => {
     const colours = [
       'textColour',
       'backgroundColour',
@@ -219,31 +223,39 @@ describe('DirectorySettingsSchema: the byte limit', () => {
     }
   });
 
-  it('accepts settings of exactly the limit and refuses one byte more', () => {
-    // 60 rows of two cells of 80 '€' are 28,800 bytes of text; rows of ASCII and then the title
-    // fill the rest.
-    const cell = '€'.repeat(80);
-    const board = (title: string, ascii: string[][]) => ({
-      ...BOARD,
-      title,
-      columns: twoColumns,
-      rows: [...Array.from({ length: 60 }, () => [cell, cell]), ...ascii],
-    });
-    // The JSON's length plus two bytes for each '€', which is one UTF-16 unit and three bytes.
-    const size = (b: object) => JSON.stringify(b).length + 60 * 2 * 80 * 2;
-    const full = ['x'.repeat(80), 'y'.repeat(80)];
-    const ascii: string[][] = [];
-    while (size(board('', [...ascii, full])) <= LIMIT) ascii.push(full);
-    let room = LIMIT - size(board('', ascii));
-    // A row of two empty cells adds 8 bytes: ,["",""]
-    if (room >= 8) {
-      const n = room - 8;
-      ascii.push(['x'.repeat(Math.min(80, n)), 'y'.repeat(Math.max(0, n - 80))]);
-      room = 0;
-    }
-    const exact = board('t'.repeat(room), ascii);
-    expect(size(exact)).toBe(LIMIT);
-    expect(ok(exact)).toBe(true);
-    expect(paths(board('t'.repeat(room + 1), ascii))).toEqual(['rows']);
-  });
+  // Each fill takes 80 UTF-16 units a cell, in `n` rows of two cells, 28,800 bytes of text in all:
+  // 'é' is one unit and two bytes, '€' one unit and three bytes, '😀' two units and four bytes.
+  it.each([
+    ['é', 2, 90],
+    ['€', 3, 60],
+    ['😀', 2, 90],
+  ])(
+    'accepts settings of exactly the limit and refuses one byte more, with %s',
+    (fill, perUnit, n) => {
+      // The fill's rows, then rows of ASCII and then the title fill the rest.
+      const cell = fill.repeat(80 / fill.length);
+      const board = (title: string, ascii: string[][]) => ({
+        ...BOARD,
+        title,
+        columns: twoColumns,
+        rows: [...Array.from({ length: n }, () => [cell, cell]), ...ascii],
+      });
+      // The JSON's length plus the bytes of each unit of the fill beyond its first.
+      const size = (b: object) => JSON.stringify(b).length + n * 2 * 80 * (perUnit - 1);
+      const full = ['x'.repeat(80), 'y'.repeat(80)];
+      const ascii: string[][] = [];
+      while (size(board('', [...ascii, full])) <= LIMIT) ascii.push(full);
+      let room = LIMIT - size(board('', ascii));
+      // A row of two empty cells adds 8 bytes: ,["",""]
+      if (room >= 8) {
+        const n = room - 8;
+        ascii.push(['x'.repeat(Math.min(80, n)), 'y'.repeat(Math.max(0, n - 80))]);
+        room = 0;
+      }
+      const exact = board('t'.repeat(room), ascii);
+      expect(size(exact)).toBe(LIMIT);
+      expect(ok(exact)).toBe(true);
+      expect(paths(board('t'.repeat(room + 1), ascii))).toEqual(['rows']);
+    },
+  );
 });

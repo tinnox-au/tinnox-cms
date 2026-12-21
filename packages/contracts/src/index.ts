@@ -12,6 +12,7 @@ export * from './folder.ts';
 export * from './media.ts';
 export * from './display.ts';
 export * from './pairing.ts';
+export * from './colour.ts';
 export * from './app.ts';
 export * from './directory.ts';
 export * from './web-page.ts';

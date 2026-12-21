@@ -7,7 +7,7 @@
 // so the push comparison can compare them cell by cell. The cells are tenant content; they never
 // reach an audit row (`app.update` names only the fields changed).
 import { z } from 'zod';
-import { ColourSchema } from './app.ts';
+import { ColourSchema } from './colour.ts';
 import { appTextSchema } from './text.ts';
 
 /** Longest text, in characters, and the counts and ranges of a directory (plan section 9). */
@@ -74,7 +74,10 @@ const DirectoryColumnSchema = z
 
 const ARROW_SET: ReadonlySet<string> = new Set(DIRECTORY_ARROWS);
 
-/** UTF-8 length of well-formed text: each half of a surrogate pair counts 2 of its 4 bytes. */
+/**
+ * UTF-8 length of well-formed text: each half of a surrogate pair counts 2 of its 4 bytes. Not
+ * `TextEncoder`: this package compiles against ES2023 alone, with no DOM or Node types.
+ */
 function utf8Bytes(text: string): number {
   let bytes = 0;
   for (let i = 0; i < text.length; i++) {
@@ -95,9 +98,7 @@ export const DirectorySettingsSchema = z
       .refine((cs) => cs.filter((c) => c.kind === 'arrow').length <= 1, 'one arrow column at most'),
     // Every cell is checked as text here; an arrow column's cells are checked against the arrows
     // below, once the columns are known.
-    rows: z
-      .array(z.array(appTextSchema(DIRECTORY_LIMITS.cell, 'cell')).max(DIRECTORY_LIMITS.columns))
-      .max(DIRECTORY_LIMITS.rows),
+    rows: z.array(z.array(appTextSchema(DIRECTORY_LIMITS.cell, 'cell'))).max(DIRECTORY_LIMITS.rows),
     sort: z.enum(DIRECTORY_SORTS),
     textColour: ColourSchema,
     backgroundColour: ColourSchema,

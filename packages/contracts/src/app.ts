@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ColourSchema } from './colour.ts';
 import { AppIdSchema, LocalDateTimeSchema, UtcTimestampSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { appTextSchema, DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
@@ -32,10 +33,6 @@ export const APP_TEXT_LIMITS = {
   heading: 60,
   body: 280,
 } as const;
-
-/** Lower case only: `<input type="color">` always gives lower case. */
-export const ColourSchema = z.string().regex(/^#[0-9a-f]{6}$/, 'expected a colour like #ffffff');
-export type Colour = z.infer<typeof ColourSchema>;
 
 const style = { textColour: ColourSchema, backgroundColour: ColourSchema };
 
