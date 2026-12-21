@@ -221,6 +221,14 @@ describe('the app draft', () => {
         'rows.0.1': 'Remove the tabs, line breaks or hidden direction characters.',
       },
     });
+    // A header too long (from an import) at its own column's header, in characters.
+    expect(
+      check({
+        columns: settings.columns.map((column, at) =>
+          at === 1 ? { ...column, header: 'x'.repeat(41) } : column,
+        ),
+      }),
+    ).toEqual({ ok: false, errors: { 'columns.1.header': 'Use at most 40 characters.' } });
     // Rows and columns are counted as such.
     expect(
       check({
@@ -248,18 +256,31 @@ describe('the app draft', () => {
       },
     });
     const errors = { title: 't', 'rows.0.0': 'a', 'rows.1.2': 'b', 'rows.2': 'c' };
-    expect(appErrorFields({ ...errors, 'rows.10.0': 'x', name: 'y' })).toEqual([
+    expect(
+      appErrorFields({
+        ...errors,
+        'rows.10.0': 'x',
+        name: 'y',
+        'columns.2.header': 'z',
+        'columns.0.header': 'z',
+        columns: 'z',
+      }),
+    ).toEqual([
       'name',
       'title',
+      'columns',
+      'columns.0.header',
+      'columns.2.header',
       'rows.0.0',
       'rows.1.2',
       'rows.2',
       'rows.10.0',
     ]);
-    expect(['rows.1.2', 'rows.2', 'title'].map(appFieldLabel)).toEqual([
+    expect(['rows.1.2', 'rows.2', 'title', 'columns.1.header'].map(appFieldLabel)).toEqual([
       'Row 2, column 3',
       'Row 3',
       'Title',
+      'Column 2 header',
     ]);
   });
 
@@ -279,8 +300,10 @@ describe('the app draft', () => {
       appErrorsFromApi([
         { path: 'content.settings.rows.3.1', message: 'too long' },
         { path: 'content.settings.rows.4', message: 'each row needs 2 cells, one per column' },
+        { path: 'content.settings.columns.1.header', message: 'too long' },
       ]),
     ).toEqual({
+      'columns.1.header': 'The server refused this value: too long',
       'rows.3.1': 'The server refused this value: too long',
       'rows.4': 'The server refused this value: each row needs 2 cells, one per column',
     });

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { DirectoryTable } from './directory.ts';
 import {
   arrowFromText,
   importTable,
   parseTable,
   readTableFile,
-  type DirectoryGrid,
   type ImportOptions,
   type Separator,
 } from './directoryImport.ts';
@@ -227,7 +227,8 @@ describe('arrowFromText', () => {
   });
 });
 
-const TWO_TEXT: DirectoryGrid = {
+const TWO_TEXT: DirectoryTable = {
+  sort: 'manual',
   columns: [
     { kind: 'text', header: 'Level' },
     { kind: 'text', header: 'Tenant' },
@@ -238,7 +239,8 @@ const TWO_TEXT: DirectoryGrid = {
   ],
 };
 
-const WITH_ARROW: DirectoryGrid = {
+const WITH_ARROW: DirectoryTable = {
+  sort: 'manual',
   columns: [
     { kind: 'text', header: 'Tenant' },
     { kind: 'arrow', header: '' },
@@ -427,7 +429,8 @@ describe('importTable', () => {
     { name: '101 pasted rows into an empty grid', rowsBefore: 0, at: 0, pasted: 101, total: 101 },
     { name: 'a grid already over 100 rows', rowsBefore: 103, at: 0, pasted: 1, total: 103 },
   ])('$name', ({ rowsBefore, at, pasted, total }) => {
-    const grid: DirectoryGrid = {
+    const grid: DirectoryTable = {
+      sort: 'manual',
       columns: [{ kind: 'text', header: '' }],
       rows: Array.from({ length: rowsBefore }, () => ['a']),
     };
@@ -454,7 +457,7 @@ describe('importTable', () => {
   });
 
   it('fills a short existing row without padding the cells it does not reach', () => {
-    const grid: DirectoryGrid = { columns: TWO_TEXT.columns, rows: [['G'], ['1']] };
+    const grid: DirectoryTable = { ...TWO_TEXT, rows: [['G'], ['1']] };
     const result = importTable(grid, 'Z', AT_START);
     expect(result.ok && result.rows).toEqual([['Z'], ['1']]);
     const second = importTable(grid, 'x', paste(0, 1));
@@ -462,7 +465,8 @@ describe('importTable', () => {
   });
 
   it('starts right of an arrow column and gives a new row its "none"', () => {
-    const grid: DirectoryGrid = {
+    const grid: DirectoryTable = {
+      sort: 'manual',
       columns: [
         { kind: 'arrow', header: '' },
         { kind: 'text', header: 'Tenant' },

@@ -29,6 +29,7 @@ import {
   contrastWarning,
   countdownPassed,
   dateFormatLabel,
+  headerField,
   isTimeBased,
   previewZoneNote,
   NO_APP_ERRORS,
@@ -231,14 +232,16 @@ export function AppEditor({ initial }: AppEditorProps) {
   };
 
   const focusField = (field: string) => {
-    // A directory's cell, row (its first cell) or columns are in its grid.
+    // A directory's cell, row (its first cell), header or columns are in its grid.
     const [, row = '0', cell = '0'] = field.split('.');
     const selector =
       field === 'columns'
         ? '[data-testid="directory-column-0-kind"]'
-        : field === 'rows' || field.startsWith('rows.')
-          ? `[data-testid="directory-row-${row}-cell-${cell}"]`
-          : `.tx-app-field--${field} :is(input, textarea, select)`;
+        : headerField(field) !== null
+          ? `[data-testid="directory-column-${row}-header"]`
+          : field === 'rows' || field.startsWith('rows.')
+            ? `[data-testid="directory-row-${row}-cell-${cell}"]`
+            : `.tx-app-field--${field} :is(input, textarea, select)`;
     formRef.current?.querySelector<HTMLElement>(selector)?.focus();
   };
 

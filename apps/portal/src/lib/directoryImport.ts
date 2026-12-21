@@ -4,17 +4,10 @@
  * file the operator chose, in their own browser: nothing is uploaded, and the result goes only
  * to the draft, which the server validates as any save.
  */
-import {
-  appTextSchema,
-  DIRECTORY_LIMITS,
-  type DirectorySettings,
-  type DIRECTORY_ARROWS,
-} from '@tinnox/contracts';
+import { appTextSchema, DIRECTORY_LIMITS, type DIRECTORY_ARROWS } from '@tinnox/contracts';
+import type { DirectoryTable } from './directory.ts';
 
 export type DirectoryArrow = (typeof DIRECTORY_ARROWS)[number];
-
-/** One cell per column in each row; an arrow cell holds a `DirectoryArrow`. */
-export type DirectoryGrid = Pick<DirectorySettings, 'columns' | 'rows'>;
 
 export type Separator = '\t' | ',';
 
@@ -159,7 +152,7 @@ const CELL_CHARACTERS = appTextSchema(Number.MAX_SAFE_INTEGER, 'A cell');
  * as needed; the grid itself is not changed. Refuses past `DIRECTORY_LIMITS.rows` rows in total.
  */
 export function importTable(
-  grid: DirectoryGrid,
+  grid: DirectoryTable,
   text: string,
   options: ImportOptions,
 ): ImportResult {

@@ -8,7 +8,7 @@ import { WAYFINDING_APP_TYPE } from './wayfinding-screen.ts';
 import { WEB_APP_TYPE } from './web-page.ts';
 
 /**
- * Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0007).
+ * Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0031).
  * A directory (CMS-142) rides in manifest version 7 only; versions 3 to 6 take the other six.
  */
 export const APP_TYPES = [

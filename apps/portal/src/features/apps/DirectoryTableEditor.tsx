@@ -1,22 +1,18 @@
 import { DIRECTORY_ARROWS, type DirectorySettings } from '@tinnox/contracts';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { AppErrors } from '../../lib/apps.ts';
+import { headerField, type AppErrors } from '../../lib/apps.ts';
 import { importSummaryLines, sortDirectoryRows, type DirectoryTable } from '../../lib/directory.ts';
 import { importTable, readTableFile, type Separator } from '../../lib/directoryImport.ts';
 import { CircleExclamationPoint, Printer, Upload } from '../../ui/icons.ts';
 import { Banner, Button, Checkbox, Dialog, Icon, useToast } from '../../ui/index.ts';
-import { DirectoryGrid, keepRowId } from './DirectoryGrid.tsx';
+import { ARROW_OPTIONS, DirectoryGrid, keepRowId } from './DirectoryGrid.tsx';
 import './apps.css';
 
-const ARROW_WORDS: { readonly [A in (typeof DIRECTORY_ARROWS)[number]]: string } = {
-  none: '',
-  left: 'Left',
-  right: 'Right',
-  up: 'Up',
-  down: 'Down',
-  'up-left': 'Up and left',
-  'up-right': 'Up and right',
+/** An arrow cell in words for the printed list, as the grid's select names it; blank for none. */
+const arrowWords = (cell: string): string => {
+  const arrow = DIRECTORY_ARROWS.find((a) => a === cell) ?? 'none';
+  return arrow === 'none' ? '' : ARROW_OPTIONS[arrow].label;
 };
 
 /** Text waiting for the operator to read its summary: a paste, or a chosen file. */
@@ -29,11 +25,18 @@ interface Pending {
   readonly headers: boolean;
 }
 
-/** The row and cell keys of the editor's errors (`rows.3.1`) as the grid takes them (`3.1`). */
+/**
+ * The editor's errors as the grid takes them: a row or cell (`rows.3.1`) as `3.1`, a header
+ * (`columns.1.header`) as it is.
+ */
 function gridErrors(errors: AppErrors): Record<string, string> {
   return Object.fromEntries(
     Object.entries(errors).flatMap(([key, message]) =>
-      key.startsWith('rows.') ? [[key.slice('rows.'.length), message]] : [],
+      key.startsWith('rows.')
+        ? [[key.slice('rows.'.length), message]]
+        : headerField(key) === null
+          ? []
+          : [[key, message]],
     ),
   );
 }
@@ -72,11 +75,18 @@ export function DirectoryTableEditor({
   const undo = useRef<{ readonly id: string; readonly after: DirectoryTable } | null>(null);
   const { columns, rows, sort } = settings;
 
-  /** The error keys a change of the table answers: its rows' where they moved or changed. */
+  /**
+   * The error keys a change of the table answers: its rows' where they moved or changed, and the
+   * columns' and headers' when the columns changed.
+   */
   const fixedBy = (next: DirectoryTable): string[] => {
     const keys = Object.keys(errors).filter((key) => key === 'rows' || key.startsWith('rows.'));
     if (next.columns !== columns || next.rows.length !== rows.length) {
-      return ['columns', ...keys];
+      return [
+        'columns',
+        ...Object.keys(errors).filter((key) => headerField(key) !== null),
+        ...keys,
+      ];
     }
     return keys.filter((key) => {
       const at = Number(key.split('.')[1]);
@@ -358,13 +368,7 @@ export function DirectoryTableEditor({
                   <tr key={index}>
                     {columns.map((column, c) => {
                       const cell = row[c] ?? '';
-                      return (
-                        <td key={c}>
-                          {column.kind === 'arrow'
-                            ? ARROW_WORDS[DIRECTORY_ARROWS.find((a) => a === cell) ?? 'none']
-                            : cell}
-                        </td>
-                      );
+                      return <td key={c}>{column.kind === 'arrow' ? arrowWords(cell) : cell}</td>;
                     })}
                   </tr>
                 ))}

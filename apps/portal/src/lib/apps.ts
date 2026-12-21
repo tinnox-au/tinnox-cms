@@ -212,8 +212,16 @@ function rowField(field: string): readonly number[] | null {
   return /^rows(?:\.\d+){1,2}$/u.test(field) ? field.split('.').slice(1).map(Number) : null;
 }
 
+/** A directory's column header (`columns.1.header`): its column's number, from 0, or null. */
+export function headerField(field: string): number | null {
+  const match = /^columns\.(\d+)\.header$/u.exec(field);
+  return match === null ? null : Number(match[1]);
+}
+
 /** What the summary calls a field: "Row 4, column 2" for a directory's cell. */
 export function appFieldLabel(field: string): string {
+  const column = headerField(field);
+  if (column !== null) return `Column ${String(column + 1)} header`;
   const at = rowField(field);
   if (at === null) return APP_FIELD_LABELS[field] ?? field;
   const [row = 0, cell] = at;
@@ -222,10 +230,14 @@ export function appFieldLabel(field: string): string {
 }
 
 /**
- * The fields in the order of the form, so the summary reads top to bottom: a directory's rows
- * and cells after its other row errors, by row and then cell.
+ * The fields in the order of the form, so the summary reads top to bottom: a directory's headers
+ * after its other column errors, by column, and its rows and cells after its other row errors,
+ * by row and then cell.
  */
 export function appErrorFields(errors: AppErrors): readonly string[] {
+  const headers = Object.keys(errors)
+    .filter((field) => headerField(field) !== null)
+    .sort((a, b) => (headerField(a) ?? 0) - (headerField(b) ?? 0));
   const cells = Object.keys(errors)
     .flatMap((field) => {
       const at = rowField(field);
@@ -235,6 +247,7 @@ export function appErrorFields(errors: AppErrors): readonly string[] {
     .map(({ field }) => field);
   return Object.keys(APP_FIELD_LABELS).flatMap((field) => [
     ...(errors[field] === undefined ? [] : [field]),
+    ...(field === 'columns' ? headers : []),
     ...(field === 'rows' ? cells : []),
   ]);
 }
@@ -276,7 +289,8 @@ const DATE_MESSAGE = 'Enter a full date and time, year 1000 or later.';
 
 /**
  * The field an issue or a server detail belongs to: `content.settings.text` is `text`, and a
- * directory's `content.settings.rows.3.1` its cell `rows.3.1`, `content.settings.rows.3` its row.
+ * directory's `content.settings.rows.3.1` its cell `rows.3.1`, `content.settings.rows.3` its row,
+ * and `content.settings.columns.1.header` its header `columns.1.header`.
  */
 function fieldOf(path: readonly PropertyKey[]): string {
   const [first, second, third, row, cell] = path;
@@ -286,7 +300,7 @@ function fieldOf(path: readonly PropertyKey[]): string {
     .filter((part) => part !== undefined)
     .map(String)
     .join('.');
-  return third === 'rows' && rowField(field) !== null ? field : third;
+  return rowField(field) !== null || headerField(field) !== null ? field : third;
 }
 
 export type AppDraftResult =

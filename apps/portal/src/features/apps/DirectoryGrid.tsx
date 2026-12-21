@@ -39,7 +39,7 @@ import {
 import './apps.css';
 
 /** Each arrow as the select shows it: a drawn arrow, then its name in words. */
-const ARROW_OPTIONS: {
+export const ARROW_OPTIONS: {
   readonly [A in (typeof DIRECTORY_ARROWS)[number]]: { glyph: string; label: string };
 } = {
   none: { glyph: '', label: 'None' },
@@ -128,12 +128,13 @@ const partAt =
     root.querySelectorAll<HTMLElement>(`[data-part="${part}"]`)[at] ?? null;
 
 export interface DirectoryGridProps {
-  /** The columns, rows and sort; slice 6d passes those of the contract's `DirectorySettings`. */
+  /** The columns, rows and sort; the editor passes those of the contract's `DirectorySettings`. */
   readonly value: DirectoryTable;
   readonly onChange: (next: DirectoryTable) => void;
   /**
-   * Messages for cells, keyed `"<row>.<cell>"`, both from 0 (`content.settings.rows.3.1`), and
-   * for a row as a whole, keyed `"<row>"` and shown under its first cell.
+   * Messages for cells, keyed `"<row>.<cell>"`, both from 0 (`content.settings.rows.3.1`), for a
+   * row as a whole, keyed `"<row>"` and shown under its first cell, and for a column's header,
+   * keyed `"columns.<column>.header"`.
    */
   readonly errors?: Readonly<Record<string, string>>;
   /**
@@ -161,7 +162,7 @@ export interface DirectoryGridProps {
  * through the cells as in any form; arrow keys between cells are a later step (plan 5.1).
  *
  * The rows the grid hands on may be unsorted while focus is still in the table, or after a
- * press that took focus nowhere (Safari): the editor (slice 6d) must apply `sortDirectoryRows`
+ * press that took focus nowhere (Safari): the editor applies `sortDirectoryRows`
  * (lib/directory.ts) to the settings on save. A row is known by its array (`rowId`), so the
  * editor must pass unchanged rows back by reference, not cloned or parsed again on each
  * keystroke, or every row is drawn afresh and loses focus.
@@ -469,7 +470,7 @@ export function DirectoryGrid({
                       </Select>
                     )}
                   </Field>
-                  <Field label="Header" optional>
+                  <Field label="Header" optional error={errors[`columns.${String(at)}.header`]}>
                     {(control) => (
                       <TextInput
                         {...control}

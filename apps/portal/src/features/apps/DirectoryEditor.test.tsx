@@ -191,6 +191,30 @@ describe('the Directory block of the app editor', () => {
     expect(patchApp).not.toHaveBeenCalled();
   });
 
+  it('says an imported header is too long, and files it on that header on save', async () => {
+    const screen = await open(SMALL);
+    choose(screen, new File([`Level,${'H'.repeat(41)}\n5,Zeta Labs\n`], 'tenants.csv'));
+    await screen.getByTestId('directory-import-headers').click();
+    await expect
+      .element(screen.getByTestId('directory-import-dialog'))
+      .toMatchTextContent('1 header is over 40 characters: shorten it before saving.');
+    await screen.getByTestId('directory-import-dialog-confirm').click();
+    await screen.getByTestId('app-editor-save').click();
+
+    const header = screen.getByTestId('directory-column-1-header');
+    await expect.element(header).toHaveAccessibleDescription('Use at most 40 characters.');
+    await expect
+      .element(screen.getByTestId('app-editor-error-summary'))
+      .toMatchTextContent('Column 2 header: Use at most 40 characters.');
+    await expect.element(screen.getByTestId('directory-error-columns')).not.toBeInTheDocument();
+    expect(patchApp).not.toHaveBeenCalled();
+
+    await screen.getByRole('link', { name: 'Column 2 header' }).click();
+    await expect.element(header).toHaveFocus();
+    await header.fill('Tenant');
+    await expect.element(header).not.toHaveAttribute('aria-invalid');
+  });
+
   it('plan 5.3: a paste of rows says what it changes first, keeps the rows it leaves, and can be undone', async () => {
     const screen = await open(SMALL);
     const rowId = (row: number) =>
