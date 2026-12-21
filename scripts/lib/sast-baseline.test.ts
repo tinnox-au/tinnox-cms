@@ -126,7 +126,11 @@ const verdict = (file: unknown, entries: readonly BaselineEntry[] = [], rules = 
 describe('the expiring SAST baseline', () => {
   it('reads the rule ids of targeted.yml and nothing else', () => {
     const config = readFileSync(join(repoRoot, TARGETED_CONFIG), 'utf8');
-    expect(targetedRules(config).sort()).toEqual([...RULES, 'tinnox/player-request-destination']);
+    expect(targetedRules(config).sort()).toEqual([
+      ...RULES,
+      'tinnox/media-tool-argument',
+      'tinnox/player-request-destination',
+    ]);
   });
 
   it('starts empty, and its file parses', () => {

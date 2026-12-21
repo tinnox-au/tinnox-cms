@@ -5,12 +5,15 @@
 # discovery run's alerts of other kinds stay in their own category. TINNOX's own queries
 # (.github/codeql/queries, SAST plan Phase 1) follow, each listed in the filter too:
 # tinnox/player-request-destination, a player supervisor request whose destination comes from a
-# network answer or from a fetcher request that skipped its check (step 3).
+# network answer or from a fetcher request that skipped its check (step 3);
+# tinnox/media-tool-argument, an argument list of ffprobe, ffmpeg, pdfinfo or pdftoppm that holds
+# an upload's name or fields, request data, or what a parser read from the file (step 4).
 name: TINNOX targeted SAST
 disable-default-queries: true
 queries:
   - uses: security-extended
   - uses: ./.github/codeql/queries/player-request-destination.ql
+  - uses: ./.github/codeql/queries/media-tool-argument.ql
 query-filters:
   - include:
       id:
@@ -18,6 +21,7 @@ query-filters:
         - js/path-injection
         - js/request-forgery
         - tinnox/player-request-destination
+        - tinnox/media-tool-argument
 # Production code only: tests, their helpers and fixtures, and generated output.
 paths-ignore:
   - '**/node_modules/**'
