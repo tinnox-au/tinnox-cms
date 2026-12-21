@@ -84,12 +84,12 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
-| CMS-137 | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | Michael 21 Dec | #254 | 21 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-137 | 21 Dec | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | #254 |
 | CMS-135 | 21 Dec | CI check: a pull request may not change STATUS.md (check:board in the quality job) | #252 |
 | CMS-133 | 21 Dec | SAST: player request destinations come from configuration only, not a network answer or an unchecked fetcher request (SAST Phase 1 step 3) | #251 |
 | CMS-132 | 21 Dec | Expiring SAST baseline (sast-baseline.json, check:sast): fails on a new finding, expired entry, scan error or missing SARIF (SAST Phase 0 step 2) | #249 |
@@ -696,6 +696,11 @@ check:board ran in the pull request's quality job in branch mode and passed; eve
 **Notes**
 - 21 Dec: Merged is not done: Cognito side untested. Next: update tinnox-cms-test-identity from the PR's template, run verify-identity.sh test, try both resets with a throwaway account (infra/aws/README.md section 9). The one-day expiry takes a day to show.
 - 21 Dec: Test pool trial 21 Dec: stack updated, verify passes, both resets work with a throwaway account (results in infra/aws/README.md section 9). Left: the one-day expiry (try the temporary password after 22 Dec evening), delete the throwaway account, check the portal guide once released.
+
+### CMS-137
+
+**Evidence**
+On the pull request Semantic SAST ran tinnox/media-tool-argument clean on the real code and its query test passed; trial plants reported, stock queries silent
 
 ### CMS-138
 from: CMS-136
