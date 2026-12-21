@@ -6,12 +6,17 @@ import {
   readTableFile,
   type DirectoryGrid,
   type ImportOptions,
+  type Separator,
 } from './directoryImport.ts';
+
+const TAB: Separator = '\t';
+const COMMA: Separator = ',';
 
 describe('parseTable', () => {
   it.each([
     {
       name: 'tab-separated with LF',
+      separator: TAB,
       text: 'G01\tAcme\nG02\tBeta',
       rows: [
         ['G01', 'Acme'],
@@ -20,6 +25,7 @@ describe('parseTable', () => {
     },
     {
       name: 'tab-separated with CRLF and a final line break (Excel)',
+      separator: TAB,
       text: 'G01\tAcme\r\nG02\tBeta\r\n',
       rows: [
         ['G01', 'Acme'],
@@ -28,6 +34,7 @@ describe('parseTable', () => {
     },
     {
       name: 'comma-separated',
+      separator: COMMA,
       text: 'G01,Acme\nG02,Beta',
       rows: [
         ['G01', 'Acme'],
@@ -35,23 +42,50 @@ describe('parseTable', () => {
       ],
     },
     {
-      name: 'a tab anywhere makes it tab-separated, so commas stay in the cell',
+      name: 'tab-separated keeps commas in the cell',
+      separator: TAB,
       text: 'G01\tAcme, Pty Ltd',
       rows: [['G01', 'Acme, Pty Ltd']],
     },
     {
+      name: 'one pasted column with a comma stays one cell',
+      separator: TAB,
+      text: 'Smith, Jones & Co\nBeta',
+      rows: [['Smith, Jones & Co'], ['Beta']],
+    },
+    {
+      name: 'a tab inside a quoted CSV cell does not split it',
+      separator: COMMA,
+      text: '"a\tb",c',
+      rows: [['a\tb', 'c']],
+    },
+    {
+      name: 'a tab in comma-separated text is not a separator',
+      separator: COMMA,
+      text: 'a\tb,c',
+      rows: [['a\tb', 'c']],
+    },
+    {
       name: 'quoted field with a comma',
+      separator: COMMA,
       text: '1,"Smith, Jones & Co"',
       rows: [['1', 'Smith, Jones & Co']],
     },
     {
       name: 'spaces before an opening quote',
+      separator: COMMA,
       text: '1, "Smith, Jones" ,2',
       rows: [['1', 'Smith, Jones', '2']],
     },
-    { name: 'escaped quotes', text: '"The ""Best"" Foods",2', rows: [['The "Best" Foods', '2']] },
+    {
+      name: 'escaped quotes',
+      separator: COMMA,
+      text: '"The ""Best"" Foods",2',
+      rows: [['The "Best" Foods', '2']],
+    },
     {
       name: 'a line break inside quotes stays in one cell, as a space',
+      separator: COMMA,
       text: '"Level 3\nSuite 2",x\ny,z',
       rows: [
         ['Level 3 Suite 2', 'x'],
@@ -60,39 +94,88 @@ describe('parseTable', () => {
     },
     {
       name: 'a quoted cell in tab-separated text (Excel quotes a cell with a line break)',
+      separator: TAB,
       text: '"Two\r\nlines"\tB',
       rows: [['Two lines', 'B']],
     },
     {
       name: 'a quote inside an unquoted field is kept',
+      separator: COMMA,
       text: '5" screen,a',
       rows: [['5" screen', 'a']],
     },
-    { name: 'cells are trimmed', text: '  G01 \t  Acme  ', rows: [['G01', 'Acme']] },
+    {
+      name: 'quotes that do not hold the whole field are kept',
+      separator: TAB,
+      text: '"A" Block\tx',
+      rows: [['"A" Block', 'x']],
+    },
+    {
+      name: 'text right after a closing quote keeps the quotes',
+      separator: COMMA,
+      text: '"A"B,c',
+      rows: [['"A"B', 'c']],
+    },
+    {
+      name: 'cells are trimmed',
+      separator: TAB,
+      text: '  G01 \t  Acme  ',
+      rows: [['G01', 'Acme']],
+    },
     {
       name: 'leading and trailing blank lines are dropped, a blank line between rows is kept',
+      separator: TAB,
       text: '\n \t \nA\n\nB\n\t\n\n',
       rows: [['A'], [''], ['B']],
     },
-    { name: 'a byte order mark is dropped', text: '﻿A,B', rows: [['A', 'B']] },
-    { name: 'a lone CR ends a row', text: 'A\rB', rows: [['A'], ['B']] },
-    { name: 'empty and blank text give no rows', text: ' \r\n\t\n', rows: [] },
+    {
+      name: 'a byte order mark is dropped',
+      separator: COMMA,
+      text: '\uFEFFA,B',
+      rows: [['A', 'B']],
+    },
+    { name: 'a lone CR ends a row', separator: COMMA, text: 'A\rB', rows: [['A'], ['B']] },
+    { name: 'empty and blank text give no rows', separator: TAB, text: ' \r\n\t\n', rows: [] },
     {
       name: 'empty fields are kept',
+      separator: COMMA,
       text: 'a,,c\n,b,',
       rows: [
         ['a', '', 'c'],
         ['', 'b', ''],
       ],
     },
-    { name: 'an unclosed quote runs to the end', text: '"open,a\nb', rows: [['open,a b']] },
-  ])('$name', ({ text, rows }) => {
-    expect(parseTable(text)).toEqual(rows);
+    {
+      name: 'an unclosed quote runs to the end',
+      separator: COMMA,
+      text: '"open,a\nb',
+      rows: [['open,a b']],
+    },
+    {
+      name: 'a semicolon-separated file lands in one column',
+      separator: COMMA,
+      text: 'G01;Acme',
+      rows: [['G01;Acme']],
+    },
+  ] as const)('$name', ({ text, separator, rows }) => {
+    expect(parseTable(text, separator)).toEqual(rows);
   });
 
-  it('takes the separator it is given instead of guessing', () => {
+  it('takes the separator it is given', () => {
     expect(parseTable('Smith, Jones & Co', '\t')).toEqual([['Smith, Jones & Co']]);
     expect(parseTable('a\tb,c', ',')).toEqual([['a\tb', 'c']]);
+  });
+
+  it.each([
+    { name: 'a long run of spaces in a cell', text: `a${' '.repeat(100_000)}b` },
+    {
+      name: 'a long run of spaces around a quoted line break',
+      text: `"a${' '.repeat(100_000)}\n${' '.repeat(100_000)}b"`,
+    },
+  ])('reads $name in linear time', ({ text }) => {
+    const start = performance.now();
+    expect(parseTable(text, TAB)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });
 
@@ -148,7 +231,13 @@ const WITH_ARROW: DirectoryGrid = {
   rows: [['Acme', 'left']],
 };
 
-const AT_START: ImportOptions = { at: { row: 0, column: 0 }, firstRowIsHeaders: false };
+const paste = (row: number, column: number, firstRowIsHeaders = false): ImportOptions => ({
+  at: { row, column },
+  firstRowIsHeaders,
+  separator: TAB,
+});
+
+const AT_START = paste(0, 0);
 
 describe('importTable', () => {
   it.each([
@@ -169,7 +258,7 @@ describe('importTable', () => {
       name: 'fills from a given cell, leaving the cells before it',
       grid: TWO_TEXT,
       text: 'Gamma\nDelta',
-      options: { at: { row: 1, column: 1 }, firstRowIsHeaders: false },
+      options: paste(1, 1),
       rows: [
         ['G', 'Acme'],
         ['1', 'Gamma'],
@@ -179,10 +268,10 @@ describe('importTable', () => {
       replaced: 1,
     },
     {
-      name: 'appends below the last row',
+      name: 'appends below the last row, from a CSV file',
       grid: TWO_TEXT,
       text: '2,Gamma',
-      options: { at: { row: 2, column: 0 }, firstRowIsHeaders: false },
+      options: { ...paste(2, 0), separator: COMMA },
       rows: [
         ['G', 'Acme'],
         ['1', 'Beta'],
@@ -207,7 +296,7 @@ describe('importTable', () => {
       name: 'the first row as headers is not written to the grid',
       grid: TWO_TEXT,
       text: 'Level\tTenant\n5\tZeta',
-      options: { at: { row: 0, column: 0 }, firstRowIsHeaders: true },
+      options: paste(0, 0, true),
       rows: [
         ['5', 'Zeta'],
         ['1', 'Beta'],
@@ -222,12 +311,18 @@ describe('importTable', () => {
   });
 
   it('returns the header row separately, trimmed', () => {
-    const result = importTable(TWO_TEXT, ' Level \t Tenant\n5\tZeta', {
-      at: { row: 0, column: 0 },
-      firstRowIsHeaders: true,
-    });
+    const result = importTable(TWO_TEXT, ' Level \t Tenant\n5\tZeta', paste(0, 0, true));
     expect(result.ok && result.headers).toEqual(['Level', 'Tenant']);
     expect(importTable(TWO_TEXT, 'a', AT_START)).toMatchObject({ ok: true, headers: null });
+  });
+
+  it('reports headers over 40 characters by place', () => {
+    const result = importTable(
+      TWO_TEXT,
+      `${'h'.repeat(40)}\t${'h'.repeat(41)}\nx`,
+      paste(0, 0, true),
+    );
+    expect(result.ok && result.summary.longHeaders).toEqual([{ index: 1, length: 41 }]);
   });
 
   it('does not change the grid it is given', () => {
@@ -248,57 +343,99 @@ describe('importTable', () => {
   });
 
   it('gives a new row an empty text cell and no arrow', () => {
-    const result = importTable(WITH_ARROW, 'Beta', {
-      at: { row: 1, column: 0 },
-      firstRowIsHeaders: false,
-    });
+    const result = importTable(WITH_ARROW, 'Beta', paste(1, 0));
     expect(result.ok && result.rows).toEqual([
       ['Acme', 'left'],
       ['Beta', 'none'],
     ]);
   });
 
-  it('counts the pasted columns past the last column, and leaves them out', () => {
-    const result = importTable(TWO_TEXT, 'a\tb\tc\td\ne', {
-      at: { row: 0, column: 1 },
-      firstRowIsHeaders: false,
-    });
+  it.each([
+    {
+      name: 'pasted columns past the last one',
+      grid: TWO_TEXT,
+      text: 'a\tb\tc\td\ne',
+      column: 1,
+      leftOut: 3,
+    },
+    {
+      name: 'empty cells past the last column',
+      grid: WITH_ARROW,
+      text: 'a\tleft\t\t\t',
+      column: 0,
+      leftOut: 0,
+    },
+    {
+      name: 'text after empty cells past the last column',
+      grid: WITH_ARROW,
+      text: 'a\tleft\t\tx',
+      column: 0,
+      leftOut: 2,
+    },
+  ])('counts $name as left out: $leftOut', ({ grid, text, column, leftOut }) => {
+    const result = importTable(grid, text, paste(0, column));
+    expect(result.ok && result.summary.columnsLeftOut).toBe(leftOut);
+  });
+
+  it('leaves out the cells past the last column', () => {
+    const result = importTable(TWO_TEXT, 'a\tb\tc\td\ne', paste(0, 1));
     expect(result.ok && result.rows).toEqual([
       ['G', 'a'],
       ['1', 'e'],
     ]);
-    expect(result.ok && result.summary.columnsLeftOut).toBe(3);
   });
 
   it('reports cells over 80 characters by place and keeps them whole', () => {
     const long = 'x'.repeat(81);
-    const result = importTable(TWO_TEXT, `${'y'.repeat(80)}\t${long}`, {
-      at: { row: 1, column: 0 },
-      firstRowIsHeaders: false,
-    });
+    const result = importTable(TWO_TEXT, `${'y'.repeat(80)}\t${long}`, paste(1, 0));
     expect(result.ok && result.rows[1]).toEqual(['y'.repeat(80), long]);
     expect(result.ok && result.summary.longCells).toEqual([{ row: 1, column: 1, length: 81 }]);
   });
 
   it.each([
-    { name: 'past 100 rows in total', rowsBefore: 90, at: 80, pasted: 21, ok: false },
-    { name: 'exactly 100 rows in total', rowsBefore: 90, at: 80, pasted: 20, ok: true },
-    { name: '101 pasted rows into an empty grid', rowsBefore: 0, at: 0, pasted: 101, ok: false },
-  ])('$name: ok is $ok', ({ rowsBefore, at, pasted, ok }) => {
+    { name: 'a tab from a quoted CSV cell', text: '"a\tb",ok', bad: true },
+    { name: 'a NUL', text: 'a\u0000b,ok', bad: true },
+    { name: 'a left-to-right mark', text: 'a\u200Eb,ok', bad: true },
+    { name: 'a line separator', text: 'a\u2028b,ok', bad: true },
+    { name: 'a lone surrogate', text: 'a\uD800b,ok', bad: true },
+    { name: 'accents and emoji', text: 'Café 🏢,ok', bad: false },
+  ])('reports a cell holding $name: $bad', ({ text, bad }) => {
+    const result = importTable(TWO_TEXT, text, { ...paste(0, 0), separator: COMMA });
+    expect(result.ok && result.summary.badCharacterCells).toEqual(
+      bad ? [{ row: 0, column: 0 }] : [],
+    );
+  });
+
+  it.each([
+    { name: 'past 100 rows in total', rowsBefore: 90, at: 80, pasted: 21, total: 101 },
+    { name: 'exactly 100 rows in total', rowsBefore: 90, at: 80, pasted: 20, total: null },
+    { name: '101 pasted rows into an empty grid', rowsBefore: 0, at: 0, pasted: 101, total: 101 },
+    { name: 'a grid already over 100 rows', rowsBefore: 103, at: 0, pasted: 1, total: 103 },
+  ])('$name', ({ rowsBefore, at, pasted, total }) => {
     const grid: DirectoryGrid = {
       columns: [{ kind: 'text', header: '' }],
       rows: Array.from({ length: rowsBefore }, () => ['a']),
     };
     const text = Array.from({ length: pasted }, (_, index) => `n${index}`).join('\n');
-    const result = importTable(grid, text, {
-      at: { row: at, column: 0 },
-      firstRowIsHeaders: false,
+    const result = importTable(grid, text, paste(at, 0));
+    expect(result.ok ? null : result.message).toBe(
+      total === null ? null : `That would make ${total} rows. A directory holds at most 100.`,
+    );
+  });
+
+  it.each([
+    { name: 'a negative row', row: -1, column: 0 },
+    { name: 'a row past the one below the last', row: 3, column: 0 },
+    { name: 'a fractional row', row: 0.5, column: 0 },
+    { name: 'NaN', row: Number.NaN, column: 0 },
+    { name: 'a negative column', row: 0, column: -1 },
+    { name: 'a column past the last', row: 0, column: 2 },
+  ])('refuses to start at $name', ({ row, column }) => {
+    const text = Array.from({ length: 200 }, () => 'x').join('\n');
+    expect(importTable(TWO_TEXT, text, paste(row, column))).toEqual({
+      ok: false,
+      message: 'Choose a cell in the grid to start from.',
     });
-    expect(result.ok).toBe(ok);
-    if (!result.ok)
-      expect(result.message).toBe(
-        `That would make ${at + pasted} rows. A directory holds at most 100.`,
-      );
   });
 
   it('refuses text with no rows in it', () => {
@@ -306,12 +443,7 @@ describe('importTable', () => {
       ok: false,
       message: 'There are no rows to add.',
     });
-    expect(
-      importTable(TWO_TEXT, 'Level\tTenant\n', {
-        at: { row: 0, column: 0 },
-        firstRowIsHeaders: true,
-      }),
-    ).toEqual({
+    expect(importTable(TWO_TEXT, 'Level\tTenant\n', paste(0, 0, true))).toEqual({
       ok: false,
       message: 'There are no rows to add.',
     });
@@ -319,6 +451,10 @@ describe('importTable', () => {
 });
 
 describe('readTableFile', () => {
+  // "Café,Renée" as Excel on Windows saves it, in Windows-1252 (é is 0xE9). Bytes 0x80 to 0x9F
+  // (’ is 0x92) are left out: Node's decoder reads them as Latin-1, where browsers follow the
+  // Encoding Standard.
+  const windows1252 = new Uint8Array([0x43, 0x61, 0x66, 0xe9, 0x2c, 0x52, 0x65, 0x6e, 0xe9, 0x65]);
   it.each([
     {
       name: 'a .csv file is comma-separated',
@@ -329,6 +465,16 @@ describe('readTableFile', () => {
       name: 'a .tsv file is tab-separated',
       file: new File(['Smith, Jones'], 'LIST.TSV'),
       result: { ok: true, text: 'Smith, Jones', separator: '\t' },
+    },
+    {
+      name: 'a UTF-8 file is read as UTF-8',
+      file: new File(['O’Brien,Café'], 'utf8.csv'),
+      result: { ok: true, text: 'O’Brien,Café', separator: ',' },
+    },
+    {
+      name: 'a Windows-1252 file is read as Windows-1252',
+      file: new File([windows1252], 'excel.csv'),
+      result: { ok: true, text: 'Café,Renée', separator: ',' },
     },
     {
       name: 'any other file is refused',
