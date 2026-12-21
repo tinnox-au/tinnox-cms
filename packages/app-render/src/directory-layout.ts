@@ -222,6 +222,8 @@ export function layoutDirectory(
       over(size * LINE_HEIGHT, slotHeight) ||
       over(taken, width) ||
       rows.some((row) => row.cut) ||
+      // The page marker wider than its room, even beside an empty header, is clipped.
+      (pageCount > 1 && over(marker(size), room)) ||
       header.cut ||
       title?.cut === true,
   };
@@ -245,8 +247,8 @@ type WidthsAt = (texts: readonly string[], sizes: readonly number[]) => readonly
 
 /**
  * `searchFontSize` for every text at once, run in step: each step measures every text still being
- * searched, each at its own size, in one call. An empty text fits at any size, however little
- * room it has, and is not measured.
+ * searched, each at its own size, in one call. An empty or blank text fits at any size, however
+ * little room it has, and is not measured.
  */
 function searchTextSizes(
   searches: readonly TextSearch[],
@@ -256,7 +258,7 @@ function searchTextSizes(
   const sized: SizedText[] = searches.map((search) => ({
     ...search,
     size: Math.max(floor, search.largest),
-    fits: search.text === '',
+    fits: search.text.trim() === '',
   }));
   /** Measures each of `list` at the size `at` gives it, and hands `then` whether it fits there. */
   const step = (
