@@ -512,6 +512,12 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'playlist picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'schedule picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'layout picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'directory column dialog, remove':
+    'A question about the editor’s draft, no write: the app is saved, in its states, by the editor.',
+  'directory column dialog, change kind':
+    'A question about the editor’s draft, no write: the app is saved, in its states, by the editor.',
+  'directory import dialog':
+    'Applies rows to the editor’s draft only, no write: the app is saved, in its states, by the editor.',
   'audit event dialog': 'Shows one event, no write.',
   'style guide: new playlist dialog': 'Development only; the real dialog is scanned in its states.',
   'style guide: push to screens dialog': 'Development only.',
