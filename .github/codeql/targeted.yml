@@ -2,17 +2,22 @@
 # SAST plan Phase 0 step 1): data from an HTTP request, traced across modules, into SQL text
 # (js/sql-injection), a file path (js/path-injection) or a request's destination
 # (js/request-forgery). The security-extended suite is the source, filtered to those three, so the
-# discovery run's alerts of other kinds stay in their own category.
+# discovery run's alerts of other kinds stay in their own category. TINNOX's own queries
+# (.github/codeql/queries, SAST plan Phase 1) follow, each listed in the filter too:
+# tinnox/player-request-destination, a player supervisor request whose destination comes from a
+# network answer or from a fetcher request that skipped its check (step 3).
 name: TINNOX targeted SAST
 disable-default-queries: true
 queries:
   - uses: security-extended
+  - uses: ./.github/codeql/queries/player-request-destination.ql
 query-filters:
   - include:
       id:
         - js/sql-injection
         - js/path-injection
         - js/request-forgery
+        - tinnox/player-request-destination
 # Production code only: tests, their helpers and fixtures, and generated output.
 paths-ignore:
   - '**/node_modules/**'

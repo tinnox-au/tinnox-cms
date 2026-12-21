@@ -1,8 +1,10 @@
 # Semantic SAST, report-only (SAST plan Phase 0 step 1). CodeQL reads the TypeScript and
 # JavaScript sources as they are (build-mode none) and traces data from an HTTP request across
 # modules and helpers, which the lint's local rules cannot. Every pull request and push to main
-# runs three queries: SQL text, file paths and request destinations built from request data
-# (.github/codeql/targeted.yml). Once a week, and when run by hand, it runs the whole
+# runs three stock queries: SQL text, file paths and request destinations built from request data
+# (.github/codeql/targeted.yml). It also runs TINNOX's own queries (.github/codeql/queries, SAST
+# plan Phase 1), for flows the stock ones do not see, and their tests. Once a week, and when run by
+# hand, it runs the whole
 # security-extended suite on main for discovery (.github/codeql/discovery.yml). The two upload
 # under separate categories, so neither closes the other's alerts.
 #
@@ -64,7 +66,8 @@ jobs:
             echo "config=./.github/codeql/targeted.yml" >> "$GITHUB_OUTPUT"
             echo "category=/sast/targeted" >> "$GITHUB_OUTPUT"
           fi
-      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      - id: init
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: javascript-typescript
           build-mode: none
@@ -94,3 +97,10 @@ jobs:
       - name: Hold the results against the baseline
         if: ${{ steps.queries.outputs.category == '/sast/targeted' }}
         run: npm run check:sast -- sarif/javascript.sarif
+      # Each TINNOX query on its planted flows (.github/codeql/queries/test): a query that stops
+      # seeing its flow, after a CodeQL update say, fails here instead of reading as no finding.
+      - name: Test TINNOX's queries
+        if: ${{ !cancelled() && steps.queries.outputs.category == '/sast/targeted' }}
+        env:
+          CODEQL: ${{ steps.init.outputs.codeql-path }}
+        run: '"$CODEQL" test run .github/codeql/queries/test'
