@@ -5,7 +5,9 @@
  * canvas is changed between tests and pushed again, so every shape is checked on the same page,
  * which must never report a CSP violation. Two tests then put a video in the band: a change of
  * canvas while the band is inside it (LYX-01), and a repair of the same publication after the
- * browser evicted it (LYX-02).
+ * browser evicted it (LYX-02). After them, a free layout of four zones with gaps between them and
+ * one zone inset on every side: the API accepts these, the band layouts never make them, and the
+ * planned canvas editor will (docs/portal-v2/layout-canvas-editor-plan.md, question 5).
  *
  * Geometry is computed here and not with the player's code: the zone rectangles are worked out
  * by hand, then scaled and turned as the page lays the canvas out. Layouts are made through the
@@ -19,6 +21,7 @@ import { encodePng } from '../support/png.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import { bandLayout, type MediaItem } from './support/operator.ts';
 import {
+  capturePixels,
   expectPhase,
   openPlayer,
   pairingCode,
@@ -375,7 +378,7 @@ test('a new band height moves the band, and the page never holds two canvases', 
   ).toBe(1);
 });
 
-/** The band's video layer, revealed and playing. */
+/** Zone 1's video layer (the band, or a column in a free layout), revealed and playing. */
 function bandVideo(): Promise<boolean> {
   return player.evaluate(() => {
     const video = document.querySelector(
@@ -528,6 +531,69 @@ test("assigning the image's playlist instead gives version 1 and takes the band 
     onScreen(PORTRAIT, { x: 0, y: 0, width: 1080, height: 1920 }),
     'the whole canvas',
   );
+});
+
+test('four zones with gaps between them, one inset: each plays in its box and the gaps are black', async () => {
+  // A free layout the contract allows and the band layouts never make: zones that touch neither
+  // each other nor the canvas edge. Gaps show black (docs/player-protocol-v1.md:313).
+  const landscape: Shape = { canvas: LANDSCAPE, contentRect: null, rotation: 0 };
+  await setShape(landscape);
+  await operator.api.replaceLayout(layoutId, {
+    name: LAYOUT_NAME,
+    zones: [
+      // The main zone, inset on every side.
+      { playlistId: mainPlaylist, x: 1_000, y: 1_000, width: 5_000, height: 5_000 },
+      // A column at the right edge, with a gap to its left; the band's video plays here.
+      { playlistId: bandPlaylist, x: 7_000, y: 0, width: 3_000, height: 10_000 },
+      // A strip along the bottom left, with a gap above it.
+      { playlistId: mainPlaylist, x: 0, y: 8_000, width: 5_000, height: 2_000 },
+      // A small square in the top left corner.
+      { playlistId: mainPlaylist, x: 0, y: 0, width: 500, height: 500 },
+    ],
+  });
+  await operator.api.assignLayout(displayId, layoutId);
+  const manifest = await pushAndAdopt();
+  expect(manifest.schemaVersion).toBe(5);
+  // Edges rounded from basis points of 1920 × 1080.
+  const zones: readonly Rect[] = [
+    { x: 192, y: 108, width: 960, height: 540 },
+    { x: 1344, y: 0, width: 576, height: 1080 },
+    { x: 0, y: 864, width: 960, height: 216 },
+    { x: 0, y: 0, width: 96, height: 54 },
+  ];
+  expect(manifest.zones?.map((zone) => zone.rect)).toEqual(zones);
+  await expectPhase(player, 'playing');
+
+  for (const [index, rect] of zones.entries()) {
+    await expectZone(index, onScreen(landscape, rect), `zone ${index + 1}`);
+  }
+  await expect
+    .poll(bandVideo, { message: 'the right column plays its video', timeout: 30_000 })
+    .toBe(true);
+
+  // In canvas pixels: the middle of three gaps, and the middle of the main zone's image.
+  const gaps: readonly Rect[] = [
+    { x: 1248, y: 378, width: 0, height: 0 }, // between the main zone and the right column
+    { x: 600, y: 54, width: 0, height: 0 }, // above the main zone
+    { x: 600, y: 756, width: 0, height: 0 }, // between the main zone and the bottom strip
+  ];
+  const mainCentre = onScreen(landscape, { x: 672, y: 378, width: 0, height: 0 });
+  await expect
+    .poll(
+      async () => {
+        const pixel = await capturePixels(player);
+        const dark = gaps.every((gap) => {
+          const { x, y } = onScreen(landscape, gap);
+          const [r, g, b] = pixel(Math.round(x), Math.round(y));
+          return r + g + b <= 24;
+        });
+        // The image is drawn in [160, 90, …]: the main zone is painted, not black.
+        const [red] = pixel(Math.round(mainCentre.x), Math.round(mainCentre.y));
+        return dark && red > 100;
+      },
+      { message: 'the gaps are black and the main zone shows its image', timeout: 30_000 },
+    )
+    .toBe(true);
 });
 
 test('the player saw no Content-Security-Policy violation while playing a layout', async () => {
