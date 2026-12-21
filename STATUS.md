@@ -74,7 +74,6 @@ None.
 | CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
 | CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
-| CMS-137 | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | - | 21 Dec |
 
 ## In review
@@ -85,6 +84,7 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
+| CMS-137 | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | Michael 21 Dec | #254 | 21 Dec |
 
 ## Done, last 14 days
 
