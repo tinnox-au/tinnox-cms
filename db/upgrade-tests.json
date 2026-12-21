@@ -128,6 +128,11 @@
       "file": "0029_licence_trials.sql",
       "test": "packages/db/test/migration-0029.integration.test.ts",
       "reason": "It changes no existing row: it replaces licence_grant's reason check with a list that keeps the five earlier reasons and adds trial, adds two checks that judge trials only (at most 5 screens, at most 32 days), one unique index over the trials that are not void, and one column grant, SELECT (reason) on licence_grant for tinnox_app. The test upgrades a database at 0028 seeded by every level, with licences of all five earlier reasons added, checks that no licence and no organisation changed, then judges the new constraints and index as the catalogue holds them and as they refuse rows, and what the runtime role can and cannot read or write of a licence."
+    },
+    {
+      "file": "0030_wayfinding_on_screens.sql",
+      "test": "packages/db/test/migration-0030.integration.test.ts",
+      "reason": "It changes no existing row: it replaces app_type_known and publication_manifest_shape with lists that keep every earlier app type and manifest version and add wayfinding and 7, and adds one empty table, publication_map_asset, with its guard, its immutability triggers, its tenant policy and SELECT and INSERT for tinnox_app. The test upgrades a database at 0029 seeded by every level (apps of every earlier type, publications of versions 1 to 6, published and draft map versions in two organisations), checks that no app, publication or publication_asset row changed and that both checks are validated, then judges the new table as the catalogue holds it and, as the runtime role, every row its guard takes and every row it refuses."
     }
   ]
 }

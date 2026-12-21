@@ -294,6 +294,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.publication.publication_idempotency_key_check': { reason: BOUND },
   'public.publication.publication_manifest_shape': { reason: SERVER_VALUE },
   'public.publication_asset.publication_asset_position_check': { reason: SERVER_VALUE },
+  'public.publication_map_asset.publication_map_asset_position_range': { reason: SERVER_VALUE },
 
   'public.schedule.schedule_description_length': { reason: LABEL },
   'public.schedule.schedule_name_length': { reason: LABEL },

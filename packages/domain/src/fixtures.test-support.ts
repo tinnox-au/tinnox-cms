@@ -256,6 +256,7 @@ export function route(maxItems = 200, maxRegions = 1): PublicationValidator {
     maxAssetBytes: 200 * 1024 * 1024,
     maxItems,
     webPages: true,
+    wayfinding: true,
   };
   return { capabilities: () => profile, validate: (draft) => checkCapabilities(draft, profile) };
 }

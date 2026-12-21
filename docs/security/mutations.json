@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "14a20cc05ee0682941d64d89ea15ed01dc2e8752a677ae7e27604e2995c15500"
+      "failedOn": "2026-12-21",
+      "digest": "9ea55a6838d27762434c2eacc780c3f70412828240836949628995d86b6eebf6"
     },
     {
       "id": "screen-isolation-off",
@@ -2038,6 +2038,25 @@
       "digest": "743913b0e5bdcfb71d707afb200dc5d789dfbd7e2144b704718a66f1db1eb0bf"
     },
     {
+      "id": "backup-map-bytes-unchecked",
+      "change": "The backup check no longer holds a published map's size and hash to the restored map document",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": "[ \"$MAP_WRONG\" = \"0\" ] && [ \"$MAP_ORPHANS\" = \"0\" ] || FAIL=1",
+          "replace": "[ \"$MAP_ORPHANS\" = \"0\" ] || FAIL=1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: a map on a screen (manifest version 7)"
+        }
+      ],
+      "failedOn": "2026-12-21",
+      "digest": "0721f3f753c72cbc43c5936dd9c23b39a97fc03b8019956a8bc950d8e2e39c59"
+    },
+    {
       "id": "backup-apps-as-files",
       "change": "The backup check counts every published item, apps included, as a stored file",
       "edits": [
@@ -2188,8 +2207,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "78bbe2f366a2eec53da861c929d8d33a8e2d53199ff74c81b8e80d49d0a8db3a"
+      "failedOn": "2026-12-21",
+      "digest": "8c239f27d37f37d9668264f31ffe52fdee134af1b74b5e1f90182ad3012949d1"
     },
     {
       "id": "schedule-playlist-key-without-org",

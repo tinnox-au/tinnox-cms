@@ -238,7 +238,7 @@ describe('web page settings and shapes', () => {
 describe('the web app type', () => {
   it('is a library type, not a built-in app', () => {
     expect(WEB_APP_TYPE).toBe('web');
-    expect(LIBRARY_APP_TYPES).toEqual([...APP_TYPES, 'web']);
+    expect(LIBRARY_APP_TYPES).toEqual([...APP_TYPES, 'web', 'wayfinding']);
     expect(APP_TYPES).not.toContain('web');
   });
 });

@@ -56,6 +56,7 @@ import { DOCUMENT } from './levels/seed-0022.ts';
 import { WEB_PAGE } from './levels/seed-0024.ts';
 import { CREATED_BY, LICENCES } from './levels/seed-0026.ts';
 import { CREATED_BY as TRIAL_CREATED_BY, TRIAL } from './levels/seed-0029.ts';
+import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -187,7 +188,7 @@ describe('the chain from 0004 to the newest migration', () => {
   it('accounts for every row: what the seeders planted and what 0012 wrote', async () => {
     expect(await counts(reader())).toEqual({
       alert_recipient: 2,
-      app: 2,
+      app: 3,
       audit_event: 8,
       display: 10,
       display_alert: 1,
@@ -215,10 +216,11 @@ describe('the chain from 0004 to the newest migration', () => {
       player_channel: 1,
       player_registration: 2,
       player_release: 2,
-      playlist: 4,
-      playlist_item: 4,
-      publication: 3,
+      playlist: 5,
+      playlist_item: 5,
+      publication: 4,
       publication_asset: 3,
+      publication_map_asset: 1,
       schedule: 1,
       schedule_event: 1,
       session: 3,
@@ -252,10 +254,44 @@ describe('the chain from 0004 to the newest migration', () => {
     const stored = await rows<{ id: string; display_id: string; manifest: unknown }>(
       'SELECT id, display_id, manifest FROM publication ORDER BY id',
     );
-    expect(stored.map((p) => p.id)).toEqual([A4.publication1, A4.publication2, A4.publication3]);
+    expect(stored.map((p) => p.id)).toEqual([
+      A4.publication1,
+      A4.publication2,
+      A4.publication3,
+      WAYFINDING_SCREEN.publication,
+    ]);
     for (const { id, display_id: displayId, manifest } of stored) {
+      // seed-0030's is held by the next test, with its map row.
+      if (id === WAYFINDING_SCREEN.publication) continue;
       expect(manifest, `publication ${id}`).toEqual(JSON.parse(manifestOf(id, displayId)));
     }
+  });
+
+  it('keeps the version 7 publication seed-0030 planted, tied to the map version it pins', async () => {
+    expect(
+      await rows(
+        `SELECT p.manifest ->> 'schemaVersion' AS version,
+                p.manifest -> 'assets' -> a.position ->> 'kind' AS kind,
+                p.manifest -> 'assets' -> a.position -> 'map' ->> 'assetId' AS listed,
+                a.map_version_id,
+                (p.manifest -> 'assets' -> a.position -> 'map' -> 'bytes') = to_jsonb(v.public_bytes)
+                  AND p.manifest -> 'assets' -> a.position -> 'map' ->> 'sha256'
+                    = encode(v.public_sha256, 'hex') AS same_bytes
+         FROM publication_map_asset a
+         JOIN publication p ON p.id = a.publication_id
+         JOIN wayfinding_map_version v ON v.id = a.map_version_id
+         WHERE a.publication_id = $1`,
+        [WAYFINDING_SCREEN.publication],
+      ),
+    ).toEqual([
+      {
+        version: '7',
+        kind: 'wayfinding',
+        listed: WAYFINDING_SCREEN.version,
+        map_version_id: WAYFINDING_SCREEN.version,
+        same_bytes: true,
+      },
+    ]);
   });
 
   it('leaves the catalogue of a fresh build of the newest migration', async () => {
@@ -622,8 +658,8 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        'SELECT playlist_id, media_id, media_is_page, page_exceptions FROM playlist_item WHERE playlist_id <> $1 ORDER BY playlist_id',
-        [WEB_PAGE.playlist],
+        'SELECT playlist_id, media_id, media_is_page, page_exceptions FROM playlist_item WHERE playlist_id <> ALL($1) ORDER BY playlist_id',
+        [[WEB_PAGE.playlist, WAYFINDING_SCREEN.playlist]],
       ),
     ).toEqual([
       {
@@ -655,6 +691,13 @@ describe('what each migration did to the seeded rows', () => {
           id: WEB_PAGE.app,
           type: 'web',
           fallback_media_id: A4.media,
+          fallback_media_is_page: false,
+        },
+        // seed-0030's Wayfinding app: no fallback, as every app but a web page.
+        {
+          id: WAYFINDING_SCREEN.app,
+          type: 'wayfinding',
+          fallback_media_id: null,
           fallback_media_is_page: false,
         },
       ].sort((a, b) => a.id.localeCompare(b.id)),

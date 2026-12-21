@@ -5,6 +5,7 @@ import {
   MANIFEST_SCHEMA_VERSION_V4,
   MANIFEST_SCHEMA_VERSION_V5,
   MANIFEST_SCHEMA_VERSION_V6,
+  MANIFEST_SCHEMA_VERSION_V7,
   manifestItemFiles,
   ManifestSchema,
   type Limits,
@@ -39,18 +40,23 @@ export function needsV2(draft: PublicationDraft): boolean {
     draft.workingHours !== null ||
     draft.items.some(
       (item) =>
-        item.kind !== 'app' && (item.availableFrom !== null || item.availableUntil !== null),
+        // An app and a map have no availability window.
+        item.kind !== 'app' &&
+        item.kind !== 'wayfinding' &&
+        (item.availableFrom !== null || item.availableUntil !== null),
     )
   );
 }
 
 /**
- * The oldest manifest version that carries the draft: 6 with a web item (CMS-18; with a layout,
- * a schedule or neither), else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2
- * option, else 1. So version 6 is written exactly when an item is a web item, and every other
- * screen keeps getting the version it got before.
+ * The oldest manifest version that carries the draft: 7 with a map (wayfinding step 3.1; with a
+ * layout, a schedule or neither, and with web items or none), else 6 with a web item (CMS-18),
+ * else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2 option, else 1. So version
+ * 7 is written exactly when an item is a map and version 6 exactly when one is a web item and
+ * none a map, and every other screen keeps getting the version it got before.
  */
-export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 {
+export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+  if (draft.items.some((item) => item.kind === 'wayfinding')) return MANIFEST_SCHEMA_VERSION_V7;
   if (draft.items.some((item) => item.kind === 'web')) return MANIFEST_SCHEMA_VERSION_V6;
   if (draft.zones !== null) return MANIFEST_SCHEMA_VERSION_V5;
   if (draft.schedule !== null) return MANIFEST_SCHEMA_VERSION_V4;
@@ -95,12 +101,15 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
   // shortcut: no per-player version negotiation; a v1 player keeps old content when v2 is needed. Add a schemaVersion signal on GET /player/manifest when a non-browser route ships.
   let candidate: unknown;
   if (version === MANIFEST_SCHEMA_VERSION) {
-    // Version 1 has no app or web items: manifestVersionFor gives 3 or 6 whenever there is one.
+    // Version 1 has no app, web or map items: manifestVersionFor gives 3, 6 or 7 whenever there
+    // is one.
     candidate = {
       ...header,
       schemaVersion: MANIFEST_SCHEMA_VERSION,
       assets: draft.items.flatMap((item) =>
-        item.kind === 'app' || item.kind === 'web' ? [] : [v1Asset(item)],
+        item.kind === 'app' || item.kind === 'web' || item.kind === 'wayfinding'
+          ? []
+          : [v1Asset(item)],
       ),
     };
   } else {
@@ -134,6 +143,19 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
             fallback: item.fallback === null ? null : { ...item.fallback },
             availableFrom: item.availableFrom,
             availableUntil: item.availableUntil,
+          };
+        }
+        // Only version 7 has maps: manifestVersionFor gives 7 whenever there is one.
+        if (item.kind === 'wayfinding') {
+          return {
+            kind: 'wayfinding',
+            appId: item.appId,
+            durationMs: item.durationMs,
+            map: { assetId: item.map.assetId, bytes: item.map.bytes, sha256: item.map.sha256 },
+            hereRef: item.hereRef,
+            facingDegrees: item.facingDegrees,
+            categories: [...item.categories],
+            code: item.code,
           };
         }
         return {
