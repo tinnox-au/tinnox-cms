@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { PushResponseSchema } from '@tinnox/contracts';
 import { withOrg } from '@tinnox/db/testing';
+import { MAX_MANIFEST_BYTES } from '@tinnox/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   appItem,
@@ -30,6 +31,13 @@ import {
   type TestApp,
   type TestOrg,
 } from './support.ts';
+
+const ORIGIN = 'https://dashboards.customer-site.com/';
+/**
+ * Path length of the boundary case's base address: 499 copies and one last item whose address is
+ * anything from ORIGIN to 2,048 characters bracket the cap (about 1.8 KB below to 0.3 KB above).
+ */
+const BASE_PATH_LENGTH = 1866;
 
 const TOO_LARGE = {
   path: 'playlist',
@@ -121,5 +129,80 @@ describe('a manifest over the database cap (CMS-142)', () => {
         detail: { displayId: display.id, reasons: ['manifest_too_large'], via: 'push' },
       },
     ]);
+  });
+
+  it('MAX_MANIFEST_BYTES is the cap of publication_manifest_shape as the database holds it', async () => {
+    const definition = await withOrg(t.pool, org.orgId, async (tx) => {
+      const { rows } = await tx.query<{ def: string }>(
+        `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+         WHERE conname = 'publication_manifest_shape' AND conrelid = 'public.publication'::regclass`,
+      );
+      return rows[0]?.def ?? '';
+    });
+    expect(/pg_column_size\(manifest\) <= (\d+)/.exec(definition)?.[1]).toBe(
+      String(MAX_MANIFEST_BYTES),
+    );
+  });
+
+  it('stores a manifest at the cap, measured as the check measures it, and refuses the next byte', async () => {
+    const page = await createWebPage(alice, { url: `${ORIGIN}${'b'.repeat(BASE_PATH_LENGTH)}` });
+    const withLast = async (extra: number) => {
+      const last = await createWebPage(alice, { url: `${ORIGIN}${'a'.repeat(extra)}` });
+      const playlist = await createPlaylist(alice, `Last address +${extra}`, [
+        ...Array.from({ length: 499 }, () => appItem(page.id, 10)),
+        appItem(last.id, 10),
+      ]);
+      const display = await createDisplay(alice, org, `Screen +${extra}`);
+      const response = await alice.fetch(`/api/playlists/${playlist}/publish`, {
+        method: 'POST',
+        headers: { 'idempotency-key': randomUUID() },
+        json: { displayId: display.id },
+      });
+      return { response, display };
+    };
+
+    // A base under the cap, published: its last item's address is the origin alone.
+    const first = await withLast(0);
+    expect(first.response.status).toBe(201);
+    const { manifest } = (await first.response.json()) as { manifest: unknown };
+
+    // The longest address for the last item that keeps the manifest at or under the cap, as the
+    // database measures the same document with only that address longer. Every other value
+    // that differs between publications (ids, the time) has a fixed length.
+    const fit = await withOrg(t.pool, org.orgId, async (tx) => {
+      const { rows } = await tx.query<{ extra: number; bytes: number }>(
+        `SELECT k AS extra,
+                pg_column_size(jsonb_set($1::jsonb, '{assets,499,url}', to_jsonb($2 || repeat('a', k)))) AS bytes
+         FROM generate_series(0, $3::int) AS k ORDER BY k`,
+        [JSON.stringify(manifest), ORIGIN, 2048 - ORIGIN.length],
+      );
+      return rows;
+    });
+    const under = fit.filter((row) => row.bytes <= MAX_MANIFEST_BYTES).at(-1);
+    if (under === undefined || under.extra === fit.length - 1) {
+      throw new Error(
+        `BASE_PATH_LENGTH no longer brackets the cap: ${JSON.stringify([fit[0], fit.at(-1)])}`,
+      );
+    }
+    // jsonb aligns its numbers, so a string one byte longer can add up to four bytes.
+    expect(MAX_MANIFEST_BYTES - under.bytes).toBeLessThanOrEqual(3);
+
+    const atCap = await withLast(under.extra);
+    expect(atCap.response.status).toBe(201);
+    const stored = await withOrg(t.pool, org.orgId, async (tx) => {
+      // Re-read through text: the stored value may be compressed, which the check never sees.
+      const { rows } = await tx.query<{ bytes: number }>(
+        `SELECT pg_column_size(manifest::text::jsonb) AS bytes FROM publication
+         WHERE org_id = app_org_id() AND display_id = $1`,
+        [atCap.display.id],
+      );
+      return rows[0]?.bytes;
+    });
+    expect(stored).toBe(under.bytes);
+
+    const over = await withLast(under.extra + 1);
+    const error = await expectError(over.response, 'publication_rejected');
+    expect(error.details).toEqual([TOO_LARGE]);
+    expect(await publications(over.display.id)).toBe(0);
   });
 });
