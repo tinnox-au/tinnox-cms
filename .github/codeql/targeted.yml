@@ -9,7 +9,9 @@
 # tinnox/media-tool-argument, an argument list of ffprobe, ffmpeg, pdfinfo or pdftoppm that holds
 # an upload's name or fields, request data, or what a parser read from the file (step 4);
 # tinnox/sql-text, request data in the statement given to a handle's query, through a helper in
-# another module, a forged SqlFragment or a query taken off its handle (step 5).
+# another module, a forged SqlFragment or a query taken off its handle (step 5);
+# tinnox/storage-path, an object key or a file path that holds an upload's name, request data or
+# a name from a network answer instead of a generated or checked name (step 6).
 name: TINNOX targeted SAST
 disable-default-queries: true
 queries:
@@ -17,6 +19,7 @@ queries:
   - uses: ./.github/codeql/queries/player-request-destination.ql
   - uses: ./.github/codeql/queries/media-tool-argument.ql
   - uses: ./.github/codeql/queries/sql-text.ql
+  - uses: ./.github/codeql/queries/storage-path.ql
 query-filters:
   - include:
       id:
@@ -26,6 +29,7 @@ query-filters:
         - tinnox/player-request-destination
         - tinnox/media-tool-argument
         - tinnox/sql-text
+        - tinnox/storage-path
 # Production code only: tests, their helpers and fixtures, and generated output.
 paths-ignore:
   - '**/node_modules/**'
