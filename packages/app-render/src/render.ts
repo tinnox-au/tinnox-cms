@@ -3,9 +3,11 @@ import type {
   ClockSettings,
   CountdownSettings,
   DateSettings,
+  DirectorySettings,
   QrSettings,
   TickerSettings,
 } from '@tinnox/contracts';
+import { directory } from './directory.ts';
 import { fitText } from './fit.ts';
 import { qrPath } from './qr.ts';
 import { clockText, countdownText, dateText } from './text.ts';
@@ -19,6 +21,11 @@ export interface AppEnv {
   reducedMotion: boolean;
   /** Called when the text starts or stops overflowing (portal preview warning). */
   onOverflow?(overflowing: boolean): void;
+  /**
+   * Portal preview only: the page of a paged directory to show, from 0 (past the last shows the
+   * last), in place of the clock's. The player never sets it.
+   */
+  page?: number;
 }
 
 export interface AppView {
@@ -38,9 +45,11 @@ const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium
 type Styles = Record<string, string>;
 
 /** The root's content box (inside its padding) and the sizes derived from its short side. */
-interface Box {
+export interface Box {
   width: number;
   height: number;
+  /** The root's own short side, padding included. */
+  short: number;
   /** Readability floor for any font size. */
   min: number;
   /**
@@ -52,7 +61,7 @@ interface Box {
   gap: number;
 }
 
-interface Ctx {
+export interface Ctx {
   readonly env: AppEnv;
   /** Lays the app out again, for example after its text changed length. */
   refit(): void;
@@ -61,7 +70,7 @@ interface Ctx {
 }
 
 /** A drawn app: `layout` sizes it for the box and returns true when text overflows. */
-interface Drawn {
+export interface Drawn {
   layout(box: Box): boolean;
   dispose?(): void;
 }
@@ -350,7 +359,22 @@ function build(root: HTMLElement, content: AppContent, ctx: Ctx): Drawn {
 
 /** Draws `content` into a new root element sized entirely from its own box. */
 export function renderApp(content: AppContent, env: AppEnv): AppView {
-  const { textColour, backgroundColour } = content.settings;
+  return mount(content.settings, env, (root, ctx) => build(root, content, ctx));
+}
+
+/**
+ * Draws a directory. `renderApp` draws it once the type joins `AppContent` (slice 1d of CMS-142,
+ * docs/portal-v2/directory-app-plan.md section 10.1), which makes this one redundant.
+ */
+export function renderDirectory(settings: DirectorySettings, env: AppEnv): AppView {
+  return mount(settings, env, (root, ctx) => directory(root, settings, ctx));
+}
+
+function mount(
+  { textColour, backgroundColour }: { textColour: string; backgroundColour: string },
+  env: AppEnv,
+  draw: (root: HTMLElement, ctx: Ctx) => Drawn,
+): AppView {
   const root = div({
     position: 'absolute',
     inset: '0',
@@ -392,7 +416,7 @@ export function renderApp(content: AppContent, env: AppEnv): AppView {
       run();
     },
   };
-  const drawn = build(root, content, ctx);
+  const drawn = draw(root, ctx);
 
   let resolveReady!: () => void;
   const ready = new Promise<void>((resolve) => (resolveReady = resolve));
@@ -408,6 +432,7 @@ export function renderApp(content: AppContent, env: AppEnv): AppView {
     box = {
       width: width - 2 * gap,
       height: height - 2 * gap,
+      short,
       min: short / 12,
       last: short / 24,
       gap,
