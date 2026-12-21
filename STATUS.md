@@ -589,13 +589,12 @@ from: CMS-112
 from: CMS-112
 
 **Notes**
-- 19 Dec: Step 2.1 (migration 0027: the map tables and the link lookup) is up for review as PR 214. Steps 2.2 to 2.8 are not started.
-- 19 Dec: Step 2.1 is merged (PR 214), with its Opus review and fixes. Next: steps 2.2 (operator routes) and 2.3 (the public route).
-- 19 Dec: Step 2.3 (the public route POST /map/v1/open, its limits and its counts) is up for review as PR 215, not merged; its Opus review is running. Michael accepted its four allow-list entries the same day.
-- 19 Dec: 19 Dec: Step 2.2 (the operator routes for maps, versions, import, publish, withdraw and links; keys map.write, map.publish, map.link) is up for review as PR 216, not merged; its Fable review of tenant isolation and audit is next.
-- 19 Dec: Step 2.3 (PR 215): the Opus review found no Critical or High; Michael agreed its Medium and six smaller points, which are fixed and pushed. PR 215 waits for Michael to merge.
-- 19 Dec: Step 2.2 (PR 216): Fable's review found no Critical or High and five findings, all fixed on the PR (refused imports audited, retitle needs map.publish, publish licence and switch refusals audited, one check per organisation, link rate limit); not merged.
-- 19 Dec: Step 2.3 (PR 215): the Opus re-check of the fixes found no Critical or High. Its one Medium (about ten addresses can still use up a link's ceiling) is for step 2.7 to register as a T29 residual, on Michael's word.
+- 21 Dec: Notes condensed on Michael's word. The full record is docs/wayfinding-plan.md, sections 14.9 to 14.17.
+- 21 Dec: Steps 2.1 to 2.8 are merged. 2.1 migration 0027 (PR 214); 2.2 operator routes (PR 216); 2.3 the public route (PR 215); 2.4 portal pages (PR 221, PR 225); 2.5 the page through the link (PR 220); 2.6 the edge and the image (PR 226).
+- 21 Dec: Also merged: 2.7 threats, controls, residuals and the journey (PR 232); the review records of 2.2, 2.4 and 2.5 (PR 243); 2.8 the review of the whole phase and its fix to the publish dialog (PR 246); the small items the reviews left (PR 250).
+- 21 Dec: Every step was reviewed by a model other than its builder; every Critical, High and Medium finding is fixed. Michael accepted residuals RES-140 to RES-143 on 20 Dec (review 19 Mar 2027). The whole-phase review (2.8) was Fable's alone, by reading.
+- 21 Dec: Not done: the test site map.test.tinnox-one.com.au is not deployed (Michael's, from CloudShell; plan section 14.11 gives the steps), so nothing has run on a real host or a real phone (Safari, iPhone and Android untried).
+- 21 Dec: Open with Michael: public links after a licence ends; a live probe of the built edge image in CI; the production host name (W10); a lawyer's read of the privacy texts.
 
 ### CMS-117
 from: CMS-112
