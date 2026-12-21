@@ -2787,7 +2787,7 @@
       "change": "The app renderer writes text through innerHTML",
       "edits": [
         {
-          "file": "packages/app-render/src/render.ts",
+          "file": "packages/app-render/src/dom.ts",
           "find": "  if (text !== undefined) el.textContent = text;",
           "replace": "  if (text !== undefined) el.innerHTML = text;"
         }
@@ -2798,8 +2798,8 @@
           "title": "[B9.2] app-render build checks"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "5b5f6204716fa39dd5f695f1dac41d6134d8f75df1bb8c5556691e0c58be854b"
+      "failedOn": "2026-12-21",
+      "digest": "332ab3930f01c8925770b3048ff57d7c6f244ae99faf1ebad3f6c5e47aec9bdd"
     },
     {
       "id": "heartbeat-unknown-keys",

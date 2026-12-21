@@ -31,6 +31,30 @@ const ARROW_TURNS: ReadonlyMap<string, number> = new Map([
   ['up-right', -45],
 ]);
 
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/**
+ * Cuts the text of `el`, in the DOM and laid out, to the longest start that fits with an
+ * ellipsis, and puts the whole text in its title. The ellipsis is text, not `text-overflow`,
+ * which the stylesheet scan refuses inline (FCU-03, scripts/lib/stylesheet-scan.ts).
+ */
+function ellipsize(el: HTMLElement): void {
+  if (el.scrollWidth <= el.clientWidth) return;
+  const text = el.textContent;
+  const parts = [...GRAPHEMES.segment(text)].map((g) => g.segment);
+  const show = (n: number) => (el.textContent = `${parts.slice(0, n).join('').trimEnd()}…`);
+  let lo = 0;
+  let hi = parts.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    show(mid);
+    if (el.scrollWidth <= el.clientWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  show(lo);
+  el.title = text;
+}
+
 function part<T extends Element>(el: T, name: string): T {
   el.setAttribute('data-part', name);
   return el;
@@ -114,6 +138,16 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
   let override: number | undefined;
   let fade: Animation | null = null;
   let reported = '';
+  /** Texts the layout cuts, ellipsized once they are in the DOM (`cutPending`). */
+  let pending: HTMLElement[] = [];
+  const cutLater = <T extends HTMLElement>(el: T, cut: boolean): T => {
+    if (cut) pending.push(el);
+    return el;
+  };
+  const cutPending = (): void => {
+    for (const el of pending) ellipsize(el);
+    pending = [];
+  };
 
   const page = (l: DirectoryLayout): number =>
     directoryPage(l.pageCount, s.pageSeconds, ctx.env.now(), override);
@@ -121,17 +155,17 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
   /** A cell as wide as its column; its text gets an ellipsis only when the layout says it is cut. */
   const cell = (l: DirectoryLayout, index: number, cut = false): HTMLDivElement => {
     const kind = s.columns[index]?.kind;
-    return div({
+    const el = div({
       flex: 'none',
       'box-sizing': 'border-box',
       width: px(l.columns[index] ?? 0),
       padding: `0 ${px(DIRECTORY_CELL_PADDING_EM * l.size)}`,
       'white-space': 'nowrap',
       overflow: 'hidden',
-      'text-overflow': cut ? 'ellipsis' : 'clip',
       // The level lines up by its last digit (tabular digits); the arrow sits in the middle.
       'text-align': kind === 'arrow' ? 'center' : index === wide ? 'left' : 'right',
     });
+    return cutLater(el, cut);
   };
 
   /**
@@ -169,15 +203,17 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       'title',
     );
     bar.append(
-      div(
-        {
-          'min-width': '0',
-          'white-space': 'nowrap',
-          overflow: 'hidden',
-          'font-size': px(title.size),
-          'text-overflow': title.cut ? 'ellipsis' : 'clip',
-        },
-        s.title,
+      cutLater(
+        div(
+          {
+            'min-width': '0',
+            'white-space': 'nowrap',
+            overflow: 'hidden',
+            'font-size': px(title.size),
+          },
+          s.title,
+        ),
+        title.cut,
       ),
     );
     return bar;
@@ -197,15 +233,12 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       }
       // The wide header shares its cell with the page marker, in the room the layout kept for it.
       setStyles(el, { display: 'flex', 'align-items': 'baseline' });
-      const text = div(
-        {
-          flex: '1 1 0',
-          'min-width': '0',
-          overflow: 'hidden',
-          'font-size': px(l.header.size),
-          'text-overflow': l.header.cut ? 'ellipsis' : 'clip',
-        },
-        column.header,
+      const text = cutLater(
+        div(
+          { flex: '1 1 0', 'min-width': '0', overflow: 'hidden', 'font-size': px(l.header.size) },
+          column.header,
+        ),
+        l.header.cut,
       );
       el.append(text);
       if (l.pageCount > 1) {
@@ -259,6 +292,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
     if (p === shown) return;
     shown = p;
     drawPage(drawn, p);
+    cutPending();
     fade?.cancel();
     // The text fades in; the stripes stay.
     fade = ctx.env.reducedMotion
@@ -285,6 +319,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       bands.push(headerRow(l));
       drawPage(l, shown);
       table.replaceChildren(...bands, slots);
+      cutPending();
 
       const fit: DirectoryFit = {
         pageCount: l.pageCount,

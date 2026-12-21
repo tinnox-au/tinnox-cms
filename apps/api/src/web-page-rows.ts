@@ -34,7 +34,9 @@ export const WEB_PAGE_COLUMNS = `a.id, a.name, a.description, a.settings, a.fall
 export const IS_WEB_PAGE = `a.type = '${WEB_APP_TYPE}'`;
 /**
  * The rows of `app a` that are built-in apps (`APP_TYPES`, a directory included): what the Apps
- * routes read and change. Named, not "not a web page", so a map (`wayfinding`, 0030) is left out.
+ * routes read and change. Named, not "not a web page", so a map (`wayfinding`, 0030) is left out:
+ * hardening, since no route writes a map row yet. A map's playlist kind and DTO are the wayfinding
+ * routes slice's: `has_app` and `loadPlaylistDto` in routes/playlists.ts do not handle maps yet.
  */
 export const IS_BUILT_IN_APP = `a.type IN (${APP_TYPES.map((type) => `'${type}'`).join(', ')})`;
 

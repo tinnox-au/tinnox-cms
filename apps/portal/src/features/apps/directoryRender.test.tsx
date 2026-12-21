@@ -191,8 +191,14 @@ describe('renderApp, a directory: example (b) on a portrait 1080 x 1920 box', ()
       1920,
     );
     const name = part(view, 'slot')[0]!.children[1] as HTMLElement;
-    expect(name.textContent).toBe(long);
-    expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
+    // The ellipsis is text, not `text-overflow` (the stylesheet scan, FCU-03): the longest start
+    // of the name that fits with it, and the whole name as the title.
+    const shown = name.textContent;
+    expect(shown.endsWith('…')).toBe(true);
+    expect(long.startsWith(shown.slice(0, -1))).toBe(true);
+    expect(shown.length).toBeGreaterThan(1);
+    expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+    expect(name.title).toBe(long);
     expect(onOverflow).toHaveBeenLastCalledWith(true);
   });
 
