@@ -2,7 +2,6 @@ import { DIRECTORY_TEXT_SIZE_SHARES, type DirectorySettings } from '@tinnox/cont
 import {
   DIRECTORY_ARROW_EM,
   DIRECTORY_CELL_PADDING_EM,
-  DIRECTORY_LINE_HEIGHT,
   directoryPage,
   layoutDirectory,
   type DirectoryInput,
@@ -11,6 +10,7 @@ import {
   type MeasureText,
 } from './directory-layout.ts';
 import { div, px, setStyles, svg, type Styles } from './dom.ts';
+import { LINE_HEIGHT } from './fit.ts';
 import type { Box, Ctx, DirectoryFit, Drawn } from './render.ts';
 
 /**
@@ -58,8 +58,8 @@ function arrow(direction: string, size: number): SVGSVGElement | null {
 }
 
 /**
- * One hidden element holding a line per text: each size is set once on it, and every width is
- * read after a single layout. `clear` empties it once a layout is done.
+ * One hidden element holding a line per text, each at its own size: every width is read after a
+ * single layout. `clear` empties it once a layout is done.
  */
 function measurer(parent: HTMLElement): { measure: MeasureText; clear(): void } {
   const probe = div({
@@ -72,24 +72,27 @@ function measurer(parent: HTMLElement): { measure: MeasureText; clear(): void } 
   probe.setAttribute('aria-hidden', 'true');
   parent.append(probe);
   let lines: readonly string[] = [];
+  let cells: HTMLDivElement[] = [];
   return {
-    measure(texts, size) {
+    measure(texts, sizes) {
       if (texts !== lines) {
         lines = texts;
-        probe.replaceChildren(...texts.map((text) => div({ width: 'max-content' }, text)));
+        cells = texts.map((text) => div({ width: 'max-content' }, text));
+        probe.replaceChildren(...cells);
       }
-      probe.style.setProperty('font-size', px(size));
+      cells.forEach((line, i) => line.style.setProperty('font-size', px(sizes[i] ?? 0)));
       // The used width, with its fraction and in layout pixels: getBoundingClientRect would
       // include the transform the player rotates its stage with.
       // A root with no box (detached, or display:none) gives no px width: 0, as if every text
       // fitted, rather than NaN; its next resize lays it out again.
-      return [...probe.children].map((line) => {
+      return cells.map((line) => {
         const width = parseFloat(getComputedStyle(line).width);
         return Number.isFinite(width) ? width : 0;
       });
     },
     clear() {
       lines = [];
+      cells = [];
       probe.replaceChildren();
     },
   };
@@ -149,7 +152,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
         'align-items': 'baseline',
         'box-sizing': 'border-box',
         height: px(l.slotHeight),
-        'padding-top': px(Math.max(0, (l.slotHeight - DIRECTORY_LINE_HEIGHT * l.size) / 2)),
+        'padding-top': px(Math.max(0, (l.slotHeight - LINE_HEIGHT * l.size) / 2)),
         overflow: 'hidden',
         'font-size': px(l.size),
         ...colours,
@@ -229,7 +232,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
             // A box one line tall, at the top of the line, with the arrow in its middle.
             setStyles(el, {
               'align-self': 'flex-start',
-              height: px(DIRECTORY_LINE_HEIGHT * l.size),
+              height: px(LINE_HEIGHT * l.size),
               display: 'flex',
               'align-items': 'center',
               'justify-content': 'center',

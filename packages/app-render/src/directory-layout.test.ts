@@ -3,8 +3,18 @@
 import { describe, expect, it } from 'vitest';
 import { directoryPage, layoutDirectory, type DirectoryInput } from './directory-layout.ts';
 
-const measure = (texts: readonly string[], px: number): number[] =>
-  texts.map((text) => text.length * 0.5 * px);
+const measure = (texts: readonly string[], sizes: readonly number[]): number[] =>
+  texts.map((text, i) => text.length * 0.5 * (sizes[i] ?? 0));
+
+/** The fake measure, with each call's texts and sizes kept. */
+function recorder() {
+  const calls: { texts: readonly string[]; sizes: readonly number[] }[] = [];
+  const record = (texts: readonly string[], sizes: readonly number[]): number[] => {
+    calls.push({ texts, sizes });
+    return measure(texts, sizes);
+  };
+  return { calls, record };
+}
 
 const LEVELS: DirectoryInput['columns'] = [
   { kind: 'text', header: 'LVL' },
@@ -154,7 +164,7 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
   });
 
   it('measures each text once per size, and a long name alone at the sizes of its own search', () => {
-    const calls: { texts: readonly string[]; px: number }[] = [];
+    const { calls, record } = recorder();
     const long = 'x'.repeat(60);
     const layout = layoutDirectory(
       directory({
@@ -166,22 +176,23 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
         ],
       }),
       SQUARE,
-      (texts, px) => {
-        calls.push({ texts, px });
-        return measure(texts, px);
-      },
+      record,
     );
     expect(layout.rows[1]!.size).toBeLessThan(layout.size);
-    const pairs = calls.flatMap(({ texts, px }) => texts.map((text) => `${String(px)} ${text}`));
+    const pairs = calls.flatMap(({ texts, sizes }) =>
+      texts.map((text, i) => `${String(sizes[i])} ${text}`),
+    );
     expect(new Set(pairs).size).toBe(pairs.length);
     // After the first size, the name's own search measures nothing else.
-    const after = calls.filter((call) => call.px !== layout.size && call.texts.includes(long));
+    const after = calls.filter(
+      (call) => !call.sizes.includes(layout.size) && call.texts.includes(long),
+    );
     expect(after.length).toBeGreaterThan(0);
     for (const call of after) expect(call.texts).toEqual([long]);
   });
 
   it('measures every text the table needs in one call per size, and no arrow', () => {
-    const calls: { texts: readonly string[]; px: number }[] = [];
+    const { calls, record } = recorder();
     layoutDirectory(
       directory({
         title: 'CARLOW',
@@ -192,16 +203,14 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
         ],
       }),
       SQUARE,
-      (texts, px) => {
-        calls.push({ texts, px });
-        return measure(texts, px);
-      },
+      record,
     );
     // The table's search: every text at each size, in one call; the title's own search: the title.
     const table = calls.filter((call) => call.texts.length > 1);
     expect(table.length).toBeGreaterThan(0);
-    expect(new Set(table.map((call) => call.px)).size).toBe(table.length);
-    for (const { texts } of table) {
+    expect(new Set(table.map((call) => call.sizes[0])).size).toBe(table.length);
+    for (const { texts, sizes } of table) {
+      expect(new Set(sizes).size).toBe(1);
       expect([...texts].sort()).toEqual(
         ['', '1 / 1', '1', 'Acme', 'Birch', 'CARLOW', 'LVL', 'TENANTS'].sort(),
       );
@@ -317,8 +326,10 @@ describe('layoutDirectory: the cut text', () => {
 
   it('cuts whole graphemes', () => {
     const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
-    const graphemeMeasure = (texts: readonly string[], px: number): number[] =>
-      texts.map((text) => [...new Intl.Segmenter().segment(text)].length * 0.5 * px);
+    const graphemeMeasure = (texts: readonly string[], sizes: readonly number[]): number[] =>
+      texts.map(
+        (text, i) => [...new Intl.Segmenter().segment(text)].length * 0.5 * (sizes[i] ?? 0),
+      );
     expect(cutText(`${'x'.repeat(40)}${family.repeat(5)}`, graphemeMeasure)).toBe(
       `${'x'.repeat(40)}…`,
     );
@@ -344,14 +355,16 @@ describe('layoutDirectory: the cut text', () => {
   it('gets an ellipsis when it is too long by under a pixel', () => {
     // 41 characters are 512.5 px; 0.3 px more than the 517.5 px of room for this name alone.
     const name = 'x'.repeat(42);
-    const row = cutRow(name, (texts, px) =>
-      texts.map((text) => (text === name && px === 25 ? 517.8 : text.length * 0.5 * px)),
+    const row = cutRow(name, (texts, sizes) =>
+      texts.map((text, i) =>
+        text === name && sizes[i] === 25 ? 517.8 : text.length * 0.5 * (sizes[i] ?? 0),
+      ),
     );
     expect(row).toEqual({ size: 25, cut: true, text: `${'x'.repeat(40)}…` });
   });
 
   it('searches every cut text together, one measure call per step', () => {
-    const calls: { texts: readonly string[]; px: number }[] = [];
+    const { calls, record } = recorder();
     const names = Array.from(
       { length: 100 },
       (_, i) => `${String(i).padStart(3, '0')}${'x'.repeat(77)}`,
@@ -359,16 +372,73 @@ describe('layoutDirectory: the cut text', () => {
     const layout = layoutDirectory(
       directory({ textSize: 0.5, rowSlots: 10, rows: names.map((name, i) => [String(i), name]) }),
       SQUARE,
-      (texts, px) => {
-        calls.push({ texts, px });
-        return measure(texts, px);
-      },
+      record,
     );
     expect(layout.rows.every((row) => row.cut)).toBe(true);
     const cutting = calls.filter((call) => call.texts.some((text) => text.endsWith('…')));
     // 80 graphemes: at most 7 halvings, each one call with every row still being searched.
     expect(cutting.length).toBeLessThanOrEqual(7);
     expect(cutting[0]!.texts).toHaveLength(100);
+  });
+
+  it('shrinks every long name in one search, one measure call per step', () => {
+    const { calls, record } = recorder();
+    // 23 to 37 characters: each shrinks to its own size, all above the floor.
+    const names = Array.from(
+      { length: 100 },
+      (_, i) => `${String(i).padStart(3, '0')}${'x'.repeat(20 + (i % 15))}`,
+    );
+    const layout = layoutDirectory(
+      directory({
+        textSize: 0.5,
+        rowSlots: 3,
+        // No wide header: the page marker leaves it no room.
+        columns: [LEVELS[0]!, { kind: 'text', header: '' }],
+        rows: names.map((name, i) => [String(i), name]),
+      }),
+      SQUARE,
+      record,
+    );
+    expect(layout.rows.every((row) => !row.cut && row.size < layout.size)).toBe(true);
+    // The table at its one size, then ten halvings with every name: not ten calls a name.
+    expect(calls).toHaveLength(11);
+    for (const call of calls.slice(1)) expect(call.texts).toHaveLength(100);
+  });
+
+  it('never cuts an empty name or header, however little room the wide column has', () => {
+    // 'LVL' cells of 13 characters take 862.5 of 920 px at 115 px: 57.5 px, under 1 em of
+    // padding, are left for the wide column.
+    const layout = layoutDirectory(
+      directory({
+        textSize: 0.5,
+        rowSlots: 3,
+        columns: [LEVELS[0]!, { kind: 'text', header: '' }],
+        rows: [['x'.repeat(13), '']],
+      }),
+      SQUARE,
+      measure,
+    );
+    expect(layout.size).toBe(115);
+    expect(layout.rows).toEqual([{ size: 115, cut: false }]);
+    expect(layout.header).toEqual({ size: 115, cut: false });
+    expect(layout.overflow).toBe(false);
+
+    // Beside a page marker wider than the column, too.
+    const paged = layoutDirectory(
+      directory({
+        textSize: 0.5,
+        rowSlots: 1,
+        columns: [LEVELS[0]!, { kind: 'text', header: '' }],
+        rows: [
+          ['1', 'Acme'],
+          ['2', 'Birch'],
+        ],
+      }),
+      SQUARE,
+      measure,
+    );
+    expect(paged.marker).toBeGreaterThan(paged.columns[1]!);
+    expect(paged.header.cut).toBe(false);
   });
 });
 

@@ -8,7 +8,7 @@ import type {
 } from '@tinnox/contracts';
 import { directory } from './directory.ts';
 import { div, px, setStyles, svg } from './dom.ts';
-import { fitText } from './fit.ts';
+import { fitText, LINE_HEIGHT } from './fit.ts';
 import { qrPath } from './qr.ts';
 import { clockText, countdownText, dateText } from './text.ts';
 import { wallToEpoch } from './zone.ts';
@@ -370,7 +370,7 @@ export function renderApp(content: AppContent, env: AppEnv): AppView {
     color: textColour,
     'font-family': FONT,
     'font-weight': '700',
-    'line-height': '1.15',
+    'line-height': String(LINE_HEIGHT),
     'font-variant-numeric': 'tabular-nums',
   });
   let box: Box | null = null;
