@@ -82,6 +82,8 @@ describe('organisation isolation through the API', () => {
     wayfindingMapId: string;
     wayfindingVersionId: string;
     wayfindingLinkId: string;
+    /** A Wayfinding app (CMS-117) on that map, standing at its public place `entry`. */
+    wayfindingAppId: string;
     player: PairedPlayer;
   }
   let a: World;
@@ -202,6 +204,19 @@ describe('organisation isolation through the API', () => {
         json: { label: 'Isolation link', startRef: null },
       }),
     );
+    const wayfindingAppId = await created(
+      await operator.fetch('/api/wayfinding/apps', {
+        method: 'POST',
+        json: {
+          name: 'Isolation map app',
+          mapId: wayfindingMapId,
+          hereRef: 'entry',
+          facingDegrees: 0,
+          categories: [],
+          linkId: wayfindingLinkId,
+        },
+      }),
+    );
     return {
       displayId: display.id,
       mediaId: media.id,
@@ -222,6 +237,7 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId,
       wayfindingVersionId,
       wayfindingLinkId,
+      wayfindingAppId,
       player,
     };
   }
@@ -234,7 +250,7 @@ describe('organisation isolation through the API', () => {
     orgB = await createOrg('Isolation B');
     await switchWebPages(orgA, true);
     await switchWebPages(orgB, true);
-    // Wayfinding on for both (CMS-116), so each has a map, a version and a link.
+    // Wayfinding on for both (CMS-116), so each has a map, a version, a link and an app (CMS-117).
     await switchWayfinding(orgA, true);
     await switchWayfinding(orgB, true);
     alice = await signIn(t, orgA);
@@ -267,6 +283,7 @@ describe('organisation isolation through the API', () => {
       playlistId: string;
       appId: string;
       webPageId: string;
+      wayfindingAppId: string;
       scheduleId: string;
       layoutId: string;
       emergencyId: string;
@@ -283,6 +300,7 @@ describe('organisation isolation through the API', () => {
       `/api/playlists/${ids.playlistId}`,
       `/api/apps/${ids.appId}`,
       `/api/web-pages/${ids.webPageId}`,
+      `/api/wayfinding/apps/${ids.wayfindingAppId}`,
       `/api/schedules/${ids.scheduleId}`,
       `/api/layouts/${ids.layoutId}`,
       `/api/emergency-messages/${ids.emergencyId}`,
@@ -295,6 +313,7 @@ describe('organisation isolation through the API', () => {
       playlistId: unknown,
       appId: unknown,
       webPageId: unknown,
+      wayfindingAppId: unknown,
       scheduleId: unknown,
       layoutId: unknown,
       emergencyId: unknown,
@@ -403,6 +422,7 @@ describe('organisation isolation through the API', () => {
       '/api/folders',
       '/api/apps',
       '/api/web-pages',
+      '/api/wayfinding/apps',
       '/api/schedules',
       '/api/layouts',
       '/api/playlists',
@@ -433,6 +453,7 @@ describe('organisation isolation through the API', () => {
         a.displayTagId,
         a.appId,
         a.webPageId,
+        a.wayfindingAppId,
         a.scheduleId,
         a.layoutId,
         a.inviteId,
@@ -453,9 +474,11 @@ describe('organisation isolation through the API', () => {
         '/api/displays',
         '/api/displays/status',
         '/api/push',
-        // One app and one web page each: neither list holds the other's kind of row (CMS-18).
+        // One app, one web page and one Wayfinding app each: no list holds another's kind of
+        // row (CMS-18, CMS-117).
         '/api/apps',
         '/api/web-pages',
+        '/api/wayfinding/apps',
         '/api/schedules',
         '/api/layouts',
         '/api/members',
@@ -1011,6 +1034,7 @@ describe('organisation isolation through the API', () => {
       readonly wayfindingMapId: string;
       readonly wayfindingVersionId: string;
       readonly wayfindingLinkId: string;
+      readonly wayfindingAppId: string;
     }
     // A 400 says only that something in the body was refused: the details it must carry prove the
     // refusal came from the reference lookup and not from a body that no longer parses.
@@ -1063,6 +1087,7 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId: a.wayfindingMapId,
       wayfindingVersionId: a.wayfindingVersionId,
       wayfindingLinkId: a.wayfindingLinkId,
+      wayfindingAppId: a.wayfindingAppId,
     };
     const unknown = Object.fromEntries(
       Object.keys(foreign).map((key) => [key, randomUUID()]),
@@ -1115,6 +1140,13 @@ describe('organisation isolation through the API', () => {
     // A web page's fallback image that is not a ready image of the caller's library (CMS-18).
     const FALLBACK_REFUSED: Details = [
       { path: 'fallbackMediaId', message: 'Choose a ready image from your library.' },
+    ];
+    // A Wayfinding app's map or link that is not a fit one of the caller's (CMS-117).
+    const MAP_REFUSED: Details = [
+      { path: 'mapId', message: 'Choose one of your maps that is published.' },
+    ];
+    const LINK_REFUSED: Details = [
+      { path: 'linkId', message: 'Choose a link of this map that is not revoked.' },
     ];
     const probes = (...list: Probe[]): CrossOrgCase => ({ probes: list });
     const none = (reason: string): CrossOrgCase => ({ none: reason });
@@ -1424,6 +1456,85 @@ describe('organisation isolation through the API', () => {
         notFound(
           (x) => as('POST', `/api/wayfinding/links/${x.wayfindingLinkId}/revoke`),
           NOT_FOUND('The link'),
+        ),
+      ),
+
+      // Wayfinding apps (CMS-117): the row in the path, and the map and link a body names. A
+      // built-in app or a web page is no Wayfinding app here.
+      'GET /api/wayfinding/apps': none(LIST),
+      'POST /api/wayfinding/apps': probes(
+        invalid(MAP_REFUSED, (x) =>
+          as('POST', '/api/wayfinding/apps', {
+            name: 'mine',
+            mapId: x.wayfindingMapId,
+            hereRef: 'entry',
+            facingDegrees: 0,
+            categories: [],
+            linkId: null,
+          }),
+        ),
+        invalid(LINK_REFUSED, (x) =>
+          as('POST', '/api/wayfinding/apps', {
+            name: 'mine',
+            mapId: b.wayfindingMapId,
+            hereRef: 'entry',
+            facingDegrees: 0,
+            categories: [],
+            linkId: x.wayfindingLinkId,
+          }),
+        ),
+      ),
+      'GET /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.wayfindingAppId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.appId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.webPageId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+      ),
+      'PATCH /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.wayfindingAppId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.appId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.webPageId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        invalid(MAP_REFUSED, (x) =>
+          as('PATCH', `/api/wayfinding/apps/${b.wayfindingAppId}`, {
+            mapId: x.wayfindingMapId,
+            linkId: null,
+          }),
+        ),
+        invalid(LINK_REFUSED, (x) =>
+          as('PATCH', `/api/wayfinding/apps/${b.wayfindingAppId}`, {
+            linkId: x.wayfindingLinkId,
+          }),
+        ),
+      ),
+      'DELETE /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.wayfindingAppId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.appId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.webPageId}`),
+          NOT_FOUND('The Wayfinding app'),
         ),
       ),
 

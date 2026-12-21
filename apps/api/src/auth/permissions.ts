@@ -197,6 +197,15 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   [`PATCH ${ROUTES.webPagePattern}`]: write(all('content.write'), 'active', 'app.update'),
   [`DELETE ${ROUTES.webPagePattern}`]: write(all('content.delete'), 'always', 'app.delete'),
 
+  // Wayfinding apps (CMS-117): app rows of the type `wayfinding`, a map on a screen, audited
+  // through the app actions with `{ type: 'wayfinding' }` and field names. The list, the read and
+  // the delete answer while the organisation's switch is off; POST and PATCH are refused then.
+  [`GET ${ROUTES.wayfindingApps}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingApps}`]: write(all('content.write'), 'active', 'app.create'),
+  [`GET ${ROUTES.wayfindingAppPattern}`]: read(all('org.read')),
+  [`PATCH ${ROUTES.wayfindingAppPattern}`]: write(all('content.write'), 'active', 'app.update'),
+  [`DELETE ${ROUTES.wayfindingAppPattern}`]: write(all('content.delete'), 'always', 'app.delete'),
+
   [`GET ${ROUTES.schedules}`]: read(all('org.read')),
   [`POST ${ROUTES.schedules}`]: write(all('content.write'), 'active', 'schedule.create'),
   [`GET ${ROUTES.schedulePattern}`]: read(all('org.read')),

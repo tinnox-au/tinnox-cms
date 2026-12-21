@@ -7,8 +7,9 @@
 // The screen works out the directory's walking times and arrows itself, from the map it holds
 // (Michael, 21 December 2026): a push carries no route, and the server finds none.
 import { z } from 'zod';
-import { AppIdSchema, Sha256HexSchema, UuidSchema } from './ids.ts';
+import { AppIdSchema, Sha256HexSchema, UtcTimestampSchema, UuidSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
+import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
 import {
   WAYFINDING_V2_CATEGORIES,
   WAYFINDING_V2_LIMITS,
@@ -55,6 +56,86 @@ export const WayfindingScreenSettingsSchema = z
   })
   .strict();
 export type WayfindingScreenSettings = z.infer<typeof WayfindingScreenSettingsSchema>;
+
+/** A UUID in a request body, in lower case, as IdParamSchema gives a path's. */
+const BodyIdSchema = UuidSchema.transform((id) => id.toLowerCase());
+
+/** The field names a Wayfinding app has, as `app.update`'s detail lists them. Never a value. */
+export const WAYFINDING_APP_FIELDS = [
+  'name',
+  'description',
+  'mapId',
+  'hereRef',
+  'facingDegrees',
+  'categories',
+  'linkId',
+] as const;
+export type WayfindingAppField = (typeof WAYFINDING_APP_FIELDS)[number];
+
+/** A Wayfinding app as the API returns it to every member who can read content (`org.read`). */
+export const WayfindingAppDtoSchema = z
+  .object({
+    id: AppIdSchema,
+    name: z.string(),
+    description: DescriptionSchema.nullable(),
+    ...WayfindingScreenSettingsSchema.shape,
+    /** Live playlists that contain the app. */
+    usageCount: z.number().int().nonnegative(),
+    createdAt: UtcTimestampSchema,
+    updatedAt: UtcTimestampSchema,
+  })
+  .strict();
+export type WayfindingAppDto = z.infer<typeof WayfindingAppDtoSchema>;
+
+/** `GET /api/wayfinding/apps`. */
+export const WayfindingAppListResponseSchema = z
+  .object({ items: z.array(WayfindingAppDtoSchema).max(ABSOLUTE.maxListItems) })
+  .strict();
+export type WayfindingAppListResponse = z.infer<typeof WayfindingAppListResponseSchema>;
+
+const wayfindingAppInput = {
+  name: NameSchema,
+  description: DescriptionInputSchema,
+  mapId: BodyIdSchema,
+  hereRef: WayfindingRefSchema,
+  facingDegrees: WayfindingFacingSchema,
+  categories: WayfindingDirectoryCategoriesSchema,
+  linkId: BodyIdSchema.nullable(),
+};
+
+/**
+ * `POST /api/wayfinding/apps` (`content.write`) answers 201 with the `WayfindingAppDto`. The map
+ * is one of the organisation's own with a published version, the place one of its public part,
+ * and the link, when there is one, a link of that map that is not revoked: anything else is
+ * answered 400 with the same sentence whatever the id, so an answer never says that an id
+ * exists elsewhere.
+ */
+export const WayfindingAppCreateSchema = z
+  .object({ ...wayfindingAppInput, description: DescriptionInputSchema.optional() })
+  .strict();
+export type WayfindingAppCreate = z.infer<typeof WayfindingAppCreateSchema>;
+
+/**
+ * `PATCH /api/wayfinding/apps/:id`: at least one field; the map, the place and the link are
+ * judged together as the edit leaves them. `DELETE` answers 409 `app_in_use` while a live
+ * playlist contains the app.
+ */
+export const WayfindingAppPatchSchema = z
+  .object(wayfindingAppInput)
+  .partial()
+  .strict()
+  .refine((patch) => Object.keys(patch).length > 0, { message: 'send at least one field' });
+export type WayfindingAppPatch = z.infer<typeof WayfindingAppPatchSchema>;
+
+/**
+ * The details of the three audit rows of a Wayfinding app (`AuditEventShapes`' `app.*`): the
+ * type and the names of the fields that changed, never a value.
+ */
+export interface WayfindingAppAuditDetails {
+  readonly 'app.create': { readonly type: WayfindingAppType };
+  readonly 'app.update': { readonly fields: readonly WayfindingAppField[] };
+  readonly 'app.delete': { readonly type: WayfindingAppType };
+}
 
 /**
  * The map a wayfinding item draws: the public document of one published version, as the bytes the

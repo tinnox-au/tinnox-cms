@@ -36,6 +36,7 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWayfindingApp,
   createWayfindingMap,
   createWebPage,
   expectError,
@@ -56,6 +57,7 @@ import {
   switchWayfinding,
   switchWebPages,
   uploadBytes,
+  wayfindingAppBody,
   wayfindingTestMap,
   type Operator,
   type TestApp,
@@ -91,6 +93,8 @@ interface Ids {
   readonly wayfindingMapId: string;
   readonly wayfindingVersionId: string;
   readonly wayfindingLinkId: string;
+  /** A Wayfinding app (CMS-117) on that map. */
+  readonly wayfindingAppId: string;
 }
 
 const unknownIds = (): Ids => ({
@@ -111,6 +115,7 @@ const unknownIds = (): Ids => ({
   wayfindingMapId: randomUUID(),
   wayfindingVersionId: randomUUID(),
   wayfindingLinkId: randomUUID(),
+  wayfindingAppId: randomUUID(),
 });
 
 /** One organisation's content, arranged while it was licensed. */
@@ -252,6 +257,19 @@ const ACTIVE: Readonly<Record<string, Send>> = {
       method: 'POST',
       json: { label: 'Gate 2', startRef: null },
     }),
+  'POST /api/wayfinding/apps': (o, x) =>
+    o.fetch('/api/wayfinding/apps', {
+      method: 'POST',
+      json: wayfindingAppBody(
+        { mapId: x.wayfindingMapId, linkId: x.wayfindingLinkId },
+        { name: 'Gate app 2' },
+      ),
+    }),
+  'PATCH /api/wayfinding/apps/:id': (o, x) =>
+    o.fetch(`/api/wayfinding/apps/${x.wayfindingAppId}`, {
+      method: 'PATCH',
+      json: { name: 'Renamed' },
+    }),
 };
 
 /**
@@ -340,7 +358,13 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
     204,
     (o, x) => o.fetch(`/api/alert-recipients/${x.recipientId}`, { method: 'DELETE' }),
   ],
-  // The map's withdrawal and its link's revocation before the map is deleted (CMS-116).
+  // The Wayfinding app before the map it names (CMS-117), then the map's withdrawal and its
+  // link's revocation before the map is deleted (CMS-116).
+  [
+    'DELETE /api/wayfinding/apps/:id',
+    204,
+    (o, x) => o.fetch(`/api/wayfinding/apps/${x.wayfindingAppId}`, { method: 'DELETE' }),
+  ],
   [
     'POST /api/wayfinding/maps/:id/withdraw',
     200,
@@ -398,6 +422,7 @@ const OWN_READS: Readonly<Record<string, keyof World>> = {
   'GET /api/wayfinding/maps/:id/versions': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/links': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions/:versionId/document': 'wayfindingMapId',
+  'GET /api/wayfinding/apps/:id': 'wayfindingAppId',
 };
 
 /** `200`, or `<status> <code>` of the error the answer carries. */
@@ -543,6 +568,11 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
       json: { label: 'Gate', startRef: null },
     }),
   );
+  const wayfindingApp = await createWayfindingApp(
+    owner,
+    { mapId: wayfindingMapId, linkId: wayfindingLinkId },
+    { name: 'Gate app' },
+  );
   return {
     siteId: org.siteId,
     displayId: display.id,
@@ -561,6 +591,7 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
     wayfindingMapId,
     wayfindingVersionId,
     wayfindingLinkId,
+    wayfindingAppId: wayfindingApp.id,
     spareDisplayId: spare.id,
     publishedPlaylistId,
   };
@@ -607,7 +638,7 @@ beforeAll(async () => {
   ] as const) {
     const org = await createOrg(name);
     await switchWebPages(org, true);
-    // Wayfinding on too (CMS-116), so each has a map, a version and a link.
+    // Wayfinding on too (CMS-116), so each has a map, a version, a link and an app (CMS-117).
     await switchWayfinding(org, true);
     const owner = await signIn(t, org);
     const world = await arrangeWorld(org, owner);
@@ -632,7 +663,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     const writes = registeredRoutes(t.app)
       .filter((route) => operator.has(route) && !route.startsWith('GET '))
       .sort();
-    expect(writes).toHaveLength(49);
+    expect(writes).toHaveLength(52);
     const cases = [...Object.keys(ACTIVE), ...ALWAYS.map(([route]) => route), ...ROUTE].sort();
     expect(cases, 'a write row with no case here, or a case with no row').toEqual(writes);
     const ruleOf = (route: string): string => {
@@ -672,7 +703,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     'answers every read of a %s organisation exactly as an active organisation’s: reads are never refused for a licence',
     async (which) => {
       const { owner } = which === 'fresh' ? fresh : lapsed;
-      expect(READS).toHaveLength(40);
+      expect(READS).toHaveLength(42);
       const wrong: string[] = [];
       for (const [method, pattern] of READS) {
         const path = pattern

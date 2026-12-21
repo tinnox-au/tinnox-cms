@@ -26,6 +26,7 @@ import {
   LAYOUT_UNITS,
   LayoutDtoSchema,
   ScheduleDtoSchema,
+  WayfindingAppDtoSchema,
   WebPageDtoSchema,
   type AppContent,
   type ApiError,
@@ -39,6 +40,7 @@ import {
   type Role,
   type ScheduleDto,
   type ScheduleEventInput,
+  type WayfindingAppDto,
   type WebPageDto,
 } from '@tinnox/contracts';
 import {
@@ -1266,6 +1268,79 @@ export async function importWayfindingVersion(
   if (response.status !== 201)
     throw new Error(`map import failed: ${response.status} ${await response.text()}`);
   return ((await response.json()) as { id: string }).id;
+}
+
+/** A published map with one link that starts nowhere: what a Wayfinding app names. */
+export interface PublishedWayfindingMap {
+  readonly mapId: string;
+  readonly versionId: string;
+  readonly linkId: string;
+  readonly token: string;
+}
+
+/**
+ * Creates a map of `operator`'s organisation, imports wayfindingTestMap, publishes it and makes
+ * one link. The organisation's wayfinding switch must be on.
+ */
+export async function publishedWayfindingMap(
+  operator: Operator,
+  name = 'Campus map',
+): Promise<PublishedWayfindingMap> {
+  const mapId = await createWayfindingMap(operator, { name });
+  const versionId = await importWayfindingVersion(operator, mapId);
+  const published = await operator.fetch(`/api/wayfinding/maps/${mapId}/publish`, {
+    method: 'POST',
+    json: { versionId, replacesVersionId: null, confirmation: 'public_and_safe_1' },
+  });
+  if (published.status !== 200)
+    throw new Error(`map publish failed: ${published.status} ${await published.text()}`);
+  const made = await createWayfindingLink(operator, mapId);
+  return { mapId, versionId, linkId: made.id, token: made.token };
+}
+
+/** Creates a link of the map that starts nowhere and returns its id and token. */
+export async function createWayfindingLink(
+  operator: Operator,
+  mapId: string,
+): Promise<{ id: string; token: string }> {
+  const response = await operator.fetch(`/api/wayfinding/maps/${mapId}/links`, {
+    method: 'POST',
+    json: { label: 'Lobby screen', startRef: null },
+  });
+  if (response.status !== 201)
+    throw new Error(`link create failed: ${response.status} ${await response.text()}`);
+  return (await response.json()) as { id: string; token: string };
+}
+
+/** A valid Wayfinding app body for `map`: the screen stands at the public place `entry`. */
+export function wayfindingAppBody(
+  map: Pick<PublishedWayfindingMap, 'mapId' | 'linkId'>,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> {
+  return {
+    name: 'Lobby map',
+    mapId: map.mapId,
+    hereRef: 'entry',
+    facingDegrees: 90,
+    categories: ['food'],
+    linkId: map.linkId,
+    ...overrides,
+  };
+}
+
+/** Creates a Wayfinding app through the API and returns it. The switch must be on. */
+export async function createWayfindingApp(
+  operator: Operator,
+  map: Pick<PublishedWayfindingMap, 'mapId' | 'linkId'>,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Promise<WayfindingAppDto> {
+  const response = await operator.fetch('/api/wayfinding/apps', {
+    method: 'POST',
+    json: wayfindingAppBody(map, overrides),
+  });
+  if (response.status !== 201)
+    throw new Error(`Wayfinding app create failed: ${response.status} ${await response.text()}`);
+  return WayfindingAppDtoSchema.parse(await response.json());
 }
 
 /** Creates a web page through the API and returns it. The switches must be on. */

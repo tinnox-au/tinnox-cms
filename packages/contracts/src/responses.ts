@@ -70,6 +70,7 @@ import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './st
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
 import { WayfindingOpenResponseSchema } from './wayfinding-map.ts';
 import { WayfindingMapV2Schema } from './wayfinding-v2.ts';
+import { WayfindingAppDtoSchema, WayfindingAppListResponseSchema } from './wayfinding-screen.ts';
 import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
 import {
   WayfindingLinkDtoSchema,
@@ -185,6 +186,12 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`GET ${ROUTES.webPagePattern}`]: json(WebPageDtoSchema),
   [`PATCH ${ROUTES.webPagePattern}`]: json(WebPageDtoSchema),
   [`DELETE ${ROUTES.webPagePattern}`]: noContent,
+
+  [`GET ${ROUTES.wayfindingApps}`]: json(WayfindingAppListResponseSchema),
+  [`POST ${ROUTES.wayfindingApps}`]: json(WayfindingAppDtoSchema),
+  [`GET ${ROUTES.wayfindingAppPattern}`]: json(WayfindingAppDtoSchema),
+  [`PATCH ${ROUTES.wayfindingAppPattern}`]: json(WayfindingAppDtoSchema),
+  [`DELETE ${ROUTES.wayfindingAppPattern}`]: noContent,
 
   [`GET ${ROUTES.schedules}`]: json(ScheduleListResponseSchema),
   [`POST ${ROUTES.schedules}`]: json(ScheduleDtoSchema),
