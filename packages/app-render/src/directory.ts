@@ -77,7 +77,12 @@ function measurer(parent: HTMLElement): { measure: MeasureText; clear(): void } 
       probe.style.setProperty('font-size', px(size));
       // The used width, with its fraction and in layout pixels: getBoundingClientRect would
       // include the transform the player rotates its stage with.
-      return [...probe.children].map((line) => parseFloat(getComputedStyle(line).width));
+      // A root with no box (detached, or display:none) gives no px width: 0, as if every text
+      // fitted, rather than NaN; its next resize lays it out again.
+      return [...probe.children].map((line) => {
+        const width = parseFloat(getComputedStyle(line).width);
+        return Number.isFinite(width) ? width : 0;
+      });
     },
     clear() {
       lines = [];

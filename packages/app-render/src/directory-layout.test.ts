@@ -153,7 +153,34 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
     expect(layout.columns[2]).toBeCloseTo(2120, 9);
   });
 
-  it('measures every text it needs once per size, in one call, and no arrow', () => {
+  it('measures each text once per size, and a long name alone at the sizes of its own search', () => {
+    const calls: { texts: readonly string[]; px: number }[] = [];
+    const long = 'x'.repeat(60);
+    const layout = layoutDirectory(
+      directory({
+        textSize: 0.5,
+        rows: [
+          ['1', 'Acme'],
+          ['2', long],
+          ['3', 'Birch'],
+        ],
+      }),
+      SQUARE,
+      (texts, px) => {
+        calls.push({ texts, px });
+        return measure(texts, px);
+      },
+    );
+    expect(layout.rows[1]!.size).toBeLessThan(layout.size);
+    const pairs = calls.flatMap(({ texts, px }) => texts.map((text) => `${String(px)} ${text}`));
+    expect(new Set(pairs).size).toBe(pairs.length);
+    // After the first size, the name's own search measures nothing else.
+    const after = calls.filter((call) => call.px !== layout.size && call.texts.includes(long));
+    expect(after.length).toBeGreaterThan(0);
+    for (const call of after) expect(call.texts).toEqual([long]);
+  });
+
+  it('measures every text the table needs in one call per size, and no arrow', () => {
     const calls: { texts: readonly string[]; px: number }[] = [];
     layoutDirectory(
       directory({
@@ -170,11 +197,17 @@ describe('layoutDirectory: one text size (section 4.2)', () => {
         return measure(texts, px);
       },
     );
-    expect(new Set(calls.map((call) => call.px)).size).toBe(calls.length);
-    for (const { texts } of calls) {
+    // The table's search: every text at each size, in one call; the title's own search: the title.
+    const table = calls.filter((call) => call.texts.length > 1);
+    expect(table.length).toBeGreaterThan(0);
+    expect(new Set(table.map((call) => call.px)).size).toBe(table.length);
+    for (const { texts } of table) {
       expect([...texts].sort()).toEqual(
         ['', '1 / 1', '1', 'Acme', 'Birch', 'CARLOW', 'LVL', 'TENANTS'].sort(),
       );
+    }
+    for (const { texts } of calls.filter((call) => call.texts.length === 1)) {
+      expect(texts).toEqual(['CARLOW']);
     }
   });
 

@@ -347,6 +347,14 @@ describe('renderDirectory: pages (decision Q6 a)', () => {
     expect(marker(view)).toBe('1 / 3');
   });
 
+  it('ignores a chosen page once disposed', async () => {
+    const view = await draw(LONG, {}, 1080, 1080);
+    view.dispose();
+    view.setPage(1);
+    expect(marker(view)).toBe('1 / 3');
+    expect(view.element.getAnimations({ subtree: true })).toHaveLength(0);
+  });
+
   it('stops its timer on dispose', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const view = await draw(LONG, {}, 1080, 1080);

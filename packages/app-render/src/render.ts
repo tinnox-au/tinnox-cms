@@ -25,7 +25,9 @@ export interface AppEnv {
   /**
    * Portal preview only, for its page buttons and its note on long names: a directory's pages
    * and the rows (from 0) whose name is drawn smaller than the rest or cut. Called after a layout
-   * when any of it changed. The player sets none.
+   * when any of it changed. The player sets none. Each mount reports afresh, so a consumer that
+   * keeps the result in state must compare it by value or keep `content` stable, or it loops
+   * through remounts; and a remount drops a `setPage` override, which the preview re-applies.
    */
   onDirectoryLayout?(layout: DirectoryFit): void;
 }
@@ -445,6 +447,8 @@ function mount(
       observer.disconnect();
       drawn.dispose?.();
     },
-    setPage: (page) => drawn.setPage?.(page),
+    setPage(page) {
+      if (!disposed) drawn.setPage?.(page);
+    },
   };
 }

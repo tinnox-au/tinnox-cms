@@ -105,25 +105,32 @@ export function layoutDirectory(
   });
   const textList = [...texts];
   const bySize = new Map<number, Map<string, number>>();
-  const measured = (text: string, px: number): number => {
+  // The table's search needs every text at each size it tries; the searches of one name, the
+  // wide header or the title only theirs, so `all` is false there.
+  const measured = (text: string, px: number, all = false): number => {
     let widths = bySize.get(px);
     if (widths === undefined) {
-      const found = measure(textList, px);
-      widths = new Map(textList.map((t, i) => [t, found[i] ?? 0]));
+      widths = new Map();
       bySize.set(px, widths);
     }
-    return widths.get(text) ?? 0;
+    const known = widths.get(text);
+    if (known !== undefined) return known;
+    const seen = widths;
+    const list = !all ? [text] : seen.size === 0 ? textList : textList.filter((t) => !seen.has(t));
+    const found = measure(list, px);
+    list.forEach((t, i) => seen.set(t, found[i] ?? 0));
+    return seen.get(text) ?? 0;
   };
   const marker = (px: number): number =>
-    pageCount === 1 ? 0 : measured(markerText, px) + pad * px;
+    pageCount === 1 ? 0 : measured(markerText, px, true) + pad * px;
   const content = (index: number, px: number): number => {
     let most = 0;
     const column = input.columns[index];
-    if (column !== undefined) most = measured(column.header, px);
+    if (column !== undefined) most = measured(column.header, px, true);
     // The page marker sits in the header row, beside the wide column's header.
     if (index === wide) most += marker(px);
     if (column?.kind === 'arrow') most = Math.max(most, DIRECTORY_ARROW_EM * px);
-    else for (const row of input.rows) most = Math.max(most, measured(row[index] ?? '', px));
+    else for (const row of input.rows) most = Math.max(most, measured(row[index] ?? '', px, true));
     return most + pad * px;
   };
   const narrow = (px: number): number =>
