@@ -6,10 +6,16 @@
 # security-extended suite on main for discovery (.github/codeql/discovery.yml). The two upload
 # under separate categories, so neither closes the other's alerts.
 #
+# The targeted run is then held against the expiring baseline, docs/security/sast-baseline.json
+# (npm run check:sast, plan step 2). It fails on a result without an entry, an entry past its
+# date or matching no result, a CodeQL error or warning, a rule that did not run, or a missing
+# SARIF file, so a broken scan never reads as green. A dismissal in the Security tab does not
+# count.
+#
 # Report-only: no ruleset requires it, and Deploy's guard reads ci.yml only, so it stays out of
 # ci.yml until its findings are triaged and a subset is promoted to a required job (plan step 7).
-# Its results are code scanning alerts in the Security tab, and each run's SARIF file, kept 14
-# days.
+# Until then a red run blocks nothing. Its results are code scanning alerts in the Security tab,
+# and each run's SARIF file, kept 14 days.
 name: Semantic SAST
 
 on:
@@ -67,8 +73,8 @@ jobs:
         with:
           category: ${{ steps.queries.outputs.category }}
           output: sarif
-      # The run's SARIF file, which a later step of the plan reads (an expiring baseline that fails
-      # closed on a missing file). It lists each rule that ran and each result with its data flow.
+      # The run's SARIF file, which check:sast reads below. It lists each rule that ran and each
+      # result with its data flow.
       - name: Keep the SARIF file
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -77,3 +83,14 @@ jobs:
           path: sarif/
           if-no-files-found: warn
           retention-days: 14
+      # The expiring baseline, on the targeted run only: the discovery run is for triage.
+      - if: ${{ steps.queries.outputs.category == '/sast/targeted' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: ${{ steps.queries.outputs.category == '/sast/targeted' }}
+        run: npm ci
+      - name: Hold the results against the baseline
+        if: ${{ steps.queries.outputs.category == '/sast/targeted' }}
+        run: npm run check:sast -- sarif/javascript.sarif
