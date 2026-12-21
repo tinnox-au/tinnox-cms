@@ -62,7 +62,7 @@ import {
 import type { FastifyRequest } from 'fastify';
 import {
   changeAsOperator,
-  LICENCE_REQUIRED_MESSAGES,
+  licenceRequiredMessage,
   type ConstraintAnswers,
 } from './auth/permissions.ts';
 import type { AppContext } from './context.ts';
@@ -1194,11 +1194,17 @@ export async function createPublication(
  */
 export function licenceIssuesOf(
   state: LicenceState,
+  trial: boolean,
   path: 'playlist' | 'schedule' | 'layout',
 ): PublishIssue[] {
   if (state === 'active') return [];
   return [
-    { index: null, code: 'licence_required', message: LICENCE_REQUIRED_MESSAGES[state], path },
+    {
+      index: null,
+      code: 'licence_required',
+      message: licenceRequiredMessage(state, trial),
+      path,
+    },
   ];
 }
 
@@ -1241,7 +1247,7 @@ export async function readLicenceIssuesFor(
   path: 'playlist' | 'schedule' | 'layout',
 ): Promise<PublishIssue[]> {
   const parking = await readParking(tx, ctx.now());
-  const refused = licenceIssuesOf(parking.state.state, path);
+  const refused = licenceIssuesOf(parking.state.state, parking.state.trial, path);
   return refused.length > 0 ? refused : parkedIssues(parking, displayId, path);
 }
 

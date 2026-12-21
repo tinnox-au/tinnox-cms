@@ -5,7 +5,11 @@ import { startApp, type AppDependencies } from './app.ts';
 import { parseFragment } from './core/fragment.ts';
 import type { PageLoad } from './platform/page-source.ts';
 
-export function start(load: PageLoad, development: boolean): void {
+export function start(
+  load: PageLoad,
+  development: boolean,
+  overrides: Partial<AppDependencies> = {},
+): void {
   // Every element of index.html that has an id, made as that tag with the same id and `hidden`
   // (the app finds all it needs by id; markup is not parsed from a string here).
   document.body.replaceChildren(
@@ -29,6 +33,8 @@ export function start(load: PageLoad, development: boolean): void {
     wakeLock: { request: () => undefined },
     createMapView: () => null,
     clock: Date.now,
+    restart: () => undefined,
+    ...overrides,
   };
   startApp(deps);
 }

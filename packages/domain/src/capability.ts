@@ -84,6 +84,20 @@ export function checkCapabilities(
   draft.items.forEach((item, entry) => {
     // shortcut: every route is the browser route, which draws apps; add apps to CapabilityProfile when a route that cannot draw them ships.
     if (item.kind === 'app') return;
+    if (item.kind === 'wayfinding') {
+      // A route without maps refuses one by construction, as a route without web pages refuses a
+      // web item. The organisation's switch is the playlist rule's. The map is no media file: it
+      // has no type, fit or pixel size for the route to judge, and its size has its own limit.
+      if (!profile.wayfinding) {
+        const at = draft.positions?.[entry] ?? entry;
+        issues.push({
+          index: at,
+          code: 'wayfinding_not_enabled',
+          message: `Item ${at + 1} is a map, which ${route} cannot show.`,
+        });
+      }
+      return;
+    }
     if (item.kind === 'web') {
       // A route without web pages refuses a web item by construction (CMS-18 section 3.6). The
       // switches are the playlist rule's, and the one-zone rule is planLayoutPublication's.

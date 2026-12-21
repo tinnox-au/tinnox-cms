@@ -60,7 +60,6 @@ describe('the image check', () => {
       product: IMAGE_PRODUCT,
       environment: ORIGIN,
       variant: 'field',
-      trustDevelopmentRoot: false,
     });
     expect(result.refusal).toBeNull();
     expect(result.lines).toEqual([
@@ -71,7 +70,7 @@ describe('the image check', () => {
     ]);
   });
 
-  it('refuses a development root in a field image (RES-110) and takes it in a test image', async () => {
+  it('refuses a development root in a field image and takes it in a test image', async () => {
     const factory = await builtTree();
     const trust = await trustDir(developmentTrust());
     const field = await checkImage({
@@ -80,10 +79,9 @@ describe('the image check', () => {
       product: IMAGE_PRODUCT,
       environment: ORIGIN,
       variant: 'field',
-      trustDevelopmentRoot: false,
     });
-    expect(field.refusal).toMatch(
-      /development root, which a field image refuses unless tinnox\.trust_development_root is y/,
+    expect(field.refusal).toBe(
+      'roots.json holds a development root, which a field image refuses: give the roots of hardware keys (infra/player-image/trust/README.md)',
     );
     const test = await checkImage({
       trustDir: trust,
@@ -91,46 +89,9 @@ describe('the image check', () => {
       product: IMAGE_PRODUCT,
       environment: ORIGIN,
       variant: 'test',
-      trustDevelopmentRoot: false,
     });
     expect(test.refusal).toBeNull();
     expect(test.lines[0]).toBe('roots: 1, threshold 1, development roots: 1');
-  });
-
-  it('takes a development root in a field image only with the switch, and says so (RES-110)', async () => {
-    const factory = await builtTree();
-    const development = await trustDir(developmentTrust());
-    const pilot = await checkImage({
-      trustDir: development,
-      factoryDir: factory.dir,
-      product: IMAGE_PRODUCT,
-      environment: ORIGIN,
-      variant: 'field',
-      trustDevelopmentRoot: true,
-    });
-    expect(pilot.refusal).toBeNull();
-    expect(pilot.lines.slice(0, 2)).toEqual([
-      'roots: 1, threshold 1, development roots: 1',
-      'a field image that trusts a development root: tinnox.trust_development_root is y',
-    ]);
-    // The switch with no development root to trust is a mistake, on either build.
-    const hardware = await trustDir(trustFor([newKey()]));
-    for (const variant of ['field', 'test'] as const) {
-      expect(
-        (
-          await checkImage({
-            trustDir: hardware,
-            factoryDir: factory.dir,
-            product: IMAGE_PRODUCT,
-            environment: ORIGIN,
-            variant,
-            trustDevelopmentRoot: true,
-          })
-        ).refusal,
-      ).toBe(
-        'tinnox.trust_development_root is y, but roots.json lists no development root: set it to n',
-      );
-    }
   });
 
   it('refuses roots it cannot read, and a key set that does not count under them', async () => {
@@ -144,7 +105,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toBe('roots.json cannot be read (missing)');
@@ -157,7 +117,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toBe('roots.json is not a roots file the device reads');
@@ -174,7 +133,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toMatch(/^keyset\.json does not count under these roots \(threshold\)$/);
@@ -192,7 +150,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toMatch(
@@ -218,7 +175,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: 'https://other.example.test',
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toMatch(/names no active release key/);
@@ -235,7 +191,6 @@ describe('the image check', () => {
           product: 'player-other',
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toBe('the factory release is for the product player-device-linux, not player-other');
@@ -247,7 +202,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: 'https://other.example.test',
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toBe('the factory release is for another environment than https://other.example.test');
@@ -268,7 +222,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toMatch(/^the factory release needs Node 99 and launcher protocol 1; this is Node /);
@@ -281,7 +234,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
           nodeVersion: '24.22.9',
         })
       ).refusal,
@@ -296,7 +248,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toBe(
@@ -311,7 +262,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'test',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toBe("the factory release fails the device's check (size_mismatch)");
@@ -326,7 +276,6 @@ describe('the image check', () => {
         product: IMAGE_PRODUCT,
         environment: ORIGIN,
         variant: 'field',
-        trustDevelopmentRoot: false,
       });
     // An image with no feature says so with an empty file; one with every known feature lists them.
     const none = await check('');
@@ -380,7 +329,6 @@ describe('the image check', () => {
           product: IMAGE_PRODUCT,
           environment: ORIGIN,
           variant: 'field',
-          trustDevelopmentRoot: false,
         })
       ).refusal,
     ).toBe('image-features, beside the trust directory, cannot be read (not_regular)');
@@ -395,7 +343,6 @@ describe('the image check', () => {
         product: IMAGE_PRODUCT,
         environment: ORIGIN,
         variant: 'test',
-        trustDevelopmentRoot: false,
       });
       expect(result.refusal).toMatch(
         /^image-features: "fe(tcher-2|ather-1)" is not a known image feature \(known: chromium-unthrottled-1, display-mode-1, fetcher-1, web-frame-1, web-window-1; /,
@@ -413,7 +360,6 @@ describe('the image check', () => {
         product: IMAGE_PRODUCT,
         environment: ORIGIN,
         variant: 'field',
-        trustDevelopmentRoot: false,
       });
     const factory = await builtTree(['fetcher-1', 'display-mode-1']);
     const passed = await check(factory.dir, 'chromium-unthrottled-1\ndisplay-mode-1\nfetcher-1\n');
@@ -443,7 +389,6 @@ describe('the image check', () => {
         product: IMAGE_PRODUCT,
         environment: ORIGIN,
         variant: 'field',
-        trustDevelopmentRoot: false,
       });
     // Written past the builder: the frozen tree check drops the field and passes each of these.
     for (const field of [
@@ -483,21 +428,22 @@ describe('the image check', () => {
       const trust = await trustDir(developmentTrust());
       const node = IMAGE_NODE_VERSION;
       expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN])).toBe(64);
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'other', 'n'])).toBe(64);
-      // The switch is never taken as n by default.
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field'])).toBe(64);
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', 'yes'])).toBe(64);
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', 'n', '24'])).toBe(64);
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', 'n', node, 'x'])).toBe(
-        64,
-      );
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', 'n', node])).toBe(1);
+      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'other'])).toBe(64);
+      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', '24'])).toBe(64);
+      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', node, 'x'])).toBe(64);
+      // The switch tinnox.trust_development_root is gone: a call that still passes it is wrong.
+      for (const removed of ['y', 'n']) {
+        expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', removed])).toBe(64);
+        expect(
+          await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', removed, node]),
+        ).toBe(64);
+      }
+      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', node])).toBe(1);
       expect(err).toHaveBeenCalledWith(
         expect.stringMatching(/^image-check: refused: roots\.json holds a development root/),
       );
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', 'y', node])).toBe(0);
       out.mockClear();
-      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', 'n', node])).toBe(0);
+      expect(await main([trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', node])).toBe(0);
       expect(out.mock.calls.map(([line]) => String(line)).at(-1)).toBe('image-check: ok\n');
     } finally {
       out.mockRestore();

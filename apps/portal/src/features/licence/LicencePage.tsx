@@ -2,11 +2,12 @@ import { LICENCE_SUMMARY_MAX, type LicenceSummaryItem } from '@tinnox/contracts'
 import {
   firstDayLabel,
   lastDayLabel,
+  LICENCE_KIND_LABELS,
   LICENCE_PLAN_LABELS,
-  LICENCE_STATE_LABELS,
   LICENCE_STATE_TONES,
   LICENCE_STATUS_LABELS,
   LICENCE_STATUS_TONES,
+  licenceStateLabel,
   licenceStateLine,
   parkedCount,
   parkedNotice,
@@ -47,6 +48,7 @@ const COLUMNS: readonly DataTableColumn<LicenceSummaryItem>[] = [
       </span>
     ),
   },
+  { id: 'kind', header: 'Kind', cell: (licence) => LICENCE_KIND_LABELS[licence.kind] },
   { id: 'plan', header: 'Plan', cell: (licence) => LICENCE_PLAN_LABELS[licence.plan] },
   {
     id: 'screens',
@@ -84,8 +86,8 @@ const COLUMNS: readonly DataTableColumn<LicenceSummaryItem>[] = [
 /**
  * The organisation's licences, read-only, for every role (docs/licence-phase-1-build-spec.md
  * section 7): its state and the screens in use at the top, then each licence with its licence
- * number, plan, screens, first and last day (Sydney days, as the paperwork names them) and
- * status. Fed from the session, which carries the 50 newest; TINNOX staff write every licence,
+ * number, kind (licence or trial, docs/licence-trials-design.md section 3.7), plan, screens, first
+ * and last day (Sydney days, as the paperwork names them) and status. Fed from the session, which carries the 50 newest; TINNOX staff write every licence,
  * so the page offers nothing to change.
  */
 export function LicencePage() {
@@ -103,7 +105,7 @@ export function LicencePage() {
           <Facts>
             <Fact label="State" testId="licence-state">
               <StatusPill tone={LICENCE_STATE_TONES[licence.state]}>
-                {LICENCE_STATE_LABELS[licence.state]}
+                {licenceStateLabel(licence)}
               </StatusPill>
             </Fact>
             <Fact label="Screens" testId="licence-screens">

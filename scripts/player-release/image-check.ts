@@ -5,25 +5,24 @@
 // file, and the image build runs that on the image's own Node, in the image's root, as its build
 // guard:
 //
-//   node image-check.mjs <trust dir> <factory dir> <product> <environment> <field|test> <y|n> [<node>]
+//   node image-check.mjs <trust dir> <factory dir> <product> <environment> <field|test> [<node>]
 //
-// The sixth argument is the build switch tinnox.trust_development_root. The seventh, the image's
-// Node version, is for a run on another machine (build.sh, before and after the image build, on
-// the build host's Node): the factory release's `requires.node` is judged against it instead of the
-// running Node. The build guard runs it without, on the image's own Node. The image's list of
-// features is found as the device finds it, the file `image-features` beside the trust directory
-// (/opt/tinnox/image-features in the image), so it takes no argument. It prints what it found,
-// one line each, then `image-check: ok`. It exits 1 with one line that says what is wrong when the
-// roots do not read; when a field image's roots hold a development root and the switch is not y
-// (RES-110: a test image may, and a pilot's field image with the switch); when the switch is y and
-// the roots hold no development root; when the image's key set does not count under them, or names
-// no active release key for this product and environment above the factory release's sequence
-// (the device could never install an update); when the image's list of features is missing, is
-// not in the form the device reads, or holds a name the release tool does not know (features.ts);
-// and when the factory release is damaged, is for another product or environment, is signed,
-// needs a Node or a launcher the image does not have, or needs an image feature the list lacks
-// or names its needs in a form the device cannot read. A device starts its factory release
-// whatever that says of its needs (section 2: only an update is skipped), so this is the one stop.
+// The sixth argument, the image's Node version, is for a run on another machine (build.sh, before
+// and after the image build, on the build host's Node): the factory release's `requires.node` is
+// judged against it instead of the running Node. The build guard runs it without, on the image's
+// own Node. The image's list of features is found as the device finds it, the file `image-features`
+// beside the trust directory (/opt/tinnox/image-features in the image), so it takes no argument. It
+// prints what it found, one line each, then `image-check: ok`. It exits 1 with one line that says
+// what is wrong when the roots do not read; when a field image's roots hold a development root (a
+// test image may hold one; no field image may, since the hardware roots replaced the pilot's on 19
+// December 2026); when the image's key set does not count under them, or names no active release
+// key for this product and environment above the factory release's sequence (the device could never
+// install an update); when the image's list of features is missing, is not in the form the device
+// reads, or holds a name the release tool does not know (features.ts); and when the factory release
+// is damaged, is for another product or environment, is signed, needs a Node or a launcher the
+// image does not have, or needs an image feature the list lacks or names its needs in a form the
+// device cannot read. A device starts its factory release whatever that says of its needs (section
+// 2: only an update is skipped), so this is the one stop.
 // It changes nothing.
 import process from 'node:process';
 import { join } from 'node:path';
@@ -55,7 +54,7 @@ import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import { isKnownImageFeature, unknownFeature } from './features.ts';
 
 export const IMAGE_CHECK_USAGE =
-  'usage: image-check <trust dir> <factory dir> <product> <environment> <field|test> <trust_development_root: y|n> [<image node version>]';
+  'usage: image-check <trust dir> <factory dir> <product> <environment> <field|test> [<image node version>]';
 
 /** What the check found: its lines, and the refusal that stopped it, if any. */
 export interface ImageCheck {
@@ -72,14 +71,12 @@ export interface ImageUnderCheck {
   /** The API origin the image was built for. */
   readonly environment: string;
   readonly variant: 'field' | 'test';
-  /** The build switch tinnox.trust_development_root (infra/player-image/README.md 19.4). */
-  readonly trustDevelopmentRoot: boolean;
   /** The image's Node, when the check runs on another one; defaults to the running Node. */
   readonly nodeVersion?: string;
 }
 
 export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
-  const { trustDir, factoryDir, product, environment, variant, trustDevelopmentRoot } = image;
+  const { trustDir, factoryDir, product, environment, variant } = image;
   const nodeVersion = image.nodeVersion ?? process.versions.node;
   const lines: string[] = [];
   const refuse = (refusal: string): ImageCheck => ({ lines, refusal });
@@ -93,19 +90,10 @@ export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
   lines.push(
     `roots: ${all.length}, threshold ${roots.roots.threshold}, development roots: ${development}`,
   );
-  const hasDevelopment = rootsIncludeDevelopment(roots.roots);
-  if (trustDevelopmentRoot && !hasDevelopment) {
+  if (variant === 'field' && rootsIncludeDevelopment(roots.roots)) {
     return refuse(
-      `tinnox.trust_development_root is y, but ${ROOTS_FILE} lists no development root: set it to n`,
+      `${ROOTS_FILE} holds a development root, which a field image refuses: give the roots of hardware keys (infra/player-image/trust/README.md)`,
     );
-  }
-  if (variant === 'field' && hasDevelopment && !trustDevelopmentRoot) {
-    return refuse(
-      `${ROOTS_FILE} holds a development root, which a field image refuses unless tinnox.trust_development_root is y (RES-110): give the roots of hardware keys, or set the switch for a pilot image`,
-    );
-  }
-  if (variant === 'field' && hasDevelopment) {
-    lines.push('a field image that trusts a development root: tinnox.trust_development_root is y');
   }
 
   const keySetFile = await readBoundedFile(
@@ -206,15 +194,13 @@ export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
 
 /** The command: exit 0 when the image passes, 1 when it does not, 64 for a wrong call. */
 export async function main(argv: readonly string[]): Promise<number> {
-  const [trustDir, factoryDir, product, environment, variant, switchValue, nodeVersion, ...rest] =
-    argv;
+  const [trustDir, factoryDir, product, environment, variant, nodeVersion, ...rest] = argv;
   if (
     trustDir === undefined ||
     factoryDir === undefined ||
     product === undefined ||
     environment === undefined ||
     (variant !== 'field' && variant !== 'test') ||
-    (switchValue !== 'y' && switchValue !== 'n') ||
     (nodeVersion !== undefined && !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(nodeVersion)) ||
     rest.length > 0
   ) {
@@ -227,7 +213,6 @@ export async function main(argv: readonly string[]): Promise<number> {
     product,
     environment,
     variant,
-    trustDevelopmentRoot: switchValue === 'y',
     ...(nodeVersion === undefined ? {} : { nodeVersion }),
   });
   for (const line of result.lines) process.stdout.write(`image-check: ${line}\n`);

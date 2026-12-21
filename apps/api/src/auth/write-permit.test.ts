@@ -421,14 +421,21 @@ describe('the read-only rule of a write (licence spec 6.1)', () => {
     expect(LICENCE_REQUIRED_MESSAGES).toEqual({
       tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
       locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
+      trialEnded: "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence.",
     });
     for (const state of ['tryout', 'locked'] as const) {
-      expect(licenceRequired(state)).toMatchObject({
+      expect(licenceRequired(state, false)).toMatchObject({
         statusCode: 409,
         code: 'licence_required',
         message: LICENCE_REQUIRED_MESSAGES[state],
       });
     }
+    // Locked after a trial alone: the trial's own sentence (docs/licence-trials-design.md 3.7).
+    expect(licenceRequired('locked', true)).toMatchObject({
+      statusCode: 409,
+      code: 'licence_required',
+      message: "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence.",
+    });
   });
 });
 

@@ -362,6 +362,9 @@ export const PUBLISH_REJECTION_CODES = [
   // the screen's route shows none (capability `webPages`); or web items in two zones of a layout.
   'web_pages_not_enabled',
   'web_in_more_than_one_zone',
+  // A wayfinding item (CMS-117, docs/wayfinding-plan.md section 6.5): the organisation's switch
+  // is off, or the screen's route shows no maps (capability `wayfinding`).
+  'wayfinding_not_enabled',
   // The organisation is in try-out or its licences have ended (docs/licence-phase-1-build-spec.md
   // section 6.3): the one issue of every screen it publishes or pushes to, decided before the
   // content is checked.

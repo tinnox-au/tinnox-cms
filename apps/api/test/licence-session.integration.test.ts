@@ -132,6 +132,7 @@ describe('GET /api/session: the licence summary', () => {
       screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: null,
+      trial: false,
       licences: [],
     });
   });
@@ -148,9 +149,11 @@ describe('GET /api/session: the licence summary', () => {
       screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: iso(ended.endsAt),
+      trial: false,
       licences: [
         {
           number: upcoming.number,
+          kind: 'licence',
           plan: 'custom',
           screens: 25,
           startsAt: iso(upcoming.startsAt),
@@ -159,6 +162,7 @@ describe('GET /api/session: the licence summary', () => {
         },
         {
           number: voided.number,
+          kind: 'licence',
           plan: 'professional',
           screens: 10,
           startsAt: iso(voided.startsAt),
@@ -167,6 +171,7 @@ describe('GET /api/session: the licence summary', () => {
         },
         {
           number: ended.number,
+          kind: 'licence',
           plan: 'essential',
           screens: 4,
           startsAt: iso(ended.startsAt),
@@ -196,9 +201,11 @@ describe('GET /api/session: the licence summary', () => {
         screens: { limit: 0, inUse: 0, drop: null },
         activeUntil: null,
         lockedSince: iso(only.endsAt),
+        trial: false,
         licences: [
           {
             number: only.number,
+            kind: 'licence',
             plan: 'professional',
             screens: 10,
             startsAt: iso(only.startsAt),
@@ -289,12 +296,14 @@ describe('GET /api/session: the licence summary', () => {
       'lockedSince',
       'screens',
       'state',
+      'trial',
     ]);
     expect(Object.keys(summary.screens).sort()).toEqual(['drop', 'inUse', 'limit']);
     expect(summary.licences).toHaveLength(1);
     for (const item of summary.licences) {
       expect(Object.keys(item).sort()).toEqual([
         'endsAt',
+        'kind',
         'number',
         'plan',
         'screens',

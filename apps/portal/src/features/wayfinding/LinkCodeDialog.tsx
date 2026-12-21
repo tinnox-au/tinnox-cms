@@ -96,15 +96,16 @@ export function LinkCodeDialog({ link, publicTitle, onClose }: LinkCodeDialogPro
           <p className="tx-wf-code__host" data-testid="wayfinding-code-host">
             {host}
           </p>
-          <div className="tx-wf-code__address">
+          {/* A code element takes no label: the address and its button are the named group. */}
+          <div
+            className="tx-wf-code__address"
+            role="group"
+            aria-labelledby="wayfinding-code-address-label"
+          >
             <span className="tx-field__label" id="wayfinding-code-address-label">
               Address
             </span>
-            <code
-              className="tx-wf-code__url"
-              aria-labelledby="wayfinding-code-address-label"
-              data-testid="wayfinding-code-address"
-            >
+            <code className="tx-wf-code__url" data-testid="wayfinding-code-address">
               {address}
             </code>
             <Button size="sm" icon={Copy} onClick={copy} data-testid="wayfinding-code-copy">

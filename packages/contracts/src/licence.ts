@@ -8,13 +8,14 @@ export const LICENCE_PLANS = ['essential', 'professional', 'custom'] as const;
 export const LicencePlanSchema = z.enum(LICENCE_PLANS);
 export type LicencePlan = z.infer<typeof LicencePlanSchema>;
 
-/** Why staff granted a licence. Twin of the `reason` list of `licence_grant` (spec 4.1). */
+/** Why staff granted a licence. Twin of the `reason` list of `licence_grant` (spec 4.1; 0026 and 0029). */
 export const LICENCE_REASONS = [
   'contract',
   'pilot',
   'demo',
   'hardware_included',
   'staff_exception',
+  'trial',
 ] as const;
 export const LicenceReasonSchema = z.enum(LICENCE_REASONS);
 export type LicenceReason = z.infer<typeof LicenceReasonSchema>;
@@ -52,6 +53,18 @@ export const LICENCE_SCREENS_MAX = 10000;
  */
 export const LICENCE_TERM_MAX_DAYS = 3660;
 
+/**
+ * Most screens a trial gives; a trial gives 1 to this many (docs/licence-trials-design.md section
+ * 3.2). Twin of `licence_grant_trial_screens` (0029).
+ */
+export const LICENCE_TRIAL_SCREENS_MAX = 5;
+
+/**
+ * The lengths of a trial staff may grant, in Sydney days after the day it starts (section 3.3).
+ * The longest is also how far `licence-end --until` may move a trial's last day.
+ */
+export const LICENCE_TRIAL_DAYS = [7, 30] as const;
+
 /** Most licences the session summary lists: the newest (spec 6.4). */
 export const LICENCE_SUMMARY_MAX = 50;
 
@@ -65,10 +78,22 @@ export const LICENCE_DROP_NOTICE_DAYS = 14;
 
 const Count = z.number().int().nonnegative();
 
-/** One licence in the session summary. No staff id, request reference or reason (spec 6.4). */
+/**
+ * What a licence in the summary is (docs/licence-trials-design.md section 4.2): a trial (its
+ * reason is `trial`) or any other licence. The summary carries this, never the reason.
+ */
+export const LICENCE_KINDS = ['licence', 'trial'] as const;
+export const LicenceKindSchema = z.enum(LICENCE_KINDS);
+export type LicenceKind = z.infer<typeof LicenceKindSchema>;
+
+/**
+ * One licence in the session summary. No staff id, request reference or reason (spec 6.4); only
+ * whether it is a trial (`kind`).
+ */
 export const LicenceSummaryItemSchema = z
   .object({
     number: LicenceNumberSchema,
+    kind: LicenceKindSchema,
     plan: LicencePlanSchema,
     screens: z.number().int().min(1).max(LICENCE_SCREENS_MAX),
     startsAt: UtcTimestampSchema,
@@ -153,6 +178,12 @@ export const LicenceSummarySchema = z
     activeUntil: UtcTimestampSchema.nullable(),
     /** The latest end already passed; null unless locked. */
     lockedSince: UtcTimestampSchema.nullable(),
+    /**
+     * The cover is a trial's alone (docs/licence-trials-design.md section 4.2; trialCoverOf):
+     * while active, only trials count now; while locked, every licence that has started was a
+     * trial. False in a try-out.
+     */
+    trial: z.boolean(),
     licences: z.array(LicenceSummaryItemSchema).max(LICENCE_SUMMARY_MAX),
   })
   .strict();

@@ -24,8 +24,8 @@
 #      `oom: ...` must be refused with a message that names OOMPolicy (the kiosk units' check),
 #      since other guards also refuse some of the files it plants.
 #
-# The field image must be one built without tinnox.trust_development_root, from trust files with a
-# plain root, as `ci.sh check` builds it. Prints one line per check and a summary naming the
+# The field image must be one built from trust files with a plain root, as `ci.sh check` builds
+# it. Prints one line per check and a summary naming the
 # commit; exits 1 when anything was missed. It writes nothing to out/field/ and leaves no
 # container or volume (the container's work is an anonymous volume, removed with it). The trust
 # files it plants are throwaway ones (make-throwaway-trust.sh: their private keys are deleted).
@@ -40,19 +40,17 @@ here=$(cd "$(dirname "$0")" && pwd)
 # /in (throwaway trust files: trustdev with a development root, trustother signed by another root,
 # trustelsewhere for another API origin; factory-display-mode-1 and factory-fetcher-1, factory
 # releases that need that image feature, which swap_factory puts in place of the image's). A fault
-# that needs a build switch set another way (tinnox.trust_development_root, and since CMS-18
-# web_window, web_frame and hardening_kiosk_lockdown) writes it to /w/env. reframe_factory changes
+# that needs a build switch set another way (since CMS-18 web_window, web_frame and
+# hardening_kiosk_lockdown; and trust_development_root, removed, to show it lets nothing through)
+# writes it to /w/env. reframe_factory changes
 # what the factory release's page may frame, with the release's records made to agree.
 faults() {
   cat << 'FAULTS'
 baseline|true
 # The trust files
-trust: a development root on the field build without the switch|cp /in/trustdev/roots.json /in/trustdev/keyset.json $fs/opt/tinnox/trust/ && cp /in/trustdev/roots.json /in/trustdev/keyset.json $app/trust/ && for f in trust/roots.json trust/keyset.json; do s=$(cd $fs/opt/tinnox && sha256sum $f); sed -i "s|^image: .*  $f\$|image: $s|" $fs/opt/tinnox/BUILD-INFO; done
-EXPECT-PASS: a development root on the field build with the switch|cp /in/trustdev/roots.json /in/trustdev/keyset.json $fs/opt/tinnox/trust/ && cp /in/trustdev/roots.json /in/trustdev/keyset.json $app/trust/ && for f in trust/roots.json trust/keyset.json; do s=$(cd $fs/opt/tinnox && sha256sum $f); sed -i "s|^image: .*  $f\$|image: $s|" $fs/opt/tinnox/BUILD-INFO; done && sed -i 's/^trust_development_root: n$/trust_development_root: y/' $fs/opt/tinnox/BUILD-INFO && echo 'export IGconf_tinnox_trust_development_root=y' > /w/env
-trust: the switch with no development root|sed -i 's/^trust_development_root: n$/trust_development_root: y/' $fs/opt/tinnox/BUILD-INFO && echo 'export IGconf_tinnox_trust_development_root=y' > /w/env
-trust: the switch and a development root, BUILD-INFO says n|cp /in/trustdev/roots.json /in/trustdev/keyset.json $fs/opt/tinnox/trust/ && cp /in/trustdev/roots.json /in/trustdev/keyset.json $app/trust/ && for f in trust/roots.json trust/keyset.json; do s=$(cd $fs/opt/tinnox && sha256sum $f); sed -i "s|^image: .*  $f\$|image: $s|" $fs/opt/tinnox/BUILD-INFO; done && echo 'export IGconf_tinnox_trust_development_root=y' > /w/env
-trust: BUILD-INFO without the switch line|sed -i '/^trust_development_root: /d' $fs/opt/tinnox/BUILD-INFO
-trust: BUILD-INFO with the switch line twice|echo 'trust_development_root: n' >> $fs/opt/tinnox/BUILD-INFO
+trust: a development root on the field build|cp /in/trustdev/roots.json /in/trustdev/keyset.json $fs/opt/tinnox/trust/ && cp /in/trustdev/roots.json /in/trustdev/keyset.json $app/trust/ && for f in trust/roots.json trust/keyset.json; do s=$(cd $fs/opt/tinnox && sha256sum $f); sed -i "s|^image: .*  $f\$|image: $s|" $fs/opt/tinnox/BUILD-INFO; done
+trust: a development root on the field build, the removed switch set|cp /in/trustdev/roots.json /in/trustdev/keyset.json $fs/opt/tinnox/trust/ && cp /in/trustdev/roots.json /in/trustdev/keyset.json $app/trust/ && for f in trust/roots.json trust/keyset.json; do s=$(cd $fs/opt/tinnox && sha256sum $f); sed -i "s|^image: .*  $f\$|image: $s|" $fs/opt/tinnox/BUILD-INFO; done && echo 'export IGconf_tinnox_trust_development_root=y' > /w/env
+trust: BUILD-INFO with the removed switch's line|echo 'trust_development_root: n' >> $fs/opt/tinnox/BUILD-INFO
 trust: no keyset.json|rm $fs/opt/tinnox/trust/keyset.json
 trust: a key set signed by other roots|cp /in/trustother/keyset.json $fs/opt/tinnox/trust/ && cp /in/trustother/keyset.json $app/trust/
 trust: a key set for another origin|cp /in/trustelsewhere/roots.json /in/trustelsewhere/keyset.json $fs/opt/tinnox/trust/ && cp /in/trustelsewhere/roots.json /in/trustelsewhere/keyset.json $app/trust/
@@ -710,8 +708,6 @@ fail() {
 }
 image=$here/out/field/tinnox-player-field.img
 [ -f "$image" ] && [ -f "$here/out/field/config.yaml" ] || fail "no field image in $here/out/field: run infra/player-image/ci.sh check first"
-grep -qx '  IGconf_tinnox_trust_development_root: n' "$here/out/field/config.yaml" ||
-  fail "the field image in out/field was built with tinnox.trust_development_root; this needs the one ci.sh check builds"
 command -v docker > /dev/null || fail "needs docker"
 repo=$(cd "$here/../.." && pwd)
 api=$(sed -n 's/^  api_origin: *//p' "$here/recipe/config/tinnox-common.yaml")
@@ -766,18 +762,16 @@ refuses "build.sh: no file host" 'TINNOX_FILE_HOST must name' TINNOX_TRUST_DIR="
 refuses "build.sh: no trust files" 'no roots.json in' TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$inputs/empty" "$here/build.sh" field
 refuses "build.sh: the factory sequence 0" 'TINNOX_FACTORY_SEQUENCE must be a whole number from 1' \
   TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$plain" TINNOX_FACTORY_SEQUENCE=0 "$here/build.sh" field
-refuses "build.sh: a switch that is not y or n" 'TINNOX_TRUST_DEVELOPMENT_ROOT must be y or n' \
-  TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$plain" TINNOX_TRUST_DEVELOPMENT_ROOT=yes "$here/build.sh" field
 refuses "build.sh: the test build without a key" 'the test build needs TINNOX_SSH_PUBKEY' \
   TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$plain" "$here/build.sh" test
 refuses "build.sh: a file host on a port the firewall drops" 'is on port 8443' \
   TINNOX_FILE_HOST=https://files.example.com:8443 TINNOX_TRUST_DIR="$plain" "$here/build.sh" field
 refuses "build.sh: an http file host" 'the file host must be https://' \
   TINNOX_FILE_HOST=http://files.example.com TINNOX_TRUST_DIR="$plain" "$here/build.sh" field
-refuses "build.sh: a field build with a development root and no switch" 'holds a development root, which a field image refuses' \
+refuses "build.sh: a field build with a development root" 'holds a development root, which a field image refuses' \
   TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$inputs/trustdev" "$here/build.sh" field
-refuses "build.sh: the switch with no development root" 'lists no development root' \
-  TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$plain" TINNOX_TRUST_DEVELOPMENT_ROOT=y "$here/build.sh" field
+refuses "build.sh: a field build with a development root, the removed switch set" 'holds a development root, which a field image refuses' \
+  TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$inputs/trustdev" TINNOX_TRUST_DEVELOPMENT_ROOT=y "$here/build.sh" field
 refuses "build.sh: WPA3 kept on a field build" 'TINNOX_WIFI_SAE must be off or on, and on only for the test build' \
   TINNOX_WIFI_SAE=on "$here/build.sh" field
 refuses "build.sh: TINNOX_WIFI_SAE neither off nor on" 'TINNOX_WIFI_SAE must be off or on' \

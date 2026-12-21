@@ -194,9 +194,10 @@ async function seedOrganisation(pool: MigratorPool, org: SeedOrg): Promise<strin
  * The organisation's licence through licence-grant, which writes it with its audit row in one
  * transaction, or answers that it is already written. Its own transaction after the
  * organisation's: it names the organisation by id and name, as staff do. A developer may have
- * ended, voided or extended the seeded licence with licence-end since (to try a locked or try-out
- * organisation): licence-grant then refuses the repeat as one that differs in its end alone, and
- * the seed leaves that licence as it is. Every other refusal still fails the seed.
+ * ended or extended the seeded licence with licence-end since (to try a locked organisation; it
+ * has started, so it cannot be voided): licence-grant then refuses the repeat as one that differs
+ * in its end alone, and the seed leaves that licence as it is. Every other refusal still fails
+ * the seed.
  */
 async function seedLicence(pool: MigratorPool, org: SeedOrg): Promise<string> {
   try {

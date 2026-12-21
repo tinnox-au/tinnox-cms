@@ -1,0 +1,8 @@
+# TINNOX's own CodeQL queries (SAST plan Phase 1), run by Semantic SAST's targeted run
+# (.github/codeql/targeted.yml). Each one covers a flow the stock queries do not see.
+name: tinnox/sast-queries
+version: 0.0.0
+# Tests: codeql test run .github/codeql/queries/test (sast.yml runs them).
+extractor: javascript
+dependencies:
+  codeql/javascript-all: '*'

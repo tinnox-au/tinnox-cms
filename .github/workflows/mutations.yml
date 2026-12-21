@@ -1,0 +1,73 @@
+# Re-runs the recorded mutations of docs/security/mutations.json on main, a share each night
+# (CMS-131; adoption plan section 7 item 35).
+# - check:controls holds the record on every pull request but cannot run a mutation, which needs
+#   the integration database. So a recorded proof did not age: the product code around a find
+#   text could change while the text still occurred once, and a test that stopped proving its
+#   control stayed green until someone ran npm run mutations by hand.
+# - Each night this job runs share k of 7 (`npm run mutations -- --share=k/7`, shareOf in
+#   scripts/lib/mutations-check.ts), k from the day, so every entry runs once a week. It is red
+#   when a named test still passes with its safeguard taken out, fails without it, or does not
+#   run, and when a find text no longer applies.
+# - It writes nothing back: failedOn stays the claim of whoever recorded it (`--record`), and a
+#   red night is fixed in a pull request, with a new run recorded there.
+# - It is off the pull-request path: no ruleset and not Deploy's guard (scripts/lib/deploy-guard.ts)
+#   read it.
+# - Actions > Mutations > Run workflow runs one share by hand ("3/7"), or every entry ("all").
+name: Mutations
+
+on:
+  # 15:41 UTC: 02:41 in Sydney in summer, before the nightly e2e copies (17:17 UTC), and off the
+  # top of the hour, when GitHub delays scheduled runs the most.
+  schedule:
+    - cron: '41 15 * * *'
+  workflow_dispatch:
+    inputs:
+      share:
+        description: 'k/n for share k of n (as 3/7), or all; empty runs the share of the day'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# One run at a time: a share started by hand waits for the night's, not beside it.
+concurrency:
+  group: mutations
+  cancel-in-progress: false
+
+jobs:
+  mutations:
+    name: Mutations, the share of the night
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Chromium, for the mutations whose tests render in it (component tests, and process tests
+      # that drive a page), as ci.yml installs it for the same tests.
+      - run: npx playwright install --with-deps chromium
+      # The integration tests' environment, as in ci.yml's integration parts: random development
+      # secrets in a gitignored .env, PostgreSQL, Keycloak and the media worker image from compose,
+      # and the sample media of the worker's tests.
+      - run: npm run setup -- --quiet
+      - run: npm run infra:up
+      - run: npm run fixtures
+      # The input reaches the shell through the environment, never as text in the script; the
+      # runner refuses any share that is not k/n with k from 1 to n.
+      - name: The share of the night, or the one asked for
+        env:
+          SHARE: ${{ inputs.share }}
+        run: |
+          if [ "$SHARE" = all ]; then
+            npm run mutations -- --all
+          elif [ -n "$SHARE" ]; then
+            npm run mutations -- --share="$SHARE"
+          else
+            npm run mutations -- --share="$(( $(date -u +%s) / 86400 % 7 + 1 ))/7"
+          fi

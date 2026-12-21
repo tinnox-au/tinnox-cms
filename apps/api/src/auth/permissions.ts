@@ -658,17 +658,34 @@ export async function assertStillAllowed(
 
 /**
  * What the customer reads when the read-only rule refuses a write: the organisation's state,
- * that it is read-only, and what to do (docs/licence-phase-1-build-spec.md section 6.5).
+ * that it is read-only, and what to do (docs/licence-phase-1-build-spec.md section 6.5), and, when
+ * it is locked after a trial alone, that the trial has ended (docs/licence-trials-design.md
+ * section 3.7).
  */
-export const LICENCE_REQUIRED_MESSAGES: Readonly<Record<Exclude<LicenceState, 'active'>, string>> =
-  Object.freeze({
-    tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
-    locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
-  });
+export const LICENCE_REQUIRED_MESSAGES: Readonly<
+  Record<Exclude<LicenceState, 'active'> | 'trialEnded', string>
+> = Object.freeze({
+  tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
+  locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
+  trialEnded: "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence.",
+});
+
+/**
+ * The read-only rule's sentence for `state`, the after-trial one when `trial` (trialCoverOf: every
+ * licence that has started was a trial). A try-out is never a trial's.
+ */
+export function licenceRequiredMessage(
+  state: Exclude<LicenceState, 'active'>,
+  trial: boolean,
+): string {
+  return LICENCE_REQUIRED_MESSAGES[state === 'locked' && trial ? 'trialEnded' : state];
+}
 
 /** The refusal of a write by the read-only rule: 409 licence_required (STATUS_OF). */
-export const licenceRequired = (state: Exclude<LicenceState, 'active'>): HttpError =>
-  new HttpError('licence_required', LICENCE_REQUIRED_MESSAGES[state]);
+export const licenceRequired = (
+  state: Exclude<LicenceState, 'active'>,
+  trial: boolean,
+): HttpError => new HttpError('licence_required', licenceRequiredMessage(state, trial));
 
 /**
  * The read-only rule (docs/licence-phase-1-build-spec.md section 6.1), in the permit's re-check
@@ -688,8 +705,8 @@ export async function assertLicenceAllows(
   // No lock (RES-136): tinnox_app holds SELECT alone on licence_grant (0026), so a write that reads
   // "active" just before a staff licence-end commits may itself commit just after it. The web
   // pages switch is read the same way (webPagesSwitchedOn, ../web-page-rows.ts).
-  const { state } = await readLicenceState(tx, now);
-  if (state !== 'active') throw licenceRequired(state);
+  const { state, trial } = await readLicenceState(tx, now);
+  if (state !== 'active') throw licenceRequired(state, trial);
 }
 
 // SEC-5: the re-check is always the requirement the guard resolved. A handler could once name its

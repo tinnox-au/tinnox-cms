@@ -14,7 +14,8 @@ import { useSession } from '../../session/AuthenticatedSession.tsx';
  * of the error and shows a fixed sentence, so no failure crosses into it.
  */
 export function InUseLicenceNote() {
-  const text = inUseLicenceNote(useSession().licence.state);
+  const { licence } = useSession();
+  const text = inUseLicenceNote(licence.state, licence.trial);
   if (text === null) return null;
   return <p data-testid="in-use-licence-note">{text}</p>;
 }

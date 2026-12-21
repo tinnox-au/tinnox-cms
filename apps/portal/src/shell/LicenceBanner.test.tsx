@@ -9,6 +9,8 @@ import {
   ENDING_SOON_NOW,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
+  TRIAL_ENDED_LICENCE,
+  TRIAL_LICENCE,
   TRYOUT_LICENCE,
   withUpcoming,
   WithSession,
@@ -30,6 +32,10 @@ const LOCKED_FACT =
   'Your licence ended on 30 June 2028. Screens keep playing. Nothing can be changed until it is renewed.';
 const ENDING_FACT =
   'Your licence ends on 30 June 2028. After that, screens keep playing, but nothing can be changed until it is renewed.';
+const TRIAL_FACT =
+  'This is a trial. It ends on 30 June 2028. After that, screens keep playing for now, but nothing can be changed until a licence starts.';
+const TRIAL_ENDED_FACT =
+  'Your trial ended on 30 June 2028. Screens keep playing. Nothing can be changed until a licence starts.';
 const WHO = 'An Owner or an Admin of this organisation can ask TINNOX';
 
 /** What each role reads, by state (licence spec 7). */
@@ -104,6 +110,50 @@ const READS: readonly {
       admin: `${ENDING_FACT} The next licence starts on 15 July 2028.`,
       editor: `${ENDING_FACT} The next licence starts on 15 July 2028.`,
       viewer: `${ENDING_FACT} The next licence starts on 15 July 2028.`,
+    },
+  },
+  {
+    state: 'trial',
+    licence: TRIAL_LICENCE,
+    title: 'Trial',
+    text: {
+      owner: `${TRIAL_FACT} Ask TINNOX for a licence to keep going.`,
+      admin: `${TRIAL_FACT} Ask TINNOX for a licence to keep going.`,
+      editor: `${TRIAL_FACT} ${WHO} for a licence.`,
+      viewer: TRIAL_FACT,
+    },
+  },
+  {
+    state: 'trial ended',
+    licence: TRIAL_ENDED_LICENCE,
+    title: 'Trial ended',
+    text: {
+      owner: `${TRIAL_ENDED_FACT} Ask TINNOX for a licence.`,
+      admin: `${TRIAL_ENDED_FACT} Ask TINNOX for a licence.`,
+      editor: `${TRIAL_ENDED_FACT} ${WHO} for a licence.`,
+      viewer: TRIAL_ENDED_FACT,
+    },
+  },
+  {
+    state: 'trial, with a licence on file',
+    licence: withUpcoming(TRIAL_LICENCE),
+    title: 'Trial',
+    text: {
+      owner: `${TRIAL_FACT} A licence starts on 15 July 2028.`,
+      admin: `${TRIAL_FACT} A licence starts on 15 July 2028.`,
+      editor: `${TRIAL_FACT} A licence starts on 15 July 2028.`,
+      viewer: `${TRIAL_FACT} A licence starts on 15 July 2028.`,
+    },
+  },
+  {
+    state: 'trial ended, with a licence on file',
+    licence: withUpcoming(TRIAL_ENDED_LICENCE),
+    title: 'Trial ended',
+    text: {
+      owner: `${TRIAL_ENDED_FACT} The next licence starts on 15 July 2028.`,
+      admin: `${TRIAL_ENDED_FACT} The next licence starts on 15 July 2028.`,
+      editor: `${TRIAL_ENDED_FACT} The next licence starts on 15 July 2028.`,
+      viewer: `${TRIAL_ENDED_FACT} The next licence starts on 15 July 2028.`,
     },
   },
 ];

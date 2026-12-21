@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { counts, licenceStateOf } from './licence.ts';
+import { counts, licenceStateOf, trialCoverOf } from './licence.ts';
 import { grantArb, grantsArb, instantArb, voidGrantArb } from './licence.test-support.ts';
 
 // docs/licence-phase-1-build-spec.md section 4.2, and D11: every run draws a fresh seed, and a
@@ -90,6 +90,38 @@ describe('licenceStateOf: properties', () => {
         expect(result.lockedSince ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(now);
         expect(result.limit).toBe(0);
         expect(result.activeUntil).toBeNull();
+      }),
+    );
+  });
+});
+
+describe('trialCoverOf: properties (docs/licence-trials-design.md section 4.3)', () => {
+  it('leaves the state alone: marking licences as trials changes no state, limit or end', () => {
+    fc.assert(
+      fc.property(grantsArb, instantArb, (grants, now) => {
+        const asTrials = grants.map((grant) => ({ ...grant, trial: true }));
+        const asLicences = grants.map((grant) => ({ ...grant, trial: false }));
+        expect(licenceStateOf(asTrials, now)).toEqual(licenceStateOf(asLicences, now));
+      }),
+    );
+  });
+
+  it('is false in a try-out, and false with no trial at all', () => {
+    fc.assert(
+      fc.property(grantsArb, instantArb, (grants, now) => {
+        if (licenceStateOf(grants, now).state === 'tryout') {
+          expect(trialCoverOf(grants, now)).toBe(false);
+        }
+        const asLicences = grants.map((grant) => ({ ...grant, trial: false }));
+        expect(trialCoverOf(asLicences, now)).toBe(false);
+      }),
+    );
+  });
+
+  it('never changes when a void licence is added, a void trial included', () => {
+    fc.assert(
+      fc.property(grantsArb, voidGrantArb, instantArb, (grants, v, now) => {
+        expect(trialCoverOf([...grants, v], now)).toBe(trialCoverOf(grants, now));
       }),
     );
   });

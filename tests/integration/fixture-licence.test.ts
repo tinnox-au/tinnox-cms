@@ -39,6 +39,7 @@ async function licencesOf(org: TestOrg): Promise<{
       screens: row.screens,
       startsAt: row.starts_at.getTime(),
       endsAt: row.ends_at.getTime(),
+      trial: false,
     }));
     return { rows, now, state: licenceStateOf(grants, now) };
   } finally {

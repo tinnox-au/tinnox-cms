@@ -8,9 +8,8 @@
 #   /opt/tinnox/trust/roots.json, keyset.json  the build's trust files, never made here
 #   /opt/tinnox/image-features      the image's features, one name a line (board card CMS-82,
 #                                   README.md 19.12): the layer's list, which build.sh hands in
-#   /opt/tinnox/BUILD-INFO          how the factory release was built, the launcher's, the
-#                                   fetcher's and the trust files' SHA-256, and the switch
-#                                   trust_development_root
+#   /opt/tinnox/BUILD-INFO          how the factory release was built, and the launcher's, the
+#                                   fetcher's and the trust files' SHA-256
 # after checking that the factory release was built for the recipe's API origin and that nothing
 # else is in the directory build.sh handed in (its node/, the Node archive, is customize05-node's).
 # The build guard (postbuild20-check-supervisor) then checks all of it with the device's own
@@ -65,14 +64,9 @@ igconf isy tinnox_web_frame || features=$(grep -vxF 'web-frame-1' <<< "$features
 printf '%s' "$features" > "$fs/opt/tinnox/image-features"
 chown 0:0 "$fs/opt/tinnox/image-features"
 chmod 0644 "$fs/opt/tinnox/image-features"
-# The switch that lets a field build trust a development root (README.md 19.4, RES-110), so the
-# inspection and anyone on the device can read it.
-trust_dev=n
-if igconf isy tinnox_trust_development_root; then trust_dev=y; fi
 {
    cat "$app/factory.BUILD-INFO"
    (cd "$fs/opt/tinnox" && sha256sum launcher/launcher.mjs fetcher/fetcher.mjs trust/roots.json trust/keyset.json) | sed 's/^/image: /'
-   echo "trust_development_root: $trust_dev"
 } > "$fs/opt/tinnox/BUILD-INFO"
 chown 0:0 "$fs/opt/tinnox/BUILD-INFO"
 chmod 0644 "$fs/opt/tinnox/BUILD-INFO"

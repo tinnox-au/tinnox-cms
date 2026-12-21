@@ -92,7 +92,7 @@ const PLAY_RECORD =
 const PLAY_BATCH =
   'Holds the counts the server writes for a stored play batch (records stored, records dropped, whether the display was over its daily limit), or the bound of the batch contract of packages/contracts/src/playback.ts (PLAY_BATCH_MAX_RECORDS; `lost` from zero), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side.';
 const LICENCE =
-  "Holds what TINNOX's staff licence commands write (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; a later slice, so nothing writes the table yet), never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); the two lengths are those of --request-ref and --executed-by in scripts/lib/provision.ts; an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
+  "Holds what TINNOX's staff licence commands write (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; a later slice, so nothing writes the table yet), never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); 0029 adds the trial's reason and caps (LICENCE_TRIAL_SCREENS_MAX and LICENCE_TRIAL_DAYS of the same file; the 32 days are 30 days after the start day plus the rest of the first day and a clock change, docs/licence-trials-design.md section 4.1), held on the database side by packages/db/test/migration-0029.integration.test.ts; the two lengths are those of --request-ref and --executed-by in scripts/lib/provision.ts; an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
 const WAYFINDING_MAP =
   'Twin of a limit, pattern or closed list of packages/contracts/src/wayfinding-map.ts (WAYFINDING_MAP_NAME_MAX_LENGTH, WAYFINDING_PUBLIC_TITLE_MAX_LENGTH, WAYFINDING_LINK_LABEL_MAX_LENGTH, WAYFINDING_PUBLISH_CONFIRMATIONS) or of the reference rule of packages/contracts/src/wayfinding-v2.ts (WayfindingRefSchema), which the operator routes (apps/api/src/routes/wayfinding.ts; CMS-116 step 2.2) parse before they write, with the schemas of packages/contracts/src/wayfinding-operator.ts built on them. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/wayfinding-map.test.ts. The contract counts UTF-16 code units and the database characters, and the trimmed rules of the database name only the space, so the database is never the stricter.';
 const WAYFINDING_DOCUMENT =
@@ -188,6 +188,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.licence_grant.licence_grant_request_ref_length': { reason: LICENCE },
   'public.licence_grant.licence_grant_screens_range': { reason: LICENCE },
   'public.licence_grant.licence_grant_term_max': { reason: LICENCE },
+  'public.licence_grant.licence_grant_trial_screens': { reason: LICENCE },
+  'public.licence_grant.licence_grant_trial_term': { reason: LICENCE },
 
   'public.login_state.login_state_code_verifier_check': { reason: SERVER_VALUE },
   'public.login_state.login_state_nonce_check': { reason: SERVER_VALUE },
@@ -292,6 +294,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.publication.publication_idempotency_key_check': { reason: BOUND },
   'public.publication.publication_manifest_shape': { reason: SERVER_VALUE },
   'public.publication_asset.publication_asset_position_check': { reason: SERVER_VALUE },
+  'public.publication_map_asset.publication_map_asset_position_range': { reason: SERVER_VALUE },
 
   'public.schedule.schedule_description_length': { reason: LABEL },
   'public.schedule.schedule_name_length': { reason: LABEL },

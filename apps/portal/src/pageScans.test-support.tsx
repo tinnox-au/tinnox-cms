@@ -52,6 +52,8 @@ import {
   endingSoonFrom,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
+  TRIAL_ENDED_LICENCE,
+  TRIAL_LICENCE,
   TRYOUT_LICENCE,
 } from './session/session.test-support.tsx';
 
@@ -670,6 +672,34 @@ export const LICENCE_SCANS: readonly LicenceScan[] = [
     role: 'viewer',
     licence: () => TRYOUT_LICENCE,
     ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('No licences yet')],
+  },
+  {
+    name: 'dashboard, trial, as an Editor',
+    at: '/dashboard',
+    role: 'editor',
+    licence: () => TRIAL_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'dashboard, trial ended, as a Viewer',
+    at: '/dashboard',
+    role: 'viewer',
+    licence: () => TRIAL_ENDED_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'licence, trial',
+    at: '/licence',
+    role: 'owner',
+    licence: () => TRIAL_LICENCE,
+    ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('TNX-TR1A-3D0K')],
+  },
+  {
+    name: 'licence, trial ended, as an Admin',
+    at: '/licence',
+    role: 'admin',
+    licence: () => TRIAL_ENDED_LICENCE,
+    ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('TNX-TR1A-3D0K')],
   },
   {
     name: 'licence, ended and void licences',

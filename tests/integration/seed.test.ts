@@ -299,6 +299,7 @@ describe('scripts/seed.ts', () => {
             screens: row.screens,
             startsAt: row.starts_at.getTime(),
             endsAt: row.ends_at.getTime(),
+            trial: false,
           },
         ],
         row.now.getTime(),
@@ -344,8 +345,9 @@ describe('scripts/seed.ts', () => {
     const strip = (rows: SeededLicence[]) => rows.map(({ now: _now, ...row }) => row);
     const [primary] = await seededLicences();
     if (primary === undefined) throw new Error('the seed wrote no licence');
-    // A developer voids the first organisation's licence, as staff would, to try it unlicensed.
-    // A void licence is never changed again, so no staff command could make the seed's repeat pass.
+    // A developer ends the first organisation's licence now, as staff would, to try it unlicensed
+    // (it has started, so it cannot be voided). An ended licence is not given a new end, so no
+    // staff command could make the seed's repeat pass.
     const idp: IdpDirectory = {
       findByUsername: () => Promise.reject(new Error('licence-end reads no identity provider')),
     };
@@ -355,16 +357,19 @@ describe('scripts/seed.ts', () => {
         orgId: PRIMARY_ORG,
         orgName: 'TINNOX Internal',
         licenceNumber: primary.licence_number,
-        end: { how: 'void' },
-        requestRef: 'seed-test-void',
+        end: { how: 'now' },
+        requestRef: 'seed-test-end',
         executedBy: 'dev-tester',
       });
       expect(ended.written).toBe(true);
     } finally {
       await pool.end();
     }
-    const voided = strip(await seededLicences());
-    expect(voided[0]).toMatchObject({ ends_at: primary.starts_at });
+    const ended = strip(await seededLicences());
+    // It counted from its start until now: an end between the two, no longer the seed's.
+    const endedAt = ended[0]?.ends_at.getTime() ?? 0;
+    expect(endedAt).toBeGreaterThan(primary.starts_at.getTime());
+    expect(endedAt).toBeLessThan(primary.ends_at.getTime());
     const rows = { orgs: 2, sites: 2, members: 5, audits: 3, licences: 2 };
     expect(await seededRows()).toEqual(rows);
 
@@ -375,7 +380,7 @@ describe('scripts/seed.ts', () => {
       `Licence ${primary.licence_number} of request reference seed-primary is already written, and its end was changed since (licence-end); left as is, nothing changed.`,
     );
     expect(again.stdout).toMatch(/was already written for request reference seed-second/);
-    expect(strip(await seededLicences())).toEqual(voided);
+    expect(strip(await seededLicences())).toEqual(ended);
     expect(await seededRows()).toEqual(rows);
 
     // A licence that differs in more than its end is not the seed's to leave: the run fails.

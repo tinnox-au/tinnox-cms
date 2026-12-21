@@ -12,8 +12,8 @@ import {
  * One licence, as far as the state needs it. It counts in the half-open period
  * `[startsAt, endsAt)`; a licence whose `endsAt` is not after its `startsAt` is void: it never
  * counted and has never started (spec 4.1). Every function here throws a RangeError when an instant
- * is not a finite number or `screens` is not a whole number from 1 to LICENCE_SCREENS_MAX, so a
- * badly mapped row is refused rather than read as a limit.
+ * is not a finite number, `screens` is not a whole number from 1 to LICENCE_SCREENS_MAX or `trial`
+ * is not a boolean, so a badly mapped row is refused rather than read as a limit.
  */
 export interface LicenceGrant {
   readonly screens: number;
@@ -21,6 +21,11 @@ export interface LicenceGrant {
   readonly startsAt: number;
   /** Epoch milliseconds. */
   readonly endsAt: number;
+  /**
+   * The licence's reason is `trial` (docs/licence-trials-design.md section 4.3). The state rules
+   * do not read it: a trial counts as any licence does. Only `trialCoverOf` does.
+   */
+  readonly trial: boolean;
 }
 
 export interface LicenceStateResult {
@@ -50,6 +55,9 @@ function assertGrant(grant: LicenceGrant): void {
   }
   assertInstant(grant.startsAt, 'startsAt');
   assertInstant(grant.endsAt, 'endsAt');
+  if (typeof grant.trial !== 'boolean') {
+    throw new RangeError(`trial must be a boolean, got ${String(grant.trial)}`);
+  }
 }
 
 function voidAt(grant: LicenceGrant): boolean {
@@ -110,6 +118,22 @@ export function licenceStateOf(grants: readonly LicenceGrant[], now: number): Li
     };
   }
   return { state: 'tryout', limit: 0, activeUntil: null, lockedSince: null };
+}
+
+/**
+ * Whether the organisation's cover at `now` is a trial's alone (docs/licence-trials-design.md
+ * section 4.3): true when it is active and every licence that counts now is a trial, or locked and
+ * every licence that has started is a trial; false in a try-out. A trial and a licence that count
+ * at once add up, as any two licences do, so then it is false. The order of `grants` does not
+ * matter.
+ */
+export function trialCoverOf(grants: readonly LicenceGrant[], now: number): boolean {
+  const { state } = licenceStateOf(grants, now);
+  if (state === 'tryout') return false;
+  const covering = grants.filter((grant) =>
+    state === 'active' ? countsAt(grant, now) : startedAt(grant, now),
+  );
+  return covering.every((grant) => grant.trial);
 }
 
 /**

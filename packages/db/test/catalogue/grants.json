@@ -193,6 +193,7 @@
           "SELECT (licence_number)",
           "SELECT (org_id)",
           "SELECT (plan)",
+          "SELECT (reason)",
           "SELECT (screens)",
           "SELECT (starts_at)"
         ]
@@ -266,6 +267,9 @@
         "privileges": ["INSERT", "SELECT"]
       },
       "table public.publication_asset": {
+        "privileges": ["INSERT", "SELECT"]
+      },
+      "table public.publication_map_asset": {
         "privileges": ["INSERT", "SELECT"]
       },
       "table public.schedule": {

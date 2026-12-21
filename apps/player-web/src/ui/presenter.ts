@@ -265,13 +265,17 @@ export class DomPresenter implements Presenter {
         // would never resolve. Lay the stage out and show it before mounting.
         this.#applyGeometry(manifest);
         built = this.#app(asset, manifest);
-      } else {
+      } else if (isWebItem(asset)) {
         // A frame is laid out at its box's size, and a hidden canvas has none: lay the stage out
         // first, as for an app.
         this.#applyGeometry(manifest);
         const web = await this.#showWeb(asset, manifest, signal, prepared);
         substitute = web.substitute;
         built = { layer: web.layer, ready: Promise.resolve(), finished: null };
+      } else {
+        // A map (manifest version 7). This player reads manifests up to version 6
+        // (PLAYER_MANIFEST_VERSION), so none it holds carries one until step 3.3 draws it.
+        throw new Error('this player does not draw maps');
       }
       layer = built.layer;
       await built.ready;

@@ -110,6 +110,13 @@ interface Harness {
   /** The child started last. */
   child(): FakeChild;
   logged(event: string, fields?: Record<string, unknown>): boolean;
+  /**
+   * Resolves once `holds` is true: checked now and after every line the launcher logs (it logs
+   * child_started once a child is started). A wait with no bound of real time but the test's own:
+   * the steps write real files and sync them, which takes what the machine takes. vi.waitFor's
+   * 1 s was not enough on a busy CI runner for an exit, a verdict and the end (13 Dec).
+   */
+  until(holds: () => boolean): Promise<void>;
 }
 
 const rigs: Rig[] = [];
@@ -135,6 +142,7 @@ async function harness(
   const children: FakeChild[] = [];
   const lines: Record<string, unknown>[] = [];
   const exits: number[] = [];
+  const waiting = new Set<{ holds: () => boolean; resolve: () => void }>();
   const clock = new ManualClock();
   const state: Pick<Harness, 'answering' | 'failSelection' | 'throwOnLog'> = {
     answering: true,
@@ -149,6 +157,11 @@ async function harness(
     clock,
     log: (event, fields = {}) => {
       lines.push({ event, ...fields });
+      for (const wait of [...waiting]) {
+        if (!wait.holds()) continue;
+        waiting.delete(wait);
+        wait.resolve();
+      }
       if (state.throwOnLog === event) {
         state.throwOnLog = null;
         throw new Error('the log failed');
@@ -187,6 +200,8 @@ async function harness(
     exits,
     launcher,
     logged,
+    until: (holds: () => boolean) =>
+      holds() ? Promise.resolve() : new Promise<void>((resolve) => waiting.add({ holds, resolve })),
     child: () => {
       const last = children.at(-1);
       if (last === undefined) throw new Error('no child started');
@@ -208,7 +223,7 @@ async function runningTwelve(
   await setup(rig);
   const h = await harness(rig);
   h.launcher.start();
-  await vi.waitFor(() => expect(h.children).toHaveLength(1));
+  await h.until(() => h.children.length === 1);
   expect(h.child().plan).toEqual({ release: r12.id, repair: false, judge: { kind: 'none' } });
   return Object.assign(h, { r11, r12, r13 });
 }
@@ -226,9 +241,9 @@ async function askFor(h: Harness, key: ReleaseKey): Promise<FakeChild> {
   await writeRequest(h.rig.updateDir, { release: key, baseline: BASELINE });
   h.child().exit(0);
   // The child that ran did not end long ago: the trial starts after the start gap.
-  await vi.waitFor(() => expect(h.logged('trial_started', { sequence: key.sequence })).toBe(true));
+  await h.until(() => h.logged('trial_started', { sequence: key.sequence }));
   h.clock.advance(TIMING.startGapMs);
-  await vi.waitFor(() => expect(h.children).toHaveLength(count + 1));
+  await h.until(() => h.children.length === count + 1);
   expect(h.child().plan.judge.kind).toBe('trial');
   return h.child();
 }
@@ -270,9 +285,9 @@ describe('the launcher, with a clock of its own', () => {
     const trial = await askFor(h, h.r13.key);
     await writeVerdict(h.rig.updateDir, { release: h.r13.key, result: 'confirmed', reason: null });
     trial.exit(1);
-    await vi.waitFor(() => expect(h.logged('child_exited', { code: 1 })).toBe(true));
+    await h.until(() => h.logged('child_exited', { code: 1 }));
     h.clock.advance(TIMING.trialExitGraceMs);
-    await vi.waitFor(() => expect(h.logged('ends_counted', { sequence: 13 })).toBe(true));
+    await h.until(() => h.logged('ends_counted', { sequence: 13 }));
     expect(h.logged('trial_confirmed', { sequence: 13 })).toBe(true);
     expect(h.logged('trial_failed')).toBe(false);
     expect((await readSelection(h.rig.updateDir)).selection).toMatchObject({

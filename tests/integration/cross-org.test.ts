@@ -1954,8 +1954,9 @@ describe('organisation isolation through the API', () => {
     expect(probedAsEditor).toBeGreaterThan(50);
 
     // Again as B's Owner with B in try-out (docs/licence-phase-1-build-spec.md section 8), on
-    // every operator write. B's licence is voided as staff's tool voids one (its end set to its
-    // start, so it never counted: try-out, spec 4.2), and put back after. The read-only rule
+    // every operator write. B's licence is voided by the test (its end set to its start, so it
+    // never counted: try-out, spec 4.2; the tool voids only a licence that has not started), and
+    // put back after. The read-only rule
     // refuses an `active` write before any lookup, so A's id and an id never issued must both get
     // its 409 with the try-out sentence; every other write answers as its probe says. The rule of
     // each route is the oracle's (`licenceRule` in routes.ts), not the API's table.
@@ -2114,7 +2115,10 @@ describe('organisation isolation through the API', () => {
     // No route writes the wayfinding tables yet (0027; steps 2.2 and 2.3), and tinnox_app may
     // not write a closure at all. In each organisation a map with a published version, a link,
     // a closure and a day of opens, written as the migrator inside the organisation.
-    for (const org of [orgA, orgB]) {
+    for (const [org, world] of [
+      [orgA, a],
+      [orgB, b],
+    ] as const) {
       await asMigratorIn(org.orgId, async (migrator) => {
         const map = await migrator.query<{ id: string }>(
           `INSERT INTO wayfinding_map (org_id, name, public_title)
@@ -2149,6 +2153,37 @@ describe('organisation isolation through the API', () => {
           `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
            VALUES ($1, current_date, $2, 1)`,
           [link.rows[0]?.id, org.orgId],
+        );
+        // No route writes a map on a screen yet (0030; wayfinding step 3.1): a version 7
+        // publication of that version with its map row, as the push will write them, in one
+        // transaction, the manifest carrying the stored document's size and hash.
+        const publicationId = randomUUID();
+        await migrator.query(
+          `INSERT INTO publication (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
+           SELECT $1::uuid, $2, $3::uuid, $4,
+                  jsonb_build_object(
+                    'schemaVersion', 7, 'publicationId', $1::uuid::text, 'displayId', $3::uuid::text,
+                    'assets', jsonb_build_array(jsonb_build_object(
+                      'kind', 'wayfinding',
+                      'map', jsonb_build_object(
+                        'assetId', v.id::text, 'bytes', v.public_bytes,
+                        'sha256', encode(v.public_sha256, 'hex'))))),
+                  $5, $6
+           FROM wayfinding_map_version v WHERE v.id = $7`,
+          [
+            publicationId,
+            org.orgId,
+            world.displayId,
+            world.playlistId,
+            `cross-org-${publicationId}`,
+            org.membershipId,
+            version.rows[0]?.id,
+          ],
+        );
+        await migrator.query(
+          `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
+           VALUES ($1, 0, $2, $3)`,
+          [publicationId, org.orgId, version.rows[0]?.id],
         );
       });
     }

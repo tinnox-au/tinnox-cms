@@ -16,6 +16,7 @@ import { media, webPage } from '../../lib/mediaLibrary.test-support.ts';
 import {
   ACTIVE_LICENCE,
   LOCKED_LICENCE,
+  TRIAL_ENDED_LICENCE,
   TRYOUT_LICENCE,
   WithSession,
 } from '../../session/session.test-support.tsx';
@@ -178,11 +179,13 @@ const PLACES: readonly {
 
 describe('the in-use note of a read-only organisation, in every other delete (licence spec 7)', () => {
   it.each(PLACES)(
-    '$what: inside the refusal, in a try-out and when locked',
+    '$what: inside the refusal, in a try-out, when locked and after a trial',
     async ({ refuse, dialog, confirm, inUse }) => {
       for (const [licence, words] of [
         [TRYOUT_LICENCE, NOTE_TRYOUT],
         [LOCKED_LICENCE, NOTE_LOCKED],
+        // After a trial alone there is no licence to renew: as for a try-out.
+        [TRIAL_ENDED_LICENCE, NOTE_TRYOUT],
       ] as const) {
         refuse(inUse);
         const screen = await frame(licence, dialog);

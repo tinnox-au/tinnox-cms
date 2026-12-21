@@ -15,6 +15,8 @@ import {
   LICENCE_STATES,
   LICENCE_STATUSES,
   LICENCE_SCREENS_MAX,
+  LICENCE_TRIAL_SCREENS_MAX,
+  LICENCE_TRIAL_DAYS,
   LICENCE_SUMMARY_MAX,
   LICENCE_DROP_NOTICE_DAYS,
   LICENCE_TERM_MAX_DAYS,
@@ -33,6 +35,7 @@ const ok = (schema: { safeParse(v: unknown): { success: boolean } }, value: unkn
 
 const ITEM = {
   number: 'TNX-7K3M-9QWZ',
+  kind: 'licence',
   plan: 'professional',
   screens: 120,
   startsAt: '2027-06-30T14:00:00.000Z',
@@ -45,6 +48,7 @@ const SUMMARY: LicenceSummary = {
   screens: { limit: 120, inUse: 37, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
+  trial: false,
   licences: [ITEM],
 };
 
@@ -57,6 +61,7 @@ describe('licence lists and limits', () => {
       'demo',
       'hardware_included',
       'staff_exception',
+      'trial',
     ]);
     expect(LICENCE_STATES).toEqual(['tryout', 'active', 'locked']);
     expect(LICENCE_STATUSES).toEqual(['current', 'upcoming', 'ended', 'void']);
@@ -72,6 +77,8 @@ describe('licence lists and limits', () => {
   it('pins the limits the design sets', () => {
     expect(LICENCE_SCREENS_MAX).toBe(10_000);
     expect(LICENCE_SUMMARY_MAX).toBe(50);
+    expect(LICENCE_TRIAL_SCREENS_MAX).toBe(5);
+    expect([...LICENCE_TRIAL_DAYS]).toEqual([7, 30]);
   });
 
   // The CHECKs of licence_grant (db/migrations/0026_licence_grant.sql) hold the same values,
@@ -143,6 +150,7 @@ describe('licence summary', () => {
         screens: { limit: 0, inUse: 0, drop: null },
         activeUntil: null,
         lockedSince: null,
+        trial: false,
         licences: [],
       }),
     ).toBe(true);

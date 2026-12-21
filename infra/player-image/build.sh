@@ -8,7 +8,7 @@
 #        Wi-Fi profile from TINNOX_WIFI_FILE (default: local/wifi.env here, if it exists;
 #        `none` for no profile whatever local/wifi.env holds, as ci.sh builds).
 # field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant, and no development
-#        root unless TINNOX_TRUST_DEVELOPMENT_ROOT=y (the pilot's images, README.md 19.4).
+#        root (README.md 19.4).
 # TINNOX_HOSTNAME sets the host name (default tinnox-player).
 # TINNOX_WIFI_SAE=on (test build only) leaves the Wi-Fi driver its default, WPA3 included, as on the
 #        field build, for the bench run of the Wi-Fi recovery (README.md 15.3); default off.
@@ -17,10 +17,8 @@
 # recipe/config/tinnox-common.yaml and TINNOX_FILE_HOST (required: the https base its supervisor
 # downloads releases from), as sequence TINNOX_FACTORY_SEQUENCE (default 1), and bundles the
 # launcher; the trust files, roots.json and keyset.json, come from TINNOX_TRUST_DIR (default
-# trust/ here) and are never made by this script. TINNOX_TRUST_DEVELOPMENT_ROOT (y or n, default
-# n) is the switch tinnox.trust_development_root: y lets a field build trust a development root,
-# and is refused when the roots list none. That needs Node 22.18 or later and `npm ci` done at the
-# repository root. The image's own Node, the official arm64 build pinned in
+# trust/ here) and are never made by this script. That needs Node 22.18 or later and `npm ci`
+# done at the repository root. The image's own Node, the official arm64 build pinned in
 # recipe/layer/tinnox-supervisor.d/node.pin, is downloaded from nodejs.org into out/.downloads.
 #
 # The image and what describes it go to out/<variant>/ here, which git ignores. rpi-image-gen's
@@ -154,15 +152,6 @@ if [ "$(printf '%s\n' "$api_origin" | grep -c .)" != 1 ]; then
   echo "build.sh: recipe/config/tinnox-common.yaml must have one tinnox.api_origin line" >&2
   exit 64
 fi
-trust_development_root=${TINNOX_TRUST_DEVELOPMENT_ROOT:-n}
-case $trust_development_root in
-  y | n) ;;
-  *)
-    echo "build.sh: TINNOX_TRUST_DEVELOPMENT_ROOT must be y or n" >&2
-    exit 64
-    ;;
-esac
-overrides="$overrides IGconf_tinnox_trust_development_root=$trust_development_root"
 
 # The factory release (the supervisor and the device player as one release tree, unsigned: U1),
 # the launcher, the fetcher and the image check, from this working tree with the repository's own toolchain,
@@ -222,7 +211,7 @@ cp "$downloads/$node_archive" "$app/node/"
 # The image check on this machine first, so a wrong trust file stops the build before the image
 # does; the build guard runs it again in the image, on the image's own Node. Here, on this
 # machine's Node, the factory release's requirement is judged against the pinned one.
-node "$app/image-check.mjs" "$app/trust" "$app/factory" player-device-linux "$api_origin" "$variant" "$trust_development_root" "$node_version"
+node "$app/image-check.mjs" "$app/trust" "$app/factory" player-device-linux "$api_origin" "$variant" "$node_version"
 overrides="$overrides IGconf_tinnox_app_dir=/run/tinnox-input/app"
 # What reads the finished image back (the container has it read-only with the other inputs).
 mkdir "$inputs/inspect"
@@ -300,7 +289,7 @@ ran=no
 # so the inspection needs no reader of its own for the roots, the key set or the release. A
 # refusal here means the image is not what the build guard checked, and stops the build.
 if ! node "$app/image-check.mjs" "$staging/.opt-tinnox/tinnox/trust" "$staging/.opt-tinnox/tinnox/factory" \
-  player-device-linux "$api_origin" "$variant" "$trust_development_root" "$node_version" > "$staging/.image-check" 2>&1; then
+  player-device-linux "$api_origin" "$variant" "$node_version" > "$staging/.image-check" 2>&1; then
   cat "$staging/.image-check" >&2
   echo "build.sh: the trust files or the factory release in the finished image fail the image check (above)" >&2
   exit 1

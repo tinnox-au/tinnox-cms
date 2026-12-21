@@ -2,9 +2,11 @@
 // and that only the development server shows the checker's words. It runs in the component
 // project, in headless Chromium, because startApp needs a document (the page's own index.html).
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import centreText from '../test-site/shopping-centre.json?raw';
 import { start } from './app.test-support.ts';
 import { PAGE_MESSAGES, type PageMessageKey } from './core/page-messages.ts';
-import type { PageLoad } from './platform/page-source.ts';
+import { checkSite } from './core/site.ts';
+import type { LinkLoad, PageLoad } from './platform/page-source.ts';
 
 const CHECKER_WORDS = 'levels[0].ref: a checker fault a visitor must never read';
 
@@ -17,6 +19,7 @@ const message = (key: PageMessageKey): PageLoad => ({
 const pageText = (): string => document.body.innerText;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -68,5 +71,50 @@ describe('a page with no map to show', () => {
       );
     });
     expect(document.body.textContent).not.toContain(CHECKER_WORDS);
+  });
+});
+
+/** The shopping centre test site opened through a link, one path closed for works until `endsAtMs`. */
+const opened = (endsAtMs: number): LinkLoad => {
+  const checked = checkSite({ kind: 'v2', document: JSON.parse(centreText) as unknown });
+  if (!checked.ok) throw new Error('test-site/shopping-centre.json no longer passes the checker');
+  return {
+    kind: 'link',
+    publicTitle: 'Invented Centre',
+    startRef: null,
+    closures: [
+      { pathRefs: ['outside-240_m40-280_m40'], connectorRefs: [], reason: 'works', endsAtMs },
+    ],
+    clockOffsetMs: 0,
+    checked: checked.checked,
+    warnings: [],
+  };
+};
+
+describe('a page opened through a link', () => {
+  it('opens a closure again at its end time, on the phone, without loading the map again', async () => {
+    vi.useFakeTimers();
+    let now = 1_000;
+    const loadPage = vi.fn(() => Promise.resolve<PageLoad>(opened(60_000)));
+    start(message('no_link'), false, { clock: () => now, loadPage });
+    const note = () => document.getElementById('closure-note');
+    await vi.waitFor(() => {
+      expect(note()?.textContent).toBe(
+        'Some paths are closed for now (works). Routes go around them.',
+      );
+    });
+    // The closure ends at its end time, not after it; the page looks each second.
+    now = 60_000;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(note()?.hidden).toBe(true);
+    expect(note()?.textContent).toBe('');
+    expect(loadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts again when the address changes under it, so one link’s map is never under another’s address', () => {
+    const restart = vi.fn();
+    start(message('no_link'), false, { restart });
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(restart).toHaveBeenCalledTimes(1);
   });
 });

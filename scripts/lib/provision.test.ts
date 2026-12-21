@@ -21,6 +21,9 @@ import {
   provisionStatement,
   reportEnd,
   sydneyDateOf,
+  trialLatestEnd,
+  trialNotes,
+  trialPeriod,
   type Result,
 } from './provision.ts';
 
@@ -571,9 +574,11 @@ describe('the licence commands: arguments', () => {
       },
     );
     expect(usage(ORG_CREATE)).toMatch(/give --try-out .* or its first licence/);
-    expect(usage([...ORG_CREATE, '--try-out', ...LICENCE])).toMatch(/not both/);
+    expect(usage([...ORG_CREATE, '--try-out', ...LICENCE])).toMatch(/not more than one/);
     // Any one licence option is the licence form: the rest are then required.
-    expect(usage([...ORG_CREATE, '--try-out', '--from', '2027-02-01'])).toMatch(/not both/);
+    expect(usage([...ORG_CREATE, '--try-out', '--from', '2027-02-01'])).toMatch(
+      /not more than one/,
+    );
     expect(usage([...ORG_CREATE, '--plan', 'essential'])).toBe('--screens is required');
     expect(usage([...ORG_CREATE, '--try-out=yes'])).toMatch(/--try-out/);
   });
@@ -584,11 +589,15 @@ describe('the licence commands: arguments', () => {
         '--plan must be one of essential, professional, custom',
       );
     }
-    for (const reason of ['Contract', 'trial', 'hardware-included', '']) {
+    for (const reason of ['Contract', 'hardware-included', '']) {
       expect(usage(withValue(GRANT, '--reason', reason)), reason).toBe(
         '--reason must be one of contract, pilot, demo, hardware_included, staff_exception',
       );
     }
+    // 'trial' is a reason since 0029, but only --trial gives it (docs/licence-trials-design.md 3.8).
+    expect(usage(withValue(GRANT, '--reason', 'trial'))).toBe(
+      "--reason trial is not taken: a trial is granted with --trial 7 or --trial 30, so it gets the trial's rules",
+    );
   });
 
   it('takes 1 to 10000 screens in plain digits, and nothing else', () => {
@@ -682,6 +691,176 @@ describe('the licence commands: arguments', () => {
   });
 });
 
+/** licence-grant of a 30-day trial of 3 screens. */
+const TRIAL_GRANT = [
+  ...without(without(withValue(GRANT, '--screens', '3'), '--until'), '--reason'),
+  '--trial',
+  '30',
+];
+
+describe('a trial: arguments (docs/licence-trials-design.md section 3.8)', () => {
+  it('takes --trial 7 or 30 with --plan and --screens, in licence-grant and org-create', () => {
+    expect(parseInvocation(TRIAL_GRANT).args).toEqual({
+      orgId: ORG,
+      orgName: 'Example Signage',
+      plan: 'professional',
+      screens: 3,
+      trial: 30,
+      requestRef: 'Q-2027-001',
+      executedBy: 'sam',
+    });
+    expect(parseInvocation(withValue(TRIAL_GRANT, '--trial', '7')).args).toMatchObject({
+      trial: 7,
+    });
+    const created = parseInvocation([
+      ...ORG_CREATE,
+      '--trial',
+      '7',
+      '--plan',
+      'essential',
+      '--screens',
+      '2',
+    ]);
+    expect(created.command === 'org-create' && created.args.licence).toEqual({
+      plan: 'essential',
+      screens: 2,
+      trial: 7,
+    });
+  });
+
+  it('refuses --until, --from and --reason beside --trial: a trial gets its own rules', () => {
+    for (const extra of [
+      ['--until', '2027-02-14'],
+      ['--from', '2027-02-01'],
+      ['--reason', 'pilot'],
+    ]) {
+      expect(usage([...TRIAL_GRANT, ...extra]), extra[0]).toBe(
+        `--trial takes no ${extra[0] ?? ''}: a trial starts now, its reason is trial, and its last day follows from the number`,
+      );
+    }
+  });
+
+  it('takes no length but 7 and 30', () => {
+    for (const value of ['14', '1', '31', '07', '7.0', '30d', '']) {
+      expect(usage(withValue(TRIAL_GRANT, '--trial', value)), value).toBe(
+        '--trial must be 7 or 30 (days)',
+      );
+    }
+  });
+
+  it('[B26.7] gives 1 to 5 screens, and refuses 6 with the reason', () => {
+    expect(parseInvocation(withValue(TRIAL_GRANT, '--screens', '5')).args).toMatchObject({
+      screens: 5,
+    });
+    expect(usage(withValue(TRIAL_GRANT, '--screens', '6'))).toBe(
+      'a trial gives 1 to 5 screens, not 6: a larger evaluation is a licence with --reason pilot',
+    );
+    expect(usage(withValue(TRIAL_GRANT, '--screens', '0'))).toBe(
+      '--screens must be a whole number from 1 to 10000, written in digits',
+    );
+    expect(usage(without(TRIAL_GRANT, '--plan'))).toBe('--plan is required');
+  });
+
+  it('org-create takes exactly one of --try-out, a trial and a licence', () => {
+    const trial = ['--trial', '7', '--plan', 'essential', '--screens', '2'];
+    expect(usage([...ORG_CREATE, '--try-out', ...trial])).toMatch(/not more than one/);
+    expect(usage([...ORG_CREATE, ...trial, '--until', '2027-12-31'])).toMatch(
+      /--trial takes no --until/,
+    );
+    expect(usage(ORG_CREATE)).toMatch(/--try-out .*a trial \(--trial 7\|30/);
+  });
+
+  it('names --trial in the usage', () => {
+    expect(USAGE).toMatch(/--trial 7\|30/);
+    expect(USAGE).toMatch(/1 to 5 screens, one per\norganisation, only while it is in try-out/);
+  });
+});
+
+describe('the period of a trial (docs/licence-trials-design.md section 3.3)', () => {
+  it('[B26.7] runs from now to the end of the 7th or 30th Sydney day after today', () => {
+    // NOW is 14:00 on 15 January 2027 in Sydney (UTC+11).
+    expect(trialPeriod(7, NOW)).toEqual({
+      startsAt: NOW,
+      endsAt: Date.parse('2027-01-22T13:00:00.000Z'), // 00:00 on 23 January, Sydney
+    });
+    expect(trialPeriod(30, NOW).endsAt).toBe(Date.parse('2027-02-14T13:00:00.000Z'));
+    expect(sydneyDateOf(trialPeriod(30, NOW).endsAt - 1)).toBe('2027-02-14');
+  });
+
+  it('[B26.7] ends at midnight in Sydney across the end and the start of daylight time', () => {
+    // Granted 10:00 on 28 March 2027 (UTC+11); daylight time ends on 4 April.
+    const april = Date.parse('2027-03-27T23:00:00.000Z');
+    expect(trialPeriod(7, april).endsAt).toBe(Date.parse('2027-04-04T14:00:00.000Z'));
+    // Granted 23:30 on 30 September 2027 (UTC+10); daylight time starts on 3 October.
+    const october = Date.parse('2027-09-30T13:30:00.000Z');
+    expect(trialPeriod(7, october).endsAt).toBe(Date.parse('2027-10-07T13:00:00.000Z'));
+  });
+
+  it('stays within the database cap of 32 days of 24 hours at its longest', () => {
+    // Granted at the first instant of 10 March 2027 in Sydney: a full first day, 30 more, and the
+    // hour daylight time gives back on 4 April.
+    const start = Date.parse('2027-03-09T13:00:00.000Z');
+    const { endsAt } = trialPeriod(30, start);
+    expect(endsAt - start).toBe(31 * DAY + HOUR);
+    expect(endsAt - start).toBeLessThanOrEqual(32 * DAY);
+  });
+});
+
+describe('the end of a trial moved by licence-end (docs/licence-trials-design.md section 3.3)', () => {
+  const trial = { ...trialPeriod(7, NOW), trial: true };
+
+  it('[B26.7] moves a 7-day trial up to the 30th day after its first, and no further', () => {
+    expect(trialLatestEnd(NOW)).toBe(Date.parse('2027-02-14T13:00:00.000Z'));
+    expect(plannedEnd(trial, { how: 'until', until: '2027-02-14' }, NOW + HOUR)).toEqual({
+      change: true,
+      endsAt: Date.parse('2027-02-14T13:00:00.000Z'),
+    });
+    expect(
+      refusal(() => plannedEnd(trial, { how: 'until', until: '2027-02-15' }, NOW + HOUR)),
+    ).toBe(
+      "--until 2027-02-15 is past a trial's longest: its last day can be 2027-02-14 (Sydney) at the latest, the 30th day after its first; nothing was written. More than that is a licence",
+    );
+  });
+
+  it('counts the 30 days in Sydney days across the end of daylight time', () => {
+    // Granted 10:00 on 20 March 2027 (UTC+11); its 30th day after, 19 April, is in UTC+10.
+    const march = Date.parse('2027-03-19T23:00:00.000Z');
+    const autumn = { ...trialPeriod(7, march), trial: true };
+    expect(trialLatestEnd(march)).toBe(Date.parse('2027-04-19T14:00:00.000Z'));
+    expect(plannedEnd(autumn, { how: 'until', until: '2027-04-19' }, march + HOUR)).toEqual({
+      change: true,
+      endsAt: Date.parse('2027-04-19T14:00:00.000Z'),
+    });
+    expect(
+      refusal(() => plannedEnd(autumn, { how: 'until', until: '2027-04-20' }, march + HOUR)),
+    ).toMatch(/its last day can be 2027-04-19 \(Sydney\) at the latest/);
+  });
+
+  it('leaves a licence that is not a trial to the licence bound', () => {
+    const licence = { ...trial, trial: false };
+    expect(plannedEnd(licence, { how: 'until', until: '2027-02-15' }, NOW + HOUR)).toMatchObject({
+      change: true,
+    });
+    expect(
+      plannedEnd(
+        { startsAt: trial.startsAt, endsAt: trial.endsAt },
+        { how: 'until', until: '2027-12-31' },
+        NOW + HOUR,
+      ),
+    ).toMatchObject({ change: true });
+  });
+
+  it('still ends a trial now, or earlier', () => {
+    expect(plannedEnd(trial, { how: 'now' }, NOW + HOUR)).toEqual({
+      change: true,
+      endsAt: NOW + HOUR,
+    });
+    expect(plannedEnd(trial, { how: 'until', until: '2027-01-16' }, NOW + HOUR)).toMatchObject({
+      change: true,
+    });
+  });
+});
+
 describe('the period of a new licence', () => {
   it('ends after the last instant of --until in Sydney: the day is included', () => {
     const period = licencePeriod({ from: null, until: '2028-06-30' }, NOW);
@@ -757,6 +936,68 @@ describe('the period of a new licence', () => {
   });
 });
 
+describe('a licence granted while a trial counts (docs/licence-trials-design.md section 3.6)', () => {
+  // A 7-day trial of 3 screens granted at NOW: its last day is 22 January 2027 in Sydney.
+  const running = {
+    licenceNumber: 'TNX-TR1A-0001',
+    screens: 3,
+    endsAt: trialPeriod(7, NOW).endsAt,
+  };
+  const org = { id: '0b7e1a2c-aaaa-4bbb-8ccc-dddddddddddd', name: "Sam's Cafe" };
+
+  it('starts when the trial ends without --from, and the report names the trial and the first day', () => {
+    const period = licencePeriod({ from: null, until: '2028-01-22' }, NOW + HOUR, running);
+    expect(period).toEqual({ startsAt: running.endsAt, endsAt: endOfSydneyDay('2028-01-22') });
+    expect(trialNotes({ ...period, screens: 2 }, running, org, NOW + HOUR)).toEqual([
+      "The licence starts when trial TNX-TR1A-0001 ends: the trial's last day is 2027-01-22 and the licence's first day is 2027-01-23 (Sydney).",
+    ]);
+  });
+
+  it('starts on --from when staff give one, today included, and the report says the two add up and how to end the trial', () => {
+    const period = licencePeriod({ from: '2027-01-15', until: '2028-01-14' }, NOW + HOUR, running);
+    expect(period.startsAt).toBe(startOfSydneyDay('2027-01-15'));
+    expect(trialNotes({ ...period, screens: 2 }, running, org, NOW + HOUR)).toEqual([
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-15 until the trial's last day, 2027-01-22 (Sydney): this licence's 2 screens and the trial's 3. To end the trial now:",
+      // The name is one word of the command line, whatever it holds.
+      `  npm run provision -- licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --now --request-ref <ref> --executed-by <staff>`,
+    ]);
+    // A first day after the trial's last adds nothing up; no trial, nothing to say.
+    const later = licencePeriod({ from: '2027-02-01', until: '2028-01-14' }, NOW + HOUR, running);
+    expect(trialNotes({ ...later, screens: 2 }, running, org, NOW + HOUR)).toEqual([]);
+    expect(trialNotes({ ...period, screens: 2 }, undefined, org, NOW + HOUR)).toEqual([]);
+  });
+
+  it('names the earlier last day when the licence ends first, and warns of the gap when it starts on a later day of the trial', () => {
+    const short = licencePeriod({ from: '2027-01-18', until: '2027-01-20' }, NOW + HOUR, running);
+    expect(trialNotes({ ...short, screens: 2 }, running, org, NOW + HOUR)).toEqual([
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-18 until the licence's last day, 2027-01-20 (Sydney): this licence's 2 screens and the trial's 3. To end the trial now:",
+      `  npm run provision -- licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --now --request-ref <ref> --executed-by <staff>`,
+      "Ending the trial now leaves the organisation locked until the licence's first day, 2027-01-18 (Sydney).",
+    ]);
+  });
+
+  it("judges the moved start by the licence's own refusals", () => {
+    // --until inside the trial: the licence would end before it starts.
+    expect(
+      refusal(() => licencePeriod({ from: null, until: '2027-01-20' }, NOW + HOUR, running)),
+    ).toMatch(
+      /--until 2027-01-20 ends the licence at or before its start \(2027-01-22T13:00:00.000Z\): without --from it starts when trial TNX-TR1A-0001 ends; nothing was written/,
+    );
+    // The term runs from the trial's end: exactly the bound is taken, a day more is refused.
+    expect(sydneyDateOf(running.endsAt + LICENCE_TERM_MAX_MS)).toBe('2037-01-30');
+    expect(() =>
+      licencePeriod({ from: null, until: '2037-01-29' }, NOW + HOUR, running),
+    ).not.toThrow();
+    expect(
+      refusal(() => licencePeriod({ from: null, until: '2037-01-30' }, NOW + HOUR, running)),
+    ).toMatch(/more than 3660 days of 24 hours/);
+    // The same dates from now, with no trial, are over the bound: the start did move.
+    expect(() => licencePeriod({ from: null, until: '2037-01-29' }, NOW + HOUR)).toThrow(
+      RefusedError,
+    );
+  });
+});
+
 function licencePeriodUnjudged(dates: { from: string; until: string }) {
   return { startsAt: startOfSydneyDay(dates.from), endsAt: endOfSydneyDay(dates.until) };
 }
@@ -826,13 +1067,28 @@ describe('the new end of a licence', () => {
     expect(plannedEnd(ended, { how: 'now' }, NOW)).toMatchObject({ change: false });
   });
 
-  it('--void sets the end to the start; a void licence is never changed again', () => {
-    for (const licence of [current, upcoming, ended]) {
-      expect(plannedEnd(licence, { how: 'void' }, NOW)).toEqual({
-        change: true,
-        endsAt: licence.startsAt,
-      });
-    }
+  it('[B26.7] --void sets the end to the start; a void licence is never changed again', () => {
+    expect(plannedEnd(upcoming, { how: 'void' }, NOW)).toEqual({
+      change: true,
+      endsAt: upcoming.startsAt,
+    });
+    // Only a licence that never counted: one that has started is ended, not voided (shared
+    // decision 2, docs/licence-trials-design.md section 3.5), from its first instant on.
+    expect(refusal(() => plannedEnd(current, { how: 'void' }, NOW))).toBe(
+      `the licence has started (it started ${new Date(current.startsAt).toISOString()}): only a licence that never counted may be voided; end it with --now`,
+    );
+    expect(refusal(() => plannedEnd(ended, { how: 'void' }, NOW))).toMatch(
+      /has started .*: only a licence that never counted may be voided; it ended at /,
+    );
+    const startsNow = { startsAt: NOW, endsAt: NOW + 300 * DAY };
+    expect(refusal(() => plannedEnd(startsNow, { how: 'void' }, NOW))).toMatch(
+      /only a licence that never counted may be voided/,
+    );
+    expect(plannedEnd(startsNow, { how: 'void' }, NOW - 1)).toMatchObject({ change: true });
+    // A trial starts the moment it is granted, so it can never be voided back into try-out.
+    expect(
+      refusal(() => plannedEnd({ ...trialPeriod(7, NOW), trial: true }, { how: 'void' }, NOW)),
+    ).toMatch(/only a licence that never counted may be voided; end it with --now/);
     expect(plannedEnd(voided, { how: 'void' }, NOW)).toMatchObject({ change: false });
     for (const end of [{ how: 'now' }, { how: 'until', until: '2028-06-30' }] as const) {
       expect(refusal(() => plannedEnd(voided, end, NOW))).toMatch(/void.*never changed again/);

@@ -175,9 +175,8 @@ echo
 # The updates of step 15 (README.md section 19). /opt/tinnox as the image file holds it goes to
 # the directory build.sh named: build.sh runs the image check on it, the device's own readers of
 # the roots, the key set and the factory release, and adds its lines below this inspection. Here:
-# the build switch, the factory release's manifest against BUILD-INFO, and the data partition as
-# the launcher wants it for a rename that survives a power cut (ext4 with a journal, ordered
-# data, barriers).
+# the factory release's manifest against BUILD-INFO, and the data partition as the launcher wants
+# it for a rename that survives a power cut (ext4 with a journal, ordered data, barriers).
 echo "== updates"
 mkdir "$extract"
 debugfs -R "rdump /opt/tinnox $extract" "$root" > /dev/null 2>&1
@@ -205,8 +204,6 @@ else
 fi
 st=$(debugfs -R "stat /opt/tinnox/image-features" "$root" 2>/dev/null)
 echo "image features file mode: $(printf "%s\n" "$st" | sed -n "s/.*Mode: *\([0-7]*\).*/\1/p" | head -n 1), owner $(printf "%s\n" "$st" | sed -n "s/^User: *\([0-9]*\).*/\1/p" | head -n 1)"
-# The switch that lets a field image trust a development root (README.md 19.4, RES-110).
-echo "build switch trust_development_root: $(printf "%s\n" "$info" | sed -n "s/^trust_development_root: //p" | head -n 1)"
 manifest_sum=$(debugfs -R "cat /opt/tinnox/factory/release.json" "$root" 2>/dev/null | sed -n 2p | tr -d "\n" | sha256sum | cut -d" " -f1)
 if printf "%s\n" "$info" | grep -qE "^release: sequence [0-9]+, manifest $manifest_sum\$"; then
   echo "factory manifest in BUILD-INFO: yes"

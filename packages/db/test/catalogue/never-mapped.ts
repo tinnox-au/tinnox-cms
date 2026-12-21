@@ -49,7 +49,7 @@ const RANDOM =
 const STAFF_ONLY =
   "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
 const LICENCE_STAFF_ONLY =
-  "No route can trip it: only TINNOX's staff licence commands (scripts/lib/provision.ts) write licence_grant (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5), and tinnox_app holds SELECT on eight of its columns and no other right (grants.json). The tool trips none of them either: its insert skips a conflicting row (ON CONFLICT DO NOTHING), then answers a repeated request reference as already written and draws another number when one is taken, and it inserts only into the organisation it entered. When the tool answers a violation by name, the name moves to CONSTRAINTS.";
+  "No route can trip it: only TINNOX's staff licence commands (scripts/lib/provision.ts) write licence_grant (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5), and tinnox_app holds SELECT on nine of its columns (the reason since 0029) and no other right (grants.json). The tool trips none of them either: its insert skips a conflicting row (ON CONFLICT DO NOTHING), then answers a repeated request reference as already written and draws another number when one is taken, and it inserts only into the organisation it entered. A second trial that is not void (licence_grant_one_trial, 0029) is skipped the same way, so nothing is written and nothing is raised: the tool refuses it inside the organisation before the insert (also unless the organisation is in try-out), and when a concurrent run commits its trial between that check and the insert, the insert writes nothing and the tool looks the trial up and answers the same refusal (the organisation already has a trial), after the request reference (a repeat) and before it draws another number (docs/licence-trials-design.md section 4.5; tests/integration/provision-member.test.ts, two runs at once). When the tool answers a violation by name, the name moves to CONSTRAINTS.";
 const EMERGENCY_MESSAGE =
   'Points at an emergency message with the organisation in the key. The trigger (apps/api/src/routes/emergency.ts) inserts targets only for the message it has just inserted in the same transaction, and the heartbeat (apps/api/src/player-emergency.ts) names only a message it has just read under row-level security. Messages are never deleted: tinnox_app holds no DELETE on emergency_message (grants.json).';
 const EMERGENCY_TRIGGER =
@@ -92,6 +92,7 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   playlist_item_org_id_fkey: ORG_ONLY,
   playlist_org_id_fkey: ORG_ONLY,
   publication_asset_org_id_fkey: ORG_ONLY,
+  publication_map_asset_org_fk: ORG_ONLY,
   publication_org_id_fkey: ORG_ONLY,
   schedule_event_org_id_fkey: ORG_ONLY,
   schedule_org_id_fkey: ORG_ONLY,
@@ -126,6 +127,7 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   display_delivery_desired_publication_id_org_id_display_id_fkey: PUBLICATION,
   display_delivery_downloaded_publication_id_org_id_display__fkey: PUBLICATION,
   publication_asset_publication_id_org_id_fkey: PUBLICATION,
+  publication_map_asset_publication_fk: PUBLICATION,
   display_delivery_reporting_registration_id_org_id_fkey: REGISTRATION,
   heartbeat_log_registration_id_org_id_fkey: REGISTRATION,
 
@@ -189,6 +191,8 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   media_tag_pkey: UPSERT,
   layout_zone_pkey: POSITIONS,
   publication_asset_pkey: POSITIONS,
+  publication_map_asset_pkey:
+    "One row per wayfinding item of a new publication, at the item's index in the manifest the same transaction wrote (0030), so no two collide.",
   schedule_event_pkey: POSITIONS,
   login_state_pkey: RANDOM,
   session_pkey: RANDOM,
@@ -222,6 +226,8 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   licence_grant_org_id_fkey: LICENCE_STAFF_ONLY,
   licence_grant_org_request_ref_key: LICENCE_STAFF_ONLY,
   licence_grant_pkey: GENERATED_ID,
+  // Licence trials (0029): one trial that is not void per organisation.
+  licence_grant_one_trial: LICENCE_STAFF_ONLY,
 
   // Emergency messages (0020).
   display_delivery_reported_emergency_fk: EMERGENCY_HEARTBEAT,
@@ -276,6 +282,8 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   wayfinding_map_version_id_org_id_key: COMPOSITE_TARGET,
   wayfinding_map_version_imported_by_fk: ACTOR,
   wayfinding_map_version_map_fk: WAYFINDING_MAP_HELD,
+  publication_map_asset_version_fk:
+    'Points at the published map version a push has just read, with the organisation in the key (0030). Version rows are never deleted: tinnox_app holds no DELETE on wayfinding_map_version (grants.json) and wayfinding_map_version_guard refuses a change, so the row exists; the key is there to refuse a later removal of a version a screen still shows.',
   wayfinding_map_version_pkey: GENERATED_ID,
   wayfinding_map_version_published_by_fk: ACTOR,
   wayfinding_map_version_published_key: COMPOSITE_TARGET,
@@ -302,9 +310,11 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
  */
 export const UNNAMED_GUARDS: Readonly<Record<string, string>> = {
   'public.reject_change()':
-    'Refuses every change to rows that never change (audit_event, publication, publication_asset); no product code updates or deletes them.',
+    'Refuses every change to rows that never change (audit_event, publication, publication_asset, publication_map_asset); no product code updates or deletes them.',
   'public.player_registration_guard()':
     "Refuses a change to a revoked registration or to a registration's identity; the API and sec.pairing_complete only ever revoke a registration that is still active.",
+  'public.publication_map_asset_guard()':
+    'Refuses a map row added outside the transaction of its publication, or one whose version, size or hash differs from the manifest and the stored public document (0030); the push inserts the rows with their publication, from the same manifest, which it builds from the version row.',
   'public.publication_asset_guard()':
     'Refuses an asset added outside the transaction of its publication, or one that differs from the manifest; publishing.ts inserts the assets with their publication, from the same manifest.',
 };

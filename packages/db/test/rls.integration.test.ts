@@ -46,6 +46,7 @@ const TENANT_TABLES = [
   'playlist_item',
   'publication',
   'publication_asset',
+  'publication_map_asset',
   'display_delivery',
   'heartbeat_log',
   'audit_event',
@@ -82,10 +83,11 @@ const TENANT_TABLES = [
  * update channel, emergency messages are sent by an Admin and acknowledged by a player,
  * play batches and their records come from a player, TINNOX staff grant a licence, and an
  * organisation has no wayfinding map, version, link, closure or count of opens until it
- * makes one.
+ * makes one, and so no map on a screen (publication_map_asset).
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   player_registration: 0,
+  publication_map_asset: 0,
   heartbeat_log: 0,
   tag: 2,
   layout_zone: 2,
@@ -1351,7 +1353,7 @@ describe('immutable publications and append-only audit', () => {
     expect(
       await pgCode(insert(id, { ...good, displayId: b.displayId }, 'key-aaaaaaaaaaaaaaaa')),
     ).toBe(PG.check);
-    expect(await pgCode(insert(id, { ...good, schemaVersion: 7 }, 'key-aaaaaaaaaaaaaaaa'))).toBe(
+    expect(await pgCode(insert(id, { ...good, schemaVersion: 8 }, 'key-aaaaaaaaaaaaaaaa'))).toBe(
       PG.check,
     );
     expect(await pgCode(insert(id, { ...good, assets: [] }, 'key-aaaaaaaaaaaaaaaa'))).toBe(

@@ -198,7 +198,33 @@ export interface PublicPlace {
   readonly name: string;
   /** The place's level, by name: every level may have its "Toilets". */
   readonly level: string;
+  /** The level's reference: two buildings may each have a "Ground". */
+  readonly levelRef: string;
   readonly code: string | null;
+}
+
+/** A level of the public part with the places visitors see on it. */
+export interface PublicLevelPlaces {
+  readonly ref: string;
+  readonly name: string;
+  readonly places: readonly PublicPlace[];
+}
+
+/**
+ * The public places under their levels, for the publish preview: by the level's reference, never
+ * its name, so two levels of one name stay apart. Levels and places keep the order they came in.
+ */
+export function placesByLevel(places: readonly PublicPlace[]): PublicLevelPlaces[] {
+  const levels = new Map<string, { ref: string; name: string; places: PublicPlace[] }>();
+  for (const place of places) {
+    const level = levels.get(place.levelRef);
+    if (level === undefined) {
+      levels.set(place.levelRef, { ref: place.levelRef, name: place.level, places: [place] });
+    } else {
+      level.places.push(place);
+    }
+  }
+  return [...levels.values()];
 }
 
 /** How many places a profile serves on the public part, and how many reach one another. */
@@ -257,6 +283,7 @@ export function publicPreview(
       ref: place.properties.ref,
       name: place.properties.name,
       level: levelName.get(place.properties.level) ?? place.properties.level,
+      levelRef: place.properties.level,
       code: place.properties.code ?? null,
     }))
     .sort(

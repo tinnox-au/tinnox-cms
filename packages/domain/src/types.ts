@@ -7,6 +7,7 @@ import type {
   FitMode,
   ManifestAssetKind,
   ManifestMediaType,
+  ManifestWayfindingItem,
   ManifestWebFallback,
   MediaKind,
   MediaMimeType,
@@ -194,7 +195,15 @@ export interface ResolvedWebItem {
   readonly availableUntil: string | null;
 }
 
-export type ResolvedItem = ResolvedMediaItem | ResolvedAppItem | ResolvedWebItem;
+/**
+ * A resolved map entry (wayfinding step 3.1): what manifest version 7 carries for it, in the
+ * contract's own shape, since nothing of it is resolved from the display. The push reads it from
+ * the Wayfinding app, the map's published version and the link's row.
+ */
+export type ResolvedWayfindingItem = ManifestWayfindingItem;
+
+export type ResolvedItem =
+  ResolvedMediaItem | ResolvedAppItem | ResolvedWebItem | ResolvedWayfindingItem;
 
 /** Playlist options carried into a publication. */
 export interface PlaybackOptions {
