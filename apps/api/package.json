@@ -27,7 +27,7 @@
     "@tinnox/domain": "*",
     "@tinnox/storage": "*",
     "fastify": "5.12.9",
-    "nodemailer": "10.6.6",
+    "nodemailer": "10.6.7",
     "openid-client": "6.9.1",
     "pino": "10.4.0",
     "zod": "4.6.7"
