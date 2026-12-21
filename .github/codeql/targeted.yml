@@ -7,13 +7,16 @@
 # tinnox/player-request-destination, a player supervisor request whose destination comes from a
 # network answer or from a fetcher request that skipped its check (step 3);
 # tinnox/media-tool-argument, an argument list of ffprobe, ffmpeg, pdfinfo or pdftoppm that holds
-# an upload's name or fields, request data, or what a parser read from the file (step 4).
+# an upload's name or fields, request data, or what a parser read from the file (step 4);
+# tinnox/sql-text, request data in the statement given to a handle's query, through a helper in
+# another module, a forged SqlFragment or a query taken off its handle (step 5).
 name: TINNOX targeted SAST
 disable-default-queries: true
 queries:
   - uses: security-extended
   - uses: ./.github/codeql/queries/player-request-destination.ql
   - uses: ./.github/codeql/queries/media-tool-argument.ql
+  - uses: ./.github/codeql/queries/sql-text.ql
 query-filters:
   - include:
       id:
@@ -22,6 +25,7 @@ query-filters:
         - js/request-forgery
         - tinnox/player-request-destination
         - tinnox/media-tool-argument
+        - tinnox/sql-text
 # Production code only: tests, their helpers and fixtures, and generated output.
 paths-ignore:
   - '**/node_modules/**'

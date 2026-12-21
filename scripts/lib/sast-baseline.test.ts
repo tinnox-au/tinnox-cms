@@ -130,6 +130,7 @@ describe('the expiring SAST baseline', () => {
       ...RULES,
       'tinnox/media-tool-argument',
       'tinnox/player-request-destination',
+      'tinnox/sql-text',
     ]);
   });
 
