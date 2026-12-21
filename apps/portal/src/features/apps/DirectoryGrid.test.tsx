@@ -20,16 +20,22 @@ const TABLE: DirectoryTable = {
   sort: 'manual',
 };
 
-/** The grid holding its own value, as the editor will, with a control outside it. */
+/** The grid holding its own value inside a form, as the editor will, with a control outside it. */
 async function renderGrid(
   initial: DirectoryTable = TABLE,
   props: { readonly errors?: Record<string, string>; readonly readOnly?: boolean } = {},
 ) {
   const changed = vi.fn<(next: DirectoryTable) => void>();
+  const submitted = vi.fn();
   function Harness() {
     const [value, setValue] = useState(initial);
     return (
-      <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submitted();
+        }}
+      >
         <DirectoryGrid
           value={value}
           onChange={(next) => {
@@ -39,7 +45,8 @@ async function renderGrid(
           {...props}
         />
         <button type="button">Outside</button>
-      </>
+        <button type="submit">Submit</button>
+      </form>
     );
   }
   const screen = await render(
@@ -47,15 +54,19 @@ async function renderGrid(
       <Harness />
     </ToastProvider>,
   );
-  /** The cells of one column, top to bottom, as the inputs show them. */
+  /** The cells of one column, top to bottom, as the inputs (or, read-only, the cells) show them. */
   const column = (cell: number) =>
     [
-      ...screen.container.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      ...screen.container.querySelectorAll<HTMLElement>(
         `[data-testid^="directory-row-"][data-testid$="-cell-${String(cell)}"]`,
       ),
-    ].map((input) => input.value);
+    ].map((element) =>
+      element instanceof HTMLInputElement || element instanceof HTMLSelectElement
+        ? element.value
+        : (element.textContent ?? ''),
+    );
   const testId = (id: string) => screen.getByTestId(id);
-  return { screen, changed, column, testId };
+  return { screen, changed, submitted, column, testId };
 }
 
 function focused(): string | null {
@@ -113,19 +124,72 @@ describe('DirectoryGrid', () => {
     expect(focused()).toBe('directory-row-1-cell-0');
   });
 
+  it('never submits the form around it on Enter, and adds a row only from the last cell', async () => {
+    const { screen, column, submitted } = await renderGrid();
+    await userEvent.type(screen.getByRole('textbox', { name: 'LVL, row 2' }), '{Enter}');
+    await userEvent.type(screen.getByRole('combobox', { name: 'Column 1, row 2' }), '{Enter}');
+    await userEvent.type(screen.getByRole('textbox', { name: 'TENANTS, row 2' }), '{Enter}');
+    expect(column(2)).toEqual(['Gamma Cafe', 'Beta Pty', '', 'Alpha Legal']);
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
   it('deletes a row at once, with an Undo toast that puts it back in its place', async () => {
     const { screen, column, testId } = await renderGrid();
     await testId('directory-row-1-delete').click();
     expect(column(2)).toEqual(['Gamma Cafe', 'Alpha Legal']);
     // Focus goes to the row that took its place.
     expect(focused()).toBe('directory-row-1-delete');
-    await expect.element(screen.getByText('Beta Pty deleted')).toBeVisible();
+    const message = screen.getByText('Beta Pty deleted. Choose Undo to put it back.');
+    await expect.element(message).toBeVisible();
+    // It stands in for a confirmation, so it does not leave after the usual five seconds.
+    await new Promise((resolve) => setTimeout(resolve, 5600));
+    await expect.element(message).toBeVisible();
 
     // A later edit is kept when the row comes back.
     await screen.getByRole('textbox', { name: 'TENANTS, row 2' }).fill('Alpha Law');
     await screen.getByRole('button', { name: 'Undo' }).click();
     expect(column(2)).toEqual(['Gamma Cafe', 'Beta Pty', 'Alpha Law']);
     expect(column(1)).toEqual(['2', 'G', '12']);
+    await expect.element(screen.getByText('Beta Pty put back.')).toBeVisible();
+  });
+
+  it.each([
+    ['first', 0],
+    ['second', 1],
+  ] as const)(
+    'puts two rows deleted side by side back in their order, undoing the %s first',
+    async (_, first) => {
+      const { screen, column, testId } = await renderGrid();
+      await testId('directory-row-1-delete').click();
+      await testId('directory-row-1-delete').click();
+      expect(column(2)).toEqual(['Gamma Cafe']);
+      await expect.element(screen.getByText('Alpha Legal deleted', { exact: false })).toBeVisible();
+      /** The Undo of the toast that names the row (a toast has no role of its own). */
+      const undo = (name: string) =>
+        [...document.querySelectorAll('.tx-toast')]
+          .find((toast) => toast.textContent.includes(`${name} deleted`))
+          ?.querySelector<HTMLButtonElement>('button')
+          ?.click();
+      const order = first === 0 ? ['Beta Pty', 'Alpha Legal'] : ['Alpha Legal', 'Beta Pty'];
+      for (const [done, name] of order.entries()) {
+        undo(name);
+        await expect.poll(() => column(2)).toHaveLength(done + 2);
+      }
+      expect(column(2)).toEqual(['Gamma Cafe', 'Beta Pty', 'Alpha Legal']);
+    },
+  );
+
+  it('drops every Undo once the columns change, as no deleted row fits them any more', async () => {
+    const { screen, testId } = await renderGrid({ ...TABLE, columns: TABLE.columns.slice(0, 2) });
+    await testId('directory-row-0-delete').click();
+    await testId('directory-row-0-delete').click();
+    await expect
+      .poll(() => screen.getByRole('button', { name: 'Undo' }).elements())
+      .toHaveLength(2);
+    await testId('directory-add-column').click();
+    await expect
+      .poll(() => screen.getByRole('button', { name: 'Undo' }).elements())
+      .toHaveLength(0);
   });
 
   it('moves a row up and down from the keyboard, and focus stays with the row', async () => {
@@ -150,11 +214,35 @@ describe('DirectoryGrid', () => {
     expect(column(2)).toEqual(['Beta Pty', 'Alpha Legal', 'Gamma Cafe']);
   });
 
+  it('marks the edge where a dragged row will land: below a row when moving down', async () => {
+    const { testId } = await renderGrid();
+    const fire = (type: string, id: string) =>
+      testId(id)
+        .element()
+        .dispatchEvent(
+          new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: new DataTransfer(),
+          }),
+        );
+    fire('dragstart', 'directory-row-1-handle');
+    await expect.element(testId('directory-row-1')).toHaveAttribute('data-dragging');
+    fire('dragover', 'directory-row-2');
+    await expect.element(testId('directory-row-2')).toHaveAttribute('data-drop', 'after');
+    fire('dragover', 'directory-row-0');
+    await expect.element(testId('directory-row-0')).toHaveAttribute('data-drop', 'before');
+    await expect.element(testId('directory-row-2')).not.toHaveAttribute('data-drop');
+  });
+
   it('sorts at once when A to Z or By level is chosen, and offers no reordering then', async () => {
     const { screen, column, changed } = await renderGrid();
     await screen.getByRole('radio', { name: 'A to Z' }).click();
     expect(column(2)).toEqual(['Alpha Legal', 'Beta Pty', 'Gamma Cafe']);
     expect(changed.mock.lastCall?.[0].sort).toBe('a-z');
+    await expect
+      .element(screen.getByText('Rows with an empty TENANTS cell go last.', { exact: false }))
+      .toBeVisible();
     expect(screen.container.querySelector('[data-testid$="-up"]')).toBeNull();
     expect(screen.container.querySelector('[data-testid$="-down"]')).toBeNull();
     expect(screen.container.querySelector('[draggable="true"]')).toBeNull();
@@ -187,6 +275,27 @@ describe('DirectoryGrid', () => {
     expect(column(2)).toEqual(['Beta Pty', 'Gamma Cafe', 'Zeta Legal', '']);
   });
 
+  it('does not re-sort on a press in the table that focuses nothing, so the pressed row goes', async () => {
+    const { screen, column, testId } = await renderGrid({
+      ...TABLE,
+      rows: TABLE.rows.toReversed(),
+      sort: 'a-z',
+    });
+    const name = screen.getByRole('textbox', { name: 'TENANTS, row 1' });
+    await name.fill('Zeta Legal');
+    // As Safari and Firefox on macOS press a button: the input loses focus to nothing.
+    const remove = testId('directory-row-1-delete').element() as HTMLElement;
+    // Each step is its own task in a browser, so the table is drawn again between them.
+    const nextTask = () => new Promise((resolve) => setTimeout(resolve, 50));
+    remove.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    (name.element() as HTMLInputElement).blur();
+    await nextTask();
+    window.dispatchEvent(new PointerEvent('pointerup'));
+    await nextTask();
+    remove.click();
+    await expect.poll(() => column(2)).toEqual(['Zeta Legal', 'Gamma Cafe']);
+  });
+
   it('offers By level only with a text column before the last one', async () => {
     const { screen } = await renderGrid({
       columns: [
@@ -203,7 +312,7 @@ describe('DirectoryGrid', () => {
   it('asks before removing a column, and drops its cells only when confirmed', async () => {
     const { screen, column, testId } = await renderGrid({ ...TABLE, sort: 'level' });
     await testId('directory-column-1-remove').click();
-    const dialog = screen.getByRole('dialog', { name: 'Remove LVL?' });
+    const dialog = screen.getByRole('dialog', { name: 'Remove the LVL column?' });
     await expect.element(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     expect(column(1)).toEqual(['2', 'G', '12']);
@@ -215,6 +324,12 @@ describe('DirectoryGrid', () => {
     expect(column(1)).toEqual(['Gamma Cafe', 'Beta Pty', 'Alpha Legal']);
     // By level has no column left to read: the rows keep their order, sorted by hand.
     await expect.element(screen.getByRole('radio', { name: 'Manual' })).toBeChecked();
+    // Focus goes to the column that took its place, not to the page.
+    await expect.poll(focused).toBe('directory-column-1-remove');
+
+    await testId('directory-column-0-remove').click();
+    await screen.getByRole('button', { name: 'Remove column' }).click();
+    await expect.poll(focused).toBe('directory-column-0-remove');
   });
 
   it('asks before changing the kind of a column that holds cells, and clears them', async () => {
@@ -252,6 +367,9 @@ describe('DirectoryGrid', () => {
     await expect
       .element(single.testId('directory-column-0-remove'))
       .toHaveAttribute('aria-disabled', 'true');
+    await expect
+      .element(single.testId('directory-column-0-remove'))
+      .toHaveAccessibleDescription('A directory keeps one text column at least.');
     expect(
       single
         .testId('directory-column-0-kind')
@@ -273,36 +391,30 @@ describe('DirectoryGrid', () => {
       .not.toHaveAttribute('aria-invalid');
   });
 
-  it('locks every control when read-only', async () => {
-    const { screen, changed, testId } = await renderGrid(TABLE, { readOnly: true });
-    for (const input of screen.getByRole('textbox').elements()) {
-      expect((input as HTMLInputElement).readOnly).toBe(true);
-    }
+  it('shows the cells as text when read-only, with nothing to press or type', async () => {
+    const { screen, changed, column } = await renderGrid(TABLE, { readOnly: true });
+    expect(column(2)).toEqual(['Gamma Cafe', 'Beta Pty', 'Alpha Legal']);
+    expect(column(0)).toEqual(['←  Left', 'None', '↑  Up']);
+    // Only the three headers are fields, and they cannot be changed.
+    const fields = screen.getByRole('textbox');
+    expect(fields.elements()).toHaveLength(3);
+    for (const input of fields.elements()) expect((input as HTMLInputElement).readOnly).toBe(true);
     for (const select of screen.getByRole('combobox').elements()) {
       expect((select as HTMLSelectElement).disabled).toBe(true);
     }
     for (const radio of screen.getByRole('radio').elements()) {
       expect((radio as HTMLInputElement).disabled).toBe(true);
     }
-    for (const button of screen.getByRole('button').elements()) {
-      if (button.textContent === 'Outside') continue;
-      expect(button.getAttribute('aria-disabled'), button.textContent ?? '').toBe('true');
-    }
+    expect(
+      screen
+        .getByRole('button')
+        .elements()
+        .map((button) => button.textContent),
+    ).toEqual(['Outside', 'Submit']);
     expect(screen.container.querySelector('[draggable="true"]')).toBeNull();
 
-    // A soft-disabled button is not pressable for Playwright: the press goes to the element.
-    for (const id of [
-      'directory-add-row',
-      'directory-add-column',
-      'directory-row-1-delete',
-      'directory-row-1-up',
-      'directory-column-0-remove',
-    ]) {
-      (testId(id).element() as HTMLElement).click();
-    }
-    await userEvent.type(screen.getByRole('textbox', { name: 'TENANTS, row 1' }), '{Enter}');
+    await userEvent.type(fields.first(), 'x');
     expect(changed).not.toHaveBeenCalled();
-    await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('holds the limits: 80 characters a cell, 40 a header and 100 rows', async () => {
@@ -321,5 +433,6 @@ describe('DirectoryGrid', () => {
 
     await userEvent.type(screen.getByRole('textbox', { name: 'TENANTS, row 1' }), '{Enter}');
     expect(column(2)).toHaveLength(100);
+    await expect.element(screen.getByText('A directory holds at most 100 rows.')).toBeVisible();
   });
 });

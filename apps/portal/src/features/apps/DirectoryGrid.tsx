@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -28,7 +29,6 @@ import {
 import {
   Button,
   ConfirmDialog,
-  cx,
   Field,
   Icon,
   IconButton,
@@ -36,7 +36,6 @@ import {
   Select,
   TextInput,
   useToast,
-  type ReturnFocus,
 } from '../../ui/index.ts';
 import './apps.css';
 
@@ -50,6 +49,10 @@ const ARROW_OPTIONS: { readonly [A in DirectoryArrow]: { glyph: string; label: s
   'up-left': { glyph: '↖', label: 'Up and left' },
   'up-right': { glyph: '↗', label: 'Up and right' },
 };
+const arrowText = (cell: string) => {
+  const option = ARROW_OPTIONS[DIRECTORY_ARROWS.find((arrow) => arrow === cell) ?? 'none'];
+  return option.glyph === '' ? option.label : `${option.glyph}  ${option.label}`;
+};
 
 const SORTS: readonly { readonly value: DirectorySort; readonly label: string }[] = [
   { value: 'manual', label: 'Manual' },
@@ -57,21 +60,45 @@ const SORTS: readonly { readonly value: DirectorySort; readonly label: string }[
   { value: 'level', label: 'By level' },
 ];
 
-type Rows = readonly (readonly string[])[];
+type Row = readonly string[];
+type Rows = readonly Row[];
+
+/**
+ * A row's identity for React keys, focus and Undo: rows are never changed in place, so the
+ * array object is the row, and an edit hands its id on to the new array (`keep`).
+ */
+const ROW_IDS = new WeakMap<Row, string>();
+let lastRowId = 0;
+function rowId(row: Row): string {
+  let id = ROW_IDS.get(row);
+  if (id === undefined) {
+    lastRowId += 1;
+    id = `row-${String(lastRowId)}`;
+    ROW_IDS.set(row, id);
+  }
+  return id;
+}
+function keep(old: Row, next: Row): Row {
+  ROW_IDS.set(next, rowId(old));
+  return next;
+}
 
 const emptyCell = (column: DirectoryColumn) => (column.kind === 'arrow' ? 'none' : '');
 const hasContent = (cell: string | undefined) =>
   cell !== undefined && cell !== '' && cell !== 'none';
 const columnName = (column: DirectoryColumn, at: number) =>
   column.header.trim() === '' ? `Column ${String(at + 1)}` : column.header.trim();
+/** "the LVL column", or "column 2" when it has no header. */
+const columnPhrase = (column: DirectoryColumn | undefined, at: number) =>
+  column === undefined || column.header.trim() === ''
+    ? `column ${String(at + 1)}`
+    : `the ${column.header.trim()} column`;
 
 /** The rows with `row` moved from `from` to take the place of the row at `to`. */
 function moved(rows: Rows, from: number, to: number): Rows {
   const row = rows[from];
   if (row === undefined || to < 0 || to >= rows.length || to === from) return rows;
-  const next = rows.filter((_, at) => at !== from);
-  next.splice(to, 0, row);
-  return next;
+  return rows.toSpliced(from, 1).toSpliced(to, 0, row);
 }
 
 /**
@@ -87,24 +114,43 @@ type Pending =
   | { readonly kind: 'remove'; readonly column: number }
   | { readonly kind: 'retype'; readonly column: number; readonly to: DirectoryColumn['kind'] };
 
+/** Where focus goes once the table has been drawn again. */
+type FocusTarget = (root: HTMLElement) => HTMLElement | null;
+const rowPart =
+  (id: string, part: string): FocusTarget =>
+  (root) =>
+    root.querySelector(`tr[data-row-id="${id}"] [data-part="${part}"]`);
+const partAt =
+  (part: string, at: number): FocusTarget =>
+  (root) =>
+    root.querySelectorAll<HTMLElement>(`[data-part="${part}"]`)[at] ?? null;
+
 export interface DirectoryGridProps {
   /** The columns, rows and sort; slice 6d passes those of the contract's `DirectorySettings`. */
   readonly value: DirectoryTable;
   readonly onChange: (next: DirectoryTable) => void;
   /** Messages for cells, keyed `"<row>.<cell>"`, both from 0 (`content.settings.rows.3.1`). */
   readonly errors?: Readonly<Record<string, string>>;
-  /** Every control locked: nothing can be typed, chosen, added, moved or removed. */
+  /**
+   * Nothing can be typed, chosen, added, moved or removed: the cells are shown as text and the
+   * row and column buttons are left out, so the table holds no dead tab stops.
+   */
   readonly readOnly?: boolean;
 }
 
 /**
  * The table of a Directory app (docs/portal-v2/directory-app-plan.md, sections 5.1 and 5.2):
  * the columns (1 to 3, at most one arrow, at least one text), the sort, and one row of inputs
- * per tenant. Enter in a row's last cell adds a row under it; Delete offers Undo in a toast;
- * Move up and Move down (and dragging the handle) reorder rows with manual sort only. With
- * A to Z or By level the rows are sorted at once, and an edited row moves into place when focus
- * leaves the table, so a row never jumps away while it is typed in. Tab moves through the cells
- * as in any form; arrow keys between cells are a later step (plan section 5.1).
+ * per tenant. Enter in a row's last cell adds a row under it, and does nothing in the other
+ * cells (it never submits the form around the grid); Delete offers Undo in a toast that stays
+ * until dismissed; Move up and Move down (and dragging the handle) reorder rows with manual
+ * sort only. With A to Z or By level the rows are sorted at once, and an edited row moves into
+ * place when focus leaves the table, so a row never jumps away while it is typed in. Tab moves
+ * through the cells as in any form; arrow keys between cells are a later step (plan 5.1).
+ *
+ * The rows the grid hands on may be unsorted while focus is still in the table, or after a
+ * press that took focus nowhere (Safari): the editor (slice 6d) must apply `sortDirectoryRows`
+ * (lib/directory.ts) to the settings on save.
  */
 export function DirectoryGrid({
   value,
@@ -118,127 +164,180 @@ export function DirectoryGrid({
   const manual = sort === 'manual';
   const full = rows.length >= DIRECTORY_LIMITS.rows;
   const rootRef = useRef<HTMLDivElement>(null);
-  /** The test id of the control that takes the focus once the table has been drawn again. */
-  const focusRequest = useRef<string | null>(null);
+  const focusRequest = useRef<FocusTarget | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [dropAt, setDropAt] = useState<number | null>(null);
-  const undoToast = useRef<string | null>(null);
+  /** Where focus goes when the column dialog closes; read when it closes, not when it opens. */
+  const afterDialog = useRef<FocusTarget | null>(null);
+  const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null);
+  /** The Undo toasts still showing: a column change makes every one of them stale. */
+  const undoToasts = useRef(new Set<string>());
+  /** Each deleted row's id, and the id of the row that followed it then. */
+  const followed = useRef(new Map<string, string>());
+  /** A press inside the table that has not ended: losing focus to it is not leaving. */
+  const pressing = useRef(false);
   // Undo runs after later edits: it must restore into the table as it is then.
   const latest = useRef({ value, onChange });
   useLayoutEffect(() => {
     latest.current = { value, onChange };
   });
 
-  const focusControl = (testId: string) => {
-    rootRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
-  };
   useLayoutEffect(() => {
-    const testId = focusRequest.current;
-    if (testId === null) return;
+    const target = focusRequest.current;
+    const root = rootRef.current;
+    if (target === null || root === null) return;
     focusRequest.current = null;
-    focusControl(testId);
+    target(root)?.focus();
   });
+
+  useEffect(() => {
+    const release = () => {
+      pressing.current = false;
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+  }, []);
 
   const setRows = (next: Rows) => {
     if (!readOnly) onChange({ ...value, rows: next });
   };
 
   const setCell = (row: number, cell: number, text: string) => {
-    setRows(rows.map((cells, at) => (at === row ? cells.with(cell, text) : cells)));
+    setRows(rows.map((cells, at) => (at === row ? keep(cells, cells.with(cell, text)) : cells)));
   };
 
   const addRow = (at: number) => {
-    if (readOnly || full) return;
-    focusRequest.current = `directory-row-${String(at)}-cell-0`;
-    setRows(rows.toSpliced(at, 0, columns.map(emptyCell)));
+    if (readOnly) return;
+    if (full) {
+      toast.warn(`A directory holds at most ${String(DIRECTORY_LIMITS.rows)} rows.`);
+      return;
+    }
+    const row = columns.map(emptyCell);
+    focusRequest.current = rowPart(rowId(row), 'cell-0');
+    setRows(rows.toSpliced(at, 0, row));
   };
 
   const moveRow = (from: number, to: number, focus: 'up' | 'down' | null) => {
-    if (readOnly || !manual) return;
+    const row = rows[from];
+    if (readOnly || !manual || row === undefined) return;
     const next = moved(rows, from, to);
     if (next === rows) return;
-    if (focus !== null) focusRequest.current = `directory-row-${String(to)}-${focus}`;
+    if (focus !== null) focusRequest.current = rowPart(rowId(row), focus);
     setRows(next);
   };
 
   const deleteRow = (at: number) => {
     const row = rows[at];
     if (readOnly || row === undefined) return;
-    const left = rows.length - 1;
+    const before = rows[at - 1];
+    const after = rows[at + 1];
     // The row that takes its place, else the one before it, else "Add row".
+    const heir = after ?? before;
     focusRequest.current =
-      left === 0 ? 'directory-add-row' : `directory-row-${String(Math.min(at, left - 1))}-delete`;
+      heir === undefined ? partAt('add-row', 0) : rowPart(rowId(heir), 'delete');
     setRows(rows.toSpliced(at, 1));
+    if (after !== undefined) followed.current.set(rowId(row), rowId(after));
     const name = row.findLast((_, cell) => columns[cell]?.kind === 'text')?.trim() ?? '';
-    undoToast.current = toast.info(
-      name === '' ? `Row ${String(at + 1)} deleted` : `${name} deleted`,
-      {
-        action: {
-          label: 'Undo',
-          onAction: () => {
-            undoToast.current = null;
-            const { value: now, onChange: change } = latest.current;
-            if (now.rows.length >= DIRECTORY_LIMITS.rows) {
-              toast.warn(
-                `The row was not put back: a directory holds at most ${String(DIRECTORY_LIMITS.rows)} rows.`,
-              );
-              return;
+    const label = name === '' ? `Row ${String(at + 1)}` : name;
+    const id = toast.info(`${label} deleted. Choose Undo to put it back.`, {
+      // Undo stands in for a confirmation: it stays until it is used or dismissed.
+      durationMs: null,
+      action: {
+        label: 'Undo',
+        onAction: () => {
+          undoToasts.current.delete(id);
+          const { value: now, onChange: change } = latest.current;
+          if (now.rows.length >= DIRECTORY_LIMITS.rows) {
+            toast.warn(
+              `${label} was not put back: a directory holds at most ${String(DIRECTORY_LIMITS.rows)} rows.`,
+            );
+            return;
+          }
+          // Back before the row that followed it, else after the one before it and after any
+          // row put back there that this one followed, so rows deleted side by side come back
+          // in their order whichever is undone first.
+          const index = (neighbour: Row | undefined) =>
+            neighbour === undefined
+              ? -1
+              : now.rows.findIndex((cells) => rowId(cells) === rowId(neighbour));
+          const next = index(after);
+          const previous = index(before);
+          let place =
+            next >= 0 ? next : previous >= 0 ? previous + 1 : Math.min(at, now.rows.length);
+          if (next < 0) {
+            for (
+              let cells = now.rows[place];
+              cells !== undefined && followed.current.get(rowId(cells)) === rowId(row);
+              cells = now.rows[place]
+            ) {
+              place += 1;
             }
-            change({
-              ...now,
-              rows: sortDirectoryRows({ ...now, rows: now.rows.toSpliced(at, 0, row) }),
-            });
-          },
+          }
+          focusRequest.current = rowPart(rowId(row), 'cell-0');
+          change({
+            ...now,
+            rows: sortDirectoryRows({ ...now, rows: now.rows.toSpliced(place, 0, row) }),
+          });
+          toast.info(`${label} put back.`);
         },
       },
-    );
+    });
+    undoToasts.current.add(id);
   };
 
-  /** The columns change shape: a deleted row can no longer be put back as it was. */
-  const changeColumns = (next: readonly DirectoryColumn[], nextRows: Rows) => {
+  /** The columns change shape: no deleted row can be put back as it was. */
+  const changeColumns = (next: readonly DirectoryColumn[], change: (cells: Row) => Row) => {
     if (readOnly) return;
-    if (undoToast.current !== null) toast.dismiss(undoToast.current);
-    undoToast.current = null;
-    onChange(withColumns(value, next, nextRows));
+    for (const id of undoToasts.current) toast.dismiss(id);
+    undoToasts.current.clear();
+    onChange(
+      withColumns(
+        value,
+        next,
+        rows.map((cells) => keep(cells, change(cells))),
+      ),
+    );
   };
 
   const addColumn = () => {
     if (columns.length >= DIRECTORY_LIMITS.columns) return;
-    const column: DirectoryColumn = { kind: 'text', header: '' };
-    focusRequest.current = `directory-column-${String(columns.length)}-header`;
-    changeColumns(
-      [...columns, column],
-      rows.map((cells) => [...cells, '']),
-    );
+    focusRequest.current = partAt('column-header', columns.length);
+    changeColumns([...columns, { kind: 'text', header: '' }], (cells) => [...cells, '']);
   };
 
   /** The column becomes text or arrow; its cells are emptied, as the other kind cannot hold them. */
   const setKind = (at: number, kind: DirectoryColumn['kind']) => {
     const column = { header: columns[at]?.header ?? '', kind };
-    changeColumns(
-      columns.with(at, column),
-      rows.map((cells) => cells.with(at, emptyCell(column))),
-    );
+    changeColumns(columns.with(at, column), (cells) => cells.with(at, emptyCell(column)));
   };
 
   const retype = (at: number, kind: DirectoryColumn['kind']) => {
     if (readOnly || columns[at]?.kind === kind) return;
     if (rows.some((cells) => hasContent(cells[at]))) {
+      afterDialog.current = partAt('column-kind', at);
       setPending({ kind: 'retype', column: at, to: kind });
     } else {
       setKind(at, kind);
     }
   };
 
+  const askRemove = (at: number) => {
+    afterDialog.current = partAt('column-remove', at);
+    setPending({ kind: 'remove', column: at });
+  };
+
   const confirmPending = () => {
     if (pending === null) return;
     const at = pending.column;
     if (pending.kind === 'remove') {
-      changeColumns(
-        columns.toSpliced(at, 1),
-        rows.map((cells) => cells.toSpliced(at, 1)),
-      );
+      // The column that takes its place, else the one before it; "Add column" as a last resort.
+      const left = columns.length - 1;
+      afterDialog.current = (root) =>
+        partAt('column-remove', Math.min(at, left - 1))(root) ?? partAt('add-column', 0)(root);
+      changeColumns(columns.toSpliced(at, 1), (cells) => cells.toSpliced(at, 1));
     } else {
       setKind(at, pending.to);
     }
@@ -256,54 +355,47 @@ export function DirectoryGrid({
     onChange({ ...value, sort: next, rows: sortDirectoryRows({ ...value, sort: next }) });
   };
 
-  // An edited row moves into place once focus has left the table, not while it is typed in.
+  // An edited row moves into place once focus has really left the table: not while it is
+  // typed in, not when the window loses focus, and not on a press inside the table that takes
+  // focus nowhere (Safari and Firefox on macOS do not focus a pressed button).
   const settle = (event: FocusEvent<HTMLTableElement>) => {
     if (manual || readOnly) return;
-    const next = event.relatedTarget ?? document.activeElement;
-    if (next instanceof Node && event.currentTarget.contains(next)) return;
+    const table = event.currentTarget;
+    const next = event.relatedTarget;
+    if (next instanceof Node && table.contains(next)) return;
+    if (next === null && (pressing.current || table.contains(document.activeElement))) return;
     const sorted = sortDirectoryRows(value);
     if (sorted.some((row, at) => row !== rows[at])) setRows(sorted);
   };
 
-  const onLastCellKey = (row: number) => (event: KeyboardEvent<HTMLElement>) => {
+  // Enter never submits the form around the grid; in a row's last cell it adds a row under it.
+  const onCellKey = (row: number, last: boolean) => (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    addRow(row + 1);
+    if (last) addRow(row + 1);
   };
 
-  const endDrag = () => {
-    setDragFrom(null);
-    setDropAt(null);
-  };
   const dragOver = (at: number) => (event: DragEvent<HTMLTableRowElement>) => {
-    if (dragFrom === null) return;
+    if (drag === null) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
-    if (dropAt !== at) setDropAt(at);
+    if (drag.over !== at) setDrag({ ...drag, over: at });
   };
   const drop = (at: number) => (event: DragEvent<HTMLTableRowElement>) => {
-    if (dragFrom === null) return;
+    if (drag === null) return;
     event.preventDefault();
-    moveRow(dragFrom, at, null);
-    endDrag();
+    moveRow(drag.from, at, null);
+    setDrag(null);
   };
 
   const textColumns = columns.filter((column) => column.kind === 'text').length;
   const wide = sortColumn(columns, 'a-z');
+  const sortedBy = sortColumn(columns, sort);
   const hasArrow = columns.some((column) => column.kind === 'arrow');
   const countId = `${baseId}-count`;
-  const pendingName =
-    pending === null
-      ? ''
-      : columnName(columns[pending.column] ?? { kind: 'text', header: '' }, pending.column);
-  const returnFocus: ReturnFocus =
-    pending?.kind === 'remove'
-      ? () =>
-          rootRef.current?.querySelector<HTMLElement>(
-            // The column that took its place, else "Add column" (Cancel: its own button).
-            `[data-testid="directory-column-${String(pending.column)}-remove"], [data-testid="directory-add-column"]`,
-          ) ?? null
-      : 'opener';
+  const onlyTextId = `${baseId}-only-text`;
+  const pendingColumn = pending === null ? undefined : columns[pending.column];
+  const pendingPhrase = pending === null ? '' : columnPhrase(pendingColumn, pending.column);
 
   return (
     <div ref={rootRef} className="tx-directory-grid tx-stack" data-testid="directory-grid">
@@ -324,6 +416,7 @@ export function DirectoryGrid({
                         width="sm"
                         value={column.kind}
                         disabled={readOnly}
+                        data-part="column-kind"
                         data-testid={`${id}-kind`}
                         onChange={(event) => {
                           retype(at, event.target.value === 'arrow' ? 'arrow' : 'text');
@@ -347,6 +440,7 @@ export function DirectoryGrid({
                         maxLength={DIRECTORY_LIMITS.header}
                         autoComplete="off"
                         readOnly={readOnly}
+                        data-part="column-header"
                         data-testid={`${id}-header`}
                         onChange={(event) => {
                           setHeader(at, event.target.value);
@@ -354,35 +448,51 @@ export function DirectoryGrid({
                       />
                     )}
                   </Field>
-                  <IconButton
-                    icon={Trash}
-                    label={`Remove column ${String(at + 1)}`}
-                    aria-disabled={readOnly || onlyText || undefined}
-                    data-testid={`${id}-remove`}
-                    onClick={() => {
-                      setPending({ kind: 'remove', column: at });
-                    }}
-                  />
+                  {!readOnly && (
+                    <IconButton
+                      icon={Trash}
+                      label={`Remove column ${String(at + 1)}`}
+                      aria-disabled={onlyText || undefined}
+                      aria-describedby={onlyText ? onlyTextId : undefined}
+                      data-part="column-remove"
+                      data-testid={`${id}-remove`}
+                      onClick={() => {
+                        askRemove(at);
+                      }}
+                    />
+                  )}
+                  {onlyText && !readOnly && (
+                    <p id={onlyTextId} className="tx-field__hint tx-directory-grid__column-note">
+                      A directory keeps one text column at least.
+                    </p>
+                  )}
                 </fieldset>
               </li>
             );
           })}
         </ol>
-        <div>
-          <Button
-            icon={Plus}
-            aria-disabled={readOnly || columns.length >= DIRECTORY_LIMITS.columns || undefined}
-            data-testid="directory-add-column"
-            onClick={addColumn}
-          >
-            Add column
-          </Button>
-        </div>
+        {!readOnly && (
+          <div>
+            <Button
+              icon={Plus}
+              aria-disabled={columns.length >= DIRECTORY_LIMITS.columns || undefined}
+              data-part="add-column"
+              data-testid="directory-add-column"
+              onClick={addColumn}
+            >
+              Add column
+            </Button>
+          </div>
+        )}
       </fieldset>
 
       <Field
         label="Sort"
-        hint={manual ? undefined : 'An edited row moves into place when you leave the table.'}
+        hint={
+          sortedBy === null
+            ? undefined
+            : `Rows with an empty ${columnName(columns[sortedBy] ?? { kind: 'text', header: '' }, sortedBy)} cell go last. An edited row moves into place when you leave the table.`
+        }
       >
         {(control) => (
           <div id={control.id}>
@@ -401,7 +511,13 @@ export function DirectoryGrid({
       </Field>
 
       <div className="tx-table-scroll">
-        <table className="tx-table tx-table--compact tx-directory-grid__table" onBlur={settle}>
+        <table
+          className="tx-table tx-table--compact tx-directory-grid__table"
+          onBlur={settle}
+          onPointerDown={() => {
+            pressing.current = true;
+          }}
+        >
           <caption className="tx-visually-hidden">Rows of the directory</caption>
           <thead>
             <tr>
@@ -410,75 +526,92 @@ export function DirectoryGrid({
                   key={at}
                   scope="col"
                   // The tenant name takes the spare width; the other columns stay narrow.
-                  className={cx(at !== wide && 'tx-directory-grid__narrow')}
+                  className={at === wide ? undefined : 'tx-directory-grid__narrow'}
                 >
                   {columnName(column, at)}
                 </th>
               ))}
-              <th scope="col">
-                <span className="tx-visually-hidden">Row actions</span>
-              </th>
+              {!readOnly && (
+                <th scope="col">
+                  <span className="tx-visually-hidden">Row actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={columns.length + 1} className="tx-muted">
+                <td colSpan={columns.length + (readOnly ? 0 : 1)} className="tx-muted">
                   No rows yet.
                 </td>
               </tr>
             )}
             {rows.map((cells, row) => {
               const id = `directory-row-${String(row)}`;
+              const key = rowId(cells);
               const number = String(row + 1);
+              const dropEdge =
+                drag?.over === row && drag.from !== row
+                  ? drag.from < row
+                    ? 'after'
+                    : 'before'
+                  : undefined;
               return (
                 <tr
-                  key={row}
+                  key={key}
+                  data-row-id={key}
                   data-testid={id}
-                  data-drop={dropAt === row && dragFrom !== row ? '' : undefined}
-                  data-dragging={dragFrom === row ? '' : undefined}
+                  // The edge the dragged row will land on: below a row when it moves down.
+                  data-drop={dropEdge}
+                  data-dragging={drag?.from === row ? '' : undefined}
                   onDragOver={manual ? dragOver(row) : undefined}
                   onDrop={manual ? drop(row) : undefined}
                 >
                   {columns.map((column, cell) => {
+                    const text = cells[cell] ?? emptyCell(column);
+                    if (readOnly) {
+                      return (
+                        <td key={cell} data-testid={`${id}-cell-${String(cell)}`}>
+                          {column.kind === 'arrow' ? arrowText(text) : text}
+                        </td>
+                      );
+                    }
                     const error = errors[`${String(row)}.${String(cell)}`];
-                    const errorId = `${baseId}-${id}-${String(cell)}-error`;
-                    const label = `${columnName(column, cell)}, row ${number}`;
-                    const last = cell === columns.length - 1;
+                    const errorId = `${baseId}-${key}-${String(cell)}-error`;
                     const control = {
-                      'aria-label': label,
+                      'aria-label': `${columnName(column, cell)}, row ${number}`,
                       'aria-invalid': error !== undefined || undefined,
                       'aria-describedby': error === undefined ? undefined : errorId,
+                      'data-part': `cell-${String(cell)}`,
                       'data-testid': `${id}-cell-${String(cell)}`,
-                      onKeyDown: last ? onLastCellKey(row) : undefined,
+                      onKeyDown: onCellKey(row, cell === columns.length - 1),
                     };
                     return (
                       <td key={cell}>
                         {column.kind === 'arrow' ? (
                           <Select
                             {...control}
-                            value={cells[cell] ?? 'none'}
-                            disabled={readOnly}
+                            value={text}
                             onChange={(event) => {
                               setCell(row, cell, event.target.value);
                             }}
                           >
-                            {DIRECTORY_ARROWS.map((arrow) => {
-                              const { glyph, label: words } = ARROW_OPTIONS[arrow];
-                              return (
-                                <option key={arrow} value={arrow} aria-label={words}>
-                                  {glyph === '' ? words : `${glyph}  ${words}`}
-                                </option>
-                              );
-                            })}
+                            {DIRECTORY_ARROWS.map((arrow) => (
+                              <option
+                                key={arrow}
+                                value={arrow}
+                                aria-label={ARROW_OPTIONS[arrow].label}
+                              >
+                                {arrowText(arrow)}
+                              </option>
+                            ))}
                           </Select>
                         ) : (
                           <TextInput
                             {...control}
-                            value={cells[cell] ?? ''}
+                            value={text}
                             maxLength={DIRECTORY_LIMITS.cell}
                             autoComplete="off"
-                            readOnly={readOnly}
                             onChange={(event) => {
                               setCell(row, cell, event.target.value);
                             }}
@@ -493,61 +626,65 @@ export function DirectoryGrid({
                       </td>
                     );
                   })}
-                  <td className="tx-directory-grid__actions">
-                    {manual && !readOnly && (
-                      <span
-                        className="tx-directory-grid__handle"
-                        // Dragging is the extra; Move up and Move down are the way for keys.
-                        aria-hidden="true"
-                        draggable
-                        data-testid={`${id}-handle`}
-                        onDragStart={(event) => {
-                          event.dataTransfer.effectAllowed = 'move';
-                          event.dataTransfer.setData('text/plain', number);
-                          const line = event.currentTarget.closest('tr');
-                          if (line !== null) event.dataTransfer.setDragImage(line, 16, 16);
-                          setDragFrom(row);
+                  {!readOnly && (
+                    <td className="tx-directory-grid__actions">
+                      {manual && (
+                        <>
+                          <span
+                            className="tx-directory-grid__handle"
+                            // Dragging is the extra; Move up and Move down are the way for keys.
+                            aria-hidden="true"
+                            draggable
+                            data-testid={`${id}-handle`}
+                            onDragStart={(event) => {
+                              event.dataTransfer.effectAllowed = 'move';
+                              event.dataTransfer.setData('text/plain', number);
+                              const line = event.currentTarget.closest('tr');
+                              if (line !== null) event.dataTransfer.setDragImage(line, 16, 16);
+                              setDrag({ from: row, over: null });
+                            }}
+                            onDragEnd={() => {
+                              setDrag(null);
+                            }}
+                          >
+                            <Icon icon={GripVertical} size={16} />
+                          </span>
+                          <IconButton
+                            icon={ArrowUp}
+                            size="sm"
+                            label={`Move row ${number} up`}
+                            aria-disabled={row === 0 || undefined}
+                            data-part="up"
+                            data-testid={`${id}-up`}
+                            onClick={() => {
+                              moveRow(row, row - 1, 'up');
+                            }}
+                          />
+                          <IconButton
+                            icon={ArrowDown}
+                            size="sm"
+                            label={`Move row ${number} down`}
+                            aria-disabled={row === rows.length - 1 || undefined}
+                            data-part="down"
+                            data-testid={`${id}-down`}
+                            onClick={() => {
+                              moveRow(row, row + 1, 'down');
+                            }}
+                          />
+                        </>
+                      )}
+                      <IconButton
+                        icon={Trash}
+                        size="sm"
+                        label={`Delete row ${number}`}
+                        data-part="delete"
+                        data-testid={`${id}-delete`}
+                        onClick={() => {
+                          deleteRow(row);
                         }}
-                        onDragEnd={endDrag}
-                      >
-                        <Icon icon={GripVertical} size={16} />
-                      </span>
-                    )}
-                    {manual && (
-                      <>
-                        <IconButton
-                          icon={ArrowUp}
-                          size="sm"
-                          label={`Move row ${number} up`}
-                          aria-disabled={readOnly || row === 0 || undefined}
-                          data-testid={`${id}-up`}
-                          onClick={() => {
-                            moveRow(row, row - 1, 'up');
-                          }}
-                        />
-                        <IconButton
-                          icon={ArrowDown}
-                          size="sm"
-                          label={`Move row ${number} down`}
-                          aria-disabled={readOnly || row === rows.length - 1 || undefined}
-                          data-testid={`${id}-down`}
-                          onClick={() => {
-                            moveRow(row, row + 1, 'down');
-                          }}
-                        />
-                      </>
-                    )}
-                    <IconButton
-                      icon={Trash}
-                      size="sm"
-                      label={`Delete row ${number}`}
-                      aria-disabled={readOnly || undefined}
-                      data-testid={`${id}-delete`}
-                      onClick={() => {
-                        deleteRow(row);
-                      }}
-                    />
-                  </td>
+                      />
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -556,17 +693,20 @@ export function DirectoryGrid({
       </div>
 
       <div className="tx-cluster">
-        <Button
-          icon={Plus}
-          aria-disabled={readOnly || full || undefined}
-          aria-describedby={countId}
-          data-testid="directory-add-row"
-          onClick={() => {
-            addRow(rows.length);
-          }}
-        >
-          Add row
-        </Button>
+        {!readOnly && (
+          <Button
+            icon={Plus}
+            aria-disabled={full || undefined}
+            aria-describedby={countId}
+            data-part="add-row"
+            data-testid="directory-add-row"
+            onClick={() => {
+              addRow(rows.length);
+            }}
+          >
+            Add row
+          </Button>
+        )}
         <p id={countId} className="tx-small tx-muted" data-testid="directory-row-count">
           {full
             ? `${String(rows.length)} rows, the most a directory holds.`
@@ -578,8 +718,8 @@ export function DirectoryGrid({
         open={pending !== null}
         title={
           pending?.kind === 'retype'
-            ? `Change ${pendingName} to ${pending.to === 'arrow' ? 'arrows' : 'text'}?`
-            : `Remove ${pendingName}?`
+            ? `Change ${pendingPhrase} to ${pending.to === 'arrow' ? 'arrows' : 'text'}?`
+            : `Remove ${pendingPhrase}?`
         }
         confirmLabel={pending?.kind === 'retype' ? 'Change column' : 'Remove column'}
         tone="danger"
@@ -588,7 +728,12 @@ export function DirectoryGrid({
           setPending(null);
         }}
         testId="directory-column-confirm"
-        returnFocus={returnFocus}
+        // Read when the dialog closes, after the confirmed change has been drawn.
+        returnFocus={() => {
+          const root = rootRef.current;
+          const target = afterDialog.current;
+          return root === null || target === null ? null : target(root);
+        }}
       >
         <p>
           {pending?.kind === 'retype'

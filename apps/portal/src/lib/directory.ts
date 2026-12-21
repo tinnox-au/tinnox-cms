@@ -54,6 +54,8 @@ const collator = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base'
 /**
  * The rows in the order the sort gives: "2" before "12", case ignored, rows whose cell is
  * blank last, equal rows in the order they had. Manual order returns `rows` itself.
+ * The editor (slice 6d) applies it on save too: DirectoryGrid sorts an edited row only once
+ * focus leaves its table, so the draft can hold rows out of order.
  */
 export function sortDirectoryRows({
   columns,

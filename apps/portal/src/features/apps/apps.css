@@ -269,7 +269,17 @@
   opacity: 0.5;
 }
 
-/* The row a dragged row would take the place of. */
-.tx-directory-grid__table tr[data-drop] td {
+/* The edge of the row where a dragged row will land: above it moving up, below it moving down. */
+.tx-directory-grid__table tr[data-drop='before'] td {
   box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tx-directory-grid__table tr[data-drop='after'] td {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Why the only text column cannot be removed, under its controls. */
+.tx-directory-grid__column-note {
+  flex-basis: 100%;
+  margin: 0;
 }
