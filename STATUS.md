@@ -85,13 +85,13 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
-| CMS-140 | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | Michael 21 Dec | #257 | 21 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-141 | 21 Dec | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
+| CMS-140 | 21 Dec | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
 | CMS-139 | 21 Dec | SAST: cross-module SQL text that tinnox/sql-fragments misses (forged SqlFragment, query off its handle), SAST plan Phase 1 step 5 | #255 |
 | CMS-137 | 21 Dec | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | #254 |
 | CMS-135 | 21 Dec | CI check: a pull request may not change STATUS.md (check:board in the quality job) | #252 |
@@ -717,6 +717,11 @@ from: CMS-136
 
 **Evidence**
 On the pull request Semantic SAST ran tinnox/sql-text clean on the real code and its query test passed; trial plants that lint and js/sql-injection missed were reported
+
+### CMS-140
+
+**Evidence**
+On the pull request Semantic SAST ran tinnox/storage-path clean on the real code and its query test passed; trial plants that js/path-injection missed were reported
 
 ### CMS-141
 
