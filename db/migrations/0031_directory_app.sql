@@ -19,7 +19,8 @@
 -- the text by at most about 1.3 KB at the contract's counts), so a directory the contract takes
 -- never fails here; packages/db/test/migration-0031.integration.test.ts measures that margin.
 --
--- No route writes the type yet: slice 3 (the API) creates and edits directories.
+-- The apps routes (apps/api/src/routes/apps.ts) already parse a directory, with AppContentSchema;
+-- before 0031 the database refused the row they then wrote.
 --
 -- Grants: none new. tinnox_app's table-wide INSERT and SELECT on app and its UPDATE (settings)
 -- (0007) cover the new type; type stays fixed for life (no UPDATE grant on it), so a row cannot
@@ -28,10 +29,11 @@
 --
 -- Locks: ACCESS EXCLUSIVE on app until commit (DROP and ADD CONSTRAINT, in one ALTER TABLE). No
 -- table is rewritten. app is read once to validate the three checks (a few dozen rows per
--- organisation); the size is read from each value's header, so no settings are fetched from
--- TOAST or decompressed for it. Every existing row passes: none is a directory, and each
--- already met the 4,096 bytes it keeps. An API from before 0031 never writes the type
--- 'directory', so migrate, then start the new API; run it while the API is idle.
+-- organisation), and jsonb_typeof(settings) fetches each row's settings from TOAST to do it, as
+-- 0007's check did on every write; pg_column_size reads the stored size alone. Every existing
+-- row passes: none is a directory, and each already met the 4,096 bytes it keeps. An API from
+-- before 0031 never stores the type 'directory', so migrate, then start the new API; run it
+-- while the API is idle.
 
 ALTER TABLE public.app
   -- 0030's check, widened under its own name (twin: LIBRARY_APP_TYPES).

@@ -316,8 +316,12 @@ describe('the margin of the contract’s byte limit under the database’s', () 
     const stored = await jsonbBytes(text);
     // Measured on PostgreSQL 17: 1,302 bytes over the text, 32,022 in all. It is the most that
     // a search over the header lengths, the two numbers and the short rows' cell lengths found
-    // (the form above), and the contract's margin is 2,048.
-    expect(stored - DIRECTORY_SETTINGS_MAX_BYTES).toBe(1302);
+    // (the form above). Not asserted exactly: it is the layout of one PostgreSQL version. What
+    // must hold is that the overhead is near what jsonb's layout predicts (at least the 12 bytes
+    // of each of 100 rows, so the form is the worst one) and inside the contract's margin.
+    const overhead = stored - DIRECTORY_SETTINGS_MAX_BYTES;
+    expect(overhead).toBeGreaterThanOrEqual(1200);
+    expect(overhead).toBeLessThanOrEqual(DIRECTORY_MAX - DIRECTORY_SETTINGS_MAX_BYTES);
     expect(stored).toBeLessThanOrEqual(DIRECTORY_MAX);
     expect(await insert('directory', text)).toMatch(UUID);
   });

@@ -24,15 +24,15 @@ export const DIRECTORY_LIMITS = {
 
 /**
  * The most UTF-8 bytes the settings may take as compact JSON text (`JSON.stringify`). The
- * database will refuse settings of this type over `pg_column_size(settings) <= 32768` (plan
- * section 6.2, slice 2), which measures jsonb, not JSON text. jsonb drops the quotes, commas and
- * colons but spends 4 bytes on each element and key, 4 on each container's header, up to 3 of
- * padding before each container or number, and up to 8 on a small number. At these limits
- * (14 keys, 3 columns, 100 rows of 3 cells, 2 numbers) that is at most about 1.3 KB more than
- * the JSON text (1,195 bytes measured on PostgreSQL 17 for 100 rows of short cells of odd
- * lengths, which pad most); the 2 KiB margin covers it. The check measures the value as stored,
- * before any compression, so the uncompressed size is the bound. Slice 2's migration test
- * confirms it.
+ * database refuses settings of this type over `pg_column_size(settings) <= 32768`
+ * (`app_directory_settings_size`, migration 0031), which measures jsonb, not JSON text. jsonb
+ * drops the quotes, commas and colons but spends 4 bytes on each element and key, 4 on each
+ * container's header, up to 3 of padding before each container or number, and up to 8 on a
+ * small number. At these limits (14 keys, 3 columns, 100 rows of 3 cells, 2 numbers) that is at
+ * most about 1.3 KB more than the JSON text (1,302 bytes measured on PostgreSQL 17 for settings
+ * at this limit whose 100 rows each pad by 3); the 2 KiB margin covers it. The check measures
+ * the value as stored, before any compression, so the uncompressed size is the bound.
+ * packages/db/test/migration-0031.integration.test.ts confirms it.
  */
 export const DIRECTORY_SETTINGS_MAX_BYTES = 32768 - 2048;
 

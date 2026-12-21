@@ -78,7 +78,7 @@ const CLOSED_LIST =
 const BOUND =
   'Twin of a bound of packages/contracts (canvas, content rectangle, working hours, durations, app settings, time zone, the pairing client key, the idempotency key), which the API parses before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here.';
 const DIRECTORY_SIZE =
-  'Twin of DIRECTORY_SETTINGS_MAX_BYTES of packages/contracts/src/directory.ts, which the API parses before it writes (0031). The contract counts the bytes of the JSON text and stops 2,048 under the database, which counts the bytes of the jsonb, so the database is never the stricter. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0031.integration.test.ts measures the margin on the largest directory the contract takes.';
+  'Twin of DIRECTORY_SETTINGS_MAX_BYTES of packages/contracts/src/directory.ts (0031), which DirectorySettingsSchema holds inside AppContentSchema; the apps routes (apps/api/src/routes/apps.ts) parse every create and edit with it (AppCreateSchema, AppPatchSchema) before they write. The contract counts the bytes of the JSON text and stops 2,048 under the database, which counts the bytes of the jsonb, so the database is never the stricter. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0031.integration.test.ts measures the margin on the largest directory the contract takes.';
 const SERVER_VALUE =
   'Holds what the server, the media worker or the identity provider produces (a hash, token, code, key, size, status, sequence number, position or manifest), never a request field that a contract parses; a violation is a bug in that code, a 500.';
 const WEB_ADDRESS =
