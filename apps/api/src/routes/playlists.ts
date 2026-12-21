@@ -835,6 +835,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             membershipId: session.membershipId,
             via: 'publish',
           });
+          if (!made.value.ok) {
+            return { value: refuse(publicationRejected(made.value.issues)), audit: made.audit };
+          }
           // With a schedule or a layout assigned the playlist column is null, so the row matches.
           await tx.query(
             `UPDATE display
@@ -845,7 +848,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             [displayId, playlistId],
           );
           return {
-            value: accept({ response: toPublishResponse(made.value, false), created: true }),
+            value: accept({ response: toPublishResponse(made.value.row, false), created: true }),
             audit: made.audit,
           };
         },

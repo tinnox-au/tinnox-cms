@@ -219,6 +219,72 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
   return parsed.data;
 }
 
+/** The cap of `publication_manifest_shape` on `pg_column_size(manifest)` (migration 0024). */
+export const MAX_MANIFEST_BYTES = 1_048_576;
+
+/**
+ * An upper bound on `pg_column_size(document::jsonb)` for a JSON text whose root is an object or
+ * an array, worked out without the database: the UTF-8 bytes inside string literals once each,
+ * and every other character (quotes, separators, brackets, digits, literals) eight times.
+ *
+ * Why eight. jsonb stores a 4-byte header for the whole value and 4 for each container, a 4-byte
+ * entry for each element, key and value, a string's or key's bytes unescaped, and a number as a
+ * numeric aligned to 4 bytes (up to 3 of padding; 6 bytes for zero, 8 for one base-10000 digit, at
+ * most 8 + 2 per digit). Charge each key and each value the separator before it (`[`, `{`, `,`
+ * or `:`), and each container its closing bracket:
+ * - a string or key of n bytes costs 4 + n against at least 3 characters outside it (24) and n;
+ * - a number of d characters costs at most 4 + 3 + 8 + 2d against d + 1 characters (8d + 8);
+ * - `true`, `false`, `null` cost 4 against at least 5; a container 4 + 3 + 4 against 2 (16);
+ * - the root container's 8 bytes against its closing bracket.
+ * The worst case is a one-digit number, 15 bytes for 2 characters: 7.5 a character. Whitespace
+ * and escapes only add characters; duplicate keys, which jsonb drops, only remove bytes.
+ * The 32 more cover a root scalar's wrapping array, should one ever be measured.
+ */
+export function manifestBytesBound(document: string): number {
+  let inside = 0;
+  let outside = 0;
+  let inString = false;
+  for (let i = 0; i < document.length; i += 1) {
+    const code = document.charCodeAt(i);
+    if (!inString) {
+      outside += 1;
+      inString = code === 0x22;
+    } else if (code === 0x22) {
+      outside += 1;
+      inString = false;
+    } else if (code === 0x5c) {
+      // An escape: the next character is never the closing quote. Both count as written, at
+      // least the byte the escape stands for.
+      inside += 2;
+      i += 1;
+    } else {
+      // UTF-8 bytes of a UTF-16 unit; a surrogate pair is 4 bytes, 2 for each half.
+      inside += code < 0x80 ? 1 : code < 0x800 || (code >= 0xd800 && code <= 0xdfff) ? 2 : 3;
+    }
+  }
+  return inside + 8 * outside + 32;
+}
+
+/**
+ * Why a built manifest cannot be stored (CMS-142, Q11 a): `bytes`, its size as the database
+ * measures it, is over the cap. `path` names what was published, as a whole.
+ */
+export function manifestSizeIssues(
+  bytes: number,
+  path: 'playlist' | 'schedule' | 'layout',
+): PublishIssue[] {
+  if (bytes <= MAX_MANIFEST_BYTES) return [];
+  const kb = (n: number) => Math.ceil(n / 1024);
+  return [
+    {
+      index: null,
+      code: 'manifest_too_large',
+      path,
+      message: `The ${path} is too large to send to a screen: it makes a screen document of ${kb(bytes)} KB, and the most is ${kb(MAX_MANIFEST_BYTES)} KB. Remove some items: each app or web page item carries a full copy of its settings.`,
+    },
+  ];
+}
+
 export interface PlanPublicationInput {
   readonly display: DisplayTarget;
   readonly items: readonly DraftItem[];
