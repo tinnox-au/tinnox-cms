@@ -2137,7 +2137,9 @@ function outboundPatterns(dir, allowed) {
       })),
     // Only the worker starts a child process: ffprobe on local files only
     // (-protocol_whitelist file, apps/media-worker/src/inspect.ts) inside a container with no
-    // network, so its child processes reach nothing.
+    // network, so its child processes reach nothing. What reaches the tools' arguments is not
+    // seen by lint: Semantic SAST's tinnox/media-tool-argument traces it, report-only until SAST
+    // plan step 7.
     ...(dir === 'apps/media-worker'
       ? []
       : [
