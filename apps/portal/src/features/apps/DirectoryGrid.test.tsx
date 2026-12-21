@@ -29,6 +29,8 @@ async function renderGrid(
   const submitted = vi.fn();
   function Harness() {
     const [value, setValue] = useState(initial);
+    const [shown, setShown] = useState(true);
+    const [locked, setLocked] = useState(props.readOnly === true);
     return (
       <form
         onSubmit={(event) => {
@@ -36,16 +38,35 @@ async function renderGrid(
           submitted();
         }}
       >
-        <DirectoryGrid
-          value={value}
-          onChange={(next) => {
-            changed(next);
-            setValue(next);
-          }}
-          {...props}
-        />
+        {shown && (
+          <DirectoryGrid
+            value={value}
+            onChange={(next) => {
+              changed(next);
+              setValue(next);
+            }}
+            errors={props.errors}
+            readOnly={locked}
+          />
+        )}
         <button type="button">Outside</button>
         <button type="submit">Submit</button>
+        <button
+          type="button"
+          onClick={() => {
+            setShown(false);
+          }}
+        >
+          Leave
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setLocked(true);
+          }}
+        >
+          Lock
+        </button>
       </form>
     );
   }
@@ -153,44 +174,46 @@ describe('DirectoryGrid', () => {
     await expect.element(screen.getByText('Beta Pty put back.')).toBeVisible();
   });
 
-  it.each([
-    ['first', 0],
-    ['second', 1],
-  ] as const)(
-    'puts two rows deleted side by side back in their order, undoing the %s first',
-    async (_, first) => {
-      const { screen, column, testId } = await renderGrid();
-      await testId('directory-row-1-delete').click();
-      await testId('directory-row-1-delete').click();
-      expect(column(2)).toEqual(['Gamma Cafe']);
-      await expect.element(screen.getByText('Alpha Legal deleted', { exact: false })).toBeVisible();
-      /** The Undo of the toast that names the row (a toast has no role of its own). */
-      const undo = (name: string) =>
-        [...document.querySelectorAll('.tx-toast')]
-          .find((toast) => toast.textContent.includes(`${name} deleted`))
-          ?.querySelector<HTMLButtonElement>('button')
-          ?.click();
-      const order = first === 0 ? ['Beta Pty', 'Alpha Legal'] : ['Alpha Legal', 'Beta Pty'];
-      for (const [done, name] of order.entries()) {
-        undo(name);
-        await expect.poll(() => column(2)).toHaveLength(done + 2);
-      }
-      expect(column(2)).toEqual(['Gamma Cafe', 'Beta Pty', 'Alpha Legal']);
-    },
-  );
+  it('keeps one Undo: each delete replaces it, and it puts back the latest row only', async () => {
+    const { screen, column, testId } = await renderGrid();
+    await testId('directory-row-1-delete').click();
+    await testId('directory-row-1-delete').click();
+    expect(column(2)).toEqual(['Gamma Cafe']);
+    await expect
+      .element(screen.getByText('Alpha Legal deleted. Choose Undo to put it back.'))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText('Beta Pty deleted', { exact: false }))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' }).elements()).toHaveLength(1);
 
-  it('drops every Undo once the columns change, as no deleted row fits them any more', async () => {
+    await screen.getByRole('button', { name: 'Undo' }).click();
+    expect(column(2)).toEqual(['Gamma Cafe', 'Alpha Legal']);
+    await expect.element(screen.getByText('Alpha Legal put back.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Undo' }).elements()).toHaveLength(0);
+  });
+
+  it('drops the Undo once the columns change, as the deleted row no longer fits them', async () => {
     const { screen, testId } = await renderGrid({ ...TABLE, columns: TABLE.columns.slice(0, 2) });
     await testId('directory-row-0-delete').click();
-    await testId('directory-row-0-delete').click();
-    await expect
-      .poll(() => screen.getByRole('button', { name: 'Undo' }).elements())
-      .toHaveLength(2);
+    await expect.element(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
     await testId('directory-add-column').click();
-    await expect
-      .poll(() => screen.getByRole('button', { name: 'Undo' }).elements())
-      .toHaveLength(0);
+    await expect.element(screen.getByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
+
+  it.each(['Leave', 'Lock'])(
+    'drops the Undo when the grid goes or turns read-only (%s)',
+    async (control) => {
+      const { screen, changed, testId } = await renderGrid();
+      await testId('directory-row-1-delete').click();
+      await expect.element(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+      changed.mockClear();
+      // The toast may cover the button in the small test frame: the press goes to the element.
+      (screen.getByRole('button', { name: control }).element() as HTMLElement).click();
+      await expect.element(screen.getByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+      expect(changed).not.toHaveBeenCalled();
+    },
+  );
 
   it('moves a row up and down from the keyboard, and focus stays with the row', async () => {
     const { column, testId } = await renderGrid();
@@ -392,7 +415,11 @@ describe('DirectoryGrid', () => {
   });
 
   it('shows the cells as text when read-only, with nothing to press or type', async () => {
-    const { screen, changed, column } = await renderGrid(TABLE, { readOnly: true });
+    // Stored A to Z out of order: read-only shows it as it is and says nothing of moving rows.
+    const { screen, changed, column } = await renderGrid(
+      { ...TABLE, sort: 'a-z' },
+      { readOnly: true },
+    );
     expect(column(2)).toEqual(['Gamma Cafe', 'Beta Pty', 'Alpha Legal']);
     expect(column(0)).toEqual(['←  Left', 'None', '↑  Up']);
     // Only the three headers are fields, and they cannot be changed.
@@ -410,7 +437,11 @@ describe('DirectoryGrid', () => {
         .getByRole('button')
         .elements()
         .map((button) => button.textContent),
-    ).toEqual(['Outside', 'Submit']);
+    ).toEqual(['Outside', 'Submit', 'Leave', 'Lock']);
+    // Nothing says rows will move: nothing can be edited.
+    await expect
+      .element(screen.getByText('when you leave the table', { exact: false }))
+      .not.toBeInTheDocument();
     expect(screen.container.querySelector('[draggable="true"]')).toBeNull();
 
     await userEvent.type(fields.first(), 'x');

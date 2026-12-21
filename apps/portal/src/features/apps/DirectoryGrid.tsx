@@ -150,7 +150,9 @@ export interface DirectoryGridProps {
  *
  * The rows the grid hands on may be unsorted while focus is still in the table, or after a
  * press that took focus nowhere (Safari): the editor (slice 6d) must apply `sortDirectoryRows`
- * (lib/directory.ts) to the settings on save.
+ * (lib/directory.ts) to the settings on save. A row is known by its array (`rowId`), so the
+ * editor must pass unchanged rows back by reference, not cloned or parsed again on each
+ * keystroke, or every row is drawn afresh and loses focus.
  */
 export function DirectoryGrid({
   value,
@@ -169,17 +171,29 @@ export function DirectoryGrid({
   /** Where focus goes when the column dialog closes; read when it closes, not when it opens. */
   const afterDialog = useRef<FocusTarget | null>(null);
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null);
-  /** The Undo toasts still showing: a column change makes every one of them stale. */
-  const undoToasts = useRef(new Set<string>());
-  /** Each deleted row's id, and the id of the row that followed it then. */
-  const followed = useRef(new Map<string, string>());
+  /**
+   * The one Undo toast showing. Each delete replaces it, so Undo puts back the latest deleted
+   * row only; an earlier one is still in the saved app, and the editor's Cancel brings it back,
+   * since nothing is saved until Save.
+   */
+  const undoToast = useRef<string | null>(null);
   /** A press inside the table that has not ended: losing focus to it is not leaving. */
   const pressing = useRef(false);
   // Undo runs after later edits: it must restore into the table as it is then.
-  const latest = useRef({ value, onChange });
+  const latest = useRef({ value, onChange, readOnly });
   useLayoutEffect(() => {
-    latest.current = { value, onChange };
+    latest.current = { value, onChange, readOnly };
   });
+
+  // The Undo goes with the grid, and when the grid becomes read-only.
+  useEffect(() => {
+    if (readOnly) return;
+    const held = undoToast;
+    return () => {
+      if (held.current !== null) toast.dismiss(held.current);
+      held.current = null;
+    };
+  }, [readOnly, toast]);
 
   useLayoutEffect(() => {
     const target = focusRequest.current;
@@ -239,43 +253,34 @@ export function DirectoryGrid({
     focusRequest.current =
       heir === undefined ? partAt('add-row', 0) : rowPart(rowId(heir), 'delete');
     setRows(rows.toSpliced(at, 1));
-    if (after !== undefined) followed.current.set(rowId(row), rowId(after));
+    dropUndo();
     const name = row.findLast((_, cell) => columns[cell]?.kind === 'text')?.trim() ?? '';
     const label = name === '' ? `Row ${String(at + 1)}` : name;
     const id = toast.info(`${label} deleted. Choose Undo to put it back.`, {
-      // Undo stands in for a confirmation: it stays until it is used or dismissed.
+      // Undo stands in for a confirmation: it stays until it is used, dismissed or replaced.
       durationMs: null,
       action: {
         label: 'Undo',
         onAction: () => {
-          undoToasts.current.delete(id);
-          const { value: now, onChange: change } = latest.current;
+          const { value: now, onChange: change, readOnly: locked } = latest.current;
+          // Replaced, gone with the grid, or the grid is read-only now.
+          if (undoToast.current !== id || locked) return;
+          dropUndo();
           if (now.rows.length >= DIRECTORY_LIMITS.rows) {
             toast.warn(
               `${label} was not put back: a directory holds at most ${String(DIRECTORY_LIMITS.rows)} rows.`,
             );
             return;
           }
-          // Back before the row that followed it, else after the one before it and after any
-          // row put back there that this one followed, so rows deleted side by side come back
-          // in their order whichever is undone first.
+          // Back before the row that followed it, else after the one before it.
           const index = (neighbour: Row | undefined) =>
             neighbour === undefined
               ? -1
               : now.rows.findIndex((cells) => rowId(cells) === rowId(neighbour));
           const next = index(after);
           const previous = index(before);
-          let place =
+          const place =
             next >= 0 ? next : previous >= 0 ? previous + 1 : Math.min(at, now.rows.length);
-          if (next < 0) {
-            for (
-              let cells = now.rows[place];
-              cells !== undefined && followed.current.get(rowId(cells)) === rowId(row);
-              cells = now.rows[place]
-            ) {
-              place += 1;
-            }
-          }
           focusRequest.current = rowPart(rowId(row), 'cell-0');
           change({
             ...now,
@@ -285,14 +290,18 @@ export function DirectoryGrid({
         },
       },
     });
-    undoToasts.current.add(id);
+    undoToast.current = id;
   };
+
+  function dropUndo() {
+    if (undoToast.current !== null) toast.dismiss(undoToast.current);
+    undoToast.current = null;
+  }
 
   /** The columns change shape: no deleted row can be put back as it was. */
   const changeColumns = (next: readonly DirectoryColumn[], change: (cells: Row) => Row) => {
     if (readOnly) return;
-    for (const id of undoToasts.current) toast.dismiss(id);
-    undoToasts.current.clear();
+    dropUndo();
     onChange(
       withColumns(
         value,
@@ -489,7 +498,7 @@ export function DirectoryGrid({
       <Field
         label="Sort"
         hint={
-          sortedBy === null
+          sortedBy === null || readOnly
             ? undefined
             : `Rows with an empty ${columnName(columns[sortedBy] ?? { kind: 'text', header: '' }, sortedBy)} cell go last. An edited row moves into place when you leave the table.`
         }
