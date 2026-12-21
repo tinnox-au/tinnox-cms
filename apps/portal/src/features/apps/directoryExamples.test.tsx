@@ -130,8 +130,9 @@ describe('example (a): a section of the square board', () => {
     expect(onOverflow).toHaveBeenLastCalledWith(true);
     expect(onDirectoryLayout).toHaveBeenLastCalledWith(expect.objectContaining({ cutRows: [0] }));
     const name = part(view, 'slot')[0]!.lastElementChild as HTMLElement;
-    expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
-    expect(name.textContent).toBe(huge);
+    // The ellipsis is text, after the longest start of the name that fits (FCU-03).
+    expect(name.textContent.endsWith('…')).toBe(true);
+    expect(huge.startsWith(name.textContent.slice(0, -1))).toBe(true);
   });
 });
 
@@ -179,9 +180,9 @@ describe('example (b): the portrait board', () => {
     const title = 'CARLOW HOUSE | 289 FLINDERS LANE '.repeat(3).trim();
     const view = await draw({ ...CARLOW_HOUSE, title }, 540, 960, { onOverflow });
     expect(onOverflow).toHaveBeenLastCalledWith(true);
-    expect(getComputedStyle(part(view, 'title')[0]!.firstElementChild!).textOverflow).toBe(
-      'ellipsis',
-    );
+    const shown = part(view, 'title')[0]!.firstElementChild!.textContent;
+    expect(shown.endsWith('…')).toBe(true);
+    expect(title.startsWith(shown.slice(0, -1))).toBe(true);
   });
 });
 

@@ -764,6 +764,8 @@ export function AppEditor({ initial }: AppEditorProps) {
                 testId="app-editor-preview"
               >
                 <AppPreview
+                  // A view of its own for each shape, so a directory's layout is reported afresh.
+                  key={shape.value}
                   content={shown}
                   onOverflow={onOverflow}
                   onDirectoryLayout={onDirectoryLayout}
@@ -808,6 +810,8 @@ export function AppEditor({ initial }: AppEditorProps) {
                   data-testid="app-editor-preview-shape"
                   onChange={(event) => {
                     setShapeValue(event.target.value);
+                    // The pages and long names of the shape before are not this one's.
+                    setFit(null);
                   }}
                 >
                   {shapes.map((option) => (
