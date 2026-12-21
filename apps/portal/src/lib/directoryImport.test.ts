@@ -117,6 +117,21 @@ describe('parseTable', () => {
       rows: [['"A"B', 'c']],
     },
     {
+      name: 'an empty quoted cell is an empty cell',
+      separator: COMMA,
+      text: '"",x\na,""',
+      rows: [
+        ['', 'x'],
+        ['a', ''],
+      ],
+    },
+    {
+      name: 'a byte order mark before a quote still opens it',
+      separator: COMMA,
+      text: '\uFEFF"a,b",c',
+      rows: [['a,b', 'c']],
+    },
+    {
       name: 'cells are trimmed',
       separator: TAB,
       text: '  G01 \t  Acme  ',
@@ -438,6 +453,38 @@ describe('importTable', () => {
     });
   });
 
+  it('fills a short existing row without padding the cells it does not reach', () => {
+    const grid: DirectoryGrid = { columns: TWO_TEXT.columns, rows: [['G'], ['1']] };
+    const result = importTable(grid, 'Z', AT_START);
+    expect(result.ok && result.rows).toEqual([['Z'], ['1']]);
+    const second = importTable(grid, 'x', paste(0, 1));
+    expect(second.ok && second.rows).toEqual([['G', 'x'], ['1']]);
+  });
+
+  it('starts right of an arrow column and gives a new row its "none"', () => {
+    const grid: DirectoryGrid = {
+      columns: [
+        { kind: 'arrow', header: '' },
+        { kind: 'text', header: 'Tenant' },
+      ],
+      rows: [['left', 'A']],
+    };
+    const result = importTable(grid, 'B', paste(1, 1));
+    expect(result.ok && result.rows).toEqual([
+      ['left', 'A'],
+      ['none', 'B'],
+    ]);
+  });
+
+  it('reads the header row from the paste when it starts right of column 0', () => {
+    const result = importTable(TWO_TEXT, 'Tenant\nZeta', paste(0, 1, true));
+    expect(result.ok && result.headers).toEqual(['Tenant']);
+    expect(result.ok && result.rows).toEqual([
+      ['G', 'Zeta'],
+      ['1', 'Beta'],
+    ]);
+  });
+
   it('refuses text with no rows in it', () => {
     expect(importTable(TWO_TEXT, '\n  \n', AT_START)).toEqual({
       ok: false,
@@ -480,6 +527,28 @@ describe('readTableFile', () => {
       name: 'any other file is refused',
       file: new File(['a'], 'list.xlsx'),
       result: { ok: false, message: 'Choose a .csv or .tsv file.' },
+    },
+    {
+      name: 'a file of exactly 1 MB is read',
+      file: new File(['a'.repeat(1_048_576)], 'edge.csv'),
+      result: { ok: true, text: 'a'.repeat(1_048_576), separator: ',' },
+    },
+    {
+      name: 'a name with no extension is refused',
+      file: new File(['a'], 'list'),
+      result: { ok: false, message: 'Choose a .csv or .tsv file.' },
+    },
+    {
+      name: 'a name that is only the extension without a dot is refused',
+      file: new File(['a'], 'csv'),
+      result: { ok: false, message: 'Choose a .csv or .tsv file.' },
+    },
+    {
+      name: 'a file that cannot be read says so',
+      file: Object.assign(new File(['a'], 'gone.csv'), {
+        arrayBuffer: () => Promise.reject(new Error('NotReadableError')),
+      }),
+      result: { ok: false, message: 'That file could not be read. Choose it again.' },
     },
     {
       name: 'a file over 1 MB is refused unread',
