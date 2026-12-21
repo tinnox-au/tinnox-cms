@@ -205,7 +205,8 @@ async function rowOfEachKind(
       email: `${prefix.toLowerCase()}-alerts@example.com`,
     }),
     // A wayfinding map (CMS-116): every /api/wayfinding route is probed with its id, the link's
-    // revocation too, since each refusal is decided before any lookup.
+    // revocation and the Wayfinding app's routes (CMS-117) too, since each refusal is decided
+    // before any lookup.
     wayfinding: await createWayfindingMap(owner, { name: `${prefix} map` }),
   };
 }

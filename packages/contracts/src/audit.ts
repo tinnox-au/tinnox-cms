@@ -9,6 +9,7 @@ import type { PermissionKey, Role } from './session.ts';
 import type { TagScope } from './tag.ts';
 import type { WayfindingMapField } from './wayfinding-operator.ts';
 import type { WayfindingPublishConfirmation } from './wayfinding-map.ts';
+import type { WayfindingAppType } from './wayfinding-screen.ts';
 import type { WebAppType, WebPageField } from './web-page.ts';
 
 /**
@@ -511,10 +512,12 @@ export interface AuditEventShapes {
   // A web page (CMS-18) is an app row of the type `web`, written through the same three actions
   // by routes/web-pages.ts with the details of WebAppAuditDetails below: the type and field
   // names, never the address or its host.
+  // The Wayfinding app (CMS-117) is an app row of the type `wayfinding`, written through the
+  // same three actions by routes/wayfinding-apps.ts (WayfindingAppAuditDetails).
   'app.create': {
     readonly actorType: 'operator';
     readonly objectType: 'app';
-    readonly detail: { readonly type: AppType | WebAppType };
+    readonly detail: { readonly type: AppType | WebAppType | WayfindingAppType };
   };
   'app.update': {
     readonly actorType: 'operator';

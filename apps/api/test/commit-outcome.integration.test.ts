@@ -61,6 +61,7 @@ import {
   capturedLogs,
   CLOCK,
   createApp,
+  createWayfindingApp,
   createWebPage,
   createDisplay,
   createLayout,
@@ -92,6 +93,8 @@ import {
   versionOf,
   waitForLockWaiters,
   webPageBody,
+  publishedWayfindingMap,
+  wayfindingAppBody,
   wayfindingTestMap,
   createWayfindingMap,
   importWayfindingVersion,
@@ -614,6 +617,35 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     return change(
       () => send(owner, 'DELETE', `/api/web-pages/${page.id}`),
       () => rowOf('app', page.id),
+    );
+  }),
+  // Wayfinding apps (CMS-117): app rows of their own type, on a published map of the organisation.
+  'POST /api/wayfinding/apps': operator(async () => {
+    const map = await publishedWayfindingMap(owner, 'Screen map A');
+    const name = `Outcome Wayfinding app ${randomUUID()}`;
+    return change(
+      () => send(owner, 'POST', '/api/wayfinding/apps', wayfindingAppBody(map, { name })),
+      () => countOf('app', 'name', name),
+    );
+  }),
+  'PATCH /api/wayfinding/apps/:id': operator(async () => {
+    const map = await publishedWayfindingMap(owner, 'Screen map B');
+    const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app A' });
+    return change(
+      () =>
+        send(owner, 'PATCH', `/api/wayfinding/apps/${made.id}`, {
+          name: 'Wayfinding app A renamed',
+          facingDegrees: 180,
+        }),
+      () => rowOf('app', made.id),
+    );
+  }),
+  'DELETE /api/wayfinding/apps/:id': operator(async () => {
+    const map = await publishedWayfindingMap(owner, 'Screen map C');
+    const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app B' });
+    return change(
+      () => send(owner, 'DELETE', `/api/wayfinding/apps/${made.id}`),
+      () => rowOf('app', made.id),
     );
   }),
   'POST /api/schedules': operator(async () => {
@@ -2309,6 +2341,48 @@ describe('the desired pointer moves only to a publication the request inserted f
         return () => send(owner, 'DELETE', `/api/web-pages/${page.id}`);
       },
       'published',
+    ],
+    // No playlist can hold a Wayfinding app yet (CMS-117: the playlist routes take one from a
+    // later step), so no screen can show one: each write is sent while another screen of the
+    // organisation is published, and must leave that screen's pointer where it was.
+    [
+      'POST /api/wayfinding/apps',
+      'a Wayfinding app created while a published screen shows something else',
+      async () => {
+        await publishedDisplay('Screen beside a new Wayfinding app');
+        const map = await publishedWayfindingMap(owner, 'Screen map D');
+        return () =>
+          send(
+            owner,
+            'POST',
+            '/api/wayfinding/apps',
+            wayfindingAppBody(map, { name: 'Wayfinding app C' }),
+          );
+      },
+    ],
+    [
+      'PATCH /api/wayfinding/apps/:id',
+      'a Wayfinding app edited while a published screen shows something else',
+      async () => {
+        await publishedDisplay('Screen beside an edited Wayfinding app');
+        const map = await publishedWayfindingMap(owner, 'Screen map E');
+        const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app D' });
+        return () =>
+          send(owner, 'PATCH', `/api/wayfinding/apps/${made.id}`, {
+            name: 'Wayfinding app D renamed',
+            hereRef: 'desk',
+          });
+      },
+    ],
+    [
+      'DELETE /api/wayfinding/apps/:id',
+      'a Wayfinding app deleted while a published screen shows something else',
+      async () => {
+        await publishedDisplay('Screen beside a deleted Wayfinding app');
+        const map = await publishedWayfindingMap(owner, 'Screen map F');
+        const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app E' });
+        return () => send(owner, 'DELETE', `/api/wayfinding/apps/${made.id}`);
+      },
     ],
     [
       'PUT /api/schedules/:id',
