@@ -3,13 +3,14 @@
  * `publication_manifest_shape` refuses a stored manifest over `pg_column_size(manifest) <=
  * 1048576` (migration 0024). Publish and push measure the built manifest before the insert and
  * refuse it as any other publish refusal: 422 `publication_rejected` (a push: `rejected`) with
- * the code `manifest_too_large`, no publication, and the failed `publication.create` row.
+ * the code `manifest_too_large`, no publication, and the failed `publication.create` row. The
+ * push plan measures it the same way and shows such a screen `blocked` with that issue.
  *
  * Over the cap today: 500 copies of one web page with a 2,037-character address, each item a
  * full copy of the page (about 2.2 KB in jsonb), so about 1.1 MB.
  */
 import { randomUUID } from 'node:crypto';
-import { PushResponseSchema } from '@tinnox/contracts';
+import { PushPlanResponseSchema, PushResponseSchema } from '@tinnox/contracts';
 import { withOrg } from '@tinnox/db/testing';
 import { MAX_MANIFEST_BYTES } from '@tinnox/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -204,5 +205,61 @@ describe('a manifest over the database cap (CMS-142)', () => {
     const error = await expectError(over.response, 'publication_rejected');
     expect(error.details).toEqual([TOO_LARGE]);
     expect(await publications(over.display.id)).toBe(0);
+  });
+
+  it('the push plan shows an oversized screen blocked with the refusal a push gives, and a normal one as before', async () => {
+    // An organisation of its own, so the plan holds only these screens.
+    const own = await createOrg('Manifest size plan');
+    await switchWebPages(own, true);
+    const bob = await signIn(t, own);
+    const large = await createWebPage(bob, { url: `${ORIGIN}${'a'.repeat(2000)}` });
+    const tooLarge = await createPlaylist(
+      bob,
+      'Too large to send',
+      Array.from({ length: 500 }, () => appItem(large.id, 10)),
+    );
+    const normal = await createPlaylist(bob, 'Small enough', [appItem(large.id, 10)]);
+
+    const fresh = await createDisplay(bob, own, 'Never pushed, normal');
+    await assignPlaylist(bob, fresh.id, normal);
+    const never = await createDisplay(bob, own, 'Never pushed, too large');
+    await assignPlaylist(bob, never.id, tooLarge);
+    // Pushed while it was small, then given the large playlist: it had changes waiting.
+    const grown = await createDisplay(bob, own, 'Pushed, then too large');
+    await assignPlaylist(bob, grown.id, normal);
+    expect((await push(bob, [grown.id])).status).toBe(200);
+    await assignPlaylist(bob, grown.id, tooLarge);
+
+    const planResponse = await bob.fetch('/api/push');
+    expect(planResponse.status).toBe(200);
+    const plan = PushPlanResponseSchema.parse(await planResponse.json());
+    const row = (displayId: string) => {
+      const found = plan.items.find((item) => item.display.id === displayId);
+      if (found === undefined) throw new Error('the display is not in the push plan');
+      return { state: found.state, issues: found.issues };
+    };
+    expect(row(fresh.id)).toEqual({ state: 'never_pushed', issues: [] });
+    expect(row(never.id)).toEqual({ state: 'blocked', issues: [TOO_LARGE] });
+    expect(row(grown.id)).toEqual({ state: 'blocked', issues: [TOO_LARGE] });
+    expect(plan.pendingCount).toBe(1);
+
+    // The same path and sentence, size included, as the push it predicts.
+    const pushed = PushResponseSchema.parse(
+      await (await push(bob, [never.id, grown.id])).json(),
+    ).results;
+    expect(pushed).toEqual([
+      {
+        displayId: never.id,
+        outcome: 'rejected',
+        publicationId: null,
+        issues: row(never.id).issues,
+      },
+      {
+        displayId: grown.id,
+        outcome: 'rejected',
+        publicationId: null,
+        issues: row(grown.id).issues,
+      },
+    ]);
   });
 });

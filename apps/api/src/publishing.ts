@@ -852,6 +852,25 @@ async function loadCurrentPublications(
 }
 
 /**
+ * The size of each manifest document as `publication_manifest_shape` measures it: the database's
+ * `pg_column_size` of the text cast to jsonb, before any compression. One round trip for all of
+ * them, none when every one is null; null in, null out.
+ */
+async function measureManifests(
+  tx: OrgReadTx,
+  documents: readonly (string | null)[],
+): Promise<(number | null)[]> {
+  if (documents.every((document) => document === null)) return documents.map(() => null);
+  const { rows } = await tx.query<{ bytes: number | null }>(
+    `SELECT pg_column_size(d.document::jsonb) AS bytes
+     FROM unnest($1::text[]) WITH ORDINALITY AS d(document, n) ORDER BY d.n`,
+    [documents],
+  );
+  if (rows.length !== documents.length) throw new Error('pg_column_size returned no size');
+  return rows.map((row) => row.bytes);
+}
+
+/**
  * Decides, for each display, what a push would do now: nothing is assigned, the
  * assigned content cannot be published (blocked), the display has no
  * publication yet, the publication that would be built differs from the current
@@ -859,13 +878,17 @@ async function loadCurrentPublications(
  * each inside a push), two for the playlists (the assigned ones and those of the
  * schedules and layouts, in one batch), one for their media and one for their apps,
  * whatever the number of displays, then one for every `MANIFEST_BATCH_SIZE` displays
- * to compare with what they were last given.
+ * to compare with what they were last given, and in the push plan one more for each batch
+ * with pending displays, to measure the manifests they would be given.
  *
  * - `lock` (inside a push): the schedule or the layout, the playlists and their media
  *   are held until the transaction ends, as publishing holds them.
  * - `keepDraft` (inside a push): the answer carries the draft to publish and
  *   every issue. Without it (the push plan) neither a draft nor a manifest
- *   outlives its comparison, so memory does not grow with displays times items.
+ *   outlives its batch, so memory does not grow with displays times items. The push
+ *   plan builds the manifest of each `never_pushed` or `changes` display, as a push
+ *   would, and has the database measure it as `createPublication` does: over the
+ *   cap, the display is `blocked` with the one issue `manifest_too_large` (CMS-142).
  */
 export async function assessDisplays<T extends OrgReadTx>(
   tx: T,
@@ -994,7 +1017,8 @@ export async function assessDisplays<T extends OrgReadTx>(
       schedule: schedule === null ? null : { id: schedule.id, name: schedule.name },
       layout: layout === null ? null : { id: layout.id, name: layout.name },
       state,
-      draft: plan.ok && options.keepDraft ? plan.draft : null,
+      // Kept for the batch's measuring below, then dropped unless the caller keeps drafts.
+      draft: plan.ok ? plan.draft : null,
       issues: plan.ok
         ? []
         : options.keepDraft
@@ -1012,7 +1036,39 @@ export async function assessDisplays<T extends OrgReadTx>(
       batch.map((d) => d.id),
       batch.filter((d) => contentOf(d) !== undefined).map((d) => d.id),
     );
-    for (const display of batch) assessments.push(assess(display, loaded.get(display.id) ?? null));
+    const assessed = batch.map((display) => assess(display, loaded.get(display.id) ?? null));
+    if (options.keepDraft) {
+      // Inside a push, createPublication measures the manifest it builds.
+      assessments.push(...assessed);
+      continue;
+    }
+    // The push plan measures what a push would store, so a screen over the database's cap shows
+    // the refusal a push gives instead of pending (CMS-142). A screen up to date already holds it.
+    const sizes = await measureManifests(
+      tx,
+      assessed.map((assessment) =>
+        assessment.draft !== null && isPushPending(assessment.state)
+          ? JSON.stringify(
+              buildManifest(assessment.draft, {
+                publicationId: randomUUID(),
+                createdAt: ctx.now(),
+              }),
+            )
+          : null,
+      ),
+    );
+    assessed.forEach((assessment, i) => {
+      const bytes = sizes[i];
+      const tooLarge =
+        bytes === null || bytes === undefined
+          ? []
+          : manifestSizeIssues(bytes, contentPathOf(assessment));
+      assessments.push(
+        tooLarge.length > 0
+          ? { ...assessment, state: 'blocked', draft: null, issues: tooLarge }
+          : { ...assessment, draft: null },
+      );
+    });
   }
   return assessments;
 }
@@ -1117,11 +1173,8 @@ export async function createPublication(
   const document = JSON.stringify(manifest);
   // The database measures the same text cast to jsonb that publication_manifest_shape measures in
   // the insert below, so a manifest accepted here is never refused there.
-  const measured = await tx.query<{ bytes: number }>('SELECT pg_column_size($1::jsonb) AS bytes', [
-    document,
-  ]);
-  const bytes = measured.rows[0]?.bytes;
-  if (bytes === undefined) throw new Error('pg_column_size returned no row');
+  const [bytes] = await measureManifests(tx, [document]);
+  if (bytes === undefined || bytes === null) throw new Error('pg_column_size returned no size');
   const tooLarge = manifestSizeIssues(
     bytes,
     contentPathOf({ schedule: input.scheduleId, layout: input.layoutId }),
