@@ -2052,7 +2052,9 @@
           "file": "tests/integration/backup-restore-check.test.ts",
           "title": "[B13] backup and restore check: a map on a screen (manifest version 7)"
         }
-      ]
+      ],
+      "failedOn": "2026-12-21",
+      "digest": "0721f3f753c72cbc43c5936dd9c23b39a97fc03b8019956a8bc950d8e2e39c59"
     },
     {
       "id": "backup-apps-as-files",
