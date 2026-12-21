@@ -4809,8 +4809,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "d2e0f53081f3baf943ee297af56b1027c219ce015052dfbe210e33f9ec4daf38"
+      "failedOn": "2026-12-22",
+      "digest": "cb5f98058c31d3696fc634712cd8ab69752b0f97635f4ddc01c8224d1092c3f6"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4832,8 +4832,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "df1da24592a45c2ca7da02ce7862f14fbceb07c96c829fc6ea464d9ef4e499a7"
+      "failedOn": "2026-12-22",
+      "digest": "0defaa4733bf7681cc94cc66b02fc6a0eff21a9e3d81cd42cb007633726586f8"
     },
     {
       "id": "web-item-added-while-switched-off",

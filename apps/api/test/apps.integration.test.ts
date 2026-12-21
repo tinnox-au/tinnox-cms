@@ -3,7 +3,12 @@
  * type, the refusal while a playlist uses an app, and the audit trail.
  */
 import { randomUUID } from 'node:crypto';
-import { AppDtoSchema, AppListResponseSchema, type AppContent } from '@tinnox/contracts';
+import {
+  AppDtoSchema,
+  AppListResponseSchema,
+  SessionResponseSchema,
+  type AppContent,
+} from '@tinnox/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CLOCK,
@@ -66,7 +71,7 @@ describe('apps', () => {
   let alice: Operator;
 
   beforeAll(async () => {
-    t = await startTestApp();
+    t = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true' });
     org = await createOrg('Apps A');
     alice = await signIn(t, org);
   });
@@ -255,5 +260,62 @@ describe('apps', () => {
       ['app.create', 'success', 'app', { type: 'ticker' }],
     ]);
     expect(JSON.stringify(events)).not.toContain('Secret sale text');
+  });
+});
+
+describe('the directory switch (DIRECTORY_APPS_ENABLED, CMS-142)', () => {
+  // One database, two APIs: the environment's switch on, and off (its default).
+  let on: TestApp;
+  let off: TestApp;
+  let org: TestOrg;
+
+  beforeAll(async () => {
+    on = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true' });
+    off = await startTestApp();
+    org = await createOrg('Directory switch');
+  });
+  afterAll(async () => {
+    await on.close();
+    await off.close();
+  });
+
+  const directoryFeature = async (operator: Operator): Promise<boolean | null> => {
+    const session = SessionResponseSchema.parse(
+      await (await operator.fetch('/api/session')).json(),
+    );
+    return session.authenticated ? session.features.directory : null;
+  };
+
+  it('says directory in the session only while the switch is on', async () => {
+    expect(await directoryFeature(await signIn(on, org))).toBe(true);
+    expect(await directoryFeature(await signIn(off, org))).toBe(false);
+  });
+
+  it('refuses to create a directory while it is off, writing nothing, and leaves the other types and stored directories alone', async () => {
+    const stored = await createApp(await signIn(on, org), DIRECTORY, 'Made while on');
+    const operator = await signIn(off, org);
+    const auditBefore = (await auditEvents(operator)).length;
+
+    const refused = await operator.fetch('/api/apps', {
+      method: 'POST',
+      json: { name: 'Made while off', content: DIRECTORY },
+    });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as ErrorBody;
+    expect(body.error.code).toBe('conflict');
+    const list = AppListResponseSchema.parse(await (await operator.fetch('/api/apps')).json());
+    expect(list.items.map((a) => a.name)).toEqual(['Made while on']);
+    // A business-rule refusal writes no audit row (D3).
+    expect((await auditEvents(operator)).length).toBe(auditBefore);
+
+    // Every other type is still created.
+    await createApp(operator, CLOCK, 'Clock while off');
+    // A directory already stored is still edited and deleted.
+    const patched = await operator.fetch(`/api/apps/${stored.id}`, {
+      method: 'PATCH',
+      json: { name: 'Renamed while off' },
+    });
+    expect(patched.status).toBe(200);
+    expect((await operator.fetch(`/api/apps/${stored.id}`, { method: 'DELETE' })).status).toBe(204);
   });
 });

@@ -41,6 +41,18 @@ async function loadApp(tx: OrgReadTx, id: string): Promise<AppDto | null> {
 const appInUse = (message: string, details?: { path: string; message: string }[]): HttpError =>
   new HttpError('app_in_use', message, details === undefined ? {} : { details });
 
+/**
+ * A directory is created only where DIRECTORY_APPS_ENABLED is on (CMS-142, decided 2026-12-22):
+ * no player reads the manifest version it needs until wayfinding step 3.3. 409 as the web pages
+ * switch answers (../web-page-rows.ts), decided from the environment alone before the insert,
+ * after the role is checked again; a business-rule refusal, so no audit row (D3). Editing and deleting a stored one are not gated.
+ */
+const directoriesOff = (): HttpError =>
+  new HttpError(
+    'conflict',
+    'Directories are not switched on yet: screens cannot show one until their player is updated.',
+  );
+
 /** A playlist took the app between the check of its delete and the DELETE. */
 const ADDED_MEANWHILE = {
   playlist_item_app_fk: () => appInUse('This app has just been added to a playlist. Try again.'),
@@ -67,6 +79,9 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
     const session = operatorOf(request);
     const input = parseInput(AppCreateSchema, request.body, 'app');
     const dto = await changeAsOperator(ctx, request, async (tx) => {
+      if (input.content.type === 'directory' && !ctx.config.directoryAppsEnabled) {
+        throw directoriesOff();
+      }
       const inserted = await tx.query<{ id: string }>(
         `INSERT INTO app (org_id, type, name, description, settings)
          VALUES (app_org_id(), $1, $2, $3, $4::jsonb) RETURNING id`,

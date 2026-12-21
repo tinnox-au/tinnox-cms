@@ -262,7 +262,11 @@ describe('organisation isolation through the API', () => {
   beforeAll(async () => {
     // Documents on (CMS-17), so each organisation has a document and its pages to protect, and
     // web pages on for both (CMS-18), so each has a web page.
-    t = await startTestApp({ MEDIA_DOCUMENTS_ENABLED: 'true', WEB_PAGES_ENABLED: 'true' });
+    t = await startTestApp({
+      MEDIA_DOCUMENTS_ENABLED: 'true',
+      WEB_PAGES_ENABLED: 'true',
+      DIRECTORY_APPS_ENABLED: 'true',
+    });
     orgA = await createOrg('Isolation A');
     orgB = await createOrg('Isolation B');
     await switchWebPages(orgA, true);

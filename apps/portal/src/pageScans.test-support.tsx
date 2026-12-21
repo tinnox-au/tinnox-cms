@@ -452,7 +452,7 @@ export const PAGE_SCANS = {
   '/media/web-pages': {
     at: '/media/web-pages',
     name: 'media, web pages',
-    features: { webPages: true, wayfinding: false },
+    features: { webPages: true, wayfinding: false, directory: true },
     ready: (screen) => screen.getByText('Web page 1'),
   },
   '/media/:id': {
@@ -477,7 +477,7 @@ export const PAGE_SCANS = {
   '/apps': {
     at: '/apps',
     name: 'apps',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     ready: (screen) => [screen.getByText('Clock 1'), screen.getByTestId('apps-wayfinding')],
   },
   // Scanned with the switch on; the page with it off is scanned in
@@ -485,13 +485,13 @@ export const PAGE_SCANS = {
   '/apps/wayfinding': {
     at: '/apps/wayfinding',
     name: 'wayfinding maps',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     ready: (screen) => screen.getByText('Map 2'),
   },
   '/apps/wayfinding/:id': {
     at: `/apps/wayfinding/${WID(101)}`,
     name: 'wayfinding map',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     // The versions and the links answer with the map: wait for one row of each.
     ready: (screen) => [
       heading('Map 1')(screen),

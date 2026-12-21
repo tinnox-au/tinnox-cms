@@ -1,4 +1,4 @@
-import { APP_TYPES, type AppDto, type AppType } from '@tinnox/contracts';
+import type { AppDto, AppType } from '@tinnox/contracts';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
@@ -8,12 +8,13 @@ import {
   APP_TYPE_LABELS,
   DEFAULT_APP_SORT,
   filterAppList,
+  offeredAppTypes,
   usedInLabel,
 } from '../../lib/apps.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { modifiedLabel } from '../../lib/playlistsList.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import { Blocks, Ellipsis, Plus, RefreshCw, SearchX, SquarePen, Trash } from '../../ui/icons.ts';
 import {
@@ -52,6 +53,7 @@ export function AppsPage() {
   const toast = useToast();
   const canCreate = useCan('content.write');
   const canDelete = useCan('content.delete');
+  const types = offeredAppTypes(useSession().features.directory);
   const { state, reload } = useLoad(loadApps);
   const [query, setQuery] = useState('');
   const [type, setType] = useState<AppType | null>(null);
@@ -255,12 +257,12 @@ export function AppsPage() {
               aria-label="Type"
               value={type ?? ''}
               onChange={(event) => {
-                setType(APP_TYPES.find((option) => option === event.target.value) ?? null);
+                setType(types.find((option) => option === event.target.value) ?? null);
               }}
               data-testid="apps-type"
             >
               <option value="">All types</option>
-              {APP_TYPES.map((option) => (
+              {types.map((option) => (
                 <option key={option} value={option}>
                   {APP_TYPE_LABELS[option]}
                 </option>

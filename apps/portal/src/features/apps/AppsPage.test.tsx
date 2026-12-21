@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { app } from '../../lib/mediaLibrary.test-support.ts';
-import { WithSession } from '../../session/session.test-support.tsx';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor, WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { AppsPage } from './AppsPage.tsx';
 
@@ -85,4 +86,31 @@ describe('AppsPage', () => {
     await expect.element(actions).toHaveFocus();
     expect(deleteApp).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'offers Directory in the type filter and the create dialog only while the switch is on (%s)',
+    async (on) => {
+      listApps.mockResolvedValue([ONE]);
+      const screen = await render(
+        <AuthenticatedProvider
+          session={sessionFor('admin', {
+            features: { webPages: false, wayfinding: false, directory: on },
+          })}
+        >
+          <ToastProvider>
+            <MemoryRouter initialEntries={['/apps']}>
+              <AppsPage />
+            </MemoryRouter>
+          </ToastProvider>
+        </AuthenticatedProvider>,
+      );
+      const filter = screen.getByTestId('apps-type');
+      await expect.element(filter.getByRole('option', { name: 'Clock' })).toBeInTheDocument();
+      expect(filter.getByRole('option', { name: 'Directory' }).query() !== null).toBe(on);
+
+      await screen.getByTestId('apps-create').click();
+      await expect.element(screen.getByTestId('apps-create-type-clock')).toBeVisible();
+      expect(screen.getByTestId('apps-create-type-directory').query() !== null).toBe(on);
+    },
+  );
 });

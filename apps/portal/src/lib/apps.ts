@@ -6,6 +6,7 @@
  * The API stays the authority.
  */
 import {
+  APP_TYPES,
   AppPatchSchema,
   type ApiErrorDetail,
   type AppContent,
@@ -40,6 +41,14 @@ export const APP_TYPE_DESCRIPTIONS: { readonly [K in AppType]: string } = {
   text: 'A heading and a short message.',
   directory: 'A titled table, such as the tenants on each level.',
 };
+
+/**
+ * The types the Apps page offers: Directory only while the environment's switch is on
+ * (`features.directory`, CMS-142), since no player shows one until it reads manifest version 7.
+ */
+export function offeredAppTypes(directory: boolean): readonly AppType[] {
+  return directory ? APP_TYPES : APP_TYPES.filter((type) => type !== 'directory');
+}
 
 /** The types whose preview depends on this computer's time zone. */
 export function isTimeBased(type: AppType): boolean {
