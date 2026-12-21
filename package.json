@@ -42,6 +42,7 @@
     "test:e2e": "npm run e2e -w @tinnox/tests",
     "e2e:merge-parts": "tsx scripts/merge-e2e-parts.ts",
     "audit": "tsx scripts/audit.ts",
+    "check:board": "tsx scripts/check-board.ts",
     "check:controls": "tsx scripts/controls.ts",
     "check:docs": "tsx scripts/check-docs.ts",
     "check:migrations": "tsx scripts/check-migrations.ts",
