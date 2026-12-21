@@ -176,7 +176,14 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
           via: 'push',
         });
         return {
-          value: { displayId, outcome: 'published', publicationId: made.value.id, issues: [] },
+          value: made.value.ok
+            ? { displayId, outcome: 'published', publicationId: made.value.row.id, issues: [] }
+            : {
+                displayId,
+                outcome: 'rejected',
+                publicationId: null,
+                issues: issueDetails(made.value.issues),
+              },
           audit: made.audit,
         };
       },

@@ -211,6 +211,29 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
   return parsed.data;
 }
 
+/** The cap of `publication_manifest_shape` on `pg_column_size(manifest)` (migration 0024). */
+export const MAX_MANIFEST_BYTES = 1_048_576;
+
+/**
+ * Why a built manifest cannot be stored (CMS-142, Q11 a): `bytes`, its size as the database
+ * measures it, is over the cap. `path` names what was published, as a whole.
+ */
+export function manifestSizeIssues(
+  bytes: number,
+  path: 'playlist' | 'schedule' | 'layout',
+): PublishIssue[] {
+  if (bytes <= MAX_MANIFEST_BYTES) return [];
+  const kb = (n: number) => Math.ceil(n / 1024);
+  return [
+    {
+      index: null,
+      code: 'manifest_too_large',
+      path,
+      message: `The ${path} is too large to send to a screen: it makes a screen document of ${kb(bytes)} KB, and the most is ${kb(MAX_MANIFEST_BYTES)} KB. Remove some items: each app or web page item carries a full copy of its settings.`,
+    },
+  ];
+}
+
 export interface PlanPublicationInput {
   readonly display: DisplayTarget;
   readonly items: readonly DraftItem[];

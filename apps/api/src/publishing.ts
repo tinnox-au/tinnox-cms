@@ -47,6 +47,7 @@ import {
   expandedItemCount,
   isAppDraftItem,
   isWebPageRecord,
+  manifestSizeIssues,
   planLayoutPublication,
   planPublication,
   planSchedulePublication,
@@ -1091,21 +1092,54 @@ export interface NewPublication {
   readonly via: 'publish' | 'push';
 }
 
+/** What `createPublication` made: the publication, or the issues that refused it before the insert. */
+export type CreatedPublication =
+  | { readonly ok: true; readonly row: PublicationRow }
+  | { readonly ok: false; readonly issues: readonly PublishIssue[] };
+
 /**
  * Creates the immutable publication for an accepted plan and makes it the
  * display's desired one, in the caller's transaction. Its audit event travels with the
  * row, so the caller returns it as the audit of its change and it commits with the publication.
+ * A built manifest over the database's cap writes nothing: it is refused with
+ * `manifest_too_large` and its failed `publication.create` event instead (CMS-142).
  * The caller holds the publish key lock and the display (see above).
  */
 export async function createPublication(
   tx: OrgTx,
   ctx: AppContext,
   input: NewPublication,
-): Promise<Change<PublicationRow>> {
+): Promise<Change<CreatedPublication>> {
   const { display, playlistId } = input;
   const publicationId = randomUUID();
   const createdAt = ctx.now();
   const manifest = buildManifest(input.draft, { publicationId, createdAt });
+  const document = JSON.stringify(manifest);
+  // The database measures the same text cast to jsonb that publication_manifest_shape measures in
+  // the insert below, so a manifest accepted here is never refused there.
+  const measured = await tx.query<{ bytes: number }>('SELECT pg_column_size($1::jsonb) AS bytes', [
+    document,
+  ]);
+  const bytes = measured.rows[0]?.bytes;
+  if (bytes === undefined) throw new Error('pg_column_size returned no row');
+  const tooLarge = manifestSizeIssues(
+    bytes,
+    contentPathOf({ schedule: input.scheduleId, layout: input.layoutId }),
+  );
+  if (tooLarge.length > 0) {
+    return {
+      value: { ok: false, issues: tooLarge },
+      audit: auditRejectedPublication({
+        membershipId: input.membershipId,
+        playlistId,
+        scheduleId: input.scheduleId,
+        layoutId: input.layoutId,
+        displayId: display.id,
+        issues: tooLarge,
+        via: input.via,
+      }),
+    };
+  }
   // The browser route is pull-based: preparing has no side effect. A later
   // push route would hand `prepared` to its target after the commit.
   ctx.delivery.get(display.route).prepare(manifest);
@@ -1118,7 +1152,7 @@ export async function createPublication(
       publicationId,
       display.id,
       playlistId,
-      JSON.stringify(manifest),
+      document,
       input.idempotencyKey,
       input.membershipId,
       createdAt,
@@ -1151,7 +1185,7 @@ export async function createPublication(
     [display.id, publicationId, createdAt],
   );
   return {
-    value: row,
+    value: { ok: true, row },
     audit: {
       actorType: 'operator',
       actorId: input.membershipId,
