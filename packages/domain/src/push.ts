@@ -157,19 +157,33 @@ function sameZones(a: readonly DraftZone[], b: readonly ManifestZone[]): boolean
 }
 
 /**
- * Same type and the same settings, key by key. Settings are flat (string and
- * boolean values only, see contracts app.ts), so `===` per key is exact. Never
- * `JSON.stringify`: a stored jsonb value comes back with its keys in another order.
+ * Whether two JSON values are the same: arrays element by element in order (a directory's
+ * columns and rows), objects key by key in any order, strings, numbers, booleans and null by
+ * value. Never `JSON.stringify`: a stored jsonb value comes back with its keys in another order.
  */
-function sameContent(a: AppContent, b: AppContent): boolean {
-  if (a.type !== b.type) return false;
-  const left: Record<string, unknown> = a.settings;
-  const right: Record<string, unknown> = b.settings;
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameJson(item, b[index]))
+    );
+  }
+  const left = a as Readonly<Record<string, unknown>>;
+  const right = b as Readonly<Record<string, unknown>>;
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && left[key] === right[key])
+    keys.every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]))
   );
+}
+
+/** Same type and the same settings (contracts app.ts), compared as JSON values. */
+function sameContent(a: AppContent, b: AppContent): boolean {
+  return a.type === b.type && sameJson(a.settings, b.settings);
 }
 
 /**

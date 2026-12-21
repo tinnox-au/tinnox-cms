@@ -37,8 +37,10 @@ export const APP_TEXT_LIMITS = {
 const style = { textColour: ColourSchema, backgroundColour: ColourSchema };
 
 /*
- * Invariant: settings objects are flat (string and boolean values only). The push comparison
- * (domain push.ts `sameContent`) compares them key by key with `===` and relies on it.
+ * Invariant: settings objects are JSON values: strings, numbers, booleans, and arrays and objects
+ * of them (a directory's `columns` and `rows`, directory.ts); never `undefined`. The push
+ * comparison (domain push.ts `sameJson`) and the editor's (portal lib/apps.ts `sameOnceTidied`)
+ * compare them as such: arrays in order, objects key by key in any order.
  */
 
 export const ClockSettingsSchema = z

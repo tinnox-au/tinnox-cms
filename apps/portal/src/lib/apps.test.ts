@@ -16,6 +16,7 @@ import {
   isTimeBased,
   previewShapes,
   previewZoneNote,
+  sameOnceTidied,
   usedInLabel,
   validateAppDraft,
   type AppDraft,
@@ -155,6 +156,41 @@ describe('the app draft', () => {
     expect(validateAppDraft(tab, saved)).toMatchObject({
       errors: { text: 'Remove the tabs, line breaks or hidden direction characters.' },
     });
+  });
+
+  it('takes a setting typed back with spaces or other line endings as no change', () => {
+    const settings = defaultContent('ticker', NOW).settings;
+    const { text } = settings as { text: string };
+    const spaced = edit(saved, {
+      content: { type: 'ticker', settings: { ...settings, text: ` ${text}\r\n` } },
+    } as Partial<AppDraft>);
+    expect(appIsDirty(spaced, saved)).toBe(false);
+    const other = edit(saved, {
+      content: { type: 'ticker', settings: { ...settings, text: `${text}!` } },
+    } as Partial<AppDraft>);
+    expect(appIsDirty(other, saved)).toBe(true);
+  });
+
+  it('compares nested settings once every string is tidied, and keys in any order', () => {
+    const stored = {
+      title: 'Lobby',
+      columns: [{ kind: 'text', header: 'Tenant' }],
+      rows: [['Acme Pty Ltd'], ['Brightside\nLegal']],
+      rowSlots: 26,
+    };
+    const typed = {
+      rowSlots: 26,
+      rows: [[' Acme Pty Ltd '], ['Brightside\r\nLegal\r\n']],
+      columns: [{ header: 'Tenant ', kind: 'text' }],
+      title: 'Lobby',
+    };
+    expect(sameOnceTidied(typed, stored)).toBe(true);
+    expect(sameOnceTidied(stored, { ...stored, rows: [['Acme Pty Ltd'], ['Brightside']] })).toBe(
+      false,
+    );
+    expect(sameOnceTidied(stored, { ...stored, rows: [...stored.rows].reverse() })).toBe(false);
+    expect(sameOnceTidied(stored, { ...stored, rowSlots: 27 })).toBe(false);
+    expect(sameOnceTidied({ showSeconds: true }, { showSeconds: false })).toBe(false);
   });
 
   it('puts a server refusal at its field', () => {
