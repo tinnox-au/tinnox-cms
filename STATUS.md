@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 143
+next_id: 144
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -49,6 +49,7 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
 | CMS-129 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | proposed | - | 20 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | proposed | - | 21 Dec |
+| CMS-143 | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | proposed | - | 21 Dec |
 
 ## To do
 
@@ -727,3 +728,6 @@ On the pull request Semantic SAST ran tinnox/storage-path clean on the real code
 
 **Evidence**
 The test reads the job's start from the worker's marker; its mutation was recorded again and fails with the timer off; every check green
+
+### CMS-143
+due: 4 Jan 2027
