@@ -240,12 +240,12 @@ export const MAX_MANIFEST_BYTES = 1_048_576;
  * and escapes only add characters; duplicate keys, which jsonb drops, only remove bytes.
  * The 32 more cover a root scalar's wrapping array, should one ever be measured.
  */
-export function manifestBytesBound(document: string): number {
+export function manifestBytesBound(text: string): number {
   let inside = 0;
   let outside = 0;
   let inString = false;
-  for (let i = 0; i < document.length; i += 1) {
-    const code = document.charCodeAt(i);
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
     if (!inString) {
       outside += 1;
       inString = code === 0x22;
