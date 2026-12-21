@@ -219,6 +219,7 @@ describe('browser route', () => {
       audio: false,
       supportsContentRect: true,
       webPages: true,
+      wayfinding: true,
     });
     expect(Object.isFrozen(route.capabilities())).toBe(true);
   });

@@ -209,7 +209,8 @@ export function makeWebItem(overrides: Partial<ManifestWebItem> = {}): ManifestW
 
 /** A v6 manifest of these items in one playlist (v3 defaults); media items get no windows. */
 export function makeManifestV6(
-  items: readonly ManifestItem[],
+  // Version 6 has no wayfinding item (version 7).
+  items: readonly Exclude<ManifestItem, { kind: 'wayfinding' }>[],
   overrides: Partial<ManifestV6> = {},
 ): ManifestV6 {
   const { schemaVersion: _version, assets: _assets, ...base } = makeManifestV3([]);

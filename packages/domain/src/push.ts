@@ -1,9 +1,11 @@
 import {
   isAppItem,
+  isWayfindingItem,
   isWebItem,
   MANIFEST_SCHEMA_VERSION_V4,
   MANIFEST_SCHEMA_VERSION_V5,
   MANIFEST_SCHEMA_VERSION_V6,
+  MANIFEST_SCHEMA_VERSION_V7,
   manifestV2Facts,
   type AppContent,
   type Manifest,
@@ -45,7 +47,12 @@ export type ComparedItemField =
   | 'content'
   | 'url'
   | 'pageWidthPx'
-  | 'fallback';
+  | 'fallback'
+  | 'map'
+  | 'hereRef'
+  | 'facingDegrees'
+  | 'categories'
+  | 'code';
 
 export type PlaybackField =
   | 'schemaVersion'
@@ -261,6 +268,36 @@ export function firstDraftManifestDifference(
       }
       continue;
     }
+    // A map (wayfinding, version 7): its row, time, map version and bytes, place, direction,
+    // categories in their order, and the address its code says.
+    if (item.kind === 'wayfinding' || isWayfindingItem(entry)) {
+      if (item.kind !== 'wayfinding' || !isWayfindingItem(entry)) {
+        return { kind: 'item', index, field: 'kind' };
+      }
+      if (!sameId(item.appId, entry.appId)) return { kind: 'item', index, field: 'appId' };
+      if (item.durationMs !== entry.durationMs) {
+        return { kind: 'item', index, field: 'durationMs' };
+      }
+      if (
+        !sameId(item.map.assetId, entry.map.assetId) ||
+        item.map.sha256 !== entry.map.sha256 ||
+        item.map.bytes !== entry.map.bytes
+      ) {
+        return { kind: 'item', index, field: 'map' };
+      }
+      if (item.hereRef !== entry.hereRef) return { kind: 'item', index, field: 'hereRef' };
+      if (item.facingDegrees !== entry.facingDegrees) {
+        return { kind: 'item', index, field: 'facingDegrees' };
+      }
+      if (
+        item.categories.length !== entry.categories.length ||
+        item.categories.some((category, at) => category !== entry.categories[at])
+      ) {
+        return { kind: 'item', index, field: 'categories' };
+      }
+      if (item.code !== entry.code) return { kind: 'item', index, field: 'code' };
+      continue;
+    }
     const asset: ManifestAssetV1 &
       Partial<Pick<ManifestAssetV2, 'availableFrom' | 'availableUntil'>> = entry;
     if (!sameId(item.assetId, asset.assetId)) return { kind: 'item', index, field: 'assetId' };
@@ -274,15 +311,18 @@ export function firstDraftManifestDifference(
       return { kind: 'item', index, field: 'availableUntil' };
     }
   }
-  // Version 4 always has a schedule and version 5 zones; version 6 may have either, or neither.
+  // Version 4 always has a schedule and version 5 zones; versions 6 and 7 may have either, or
+  // neither.
   const schedule =
     manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V4 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6 ||
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V7
       ? (manifest.schedule ?? null)
       : null;
   const zones =
     manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V5 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6 ||
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V7
       ? (manifest.zones ?? null)
       : null;
   if (

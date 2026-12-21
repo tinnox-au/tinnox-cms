@@ -9,7 +9,8 @@
 #     thumbnail hash, so presence is all that can be checked),
 #   - every media item of every publication manifest resolves to a restored file whose
 #     SHA-256 and size equal the values frozen in the manifest (app items carry their
-#     content in the manifest and have no file; they are counted, not looked up),
+#     content in the manifest and have no file; they are counted, not looked up), and every
+#     map item's size and hash are those of the restored map document,
 #   - forced row-level security, the runtime role's isolation and the publication
 #     immutability triggers survived the restore.
 # A database with no ready media (only apps) or with no publications yet is valid; when the
@@ -179,6 +180,15 @@ UNRESOLVED=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $FILES LEFT JOIN media m 
 ORPHANS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) FROM publication_asset pa LEFT JOIN media m ON m.id = pa.media_id AND m.org_id = pa.org_id WHERE m.id IS NULL")
 echo "publications: $PUBS; media items: $MEDIA_ITEMS; app items (no file): $APP_ITEMS; media items without a stored object: $UNRESOLVED; publication_asset rows without media: $ORPHANS"
 [ "$UNRESOLVED" = "0" ] && [ "$ORPHANS" = "0" ] || FAIL=1
+# A map item (manifest v7, wayfinding) has no stored object either: its bytes are the public
+# document of a map version, a column of the database. The size and hash frozen in the manifest
+# must be those of the restored document, taken from its bytes here and not from the columns the
+# database derives.
+MAP_ITEMS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $ITEMS WHERE a->>'kind' = 'wayfinding'")
+MAP_WRONG=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $ITEMS LEFT JOIN wayfinding_map_version v ON v.org_id = p.org_id AND v.id::text = a->'map'->>'assetId' WHERE a->>'kind' = 'wayfinding' AND (v.public_document IS NULL OR encode(sha256(v.public_document), 'hex') IS DISTINCT FROM a->'map'->>'sha256' OR to_jsonb(octet_length(v.public_document)) IS DISTINCT FROM a->'map'->'bytes')")
+MAP_ORPHANS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) FROM publication_map_asset pa LEFT JOIN wayfinding_map_version v ON v.id = pa.map_version_id AND v.org_id = pa.org_id WHERE v.id IS NULL")
+echo "map items: $MAP_ITEMS; maps whose restored document is not the bytes its manifest froze: $MAP_WRONG; publication_map_asset rows without a map version: $MAP_ORPHANS"
+[ "$MAP_WRONG" = "0" ] && [ "$MAP_ORPHANS" = "0" ] || FAIL=1
 ORGS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) FROM organization")
 if [ "$ORGS" = "0" ]; then
   echo "NOTHING TO VERIFY: the database has no organisation (empty database?)"; FAIL=1

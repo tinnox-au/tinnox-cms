@@ -32,6 +32,13 @@ export const CapabilityProfileSchema = z
      * switch says.
      */
     webPages: z.boolean(),
+    /**
+     * Whether the route shows wayfinding items (manifest version 7, CMS-117). A route without
+     * them is refused a map at publish by construction, whatever an organisation's switch says.
+     * It says what the route can carry, not which player build a screen runs: a player from
+     * before the release that draws maps reports `manifest_unsupported_version`.
+     */
+    wayfinding: z.boolean(),
   })
   .strict();
 export type CapabilityProfile = z.infer<typeof CapabilityProfileSchema>;

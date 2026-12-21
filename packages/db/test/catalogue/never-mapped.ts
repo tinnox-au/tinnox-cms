@@ -92,6 +92,7 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   playlist_item_org_id_fkey: ORG_ONLY,
   playlist_org_id_fkey: ORG_ONLY,
   publication_asset_org_id_fkey: ORG_ONLY,
+  publication_map_asset_org_fk: ORG_ONLY,
   publication_org_id_fkey: ORG_ONLY,
   schedule_event_org_id_fkey: ORG_ONLY,
   schedule_org_id_fkey: ORG_ONLY,
@@ -126,6 +127,7 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   display_delivery_desired_publication_id_org_id_display_id_fkey: PUBLICATION,
   display_delivery_downloaded_publication_id_org_id_display__fkey: PUBLICATION,
   publication_asset_publication_id_org_id_fkey: PUBLICATION,
+  publication_map_asset_publication_fk: PUBLICATION,
   display_delivery_reporting_registration_id_org_id_fkey: REGISTRATION,
   heartbeat_log_registration_id_org_id_fkey: REGISTRATION,
 
@@ -189,6 +191,8 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   media_tag_pkey: UPSERT,
   layout_zone_pkey: POSITIONS,
   publication_asset_pkey: POSITIONS,
+  publication_map_asset_pkey:
+    "One row per wayfinding item of a new publication, at the item's index in the manifest the same transaction wrote (0030), so no two collide.",
   schedule_event_pkey: POSITIONS,
   login_state_pkey: RANDOM,
   session_pkey: RANDOM,
@@ -278,6 +282,8 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   wayfinding_map_version_id_org_id_key: COMPOSITE_TARGET,
   wayfinding_map_version_imported_by_fk: ACTOR,
   wayfinding_map_version_map_fk: WAYFINDING_MAP_HELD,
+  publication_map_asset_version_fk:
+    'Points at the published map version a push has just read, with the organisation in the key (0030). Version rows are never deleted: tinnox_app holds no DELETE on wayfinding_map_version (grants.json) and wayfinding_map_version_guard refuses a change, so the row exists; the key is there to refuse a later removal of a version a screen still shows.',
   wayfinding_map_version_pkey: GENERATED_ID,
   wayfinding_map_version_published_by_fk: ACTOR,
   wayfinding_map_version_published_key: COMPOSITE_TARGET,
@@ -304,9 +310,11 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
  */
 export const UNNAMED_GUARDS: Readonly<Record<string, string>> = {
   'public.reject_change()':
-    'Refuses every change to rows that never change (audit_event, publication, publication_asset); no product code updates or deletes them.',
+    'Refuses every change to rows that never change (audit_event, publication, publication_asset, publication_map_asset); no product code updates or deletes them.',
   'public.player_registration_guard()':
     "Refuses a change to a revoked registration or to a registration's identity; the API and sec.pairing_complete only ever revoke a registration that is still active.",
+  'public.publication_map_asset_guard()':
+    'Refuses a map row added outside the transaction of its publication, or one whose version, size or hash differs from the manifest and the stored public document (0030); the push inserts the rows with their publication, from the same manifest, which it builds from the version row.',
   'public.publication_asset_guard()':
     'Refuses an asset added outside the transaction of its publication, or one that differs from the manifest; publishing.ts inserts the assets with their publication, from the same manifest.',
 };

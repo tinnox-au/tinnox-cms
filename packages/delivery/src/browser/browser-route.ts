@@ -66,6 +66,7 @@ export function createBrowserRoute(
       maxAssetBytes: options.maxAssetBytes ?? DEFAULT_LIMITS.maxUploadBytes,
       maxItems: options.maxItems ?? DEFAULT_LIMITS.maxPlaylistItems,
       webPages: true,
+      wayfinding: true,
     }),
   );
 
