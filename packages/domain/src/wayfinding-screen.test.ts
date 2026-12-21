@@ -136,4 +136,23 @@ describe('a draft with a map', () => {
       field: 'kind',
     });
   });
+
+  it('offers a push when a map and a media item changed places', () => {
+    // Same version, same count: only the map's own test of the kind tells them apart, in both
+    // directions (a map where an image was, an image where the map was).
+    const draft = draftWith([image]);
+    const [first, second] = draft.items;
+    if (first === undefined || second === undefined) throw new Error('two items expected');
+    const swapped = { ...draft, items: [second, first] };
+    expect(firstDraftManifestDifference(swapped, buildManifest(draft, identity))).toEqual({
+      kind: 'item',
+      index: 0,
+      field: 'kind',
+    });
+    expect(firstDraftManifestDifference(draft, buildManifest(swapped, identity))).toEqual({
+      kind: 'item',
+      index: 0,
+      field: 'kind',
+    });
+  });
 });

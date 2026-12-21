@@ -75,17 +75,21 @@ export type ManifestWayfindingMap = z.infer<typeof ManifestWayfindingMapSchema>;
 /**
  * What a screen's code says: a link's address on the map host, with the token in the fragment
  * (`wayfindingLinkAddress`) and nothing else. The player draws it as a QR code and never opens it.
- * The host is https; http is taken for this machine only (localhost, a name under .localhost,
- * 127.0.0.1), which is where a development or test stack's map host is: the API refuses an http
- * `MAP_ORIGIN` in production (apps/api/src/config.ts).
+ * The host is https; http is taken for this machine only (localhost, 127.0.0.1, [::1]), which is
+ * where a development or test stack's map host is and what the API takes as an http `MAP_ORIGIN`
+ * outside production (apps/api/src/config.ts). The server writes the value from that setting;
+ * the pattern holds its form: a host of labels, a port that starts with no zero, no user, path or
+ * query.
  */
+const HOST_LABEL = '[a-z0-9]([a-z0-9-]*[a-z0-9])?';
+const CODE_ADDRESS = new RegExp(
+  `^(https://${HOST_LABEL}(\\.${HOST_LABEL})*|http://(localhost|127\\.0\\.0\\.1|\\[::1\\]))` +
+    '(:[1-9][0-9]{0,4})?/#t=[A-Za-z0-9_-]{43}$',
+);
 export const WayfindingCodeAddressSchema = z
   .string()
   .max(ABSOLUTE.maxNameLength + 200)
-  .regex(
-    /^(https:\/\/[a-z0-9.-]+|http:\/\/(localhost|[a-z0-9-]+\.localhost|127\.0\.0\.1))(:[0-9]{1,5})?\/#t=[A-Za-z0-9_-]{43}$/,
-    'expected a link’s address on the map host',
-  );
+  .regex(CODE_ADDRESS, 'expected a link’s address on the map host');
 
 /**
  * A map in the play list (manifest version 7). `code` is null when the app names no link. The

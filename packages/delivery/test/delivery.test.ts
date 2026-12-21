@@ -208,10 +208,10 @@ describe('domain publishing is independent of the browser route', () => {
 describe('browser route', () => {
   const route = createBrowserRoute();
 
-  it('declares capability profile version 3, with up to four regions and web pages', () => {
+  it('declares capability profile version 4, with up to four regions, web pages and maps', () => {
     expect(route.capabilities()).toMatchObject({
       routeId: 'browser',
-      profileVersion: 3,
+      profileVersion: 4,
       mediaTypes: ['image/jpeg', 'image/png', 'video/mp4'],
       videoCodecs: ['h264'],
       fitModes: ['contain', 'cover'],

@@ -211,15 +211,25 @@ describe('manifest v7: the wayfinding item', () => {
     // http is this machine's only, where a development or test stack's map host is.
     for (const local of [
       'http://localhost:5177',
-      'http://map.localhost',
+      'http://localhost',
       'http://127.0.0.1:5175',
+      'http://[::1]:5175',
     ]) {
       expect(itemIssues(wayfinding({ code: `${local}/#t=${'A'.repeat(43)}` })), local).toEqual([]);
     }
     for (const far of [
       'http://localhost.example.com',
       'http://10.0.0.5:5177',
-      'http://a.b.localhost',
+      'http://map.localhost',
+      'http://[::2]:5175',
+      // No host at all, an empty label, a label that starts or ends with a hyphen.
+      'https://.',
+      'https://a..b',
+      'https://-a.example.com',
+      'https://a-.example.com',
+      // A port that starts with a zero, and one too long.
+      'https://map.example.com:0443',
+      'https://map.example.com:123456',
     ]) {
       expect(itemIssues(wayfinding({ code: `${far}/#t=${'A'.repeat(43)}` })), far).not.toEqual([]);
     }

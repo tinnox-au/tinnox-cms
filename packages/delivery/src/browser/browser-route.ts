@@ -38,10 +38,13 @@ function saysVersion2(report: unknown): boolean {
 }
 
 /**
- * Browser route, capability profile version 3: JPEG, PNG and MP4 (H.264), muted, up to four
+ * Browser route, capability profile version 4: JPEG, PNG and MP4 (H.264), muted, up to four
  * regions (the zones of a layout; one without a layout), contain or cover, optional content
- * rectangle, and web pages (manifest version 6, CMS-18). Version 1 had one full-frame region;
- * version 2 had no web pages. Tested in desktop Chrome only; it says nothing about LED
+ * rectangle, web pages (manifest version 6, CMS-18) and maps (manifest version 7, CMS-117).
+ * Version 1 had one full-frame region; version 2 had no web pages; version 3 had no maps.
+ * `wayfinding` says what the route carries, not which player build a screen runs: a player from
+ * before the release that draws maps reports `manifest_unsupported_version` and keeps its last
+ * content. Tested in desktop Chrome only; it says nothing about LED
  * controllers. The device and the Chrome tab share this route, so `webPages` cannot say whether
  * a device's image has the features for them: the player shows the fallback image where it does
  * not (CMS-18 section 3.6).
@@ -52,7 +55,7 @@ export function createBrowserRoute(
   const profile: CapabilityProfile = Object.freeze(
     CapabilityProfileSchema.parse({
       routeId: 'browser',
-      profileVersion: 3,
+      profileVersion: 4,
       label: 'The browser player',
       mediaTypes: ['image/jpeg', 'image/png', 'video/mp4'],
       videoCodecs: ['h264'],
