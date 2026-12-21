@@ -192,13 +192,31 @@ describe('renderApp, a directory: example (b) on a portrait 1080 x 1920 box', ()
     );
     const name = part(view, 'slot')[0]!.children[1] as HTMLElement;
     // The ellipsis is text, not `text-overflow` (the stylesheet scan, FCU-03): the longest start
-    // of the name that fits with it, and the whole name as the title.
+    // of the name that fits with it.
     const shown = name.textContent;
+    const start = shown.slice(0, -1);
     expect(shown.endsWith('…')).toBe(true);
-    expect(long.startsWith(shown.slice(0, -1))).toBe(true);
-    expect(shown.length).toBeGreaterThan(1);
-    expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-    expect(name.title).toBe(long);
+    expect(start.length).toBeGreaterThan(0);
+    expect(long.startsWith(start)).toBe(true);
+    // The next longer start, with the ellipsis, does not fit.
+    let end = start.length + 1;
+    while (long.slice(0, end).trimEnd() === start) end++;
+    const next = `${long.slice(0, end).trimEnd()}…`;
+    const style = getComputedStyle(name);
+    const room =
+      parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const widthOf = (text: string): number => {
+      const probe = document.createElement('span');
+      probe.style.setProperty('position', 'absolute');
+      probe.style.setProperty('white-space', 'nowrap');
+      probe.textContent = text;
+      name.append(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return width;
+    };
+    expect(widthOf(shown)).toBeLessThanOrEqual(room);
+    expect(widthOf(next)).toBeGreaterThan(room);
     expect(onOverflow).toHaveBeenLastCalledWith(true);
   });
 

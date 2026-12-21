@@ -7,6 +7,7 @@ import {
   layoutDirectory,
   type DirectoryInput,
   type DirectoryLayout,
+  type DirectoryTextFit,
   type MeasureText,
 } from './directory-layout.ts';
 import { div, px, setStyles, svg, type Styles } from './dom.ts';
@@ -31,29 +32,8 @@ const ARROW_TURNS: ReadonlyMap<string, number> = new Map([
   ['up-right', -45],
 ]);
 
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-
-/**
- * Cuts the text of `el`, in the DOM and laid out, to the longest start that fits with an
- * ellipsis, and puts the whole text in its title. The ellipsis is text, not `text-overflow`,
- * which the stylesheet scan refuses inline (FCU-03, scripts/lib/stylesheet-scan.ts).
- */
-function ellipsize(el: HTMLElement): void {
-  if (el.scrollWidth <= el.clientWidth) return;
-  const text = el.textContent;
-  const parts = [...GRAPHEMES.segment(text)].map((g) => g.segment);
-  const show = (n: number) => (el.textContent = `${parts.slice(0, n).join('').trimEnd()}…`);
-  let lo = 0;
-  let hi = parts.length - 1;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    show(mid);
-    if (el.scrollWidth <= el.clientWidth) lo = mid;
-    else hi = mid - 1;
-  }
-  show(lo);
-  el.title = text;
-}
+/** The text to draw: the layout's cut text with its ellipsis, or the whole text. */
+const textOf = (fit: DirectoryTextFit, text: string): string => (fit.cut ? fit.text : text);
 
 function part<T extends Element>(el: T, name: string): T {
   el.setAttribute('data-part', name);
@@ -138,24 +118,14 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
   let override: number | undefined;
   let fade: Animation | null = null;
   let reported = '';
-  /** Texts the layout cuts, ellipsized once they are in the DOM (`cutPending`). */
-  let pending: HTMLElement[] = [];
-  const cutLater = <T extends HTMLElement>(el: T, cut: boolean): T => {
-    if (cut) pending.push(el);
-    return el;
-  };
-  const cutPending = (): void => {
-    for (const el of pending) ellipsize(el);
-    pending = [];
-  };
 
   const page = (l: DirectoryLayout): number =>
     directoryPage(l.pageCount, s.pageSeconds, ctx.env.now(), override);
 
-  /** A cell as wide as its column; its text gets an ellipsis only when the layout says it is cut. */
-  const cell = (l: DirectoryLayout, index: number, cut = false): HTMLDivElement => {
+  /** A cell as wide as its column. */
+  const cell = (l: DirectoryLayout, index: number): HTMLDivElement => {
     const kind = s.columns[index]?.kind;
-    const el = div({
+    return div({
       flex: 'none',
       'box-sizing': 'border-box',
       width: px(l.columns[index] ?? 0),
@@ -165,7 +135,6 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       // The level lines up by its last digit (tabular digits); the arrow sits in the middle.
       'text-align': kind === 'arrow' ? 'center' : index === wide ? 'left' : 'right',
     });
-    return cutLater(el, cut);
   };
 
   /**
@@ -188,7 +157,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       name,
     );
 
-  function titleBar(l: DirectoryLayout, title: { size: number; cut: boolean }): HTMLElement {
+  function titleBar(l: DirectoryLayout, title: DirectoryTextFit): HTMLElement {
     const bar = part(
       div({
         flex: 'none',
@@ -203,17 +172,14 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       'title',
     );
     bar.append(
-      cutLater(
-        div(
-          {
-            'min-width': '0',
-            'white-space': 'nowrap',
-            overflow: 'hidden',
-            'font-size': px(title.size),
-          },
-          s.title,
-        ),
-        title.cut,
+      div(
+        {
+          'min-width': '0',
+          'white-space': 'nowrap',
+          overflow: 'hidden',
+          'font-size': px(title.size),
+        },
+        textOf(title, s.title),
       ),
     );
     return bar;
@@ -233,12 +199,9 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       }
       // The wide header shares its cell with the page marker, in the room the layout kept for it.
       setStyles(el, { display: 'flex', 'align-items': 'baseline' });
-      const text = cutLater(
-        div(
-          { flex: '1 1 0', 'min-width': '0', overflow: 'hidden', 'font-size': px(l.header.size) },
-          column.header,
-        ),
-        l.header.cut,
+      const text = div(
+        { flex: '1 1 0', 'min-width': '0', overflow: 'hidden', 'font-size': px(l.header.size) },
+        textOf(l.header, column.header),
       );
       el.append(text);
       if (l.pageCount > 1) {
@@ -261,7 +224,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       const fit = l.rows[index];
       if (row !== undefined && fit !== undefined) {
         s.columns.forEach((column, k) => {
-          const el = cell(l, k, k === wide && fit.cut);
+          const el = cell(l, k);
           if (column.kind === 'arrow') {
             // A box one line tall, at the top of the line, with the arrow in its middle.
             setStyles(el, {
@@ -274,7 +237,7 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
             const shape = arrow(row[k] ?? 'none', l.size);
             if (shape !== null) el.append(shape);
           } else {
-            el.textContent = row[k] ?? '';
+            el.textContent = k === wide ? textOf(fit, row[k] ?? '') : (row[k] ?? '');
             if (k === wide) el.style.setProperty('font-size', px(fit.size));
           }
           slot.append(el);
@@ -292,7 +255,6 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
     if (p === shown) return;
     shown = p;
     drawPage(drawn, p);
-    cutPending();
     fade?.cancel();
     // The text fades in; the stripes stay.
     fade = ctx.env.reducedMotion
@@ -319,7 +281,6 @@ export function directory(root: HTMLElement, s: DirectorySettings, ctx: Ctx): Dr
       bands.push(headerRow(l));
       drawPage(l, shown);
       table.replaceChildren(...bands, slots);
-      cutPending();
 
       const fit: DirectoryFit = {
         pageCount: l.pageCount,
