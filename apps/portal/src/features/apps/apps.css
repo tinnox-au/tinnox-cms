@@ -180,3 +180,106 @@
     margin-inline-start: calc(var(--tx-label-col) + var(--tx-label-gap));
   }
 }
+
+/* ---------- Directory: the table (DirectoryGrid) ---------- */
+
+.tx-directory-grid__columns {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.tx-directory-grid__columns > legend {
+  margin-block-end: var(--s-2);
+  padding: 0;
+}
+
+.tx-directory-grid__column-list {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  padding: 0;
+  list-style: none;
+}
+
+/* One column: its kind, its header and its remove button on one line where they fit. */
+.tx-directory-grid__column {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2) var(--s-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.tx-directory-grid__column > legend {
+  float: inline-start;
+  inline-size: 100%;
+  padding: 0;
+}
+
+.tx-directory-grid__column > .tx-field:nth-of-type(2) {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+/* The cells sit on the card's own padding; the inputs fill them. */
+.tx-directory-grid__table th:first-child,
+.tx-directory-grid__table td:first-child {
+  padding-inline-start: 0;
+}
+
+.tx-directory-grid__table td {
+  vertical-align: top;
+}
+
+.tx-directory-grid__narrow {
+  inline-size: 11rem;
+}
+
+.tx-directory-grid__actions {
+  inline-size: 1%;
+  white-space: nowrap;
+}
+
+.tx-directory-grid__actions > * {
+  vertical-align: middle;
+}
+
+.tx-directory-grid__handle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 32px;
+  color: var(--ink-2);
+  cursor: grab;
+  user-select: none;
+}
+
+.tx-directory-grid__handle:active {
+  cursor: grabbing;
+}
+
+.tx-directory-grid__table tr[data-dragging] td {
+  opacity: 0.5;
+}
+
+/* The edge of the row where a dragged row will land: above it moving up, below it moving down. */
+.tx-directory-grid__table tr[data-drop='before'] td {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tx-directory-grid__table tr[data-drop='after'] td {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Why the only text column cannot be removed, under its controls. */
+.tx-directory-grid__column-note {
+  flex-basis: 100%;
+  margin: 0;
+}
