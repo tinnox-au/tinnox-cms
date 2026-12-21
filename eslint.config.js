@@ -2290,7 +2290,9 @@ const SUPERVISOR_PROCESS_FILE = 'apps/player-supervisor/src/restart-command.ts';
 // (NO_FOLLOWED_REDIRECT below). On an image with a fetcher (section 15 there) the same GET goes
 // over the fetcher's Unix socket instead, so this one file also takes `request` from node:http.
 // Not seen by lint: which addresses its callers build, and that the request to the fetcher names
-// a socket path and never a host; review them.
+// a socket path and never a host; review them. Semantic SAST's tinnox/player-request-destination
+// (.github/codeql/queries) traces an address from a network answer or an unchecked fetcher
+// request, report-only until SAST plan step 7.
 const SUPERVISOR_HTTP_FILE = 'apps/player-supervisor/src/update/http.ts';
 
 // The updater never follows a redirect (docs/linux-player-update-design.md, section 4): every
@@ -3104,6 +3106,8 @@ export default tseslint.config(
       '.claude/worktrees/**',
       // approved restyle mockups (docs only, kept as the client approved them)
       'docs/portal-v2/restyle-mockups/**',
+      // the planted flows of the CodeQL queries' tests, outside every tsconfig (sast.yml runs them)
+      '.github/codeql/queries/test/**',
     ],
   },
   js.configs.recommended,
