@@ -806,8 +806,10 @@ What stays behind on purpose, and keeps costing until removed by hand:
   are refused, and the sign-in asks for a new password and then the authenticator's
   set-up. While the account was on the temporary password, "Forgot your password?"
   showed its usual page and no code arrived within a few minutes. The e-mails come from
-  Cognito's own sender (`no-reply` at `verificationemail.com`). Still not seen: that a
-  temporary password stops working after one day. And `admin-get-user` showed no `UserMFASettingList` for the account at any
+  Cognito's own sender (`no-reply` at `verificationemail.com`). The three commands
+  were then run again in the runbook's order (password made temporary first) and all
+  succeeded, at 07:42 UTC. Still not seen: that this temporary password, left unused,
+  is refused after 07:42 UTC on 22 December. And `admin-get-user` showed no `UserMFASettingList` for the account at any
   point, enrolled or not, so that field does not say whether a person has an
   authenticator.
 - Seen in the same trial, and older than this change: after the portal answers "no
