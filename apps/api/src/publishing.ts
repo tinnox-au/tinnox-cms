@@ -13,7 +13,7 @@
  * display's current publication, so "what a push would do" and "what a push does"
  * cannot drift apart.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   ABSOLUTE,
   AppContentSchema,
@@ -867,15 +867,27 @@ async function measureManifest(tx: OrgReadTx, document: string): Promise<number>
 }
 
 /**
+ * What one push plan shares while it judges manifest sizes: its log, one stand-in id and time,
+ * and the sizes the database measured, by the SHA-256 of the document.
+ */
+interface PlanSizing {
+  readonly log: FastifyBaseLogger;
+  readonly id: string;
+  readonly at: Date;
+  readonly measured: Map<string, number>;
+}
+
+/**
  * A push plan's assessment without its draft, `blocked` with the one issue `manifest_too_large`
  * when the manifest a push would store is over the database's cap (CMS-142). Only a pending
  * display is judged: one up to date already holds its manifest. The manifest is built as a push
  * builds it; the database measures it only when `manifestBytesBound` cannot clear it.
+ * The display id, publication id and time are one plan-wide stand-in of the same length, so the
+ * size is a push's, and screens given the same content give the same text, measured once.
  */
 async function judgeManifestSize(
   tx: OrgReadTx,
-  ctx: AppContext,
-  log: FastifyBaseLogger,
+  sizing: PlanSizing,
   assessment: DisplayAssessment,
 ): Promise<DisplayAssessment> {
   const judged = { ...assessment, draft: null };
@@ -883,12 +895,15 @@ async function judgeManifestSize(
   let document: string;
   try {
     document = JSON.stringify(
-      buildManifest(assessment.draft, { publicationId: randomUUID(), createdAt: ctx.now() }),
+      buildManifest(
+        { ...assessment.draft, displayId: sizing.id },
+        { publicationId: sizing.id, createdAt: sizing.at },
+      ),
     );
   } catch (error) {
     // A draft the builder refuses (an unknown site time zone, say) stays pending, and its push
     // fails as before; the rest of the plan still answers.
-    log.warn(
+    sizing.log.warn(
       {
         displayId: assessment.display.id,
         errorKind: error instanceof Error ? error.name : typeof error,
@@ -898,7 +913,10 @@ async function judgeManifestSize(
     return judged;
   }
   if (manifestBytesBound(document) <= MAX_MANIFEST_BYTES) return judged;
-  const tooLarge = manifestSizeIssues(await measureManifest(tx, document), contentPathOf(judged));
+  const key = createHash('sha256').update(document).digest('hex');
+  const bytes = sizing.measured.get(key) ?? (await measureManifest(tx, document));
+  sizing.measured.set(key, bytes);
+  const tooLarge = manifestSizeIssues(bytes, contentPathOf(judged));
   return tooLarge.length > 0 ? { ...judged, state: 'blocked', issues: tooLarge } : judged;
 }
 
@@ -910,8 +928,9 @@ async function judgeManifestSize(
  * each inside a push), two for the playlists (the assigned ones and those of the
  * schedules and layouts, in one batch), one for their media and one for their apps,
  * whatever the number of displays, then one for every `MANIFEST_BATCH_SIZE` displays
- * to compare with what they were last given. The push plan adds one for each pending
- * display whose manifest is too large for `manifestBytesBound` to clear (`judgeManifestSize`).
+ * to compare with what they were last given. The push plan adds one for each distinct
+ * manifest of a pending display that is too large for `manifestBytesBound` to clear
+ * (`judgeManifestSize`).
  *
  * - `lock` (inside a push): the schedule or the layout, the playlists and their media
  *   are held until the transaction ends, as publishing holds them.
@@ -1061,6 +1080,9 @@ export async function assessDisplays<T extends OrgReadTx>(
     };
   };
 
+  const sizing: PlanSizing | null = options.keepDraft
+    ? null
+    : { log: options.log, id: randomUUID(), at: ctx.now(), measured: new Map() };
   const assessments: DisplayAssessment[] = [];
   for (let start = 0; start < displays.length; start += MANIFEST_BATCH_SIZE) {
     const batch = displays.slice(start, start + MANIFEST_BATCH_SIZE);
@@ -1073,7 +1095,7 @@ export async function assessDisplays<T extends OrgReadTx>(
       const assessment = assess(display, loaded.get(display.id) ?? null);
       // Inside a push, createPublication measures the manifest it builds.
       assessments.push(
-        options.keepDraft ? assessment : await judgeManifestSize(tx, ctx, options.log, assessment),
+        sizing === null ? assessment : await judgeManifestSize(tx, sizing, assessment),
       );
     }
   }

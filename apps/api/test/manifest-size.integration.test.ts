@@ -276,7 +276,7 @@ describe('a manifest over the database cap (CMS-142)', () => {
       // jsonb stores a number as an aligned numeric with its own entry: the worst case.
       zeros: many(0),
       oneDigits: many(7),
-      twoDigits: many(-1),
+      twoDigits: many(42),
       // A one-byte string before each number pushes every numeric to its next 4-byte boundary.
       misaligned: many(['a', 1]).flat(),
       keyedNumbers: Object.fromEntries(many(0).map((_, i) => [`k${i}`, i % 10])),
