@@ -160,6 +160,7 @@ function sameZones(a: readonly DraftZone[], b: readonly ManifestZone[]): boolean
  * Whether two JSON values are the same: arrays element by element in order (a directory's
  * columns and rows), objects key by key in any order, strings, numbers, booleans and null by
  * value. Never `JSON.stringify`: a stored jsonb value comes back with its keys in another order.
+ * For JSON values only: a `Date`, `Map`, sparse array or `NaN` is not compared soundly.
  */
 export function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
