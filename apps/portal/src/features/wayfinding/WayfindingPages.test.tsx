@@ -357,6 +357,23 @@ describe('import and publish', () => {
     await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
   });
 
+  it('empties the picker after a pick that passes too, and names the file it took, so the same file changed can be chosen again', async () => {
+    serve(MAP, [PUBLISHED]);
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    const input = dialog.getByTestId('wayfinding-import-file');
+    await userEvent.upload(input, mapFile(inventedMap(), 'yard.json'));
+    await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
+    // A browser sends no change event for a picker that still holds the file chosen again.
+    expect((input.element() as HTMLInputElement).value).toBe('');
+    // The emptied picker reads "No file chosen", so the dialog says which file it took, and the
+    // picker is described by that line.
+    const files = dialog.getByTestId('wayfinding-import-files');
+    await expect.element(files).toHaveTextContent('Last chosen: yard.json');
+    await expect.element(input).toHaveAccessibleDescription(/Last chosen: yard\.json$/);
+  });
+
   it('lists the server’s refusal the same way', async () => {
     serve(MAP, [PUBLISHED]);
     api.importWayfindingVersion.mockRejectedValue(
@@ -526,6 +543,42 @@ describe('import and publish', () => {
       .toHaveTextContent('The map was withdrawn meanwhile: visitors see nothing now.');
   });
 
+  it('says at once that the map changed when the reload after 409 stale fails, and not again at a later read', async () => {
+    serve();
+    api.publishWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'stale',
+        message: 'Another version was published or withdrawn after this page was loaded.',
+        requestId: 'req_3',
+        fromApi: true,
+      }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await publish.getByTestId('wayfinding-publish-confirm').click();
+    // The read the refusal asks for fails.
+    api.getWayfindingMap.mockRejectedValueOnce(new Error('offline'));
+    await publish.getByTestId('wayfinding-publish-submit').click();
+    await expect.element(publish).not.toBeVisible();
+    // The member is told why nothing was published now, beside the failed read.
+    const note = screen.getByTestId('wayfinding-changed');
+    await expect
+      .element(note)
+      .toHaveTextContent(
+        'Another publish or a withdrawal came first. Check what visitors see now before you go on.',
+      );
+    await expect.element(screen.getByText('The map could not be refreshed')).toBeVisible();
+    // Dismissed, it does not come back when a later read succeeds.
+    await screen.getByRole('button', { name: 'Dismiss' }).click();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .element(screen.getByText('The map could not be refreshed'))
+      .not.toBeInTheDocument();
+    await expect.element(note).not.toBeInTheDocument();
+  });
+
   it('names, by their labels, the links whose starting place the version would hide', async () => {
     serve();
     api.publishWayfindingMap.mockRejectedValue(
@@ -570,6 +623,8 @@ describe('links, withdraw and delete', () => {
     await expect
       .element(code.getByTestId('wayfinding-code-address'))
       .toHaveTextContent(made.address ?? '');
+    // A code element takes no label, so the address and its copy button are a named group.
+    await shows(code.getByRole('group', { name: 'Address' }), made.address ?? '');
     await expect
       .element(code.getByTestId('wayfinding-code-host'))
       .toHaveTextContent('map.example.test');
