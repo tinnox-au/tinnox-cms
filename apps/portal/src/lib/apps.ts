@@ -341,13 +341,14 @@ function whole(width: number, height: number): CanvasPreviewShape {
   return { canvas: { width, height }, contentRect: null, contentRectOutOfBounds: false };
 }
 
-/** The "Preview on" choices: landscape and portrait full HD, then each screen with its content rectangle. */
+/** The "Preview on" choices: landscape, portrait and square full HD, then each screen with its content rectangle. */
 export function previewShapes(
   displays: readonly Pick<DisplayDto, 'id' | 'name' | 'canvas' | 'contentRect'>[],
 ): readonly PreviewShapeOption[] {
   return [
     { value: 'landscape', label: 'Landscape 1920 × 1080', shape: whole(1920, 1080) },
     { value: 'portrait', label: 'Portrait 1080 × 1920', shape: whole(1080, 1920) },
+    { value: 'square', label: 'Square 1080 × 1080', shape: whole(1080, 1080) },
     ...displays.map((display) => ({
       value: display.id,
       label: `${display.name} · ${String(display.canvas.width)} × ${String(display.canvas.height)}`,

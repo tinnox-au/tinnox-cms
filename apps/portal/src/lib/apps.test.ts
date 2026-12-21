@@ -250,7 +250,7 @@ describe('style and preview', () => {
     });
   });
 
-  it('offers landscape, portrait and each screen with its content rectangle', () => {
+  it('offers landscape, portrait, square and each screen with its content rectangle', () => {
     const shapes = previewShapes([
       {
         id: ID(3),
@@ -262,9 +262,10 @@ describe('style and preview', () => {
     expect(shapes.map((shape) => shape.label)).toEqual([
       'Landscape 1920 × 1080',
       'Portrait 1080 × 1920',
+      'Square 1080 × 1080',
       'Foyer · 3840 × 480',
     ]);
-    expect(shapes[2]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
+    expect(shapes[3]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
   });
 });
 
