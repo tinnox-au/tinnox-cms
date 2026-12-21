@@ -139,11 +139,12 @@ export function WayfindingMapPage() {
   const [makingLink, setMakingLink] = useState<WayfindingMapDto | null>(null);
   const [showingCode, setShowingCode] = useState<WayfindingLinkDto | null>(null);
   const [revoking, setRevoking] = useState<WayfindingLinkDto | null>(null);
-  // What visitors saw before a reload that a stale or lost publish asked for, and when the data
-  // then shown had arrived: the first answer after it says what changed.
+  // What visitors saw before a reload that a stale or lost publish asked for, when the data then
+  // shown had arrived and the failure it then carried: that reload's answer says what changed.
   const [reloadFrom, setReloadFrom] = useState<{
     readonly published: string | null;
     readonly fetchedAt: number;
+    readonly refreshError: unknown;
   } | null>(null);
   const [changed, setChanged] = useState<string | null>(null);
 
@@ -157,7 +158,11 @@ export function WayfindingMapPage() {
     publishedId === null ? null : (checkedHere.get(publishedId) ?? null),
   );
   if (reloadFrom !== null && view !== null && state.status === 'ready') {
-    if (state.fetchedAt !== reloadFrom.fetchedAt) {
+    const answered = state.fetchedAt !== reloadFrom.fetchedAt;
+    // A reload that failed says so now, of the map as last read: the note is never left to
+    // show at a later read, after something else the member did.
+    const failed = state.refreshError !== null && state.refreshError !== reloadFrom.refreshError;
+    if (answered || failed) {
       setChanged(changeNote(reloadFrom.published, view));
       setReloadFrom(null);
     }
@@ -165,7 +170,11 @@ export function WayfindingMapPage() {
 
   const reloadAfterStale = () => {
     if (state.status === 'ready') {
-      setReloadFrom({ published: state.data.map.publishedVersionId, fetchedAt: state.fetchedAt });
+      setReloadFrom({
+        published: state.data.map.publishedVersionId,
+        fetchedAt: state.fetchedAt,
+        refreshError: state.refreshError,
+      });
     }
     reload();
   };

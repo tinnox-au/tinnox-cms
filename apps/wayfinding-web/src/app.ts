@@ -51,6 +51,8 @@ export interface AppDependencies {
     onPlaceTapped: (ref: string) => void,
   ) => MapView | null;
   readonly clock: () => number;
+  /** Loads the page again from its address, as it is now. */
+  readonly restart: () => void;
 }
 
 const TICK_MS = 1000;
@@ -77,6 +79,9 @@ function pickerShown(opened: Picking | null, destinationRef: string | null): Pic
 }
 
 export function startApp(deps: AppDependencies): void {
+  // The address changed under an open page (another code opened in the same tab, a pasted link):
+  // the page starts again with it, so it never shows one link's map under another's address.
+  window.addEventListener('hashchange', deps.restart);
   const masthead = requireElement('masthead', HTMLElement);
   const pageTitle = requireElement('page-title', HTMLHeadingElement);
   const pageHost = requireElement('page-host', HTMLParagraphElement);
