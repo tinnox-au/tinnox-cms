@@ -792,19 +792,26 @@ What stays behind on purpose, and keeps costing until removed by hand:
   kept.
 - Managed login with only `ALLOW_REFRESH_TOKEN_AUTH` among the explicit flows, the first
   sign-in of a user created by an administrator, and what the ID token then contains.
-- Password reset by e-mail (`verified_email`, 21 December 2026), read in the AWS
-  documentation and not yet tried on a pool: that the sign-in pages show "Forgot your
-  password?" once the stack is updated; that the code arrives from Cognito's own sender;
-  that the next sign-in still asks for the authenticator code; what the pages answer for
-  an address with no account (the app client has `PreventUserExistenceErrors`); and
-  whether a person who has not yet used their temporary password can reset it, or must
-  be sent a new invitation.
-- The reset of a lost authenticator (operations checklist section 7), read in the AWS
-  documentation on 21 December 2026 and not yet tried on a pool: that
-  `admin-delete-software-token` followed by `admin-create-user --message-action RESEND
-  --desired-delivery-mediums EMAIL` works on an account that has already signed in, or
-  needs `admin-set-user-password` (temporary) between them; that the next sign-in asks
-  for a new password and then the authenticator's set-up; that the temporary password
-  stops working after one day; and whether "Forgot your password?" is refused while the
-  account is on a temporary password (if it is not, nothing changes: the mailbox gets
-  the temporary password anyway).
+- Password reset by e-mail and the reset of a lost authenticator were tried on the test
+  pool on 21 December 2026, with a throwaway account that is no member of the CMS, after
+  the stack was updated to `verified_email` and a one-day temporary password
+  (`verify-identity.sh test` passed). Seen: the sign-in page shows "Forgot your
+  password?"; the code arrives by e-mail and the new password is accepted; the next
+  sign-in still asks for the authenticator's code and shows no set-up; an address with no
+  account gets the same "we have sent a code" page. For the lost authenticator:
+  `admin-delete-software-token` works; `admin-create-user --message-action RESEND` is
+  refused for an account that has signed in (`UnsupportedUserStateException`, "status is
+  not FORCE_CHANGE_PASSWORD") and accepted after `admin-set-user-password` without
+  `--permanent`; the new temporary password arrives by e-mail, the passwords before it
+  are refused, and the sign-in asks for a new password and then the authenticator's
+  set-up. While the account was on the temporary password, "Forgot your password?"
+  showed its usual page and no code arrived within a few minutes. The e-mails come from
+  Cognito's own sender (`no-reply` at `verificationemail.com`). Still not seen: that a
+  temporary password stops working after one day. And `admin-get-user` showed no `UserMFASettingList` for the account at any
+  point, enrolled or not, so that field does not say whether a person has an
+  authenticator.
+- Seen in the same trial, and older than this change: after the portal answers "no
+  access" to an account that is no member, "Sign in" does not show the sign-in form
+  again. Cognito still has that account's session and returns it at once, so the person
+  cannot sign in with another account until that session ends or they open Cognito's
+  `/logout` address.
