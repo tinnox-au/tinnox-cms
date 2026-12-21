@@ -3,8 +3,14 @@
 // `malformed`. So the app item of those versions, and of a player's stored record, takes those
 // six types and no type `AppContentSchema` gains later (CMS-142, the Directory app).
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   ManifestAppContentV3Schema,
+  ManifestAppItemSchema,
+  ManifestAppItemV3Schema,
+  ManifestItemV3Schema,
+  ManifestItemV6Schema,
+  ManifestItemV7Schema,
   ManifestBeforeV6Schema,
   ManifestSchema,
   parseManifest,
@@ -93,6 +99,374 @@ describe('the app item of manifest versions 3 to 6', () => {
       'qr',
       'text',
     ]);
+  });
+
+  it('is the frozen item in the item unions of versions 3 to 5 and of version 6', () => {
+    // By identity: the refusals below cannot tell the two items apart until `AppContentSchema`
+    // gains a seventh type.
+    for (const items of [ManifestItemV3Schema, ManifestItemV6Schema]) {
+      expect(items.options).toContain(ManifestAppItemV3Schema);
+      expect(items.options).not.toContain(ManifestAppItemSchema);
+    }
+    expect(ManifestItemV7Schema.options).toContain(ManifestAppItemSchema);
+  });
+
+  it('has the settings those versions were released with', () => {
+    // The six settings schemas are shared with `AppContentSchema`. A change here is a change to
+    // frozen versions: a released player refuses what it does not know.
+    expect(z.toJSONSchema(ManifestAppContentV3Schema)).toMatchInlineSnapshot(`
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "hourCycle": {
+                    "enum": [
+                      "12",
+                      "24",
+                    ],
+                    "type": "string",
+                  },
+                  "showSeconds": {
+                    "type": "boolean",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "hourCycle",
+                  "showSeconds",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "clock",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "format": {
+                    "enum": [
+                      "long",
+                      "short",
+                      "numeric",
+                    ],
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "format",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "date",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "finishedText": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "label": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 60,
+                    "type": "string",
+                  },
+                  "showSeconds": {
+                    "type": "boolean",
+                  },
+                  "target": {
+                    "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "target",
+                  "label",
+                  "finishedText",
+                  "showSeconds",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "countdown",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "speed": {
+                    "enum": [
+                      "slow",
+                      "medium",
+                      "fast",
+                    ],
+                    "type": "string",
+                  },
+                  "text": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "text",
+                  "speed",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "ticker",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "caption": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 80,
+                    "type": "string",
+                  },
+                  "content": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "content",
+                  "caption",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "qr",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "body": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 280,
+                    "type": "string",
+                  },
+                  "heading": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 60,
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "heading",
+                  "body",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "text",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+        ],
+      }
+    `);
   });
 
   it.each([3, 4, 5, 6])('version %i takes a clock and refuses a directory', (version) => {
