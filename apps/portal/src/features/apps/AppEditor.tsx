@@ -484,6 +484,8 @@ export function AppEditor({ initial }: AppEditorProps) {
             )}
           </>
         );
+      case 'directory':
+        return <p>The directory’s table editor comes in the next step.</p>;
     }
   };
 

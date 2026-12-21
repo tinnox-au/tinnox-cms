@@ -1,4 +1,10 @@
-import { APP_TYPES, AppContentSchema, type AppContent, type AppDto } from '@tinnox/contracts';
+import {
+  APP_TYPES,
+  AppContentSchema,
+  DirectorySettingsSchema,
+  type AppContent,
+  type AppDto,
+} from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   APP_TYPE_DESCRIPTIONS,
@@ -46,6 +52,10 @@ describe('app types', () => {
       expect(content.settings.backgroundColour).toBe('#000000');
     }
     expect(APP_TYPE_LABELS.qr).toBe('QR code');
+    expect(APP_TYPE_LABELS.directory).toBe('Directory');
+    expect(
+      DirectorySettingsSchema.safeParse(defaultContent('directory', NOW).settings).success,
+    ).toBe(true);
     expect(isTimeBased('countdown')).toBe(true);
     expect(isTimeBased('ticker')).toBe(false);
     expect(previewZoneNote('Australia/Perth')).toBe(

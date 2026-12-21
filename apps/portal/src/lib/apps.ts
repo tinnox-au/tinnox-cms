@@ -28,6 +28,7 @@ export const APP_TYPE_LABELS: { readonly [K in AppType]: string } = {
   ticker: 'Ticker',
   qr: 'QR code',
   text: 'Text',
+  directory: 'Directory',
 };
 
 export const APP_TYPE_DESCRIPTIONS: { readonly [K in AppType]: string } = {
@@ -37,6 +38,7 @@ export const APP_TYPE_DESCRIPTIONS: { readonly [K in AppType]: string } = {
   ticker: 'A line of text that scrolls across the screen.',
   qr: 'A code people scan with a phone camera.',
   text: 'A heading and a short message.',
+  directory: 'A titled table, such as the tenants on each level.',
 };
 
 /** The types whose preview depends on this computer's time zone. */
@@ -85,6 +87,32 @@ export function defaultContent(type: AppType, nowMs: number): AppContent {
       return { type, settings: { content: 'https://tinnox.com.au', caption: 'Scan me', ...style } };
     case 'text':
       return { type, settings: { heading: 'Welcome', body: '', ...style } };
+    case 'directory':
+      return {
+        type,
+        settings: {
+          title: 'Directory',
+          columns: [
+            { kind: 'text', header: 'LVL' },
+            { kind: 'text', header: 'TENANTS' },
+          ],
+          rows: [
+            ['1', 'Example Tenant A'],
+            ['2', 'Example Tenant B'],
+            ['3', 'Example Tenant C'],
+          ],
+          sort: 'a-z',
+          rowSlots: 'auto',
+          textSize: 'auto',
+          pageSeconds: 10,
+          titleBarColour: '#1f3a5f',
+          titleTextColour: '#ffffff',
+          headerRowColour: '#333333',
+          headerTextColour: '#ffffff',
+          rowStripeColour: '#1a1a1a',
+          ...style,
+        },
+      };
   }
 }
 
