@@ -13,6 +13,7 @@ import {
   type AppType,
   type DisplayDto,
 } from '@tinnox/contracts';
+import { sameJson } from '@tinnox/domain';
 import { contrastRatio, parseColour } from './contrast.ts';
 import { guidanceText, type Guided } from './guidance.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
@@ -126,23 +127,22 @@ function descriptionToSave(text: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-function settingValue(value: string | boolean): string | boolean {
-  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : value;
+/** A JSON value with every string, at any depth, as the server stores it. */
+function tidied(value: unknown): unknown {
+  if (typeof value === 'string') return value.replace(/\r\n?/g, '\n').trim();
+  if (Array.isArray(value)) return value.map(tidied);
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, tidied(inner)]));
+  }
+  return value;
 }
 
-/** Settings are flat (strings and booleans), so a key-by-key comparison is exact. */
-function sameContent(a: AppContent, b: AppContent): boolean {
-  if (a.type !== b.type) return false;
-  const left: Readonly<Record<string, string | boolean>> = a.settings;
-  const right: Readonly<Record<string, string | boolean>> = b.settings;
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => {
-      const value = right[key];
-      return value !== undefined && settingValue(value) === settingValue(left[key] ?? '');
-    })
-  );
+/**
+ * Whether two JSON values (an app's content) are the same once every string, at any depth, has
+ * its line endings and the spaces at its ends tidied as the server stores it (`sameJson`).
+ */
+export function sameOnceTidied(a: unknown, b: unknown): boolean {
+  return sameJson(tidied(a), tidied(b));
 }
 
 /** The fields of the form, by the key an error is stored under. */
@@ -193,7 +193,7 @@ function draftFields(draft: AppDraft, saved: AppFields): AppFields {
       descriptionToSave(draft.description) === saved.description
         ? saved.description
         : draft.description,
-    content: sameContent(draft.content, saved.content) ? saved.content : draft.content,
+    content: sameOnceTidied(draft.content, saved.content) ? saved.content : draft.content,
   };
 }
 
