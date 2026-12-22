@@ -328,14 +328,17 @@ describe('DeviceAssetStore', () => {
       ['a size over the limit', { 'content-length': '58000000' }],
       ['no size', {}],
       ['a size that is not a number', { 'content-length': 'many' }],
-    ])('refuses an answer with %s as a storage error, before its body is read', async (_n, h) => {
-      const { store } = storeWith(() => unreadable(h));
-      // `shape`: refused on what the answer says, not `unreachable`, which a body read gives.
-      await expect(store.getBytes(HASH, 2048)).rejects.toMatchObject({
-        code: 'storage_error',
-        failure: 'shape',
-      });
-    });
+    ])(
+      '[B28.4] refuses an answer with %s as a storage error, before its body is read',
+      async (_n, h) => {
+        const { store } = storeWith(() => unreadable(h));
+        // `shape`: refused on what the answer says, not `unreachable`, which a body read gives.
+        await expect(store.getBytes(HASH, 2048)).rejects.toMatchObject({
+          code: 'storage_error',
+          failure: 'shape',
+        });
+      },
+    );
 
     it('answers null for a hash the store does not hold', async () => {
       expect(

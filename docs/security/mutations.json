@@ -2621,6 +2621,10 @@
         {
           "file": "apps/player-web/src/core/staging.test.ts",
           "title": "[B18] stagePublication: a failure at any step keeps the previous version"
+        },
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18][B28.4] stagePublication: a map (manifest v7)"
         }
       ],
       "failedOn": "2026-12-07",
@@ -4787,7 +4791,7 @@
       "tests": [
         {
           "file": "apps/player-web/src/core/staging.test.ts",
-          "title": "[B18] stagePublication: a map (manifest v7)"
+          "title": "[B18][B28.4] stagePublication: a map (manifest v7)"
         }
       ],
       "failedOn": "2026-12-22",
@@ -6207,6 +6211,538 @@
       ],
       "failedOn": "2026-12-20",
       "digest": "19ef5a5da38a06358d45d40a3535e38263e74e0636e09a95a11a6b73da7f4d8d"
+    },
+    {
+      "id": "map-row-guard-off",
+      "change": "The insert guard of publication_map_asset (0030) is gone, so a publication's row may name a map version its manifest does not, or one whose size or hash the manifest gives wrongly",
+      "migration": "DROP TRIGGER publication_map_asset_insert_guard ON public.publication_map_asset;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0030.integration.test.ts",
+          "title": "[B28.1] refuses another version at the item’s position, and a position the manifest lacks"
+        },
+        {
+          "file": "packages/db/test/migration-0030.integration.test.ts",
+          "title": "[B28.1] refuses a manifest that promises other bytes than the stored document’s"
+        }
+      ]
+    },
+    {
+      "id": "map-row-guard-ignores-bytes",
+      "change": "The insert guard of publication_map_asset (0030) still holds the row to the version the manifest names, but no longer holds the manifest's size and SHA-256 to that version's stored public document",
+      "function": "public.publication_map_asset_guard()",
+      "find": "    AND pg_catalog.to_jsonb(v.public_bytes) = item -> 'map' -> 'bytes'\n    AND pg_catalog.encode(v.public_sha256, 'hex') = item -> 'map' ->> 'sha256';",
+      "replace": "    AND v.published;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0030.integration.test.ts",
+          "title": "[B28.1] refuses a manifest that promises other bytes than the stored document’s"
+        }
+      ]
+    },
+    {
+      "id": "push-map-row-unwritten",
+      "change": "A push writes a map into the manifest and no publication_map_asset row, so nothing holds the version it names",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "  if (maps.length > 0) {",
+          "replace": "  if (maps.length > 1_000_000) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
+        }
+      ]
+    },
+    {
+      "id": "push-map-unlocked",
+      "change": "A push reads the map without locking it, so a publish, a withdrawal or a deletion commits between the push's read and its publication. The link's lock is left (push-link-unlocked takes it out)",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND deleted_at IS NULL\n     ${lock ? FOR_SHARE : NO_LOCK}`",
+          "replace": "AND deleted_at IS NULL\n     ${NO_LOCK}`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B28.1] a push against $what"
+        }
+      ]
+    },
+    {
+      "id": "push-link-unlocked",
+      "change": "A push reads the app's link without locking it, so a revocation commits between the push's read and its publication, and the screen shows the code of a revoked link. The map's lock is left (push-map-unlocked takes it out)",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND revoked_at IS NULL\n             ${lock ? FOR_SHARE : NO_LOCK}`",
+          "replace": "AND revoked_at IS NULL\n             ${NO_LOCK}`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B28.1] a push against $what"
+        }
+      ]
+    },
+    {
+      "id": "push-map-isolation-off",
+      "change": "Isolation of the maps a push reads is taken out: every tenant policy admits every organisation (as tenant-policy-open) and the push's reads of the map, its version, its places and the link no longer name the organisation, so an app that names another organisation's map is told apart from one that names no map. The insert guard of 0030 is left",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "WHERE org_id = app_org_id() AND id = ANY($1::uuid[]) AND deleted_at IS NULL",
+          "replace": "WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL"
+        },
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "WHERE org_id = app_org_id() AND id = ANY($1::uuid[]) AND published`",
+          "replace": "WHERE id = ANY($1::uuid[]) AND published`"
+        },
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "WHERE org_id = app_org_id() AND id = ANY($1::uuid[]) AND revoked_at IS NULL",
+          "replace": "WHERE id = ANY($1::uuid[]) AND revoked_at IS NULL"
+        },
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "WHERE v.id = $1 AND v.org_id = app_org_id()\n",
+          "replace": "WHERE v.id = $1\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1] refuses a push whose app names another organisation’s map or link as it refuses one never issued"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-app-map-told-apart",
+      "change": "A save of a Wayfinding app answers a map it cannot find (never issued, another organisation's, deleted) with 404 and one with nothing published with its own refusal, so the answer says which it is",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "  if (versionId === null) {",
+          "replace": "  if (map.rows[0] === undefined) throw new HttpError('not_found', 'No such map.');\n  if (versionId === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses a map that is not a published map of the organisation, with one answer"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-app-place-unjudged",
+      "change": "A save of a Wayfinding app takes a place the published map's public part does not hold, as it was typed, so a hidden place's reference is stored for a screen",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "place.rows[0]?.ref;",
+          "replace": "place.rows[0]?.ref ?? settings.hereRef;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses a place that is hidden or unknown, so no hidden reference is stored for a screen"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-app-link-unjudged",
+      "change": "A save of a Wayfinding app takes any link of the organisation, a revoked one or another map's included",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "AND map_id = $2 AND revoked_at IS NULL",
+          "replace": "AND $2::uuid IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses a link that is not a live link of the same map, with one answer"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-app-saved-while-off",
+      "change": "A Wayfinding app is created and edited while the organisation's wayfinding is switched off",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "      await requireSwitchedOn(tx);\n      const settings",
+          "replace": "      const settings"
+        },
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "      await requireSwitchedOn(tx);\n      const locked",
+          "replace": "      const locked"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses create and edit with one answer for every id, and still lists, reads and deletes"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-app-map-unlocked",
+      "change": "A save of a Wayfinding app reads its map without locking it, so a publish, a withdrawal or a deletion that commits meanwhile is not seen",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "AND deleted_at IS NULL FOR SHARE`",
+          "replace": "AND deleted_at IS NULL`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B28.2] an edit of the app against $what"
+        }
+      ]
+    },
+    {
+      "id": "push-map-while-off",
+      "change": "A push no longer asks whether the organisation's wayfinding is switched on, so a map goes to a screen while it is off",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "if (!(await wayfindingSwitchedOn(tx))) {",
+          "replace": "if (apps.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on"
+        }
+      ]
+    },
+    {
+      "id": "push-map-link-revoked",
+      "change": "A push takes a revoked link, so the screen shows a code that opens nothing",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND revoked_at IS NULL",
+          "replace": "AND token IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
+        }
+      ]
+    },
+    {
+      "id": "push-map-deleted",
+      "change": "A push takes the published version of a deleted map",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND deleted_at IS NULL",
+          "replace": "AND name IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
+        }
+      ]
+    },
+    {
+      "id": "push-map-place-hidden",
+      "change": "A push takes a place the published map's public part does not hold, so the reference of a place hidden since the save reaches the screen",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "places.get(`${versionId} ${hereRef.toLowerCase()}`) ?? null;",
+          "replace": "places.get(`${versionId} ${hereRef.toLowerCase()}`) ?? hereRef;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
+        }
+      ]
+    },
+    {
+      "id": "player-map-address-any-screen",
+      "change": "The media-urls route no longer holds the publication to the device's own screen, neither at the current publication nor at the map's row, so a player is given an address for the map of another screen of its organisation",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "WHERE display_id = $1 AND org_id = app_org_id() AND desired_publication_id = $2`,\n          [device.displayId, input.publicationId]",
+          "replace": "WHERE $1::uuid IS NOT NULL AND org_id = app_org_id() AND desired_publication_id = $2`,\n          [device.displayId, input.publicationId]"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "AND p.display_id = $2 AND pa.map_version_id = ANY($3::uuid[])",
+          "replace": "AND $2::uuid IS NOT NULL AND pa.map_version_id = ANY($3::uuid[])"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ]
+    },
+    {
+      "id": "player-map-file-any-screen",
+      "change": "The media route no longer holds a map to a publication of the device's own screen, neither when it reads the hash nor when it reads the document, so an address signed for one screen's player opens the map of another screen of its organisation",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "AND p.display_id = $2\n             AND pa.map_version_id = $3",
+          "replace": "AND $2::uuid IS NOT NULL\n             AND pa.map_version_id = $3"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "AND p.display_id = $2\n                   AND pa.map_version_id = $3",
+          "replace": "AND $2::uuid IS NOT NULL\n                   AND pa.map_version_id = $3"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ]
+    },
+    {
+      "id": "player-map-file-whole-document",
+      "change": "The media route serves the whole stored document of the map version, its hidden places included, in place of its public document",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "SELECT v.public_document\n",
+          "replace": "SELECT v.document AS public_document\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ]
+    },
+    {
+      "id": "player-map-file-sniffed",
+      "change": "A map's file is served without X-Content-Type-Options, so a browser may take it for another type",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "    .header('accept-ranges', 'none')\n    .header('x-content-type-options', 'nosniff')\n    .header('content-security-policy'",
+          "replace": "    .header('accept-ranges', 'none')\n    .header('content-security-policy'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ]
+    },
+    {
+      "id": "player-map-file-unsandboxed",
+      "change": "A map's file is served without its sandbox policy",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "    .header('content-security-policy', \"default-src 'none'; sandbox\")\n    .header('content-disposition', `attachment; filename=\"tinnox-map-",
+          "replace": "    .header('content-disposition', `attachment; filename=\"tinnox-map-"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ]
+    },
+    {
+      "id": "player-map-file-inline",
+      "change": "A map's file is served inline, so a browser opens it as a document instead of saving it",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "`attachment; filename=\"tinnox-map-",
+          "replace": "`inline; filename=\"tinnox-map-"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ]
+    },
+    {
+      "id": "stored-map-hash-unchecked",
+      "change": "The player reads a stored map back without checking its SHA-256 again, so a map changed in the store is drawn",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/maps.ts",
+          "find": "if ((await sha256Hex(bytes)) !== file.sha256) {",
+          "replace": "if ((await sha256Hex(bytes)) === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/maps.test.ts",
+          "title": "[B28.4] draws the plain state for a stored file that changed, and reads it again at the next turn"
+        },
+        {
+          "file": "apps/player-web/src/core/maps.test.ts",
+          "title": "[B28.4] refuses a stored file of %s, before parsing it"
+        }
+      ]
+    },
+    {
+      "id": "stored-map-read-unbounded",
+      "change": "The player asks its store for a map with no limit of its size, so a larger file under the map's hash is read into memory. The size check after the read is left",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/maps.ts",
+          "find": "const limit = Math.min(file.bytes, WAYFINDING_V2_LIMITS.maxDocumentBytes);",
+          "replace": "const limit = Number.MAX_SAFE_INTEGER;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/maps.test.ts",
+          "title": "[B28.4] asks its store for no more than the map’s own size"
+        }
+      ]
+    },
+    {
+      "id": "store-read-limit-ignored",
+      "change": "Neither store of the player holds a read into memory to the size it is asked for, so the body of a larger file, or of one of no stated size, is read",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/cache-assets.ts",
+          "find": "if (!Number.isSafeInteger(stored) || stored > maxBytes) {",
+          "replace": "if (stored < 0) {"
+        },
+        {
+          "file": "apps/player-web/src/platform/local-transport.ts",
+          "find": "if (!Number.isSafeInteger(length) || length > maxBytes) {",
+          "replace": "if (length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/cache-assets.test.ts",
+          "title": "[B28.4] refuses a stored file %s as a storage error, before its body is read"
+        },
+        {
+          "file": "apps/player-web/src/platform/local-transport.test.ts",
+          "title": "[B28.4] refuses an answer with %s as a storage error, before its body is read"
+        }
+      ]
+    },
+    {
+      "id": "map-name-as-markup",
+      "change": "The renderer writes a map's names into the page as markup",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding.ts",
+          "find": "  el.textContent = text;\n  el.setAttribute('dir', 'auto');",
+          "replace": "  el.innerHTML = text;\n  el.setAttribute('dir', 'auto');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding.browser.test.ts",
+          "title": "[B28.5] never parses a name as markup"
+        }
+      ]
+    },
+    {
+      "id": "map-name-not-isolated",
+      "change": "The renderer draws a map's names without isolating them, so a direction override in one reorders the text beside it",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding.ts",
+          "find": "  el.setAttribute('dir', 'auto');\n  el.style.setProperty('unicode-bidi', 'isolate');\n  return el;",
+          "replace": "  return el;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding.browser.test.ts",
+          "title": "[B28.5] keeps a direction override inside its own name: the time beside it stays as it is"
+        }
+      ]
+    },
+    {
+      "id": "map-screens-deleted-named",
+      "change": "The read of a map's screens names screens that were deleted, which keep their last publication",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "AND d.org_id = dd.org_id AND d.deleted_at IS NULL\n           WHERE m.id = $1",
+          "replace": "AND d.org_id = dd.org_id\n           WHERE m.id = $1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-map-screens.integration.test.ts",
+          "title": "[B28.6] leaves out a screen that was deleted, which keeps its last publication but is in no list and no push"
+        }
+      ]
+    },
+    {
+      "id": "map-screens-isolation-off",
+      "change": "Isolation of the read of a map's screens is taken out: every tenant policy admits every organisation (as tenant-policy-open) and the reads of the map and of its screens no longer name the organisation, so one organisation reads the names of another's screens",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "WHERE m.id = $1 AND m.org_id = app_org_id() AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);",
+          "replace": "WHERE m.id = $1 AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);"
+        },
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "WHERE m.id = $1 AND m.org_id = app_org_id()\n           GROUP BY d.id, d.name",
+          "replace": "WHERE m.id = $1\n           GROUP BY d.id, d.name"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-map-screens.integration.test.ts",
+          "title": "[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens"
+        }
+      ]
     }
   ]
 }

@@ -105,9 +105,11 @@ describe('MapScreens', () => {
     expect(screen).toEqual({ ok: false, reason: 'not_public' });
   });
 
-  it('draws the plain state for a stored file that changed, and reads it again at the next turn', async () => {
-    const changed = yard.data.slice();
-    changed[changed.length - 2] = 0x20;
+  it('[B28.4] draws the plain state for a stored file that changed, and reads it again at the next turn', async () => {
+    // Still JSON, still a map the screen could show and of the same size: only its hash tells.
+    const text = new TextDecoder().decode(yard.data);
+    const changed = new TextEncoder().encode(text.replace('"Visitor kiosk"', '"Visitor kiosK"'));
+    expect(changed).not.toEqual(yard.data);
     store.blobs.set(yard.map.sha256, new Blob([changed]));
     const screens = new MapScreens(store);
     const item = makeWayfindingItem(yard.map);
@@ -153,12 +155,27 @@ describe('readStoredMap', () => {
       (map: TestMap) => ({ ...map.map, sha256: 'ef'.repeat(32) }),
       'storage_error',
     ],
-  ])('refuses a stored file of %s, before parsing it', async (_name, named, code) => {
+  ])('[B28.4] refuses a stored file of %s, before parsing it', async (_name, named, code) => {
     const store = new MemoryAssetStore();
     const yard = await makeMap();
     const file = named(yard);
     store.blobs.set(file.sha256, new Blob([yard.data]));
     await expect(readStoredMap(store, file)).rejects.toMatchObject({ code });
+  });
+
+  it('[B28.4] asks its store for no more than the map’s own size', async () => {
+    const yard = await makeMap();
+    const limits: number[] = [];
+    await readStoredMap(
+      {
+        getBytes: (_sha256, maxBytes) => {
+          limits.push(maxBytes);
+          return Promise.resolve(yard.data);
+        },
+      },
+      yard.map,
+    );
+    expect(limits).toEqual([yard.data.byteLength]);
   });
 
   it('refuses bytes that are not JSON as decode_failed', async () => {

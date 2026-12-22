@@ -2288,7 +2288,7 @@ describe('a map on a screen, against a change to its map or its link (CMS-117)',
     saveRefused: { path: 'linkId', message: 'Choose a link of this map that is not revoked.' },
   };
 
-  describe.each([...MAP_CHANGES, REVOCATION])('a push against $what', (change) => {
+  describe.each([...MAP_CHANGES, REVOCATION])('[B28.1] a push against $what', (change) => {
     it('that comes second: the change waits for the push, whose publication holds what was published and live when it committed', async () => {
       const s = await mapScreen('Pushed first', change.hideDesk === true);
       const mark = await newestAuditRow();
@@ -2327,7 +2327,7 @@ describe('a map on a screen, against a change to its map or its link (CMS-117)',
     });
   });
 
-  describe.each(MAP_CHANGES)('an edit of the app against $what', (change) => {
+  describe.each(MAP_CHANGES)('[B28.2] an edit of the app against $what', (change) => {
     it('that comes second: the change waits for the edit, and the app’s next push is judged by the change', async () => {
       const s = await mapScreen('Saved first', change.hideDesk === true);
       const mark = await newestAuditRow();

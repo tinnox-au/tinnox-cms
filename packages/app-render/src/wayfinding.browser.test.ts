@@ -573,7 +573,7 @@ describe('renderWayfinding: map text is text', () => {
     };
   }
 
-  it('never parses a name as markup', async () => {
+  it('[B28.5] never parses a name as markup', async () => {
     const host = await draw(ok(hostile()));
     expect(host.querySelector('img')).toBeNull();
     expect((window as unknown as Record<string, unknown>)['__pwned']).toBeUndefined();
@@ -581,7 +581,7 @@ describe('renderWayfinding: map text is text', () => {
     expect(directoryRow(host, MARKUP)).toBeDefined();
   });
 
-  it('keeps a direction override inside its own name: the time beside it stays as it is', async () => {
+  it('[B28.5] keeps a direction override inside its own name: the time beside it stays as it is', async () => {
     const host = await draw(ok(hostile()));
     const overridden = directoryRow(host, OVERRIDE);
     const name = overridden.querySelector<HTMLElement>('[data-wayfinding="name"]');

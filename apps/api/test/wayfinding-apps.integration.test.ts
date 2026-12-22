@@ -128,7 +128,7 @@ describe('the Wayfinding app', () => {
     expect(created).toMatchObject({ linkId: null, categories: [], facingDegrees: 359 });
   });
 
-  it('refuses a map that is not a published map of the organisation, with one answer', async () => {
+  it('[B28.2] refuses a map that is not a published map of the organisation, with one answer', async () => {
     const draftOnly = await createWayfindingMap(alice, { name: 'Draft only' });
     await importWayfindingVersion(alice, draftOnly);
     const deleted = await publishedWayfindingMap(alice, 'Deleted');
@@ -142,7 +142,7 @@ describe('the Wayfinding app', () => {
     }
   });
 
-  it('refuses a place that is hidden or unknown, so no hidden reference is stored for a screen', async () => {
+  it('[B28.2] refuses a place that is hidden or unknown, so no hidden reference is stored for a screen', async () => {
     // `store` is a hidden place of the test map; `nowhere` is no place at all.
     expect(await refusal({ hereRef: 'store' })).toEqual(PLACE_REFUSED);
     expect(await refusal({ hereRef: 'nowhere' })).toEqual(PLACE_REFUSED);
@@ -156,7 +156,7 @@ describe('the Wayfinding app', () => {
     expect(WayfindingAppDtoSchema.parse(await edited.json()).hereRef).toBe('desk');
   });
 
-  it('refuses a link that is not a live link of the same map, with one answer', async () => {
+  it('[B28.2] refuses a link that is not a live link of the same map, with one answer', async () => {
     const revoked = await createWayfindingLink(alice, campus.mapId);
     const revoke = await alice.fetch(`/api/wayfinding/links/${revoked.id}/revoke`, {
       method: 'POST',
@@ -387,7 +387,7 @@ describe('the Wayfinding app and the other app routes', () => {
 });
 
 describe('the Wayfinding app while wayfinding is switched off', () => {
-  it('refuses create and edit with one answer for every id, and still lists, reads and deletes', async () => {
+  it('[B28.2] refuses create and edit with one answer for every id, and still lists, reads and deletes', async () => {
     const off = await createOrg('Maps on screens, switched off');
     await switchWayfinding(off, true);
     const carol = await signIn(t, off);
