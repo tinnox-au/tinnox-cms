@@ -718,6 +718,9 @@ PR #263 merged 22 Dec; migration 0031_directory_app on main; off in production b
 ### CMS-143
 due: 4 Jan 2027
 
+**Notes**
+- 22 Dec: Merged: Semantic SAST is a job of ci.yml that Deploy's guard requires, controls S20.1 to S20.6. Left: add Semantic SAST to the required checks of the ruleset on main, so a merge waits on it too.
+
 ### CMS-145
 from: CMS-144
 
