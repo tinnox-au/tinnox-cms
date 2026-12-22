@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 148
+next_id: 149
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -50,6 +50,7 @@ None.
 | CMS-129 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | proposed | - | 20 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | proposed | - | 21 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
+| CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | proposed | - | 22 Dec |
 
 ## To do
 
@@ -736,3 +737,6 @@ from: CMS-142
 
 ### CMS-147
 from: CMS-145
+
+### CMS-148
+from: CMS-143
