@@ -15,6 +15,8 @@ export {
   ArrowRight,
   ArrowUp,
   ArrowUpToLine,
+  ArrowsFromAxisDashedHorizontal,
+  ArrowsFromAxisDashedVertical,
   Check,
   ChevronDown,
   ChevronLeft,

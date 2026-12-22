@@ -78,7 +78,15 @@ describe('the rule data', () => {
   });
 
   it('checks control names for every instruction word, "New" and the layout editor verbs', () => {
-    expect(CONTROL_WORDS).toEqual([...INSTRUCTION_WORDS, 'New', 'Split', 'Undo', 'Redo', 'Make']);
+    expect(CONTROL_WORDS).toEqual([
+      ...INSTRUCTION_WORDS,
+      'New',
+      'Split',
+      'Undo',
+      'Redo',
+      'Make',
+      'Fill',
+    ]);
   });
 });
 

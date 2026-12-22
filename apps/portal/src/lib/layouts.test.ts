@@ -10,6 +10,7 @@ import {
   bandZones,
   DEFAULT_LAYOUT_SORT,
   draftInputZones,
+  fillZone,
   filterLayoutList,
   LAYOUT_SORT_ACCESSORS,
   layoutDraftFromDto,
@@ -265,6 +266,32 @@ describe('the draft', () => {
     expect(bandFirst.bandPercent).toBeNull();
     expect(bandFirst.zones).toEqual([draft.zones[1], draft.zones[0]]);
     expect(mainFirst(draft, 0)).toBe(draft);
+  });
+
+  it('fills a zone and rewrites only its own text, keeping the other zones as typed', () => {
+    // The main zone's bottom typed as "070", which reads as 70: a gap down to the band.
+    const gapped = withEdge(custom, 0, 'bottom', '070');
+    expect(fillZone(gapped, 0, 'y')).toEqual({
+      ...gapped,
+      zones: [
+        { playlistId: MAIN, left: '0', top: '0', right: '50', bottom: '80' },
+        ...gapped.zones.slice(1),
+      ],
+    });
+    const narrow = withEdge(gapped, 1, 'left', '60.00');
+    expect(fillZone(narrow, 0, 'x')?.zones).toEqual([
+      { playlistId: MAIN, left: '0', top: '0', right: '60', bottom: '70' },
+      ...narrow.zones.slice(1),
+    ]);
+  });
+
+  it('finds the preset again after a fill, and gives null when nothing would change or an edge does not read', () => {
+    const gapped = withEdge(draft, 1, 'top', '90');
+    expect(gapped.bandPercent).toBeNull();
+    expect(fillZone(gapped, 1, 'y')).toEqual(draft);
+    expect(fillZone(gapped, 1, 'x')).toBeNull();
+    expect(fillZone(draft, 0, 'y')).toBeNull();
+    expect(fillZone(withEdge(gapped, 0, 'left', ''), 1, 'y')).toBeNull();
   });
 
   it('restores the zones and the band height, never the name', () => {
