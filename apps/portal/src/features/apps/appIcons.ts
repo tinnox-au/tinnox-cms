@@ -2,6 +2,7 @@ import type { AppType } from '@tinnox/contracts';
 import {
   CalendarDays,
   Clock,
+  List,
   MoveHorizontal,
   QrCode,
   Timer,
@@ -17,4 +18,5 @@ export const APP_TYPE_ICONS: { readonly [K in AppType]: IconComponent } = {
   ticker: MoveHorizontal,
   qr: QrCode,
   text: Type,
+  directory: List,
 };

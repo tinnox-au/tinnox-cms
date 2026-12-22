@@ -13,10 +13,11 @@
  * display's current publication, so "what a push would do" and "what a push does"
  * cannot drift apart.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   ABSOLUTE,
   AppContentSchema,
+  WAYFINDING_APP_TYPE,
   WEB_APP_TYPE,
   DocumentPageExceptionsSchema,
   HEADERS,
@@ -37,6 +38,7 @@ import {
   type WorkingHours,
   isMediaItem,
   isPushPending,
+  isWayfindingItem,
   isWebItem,
 } from '@tinnox/contracts';
 import { settle, sql, type AuditInput, type Change, type OrgReadTx, type OrgTx } from '@tinnox/db';
@@ -47,6 +49,9 @@ import {
   expandedItemCount,
   isAppDraftItem,
   isWebPageRecord,
+  MAX_MANIFEST_BYTES,
+  manifestBytesBound,
+  manifestSizeIssues,
   planLayoutPublication,
   planPublication,
   planSchedulePublication,
@@ -59,7 +64,7 @@ import {
   type PlannedPublication,
   type PublishIssue,
 } from '@tinnox/domain';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import {
   changeAsOperator,
   licenceRequiredMessage,
@@ -71,6 +76,7 @@ import { HttpError, parseInput } from './errors.ts';
 import { contentRectOf } from './display-state.ts';
 import { readParking, screenParkedMessage, type Parking } from './licence.ts';
 import { MEDIA_WINDOW_COLUMNS } from './media/rows.ts';
+import { loadWayfindingAppRecords } from './wayfinding-app-records.ts';
 import { webPagesSwitchedOn } from './web-page-rows.ts';
 
 /** The columns of `display` that planning a publication needs. */
@@ -716,6 +722,7 @@ export function itemRefs(items: readonly DraftItem[]): { mediaIds: string[]; app
  * a deleted image or a document's page is not found.
  */
 export async function loadAppRecords<T extends OrgReadTx>(
+  ctx: AppContext,
   tx: T,
   ids: readonly string[],
   lock: LockOn<T>,
@@ -739,7 +746,18 @@ export async function loadAppRecords<T extends OrgReadTx>(
     pageWidthPx: number;
     fallbackMediaId: string | null;
   }[] = [];
+  // A Wayfinding app (CMS-117) is judged where its record is made (wayfinding-app-records.ts).
+  const wayfindingRows = rows.filter((row) => row.type === WAYFINDING_APP_TYPE);
+  for (const record of await loadWayfindingAppRecords(
+    tx,
+    wayfindingRows,
+    lock,
+    ctx.config.mapOrigin,
+  )) {
+    byId.set(record.id, record);
+  }
   for (const row of rows) {
+    if (row.type === WAYFINDING_APP_TYPE) continue;
     if (row.type === WEB_APP_TYPE) {
       const settings = WebPageSettingsSchema.safeParse(row.settings);
       if (settings.success) {
@@ -810,6 +828,7 @@ export function planDraft(
     playback: { transition: playlist.transition, shuffle: playlist.shuffle },
     route: ctx.delivery.get(display.route),
     webPagesEnabled,
+    directoryEnabled: ctx.config.directoryAppsEnabled,
   });
 }
 
@@ -851,6 +870,73 @@ async function loadCurrentPublications(
 }
 
 /**
+ * The size of a manifest document as `publication_manifest_shape` measures it: the database's
+ * `pg_column_size` of the text cast to jsonb, before any compression.
+ */
+async function measureManifest(tx: OrgReadTx, document: string): Promise<number> {
+  const { rows } = await tx.query<{ bytes: number }>('SELECT pg_column_size($1::jsonb) AS bytes', [
+    document,
+  ]);
+  const bytes = rows[0]?.bytes;
+  if (bytes === undefined) throw new Error('pg_column_size returned no row');
+  return bytes;
+}
+
+/**
+ * What one push plan shares while it judges manifest sizes: its log, one stand-in id and time,
+ * and the sizes the database measured, by the SHA-256 of the document.
+ */
+interface PlanSizing {
+  readonly log: FastifyBaseLogger;
+  readonly id: string;
+  readonly at: Date;
+  readonly measured: Map<string, number>;
+}
+
+/**
+ * A push plan's assessment without its draft, `blocked` with the one issue `manifest_too_large`
+ * when the manifest a push would store is over the database's cap (CMS-142). Only a pending
+ * display is judged: one up to date already holds its manifest. The manifest is built as a push
+ * builds it; the database measures it only when `manifestBytesBound` cannot clear it.
+ * The display id, publication id and time are one plan-wide stand-in of the same length, so the
+ * size is a push's, and screens given the same content give the same text, measured once.
+ */
+async function judgeManifestSize(
+  tx: OrgReadTx,
+  sizing: PlanSizing,
+  assessment: DisplayAssessment,
+): Promise<DisplayAssessment> {
+  const judged = { ...assessment, draft: null };
+  if (assessment.draft === null || !isPushPending(assessment.state)) return judged;
+  let document: string;
+  try {
+    document = JSON.stringify(
+      buildManifest(
+        { ...assessment.draft, displayId: sizing.id },
+        { publicationId: sizing.id, createdAt: sizing.at },
+      ),
+    );
+  } catch (error) {
+    // A draft the builder refuses (an unknown site time zone, say) stays pending, and its push
+    // fails as before; the rest of the plan still answers.
+    sizing.log.warn(
+      {
+        displayId: assessment.display.id,
+        errorKind: error instanceof Error ? error.name : typeof error,
+      },
+      'push plan: manifest not built',
+    );
+    return judged;
+  }
+  if (manifestBytesBound(document) <= MAX_MANIFEST_BYTES) return judged;
+  const key = createHash('sha256').update(document).digest('hex');
+  const bytes = sizing.measured.get(key) ?? (await measureManifest(tx, document));
+  sizing.measured.set(key, bytes);
+  const tooLarge = manifestSizeIssues(bytes, contentPathOf(judged));
+  return tooLarge.length > 0 ? { ...judged, state: 'blocked', issues: tooLarge } : judged;
+}
+
+/**
  * Decides, for each display, what a push would do now: nothing is assigned, the
  * assigned content cannot be published (blocked), the display has no
  * publication yet, the publication that would be built differs from the current
@@ -858,19 +944,25 @@ async function loadCurrentPublications(
  * each inside a push), two for the playlists (the assigned ones and those of the
  * schedules and layouts, in one batch), one for their media and one for their apps,
  * whatever the number of displays, then one for every `MANIFEST_BATCH_SIZE` displays
- * to compare with what they were last given.
+ * to compare with what they were last given. The push plan adds one for each distinct
+ * manifest of a pending display that is too large for `manifestBytesBound` to clear
+ * (`judgeManifestSize`).
  *
  * - `lock` (inside a push): the schedule or the layout, the playlists and their media
  *   are held until the transaction ends, as publishing holds them.
  * - `keepDraft` (inside a push): the answer carries the draft to publish and
- *   every issue. Without it (the push plan) neither a draft nor a manifest
- *   outlives its comparison, so memory does not grow with displays times items.
+ *   every issue. Without it (the push plan) a draft and the manifest built from it
+ *   do not outlive their display's assessment, and the current manifests their
+ *   batch, so memory does not grow with displays times items. The push plan judges
+ *   each pending display's manifest size with `log` (`judgeManifestSize`).
  */
 export async function assessDisplays<T extends OrgReadTx>(
   tx: T,
   ctx: AppContext,
   displays: readonly DisplayPlanRow[],
-  options: { readonly lock: LockOn<T>; readonly keepDraft: boolean },
+  options:
+    | { readonly lock: LockOn<T>; readonly keepDraft: true }
+    | { readonly lock: LockOn<T>; readonly keepDraft: false; readonly log: FastifyBaseLogger },
 ): Promise<DisplayAssessment[]> {
   const schedules = await loadScheduleDrafts(
     tx,
@@ -934,7 +1026,7 @@ export async function assessDisplays<T extends OrgReadTx>(
   };
   const refs = itemRefs([...drafts.values()].flatMap((draft) => draft.items));
   const mediaById = await loadMediaRecords(tx, refs.mediaIds, options.lock);
-  const appsById = await loadAppRecords(tx, refs.appIds, options.lock);
+  const appsById = await loadAppRecords(ctx, tx, refs.appIds, options.lock);
   const webPagesEnabled = await webPagesEnabledFor(ctx, tx, appsById);
 
   const assess = (display: DisplayPlanRow, loaded: LoadedPublication | null): DisplayAssessment => {
@@ -993,7 +1085,8 @@ export async function assessDisplays<T extends OrgReadTx>(
       schedule: schedule === null ? null : { id: schedule.id, name: schedule.name },
       layout: layout === null ? null : { id: layout.id, name: layout.name },
       state,
-      draft: plan.ok && options.keepDraft ? plan.draft : null,
+      // The push plan's size judgement drops it (judgeManifestSize).
+      draft: plan.ok ? plan.draft : null,
       issues: plan.ok
         ? []
         : options.keepDraft
@@ -1003,6 +1096,9 @@ export async function assessDisplays<T extends OrgReadTx>(
     };
   };
 
+  const sizing: PlanSizing | null = options.keepDraft
+    ? null
+    : { log: options.log, id: randomUUID(), at: ctx.now(), measured: new Map() };
   const assessments: DisplayAssessment[] = [];
   for (let start = 0; start < displays.length; start += MANIFEST_BATCH_SIZE) {
     const batch = displays.slice(start, start + MANIFEST_BATCH_SIZE);
@@ -1011,7 +1107,13 @@ export async function assessDisplays<T extends OrgReadTx>(
       batch.map((d) => d.id),
       batch.filter((d) => contentOf(d) !== undefined).map((d) => d.id),
     );
-    for (const display of batch) assessments.push(assess(display, loaded.get(display.id) ?? null));
+    for (const display of batch) {
+      const assessment = assess(display, loaded.get(display.id) ?? null);
+      // Inside a push, createPublication measures the manifest it builds.
+      assessments.push(
+        sizing === null ? assessment : await judgeManifestSize(tx, sizing, assessment),
+      );
+    }
   }
   return assessments;
 }
@@ -1022,7 +1124,11 @@ export async function assessDisplays<T extends OrgReadTx>(
  * with content assigned is `blocked` with the one issue `screen_parked`, so it is not pending
  * (parkAssessment; docs/licence-parked-screens-design.md section 3.3).
  */
-export async function loadPushPlan(tx: OrgReadTx, ctx: AppContext): Promise<DisplayAssessment[]> {
+export async function loadPushPlan(
+  tx: OrgReadTx,
+  ctx: AppContext,
+  log: FastifyBaseLogger,
+): Promise<DisplayAssessment[]> {
   const { rows } = await tx.query<DisplayPlanRow>(
     `SELECT ${DISPLAY_PLAN_COLUMNS} FROM display d
      WHERE d.org_id = app_org_id() AND d.deleted_at IS NULL
@@ -1030,7 +1136,7 @@ export async function loadPushPlan(tx: OrgReadTx, ctx: AppContext): Promise<Disp
      LIMIT $1`,
     [ABSOLUTE.maxListItems],
   );
-  const assessments = await assessDisplays(tx, ctx, rows, { lock: false, keepDraft: false });
+  const assessments = await assessDisplays(tx, ctx, rows, { lock: false, keepDraft: false, log });
   const parking = await readParking(tx, ctx.now());
   return assessments.map((assessment) => parkAssessment(assessment, parking));
 }
@@ -1091,21 +1197,49 @@ export interface NewPublication {
   readonly via: 'publish' | 'push';
 }
 
+/** What `createPublication` made: the publication, or the issues that refused it before the insert. */
+export type CreatedPublication =
+  | { readonly ok: true; readonly row: PublicationRow }
+  | { readonly ok: false; readonly issues: readonly PublishIssue[] };
+
 /**
  * Creates the immutable publication for an accepted plan and makes it the
  * display's desired one, in the caller's transaction. Its audit event travels with the
  * row, so the caller returns it as the audit of its change and it commits with the publication.
+ * A built manifest over the database's cap writes nothing: it is refused with
+ * `manifest_too_large` and its failed `publication.create` event instead (CMS-142).
  * The caller holds the publish key lock and the display (see above).
  */
 export async function createPublication(
   tx: OrgTx,
   ctx: AppContext,
   input: NewPublication,
-): Promise<Change<PublicationRow>> {
+): Promise<Change<CreatedPublication>> {
   const { display, playlistId } = input;
   const publicationId = randomUUID();
   const createdAt = ctx.now();
   const manifest = buildManifest(input.draft, { publicationId, createdAt });
+  const document = JSON.stringify(manifest);
+  // The database measures the same text cast to jsonb that publication_manifest_shape measures in
+  // the insert below, so a manifest accepted here is never refused there.
+  const tooLarge = manifestSizeIssues(
+    await measureManifest(tx, document),
+    contentPathOf({ schedule: input.scheduleId, layout: input.layoutId }),
+  );
+  if (tooLarge.length > 0) {
+    return {
+      value: { ok: false, issues: tooLarge },
+      audit: auditRejectedPublication({
+        membershipId: input.membershipId,
+        playlistId,
+        scheduleId: input.scheduleId,
+        layoutId: input.layoutId,
+        displayId: display.id,
+        issues: tooLarge,
+        via: input.via,
+      }),
+    };
+  }
   // The browser route is pull-based: preparing has no side effect. A later
   // push route would hand `prepared` to its target after the commit.
   ctx.delivery.get(display.route).prepare(manifest);
@@ -1118,7 +1252,7 @@ export async function createPublication(
       publicationId,
       display.id,
       playlistId,
-      JSON.stringify(manifest),
+      document,
       input.idempotencyKey,
       input.membershipId,
       createdAt,
@@ -1142,6 +1276,20 @@ export async function createPublication(
      FROM unnest($2::int[], $3::uuid[]) AS t(position, media_id)`,
     [publicationId, media.map((m) => m.position), media.map((m) => m.mediaId)],
   );
+  // One row per map, at its item's position (migration 0030): the guard takes it only for the
+  // version the manifest names, with the stored document's own size and hash. The player's file
+  // routes read it, so this screen alone downloads that version's public document.
+  const maps = manifest.assets.flatMap((asset, i) =>
+    isWayfindingItem(asset) ? [{ position: i, versionId: asset.map.assetId }] : [],
+  );
+  if (maps.length > 0) {
+    await tx.query(
+      `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
+       SELECT $1, t.position, app_org_id(), t.version_id
+       FROM unnest($2::int[], $3::uuid[]) AS t(position, version_id)`,
+      [publicationId, maps.map((m) => m.position), maps.map((m) => m.versionId)],
+    );
+  }
   await tx.query(
     `INSERT INTO display_delivery (display_id, org_id, desired_publication_id, desired_at)
      VALUES ($1, app_org_id(), $2, $3)
@@ -1151,7 +1299,7 @@ export async function createPublication(
     [display.id, publicationId, createdAt],
   );
   return {
-    value: row,
+    value: { ok: true, row },
     audit: {
       actorType: 'operator',
       actorId: input.membershipId,

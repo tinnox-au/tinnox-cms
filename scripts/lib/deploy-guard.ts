@@ -32,6 +32,7 @@ export const REQUIRED_JOBS: readonly string[] = [
   'Integration and security-boundary tests (PostgreSQL, API, media worker)',
   'Secret scan (gitleaks)',
   'Shipped API image (arm64 container, PostgreSQL, Keycloak, media worker)',
+  'Semantic SAST',
 ];
 /** How far back along main's first-parent history a code commit is looked for. */
 export const MAX_COMMITS = 200;

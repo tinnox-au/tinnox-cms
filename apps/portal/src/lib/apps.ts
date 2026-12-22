@@ -6,6 +6,7 @@
  * The API stays the authority.
  */
 import {
+  APP_TYPES,
   AppPatchSchema,
   type ApiErrorDetail,
   type AppContent,
@@ -13,6 +14,7 @@ import {
   type AppType,
   type DisplayDto,
 } from '@tinnox/contracts';
+import { sameJson } from '@tinnox/domain';
 import { contrastRatio, parseColour } from './contrast.ts';
 import { guidanceText, type Guided } from './guidance.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
@@ -27,6 +29,7 @@ export const APP_TYPE_LABELS: { readonly [K in AppType]: string } = {
   ticker: 'Ticker',
   qr: 'QR code',
   text: 'Text',
+  directory: 'Directory',
 };
 
 export const APP_TYPE_DESCRIPTIONS: { readonly [K in AppType]: string } = {
@@ -36,7 +39,16 @@ export const APP_TYPE_DESCRIPTIONS: { readonly [K in AppType]: string } = {
   ticker: 'A line of text that scrolls across the screen.',
   qr: 'A code people scan with a phone camera.',
   text: 'A heading and a short message.',
+  directory: 'A titled table, such as the tenants on each level.',
 };
+
+/**
+ * The types the Apps page offers: Directory only while the environment's switch is on
+ * (`features.directory`, CMS-142), since no player shows one until it reads manifest version 7.
+ */
+export function offeredAppTypes(directory: boolean): readonly AppType[] {
+  return directory ? APP_TYPES : APP_TYPES.filter((type) => type !== 'directory');
+}
 
 /** The types whose preview depends on this computer's time zone. */
 export function isTimeBased(type: AppType): boolean {
@@ -84,6 +96,32 @@ export function defaultContent(type: AppType, nowMs: number): AppContent {
       return { type, settings: { content: 'https://tinnox.com.au', caption: 'Scan me', ...style } };
     case 'text':
       return { type, settings: { heading: 'Welcome', body: '', ...style } };
+    case 'directory':
+      return {
+        type,
+        settings: {
+          title: 'Directory',
+          columns: [
+            { kind: 'text', header: 'LVL' },
+            { kind: 'text', header: 'TENANTS' },
+          ],
+          rows: [
+            ['1', 'Example Tenant A'],
+            ['2', 'Example Tenant B'],
+            ['3', 'Example Tenant C'],
+          ],
+          sort: 'a-z',
+          rowSlots: 'auto',
+          textSize: 'auto',
+          pageSeconds: 10,
+          titleBarColour: '#1f3a5f',
+          titleTextColour: '#ffffff',
+          headerRowColour: '#333333',
+          headerTextColour: '#ffffff',
+          rowStripeColour: '#1a1a1a',
+          ...style,
+        },
+      };
   }
 }
 
@@ -126,23 +164,22 @@ function descriptionToSave(text: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-function settingValue(value: string | boolean): string | boolean {
-  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : value;
+/** A JSON value with every string, at any depth, as the server stores it. */
+function tidied(value: unknown): unknown {
+  if (typeof value === 'string') return value.replace(/\r\n?/g, '\n').trim();
+  if (Array.isArray(value)) return value.map(tidied);
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, tidied(inner)]));
+  }
+  return value;
 }
 
-/** Settings are flat (strings and booleans), so a key-by-key comparison is exact. */
-function sameContent(a: AppContent, b: AppContent): boolean {
-  if (a.type !== b.type) return false;
-  const left: Readonly<Record<string, string | boolean>> = a.settings;
-  const right: Readonly<Record<string, string | boolean>> = b.settings;
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => {
-      const value = right[key];
-      return value !== undefined && settingValue(value) === settingValue(left[key] ?? '');
-    })
-  );
+/**
+ * Whether two JSON values (an app's content) are the same once every string, at any depth, has
+ * its line endings and the spaces at its ends tidied as the server stores it (`sameJson`).
+ */
+export function sameOnceTidied(a: unknown, b: unknown): boolean {
+  return sameJson(tidied(a), tidied(b));
 }
 
 /** The fields of the form, by the key an error is stored under. */
@@ -162,16 +199,66 @@ export const APP_FIELD_LABELS: Readonly<Record<string, string>> = {
   caption: 'Caption',
   heading: 'Heading',
   body: 'Message',
+  title: 'Title',
+  columns: 'Columns',
+  sort: 'Sort',
+  rows: 'Rows',
+  rowSlots: 'Row slots',
+  textSize: 'Text size',
+  pageSeconds: 'Seconds per page',
   textColour: 'Text colour',
   backgroundColour: 'Background colour',
+  rowStripeColour: 'Row stripe colour',
+  titleBarColour: 'Title bar colour',
+  titleTextColour: 'Title text colour',
+  headerRowColour: 'Header row colour',
+  headerTextColour: 'Header text colour',
   form: 'App',
 };
 
-/** The fields in the order of the form, so the summary reads top to bottom. */
-const FIELD_ORDER = Object.keys(APP_FIELD_LABELS);
+/** A directory's row (`rows.3`) or cell (`rows.3.1`): its numbers, from 0, or null. */
+function rowField(field: string): readonly number[] | null {
+  return /^rows(?:\.\d+){1,2}$/u.test(field) ? field.split('.').slice(1).map(Number) : null;
+}
 
+/** A directory's column header (`columns.1.header`): its column's number, from 0, or null. */
+export function headerField(field: string): number | null {
+  const match = /^columns\.(\d+)\.header$/u.exec(field);
+  return match === null ? null : Number(match[1]);
+}
+
+/** What the summary calls a field: "Row 4, column 2" for a directory's cell. */
+export function appFieldLabel(field: string): string {
+  const column = headerField(field);
+  if (column !== null) return `Column ${String(column + 1)} header`;
+  const at = rowField(field);
+  if (at === null) return APP_FIELD_LABELS[field] ?? field;
+  const [row = 0, cell] = at;
+  const label = `Row ${String(row + 1)}`;
+  return cell === undefined ? label : `${label}, column ${String(cell + 1)}`;
+}
+
+/**
+ * The fields in the order of the form, so the summary reads top to bottom: a directory's headers
+ * after its other column errors, by column, and its rows and cells after its other row errors,
+ * by row and then cell.
+ */
 export function appErrorFields(errors: AppErrors): readonly string[] {
-  return FIELD_ORDER.filter((field) => errors[field] !== undefined);
+  const headers = Object.keys(errors)
+    .filter((field) => headerField(field) !== null)
+    .sort((a, b) => (headerField(a) ?? 0) - (headerField(b) ?? 0));
+  const cells = Object.keys(errors)
+    .flatMap((field) => {
+      const at = rowField(field);
+      return at === null ? [] : [{ field, row: at[0] ?? 0, cell: at[1] ?? -1 }];
+    })
+    .sort((a, b) => a.row - b.row || a.cell - b.cell)
+    .map(({ field }) => field);
+  return Object.keys(APP_FIELD_LABELS).flatMap((field) => [
+    ...(errors[field] === undefined ? [] : [field]),
+    ...(field === 'columns' ? headers : []),
+    ...(field === 'rows' ? cells : []),
+  ]);
 }
 
 /** The fields of an app that `PATCH /api/apps/:id` takes. */
@@ -193,7 +280,7 @@ function draftFields(draft: AppDraft, saved: AppFields): AppFields {
       descriptionToSave(draft.description) === saved.description
         ? saved.description
         : draft.description,
-    content: sameContent(draft.content, saved.content) ? saved.content : draft.content,
+    content: sameOnceTidied(draft.content, saved.content) ? saved.content : draft.content,
   };
 }
 
@@ -209,12 +296,20 @@ const REQUIRED: Readonly<Record<string, string>> = {
 };
 const DATE_MESSAGE = 'Enter a full date and time, year 1000 or later.';
 
-/** The field an issue or a server detail belongs to: `content.settings.text` is `text`. */
+/**
+ * The field an issue or a server detail belongs to: `content.settings.text` is `text`, and a
+ * directory's `content.settings.rows.3.1` its cell `rows.3.1`, `content.settings.rows.3` its row,
+ * and `content.settings.columns.1.header` its header `columns.1.header`.
+ */
 function fieldOf(path: readonly PropertyKey[]): string {
-  const [first, second, third] = path;
+  const [first, second, third, row, cell] = path;
   if (first === 'name' || first === 'description') return first;
-  if (first === 'content' && second === 'settings' && typeof third === 'string') return third;
-  return 'form';
+  if (first !== 'content' || second !== 'settings' || typeof third !== 'string') return 'form';
+  const field = [third, row, cell]
+    .filter((part) => part !== undefined)
+    .map(String)
+    .join('.');
+  return rowField(field) !== null || headerField(field) !== null ? field : third;
 }
 
 export type AppDraftResult =
@@ -243,13 +338,18 @@ export function validateAppDraft(draft: AppDraft, saved: AppDto): AppDraftResult
     } else if (issue.code === 'too_small') {
       errors[field] = REQUIRED[field] ?? 'Enter a value.';
     } else if (issue.code === 'too_big' && 'maximum' in issue) {
-      errors[field] = `Use at most ${String(issue.maximum)} characters.`;
+      // A directory's rows and columns are counted in rows and columns, any other text in characters.
+      const unit = field === 'rows' || field === 'columns' ? field : 'characters';
+      errors[field] = `Use at most ${String(issue.maximum)} ${unit}.`;
     } else if (issue.code === 'invalid_format' && field.endsWith('Colour')) {
       errors[field] = 'Choose a colour.';
     } else if (issue.code === 'invalid_format' && issue.message.endsWith('broken character')) {
       errors[field] = 'Remove the broken character.';
     } else if (issue.code === 'invalid_format') {
       errors[field] = 'Remove the tabs, line breaks or hidden direction characters.';
+    } else if (issue.code === 'custom') {
+      // A directory's own rules ("choose an arrow"), as a sentence.
+      errors[field] = `${issue.message.charAt(0).toUpperCase()}${issue.message.slice(1)}.`;
     } else {
       errors[field] = issue.message;
     }
@@ -282,7 +382,11 @@ export const CONTRAST_THRESHOLD = 4.5;
  * enough: the fact for everyone, the instruction to choose other colours for a role that can
  * change the app, and for one that cannot, only what reads well.
  */
-export function contrastGuidance(text: string, background: string): Guided | null {
+export function contrastGuidance(
+  text: string,
+  background: string,
+  pair = 'text and background',
+): Guided | null {
   const a = parseColour(text);
   const b = parseColour(background);
   if (a === null || b === null) return null;
@@ -291,15 +395,23 @@ export function contrastGuidance(text: string, background: string): Guided | nul
   // Rounded down, so a ratio just under the threshold never reads as 4.5.
   const shown = (Math.floor(ratio * 10) / 10).toFixed(1);
   return {
-    fact: `The text and background colours are hard to tell apart (${shown}:1).`,
+    fact: `The ${pair} colours are hard to tell apart (${shown}:1).`,
     action: 'Choose colours with more contrast; 4.5:1 or more reads well from a distance.',
     otherwise: '4.5:1 or more reads well from a distance.',
   };
 }
 
-/** The warning in words for a reader who `readOnly` or not; null when the colours contrast enough. */
-export function contrastWarning(text: string, background: string, readOnly = false): string | null {
-  const guided = contrastGuidance(text, background);
+/**
+ * The warning in words for a reader who `readOnly` or not; null when the colours contrast enough.
+ * `pair` names the two colours, for a directory's title, header and stripe.
+ */
+export function contrastWarning(
+  text: string,
+  background: string,
+  readOnly = false,
+  pair?: string,
+): string | null {
+  const guided = contrastGuidance(text, background, pair);
   return guided === null ? null : guidanceText(guided, !readOnly);
 }
 
@@ -318,13 +430,14 @@ export function screenShapeLabel(display: Pick<DisplayDto, 'name' | 'canvas'>): 
   return `${display.name} · ${String(display.canvas.width)} × ${String(display.canvas.height)}`;
 }
 
-/** The "Preview on" choices: landscape and portrait full HD, then each screen with its content rectangle. */
+/** The "Preview on" choices: landscape, portrait and square full HD, then each screen with its content rectangle. */
 export function previewShapes(
   displays: readonly Pick<DisplayDto, 'id' | 'name' | 'canvas' | 'contentRect'>[],
 ): readonly PreviewShapeOption[] {
   return [
     { value: 'landscape', label: 'Landscape 1920 × 1080', shape: whole(1920, 1080) },
     { value: 'portrait', label: 'Portrait 1080 × 1920', shape: whole(1080, 1920) },
+    { value: 'square', label: 'Square 1080 × 1080', shape: whole(1080, 1080) },
     ...displays.map((display) => ({
       value: display.id,
       label: screenShapeLabel(display),

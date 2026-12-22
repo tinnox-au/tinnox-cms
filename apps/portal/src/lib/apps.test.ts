@@ -1,10 +1,18 @@
-import { APP_TYPES, AppContentSchema, type AppContent, type AppDto } from '@tinnox/contracts';
+import {
+  APP_TYPES,
+  AppContentSchema,
+  DirectorySettingsSchema,
+  type AppContent,
+  type AppDto,
+} from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   APP_TYPE_DESCRIPTIONS,
   APP_TYPE_LABELS,
   appDraftFromDto,
+  appErrorFields,
   appErrorsFromApi,
+  appFieldLabel,
   appIsDirty,
   contrastGuidance,
   contrastWarning,
@@ -16,6 +24,7 @@ import {
   isTimeBased,
   previewShapes,
   previewZoneNote,
+  sameOnceTidied,
   usedInLabel,
   validateAppDraft,
   type AppDraft,
@@ -45,6 +54,10 @@ describe('app types', () => {
       expect(content.settings.backgroundColour).toBe('#000000');
     }
     expect(APP_TYPE_LABELS.qr).toBe('QR code');
+    expect(APP_TYPE_LABELS.directory).toBe('Directory');
+    expect(
+      DirectorySettingsSchema.safeParse(defaultContent('directory', NOW).settings).success,
+    ).toBe(true);
     expect(isTimeBased('countdown')).toBe(true);
     expect(isTimeBased('ticker')).toBe(false);
     expect(previewZoneNote('Australia/Perth')).toBe(
@@ -157,6 +170,120 @@ describe('the app draft', () => {
     });
   });
 
+  it('takes a setting typed back with spaces or other line endings as no change', () => {
+    const settings = defaultContent('ticker', NOW).settings;
+    const { text } = settings as { text: string };
+    const spaced = edit(saved, {
+      content: { type: 'ticker', settings: { ...settings, text: ` ${text}\r\n` } },
+    } as Partial<AppDraft>);
+    expect(appIsDirty(spaced, saved)).toBe(false);
+    const other = edit(saved, {
+      content: { type: 'ticker', settings: { ...settings, text: `${text}!` } },
+    } as Partial<AppDraft>);
+    expect(appIsDirty(other, saved)).toBe(true);
+  });
+
+  it('compares nested settings once every string is tidied, and keys in any order', () => {
+    const stored = {
+      title: 'Lobby',
+      columns: [{ kind: 'text', header: 'Tenant' }],
+      rows: [['Acme Pty Ltd'], ['Brightside\nLegal']],
+      rowSlots: 26,
+    };
+    const typed = {
+      rowSlots: 26,
+      rows: [[' Acme Pty Ltd '], ['Brightside\r\nLegal\r\n']],
+      columns: [{ header: 'Tenant ', kind: 'text' }],
+      title: 'Lobby',
+    };
+    expect(sameOnceTidied(typed, stored)).toBe(true);
+    expect(sameOnceTidied(stored, { ...stored, rows: [['Acme Pty Ltd'], ['Brightside']] })).toBe(
+      false,
+    );
+    expect(sameOnceTidied(stored, { ...stored, rows: [...stored.rows].reverse() })).toBe(false);
+    expect(sameOnceTidied(stored, { ...stored, rowSlots: 27 })).toBe(false);
+    expect(sameOnceTidied({ showSeconds: true }, { showSeconds: false })).toBe(false);
+  });
+
+  it("files a directory's errors on its cells and rows, in the order of the form", () => {
+    const saved = withContent(defaultContent('directory', NOW));
+    if (saved.content.type !== 'directory') throw new Error('not a directory');
+    const settings = saved.content.settings;
+    const check = (change: Partial<typeof settings>) =>
+      validateAppDraft(
+        edit(saved, { content: { type: 'directory', settings: { ...settings, ...change } } }),
+        saved,
+      );
+    expect(check({ title: 'x'.repeat(81), rows: [['1', 'Tab\there']] })).toEqual({
+      ok: false,
+      errors: {
+        title: 'Use at most 80 characters.',
+        'rows.0.1': 'Remove the tabs, line breaks or hidden direction characters.',
+      },
+    });
+    // A header too long (from an import) at its own column's header, in characters.
+    expect(
+      check({
+        columns: settings.columns.map((column, at) =>
+          at === 1 ? { ...column, header: 'x'.repeat(41) } : column,
+        ),
+      }),
+    ).toEqual({ ok: false, errors: { 'columns.1.header': 'Use at most 40 characters.' } });
+    // Rows and columns are counted as such.
+    expect(
+      check({
+        rows: Array.from({ length: 101 }, () => ['1', 'Acme']),
+        columns: Array.from({ length: 4 }, () => ({ kind: 'text' as const, header: '' })),
+      }),
+    ).toMatchObject({
+      ok: false,
+      errors: { rows: 'Use at most 100 rows.', columns: 'Use at most 3 columns.' },
+    });
+    // The rules across cells, once every cell passes on its own.
+    expect(
+      check({
+        columns: [{ kind: 'arrow', header: '' }, ...settings.columns],
+        rows: [
+          ['north', '1', 'Acme'],
+          ['up', '3'],
+        ],
+      }),
+    ).toEqual({
+      ok: false,
+      errors: {
+        'rows.0.0': 'Choose an arrow.',
+        'rows.1': 'Each row needs 3 cells, one per column.',
+      },
+    });
+    const errors = { title: 't', 'rows.0.0': 'a', 'rows.1.2': 'b', 'rows.2': 'c' };
+    expect(
+      appErrorFields({
+        ...errors,
+        'rows.10.0': 'x',
+        name: 'y',
+        'columns.2.header': 'z',
+        'columns.0.header': 'z',
+        columns: 'z',
+      }),
+    ).toEqual([
+      'name',
+      'title',
+      'columns',
+      'columns.0.header',
+      'columns.2.header',
+      'rows.0.0',
+      'rows.1.2',
+      'rows.2',
+      'rows.10.0',
+    ]);
+    expect(['rows.1.2', 'rows.2', 'title', 'columns.1.header'].map(appFieldLabel)).toEqual([
+      'Row 2, column 3',
+      'Row 3',
+      'Title',
+      'Column 2 header',
+    ]);
+  });
+
   it('puts a server refusal at its field', () => {
     expect(
       appErrorsFromApi([
@@ -168,6 +295,17 @@ describe('the app draft', () => {
       text: 'The server refused this value: too long',
       form: "The server refused this value: An app's type cannot be changed.",
       name: 'The server refused this value.',
+    });
+    expect(
+      appErrorsFromApi([
+        { path: 'content.settings.rows.3.1', message: 'too long' },
+        { path: 'content.settings.rows.4', message: 'each row needs 2 cells, one per column' },
+        { path: 'content.settings.columns.1.header', message: 'too long' },
+      ]),
+    ).toEqual({
+      'columns.1.header': 'The server refused this value: too long',
+      'rows.3.1': 'The server refused this value: too long',
+      'rows.4': 'The server refused this value: each row needs 2 cells, one per column',
     });
     expect(
       inUsePlaylistNames([
@@ -195,6 +333,12 @@ describe('style and preview', () => {
     expect(contrastWarning('#ffffff', '#000000', true)).toBeNull();
   });
 
+  it("names a directory's colour pair in its warning", () => {
+    expect(contrastWarning('#777777', '#ffffff', false, 'title text and title bar')).toBe(
+      'The title text and title bar colours are hard to tell apart (4.4:1). Choose colours with more contrast; 4.5:1 or more reads well from a distance.',
+    );
+  });
+
   it('says the contrast warning as a fact, an action and what reads well (SCR-18)', () => {
     expect(contrastGuidance('#ffffff', '#000000')).toBeNull();
     expect(contrastGuidance('#777777', '#ffffff')).toEqual({
@@ -204,7 +348,7 @@ describe('style and preview', () => {
     });
   });
 
-  it('offers landscape, portrait and each screen with its content rectangle', () => {
+  it('offers landscape, portrait, square and each screen with its content rectangle', () => {
     const shapes = previewShapes([
       {
         id: ID(3),
@@ -216,9 +360,10 @@ describe('style and preview', () => {
     expect(shapes.map((shape) => shape.label)).toEqual([
       'Landscape 1920 × 1080',
       'Portrait 1080 × 1920',
+      'Square 1080 × 1080',
       'Foyer · 3840 × 480',
     ]);
-    expect(shapes[2]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
+    expect(shapes[3]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
   });
 });
 

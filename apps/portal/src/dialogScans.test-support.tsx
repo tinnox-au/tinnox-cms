@@ -34,6 +34,9 @@ import { api } from './api/index.ts';
 import { AuditDetailDialog } from './features/audit/AuditDetailDialog.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { DeleteAppDialog } from './features/apps/DeleteAppDialog.tsx';
+import { DirectoryGrid } from './features/apps/DirectoryGrid.tsx';
+import { DirectoryTableEditor } from './features/apps/DirectoryTableEditor.tsx';
+import { CARLOW_HOUSE, SQUARE_A_TO_G } from './features/apps/directoryFixtures.ts';
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { DeleteWebPageDialog } from './features/webPages/DeleteWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
@@ -95,6 +98,7 @@ import { NameDialog } from './features/users/NameDialog.tsx';
 import { RoleDialog } from './features/users/RoleDialog.tsx';
 import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/users/UsersPage.tsx';
 import type { AuditNames } from './lib/auditView.ts';
+import { NO_APP_ERRORS } from './lib/apps.ts';
 import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
 import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 import { documentWords } from './lib/writeFailure.ts';
@@ -1165,6 +1169,80 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             />
           </Host>
         ),
+      },
+    ],
+  },
+
+  'features/apps/DirectoryGrid.tsx': {
+    scans: [
+      {
+        dialog: 'directory-column-confirm',
+        name: 'directory column dialog, remove',
+        element: () => (
+          <Host>
+            <DirectoryGrid
+              value={{
+                columns: SQUARE_A_TO_G.columns,
+                rows: SQUARE_A_TO_G.rows,
+                sort: SQUARE_A_TO_G.sort,
+              }}
+              onChange={noop}
+            />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByTestId('directory-column-1-remove').click();
+        },
+        ready: (screen) => dialog(screen, /^Remove /),
+      },
+      {
+        dialog: 'directory-column-confirm',
+        name: 'directory column dialog, change kind',
+        element: () => (
+          <Host>
+            <DirectoryGrid
+              value={{
+                columns: SQUARE_A_TO_G.columns,
+                rows: SQUARE_A_TO_G.rows,
+                sort: SQUARE_A_TO_G.sort,
+              }}
+              onChange={noop}
+            />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByTestId('directory-column-0-kind').selectOptions('text');
+        },
+        ready: (screen) => dialog(screen, /^Change /),
+      },
+    ],
+  },
+  'features/apps/DirectoryTableEditor.tsx': {
+    scans: [
+      {
+        dialog: 'directory-import-dialog',
+        name: 'directory import dialog',
+        element: () => (
+          <Host>
+            <DirectoryTableEditor
+              settings={CARLOW_HOUSE}
+              errors={NO_APP_ERRORS}
+              onChange={noop}
+              locked={false}
+              readOnly={false}
+            />
+          </Host>
+        ),
+        // Rows pasted from a spreadsheet into a cell: the summary comes before anything changes.
+        act: async (screen) => {
+          const cell = screen.getByTestId('directory-row-0-cell-1').element();
+          const data = new DataTransfer();
+          data.setData('text/plain', '3\tCedar Cafe\r\n4\tDelta Design\r\n');
+          cell.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+          );
+        },
+        ready: (screen) => dialog(screen, 'Apply the pasted rows?'),
       },
     ],
   },

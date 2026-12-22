@@ -96,11 +96,43 @@ export interface WebPageRecord {
   readonly fallback: MediaRecord | null;
 }
 
-/** An app row a playlist item may name: a built-in app or a web page. */
-export type AppRecord = BuiltInAppRecord | WebPageRecord;
+/** Why a Wayfinding app cannot be pushed as it stands. */
+export type WayfindingAppProblem =
+  'not_enabled' | 'map_unavailable' | 'place_hidden' | 'link_unavailable';
+
+/**
+ * A Wayfinding app among a playlist's apps (CMS-117): an app row of the type `wayfinding`, which
+ * a playlist item names as it names an app. The API judges what the app names when it loads the
+ * row, as its own routes judge it at a save (the organisation's switch, the map's published
+ * version, the place in that version's public part, the link), and gives either what the push
+ * writes into manifest version 7 or the first reason it cannot. `code` carries the link's token:
+ * it goes into the manifest and nowhere else, never into an issue's message.
+ */
+export interface WayfindingAppRecord {
+  readonly id: string;
+  readonly wayfinding: true;
+  readonly resolved:
+    | ({ readonly ok: true } & Pick<
+        ManifestWayfindingItem,
+        'map' | 'hereRef' | 'facingDegrees' | 'categories' | 'code'
+      >)
+    | { readonly ok: false; readonly problem: WayfindingAppProblem };
+}
+
+/** An app row a playlist item may name: a built-in app, a web page or a Wayfinding app. */
+export type AppRecord = BuiltInAppRecord | WebPageRecord | WayfindingAppRecord;
 
 export function isWebPageRecord(record: AppRecord): record is WebPageRecord {
   return 'webPage' in record;
+}
+
+export function isWayfindingAppRecord(record: AppRecord): record is WayfindingAppRecord {
+  return 'wayfinding' in record;
+}
+
+/** A directory (CMS-142): a built-in app that needs manifest version 7. */
+export function isDirectoryRecord(record: AppRecord): boolean {
+  return 'content' in record && record.content.type === 'directory';
 }
 
 export interface DraftMediaItem {

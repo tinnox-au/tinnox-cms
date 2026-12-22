@@ -4,6 +4,17 @@
  */
 import { AppContentSchema, type AppDto } from '@tinnox/contracts';
 import { bigintToNumber, iso } from './db-helpers.ts';
+import { HttpError } from './errors.ts';
+
+/**
+ * The refusal of a gated action while DIRECTORY_APPS_ENABLED is off (CMS-142, decided
+ * 2026-12-22): no player reads the manifest version a directory needs until wayfinding step 3.3.
+ * 409, as the web pages switch answers (./web-page-rows.ts), decided from the environment alone;
+ * a business-rule refusal, so no audit row (D3).
+ */
+export const directoriesOff = (
+  message = 'Directories are not switched on yet: screens cannot show one until their player is updated.',
+): HttpError => new HttpError('conflict', message);
 
 export interface AppRow {
   id: string;

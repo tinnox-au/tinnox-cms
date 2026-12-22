@@ -48,7 +48,9 @@ type Item = PlaylistMediaItemDto;
 
 function firstMedia(content: ReturnType<typeof assignedContent>) {
   const first = content.first;
-  return first === null || 'app' in first || 'webPage' in first ? null : first;
+  return first === null || 'app' in first || 'webPage' in first || 'wayfindingApp' in first
+    ? null
+    : first;
 }
 function item(
   position: number,
@@ -333,6 +335,33 @@ describe('assigned content', () => {
     expect(content.kinds).toEqual(['image', 'app']);
     expect(content.previewMediaIds).toEqual([M1]);
     expect(content.first).toEqual({ app: CLOCK, name: CLOCK.name });
+    expect(previewStateOf(true, content)).toBe('ready');
+  });
+
+  it('names a map as the first item and counts it among the apps', () => {
+    const map = {
+      id: ID_APP_ITEM,
+      name: 'Foyer map',
+      description: null,
+      mapId: ID_APP_ITEM,
+      hereRef: 'entrance',
+      facingDegrees: 0,
+      categories: [],
+      linkId: null,
+      usageCount: 1,
+      createdAt: CLOCK.createdAt,
+      updatedAt: CLOCK.updatedAt,
+    };
+    const content = assignedContent(
+      playlist([
+        { id: ID_APP_ITEM, position: 0, appId: map.id, durationMs: 30_000, wayfindingApp: map },
+        item(1, M1, 'image'),
+      ]),
+      'contain',
+    );
+    expect(content.loopMs).toBe(40_000);
+    expect(content.kinds).toEqual(['image', 'app']);
+    expect(content.first).toEqual({ wayfindingApp: map, name: 'Foyer map' });
     expect(previewStateOf(true, content)).toBe('ready');
   });
 
