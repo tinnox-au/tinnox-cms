@@ -129,12 +129,44 @@
   line-height: 18px;
 }
 
-/* One zone: an inset fill inside the card. Its controls wrap, so a phone never scrolls sideways. */
+/*
+ * One zone: an inset fill inside the card, its fieldset beside its actions button. Its controls
+ * wrap, so a phone never scrolls sideways.
+ */
 .tx-layout-zone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s-2);
   min-inline-size: 0;
   padding: var(--s-4) var(--s-5);
   border-radius: var(--r-md);
   background: var(--surface-2);
+}
+
+.tx-layout-zone__fields {
+  min-inline-size: 0;
+}
+
+/*
+ * The four edges: Left with Right, then Top with Bottom. A column is never under half the row,
+ * so there are at most two; when two Steppers do not fit, they stack one per row.
+ */
+.tx-layout-zone__edges {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(10.5rem, calc((100% - var(--s-4)) / 2))), 1fr)
+  );
+  gap: var(--s-4);
+  min-inline-size: 0;
+}
+
+.tx-layout-zone__size {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 /* A legend is laid out by the fieldset, not by a grid, so the parts space themselves. */

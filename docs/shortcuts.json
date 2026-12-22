@@ -424,12 +424,14 @@
     {
       "id": "SH-44",
       "path": "apps/portal/src/lib/layouts.ts",
-      "hash": "f5704577596c",
-      "what": "The layout editor offers one preset (a bottom band).",
-      "why": "It covers the layout the client asked for first; the API accepts any valid zone set.",
-      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "hash": "bbcfc3b1096f",
+      "what": "The layout editor offers one preset (a bottom band); other zones are sized by hand.",
+      "why": "It covers the layout the client asked for first; every zone's edges can be set by number and the API accepts any valid zone set.",
+      "acceptedBy": "Michael, 2026-12-22 chat (\"I approve\"), recorded as the answer to the layout canvas editor plan's question 2 (docs/portal-v2/layout-canvas-editor-plan.md:966)",
+      "owner": "Michael",
+      "acceptedOn": "2026-12-22",
       "source": "docs/portal-v2/stage-b.md:2615",
-      "removedBy": "Add numeric x, y, width and height fields per zone and top and side presets when the client asks (question 1)."
+      "removedBy": "Add top and side presets and a template gallery when the client asks (question 1)."
     },
     {
       "id": "SH-45",

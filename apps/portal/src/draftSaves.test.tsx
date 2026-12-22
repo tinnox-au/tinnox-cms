@@ -710,7 +710,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
       await expect.poll(() => row.unsaved(screen)).toBe(false);
       // The version saved elsewhere, not the one opened: loading, not discarding.
-      expect(row.read(screen)).toBe(THEIRS);
+      expect(row.read(screen)).toBe(row.shownElsewhere ?? THEIRS);
       await expect.element(screen.getByText(STALE_TITLE)).not.toBeInTheDocument();
       expect(held.all()).toHaveLength(1);
 
@@ -741,7 +741,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       const loads = `${row.name}: after a 409 stale the version as last saved here is out of date, so Discard must load the current one (form.reloadCurrent), never go back to the outdated one`;
       await expect.poll(() => rereadCount(row), { message: loads }).toBeGreaterThan(reads);
       await expect.poll(() => row.unsaved(screen)).toBe(false);
-      expect(row.read(screen), loads).toBe(THEIRS);
+      expect(row.read(screen), loads).toBe(row.shownElsewhere ?? THEIRS);
       await expect.element(screen.getByText(STALE_TITLE)).not.toBeInTheDocument();
 
       await row.changeAgain(screen);
