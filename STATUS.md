@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 145
+next_id: 146
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -77,6 +77,7 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-142 | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | Michael 21 Dec | - | 21 Dec |
+| CMS-145 | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
@@ -708,3 +709,6 @@ The test reads the job's start from the worker's marker; its mutation was record
 
 ### CMS-143
 due: 4 Jan 2027
+
+### CMS-145
+from: CMS-144
