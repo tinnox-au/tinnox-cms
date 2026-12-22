@@ -1344,6 +1344,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       {
         dialog: 'AddWayfindingAppDialog',
         name: 'add wayfinding app dialog',
+        serve: serveWayfindingApp,
         element: () => (
           <Host>
             <AddWayfindingAppDialog

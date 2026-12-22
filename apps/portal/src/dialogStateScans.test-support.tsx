@@ -17,7 +17,7 @@ import type { RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
 import { DIALOG_SCANS, type DialogScan } from './dialogScans.test-support.tsx';
-import { inventedMap } from './features/wayfinding/wayfinding.test-support.ts';
+import { inventedMap, WID } from './features/wayfinding/wayfinding.test-support.ts';
 import { ID } from './lib/mediaLibrary.test-support.ts';
 
 type Screen = RenderResult;
@@ -360,6 +360,33 @@ const WRITES: readonly Write[] = [
     endpoint: 'revokeWayfindingLink',
     send: click('Revoke link'),
   },
+  // ---- Wayfinding apps (CMS-117) ----
+  {
+    scan: 'add wayfinding app dialog',
+    endpoint: 'createWayfindingApp',
+    send: inOrder(
+      fill(NAME, 'Lobby map'),
+      async (screen) => {
+        await screen.getByTestId('wayfinding-app-map').selectOptions(WID(101));
+        await expect.element(screen.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+        await screen.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+      },
+      click('Add Wayfinding app'),
+    ),
+  },
+  {
+    scan: 'edit wayfinding app dialog',
+    endpoint: 'patchWayfindingApp',
+    send: inOrder(fill(NAME, 'Lift lobby'), click('Save Wayfinding app')),
+  },
+  {
+    scan: 'delete wayfinding app dialog',
+    endpoint: 'deleteWayfindingApp',
+    send: click('Delete Wayfinding app'),
+    inUse: inUse('app_in_use', 'This Wayfinding app is used in a playlist.', 'playlist', [
+      'Foyer loop',
+    ]),
+  },
 ];
 
 /** A write that is held: the answer never comes. */
@@ -493,6 +520,10 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'The browser’s faults, before any write: the import is scanned in its states as "wayfinding import dialog".',
   'wayfinding publish dialog, preview read from the server':
     'The same publish, its preview read from the server: scanned in its states as "wayfinding publish dialog".',
+  'add wayfinding app dialog, with the preview drawn':
+    'The same add, with the map and the place chosen and the preview drawn: scanned in its states as "add wayfinding app dialog".',
+  'edit wayfinding app dialog, the map no longer published':
+    'The edit dialog of an app whose map was withdrawn or deleted, before any write: the same write is scanned in its states as "edit wayfinding app dialog".',
   'wayfinding link code dialog': 'Shows a link’s address and code, and prints; no write.',
   'wayfinding link code dialog, no map host': 'Says there is no map host here; no write.',
   'form dialog':

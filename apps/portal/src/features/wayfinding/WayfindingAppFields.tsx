@@ -41,6 +41,8 @@ export interface WayfindingAppFieldsProps {
   readonly stored: WayfindingAppDto | null;
 }
 
+/** The value of the place option for a place that is no longer on the published map. */
+const GONE_PLACE = 'no-longer-public';
 const NO_LINKS: readonly WayfindingLinkDto[] = [];
 const NO_MAPS: readonly WayfindingMapDto[] = [];
 
@@ -242,18 +244,22 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
           {(control) => (
             <Select
               {...control}
-              value={draft.hereRef}
+              // A place that is no longer public is chosen by a word of ours, never by its own
+              // reference: the page must not carry the reference of a hidden place.
+              value={placeGone ? GONE_PLACE : draft.hereRef}
               disabled={locked || places === null}
               data-testid="wayfinding-app-place"
               onChange={(event) => {
-                onChange({ ...draft, hereRef: event.target.value });
+                if (event.target.value !== GONE_PLACE) {
+                  onChange({ ...draft, hereRef: event.target.value });
+                }
               }}
             >
               <option value="">
                 {part.status === 'loading' ? 'Loading places' : 'Choose a place'}
               </option>
               {placeGone && (
-                <option value={draft.hereRef}>
+                <option value={GONE_PLACE}>
                   The current place (no longer on the published map)
                 </option>
               )}
