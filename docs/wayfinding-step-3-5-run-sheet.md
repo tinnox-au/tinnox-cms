@@ -508,7 +508,7 @@ Fill in one line for each check. "Early look" is optional. Thresholds marked (p)
 
 | Check | Expected | Early look | Portrait | Landscape | Pass or fail | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| P6 First release's soak | One day, no letter, no restart (p) | n/a |  | n/a |  |  |
+| P6 First release's soak | One day, `<n1>` and `confirmed`, no restart (p) | n/a |  | n/a |  |  |
 | P8 Second release confirmed | `<n2>`, `confirmed` | n/a |  | n/a |  |  |
 | S1 Map appears after the push | In sync, within a few minutes |  |  |  |  |  |
 | S2 Layout | Nothing cut |  |  |  |  |  |

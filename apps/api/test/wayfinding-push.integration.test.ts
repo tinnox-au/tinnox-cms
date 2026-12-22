@@ -326,9 +326,10 @@ describe('pushing a map to a screen', () => {
     expect(await mapRows(body.publicationId)).toEqual([]);
   });
 
-  // As for web pages (stage-c-web-pages.md section 3.6) and as Michael decided for version 7 (Q8 b
-  // of directory-app-plan.md): a push never asks which build a screen runs. A player too old for a
-  // map reports `manifest_unsupported_version` and keeps its content (section 14.26 of the plan).
+  // As built, and as for web pages (stage-c-web-pages.md section 3.6): a push never asks which
+  // build a screen runs. A player too old for a map reports `manifest_unsupported_version` and
+  // keeps its content. Whether a push should judge the build for maps is open with Michael
+  // (section 14.26 of the plan).
   it('plans and pushes a map alike to a screen with an old build, a current build and none reported', async () => {
     const builds = [
       null,
