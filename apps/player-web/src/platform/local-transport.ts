@@ -190,9 +190,10 @@ export class LocalTransport {
    * JSON error body on any other status. Chromium keeps a blob read from a response in its
    * profile, and with the profile in RAM one of 16 MiB failed to read (infra/player-image/README.md
    * 17.5); bytes read so do not go there. For a map's document (at most 8 MiB), which the page
-   * must parse whole.
+   * must parse whole. A 200 whose `Content-Length` is missing or over `maxBytes` is refused
+   * (`shape`) before its body is read.
    */
-  async readInMemory(what: string, path: string): Promise<LocalMemoryAnswer> {
+  async readInMemory(what: string, path: string, maxBytes: number): Promise<LocalMemoryAnswer> {
     return this.#call(
       what,
       path,
@@ -200,6 +201,11 @@ export class LocalTransport {
       { timeoutMs: LOCAL_JSON_TIMEOUT_MS },
       async (response): Promise<LocalMemoryAnswer> => {
         if (response.status === 200) {
+          const length = Number(response.headers.get('content-length') ?? Number.NaN);
+          if (!Number.isSafeInteger(length) || length > maxBytes) {
+            await response.body?.cancel().catch(() => undefined);
+            throw new LocalFault('shape', `${what}: larger than expected`);
+          }
           return { status: 200, bytes: new Uint8Array(await response.arrayBuffer()) };
         }
         return { status: response.status, json: await readJson(response, what) };

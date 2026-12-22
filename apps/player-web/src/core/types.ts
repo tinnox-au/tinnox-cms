@@ -66,11 +66,13 @@ export interface PlayerAssetStore extends AssetStore {
   openUrl(sha256: string): Promise<AssetUrl | null>;
   /**
    * The stored bytes of a small file, read whole into the page's memory and never as a blob; null
-   * when the hash is not stored. For a map's document (at most 8 MiB), which is parsed whole: on
-   * the device a blob read from a response of 16 MiB failed with Chromium's profile in RAM
-   * (infra/player-image/README.md 17.5). Media is never read so (openUrl).
+   * when the hash is not stored. Rejects with `storage_error`, before a byte is read, when the
+   * store holds more than `maxBytes` under the hash or cannot say how much. For a map's document
+   * (at most 8 MiB), which is parsed whole: on the device a blob read from a response of 16 MiB
+   * failed with Chromium's profile in RAM (infra/player-image/README.md 17.5). Media is never
+   * read so (openUrl).
    */
-  getBytes(sha256: string): Promise<Uint8Array<ArrayBuffer> | null>;
+  getBytes(sha256: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null>;
   /**
    * Opens the store for a download of `asset` as it arrives, or answers null when the store only
    * takes an asset whole (`put`). The device's store takes it in parts and checks the SHA-256

@@ -420,16 +420,22 @@ describe('a map against a real supervisor process', () => {
     const store = storeOf();
     expect(await store.has(sha256, document.byteLength)).toBe(true);
     expect(await store.list()).toEqual([sha256]);
-    expect(await store.getBytes(sha256)).toEqual(document);
+    expect(await store.getBytes(sha256, document.byteLength)).toEqual(document);
+    // The supervisor's answer names the file's size: a limit below it is refused unread.
+    await expect(store.getBytes(sha256, document.byteLength - 1)).rejects.toMatchObject({
+      code: 'storage_error',
+    });
     // Through the asset interface with the player's header, not a media element's address.
     expect(sent.at(-1)).toEqual({
       method: 'GET',
       target: `/local/assets/stores/${assetStoreName(CONTRACT_ORG_A, CONTRACT_REGISTRATION_A)}/${sha256}`,
     });
     // Another registration's store has no such file.
-    expect(await storeOf(CONTRACT_ORG_B, CONTRACT_REGISTRATION_B).getBytes(sha256)).toBeNull();
+    expect(
+      await storeOf(CONTRACT_ORG_B, CONTRACT_REGISTRATION_B).getBytes(sha256, document.byteLength),
+    ).toBeNull();
     // And the page's clean-up removes it.
     await store.delete(sha256);
-    expect(await store.getBytes(sha256)).toBeNull();
+    expect(await store.getBytes(sha256, document.byteLength)).toBeNull();
   });
 });

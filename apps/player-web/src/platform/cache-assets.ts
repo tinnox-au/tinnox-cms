@@ -84,10 +84,16 @@ export class CacheAssetStore implements PlayerAssetStore {
     return response.blob();
   }
 
-  async getBytes(sha256: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  async getBytes(sha256: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
     const cache = await this.#open();
     const response = await cache.match(this.#key(sha256));
     if (response === undefined) return null;
+    // The size `put` recorded, before the body is read: a larger file is never read in.
+    const stored = Number(response.headers.get(BYTES_HEADER) ?? Number.NaN);
+    if (!Number.isSafeInteger(stored) || stored > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new PlayerFault('storage_error', 'the stored file is larger than expected');
+    }
     return new Uint8Array(await response.arrayBuffer());
   }
 

@@ -273,12 +273,13 @@ export class DeviceAssetStore implements PlayerAssetStore {
   }
 
   /** A map's document read whole into memory, never as a blob (LocalTransport.readInMemory). */
-  async getBytes(sha256: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  async getBytes(sha256: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
     checkHash(sha256);
     const what = 'map read';
     const answer = await this.#transport.readInMemory(
       what,
       assetRoutePath('read', { store: this.#store, sha256 }),
+      maxBytes,
     );
     if ('bytes' in answer) return answer.bytes;
     if (answer.status === 404) return null;

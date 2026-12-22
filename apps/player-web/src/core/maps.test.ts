@@ -16,9 +16,12 @@ import {
 /** A store that counts its reads. */
 class CountingStore extends MemoryAssetStore {
   reads = 0;
-  override async getBytes(sha256: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  override async getBytes(
+    sha256: string,
+    maxBytes: number,
+  ): Promise<Uint8Array<ArrayBuffer> | null> {
     this.reads += 1;
-    return super.getBytes(sha256);
+    return super.getBytes(sha256, maxBytes);
   }
 }
 

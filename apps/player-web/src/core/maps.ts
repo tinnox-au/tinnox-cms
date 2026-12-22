@@ -30,8 +30,12 @@ export async function readStoredMap(
   assets: MapStore,
   file: Pick<MapFile, 'assetId' | 'bytes' | 'sha256'>,
 ): Promise<unknown> {
-  const bytes = await assets.getBytes(file.sha256);
   const { assetId } = file;
+  // The read's own limit: a larger file under the hash is refused before it is read in.
+  const limit = Math.min(file.bytes, WAYFINDING_V2_LIMITS.maxDocumentBytes);
+  const bytes = await assets.getBytes(file.sha256, limit).catch((cause: unknown) => {
+    throw new PlayerFault('storage_error', 'the stored map has another size', { assetId, cause });
+  });
   if (bytes === null) {
     throw new PlayerFault('storage_error', 'the map is missing from the local cache', { assetId });
   }
