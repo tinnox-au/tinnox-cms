@@ -55,7 +55,8 @@ export interface AppView {
   setPage(page: number): void;
 }
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+export const FONT =
+  "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 /** Character heights per second (stage-b.md section 14). */
 const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium: 3, fast: 4.5 };
 

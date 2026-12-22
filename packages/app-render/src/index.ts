@@ -7,6 +7,7 @@ export { countdownText } from './text.ts';
 // The QR code drawing the QR app uses, for the portal's wayfinding link codes (CMS-116).
 export { qrPath } from './qr.ts';
 export { wallToEpoch } from './zone.ts';
+export { renderWayfinding, type WayfindingEnv, type WayfindingShow } from './wayfinding.ts';
 export {
   EMERGENCY_COLOURS,
   renderEmergency,
