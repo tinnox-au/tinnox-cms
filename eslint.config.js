@@ -446,6 +446,22 @@ const NO_RESPONSE_NOT_OK = [
   },
 ];
 
+// Vitest browser mode's toHaveTextContent(text) is an exact match on the element's whole
+// normalised text, not a substring (unlike jest-dom's), and a RegExp is compared as its source.
+// So `.not.toHaveTextContent('Plant room')` passes unless the whole text is exactly that, whatever
+// else the element shows. Refused with any argument, on expect() and expect.element() alike; the
+// argument-less `.not.toHaveTextContent()` (no text at all) stays allowed. Not seen: the matcher
+// held in a variable or reached through a helper, and a positive match handed the element's own
+// text.
+const NO_EMPTY_TEXT_NEGATION = [
+  {
+    selector:
+      "CallExpression:matches([callee.property.name='toHaveTextContent'], [callee.property.value='toHaveTextContent'])[callee.object.property.name='not'][arguments.0]",
+    message:
+      'In Vitest browser mode .not.toHaveTextContent(text) passes unless the whole text is exactly that, so it proves nothing. To show a text is absent, use .not.toMatchTextContent(/Plant room/), the substring and RegExp matcher.',
+  },
+];
+
 // Every test file: the unit, component and integration projects, Playwright specs, their
 // support files and the setup files vitest.config.ts names.
 const TEST_FILES = [
@@ -2255,6 +2271,7 @@ const REAL_SERVICE_TEST_SYNTAX = [
   ...NO_RANDOM_IN_TESTS,
   ...NO_FC_REPLAY,
   ...NO_RANGE_STATUS,
+  ...NO_EMPTY_TEXT_NEGATION,
   ...NO_RESPONSE_NOT_OK,
   ...NO_BRAND_CAST,
   ...NO_HTML_SINK_CALLS,
@@ -3517,6 +3534,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
       ],
@@ -3547,6 +3565,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BARE_KEYBOARD,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
@@ -3564,6 +3583,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
         ...NO_MAPLIBRE_SINKS,
@@ -3583,6 +3603,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
       ],
