@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "9ea55a6838d27762434c2eacc780c3f70412828240836949628995d86b6eebf6"
+      "failedOn": "2026-12-23",
+      "digest": "c391f5a0247b5c93403a3dd794f6bd15b82cfed4763ca387b2e91c4b5844a0dc"
     },
     {
       "id": "screen-isolation-off",
@@ -2627,8 +2627,8 @@
           "title": "[B18][B28.4] stagePublication: a map (manifest v7)"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "3df7351560245afceb6b97cf8d2a123ebfda62b18bc404d5fe7b3669047eac15"
+      "failedOn": "2026-12-23",
+      "digest": "7ece87dcdcff209d9949a3960e821420efa9e74da2b347557b71d06c87845ff2"
     },
     {
       "id": "device-asset-hash-unchecked",
@@ -4794,8 +4794,8 @@
           "title": "[B18][B28.4] stagePublication: a map (manifest v7)"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "f8e2d5ec4315fd16551737894df722092f2a2c285339d05261efe3aa612ccb3d"
+      "failedOn": "2026-12-23",
+      "digest": "f4a219c89225cba58a0d30ca38949c79b480861e79e3e47e575706d3d4d1f8f4"
     },
     {
       "id": "server-fetches-a-web-page-address",
@@ -6225,7 +6225,9 @@
           "file": "packages/db/test/migration-0030.integration.test.ts",
           "title": "[B28.1] refuses a manifest that promises other bytes than the stored document’s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "83fa11ba326a12cfaf54b9de338680574073c5630ac524fad772fca15ece3eb4"
     },
     {
       "id": "map-row-guard-ignores-bytes",
@@ -6238,7 +6240,9 @@
           "file": "packages/db/test/migration-0030.integration.test.ts",
           "title": "[B28.1] refuses a manifest that promises other bytes than the stored document’s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a4ede5c66270d320b85836bd93f61695cc6f192255b73af87d1d02c0550e73c3"
     },
     {
       "id": "push-map-row-unwritten",
@@ -6259,7 +6263,9 @@
           "file": "tests/integration/cross-org.test.ts",
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "256fe3f2c573e45b184c866966a17b57f703489c90d48ceec5e9e29826c984a1"
     },
     {
       "id": "push-map-unlocked",
@@ -6276,7 +6282,9 @@
           "file": "apps/api/test/races.integration.test.ts",
           "title": "[B28.1] a push against $what"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "82d9f5b04e6f4cfaeb3ad6a0d04b33bb9365763813f6fa2e666db9dcd4972c23"
     },
     {
       "id": "push-link-unlocked",
@@ -6293,7 +6301,9 @@
           "file": "apps/api/test/races.integration.test.ts",
           "title": "[B28.1] a push against $what"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "835a05552a78c7c811cde316ef497c83c6eb60983fe0ac8f4bd466465d0fe6c2"
     },
     {
       "id": "push-map-isolation-off",
@@ -6330,7 +6340,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.1] refuses a push whose app names another organisation’s map or link as it refuses one never issued"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1fa6e227445b3847f1baba809f0d4bd01fddea982eda7b97ecec519ade835813"
     },
     {
       "id": "wayfinding-app-map-told-apart",
@@ -6347,7 +6359,9 @@
           "file": "apps/api/test/wayfinding-apps.integration.test.ts",
           "title": "[B28.2] refuses a map that is not a published map of the organisation, with one answer"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ebf9b52d494cabf5788bf5af08db35f99c8daed8fd8965783060491d132e0e82"
     },
     {
       "id": "wayfinding-app-place-unjudged",
@@ -6364,7 +6378,9 @@
           "file": "apps/api/test/wayfinding-apps.integration.test.ts",
           "title": "[B28.2] refuses a place that is hidden or unknown, so no hidden reference is stored for a screen"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6e4d2812a055e70c152aaf04c8319e9ca39d4a2b8e7613986a1256e283c902c9"
     },
     {
       "id": "wayfinding-app-link-unjudged",
@@ -6381,7 +6397,9 @@
           "file": "apps/api/test/wayfinding-apps.integration.test.ts",
           "title": "[B28.2] refuses a link that is not a live link of the same map, with one answer"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bfc0ff639a1a0704104e3c92cb19c4bfcf0dc2ecc016e3921ead539727f6d470"
     },
     {
       "id": "wayfinding-app-saved-while-off",
@@ -6403,7 +6421,9 @@
           "file": "apps/api/test/wayfinding-apps.integration.test.ts",
           "title": "[B28.2] refuses create and edit with one answer for every id, and still lists, reads and deletes"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1370ebe8c7c58a6adbedb8ac5171a188fff63846c8010c6c82b8d29cf5eb31a2"
     },
     {
       "id": "wayfinding-app-map-unlocked",
@@ -6420,7 +6440,9 @@
           "file": "apps/api/test/races.integration.test.ts",
           "title": "[B28.2] an edit of the app against $what"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "3618751d7350d17395b7b9b4a51a9d422cad83c20a18dcdd0f5ecfaef32bf53c"
     },
     {
       "id": "push-map-while-off",
@@ -6437,7 +6459,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.2] refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "b2d38c0efe21f045d2f01fdd4faa462745fb6e45eb560bf844d4e937693bd0d8"
     },
     {
       "id": "push-map-link-revoked",
@@ -6454,7 +6478,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "007110acccc7e83378d42b6184c646be6d32d8fe27a317c36cfa312c1d823854"
     },
     {
       "id": "push-map-deleted",
@@ -6471,7 +6497,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8697fa2c8c3c2c9780b6900d0ed35127e284fa62bd2d9643f6ec366d42d2a55a"
     },
     {
       "id": "push-map-place-hidden",
@@ -6488,7 +6516,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8851297c67c8f69bb8e29ab760206e37643e28d4a5e5d11b65be04fef40283c4"
     },
     {
       "id": "player-map-address-any-screen",
@@ -6510,7 +6540,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a243796f1ad33ec0bc7ea8185cecacad28a2e78bae5fdf8d26af24f36036ef7c"
     },
     {
       "id": "player-map-file-any-screen",
@@ -6532,7 +6564,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a6dc39f1b5c0d26b0219e1b397427455c8e5d3588c20635679f56840d64ad7e6"
     },
     {
       "id": "player-map-file-whole-document",
@@ -6549,16 +6583,23 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4d8457f3f9b69db782a9be2e61f8db1143eb5dcea2b4ce74e582cd96f9a39d20"
     },
     {
       "id": "player-map-file-sniffed",
-      "change": "A map's file is served without X-Content-Type-Options, so a browser may take it for another type",
+      "change": "A map's file is served without X-Content-Type-Options, so a browser may take it for another type. Two layers send it, the route and helmet for every answer of the API, and both are taken out: with either one left the header is still sent",
       "edits": [
         {
           "file": "apps/api/src/routes/player.ts",
           "find": "    .header('accept-ranges', 'none')\n    .header('x-content-type-options', 'nosniff')\n    .header('content-security-policy'",
           "replace": "    .header('accept-ranges', 'none')\n    .header('content-security-policy'"
+        },
+        {
+          "file": "apps/api/src/app.ts",
+          "find": "    xFrameOptions: { action: 'deny' },\n",
+          "replace": "    xFrameOptions: { action: 'deny' },\n    xContentTypeOptions: false,\n"
         }
       ],
       "tests": [
@@ -6566,7 +6607,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "c517e5608844767979f3781978b157239265872e995342b526922463c40f8b6b"
     },
     {
       "id": "player-map-file-unsandboxed",
@@ -6583,7 +6626,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "50e606bf1f9da7a026f18c8d62fe36289d4ea45cb192c08484492a82b64867bd"
     },
     {
       "id": "player-map-file-inline",
@@ -6600,7 +6645,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "542bc890cdef72f3342bc9b5546decdf2878d4e336f0ff26c7f09bf169fd72e8"
     },
     {
       "id": "stored-map-hash-unchecked",
@@ -6621,7 +6668,9 @@
           "file": "apps/player-web/src/core/maps.test.ts",
           "title": "[B28.4] refuses a stored file of %s, before parsing it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6232b9084a52d49648bfb21e53a8a242b136aed8f86031154689d47dec7d8cb5"
     },
     {
       "id": "stored-map-read-unbounded",
@@ -6638,7 +6687,9 @@
           "file": "apps/player-web/src/core/maps.test.ts",
           "title": "[B28.4] asks its store for no more than the map’s own size"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a604d96f01b80f488fd353f11636a55bc344e1b283da96f018a7ea237464d98c"
     },
     {
       "id": "store-read-limit-ignored",
@@ -6664,7 +6715,9 @@
           "file": "apps/player-web/src/platform/local-transport.test.ts",
           "title": "[B28.4] refuses an answer with %s as a storage error, before its body is read"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "54ed2ee2082ee265c7515b5d30d035d841bac8eade805cf54108d2c1163b8f9c"
     },
     {
       "id": "map-name-as-markup",
@@ -6681,7 +6734,9 @@
           "file": "packages/app-render/src/wayfinding.browser.test.ts",
           "title": "[B28.5] never parses a name as markup"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "0e53d12a1f97dc8a2a406e52df5c376ec0761cd1f91d2d5943493ac4e3a5f160"
     },
     {
       "id": "map-name-not-isolated",
@@ -6698,7 +6753,9 @@
           "file": "packages/app-render/src/wayfinding.browser.test.ts",
           "title": "[B28.5] keeps a direction override inside its own name: the time beside it stays as it is"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "62c9718a106253bd10996ed7d1b1e32f8ce47afb9d094905b6fb84cb3f708668"
     },
     {
       "id": "map-screens-deleted-named",
@@ -6715,7 +6772,9 @@
           "file": "apps/api/test/wayfinding-map-screens.integration.test.ts",
           "title": "[B28.6] leaves out a screen that was deleted, which keeps its last publication but is in no list and no push"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "e6d3f59344a1906dcf2aaea649f1f2833e38b674326fcc65b664cae09e2086db"
     },
     {
       "id": "map-screens-isolation-off",
@@ -6742,7 +6801,9 @@
           "file": "apps/api/test/wayfinding-map-screens.integration.test.ts",
           "title": "[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "077b012973038884f2e81ff27466551a845207b0e32b10abf40b1b2081ab4ff3"
     }
   ]
 }

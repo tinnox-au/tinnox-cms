@@ -554,7 +554,7 @@
       "id": "B28.4",
       "title": "Maps on screens, the player's checks: a map is kept only with the size and SHA-256 the manifest gives and only if it is JSON, both are checked again at every read, and a read asks the store for no more than the map's own size, which both stores hold before they read the body",
       "threats": [
-        "T4",
+        "T9",
         "T28"
       ],
       "proof": "test"
@@ -563,6 +563,7 @@
       "id": "B28.5",
       "title": "Maps on screens, text as text: a map's names reach the page as text and never as markup, each isolated so that a direction override in one does not change the text beside it",
       "threats": [
+        "T5",
         "T28"
       ],
       "proof": "test"

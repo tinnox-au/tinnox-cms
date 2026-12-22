@@ -95,7 +95,7 @@ import {
 const HERE = 'apps/api/test/races.integration.test.ts';
 
 /** The audit row of a change: the last statement before its COMMIT. */
-const AT_AUDIT: StatementMatcher = (text) =>
+const AT_AUDIT = (text: string): boolean =>
   /^\s*INSERT INTO audit_event \(org_id/.test(text) || text.includes('sec.audit_unscoped(');
 
 const faults = faultHarness();
