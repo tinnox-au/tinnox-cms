@@ -597,6 +597,7 @@ from: CMS-112
 - 22 Dec: PR 259 (the Wayfinding app's routes) is merged. Step 3.1's last slice (a playlist takes a map, the push writes it into manifest version 7, the player downloads it; maps in one zone of a layout, Michael 22 Dec) is up for review as PR 262 with its Opus review and fixes; not merged.
 - 22 Dec: PR 265 (step 3.2) is open: prepareWayfindingScreenV2 in packages/domain, renderWayfinding in packages/app-render (contracts only, plan 6.9), the portal preview component, and record 14.21. Fable reviews how map text reaches the page.
 - 22 Dec: Step 3.3 in PR #270: player reads manifest v7, downloads/checks/keeps/draws maps offline, directory plays in v7, map play records; first device release of stored-state level 3 (reads 3, writes 2, still takes v6); record 14.22.
+- 22 Dec: Step 3.4 open as PR 274; plan 14.23.
 
 ### CMS-118
 from: CMS-112
