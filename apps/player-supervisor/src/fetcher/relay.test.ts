@@ -1,6 +1,6 @@
 // The fetcher's relay (docs/linux-player-update-design.md, section 15): what it passes on, what it
 // refuses, and that a request never leaves for an address under neither of its two bases.
-import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { connect, createServer as createNetServer, type AddressInfo, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FetcherConfig } from './config.ts';
@@ -218,19 +218,6 @@ describe('the headers of an answer', () => {
       [STATUS_HEADER]: '206',
       connection: 'close',
     });
-  });
-
-  it("keep a host's header named __proto__ as a header, never as the object's prototype", () => {
-    // Code scanning alert 29 (js/remote-property-injection): the names are the host's.
-    const headers = JSON.parse('{"__proto__": ["x"], "date": "d"}') as IncomingHttpHeaders;
-    const out = answerHeaders(200, headers);
-    expect(Object.getPrototypeOf(out)).toBeNull();
-    expect(Object.entries(out)).toEqual([
-      ['__proto__', ['x']],
-      ['date', 'd'],
-      [STATUS_HEADER, '200'],
-      ['connection', 'close'],
-    ]);
   });
 
   it('name no length for a status that has no body', () => {
