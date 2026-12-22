@@ -71,6 +71,7 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWayfindingApp,
   createWayfindingMap,
   createWebPage,
   declaredAudit,
@@ -93,6 +94,8 @@ import {
   switchWayfinding,
   switchWebPages,
   webPageBody,
+  publishedWayfindingMap,
+  wayfindingAppBody,
   wayfindingTestMap,
   importWayfindingVersion,
   startTestApp,
@@ -930,7 +933,8 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       204,
     );
   }),
-  // A web page (CMS-18) is written through the same three actions, by routes of its own.
+  // A web page (CMS-18) and a Wayfinding app (CMS-117) are written through the same three
+  // actions, by routes of their own.
   'app.create': [
     via(route('POST', ROUTES.apps), async () =>
       change(
@@ -947,6 +951,20 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
         201,
       ),
     ),
+    via(route('POST', ROUTES.wayfindingApps), async () => {
+      const map = await publishedWayfindingMap(owner, 'Screen map A');
+      return change(
+        () =>
+          send(
+            owner,
+            'POST',
+            ROUTES.wayfindingApps,
+            wayfindingAppBody(map, { name: 'Never audited Wayfinding app' }),
+          ),
+        () => countOf('app', 'name', 'Never audited Wayfinding app'),
+        201,
+      );
+    }),
   ],
   'app.update': [
     via(route('PATCH', ROUTES.appPattern), async () => {
@@ -969,6 +987,19 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
         200,
       );
     }),
+    via(route('PATCH', ROUTES.wayfindingAppPattern), async () => {
+      const map = await publishedWayfindingMap(owner, 'Screen map B');
+      const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app A' });
+      return change(
+        () =>
+          send(owner, 'PATCH', ROUTES.wayfindingApp(made.id), {
+            name: 'Wayfinding app A renamed',
+            facingDegrees: 180,
+          }),
+        () => rowOf('app', made.id),
+        200,
+      );
+    }),
   ],
   'app.delete': [
     via(route('DELETE', ROUTES.appPattern), async () => {
@@ -984,6 +1015,15 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       return change(
         () => send(owner, 'DELETE', `/api/web-pages/${page.id}`),
         () => rowOf('app', page.id),
+        204,
+      );
+    }),
+    via(route('DELETE', ROUTES.wayfindingAppPattern), async () => {
+      const map = await publishedWayfindingMap(owner, 'Screen map C');
+      const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app B' });
+      return change(
+        () => send(owner, 'DELETE', ROUTES.wayfindingApp(made.id)),
+        () => rowOf('app', made.id),
         204,
       );
     }),

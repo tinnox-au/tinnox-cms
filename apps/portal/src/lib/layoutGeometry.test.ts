@@ -1,0 +1,642 @@
+import { LayoutInputSchema, type LayoutBox } from '@tinnox/contracts';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import {
+  boxOfEdges,
+  canMove,
+  dragged,
+  fillBox,
+  handleHitBox,
+  handlesOf,
+  joinedEdges,
+  leastSize,
+  merged,
+  mergeTargets,
+  overlapsOf,
+  percentText,
+  snapTolerance,
+  splitBox,
+  unitsFromPercentText,
+  unitsFromPixels,
+} from './layoutGeometry.ts';
+import { ID } from './mediaLibrary.test-support.ts';
+
+const MIN = { x: 100, y: 100 };
+
+describe('percentText and unitsFromPercentText', () => {
+  it('round-trip every value from 0 to 10000', () => {
+    const wrong: number[] = [];
+    for (let units = 0; units <= 10_000; units += 1) {
+      if (unitsFromPercentText(percentText(units)) !== units) wrong.push(units);
+    }
+    expect(wrong).toEqual([]);
+    expect([percentText(8500), percentText(3333), percentText(50)]).toEqual(['85', '33.33', '0.5']);
+  });
+
+  it('refuse more than two decimals, an empty field and values outside 0 to 100', () => {
+    for (const text of ['33.333', '', '-1', '101']) expect(unitsFromPercentText(text)).toBeNull();
+  });
+});
+
+describe('boxOfEdges', () => {
+  it('gives the box between the edges, and null unless Right and Bottom come after', () => {
+    expect(boxOfEdges(1000, 2000, 6000, 10_000)).toEqual({
+      x: 1000,
+      y: 2000,
+      width: 5000,
+      height: 8000,
+    });
+    expect(boxOfEdges(5000, 0, 5000, 10_000)).toBeNull();
+    expect(boxOfEdges(0, 6000, 10_000, 5000)).toBeNull();
+  });
+});
+
+describe('splitBox', () => {
+  it('gives the first half floor(side / 2) and the second the rest', () => {
+    expect(splitBox({ x: 0, y: 0, width: 3333, height: 10_000 }, 'columns', MIN)).toEqual([
+      { x: 0, y: 0, width: 1666, height: 10_000 },
+      { x: 1666, y: 0, width: 1667, height: 10_000 },
+    ]);
+    expect(splitBox({ x: 0, y: 5000, width: 10_000, height: 3333 }, 'rows', MIN)).toEqual([
+      { x: 0, y: 5000, width: 10_000, height: 1666 },
+      { x: 0, y: 6666, width: 10_000, height: 1667 },
+    ]);
+  });
+
+  it('is null under twice the least size on that axis', () => {
+    const min = { x: 100, y: 149 };
+    expect(splitBox({ x: 0, y: 0, width: 199, height: 10_000 }, 'columns', min)).toBeNull();
+    expect(splitBox({ x: 0, y: 0, width: 200, height: 10_000 }, 'columns', min)).not.toBeNull();
+    expect(splitBox({ x: 0, y: 0, width: 10_000, height: 297 }, 'rows', min)).toBeNull();
+    expect(splitBox({ x: 0, y: 0, width: 10_000, height: 298 }, 'rows', min)).not.toBeNull();
+  });
+});
+
+describe('leastSize', () => {
+  const landscape = { label: 'Landscape 1920 × 1080', area: { width: 1920, height: 1080 } };
+  const portrait = { label: 'Portrait 1080 × 1920', area: { width: 1080, height: 1920 } };
+  const led = { label: 'LED 192 × 96', area: { width: 192, height: 96 } };
+
+  it('gives 16 px or 1 % on each axis', () => {
+    expect(leastSize([landscape]).min).toEqual({ x: 100, y: 149 });
+    expect(leastSize([led]).min).toEqual({ x: 834, y: 1667 });
+  });
+
+  it('over two areas names the one that sets each axis', () => {
+    expect(leastSize([landscape, led])).toEqual({
+      min: { x: 834, y: 1667 },
+      by: { x: led.label, y: led.label },
+    });
+    expect(leastSize([landscape, portrait])).toEqual({
+      min: { x: 149, y: 149 },
+      by: { x: portrait.label, y: landscape.label },
+    });
+  });
+});
+
+describe('mergeTargets and merged', () => {
+  it('the preset band: removing either zone grows the other over the screen', () => {
+    const preset = [
+      { x: 0, y: 0, width: 10_000, height: 8000 },
+      { x: 0, y: 8000, width: 10_000, height: 2000 },
+    ];
+    const whole = [{ x: 0, y: 0, width: 10_000, height: 10_000 }];
+    expect(mergeTargets(preset, 1)).toEqual({ side: 'top', zones: [0] });
+    expect(merged(preset, 1)).toEqual(whole);
+    expect(mergeTargets(preset, 0)).toEqual({ side: 'bottom', zones: [1] });
+    expect(merged(preset, 0)).toEqual(whole);
+  });
+
+  it("the L-shape's band: the main zone and the right panel both grow down", () => {
+    const shape = [
+      { x: 0, y: 0, width: 7000, height: 8000 },
+      { x: 7000, y: 0, width: 3000, height: 8000 },
+      { x: 0, y: 8000, width: 10_000, height: 2000 },
+    ];
+    expect(mergeTargets(shape, 2)).toEqual({ side: 'top', zones: [0, 1] });
+    expect(merged(shape, 2)).toEqual([
+      { x: 0, y: 0, width: 7000, height: 10_000 },
+      { x: 7000, y: 0, width: 3000, height: 10_000 },
+    ]);
+  });
+
+  it('a full-height main zone: the two zones stacked beside it grow across', () => {
+    const shape = [
+      { x: 0, y: 0, width: 6000, height: 10_000 },
+      { x: 6000, y: 0, width: 4000, height: 5000 },
+      { x: 6000, y: 5000, width: 4000, height: 5000 },
+    ];
+    expect(mergeTargets(shape, 0)).toEqual({ side: 'right', zones: [1, 2] });
+    expect(merged(shape, 0)).toEqual([
+      { x: 0, y: 0, width: 10_000, height: 5000 },
+      { x: 0, y: 5000, width: 10_000, height: 5000 },
+    ]);
+  });
+
+  it('a gapped layout with no covered side leaves a gap', () => {
+    const shape = [
+      { x: 0, y: 0, width: 5000, height: 10_000 },
+      { x: 5000, y: 0, width: 5000, height: 4000 },
+      { x: 5000, y: 6000, width: 5000, height: 4000 },
+    ];
+    expect(mergeTargets(shape, 0)).toBeNull();
+    expect(merged(shape, 0)).toEqual(shape.slice(1));
+  });
+});
+
+describe('overlapsOf', () => {
+  // Steps of 500 bp make touching and overlapping zones common.
+  const boxArb = fc.record({
+    x: fc.integer({ min: 0, max: 19 }).map((n) => n * 500),
+    y: fc.integer({ min: 0, max: 19 }).map((n) => n * 500),
+    width: fc.integer({ min: 1, max: 20 }).map((n) => n * 500),
+    height: fc.integer({ min: 1, max: 20 }).map((n) => n * 500),
+  });
+
+  it('agrees with checkLayoutZones on random sets', () => {
+    fc.assert(
+      fc.property(fc.array(boxArb, { minLength: 2, maxLength: 4 }), (boxes: LayoutBox[]) => {
+        const issues =
+          LayoutInputSchema.safeParse({
+            name: 'Layout',
+            zones: boxes.map((box) => ({ playlistId: ID(1), ...box })),
+          }).error?.issues ?? [];
+        const reported = issues
+          .filter((issue) => issue.path.length === 2)
+          .map((issue) => [
+            issue.path[1],
+            Number(/overlaps zone (\d+)/.exec(issue.message)![1]) - 1,
+          ]);
+        expect([...overlapsOf(boxes)]).toEqual(reported);
+      }),
+    );
+  });
+
+  it('skips a zone that does not read', () => {
+    const box = { x: 0, y: 0, width: 5000, height: 5000 };
+    expect([...overlapsOf([null, box, box])]).toEqual([[2, 1]]);
+  });
+});
+
+// Slice 2: the canvas.
+const PRESET: readonly LayoutBox[] = [
+  { x: 0, y: 0, width: 10_000, height: 8000 },
+  { x: 0, y: 8000, width: 10_000, height: 2000 },
+];
+/** The main zone, a right panel, and a band under both. */
+const L_SHAPE: readonly LayoutBox[] = [
+  { x: 0, y: 0, width: 7000, height: 8000 },
+  { x: 7000, y: 0, width: 3000, height: 8000 },
+  { x: 0, y: 8000, width: 10_000, height: 2000 },
+];
+/** Top left, top right, bottom left, bottom right. */
+const GRID_2X2: readonly LayoutBox[] = [
+  { x: 0, y: 0, width: 5000, height: 5000 },
+  { x: 5000, y: 0, width: 5000, height: 5000 },
+  { x: 0, y: 5000, width: 5000, height: 5000 },
+  { x: 5000, y: 5000, width: 5000, height: 5000 },
+];
+/** A 180 bp ticker between the main zone and a band: thinner than the 200 bp tolerance. */
+const STRIP: readonly LayoutBox[] = [
+  { x: 0, y: 0, width: 10_000, height: 8500 },
+  { x: 0, y: 8500, width: 10_000, height: 180 },
+  { x: 0, y: 8680, width: 10_000, height: 1320 },
+];
+const TOL = { x: 200, y: 200 };
+const DRAG = { tolerance: TOL, min: { x: 100, y: 149 } };
+const LANDSCAPE_BOX = { width: 640, height: 360 };
+
+describe('unitsFromPixels', () => {
+  it('scales a pointer offset to the content side, in whole bp', () => {
+    expect(unitsFromPixels(150, 300)).toBe(5000);
+    expect(unitsFromPixels(1, 3)).toBe(3333);
+    expect(unitsFromPixels(-150, 300)).toBe(-5000);
+    expect(Object.is(unitsFromPixels(-0.001, 300), 0)).toBe(true);
+    expect(unitsFromPixels(10, 0)).toBe(0);
+  });
+});
+
+describe('snapTolerance', () => {
+  it('is 8 px on each axis, capped at 200 bp', () => {
+    expect(snapTolerance({ width: 1920, height: 1080 })).toEqual({ x: 41, y: 74 });
+    expect(snapTolerance({ width: 200, height: 20 })).toEqual({ x: 200, y: 200 });
+  });
+
+  it('on a 3840 × 270 strip in a 300 px column, 200 bp is under 8 px on both axes', () => {
+    const strip = { width: 300, height: (300 * 270) / 3840 };
+    const tolerance = snapTolerance(strip);
+    expect(tolerance).toEqual({ x: 200, y: 200 });
+    expect((tolerance.x * strip.width) / 10_000).toBeLessThan(8);
+    expect((tolerance.y * strip.height) / 10_000).toBeLessThan(8);
+  });
+});
+
+describe('canMove', () => {
+  it('is false for every zone of the preset and of every split result', () => {
+    const splits = PRESET.flatMap((_, n) =>
+      (['columns', 'rows'] as const).map((into) => {
+        const halves = splitBox(PRESET[n]!, into, MIN)!;
+        return [...PRESET.with(n, halves[0]), halves[1]];
+      }),
+    );
+    for (const boxes of [PRESET, L_SHAPE, GRID_2X2, ...splits]) {
+      expect(boxes.map((_, n) => canMove(boxes, n))).toEqual(boxes.map(() => false));
+    }
+  });
+
+  it('is true for an inset zone', () => {
+    const boxes = [
+      { x: 0, y: 0, width: 5000, height: 10_000 },
+      { x: 6000, y: 2000, width: 2000, height: 2000 },
+    ];
+    expect(canMove(boxes, 1)).toBe(true);
+    expect(canMove(boxes, 0)).toBe(true);
+  });
+});
+
+describe('handlesOf', () => {
+  it('the preset gives one handle per zone: the bottom of the main zone, the top of the band', () => {
+    expect(handlesOf(PRESET, 0, LANDSCAPE_BOX)).toEqual(['s']);
+    expect(handlesOf(PRESET, 1, LANDSCAPE_BOX)).toEqual(['n']);
+  });
+
+  it('puts no handle on the border, and a corner only where both its edges are inside', () => {
+    expect(GRID_2X2.map((_, n) => handlesOf(GRID_2X2, n, LANDSCAPE_BOX))).toEqual([
+      ['s', 'e', 'se'],
+      ['s', 'w', 'sw'],
+      ['n', 'e', 'ne'],
+      ['n', 'w', 'nw'],
+    ]);
+    const inset = [{ x: 2000, y: 2000, width: 6000, height: 6000 }];
+    expect(handlesOf(inset, 0, LANDSCAPE_BOX)).toEqual([
+      'n',
+      's',
+      'w',
+      'e',
+      'nw',
+      'ne',
+      'sw',
+      'se',
+    ]);
+  });
+
+  it('a zone under 48 px across an axis keeps one handle on it, the top or left when inside', () => {
+    const content = { width: 1000, height: 500 };
+    // 40 px wide, both side edges inside: the left one only.
+    expect(handlesOf([{ x: 3000, y: 0, width: 400, height: 10_000 }], 0, content)).toEqual(['w']);
+    // 40 px wide against the left border: its one inner edge.
+    expect(handlesOf([{ x: 0, y: 0, width: 400, height: 10_000 }], 0, content)).toEqual(['e']);
+    // 25 px tall in the middle: the top one only.
+    expect(handlesOf([{ x: 0, y: 4000, width: 10_000, height: 500 }], 0, content)).toEqual(['n']);
+    // 48 px is enough for two.
+    expect(handlesOf([{ x: 3000, y: 0, width: 480, height: 10_000 }], 0, content)).toEqual([
+      'w',
+      'e',
+    ]);
+  });
+
+  it('a 3840 × 270 shape in a 300 px column gives no handles on y', () => {
+    const strip = { width: 300, height: (300 * 270) / 3840 };
+    const columns = [
+      { x: 0, y: 0, width: 3333, height: 10_000 },
+      { x: 3333, y: 0, width: 3334, height: 10_000 },
+      { x: 6667, y: 0, width: 3333, height: 10_000 },
+    ];
+    const inset = [{ x: 2000, y: 2000, width: 6000, height: 6000 }];
+    expect(handlesOf(PRESET, 0, strip)).toEqual([]);
+    expect(handlesOf(PRESET, 1, strip)).toEqual([]);
+    expect(handlesOf(columns, 1, strip)).toEqual(['w', 'e']);
+    expect(handlesOf(inset, 0, strip)).toEqual(['w', 'e']);
+  });
+
+  it('every hit box lies inside the content box', () => {
+    const contents = [
+      LANDSCAPE_BOX,
+      { width: 300, height: (300 * 270) / 3840 },
+      { width: 60, height: 400 },
+      { width: 20, height: 400 },
+      { width: 1000, height: 50 },
+    ];
+    const layouts = [
+      PRESET,
+      L_SHAPE,
+      GRID_2X2,
+      [
+        { x: 50, y: 9900, width: 9900, height: 50 },
+        { x: 0, y: 0, width: 50, height: 50 },
+      ],
+    ];
+    for (const content of contents) {
+      for (const boxes of layouts) {
+        boxes.forEach((box) => {
+          // Every handle, also those not drawn, so a border handle is held too.
+          for (const handle of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const) {
+            const hit = handleHitBox(box, handle, content);
+            expect(hit.x).toBeGreaterThanOrEqual(0);
+            expect(hit.y).toBeGreaterThanOrEqual(0);
+            expect(hit.x + hit.width).toBeLessThanOrEqual(content.width);
+            expect(hit.y + hit.height).toBeLessThanOrEqual(content.height);
+          }
+        });
+      }
+    }
+  });
+
+  it('a hit box is 24 × 24 px, centred on its handle where it fits', () => {
+    expect(handleHitBox(PRESET[0]!, 's', LANDSCAPE_BOX)).toEqual({
+      x: 308,
+      y: 276,
+      width: 24,
+      height: 24,
+    });
+    // A corner on the right border would hang out of the box: it moves left, inside it.
+    expect(handleHitBox({ x: 9000, y: 0, width: 1000, height: 5000 }, 'se', LANDSCAPE_BOX)).toEqual(
+      { x: 616, y: 168, width: 24, height: 24 },
+    );
+  });
+});
+
+describe('joinedEdges', () => {
+  it("the band's top joins the main zone's bottom", () => {
+    expect(joinedEdges(PRESET, 1, 'top', TOL)).toEqual([
+      { index: 1, side: 'top' },
+      { index: 0, side: 'bottom' },
+    ]);
+  });
+
+  it("an L-shape's line carries three edges", () => {
+    expect(joinedEdges(L_SHAPE, 2, 'top', TOL)).toEqual([
+      { index: 2, side: 'top' },
+      { index: 0, side: 'bottom' },
+      { index: 1, side: 'bottom' },
+    ]);
+    // From the main zone, the right panel joins through the band.
+    expect(joinedEdges(L_SHAPE, 0, 'bottom', TOL)).toHaveLength(3);
+  });
+
+  it("in a 2 × 2 grid, the top-left zone's bottom does not join the top-right zone's bottom", () => {
+    expect(joinedEdges(GRID_2X2, 0, 'bottom', TOL)).toEqual([
+      { index: 0, side: 'bottom' },
+      { index: 2, side: 'top' },
+    ]);
+  });
+
+  it('a typed 1 bp hairline joins within the tolerance, and the drag closes it', () => {
+    const hairline = [
+      { x: 0, y: 0, width: 10_000, height: 8000 },
+      { x: 0, y: 8001, width: 10_000, height: 1999 },
+    ];
+    expect(joinedEdges(hairline, 1, 'top', TOL)).toEqual([
+      { index: 1, side: 'top' },
+      { index: 0, side: 'bottom' },
+    ]);
+    expect(joinedEdges(hairline, 1, 'top', { x: 0, y: 0 })).toEqual([{ index: 1, side: 'top' }]);
+    expect(dragged(hairline, 1, 'n', 0, 30, DRAG)).toEqual(PRESET);
+  });
+
+  it('an edge on the far side of a strip thinner than the tolerance does not join', () => {
+    expect(joinedEdges(STRIP, 1, 'top', TOL)).toEqual([
+      { index: 1, side: 'top' },
+      { index: 0, side: 'bottom' },
+    ]);
+    expect(joinedEdges(STRIP, 2, 'top', TOL)).toEqual([
+      { index: 2, side: 'top' },
+      { index: 1, side: 'bottom' },
+    ]);
+  });
+});
+
+describe('dragged', () => {
+  const inset = [
+    { x: 0, y: 0, width: 2000, height: 10_000 },
+    { x: 5000, y: 2000, width: 3333, height: 3000 },
+  ];
+
+  it('a move never changes width or height, also for a 3333 bp wide zone near a target', () => {
+    // The right edge lands 67 bp from the border; that snap moves the left edge too.
+    expect(dragged(inset, 1, 'move', 1600, 0, DRAG)[1]).toEqual({
+      x: 6667,
+      y: 2000,
+      width: 3333,
+      height: 3000,
+    });
+    // No target in range: the left edge goes to a whole per cent.
+    expect(dragged(inset, 1, 'move', 1234, 1234, DRAG)[1]).toEqual({
+      x: 6200,
+      y: 3200,
+      width: 3333,
+      height: 3000,
+    });
+  });
+
+  it('a move is blocked at a neighbour and shares its edge', () => {
+    expect(dragged(inset, 1, 'move', -5000, 0, DRAG)).toEqual([
+      inset[0],
+      { x: 2000, y: 2000, width: 3333, height: 3000 },
+    ]);
+  });
+
+  it('a zone that already overlaps is no obstacle, so it can be dragged clear', () => {
+    const typed = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 4000, y: 4000, width: 3000, height: 3000 },
+    ];
+    expect(dragged(typed, 1, 'move', 2000, 2000, DRAG)[1]).toEqual({
+      x: 6000,
+      y: 6000,
+      width: 3000,
+      height: 3000,
+    });
+  });
+
+  it('a move clamps in both orders and keeps the result nearer the pointer', () => {
+    const boxes = [
+      { x: 0, y: 0, width: 2000, height: 2000 },
+      { x: 3000, y: 0, width: 2000, height: 2000 },
+    ];
+    // x first stops at (10-30, 40-60); y first slides under B to the target.
+    expect(dragged(boxes, 0, 'move', 4000, 4000, DRAG)[0]).toEqual({
+      x: 4000,
+      y: 4000,
+      width: 2000,
+      height: 2000,
+    });
+  });
+
+  it('a resize moves joined edges together and stops at the least size', () => {
+    expect(dragged(PRESET, 1, 'n', 0, -1000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 10_000, height: 7000 },
+      { x: 0, y: 7000, width: 10_000, height: 3000 },
+    ]);
+    expect(dragged(PRESET, 1, 'n', 0, 5000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 10_000, height: 9851 },
+      { x: 0, y: 9851, width: 10_000, height: 149 },
+    ]);
+    expect(dragged(L_SHAPE, 2, 'n', 0, -3000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 7000, height: 5000 },
+      { x: 7000, y: 0, width: 3000, height: 5000 },
+      { x: 0, y: 5000, width: 10_000, height: 5000 },
+    ]);
+  });
+
+  it('a stored 50 bp zone does not shrink further, and may grow', () => {
+    const thin = [
+      { x: 0, y: 0, width: 10_000, height: 9950 },
+      { x: 0, y: 9950, width: 10_000, height: 50 },
+    ];
+    expect(dragged(thin, 1, 'n', 0, 100, DRAG)).toEqual(thin);
+    expect(dragged(thin, 1, 'n', 0, -1000, DRAG)[1]).toEqual({
+      x: 0,
+      y: 9000,
+      width: 10_000,
+      height: 1000,
+    });
+  });
+
+  it('a resize stops at a zone that is not on the line, and pushes nothing', () => {
+    // The inset zone's left edge is 20 % from the line, so it is an obstacle, not a joined edge.
+    const inset = [
+      { x: 0, y: 0, width: 4000, height: 10_000 },
+      { x: 6000, y: 2000, width: 2000, height: 2000 },
+    ];
+    expect(dragged(inset, 0, 'e', 3000, 0, DRAG)).toEqual([
+      { x: 0, y: 0, width: 6000, height: 10_000 },
+      inset[1],
+    ]);
+    // Only the top-left zone and the zone under it move; the right column stays.
+    expect(dragged(GRID_2X2, 0, 's', 0, 1000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 5000, height: 6000 },
+      GRID_2X2[1],
+      { x: 0, y: 6000, width: 5000, height: 4000 },
+      GRID_2X2[3],
+    ]);
+  });
+
+  it('snapping goes to an edge inside the tolerance, and to the grid outside it', () => {
+    // The left column splits at 30 %, the right column at 50 %.
+    const boxes = [
+      { x: 0, y: 0, width: 5000, height: 3000 },
+      { x: 0, y: 3000, width: 5000, height: 7000 },
+      { x: 5000, y: 0, width: 5000, height: 5000 },
+      { x: 5000, y: 5000, width: 5000, height: 5000 },
+    ];
+    expect(dragged(boxes, 0, 's', 0, 1900, DRAG)[0]!.height).toBe(5000);
+    expect(dragged(boxes, 0, 's', 0, 1530, DRAG)[0]!.height).toBe(4500);
+    expect(dragged(boxes, 0, 's', 0, 1530, DRAG)[1]).toEqual({
+      x: 0,
+      y: 4500,
+      width: 5000,
+      height: 5500,
+    });
+  });
+
+  it('every handle on either line of a strip thinner than the tolerance moves', () => {
+    for (const [index, handle] of [
+      [0, 's'],
+      [1, 'n'],
+      [1, 's'],
+      [2, 'n'],
+    ] as const) {
+      for (const dy of [-900, 900]) {
+        expect(dragged(STRIP, index, handle, 0, dy, DRAG), `${index} ${handle} ${dy}`).not.toEqual(
+          STRIP,
+        );
+      }
+    }
+  });
+
+  it("a joined zone's far edge is no snap target: the line follows the grid", () => {
+    const rows = [
+      { x: 0, y: 0, width: 10_000, height: 8500 },
+      { x: 0, y: 8500, width: 10_000, height: 500 },
+      { x: 0, y: 9000, width: 10_000, height: 1000 },
+    ];
+    // 8700 is 200 bp from the middle row's top, which only its least size could reach.
+    expect(dragged(rows, 2, 'n', 0, -300, DRAG)[2]!.y).toBe(8700);
+  });
+
+  it('a corner moves two lines, clamped in both orders', () => {
+    // Toward (60 %, 70 %): x first stops y at 50 %; y first stops x at 50 % and is nearer.
+    expect(dragged(GRID_2X2, 0, 'se', 1000, 2000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 5000, height: 7000 },
+      GRID_2X2[1],
+      { x: 0, y: 7000, width: 5000, height: 3000 },
+      GRID_2X2[3],
+    ]);
+  });
+});
+
+// Slice 3: Fill.
+describe('fillBox', () => {
+  const MAIN = { x: 0, y: 0, width: 10_000, height: 8500 };
+
+  it('closes a gap on x and on y', () => {
+    expect(fillBox([MAIN, { x: 0, y: 9000, width: 10_000, height: 1000 }], 1, 'y')).toEqual({
+      x: 0,
+      y: 8500,
+      width: 10_000,
+      height: 1500,
+    });
+    expect(fillBox([MAIN, { x: 2000, y: 8500, width: 4000, height: 1500 }], 1, 'x')).toEqual({
+      x: 0,
+      y: 8500,
+      width: 10_000,
+      height: 1500,
+    });
+  });
+
+  it('stops at the nearest neighbour on each side and shares its edge', () => {
+    const columns = [
+      { x: 0, y: 0, width: 2000, height: 10_000 },
+      { x: 4000, y: 0, width: 1000, height: 10_000 },
+      { x: 6000, y: 2000, width: 1000, height: 3000 },
+      { x: 9000, y: 0, width: 1000, height: 10_000 },
+    ];
+    expect(fillBox(columns, 2, 'x')).toEqual({ x: 5000, y: 2000, width: 4000, height: 3000 });
+  });
+
+  it('reaches the border on a side with no neighbour', () => {
+    const boxes = [
+      { x: 0, y: 0, width: 3000, height: 10_000 },
+      { x: 5000, y: 4000, width: 2000, height: 2000 },
+    ];
+    expect(fillBox(boxes, 1, 'x')).toEqual({ x: 3000, y: 4000, width: 7000, height: 2000 });
+    expect(fillBox(boxes, 1, 'y')).toEqual({ x: 5000, y: 0, width: 2000, height: 10_000 });
+  });
+
+  it('passes a zone that does not share its span on the other axis', () => {
+    const diagonal = [
+      { x: 0, y: 0, width: 3000, height: 3000 },
+      { x: 5000, y: 5000, width: 2000, height: 2000 },
+    ];
+    expect(fillBox(diagonal, 1, 'x')).toEqual({ x: 0, y: 5000, width: 10_000, height: 2000 });
+    expect(fillBox(diagonal, 1, 'y')).toEqual({ x: 5000, y: 0, width: 2000, height: 10_000 });
+  });
+
+  it('passes a zone that touches it at a corner only', () => {
+    const corner = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 5000, y: 5000, width: 5000, height: 5000 },
+    ];
+    expect(fillBox(corner, 1, 'x')).toEqual({ x: 0, y: 5000, width: 10_000, height: 5000 });
+    expect(fillBox(corner, 1, 'y')).toEqual({ x: 5000, y: 0, width: 5000, height: 10_000 });
+  });
+
+  it('passes a zone it already overlaps', () => {
+    const typed = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 4000, y: 4000, width: 3000, height: 3000 },
+    ];
+    expect(fillBox(typed, 1, 'x')).toEqual({ x: 0, y: 4000, width: 10_000, height: 3000 });
+  });
+
+  it('gives null when nothing would change', () => {
+    for (const boxes of [PRESET, L_SHAPE, GRID_2X2]) {
+      for (const [n] of boxes.entries()) {
+        expect(fillBox(boxes, n, 'x')).toBeNull();
+        expect(fillBox(boxes, n, 'y')).toBeNull();
+      }
+    }
+    expect(fillBox(PRESET, 2, 'x')).toBeNull();
+  });
+});

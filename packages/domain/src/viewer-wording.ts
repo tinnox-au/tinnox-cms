@@ -59,11 +59,20 @@ const INSTRUCTIONS: ReadonlySet<string> = new Set(INSTRUCTION_WORDS);
 
 /**
  * The words that, opening the name of a button or link, offer a change: the instruction words
- * and "New", the portal's create buttons ("New playlist", "New tag", "New folder"). "New" is
- * checked in control names only, since in a sentence it is mostly a fact ("New screens get
- * these hours.").
+ * and "New", the portal's create buttons ("New playlist", "New tag", "New folder"), and the
+ * layout editor's Split, Undo, Redo, "Make main zone" and Fill ("Fill width", "Fill height").
+ * These are checked in control names only, since in a sentence they are mostly a fact ("New
+ * screens get these hours.").
  */
-export const CONTROL_WORDS = [...INSTRUCTION_WORDS, 'New'] as const;
+export const CONTROL_WORDS = [
+  ...INSTRUCTION_WORDS,
+  'New',
+  'Split',
+  'Undo',
+  'Redo',
+  'Make',
+  'Fill',
+] as const;
 
 const CONTROL_OFFERS: ReadonlySet<string> = new Set(CONTROL_WORDS);
 

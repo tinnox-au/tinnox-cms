@@ -103,13 +103,18 @@ export function presentPushRow(row: Pick<PushPlanRow, 'state' | 'issues'>): Push
 /**
  * The portal's own plain reason for a publish code whose server sentence may name what an
  * operator cannot see (CMS-18 section 4.2 and 4.3: the organisation's switch, the route's
- * capability, the one-zone rule). Every other code keeps the server's sentence.
+ * capability, the one-zone rule; the same two for a map, CMS-117; the directory switch, CMS-142).
+ * Every other code keeps the server's sentence.
  */
 const PLAIN_REASONS: Partial<Record<PushIssue['code'], string>> = {
   web_pages_not_enabled:
     'Web pages cannot be shown on this screen yet: they are not switched on for this organisation, or this screen cannot show them.',
   web_in_more_than_one_zone:
     'Web pages can play in one zone of a layout only, and more than one zone of this layout holds web pages.',
+  wayfinding_not_enabled:
+    'Maps cannot be shown on this screen yet: wayfinding is not switched on for this organisation, or this screen cannot show maps.',
+  directory_not_enabled:
+    'Directories cannot be shown on screens yet: they will be switched on once the players are updated.',
 };
 
 /** The sentence shown for an issue: the portal's plain reason where it has one, else the server's. */

@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "14a20cc05ee0682941d64d89ea15ed01dc2e8752a677ae7e27604e2995c15500"
+      "failedOn": "2026-12-21",
+      "digest": "9ea55a6838d27762434c2eacc780c3f70412828240836949628995d86b6eebf6"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "19f253b99a2711e9ed9fb521db189bad720494b9bd66852295a8d9187cb45444"
+      "failedOn": "2026-12-22",
+      "digest": "7420740bf6f58069dc9d7d023275272acae0dab5cedfc67d181308271d00474c"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "7f73e99419291ea4593eee5673c3cd4e9a11c3e39b49b62594c401e4f20fcc0c"
+      "failedOn": "2026-12-21",
+      "digest": "542ef14c509dd975f479c50bf5572d7f28860623008e99c98edfbb38ab551970"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "8105640a60db309099b091c2c5074be8e74a76b478e7f2a225c8d1a3e1b5dbb7"
+      "failedOn": "2026-12-22",
+      "digest": "4d9a2e0aa0efd1ca3316e2975ef8fea0025ec6b2eff2f29c256abe0e01bcc3ee"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "745255bc59b6112bf6b5af911c8eb4508977b12025debba54dd712a1b1300ce8"
+      "failedOn": "2026-12-21",
+      "digest": "3a748bcb07157fd935d36c0a12397e86d1dda135b298dfbd100f258122777e29"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "d6098fbf91bfe9e774ae07113271da8c8ca3cff77e16fcaf4539e7528ac1573a"
+      "failedOn": "2026-12-21",
+      "digest": "e52ae715c5879ffe72ded1fd615bca103766c383b213ab7baee33ed49585e00f"
     },
     {
       "id": "editor-triggers-emergency",
@@ -2038,6 +2038,25 @@
       "digest": "743913b0e5bdcfb71d707afb200dc5d789dfbd7e2144b704718a66f1db1eb0bf"
     },
     {
+      "id": "backup-map-bytes-unchecked",
+      "change": "The backup check no longer holds a published map's size and hash to the restored map document",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": "[ \"$MAP_WRONG\" = \"0\" ] && [ \"$MAP_ORPHANS\" = \"0\" ] || FAIL=1",
+          "replace": "[ \"$MAP_ORPHANS\" = \"0\" ] || FAIL=1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: a map on a screen (manifest version 7)"
+        }
+      ],
+      "failedOn": "2026-12-21",
+      "digest": "0721f3f753c72cbc43c5936dd9c23b39a97fc03b8019956a8bc950d8e2e39c59"
+    },
+    {
       "id": "backup-apps-as-files",
       "change": "The backup check counts every published item, apps included, as a stored file",
       "edits": [
@@ -2188,8 +2207,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "78bbe2f366a2eec53da861c929d8d33a8e2d53199ff74c81b8e80d49d0a8db3a"
+      "failedOn": "2026-12-21",
+      "digest": "8c239f27d37f37d9668264f31ffe52fdee134af1b74b5e1f90182ad3012949d1"
     },
     {
       "id": "schedule-playlist-key-without-org",
@@ -2768,7 +2787,7 @@
       "change": "The app renderer writes text through innerHTML",
       "edits": [
         {
-          "file": "packages/app-render/src/render.ts",
+          "file": "packages/app-render/src/dom.ts",
           "find": "  if (text !== undefined) el.textContent = text;",
           "replace": "  if (text !== undefined) el.innerHTML = text;"
         }
@@ -2779,8 +2798,8 @@
           "title": "[B9.2] app-render build checks"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "5b5f6204716fa39dd5f695f1dac41d6134d8f75df1bb8c5556691e0c58be854b"
+      "failedOn": "2026-12-22",
+      "digest": "ddde666b34fe5a394994feace682cf65021a38650ad3ab5fdf73d5da456f123e"
     },
     {
       "id": "heartbeat-unknown-keys",
@@ -4180,8 +4199,8 @@
           "title": "[B8] keeps touching its liveness file while a job runs (CMS-17 section 5.7)"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "b3679ed79cf0425c3becbdb2d0edbeca77d83003d1a66c50a617e765efb44003"
+      "failedOn": "2026-12-21",
+      "digest": "6e59c11f56c64657f5bda66613e0201fd0cece6195599cb0c9981508373e127a"
     },
     {
       "id": "child-result-of-another-job",
@@ -4790,8 +4809,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "d2e0f53081f3baf943ee297af56b1027c219ce015052dfbe210e33f9ec4daf38"
+      "failedOn": "2026-12-22",
+      "digest": "cb5f98058c31d3696fc634712cd8ab69752b0f97635f4ddc01c8224d1092c3f6"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4813,8 +4832,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "df1da24592a45c2ca7da02ce7862f14fbceb07c96c829fc6ea464d9ef4e499a7"
+      "failedOn": "2026-12-22",
+      "digest": "0defaa4733bf7681cc94cc66b02fc6a0eff21a9e3d81cd42cb007633726586f8"
     },
     {
       "id": "web-item-added-while-switched-off",
@@ -5193,8 +5212,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "53ac17ba35b3741ec653d8e8c2baf2acd6f359a66dff22fff14eae56ea7421ce"
+      "failedOn": "2026-12-21",
+      "digest": "d1cecf55b96bcabc48798013b06fc707fc8085199345ad5cb01bc23224df538a"
     },
     {
       "id": "claim-ignores-the-licence-state",

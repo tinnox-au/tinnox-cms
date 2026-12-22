@@ -7,7 +7,7 @@
  * the place that shows it (lint: no-restricted-syntax, "words that depend on the role").
  * Pure, no DOM.
  */
-import type { MediaKind } from '@tinnox/contracts';
+import { ABSOLUTE, type MediaKind } from '@tinnox/contracts';
 
 /** One text, worded for the role that can act and for the one that cannot. */
 export interface Guided {
@@ -66,8 +66,7 @@ export const SCHEDULES_EMPTY: Guided = {
 
 export const LAYOUTS_EMPTY: Guided = {
   fact: '',
-  action:
-    'A layout splits a screen into a main zone and a band along the bottom, each with its own playlist.',
+  action: 'A layout splits a screen into two to four zones, each with its own playlist.',
   otherwise: 'An editor creates layouts.',
 };
 
@@ -215,6 +214,19 @@ export const LED_WALL_HINT: Guided = {
   fact: "LED wall. The canvas is the wall's size in pixels. When it fits, the player draws it 1:1 from the top left corner of the signal.",
   action: "Set the sending box's start to 0,0 in its own tool, such as NovaLCT.",
   otherwise: "An installer sets the sending box's start to 0,0 in its own tool, such as NovaLCT.",
+};
+
+/** After "On {shape}, the band is 192 × 5 px." under the layout preview. */
+export const LAYOUT_ZONE_TOO_SMALL: Guided = {
+  fact: `A zone needs at least ${String(ABSOLUTE.minCanvasSidePx)} px each way, so screens of this shape cannot show this layout.`,
+  action: 'Make it larger.',
+};
+
+/** Under the layout preview, for a role that can change the layout; a Viewer gets nothing. */
+export const LAYOUT_CANVAS_HINT: Guided = {
+  fact: '',
+  action:
+    'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
 };
 
 /** The playlist field of a layout's band zone. */

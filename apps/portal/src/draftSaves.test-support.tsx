@@ -42,6 +42,7 @@ import type { RenderResult } from 'vitest-browser-react';
 import { api } from './api/index.ts';
 import { AppEditor } from './features/apps/AppEditor.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
+import { CARLOW_HOUSE } from './features/apps/directoryFixtures.ts';
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
 import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
@@ -224,6 +225,11 @@ export interface DraftSaveCase {
    */
   readonly savedElsewhere?: (version: string, name: string) => void;
   /**
+   * What `read` shows of the version `savedElsewhere` serves, for a row whose field is not the
+   * name. Without it, the name.
+   */
+  readonly shownElsewhere?: string;
+  /**
    * For a 'reload' row whose page offers "Discard changes": discards the draft as a person does,
    * the confirmation included. After a 409 stale the case expects it to load the current version
    * (FE-4 of the group E review); a 'reload' row whose page shows a Discard without this fails.
@@ -354,6 +360,13 @@ const APP: AppDto = {
   usageCount: 0,
   createdAt: T,
   updatedAt: T,
+};
+/** A directory (CMS-142): its table is changed a cell at a time. */
+const DIRECTORY_APP: AppDto = {
+  ...APP,
+  id: ID(24),
+  name: 'Lobby directory',
+  content: { type: 'directory', settings: CARLOW_HOUSE },
 };
 const SCHEDULE: ScheduleDto = {
   id: ID(21),
@@ -880,6 +893,56 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       refreshesPush: true,
       guard: 'unsaved',
     },
+    {
+      form: 'form',
+      name: 'the directory editor',
+      patch: {
+        sends: ['content'],
+        other: {
+          change: (screen) => screen.getByTestId('app-editor-name').fill('Foyer directory'),
+          sends: ['name'],
+        },
+        // The re-read after a lost answer brings a name someone else saved.
+        movedUnder: {
+          reread: () => {
+            vi.mocked(api.getApp).mockResolvedValue({
+              ...DIRECTORY_APP,
+              name: 'Tower directory',
+              updatedAt: MOVED_AT,
+            });
+          },
+          moves: 'name',
+        },
+      },
+      path: '/apps/:id',
+      at: `/apps/${DIRECTORY_APP.id}`,
+      element: () => <AppEditor initial={DIRECTORY_APP} />,
+      serve: (held) => {
+        vi.mocked(api.listDisplays).mockResolvedValue([]);
+        vi.mocked(api.getApp).mockResolvedValue(DIRECTORY_APP);
+        vi.mocked(api.patchApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<AppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('directory-row-0-cell-1'),
+      formRoot: (screen) => screen.getByTestId('app-editor-form'),
+      // Cancel leaves (and asks first); Delete sends no draft; the printed list reads the draft.
+      freeWhilePending: [
+        '[data-testid="app-editor-cancel"]',
+        '[data-testid="app-editor-menu"]',
+        '[data-testid="directory-print"]',
+      ],
+      change: (screen) => screen.getByTestId('directory-row-0-cell-1').fill('Acme Legal Group'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('directory-row-0-cell-1'), ' 2'),
+      read: (screen) => valueOf(screen.getByTestId('directory-row-0-cell-1')),
+      saveButton: (screen) => screen.getByTestId('app-editor-save'),
+      answer: (args) => ({ ...DIRECTORY_APP, ...bodyOf(args, 1) }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('app-editor-save-state')),
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getApp' },
+      refreshesPush: true,
+      guard: 'unsaved',
+    },
   ],
   'features/media/detail/MediaEditor.tsx': [
     {
@@ -1033,6 +1096,76 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       savedElsewhere: (version, name) => {
         vi.mocked(api.getLayout).mockResolvedValue({ ...LAYOUT, name, updatedAt: version });
       },
+    },
+    {
+      form: 'form',
+      name: "the layout editor's zone edges",
+      path: '/layouts/:id',
+      at: `/layouts/${LAYOUT.id}`,
+      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      serve: (held) => {
+        vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
+        vi.mocked(api.listDisplays).mockResolvedValue([]);
+        vi.mocked(api.replaceLayout).mockImplementation(
+          (...args) => held.read(...args) as Promise<LayoutDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('layout-zone-1-top'),
+      formRoot: (screen) => screen.getByTestId('layout-editor'),
+      freeWhilePending: [
+        '[data-testid="layout-cancel"]',
+        '[data-testid="layout-menu"]',
+        '[data-testid="layout-preview-shape"]',
+      ],
+      // The band's top edge moves down, leaving a gap: still a layout the server takes.
+      change: (screen) => screen.getByTestId('layout-zone-1-top').fill('90'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}'),
+      read: (screen) => valueOf(screen.getByTestId('layout-zone-1-top')),
+      saveButton: (screen) => screen.getByTestId('layout-save'),
+      // The answer of `PUT /api/layouts/:id`: the layout with the zones that were sent.
+      answer: (args) => ({
+        ...LAYOUT,
+        zones: (bodyOf(args, 1) as Parameters<typeof api.replaceLayout>[1]).zones.map(
+          ({ playlistId, ...box }) => ({
+            playlist: {
+              id: playlistId,
+              name: PLAYLISTS.find((p) => p.id === playlistId)?.name ?? '',
+            },
+            ...box,
+          }),
+        ),
+        updatedAt: T,
+      }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('layout-save-state')),
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getLayout' },
+      refreshesPush: true,
+      guard: 'unsaved',
+      wholeDocument: 'reload',
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getLayout).mockResolvedValue({
+          ...LAYOUT,
+          name,
+          updatedAt: version,
+          zones: [
+            {
+              playlist: { id: ID(7), name: 'Foyer loop' },
+              x: 0,
+              y: 0,
+              width: 10_000,
+              height: 8000,
+            },
+            {
+              playlist: { id: ID(8), name: 'Menu board' },
+              x: 0,
+              y: 8000,
+              width: 10_000,
+              height: 2000,
+            },
+          ],
+        });
+      },
+      shownElsewhere: '80',
     },
   ],
   'features/displays/detail/useScreenDrafts.ts': [

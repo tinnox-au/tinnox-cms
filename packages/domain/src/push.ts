@@ -1,9 +1,11 @@
 import {
   isAppItem,
+  isWayfindingItem,
   isWebItem,
   MANIFEST_SCHEMA_VERSION_V4,
   MANIFEST_SCHEMA_VERSION_V5,
   MANIFEST_SCHEMA_VERSION_V6,
+  MANIFEST_SCHEMA_VERSION_V7,
   manifestV2Facts,
   type AppContent,
   type Manifest,
@@ -45,7 +47,12 @@ export type ComparedItemField =
   | 'content'
   | 'url'
   | 'pageWidthPx'
-  | 'fallback';
+  | 'fallback'
+  | 'map'
+  | 'hereRef'
+  | 'facingDegrees'
+  | 'categories'
+  | 'code';
 
 export type PlaybackField =
   | 'schemaVersion'
@@ -150,19 +157,34 @@ function sameZones(a: readonly DraftZone[], b: readonly ManifestZone[]): boolean
 }
 
 /**
- * Same type and the same settings, key by key. Settings are flat (string and
- * boolean values only, see contracts app.ts), so `===` per key is exact. Never
- * `JSON.stringify`: a stored jsonb value comes back with its keys in another order.
+ * Whether two JSON values are the same: arrays element by element in order (a directory's
+ * columns and rows), objects key by key in any order, strings, numbers, booleans and null by
+ * value. Never `JSON.stringify`: a stored jsonb value comes back with its keys in another order.
+ * For JSON values only: a `Date`, `Map`, sparse array or `NaN` is not compared soundly.
  */
-function sameContent(a: AppContent, b: AppContent): boolean {
-  if (a.type !== b.type) return false;
-  const left: Record<string, unknown> = a.settings;
-  const right: Record<string, unknown> = b.settings;
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameJson(item, b[index]))
+    );
+  }
+  const left = a as Readonly<Record<string, unknown>>;
+  const right = b as Readonly<Record<string, unknown>>;
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && left[key] === right[key])
+    keys.every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]))
   );
+}
+
+/** Same type and the same settings (contracts app.ts), compared as JSON values. */
+function sameContent(a: AppContent, b: AppContent): boolean {
+  return a.type === b.type && sameJson(a.settings, b.settings);
 }
 
 /**
@@ -261,6 +283,36 @@ export function firstDraftManifestDifference(
       }
       continue;
     }
+    // A map (wayfinding, version 7): its row, time, map version and bytes, place, direction,
+    // categories in their order, and the address its code says.
+    if (item.kind === 'wayfinding' || isWayfindingItem(entry)) {
+      if (item.kind !== 'wayfinding' || !isWayfindingItem(entry)) {
+        return { kind: 'item', index, field: 'kind' };
+      }
+      if (!sameId(item.appId, entry.appId)) return { kind: 'item', index, field: 'appId' };
+      if (item.durationMs !== entry.durationMs) {
+        return { kind: 'item', index, field: 'durationMs' };
+      }
+      if (
+        !sameId(item.map.assetId, entry.map.assetId) ||
+        item.map.sha256 !== entry.map.sha256 ||
+        item.map.bytes !== entry.map.bytes
+      ) {
+        return { kind: 'item', index, field: 'map' };
+      }
+      if (item.hereRef !== entry.hereRef) return { kind: 'item', index, field: 'hereRef' };
+      if (item.facingDegrees !== entry.facingDegrees) {
+        return { kind: 'item', index, field: 'facingDegrees' };
+      }
+      if (
+        item.categories.length !== entry.categories.length ||
+        item.categories.some((category, at) => category !== entry.categories[at])
+      ) {
+        return { kind: 'item', index, field: 'categories' };
+      }
+      if (item.code !== entry.code) return { kind: 'item', index, field: 'code' };
+      continue;
+    }
     const asset: ManifestAssetV1 &
       Partial<Pick<ManifestAssetV2, 'availableFrom' | 'availableUntil'>> = entry;
     if (!sameId(item.assetId, asset.assetId)) return { kind: 'item', index, field: 'assetId' };
@@ -274,15 +326,18 @@ export function firstDraftManifestDifference(
       return { kind: 'item', index, field: 'availableUntil' };
     }
   }
-  // Version 4 always has a schedule and version 5 zones; version 6 may have either, or neither.
+  // Version 4 always has a schedule and version 5 zones; versions 6 and 7 may have either, or
+  // neither.
   const schedule =
     manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V4 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6 ||
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V7
       ? (manifest.schedule ?? null)
       : null;
   const zones =
     manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V5 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6 ||
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V7
       ? (manifest.zones ?? null)
       : null;
   if (

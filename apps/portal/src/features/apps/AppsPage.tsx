@@ -1,4 +1,4 @@
-import { APP_TYPES, type AppDto, type AppType } from '@tinnox/contracts';
+import type { AppDto, AppType } from '@tinnox/contracts';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
@@ -8,12 +8,13 @@ import {
   APP_TYPE_LABELS,
   DEFAULT_APP_SORT,
   filterAppList,
+  offeredAppTypes,
   usedInLabel,
 } from '../../lib/apps.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { modifiedLabel } from '../../lib/playlistsList.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import { Blocks, Ellipsis, Plus, RefreshCw, SearchX, SquarePen, Trash } from '../../ui/icons.ts';
 import {
@@ -65,6 +66,9 @@ export function AppsPage() {
   const loading = state.status === 'loading';
   const refreshing = refreshFrom !== null && refreshFrom === state;
   const apps = ready ? state.data : NO_APPS;
+  // With the switch off, Directory stays in the filter while a stored one is listed.
+  const directoryOn = useSession().features.directory;
+  const types = offeredAppTypes(directoryOn || apps.some((a) => a.content.type === 'directory'));
   const filtered = query.trim() !== '' || type !== null;
   const rows = useMemo(
     () => sortRows(filterAppList(apps, query, type), sort, APP_SORT_ACCESSORS),
@@ -255,12 +259,12 @@ export function AppsPage() {
               aria-label="Type"
               value={type ?? ''}
               onChange={(event) => {
-                setType(APP_TYPES.find((option) => option === event.target.value) ?? null);
+                setType(types.find((option) => option === event.target.value) ?? null);
               }}
               data-testid="apps-type"
             >
               <option value="">All types</option>
-              {APP_TYPES.map((option) => (
+              {types.map((option) => (
                 <option key={option} value={option}>
                   {APP_TYPE_LABELS[option]}
                 </option>

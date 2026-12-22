@@ -80,7 +80,7 @@ export function Stepper({
         <input
           {...rest}
           type="text"
-          inputMode={Number.isInteger(step) ? 'numeric' : 'decimal'}
+          inputMode={rest.inputMode ?? (Number.isInteger(step) ? 'numeric' : 'decimal')}
           role="spinbutton"
           autoComplete="off"
           className="tx-stepper__input"

@@ -70,6 +70,7 @@ import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './st
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
 import { WayfindingOpenResponseSchema } from './wayfinding-map.ts';
 import { WayfindingMapV2Schema } from './wayfinding-v2.ts';
+import { WayfindingAppDtoSchema, WayfindingAppListResponseSchema } from './wayfinding-screen.ts';
 import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
 import {
   WayfindingLinkDtoSchema,
@@ -129,6 +130,12 @@ const noContent: ResponseContract = responseContract(null, [204]);
 const redirect: ResponseContract = responseContract(null, [303]);
 /** The bytes of a stored object: the whole of it, a range of it, or 304 for a cached copy. */
 const bytes: ResponseContract = responseContract(null, [200, 206, 304]);
+/**
+ * A file of a publication, by its signed address: the bytes of a media file, as `bytes`, or a
+ * map's public document (manifest version 7), which is JSON: a format 2 map, the bytes the
+ * manifest's hash names.
+ */
+const playerFile: ResponseContract = responseContract(WayfindingMapV2Schema, [200, 206, 304]);
 /** A file the server makes on request and streams: 200 with no JSON (the playback CSV files). */
 const file: ResponseContract = responseContract(null, [200]);
 
@@ -185,6 +192,12 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`GET ${ROUTES.webPagePattern}`]: json(WebPageDtoSchema),
   [`PATCH ${ROUTES.webPagePattern}`]: json(WebPageDtoSchema),
   [`DELETE ${ROUTES.webPagePattern}`]: noContent,
+
+  [`GET ${ROUTES.wayfindingApps}`]: json(WayfindingAppListResponseSchema),
+  [`POST ${ROUTES.wayfindingApps}`]: json(WayfindingAppDtoSchema),
+  [`GET ${ROUTES.wayfindingAppPattern}`]: json(WayfindingAppDtoSchema),
+  [`PATCH ${ROUTES.wayfindingAppPattern}`]: json(WayfindingAppDtoSchema),
+  [`DELETE ${ROUTES.wayfindingAppPattern}`]: noContent,
 
   [`GET ${ROUTES.schedules}`]: json(ScheduleListResponseSchema),
   [`POST ${ROUTES.schedules}`]: json(ScheduleDtoSchema),
@@ -266,7 +279,7 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   // 204 while nothing is published to the display, 304 when the player has the current one.
   [`GET ${ROUTES.playerManifest}`]: json(ManifestResponseSchema, [204, 304]),
   [`POST ${ROUTES.playerMediaUrls}`]: json(MediaUrlsResponseSchema),
-  [`GET ${ROUTES.playerMediaPattern}`]: bytes,
+  [`GET ${ROUTES.playerMediaPattern}`]: playerFile,
   // In the version of the request (docs/player-protocol-v1.md section 8). Both are strict, so a
   // reply is one or the other; which one a request gets is held by the integration tests.
   [`POST ${ROUTES.playerHeartbeat}`]: json(

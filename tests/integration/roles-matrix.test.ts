@@ -25,13 +25,18 @@ import {
   createDisplay,
   createOrg,
   createPlaylist,
+  createWayfindingApp,
   createWebPage,
   ERROR_STATUS,
+  publishedWayfindingMap,
   signIn,
   startTestApp,
+  switchWayfinding,
   switchWebPages,
+  wayfindingAppBody,
   type AnsweredErrorCode,
   type Operator,
+  type PublishedWayfindingMap,
   type TestApp,
   type TestOrg,
 } from './support.ts';
@@ -100,13 +105,17 @@ describe('[B16][B17] the role-by-route matrix', () => {
   let foreignPlaylistId: string;
   let ownWebPageId: string;
   let foreignWebPageId: string;
+  let ownMap: PublishedWayfindingMap;
+  let ownWayfindingAppId: string;
+  let foreignWayfindingAppId: string;
 
   beforeAll(async () => {
     // Web pages on for both organisations (CMS-18), so each has one whose id a refusal by role
-    // must not tell from an id never issued.
+    // must not tell from an id never issued; wayfinding on too, for a Wayfinding app (CMS-117).
     t = await startTestApp({ WEB_PAGES_ENABLED: 'true' });
     org = await createOrg('Roles matrix');
     await switchWebPages(org, true);
+    await switchWayfinding(org, true);
     const owner = await signIn(t, org);
     operators.set('owner', owner);
     for (const role of ROLES.filter((r) => r !== 'owner')) {
@@ -115,10 +124,15 @@ describe('[B16][B17] the role-by-route matrix', () => {
     ownDisplayId = (await createDisplay(owner, org, 'Matrix screen')).id;
     ownPlaylistId = await createPlaylist(owner, 'Matrix playlist');
     ownWebPageId = (await createWebPage(owner, { name: 'Matrix web page' })).id;
+    ownMap = await publishedWayfindingMap(owner, 'Matrix map');
+    ownWayfindingAppId = (await createWayfindingApp(owner, ownMap, { name: 'Matrix app' })).id;
     const other = await createOrg('Roles matrix, another organisation');
     await switchWebPages(other, true);
+    await switchWayfinding(other, true);
     const otherOwner = await signIn(t, other);
     foreignWebPageId = (await createWebPage(otherOwner, { name: 'Foreign web page' })).id;
+    const foreignMap = await publishedWayfindingMap(otherOwner, 'Foreign map');
+    foreignWayfindingAppId = (await createWayfindingApp(otherOwner, foreignMap)).id;
     foreignDisplayId = (await createDisplay(otherOwner, other, 'Foreign screen')).id;
     foreignPlaylistId = await createPlaylist(otherOwner, 'Foreign playlist');
   });
@@ -132,8 +146,8 @@ describe('[B16][B17] the role-by-route matrix', () => {
     return found;
   };
 
-  it('checks all 89 routes', () => {
-    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(89);
+  it('checks all 94 routes', () => {
+    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(94);
   });
 
   it.each(ROLES)('answers every route as the oracle says for an %s', async (role) => {
@@ -171,6 +185,8 @@ describe('[B16][B17] the role-by-route matrix', () => {
           foreignPlaylistId,
           ownWebPageId,
           foreignWebPageId,
+          ownWayfindingAppId,
+          foreignWayfindingAppId,
         ]) {
           const response = await operator(role).fetch(
             pattern.replace(':id', id).replace(':n', '1'),
@@ -201,6 +217,10 @@ describe('[B16][B17] the role-by-route matrix', () => {
       await operator('owner').fetch(`/api/web-pages/${ownWebPageId}`)
     ).json()) as { name: string };
     expect(page.name).toBe('Matrix web page');
+    const app = (await (
+      await operator('owner').fetch(`/api/wayfinding/apps/${ownWayfindingAppId}`)
+    ).json()) as { name: string };
+    expect(app.name).toBe('Matrix app');
   });
 
   it('lets an Editor write web pages and a Viewer only read them (CMS-18)', async () => {
@@ -234,6 +254,40 @@ describe('[B16][B17] the role-by-route matrix', () => {
     expect(kept.name).toBe('Editor web page 2');
     expect(
       (await operator('editor').fetch(`/api/web-pages/${id}`, { method: 'DELETE' })).status,
+    ).toBe(204);
+  });
+
+  it('lets an Editor write Wayfinding apps and a Viewer only read them (CMS-117)', async () => {
+    const body = wayfindingAppBody(ownMap, { name: 'Editor app' });
+    const made = await operator('editor').fetch('/api/wayfinding/apps', {
+      method: 'POST',
+      json: body,
+    });
+    expect(made.status).toBe(201);
+    const { id } = (await made.json()) as { id: string };
+    const edited = await operator('editor').fetch(`/api/wayfinding/apps/${id}`, {
+      method: 'PATCH',
+      json: { name: 'Editor app 2' },
+    });
+    expect(edited.status).toBe(200);
+
+    const viewer = operator('viewer');
+    expect((await viewer.fetch('/api/wayfinding/apps')).status).toBe(200);
+    expect((await viewer.fetch(`/api/wayfinding/apps/${id}`)).status).toBe(200);
+    for (const [method, path, json] of [
+      ['POST', '/api/wayfinding/apps', body],
+      ['PATCH', `/api/wayfinding/apps/${id}`, { name: 'taken' }],
+      ['DELETE', `/api/wayfinding/apps/${id}`, undefined],
+    ] as const) {
+      const refused = await viewer.fetch(path, { method, ...(json === undefined ? {} : { json }) });
+      expect(await refusal(refused), `${method} ${path}`).toEqual(FORBIDDEN);
+    }
+    const kept = (await (await viewer.fetch(`/api/wayfinding/apps/${id}`)).json()) as {
+      name: string;
+    };
+    expect(kept.name).toBe('Editor app 2');
+    expect(
+      (await operator('editor').fetch(`/api/wayfinding/apps/${id}`, { method: 'DELETE' })).status,
     ).toBe(204);
   });
 });

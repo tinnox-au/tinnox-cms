@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 136
+next_id: 152
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -44,12 +44,11 @@ None.
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
-| CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | proposed | - | 16 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
-| CMS-117 | Wayfinding phase 3: maps on screens | proposed | - | 18 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
-| CMS-129 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | proposed | - | 20 Dec |
+| CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | proposed | - | 21 Dec |
+| CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
 
 ## To do
 
@@ -74,6 +73,9 @@ None.
 | CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
 | CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
+| CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
+| CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
+| CMS-149 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
@@ -82,11 +84,25 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
+| CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
+| CMS-144 | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | Michael 22 Dec | #261 | 22 Dec |
+| CMS-145 | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | Michael 22 Dec | #266 | 22 Dec |
+| CMS-147 | Layout editor slice 3: Fill width and Fill height in a zone's actions menu (stacked on CMS-145) | Michael 22 Dec | #267 | 22 Dec |
+| CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
+| CMS-151 | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | Michael 22 Dec | #271 | 22 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
+| CMS-143 | 22 Dec | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
+| CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
+| CMS-129 | 22 Dec | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | #242 |
+| CMS-141 | 21 Dec | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
+| CMS-140 | 21 Dec | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
+| CMS-139 | 21 Dec | SAST: cross-module SQL text that tinnox/sql-fragments misses (forged SqlFragment, query off its handle), SAST plan Phase 1 step 5 | #255 |
+| CMS-137 | 21 Dec | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | #254 |
 | CMS-135 | 21 Dec | CI check: a pull request may not change STATUS.md (check:board in the quality job) | #252 |
 | CMS-133 | 21 Dec | SAST: player request destinations come from configuration only, not a network answer or an unchecked fetcher request (SAST Phase 1 step 3) | #251 |
 | CMS-132 | 21 Dec | Expiring SAST baseline (sast-baseline.json, check:sast): fails on a new finding, expired entry, scan error or missing SARIF (SAST Phase 0 step 2) | #249 |
@@ -124,8 +140,6 @@ None.
 | CMS-44 | 9 Dec | T2 9 Dec: 20 of 20 power cuts started by themselves on Pi 5 (27 W PSU, bootloader 11 May); CM5 power-on stays with step 17 | #147 |
 | CMS-16 | 9 Dec | Playback report (stage C): what each screen played and when, from player reports | #144 |
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
-| CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
-| CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
 
 ## Parked
 
@@ -153,17 +167,6 @@ from: CMS-1
 
 **Notes**
 - 29 Nov: From the poteto group D review (29 Nov): small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice. axe also cannot decide contrast on some scans; see plan section 6.5.
-
-### CMS-14
-
-**Notes**
-- 6 Dec: Michael decided the design (DEC-40, docs/portal-v2/stage-c-emergency.md): A is option b, Admin and Owner only; B to G as recommended.
-- 6 Dec: B to G: text only, expiry required (24 hour maximum), heartbeat reply now and push with CMS-38, shows outside working hours, no stored message on restart, no staff trigger.
-- 7 Dec: Built and merged: design (PR 110), steps 1 to 8 (PRs 111 to 118). Not deployed to the test site.
-- 7 Dec: Delegated call, to review: an acknowledgement is accepted only up to 10 minutes after a message ended.
-- 7 Dec: Delegated calls, to review: a sender's repeated request returns the first message; another member reusing its key gets 409; a limit refusal is audited as denied.
-- 7 Dec: Delegated calls, to review: e-mail times are in UTC; no e-mail on expiry.
-- 7 Dec: Michael accepted residual RES-119 explicitly ("Accept RES-119"); the register already records it under decision A of DEC-40.
 
 ### CMS-16
 
@@ -213,17 +216,6 @@ from: CMS-13
 - 19 Nov: Needs the production sign-in service (A3), an e-mail service and a payment provider. Reverses DEC-27 (no self-serve sign-up in release 1) for a later release. See DEC-35.
 - 19 Nov: Placeholder only (Michael, 19 Nov: no clear info yet). Unknown: pricing and plans, payment provider, trial or not, what a new sign-up gets.
 - 16 Dec: Design written: docs/self-serve-signup-and-billing-design.md (on its way to main under CMS-98). Stripe is the only payment provider; the free trial is deferred. The work is split into the Open sign-up cards CMS-98 to CMS-108
-
-### CMS-25
-from: CMS-23
-
-**Notes**
-- 22 Nov: Closes with the adoption plan's steps: LYX-05 in step 3, LYX-04 in step 11, LYX-03 in step 29, LYX-01 and LYX-02 in step 38 (decision D18 of the plan). LYX-01 is a Medium player defect; it can be fixed alone with its unit test if it should not wait for step 38.
-- 23 Nov: LYX-04 and LYX-05 are fixed in pull request 37 (poteto steps 11 and 3). Still open: LYX-03 (step 29), LYX-01 and LYX-02 (step 38).
-- 7 Dec: Correction to the evidence: LYX-03 was fixed in PR 43 (step 29), not PR 62.
-
-**Evidence**
-No work left: all five were already fixed with tests on main. LYX-04, LYX-05 in PR 37; LYX-03 in PR 62 (step 29); LYX-01, LYX-02 in PR 63 (step 38). Adoption plan section 5 records it.
 
 ### CMS-27
 from: CMS-23
@@ -588,16 +580,22 @@ from: CMS-112
 from: CMS-112
 
 **Notes**
-- 19 Dec: Step 2.1 (migration 0027: the map tables and the link lookup) is up for review as PR 214. Steps 2.2 to 2.8 are not started.
-- 19 Dec: Step 2.1 is merged (PR 214), with its Opus review and fixes. Next: steps 2.2 (operator routes) and 2.3 (the public route).
-- 19 Dec: Step 2.3 (the public route POST /map/v1/open, its limits and its counts) is up for review as PR 215, not merged; its Opus review is running. Michael accepted its four allow-list entries the same day.
-- 19 Dec: 19 Dec: Step 2.2 (the operator routes for maps, versions, import, publish, withdraw and links; keys map.write, map.publish, map.link) is up for review as PR 216, not merged; its Fable review of tenant isolation and audit is next.
-- 19 Dec: Step 2.3 (PR 215): the Opus review found no Critical or High; Michael agreed its Medium and six smaller points, which are fixed and pushed. PR 215 waits for Michael to merge.
-- 19 Dec: Step 2.2 (PR 216): Fable's review found no Critical or High and five findings, all fixed on the PR (refused imports audited, retitle needs map.publish, publish licence and switch refusals audited, one check per organisation, link rate limit); not merged.
-- 19 Dec: Step 2.3 (PR 215): the Opus re-check of the fixes found no Critical or High. Its one Medium (about ten addresses can still use up a link's ceiling) is for step 2.7 to register as a T29 residual, on Michael's word.
+- 21 Dec: Notes condensed on Michael's word. The full record is docs/wayfinding-plan.md, sections 14.9 to 14.17.
+- 21 Dec: Steps 2.1 to 2.8 are merged. 2.1 migration 0027 (PR 214); 2.2 operator routes (PR 216); 2.3 the public route (PR 215); 2.4 portal pages (PR 221, PR 225); 2.5 the page through the link (PR 220); 2.6 the edge and the image (PR 226).
+- 21 Dec: Also merged: 2.7 threats, controls, residuals and the journey (PR 232); the review records of 2.2, 2.4 and 2.5 (PR 243); 2.8 the review of the whole phase and its fix to the publish dialog (PR 246); the small items the reviews left (PR 250).
+- 21 Dec: Every step was reviewed by a model other than its builder; every Critical, High and Medium finding is fixed. Michael accepted residuals RES-140 to RES-143 on 20 Dec (review 19 Mar 2027). The whole-phase review (2.8) was Fable's alone, by reading.
+- 21 Dec: Not done: the test site map.test.tinnox-one.com.au is not deployed (Michael's, from CloudShell; plan section 14.11 gives the steps), so nothing has run on a real host or a real phone (Safari, iPhone and Android untried).
+- 21 Dec: Open with Michael: public links after a licence ends; a live probe of the built edge image in CI; the production host name (W10); a lawyer's read of the privacy texts.
 
 ### CMS-117
 from: CMS-112
+
+**Notes**
+- 21 Dec: Step 3.1, first part (manifest version 7, the wayfinding item, migration 0030, the backup check for maps) is up for review as PR 256 with two Opus reviews and their fixes; not merged. Second part (app routes, push, player file routes) not started.
+- 21 Dec: PR 256 (step 3.1 first part) is merged. The second part's first slice (the Wayfinding app's five routes) is up for review as PR 259 with its Opus review and fixes; not merged. Next: playlists that take the app, the push, the player's file routes.
+- 22 Dec: PR 259 (the Wayfinding app's routes) is merged. Step 3.1's last slice (a playlist takes a map, the push writes it into manifest version 7, the player downloads it; maps in one zone of a layout, Michael 22 Dec) is up for review as PR 262 with its Opus review and fixes; not merged.
+- 22 Dec: PR 265 (step 3.2) is open: prepareWayfindingScreenV2 in packages/domain, renderWayfinding in packages/app-render (contracts only, plan 6.9), the portal preview component, and record 14.21. Fable reviews how map text reaches the page.
+- 22 Dec: Step 3.3 in PR #270: player reads manifest v7, downloads/checks/keeps/draws maps offline, directory plays in v7, map play records; first device release of stored-state level 3 (reads 3, writes 2, still takes v6); record 14.22.
 
 ### CMS-118
 from: CMS-112
@@ -659,6 +657,9 @@ from: CMS-123
 **Notes**
 - 20 Dec: PR 242 open (claude/downloader-test-waits); moves to review once Michael agrees
 
+**Evidence**
+Merged 22 Dec with every check green, including the unit tests and all four e2e parts; the downloader tests' waits end on the downloader's own signal
+
 ### CMS-130
 
 **Evidence**
@@ -688,3 +689,74 @@ Every check green, e2e included; the PR's CodeQL job ran the new query with no r
 
 **Evidence**
 check:board ran in the pull request's quality job in branch mode and passed; every check green, end-to-end included
+
+### CMS-136
+
+**Notes**
+- 21 Dec: Merged is not done: Cognito side untested. Next: update tinnox-cms-test-identity from the PR's template, run verify-identity.sh test, try both resets with a throwaway account (infra/aws/README.md section 9). The one-day expiry takes a day to show.
+- 21 Dec: Test pool trial 21 Dec: stack updated, verify passes, both resets work with a throwaway account (results in infra/aws/README.md section 9). Left: the one-day expiry (try the temporary password after 22 Dec evening), delete the throwaway account, check the portal guide once released.
+- 22 Dec: 22 Dec: day-old temporary password refused on the test pool (expired, must be reset by an administrator); throwaway account deleted. Left: see the guide on test after release; residual decision.
+
+### CMS-137
+
+**Evidence**
+On the pull request Semantic SAST ran tinnox/media-tool-argument clean on the real code and its query test passed; trial plants reported, stock queries silent
+
+### CMS-138
+from: CMS-136
+
+### CMS-139
+
+**Evidence**
+On the pull request Semantic SAST ran tinnox/sql-text clean on the real code and its query test passed; trial plants that lint and js/sql-injection missed were reported
+
+### CMS-140
+
+**Evidence**
+On the pull request Semantic SAST ran tinnox/storage-path clean on the real code and its query test passed; trial plants that js/path-injection missed were reported
+
+### CMS-141
+
+**Evidence**
+The test reads the job's start from the worker's marker; its mutation was recorded again and fails with the timer off; every check green
+
+### CMS-142
+
+**Evidence**
+PR #263 merged 22 Dec; migration 0031_directory_app on main; off in production behind DIRECTORY_APPS_ENABLED until players read v7
+
+### CMS-143
+due: 4 Jan 2027
+
+**Notes**
+- 22 Dec: Merged: Semantic SAST is a job of ci.yml that Deploy's guard requires, controls S20.1 to S20.6. Left: add Semantic SAST to the required checks of the ruleset on main, so a merge waits on it too.
+
+**Evidence**
+Semantic SAST is a job of ci.yml that Deploy's guard requires, and the ruleset on main now lists it among its required checks; controls S20.1 to S20.6
+
+### CMS-145
+from: CMS-144
+
+**Notes**
+- 22 Dec: Merged into the slice 1 branch (#266, 22 Dec); reaches main with #261
+
+### CMS-146
+from: CMS-142
+
+### CMS-147
+from: CMS-145
+
+### CMS-148
+from: CMS-143
+
+**Notes**
+- 22 Dec: 22 Dec: PR #269 fixes alerts 1 (js/redos) and 29 (js/remote-property-injection); the other 27 are dismissed in code scanning with a reason each; none promoted. Alerts 1 and 29 close on the first discovery run on main after the merge.
+- 22 Dec: 22 Dec: the relay fix for alert 29 is dropped from PR #269, since fetcher/relay.ts is frozen into the device image; alert 29 is dismissed, to be fixed with the next fetcher change. PR #269 now fixes alert 1 only; it closes on the first discovery run on main after the merge.
+
+### CMS-149
+from: CMS-147
+
+### CMS-150
+
+**Evidence**
+Read back from GitHub after the change: the ruleset on main lists the shipped-image check, and the repository's security settings show all four on

@@ -345,7 +345,7 @@ Open exceptions (keep current):
 |---|---|---|---|---|---|
 | Host Node 23.10 is outside the supported engine ranges of eslint 10 and vitest 5 | Development machine | Low | CI uses Node 22 | _to be named_ | _to be set_ |
 
-Not in place: automated update pull requests, a software bill of materials, licence checks, static analysis, image scanning. Add these before external release (checklist items 7 and 12).
+Not in place: a software bill of materials, licence checks, image scanning. Add these before external release (checklist items 7 and 12). In place since December 2026: automated update pull requests (Dependabot, `.github/dependabot.yml`) and static analysis (Semantic SAST, a job of `.github/workflows/ci.yml`; control matrix S20.1 to S20.6).
 
 ## 7. Membership operations
 
@@ -436,6 +436,21 @@ Licence phase 1 (board card CMS-105; `docs/licence-phase-1-build-spec.md` sectio
 3. Check that every licence the list shows has its `org.licence_grant` row, with the request reference of an order or a ticket and the staff id of a licence operator, and that every end has its `org.licence_end` row. A licence or an end without its row was written without the tool, which only the migrator's sign-in can do (spec 3.6): treat it as an incident (section 1).
 4. Note every `WARNING:` line and every licence whose last day is within 60 days, and give each to the customer contact. A `WARNING:` line that says more screens are connected than the limit (0 in try-out and locked): beside an active state, the screens added last are parked, keep playing what they have and take nothing new (`docs/licence-parked-screens-design.md`), so tell the customer which to disconnect or what to order; beside a try-out or locked state the organisation publishes nothing, and its screens keep playing what they hold. A `WARNING: from <day> (Sydney) the limit will be …` line is a coming drop that will park screens on that day, one line for each: the customer's Screens page names them from 14 days before, and staff correct a change they did not mean before the day (a licence that has not started may be voided; once it has started it is ended with `--now`, or a licence is granted).
 5. Record the day, who checked, and what differed.
+
+### 7.3 Directories: switching an environment on or off
+
+CMS-142 (the Directory plan, section 11, decided by Michael on 2026-12-22). A directory needs manifest version 7, and a screen whose player reads less refuses a publication that holds one and keeps its old content. So one switch per environment, `DIRECTORY_APPS_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), gates three things, as the web pages switch does: creating a directory, adding one to a playlist, and publishing or pushing content that holds one. There is no flag per organisation. With it off, `POST /api/apps` refuses a directory (409) and the Apps page does not offer one to create; a playlist save that adds a directory is refused (400), while one already held may be kept, moved, retimed or removed, and a playlist that holds one cannot be copied (409); publish, the push plan and push refuse content that holds one (`directory_not_enabled`). Directories already stored stay listed, editable and deletable.
+
+**Before a switch-on**, every line, in this order:
+
+1. Every screen of the environment that is to show a directory runs a player release that reads manifest version 7. Until wayfinding step 3.3 ships, no release does, so the switch stays off on every server.
+2. Set `DIRECTORY_APPS_ENABLED=true` among the environment's API parameters and release. The release log says "directories are switched on for this environment".
+3. Check that the portal's Create app dialog offers Directory (the session reports `features.directory`).
+
+**Switch-off:**
+
+1. Set `DIRECTORY_APPS_ENABLED=false` (or delete the parameter) and release. The release log says "directories are switched off for this environment".
+2. Open the push plan. A screen whose content holds a directory shows as blocked (`directory_not_enabled`). For each, take the directory out of its playlists, layouts and schedules, then push. Not urgent: these screens already run players that read version 7 and keep playing what they hold until the push.
 
 ## 8. Migrating and starting the services
 

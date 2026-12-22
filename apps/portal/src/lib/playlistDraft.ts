@@ -8,6 +8,7 @@ import {
   type MediaDto,
   type PlaylistItemInput,
   type PlaylistInput,
+  type WayfindingAppDto,
   type WebPageDto,
   type PlaylistDto,
 } from '@tinnox/contracts';
@@ -61,18 +62,32 @@ export interface DraftWebItem {
   readonly durationText: string;
 }
 
-export type DraftItem = DraftMediaItem | DraftDocumentItem | DraftAppItem | DraftWebItem;
+/**
+ * A map (a Wayfinding app): shown for its time on screen (the image rule), never fitted. Saved as
+ * an app item. It can be kept, retimed, moved and removed, but nothing adds one yet.
+ */
+export interface DraftWayfindingItem {
+  readonly source: 'wayfinding';
+  readonly key: string;
+  readonly wayfindingApp: WayfindingAppDto;
+  readonly durationText: string;
+}
+
+export type DraftItem =
+  DraftMediaItem | DraftDocumentItem | DraftAppItem | DraftWebItem | DraftWayfindingItem;
 
 /** The id of the media item, app or web page an item shows. */
 export function itemRefId(item: DraftItem): string {
   if (item.source === 'app') return item.app.id;
   if (item.source === 'web') return item.webPage.id;
+  if (item.source === 'wayfinding') return item.wayfindingApp.id;
   return item.media.id;
 }
 
 export function itemName(item: DraftItem): string {
   if (item.source === 'app') return item.app.name;
   if (item.source === 'web') return item.webPage.name;
+  if (item.source === 'wayfinding') return item.wayfindingApp.name;
   return mediaDisplayName(item.media);
 }
 
@@ -109,6 +124,14 @@ export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
           source: 'web',
           key: item.id,
           webPage: item.webPage,
+          durationText: durationFieldText(item.durationMs),
+        };
+      }
+      if ('wayfindingApp' in item) {
+        return {
+          source: 'wayfinding',
+          key: item.id,
+          wayfindingApp: item.wayfindingApp,
           durationText: durationFieldText(item.durationMs),
         };
       }
@@ -203,7 +226,7 @@ export function updateItem(draft: PlaylistDraft, key: string, change: ItemChange
     ...draft,
     items: draft.items.map((item): DraftItem => {
       if (item.key !== key) return item;
-      if (item.source === 'app' || item.source === 'web') {
+      if (item.source === 'app' || item.source === 'web' || item.source === 'wayfinding') {
         return change.durationText === undefined
           ? item
           : { ...item, durationText: change.durationText };
@@ -234,19 +257,21 @@ export function draftSignature(draft: PlaylistDraft): string {
         ? ['app', item.app.id, item.durationText.trim()]
         : item.source === 'web'
           ? ['web', item.webPage.id, item.durationText.trim()]
-          : item.source === 'document'
-            ? [
-                'document',
-                item.media.id,
-                item.durationText.trim(),
-                item.fit,
-                item.pageExceptions.map((e) => [e.page, e.durationMs]),
-              ]
-            : [
-                item.media.id,
-                item.media.kind === 'image' ? item.durationText.trim() : null,
-                item.fit,
-              ],
+          : item.source === 'wayfinding'
+            ? ['wayfinding', item.wayfindingApp.id, item.durationText.trim()]
+            : item.source === 'document'
+              ? [
+                  'document',
+                  item.media.id,
+                  item.durationText.trim(),
+                  item.fit,
+                  item.pageExceptions.map((e) => [e.page, e.durationMs]),
+                ]
+              : [
+                  item.media.id,
+                  item.media.kind === 'image' ? item.durationText.trim() : null,
+                  item.fit,
+                ],
     ),
   ]);
 }
@@ -310,7 +335,9 @@ export function validateDraft(draft: PlaylistDraft, limits: DraftLimits): DraftR
         ? { appId: item.app.id, durationMs: duration.ms }
         : item.source === 'web'
           ? { appId: item.webPage.id, durationMs: duration.ms }
-          : { mediaId: item.media.id, durationMs: duration.ms, fit: item.fit },
+          : item.source === 'wayfinding'
+            ? { appId: item.wayfindingApp.id, durationMs: duration.ms }
+            : { mediaId: item.media.id, durationMs: duration.ms, fit: item.fit },
     );
   }
   if (name !== null || form !== null || Object.keys(itemErrors).length > 0) {

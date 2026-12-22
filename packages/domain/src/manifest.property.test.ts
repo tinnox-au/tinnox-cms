@@ -233,6 +233,7 @@ type Asset = Manifest['assets'][number];
 type MediaAsset = Extract<Asset, { assetId: string }>;
 type AppAsset = Extract<Asset, { kind: 'app' }>;
 type WebAsset = Extract<Asset, { kind: 'web' }>;
+type MapAsset = Extract<Asset, { kind: 'wayfinding' }>;
 type Fallback = NonNullable<WebAsset['fallback']>;
 type Zone = Extract<Manifest, { schemaVersion: 5 }>['zones'][number];
 /** Every way to make one change of a kind to `m`, or none where the kind does not apply. */
@@ -259,6 +260,8 @@ const eachApp = (change: (asset: AppAsset) => Asset | null): Variants =>
   eachAsset((a) => (a.kind === 'app' ? change(a) : null));
 const eachWeb = (change: (asset: WebAsset) => Asset | null): Variants =>
   eachAsset((a) => (a.kind === 'web' ? change(a) : null));
+const eachMap = (change: (asset: MapAsset) => Asset | null): Variants =>
+  eachAsset((a) => (a.kind === 'wayfinding' ? change(a) : null));
 const otherWindow = (value: string | null): string | null =>
   value === null ? '2030-01-01T00:00' : null;
 
@@ -450,6 +453,24 @@ const MUTATIONS: Readonly<
       eachWeb((a) => (a.fallback === null ? null : { ...a, fallback: change(a.fallback) }))(m),
     ),
   ],
+  // A map's fields (manifest version 7). No draft these properties plan holds a map yet (the
+  // push that resolves one is the second part of wayfinding step 3.1), so these apply to none
+  // of them; packages/domain/src/wayfinding-screen.test.ts holds each field by example.
+  map: (m) => [
+    ...eachMap((a) => ({ ...a, map: { ...a.map, assetId: ID.processing } }))(m),
+    ...eachMap((a) => ({ ...a, map: { ...a.map, sha256: OTHER_SHA } }))(m),
+    ...eachMap((a) => ({ ...a, map: { ...a.map, bytes: a.map.bytes + 1 } }))(m),
+  ],
+  hereRef: eachMap((a) => ({ ...a, hereRef: `${a.hereRef}-2` })),
+  facingDegrees: eachMap((a) => ({ ...a, facingDegrees: (a.facingDegrees + 90) % 360 })),
+  categories: eachMap((a) => ({
+    ...a,
+    categories: a.categories.length === 0 ? ['food'] : a.categories.slice(1),
+  })),
+  code: eachMap((a) => ({
+    ...a,
+    code: a.code === null ? `https://map.example.com/#t=${'A'.repeat(43)}` : null,
+  })),
   // One setting changed, and one setting added.
   content: (m) => [
     ...eachApp((a) => {

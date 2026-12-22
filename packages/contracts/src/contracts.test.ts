@@ -205,10 +205,10 @@ describe('manifest v1', () => {
     expect(parseManifest(manifest())).toMatchObject({ ok: true });
   });
   it('distinguishes an unsupported version from a malformed document', () => {
-    expect(parseManifest(manifest({ schemaVersion: 7 }))).toMatchObject({
+    expect(parseManifest(manifest({ schemaVersion: 8 }))).toMatchObject({
       ok: false,
       reason: 'unsupported_version',
-      message: 'manifest schemaVersion 7 is not supported (expected 1, 2, 3, 4, 5 or 6)',
+      message: 'manifest schemaVersion 8 is not supported (expected 1, 2, 3, 4, 5, 6 or 7)',
     });
     expect(parseManifest({ hello: 'world' })).toMatchObject({ ok: false, reason: 'malformed' });
     expect(parseManifest('<html>')).toMatchObject({ ok: false, reason: 'malformed' });

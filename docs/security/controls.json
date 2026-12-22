@@ -713,7 +713,61 @@
       "threats": [],
       "proof": "none",
       "owner": "TINNOX (control matrix section 5)",
-      "reason": "No static or dynamic analysis and no independent review; the negative tests are those of B1 to B17"
+      "reason": "No dynamic analysis and no independent review; the static analysis is S20.1 to S20.6, and the negative tests are those of B1 to B17"
+    },
+    {
+      "id": "S20.1",
+      "title": "Semantic SAST in CI: no request data traced across modules into SQL text, a file path or a request's destination (CodeQL's js/sql-injection, js/path-injection, js/request-forgery) outside the expiring baseline",
+      "threats": [
+        "T2"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.2",
+      "title": "Semantic SAST in CI: a player supervisor request goes only where its configuration says, never to a destination from a network answer or an unchecked fetcher request (tinnox/player-request-destination)",
+      "threats": [
+        "T8",
+        "T18"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.3",
+      "title": "Semantic SAST in CI: no upload name, request data or parser output in the arguments of ffprobe, ffmpeg, pdfinfo or pdftoppm (tinnox/media-tool-argument)",
+      "threats": [
+        "T1"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.4",
+      "title": "Semantic SAST in CI: no request data in the statement given to a handle's query, through another module, a forged SqlFragment or a query taken off its handle (tinnox/sql-text)",
+      "threats": [
+        "T2"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.5",
+      "title": "Semantic SAST in CI: no upload name, request data or network-answer name in an object key or a file path in place of a generated or checked one (tinnox/storage-path)",
+      "threats": [
+        "T2",
+        "T18"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.6",
+      "title": "Semantic SAST in CI: each TINNOX query still reports its planted flows, so a CodeQL update cannot silence one",
+      "threats": [],
+      "proof": "ci-step",
+      "step": "\"$CODEQL\" test run .github/codeql/queries/test"
     },
     {
       "id": "S21",
@@ -1456,7 +1510,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2868",
+      "source": "eslint.config.js:2870",
       "controls": [
         "B4"
       ],
@@ -1658,7 +1712,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:782",
+      "source": "apps/api/src/auth/permissions.ts:791",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1708,7 +1762,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:670",
+      "source": "apps/api/src/routes/player.ts:715",
       "controls": [
         "B4",
         "B7"
@@ -1837,7 +1891,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1868",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1900",
       "controls": [
         "B2.2"
       ],
@@ -1949,7 +2003,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2754",
+      "source": "eslint.config.js:2756",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2300,7 +2354,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/draftSaves.test-support.tsx:202",
+      "source": "apps/portal/src/draftSaves.test-support.tsx:203",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2450,7 +2504,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:422",
+      "source": "apps/api/src/auth/permissions.ts:431",
       "controls": [
         "B16"
       ],
@@ -2464,7 +2518,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:422",
+      "source": "apps/api/src/auth/permissions.ts:431",
       "controls": [
         "B16"
       ],
@@ -2586,7 +2640,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:500",
+      "source": "apps/portal/src/pageScans.test-support.tsx:505",
       "reviewBy": "2027-02-19"
     },
     {
@@ -3089,7 +3143,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:705",
+      "source": "apps/api/src/auth/permissions.ts:714",
       "controls": [
         "B26.1",
         "B26.2",
@@ -3258,6 +3312,17 @@
         "T23"
       ],
       "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-146"
+      ],
+      "reason": "The held-save table finds a pointer drag surface by its computed touch-action: none (the layout canvas's handles), which a touch drag needs before the press; a pointer handler on an element without touch-action: none, such as a mouse-only drag, is not judged by it, so one left live while a save is pending is not caught. The layout canvas's move of a zone by mouse or pen is such a handler: the canvas drops its pointer handlers while form.locked, and its component test (features/layouts/LayoutCanvas.test.tsx) holds the canvas; a reviewer checks any other.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-22 chat, open question 6 of docs/portal-v2/layout-canvas-editor-plan.md: option (a), record the residual with Michael as owner and a review date",
+      "acceptedOn": "2026-12-22",
+      "source": "apps/portal/src/draftSaves.test.tsx:11",
+      "reviewBy": "2027-03-22"
     }
   ]
 }

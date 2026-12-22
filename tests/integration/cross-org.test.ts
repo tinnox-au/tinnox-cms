@@ -71,6 +71,8 @@ describe('organisation isolation through the API', () => {
     mediaTagId: string;
     displayTagId: string;
     appId: string;
+    /** A directory (CMS-142): a built-in app of its own type, with the cells a tenant typed. */
+    directoryAppId: string;
     /** A web page (CMS-18): an app row of its own type, with routes of its own. */
     webPageId: string;
     scheduleId: string;
@@ -82,6 +84,8 @@ describe('organisation isolation through the API', () => {
     wayfindingMapId: string;
     wayfindingVersionId: string;
     wayfindingLinkId: string;
+    /** A Wayfinding app (CMS-117) on that map, standing at its public place `entry`. */
+    wayfindingAppId: string;
     player: PairedPlayer;
   }
   let a: World;
@@ -147,6 +151,36 @@ describe('organisation isolation through the API', () => {
         },
       }),
     );
+    const directoryAppId = await created(
+      await operator.fetch('/api/apps', {
+        method: 'POST',
+        json: {
+          name: 'Isolation directory',
+          content: {
+            type: 'directory',
+            settings: {
+              title: 'Isolation tenants',
+              columns: [
+                { kind: 'arrow', header: '' },
+                { kind: 'text', header: 'Tenant' },
+              ],
+              rows: [['left', 'Harbour Coffee']],
+              sort: 'manual',
+              textColour: '#ffffff',
+              backgroundColour: '#000000',
+              titleBarColour: '#111111',
+              titleTextColour: '#ffffff',
+              headerRowColour: '#222222',
+              headerTextColour: '#ffffff',
+              rowStripeColour: '#181818',
+              rowSlots: 'auto',
+              textSize: 'auto',
+              pageSeconds: 10,
+            },
+          },
+        },
+      }),
+    );
     const webPageId = await created(
       await operator.fetch('/api/web-pages', {
         method: 'POST',
@@ -202,6 +236,19 @@ describe('organisation isolation through the API', () => {
         json: { label: 'Isolation link', startRef: null },
       }),
     );
+    const wayfindingAppId = await created(
+      await operator.fetch('/api/wayfinding/apps', {
+        method: 'POST',
+        json: {
+          name: 'Isolation map app',
+          mapId: wayfindingMapId,
+          hereRef: 'entry',
+          facingDegrees: 0,
+          categories: [],
+          linkId: wayfindingLinkId,
+        },
+      }),
+    );
     return {
       displayId: display.id,
       mediaId: media.id,
@@ -213,6 +260,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId,
       displayTagId,
       appId,
+      directoryAppId,
       webPageId,
       scheduleId: schedule.id,
       layoutId: layout.id,
@@ -222,6 +270,7 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId,
       wayfindingVersionId,
       wayfindingLinkId,
+      wayfindingAppId,
       player,
     };
   }
@@ -229,12 +278,16 @@ describe('organisation isolation through the API', () => {
   beforeAll(async () => {
     // Documents on (CMS-17), so each organisation has a document and its pages to protect, and
     // web pages on for both (CMS-18), so each has a web page.
-    t = await startTestApp({ MEDIA_DOCUMENTS_ENABLED: 'true', WEB_PAGES_ENABLED: 'true' });
+    t = await startTestApp({
+      MEDIA_DOCUMENTS_ENABLED: 'true',
+      WEB_PAGES_ENABLED: 'true',
+      DIRECTORY_APPS_ENABLED: 'true',
+    });
     orgA = await createOrg('Isolation A');
     orgB = await createOrg('Isolation B');
     await switchWebPages(orgA, true);
     await switchWebPages(orgB, true);
-    // Wayfinding on for both (CMS-116), so each has a map, a version and a link.
+    // Wayfinding on for both (CMS-116), so each has a map, a version, a link and an app (CMS-117).
     await switchWayfinding(orgA, true);
     await switchWayfinding(orgB, true);
     alice = await signIn(t, orgA);
@@ -266,7 +319,9 @@ describe('organisation isolation through the API', () => {
       documentId: string;
       playlistId: string;
       appId: string;
+      directoryAppId: string;
       webPageId: string;
+      wayfindingAppId: string;
       scheduleId: string;
       layoutId: string;
       emergencyId: string;
@@ -282,7 +337,9 @@ describe('organisation isolation through the API', () => {
       `/api/media/${ids.documentId}/pages/1/thumbnail`,
       `/api/playlists/${ids.playlistId}`,
       `/api/apps/${ids.appId}`,
+      `/api/apps/${ids.directoryAppId}`,
       `/api/web-pages/${ids.webPageId}`,
+      `/api/wayfinding/apps/${ids.wayfindingAppId}`,
       `/api/schedules/${ids.scheduleId}`,
       `/api/layouts/${ids.layoutId}`,
       `/api/emergency-messages/${ids.emergencyId}`,
@@ -294,7 +351,9 @@ describe('organisation isolation through the API', () => {
       documentId: unknown,
       playlistId: unknown,
       appId: unknown,
+      directoryAppId: unknown,
       webPageId: unknown,
+      wayfindingAppId: unknown,
       scheduleId: unknown,
       layoutId: unknown,
       emergencyId: unknown,
@@ -403,6 +462,7 @@ describe('organisation isolation through the API', () => {
       '/api/folders',
       '/api/apps',
       '/api/web-pages',
+      '/api/wayfinding/apps',
       '/api/schedules',
       '/api/layouts',
       '/api/playlists',
@@ -432,7 +492,9 @@ describe('organisation isolation through the API', () => {
         a.mediaTagId,
         a.displayTagId,
         a.appId,
+        a.directoryAppId,
         a.webPageId,
+        a.wayfindingAppId,
         a.scheduleId,
         a.layoutId,
         a.inviteId,
@@ -453,9 +515,10 @@ describe('organisation isolation through the API', () => {
         '/api/displays',
         '/api/displays/status',
         '/api/push',
-        // One app and one web page each: neither list holds the other's kind of row (CMS-18).
-        '/api/apps',
+        // One web page and one Wayfinding app each: no list holds another's kind of row
+        // (CMS-18, CMS-117). The Apps list holds two, below.
         '/api/web-pages',
+        '/api/wayfinding/apps',
         '/api/schedules',
         '/api/layouts',
         '/api/members',
@@ -465,6 +528,8 @@ describe('organisation isolation through the API', () => {
       ]) {
         expect((await json<{ items: unknown[] }>(path)).items, path).toHaveLength(1);
       }
+      // A clock and a directory each.
+      expect((await json<{ items: unknown[] }>('/api/apps')).items, '/api/apps').toHaveLength(2);
       expect((await json<{ items: unknown[] }>('/api/tags')).items).toHaveLength(2);
       // The image and the document, and none of the document's pages (CMS-17).
       const own = operator === alice ? a : b;
@@ -621,6 +686,11 @@ describe('organisation isolation through the API', () => {
         bob.fetch(`/api/apps/${a.appId}`, { method: 'PATCH', json: { name: 'taken' } }),
       ],
       ['DELETE app', bob.fetch(`/api/apps/${a.appId}`, { method: 'DELETE' })],
+      [
+        'PATCH directory',
+        bob.fetch(`/api/apps/${a.directoryAppId}`, { method: 'PATCH', json: { name: 'taken' } }),
+      ],
+      ['DELETE directory', bob.fetch(`/api/apps/${a.directoryAppId}`, { method: 'DELETE' })],
       [
         'PATCH web page',
         bob.fetch(`/api/web-pages/${a.webPageId}`, {
@@ -1000,6 +1070,7 @@ describe('organisation isolation through the API', () => {
       readonly mediaTagId: string;
       readonly displayTagId: string;
       readonly appId: string;
+      readonly directoryAppId: string;
       readonly webPageId: string;
       readonly scheduleId: string;
       readonly layoutId: string;
@@ -1011,6 +1082,7 @@ describe('organisation isolation through the API', () => {
       readonly wayfindingMapId: string;
       readonly wayfindingVersionId: string;
       readonly wayfindingLinkId: string;
+      readonly wayfindingAppId: string;
     }
     // A 400 says only that something in the body was refused: the details it must carry prove the
     // refusal came from the reference lookup and not from a body that no longer parses.
@@ -1052,6 +1124,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId: a.mediaTagId,
       displayTagId: a.displayTagId,
       appId: a.appId,
+      directoryAppId: a.directoryAppId,
       webPageId: a.webPageId,
       scheduleId: a.scheduleId,
       layoutId: a.layoutId,
@@ -1063,6 +1136,7 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId: a.wayfindingMapId,
       wayfindingVersionId: a.wayfindingVersionId,
       wayfindingLinkId: a.wayfindingLinkId,
+      wayfindingAppId: a.wayfindingAppId,
     };
     const unknown = Object.fromEntries(
       Object.keys(foreign).map((key) => [key, randomUUID()]),
@@ -1115,6 +1189,13 @@ describe('organisation isolation through the API', () => {
     // A web page's fallback image that is not a ready image of the caller's library (CMS-18).
     const FALLBACK_REFUSED: Details = [
       { path: 'fallbackMediaId', message: 'Choose a ready image from your library.' },
+    ];
+    // A Wayfinding app's map or link that is not a fit one of the caller's (CMS-117).
+    const MAP_REFUSED: Details = [
+      { path: 'mapId', message: 'Choose one of your maps that is published.' },
+    ];
+    const LINK_REFUSED: Details = [
+      { path: 'linkId', message: 'Choose a link of this map that is not revoked.' },
     ];
     const probes = (...list: Probe[]): CrossOrgCase => ({ probes: list });
     const none = (reason: string): CrossOrgCase => ({ none: reason });
@@ -1236,13 +1317,18 @@ describe('organisation isolation through the API', () => {
       'POST /api/apps': none('app content names no object (packages/contracts/src/app.ts)'),
       'GET /api/apps/:id': probes(
         notFound((x) => as('GET', `/api/apps/${x.appId}`)),
+        notFound((x) => as('GET', `/api/apps/${x.directoryAppId}`)),
         // A web page (CMS-18) is no app to this route.
         notFound((x) => as('GET', `/api/apps/${x.webPageId}`), NOT_FOUND('The app')),
       ),
       'PATCH /api/apps/:id': probes(
         notFound((x) => as('PATCH', `/api/apps/${x.appId}`, { name: 'taken' })),
+        notFound((x) => as('PATCH', `/api/apps/${x.directoryAppId}`, { name: 'taken' })),
       ),
-      'DELETE /api/apps/:id': probes(notFound((x) => as('DELETE', `/api/apps/${x.appId}`))),
+      'DELETE /api/apps/:id': probes(
+        notFound((x) => as('DELETE', `/api/apps/${x.appId}`)),
+        notFound((x) => as('DELETE', `/api/apps/${x.directoryAppId}`)),
+      ),
 
       // Web pages (CMS-18): the row in the path, and the fallback image a body names. The
       // fallback's refusal is one sentence for another organisation's image and an id never
@@ -1424,6 +1510,85 @@ describe('organisation isolation through the API', () => {
         notFound(
           (x) => as('POST', `/api/wayfinding/links/${x.wayfindingLinkId}/revoke`),
           NOT_FOUND('The link'),
+        ),
+      ),
+
+      // Wayfinding apps (CMS-117): the row in the path, and the map and link a body names. A
+      // built-in app or a web page is no Wayfinding app here.
+      'GET /api/wayfinding/apps': none(LIST),
+      'POST /api/wayfinding/apps': probes(
+        invalid(MAP_REFUSED, (x) =>
+          as('POST', '/api/wayfinding/apps', {
+            name: 'mine',
+            mapId: x.wayfindingMapId,
+            hereRef: 'entry',
+            facingDegrees: 0,
+            categories: [],
+            linkId: null,
+          }),
+        ),
+        invalid(LINK_REFUSED, (x) =>
+          as('POST', '/api/wayfinding/apps', {
+            name: 'mine',
+            mapId: b.wayfindingMapId,
+            hereRef: 'entry',
+            facingDegrees: 0,
+            categories: [],
+            linkId: x.wayfindingLinkId,
+          }),
+        ),
+      ),
+      'GET /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.wayfindingAppId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.appId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.webPageId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+      ),
+      'PATCH /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.wayfindingAppId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.appId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.webPageId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        invalid(MAP_REFUSED, (x) =>
+          as('PATCH', `/api/wayfinding/apps/${b.wayfindingAppId}`, {
+            mapId: x.wayfindingMapId,
+            linkId: null,
+          }),
+        ),
+        invalid(LINK_REFUSED, (x) =>
+          as('PATCH', `/api/wayfinding/apps/${b.wayfindingAppId}`, {
+            linkId: x.wayfindingLinkId,
+          }),
+        ),
+      ),
+      'DELETE /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.wayfindingAppId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.appId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.webPageId}`),
+          NOT_FOUND('The Wayfinding app'),
         ),
       ),
 
@@ -2115,7 +2280,10 @@ describe('organisation isolation through the API', () => {
     // No route writes the wayfinding tables yet (0027; steps 2.2 and 2.3), and tinnox_app may
     // not write a closure at all. In each organisation a map with a published version, a link,
     // a closure and a day of opens, written as the migrator inside the organisation.
-    for (const org of [orgA, orgB]) {
+    for (const [org, world] of [
+      [orgA, a],
+      [orgB, b],
+    ] as const) {
       await asMigratorIn(org.orgId, async (migrator) => {
         const map = await migrator.query<{ id: string }>(
           `INSERT INTO wayfinding_map (org_id, name, public_title)
@@ -2150,6 +2318,37 @@ describe('organisation isolation through the API', () => {
           `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
            VALUES ($1, current_date, $2, 1)`,
           [link.rows[0]?.id, org.orgId],
+        );
+        // No route writes a map on a screen yet (0030; wayfinding step 3.1): a version 7
+        // publication of that version with its map row, as the push will write them, in one
+        // transaction, the manifest carrying the stored document's size and hash.
+        const publicationId = randomUUID();
+        await migrator.query(
+          `INSERT INTO publication (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
+           SELECT $1::uuid, $2, $3::uuid, $4,
+                  jsonb_build_object(
+                    'schemaVersion', 7, 'publicationId', $1::uuid::text, 'displayId', $3::uuid::text,
+                    'assets', jsonb_build_array(jsonb_build_object(
+                      'kind', 'wayfinding',
+                      'map', jsonb_build_object(
+                        'assetId', v.id::text, 'bytes', v.public_bytes,
+                        'sha256', encode(v.public_sha256, 'hex'))))),
+                  $5, $6
+           FROM wayfinding_map_version v WHERE v.id = $7`,
+          [
+            publicationId,
+            org.orgId,
+            world.displayId,
+            world.playlistId,
+            `cross-org-${publicationId}`,
+            org.membershipId,
+            version.rows[0]?.id,
+          ],
+        );
+        await migrator.query(
+          `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
+           VALUES ($1, 0, $2, $3)`,
+          [publicationId, org.orgId, version.rows[0]?.id],
         );
       });
     }

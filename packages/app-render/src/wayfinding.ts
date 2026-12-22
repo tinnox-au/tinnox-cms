@@ -1,0 +1,898 @@
+import {
+  wayfindingRefKey,
+  type WayfindingCategoryV2,
+  type WayfindingDirectoryRow,
+  type WayfindingPlaceKindV2,
+  type WayfindingScreen,
+  type WayfindingScreenLevel,
+  type WayfindingScreenPoint,
+  type WayfindingScreenRoute,
+  type WayfindingScreenView,
+} from '@tinnox/contracts';
+import { div, px, setStyles, svg } from './dom.ts';
+import { qrPath } from './qr.ts';
+import { FONT, type AppView } from './render.ts';
+
+// The wayfinding screen (CMS-117; docs/wayfinding-plan.md section 6.5, step 3.2): a level of a
+// map, turned so that what is ahead of the viewer is at the top (plan section 3.5), with the
+// "You are here" mark, the level's name, a directory that pages through itself, and the code.
+// It draws the plain view `prepareWayfindingScreenV2` of @tinnox/domain worked out, and an
+// optional level and route (the touch kiosk of phase 4, plan section 6.9).
+//
+// Every string of the view is the map maker's text. It reaches the page as a text node
+// (`textContent`) and nothing else: never markup, an attribute name, an id, a URL or a CSS
+// value. Each name has an element of its own, isolated for direction (`dir="auto"` and
+// `unicode-bidi: isolate`), so a name cannot reorder the text beside it, and cut to its label
+// or its row, so it cannot run over them. The code is drawn as a QR code and is nothing else:
+// never a link, never fetched. No network, no style attribute, no HTML strings (package header).
+
+export interface WayfindingEnv {
+  readonly reducedMotion: boolean;
+}
+
+/** What to show besides the resting view: another level, and a route to draw (phase 4). */
+export interface WayfindingShow {
+  /** A level of the view, by reference; the level of "You are here" when absent or unknown. */
+  readonly level?: string | null;
+  readonly route?: WayfindingScreenRoute | null;
+}
+
+/** The colours: dark text on a light map, white text on a dark directory, all 7:1 or more. */
+const COLOURS = {
+  ground: '#e6e8e3',
+  floor: '#fbfbf8',
+  floorEdge: '#7d8086',
+  areaEdge: '#9a9ea4',
+  path: '#c4c8c0',
+  route: '#0a56c2',
+  ink: '#111111',
+  halo: '#ffffff',
+  here: '#c8001e',
+  panel: '#10243a',
+  panelInk: '#ffffff',
+  panelSoft: '#d3dce6',
+  rule: '#3a5470',
+} as const;
+
+const AREA_FILLS: Readonly<Record<string, string>> = {
+  corridor: '#ffffff',
+  lobby: '#ffffff',
+  room: '#e3e6ea',
+  shop: '#e3e6ea',
+  toilet: '#d4e3f5',
+  stairs: '#d8d8d8',
+  lift: '#d8d8d8',
+  escalator: '#d8d8d8',
+  building: '#d3d3cf',
+  yard: '#eaf0e0',
+  parking: '#e2e2de',
+  other: '#ebebeb',
+};
+
+/**
+ * The fills of the categories, the phone page's light palette
+ * (apps/wayfinding-web/src/core/categories.ts), so that a shop is the same colour on the screen
+ * and on the phone. A category is always named beside its fill in the directory.
+ */
+const CATEGORY_FILLS: Readonly<Record<WayfindingCategoryV2, string>> = {
+  fashion: '#cdbff0',
+  food: '#f7c58a',
+  health: '#a8dcd3',
+  services: '#b9cfe8',
+  leisure: '#f4b8cf',
+  home: '#e6d7a8',
+  technology: '#b7e0f2',
+  groceries: '#c5e3b1',
+  major: '#343947',
+};
+
+/** The phone page's words for each category, in English. */
+const CATEGORY_NAMES: Readonly<Record<WayfindingCategoryV2, string>> = {
+  fashion: 'Fashion',
+  food: 'Food and drink',
+  health: 'Health and beauty',
+  services: 'Services',
+  leisure: 'Leisure and kids',
+  home: 'Home',
+  technology: 'Technology',
+  groceries: 'Groceries',
+  major: 'Department stores and supermarkets',
+};
+
+const DARK = '#262b33';
+const BLUE = '#1d4f91';
+const GREEN = '#14532d';
+
+/** One symbol for each kind of place: a glyph in a shape, white on a dark fill. No two alike. */
+interface SymbolLook {
+  readonly glyph: string;
+  readonly shape: 'circle' | 'square';
+  readonly fill: string;
+}
+const SYMBOLS: Readonly<Record<WayfindingPlaceKindV2, SymbolLook>> = {
+  room: { glyph: '', shape: 'circle', fill: DARK },
+  shop: { glyph: '', shape: 'square', fill: DARK },
+  food: { glyph: 'F', shape: 'circle', fill: DARK },
+  cafe: { glyph: 'C', shape: 'circle', fill: DARK },
+  entrance: { glyph: '→', shape: 'square', fill: BLUE },
+  information: { glyph: 'i', shape: 'circle', fill: BLUE },
+  toilet: { glyph: 'WC', shape: 'square', fill: BLUE },
+  accessible_toilet: { glyph: '♿', shape: 'square', fill: BLUE },
+  lift: { glyph: '⇅', shape: 'square', fill: BLUE },
+  stairs: { glyph: 'S', shape: 'square', fill: BLUE },
+  escalator: { glyph: 'E', shape: 'square', fill: BLUE },
+  atm: { glyph: '$', shape: 'circle', fill: DARK },
+  aed: { glyph: 'AED', shape: 'square', fill: GREEN },
+  first_aid: { glyph: '+', shape: 'square', fill: GREEN },
+  assembly_point: { glyph: 'A', shape: 'circle', fill: GREEN },
+  library: { glyph: 'L', shape: 'circle', fill: DARK },
+  parking: { glyph: 'P', shape: 'square', fill: BLUE },
+  accessible_parking: { glyph: '♿', shape: 'circle', fill: BLUE },
+  gate: { glyph: 'G', shape: 'square', fill: DARK },
+  dock: { glyph: 'D', shape: 'square', fill: DARK },
+  weighbridge: { glyph: 'W', shape: 'square', fill: DARK },
+  office: { glyph: 'O', shape: 'circle', fill: DARK },
+  kiosk: { glyph: 'K', shape: 'circle', fill: DARK },
+};
+
+/** A kind of place outside `SYMBOLS` (a view from another caller) gets this. */
+const PLAIN_SYMBOL: SymbolLook = { glyph: '', shape: 'circle', fill: DARK };
+
+/** The words for each kind of place, as a heading of the directory. */
+const KIND_NAMES: Readonly<Record<WayfindingPlaceKindV2, string>> = {
+  room: 'Rooms',
+  shop: 'Shops',
+  food: 'Food',
+  cafe: 'Cafés',
+  entrance: 'Entrances',
+  information: 'Information',
+  toilet: 'Toilets',
+  accessible_toilet: 'Accessible toilets',
+  lift: 'Lifts',
+  stairs: 'Stairs',
+  escalator: 'Escalators',
+  atm: 'ATMs',
+  aed: 'Defibrillators',
+  first_aid: 'First aid',
+  assembly_point: 'Assembly points',
+  library: 'Libraries',
+  parking: 'Parking',
+  accessible_parking: 'Accessible parking',
+  gate: 'Gates',
+  dock: 'Docks',
+  weighbridge: 'Weighbridges',
+  office: 'Offices',
+  kiosk: 'Kiosks',
+};
+
+/** A name or a fill for a kind or a category the tables do not have. */
+const OTHER_NAME = 'Other places';
+const OTHER_FILL = '#d6d6d6';
+
+/**
+ * `table[key]` when the table has that key of its own, else `fallback`. The view's kinds and
+ * categories are closed lists by type only: a key such as "constructor" must not reach what
+ * every object inherits.
+ */
+function lookup<T>(table: Readonly<Record<string, T>>, key: string, fallback: T): T {
+  return Object.hasOwn(table, key) ? (table[key] ?? fallback) : fallback;
+}
+
+const symbolOf = (kind: string): SymbolLook => lookup<SymbolLook>(SYMBOLS, kind, PLAIN_SYMBOL);
+
+/** The way to set off, in words, for each step of 45 degrees clockwise from ahead. */
+const ARROW_WORDS = [
+  'ahead',
+  'ahead right',
+  'right',
+  'behind right',
+  'behind',
+  'behind left',
+  'left',
+  'ahead left',
+] as const;
+
+/**
+ * Map text longer than this many characters is cut, with an ellipsis: a label on the map, and a
+ * name in the directory or the level's name. What still does not fit its box is clipped there.
+ */
+const LABEL_MAX = 24;
+const NAME_MAX = 40;
+/** A page of the directory stays up this long, and this much more for each row it shows. */
+const PAGE_BASE_MS = 3000;
+const PAGE_PER_ROW_MS = 1200;
+const FADE_MS = 400;
+
+const CANNOT_SHOW = 'This map cannot be shown.';
+
+/** An element holding map text: its own direction, isolated from what is beside it. */
+function isolated<E extends HTMLElement>(el: E, text: string): E {
+  el.textContent = text;
+  el.setAttribute('dir', 'auto');
+  el.style.setProperty('unicode-bidi', 'isolate');
+  return el;
+}
+
+const num = (n: number): string => String(Math.round(n * 10) / 10);
+const same = (a: string, b: string): boolean => wayfindingRefKey(a) === wayfindingRefKey(b);
+
+/** At most `max` characters (code points), with an ellipsis when cut. */
+function cut(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`;
+}
+
+/** The plain state for a map that cannot be shown. */
+function cannotShow(root: HTMLElement): void {
+  setStyles(root, { display: 'flex', 'align-items': 'center', 'justify-content': 'center' });
+  root.append(div({ 'font-size': '5vmin', 'font-weight': '700', padding: '1em' }, CANNOT_SHOW));
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Which places are labelled first when labels would overlap: shops, then destinations. */
+function labelRank(place: WayfindingScreenLevel['places'][number]): number {
+  if (place.category !== null) return 0;
+  return symbolOf(place.kind).glyph === '' || place.kind === 'information' ? 1 : 2;
+}
+
+/** Draws `level` into `map`, sized `width` by `height`, `u` being 1% of the screen's short side. */
+function drawMap(
+  map: SVGSVGElement,
+  view: WayfindingScreenView,
+  level: WayfindingScreenLevel,
+  route: WayfindingScreenRoute | null,
+  box: { width: number; height: number; top: number; u: number },
+): void {
+  const { width, height, top, u } = box;
+  map.setAttribute('viewBox', `0 0 ${num(width)} ${num(height)}`);
+  const angle = (view.facingDegrees * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  // Turned by the viewer's direction, y down: the bearing `facingDegrees` points to the top.
+  const turn = ([x, y]: WayfindingScreenPoint): [number, number] => [
+    x * cos - y * sin,
+    -(x * sin + y * cos),
+  ];
+  const hereOnLevel = same(view.here.level, level.ref);
+  const legs = (route?.legs ?? []).filter((leg) => same(leg.level, level.ref));
+  const all: WayfindingScreenPoint[] = [
+    ...level.outline.flat(),
+    ...level.areas.flatMap((area) => area.rings.flat()),
+    ...level.paths.flat(),
+    ...level.places.map((place) => place.at),
+    ...legs.flatMap((leg) => leg.points),
+    ...(hereOnLevel ? [view.here.at] : []),
+  ];
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const point of all) {
+    const [x, y] = turn(point);
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  if (!Number.isFinite(minX)) [minX, minY, maxX, maxY] = [0, 0, 1, 1];
+  const pad = 4 * u;
+  const room = { w: Math.max(1, width - 2 * pad), h: Math.max(1, height - top - 2 * pad) };
+  const scale = Math.min(room.w / Math.max(1, maxX - minX), room.h / Math.max(1, maxY - minY));
+  const dx = pad + (room.w - (maxX - minX) * scale) / 2 - minX * scale;
+  const dy = top + pad + (room.h - (maxY - minY) * scale) / 2 - minY * scale;
+  const at = (point: WayfindingScreenPoint): [number, number] => {
+    const [x, y] = turn(point);
+    return [x * scale + dx, y * scale + dy];
+  };
+  const line = (points: readonly WayfindingScreenPoint[]): string =>
+    points.map((point) => at(point).map(num).join(',')).join(' ');
+  const shape = (rings: readonly (readonly WayfindingScreenPoint[])[]): string =>
+    rings
+      .map((ring) => `M${ring.map((point) => at(point).map(num).join(' ')).join('L')}Z`)
+      .join('');
+
+  map.replaceChildren(
+    svg('path', {
+      d: shape(level.outline),
+      fill: COLOURS.floor,
+      stroke: COLOURS.floorEdge,
+      'stroke-width': num(0.3 * u),
+      'fill-rule': 'evenodd',
+    }),
+  );
+  for (const area of level.areas) {
+    map.append(
+      svg('path', {
+        d: shape(area.rings),
+        fill:
+          area.category === null
+            ? lookup(AREA_FILLS, area.kind, COLOURS.floor)
+            : lookup(CATEGORY_FILLS, area.category, OTHER_FILL),
+        stroke: COLOURS.areaEdge,
+        'stroke-width': num(0.15 * u),
+        'fill-rule': 'evenodd',
+      }),
+    );
+  }
+  for (const path of level.paths) {
+    map.append(
+      svg('polyline', {
+        points: line(path),
+        fill: 'none',
+        stroke: COLOURS.path,
+        'stroke-width': num(0.5 * u),
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+    );
+  }
+  for (const leg of legs) {
+    const drawn = svg('polyline', {
+      points: line(leg.points),
+      fill: 'none',
+      stroke: COLOURS.route,
+      'stroke-width': num(1.4 * u),
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    });
+    drawn.dataset['wayfinding'] = 'route';
+    map.append(drawn);
+  }
+
+  // Labels avoid every symbol and every label placed before them.
+  const placed: Rect[] = [];
+  for (const place of level.places) {
+    const symbol = symbolOf(place.kind);
+    const r = symbol.glyph === '' ? 1 * u : 1.7 * u;
+    const [x, y] = at(place.at);
+    placed.push({ x: x - r, y: y - r, w: 2 * r, h: 2 * r });
+    const mark =
+      symbol.shape === 'circle'
+        ? svg('circle', { cx: num(x), cy: num(y), r: num(r) })
+        : svg('rect', {
+            x: num(x - r),
+            y: num(y - r),
+            width: num(2 * r),
+            height: num(2 * r),
+            rx: num(0.3 * u),
+          });
+    mark.setAttribute('fill', symbol.fill);
+    mark.setAttribute('stroke', COLOURS.halo);
+    mark.setAttribute('stroke-width', num(0.3 * u));
+    mark.dataset['wayfinding'] = 'place';
+    map.append(mark);
+    if (symbol.glyph !== '') {
+      const glyph = svg('text', {
+        x: num(x),
+        y: num(y),
+        fill: COLOURS.halo,
+        'font-size': num((symbol.glyph.length > 2 ? 1.1 : 1.9) * u),
+        'font-weight': '700',
+        'text-anchor': 'middle',
+        'dominant-baseline': 'central',
+        'aria-hidden': 'true',
+      });
+      glyph.textContent = symbol.glyph;
+      map.append(glyph);
+    }
+  }
+
+  // Labels: one each, beside its symbol (right, left, below, above); skipped when it would cover
+  // another or a symbol, and its symbol still shows. "You are here" is always drawn. Widths are
+  // estimated, not measured, so no label costs a layout.
+  const label = (
+    text: string,
+    [x, y]: [number, number],
+    style: { size: number; bold: boolean; gap: number; always: boolean },
+  ): void => {
+    const { size, gap } = style;
+    const w = Array.from(text).length * size * 0.58;
+    const h = size * 1.2;
+    const sides = [
+      { anchor: 'start', tx: x + gap, ty: y, rect: { x: x + gap, y: y - h / 2, w, h } },
+      { anchor: 'end', tx: x - gap, ty: y, rect: { x: x - gap - w, y: y - h / 2, w, h } },
+      { anchor: 'middle', tx: x, ty: y + gap + h / 2, rect: { x: x - w / 2, y: y + gap, w, h } },
+      {
+        anchor: 'middle',
+        tx: x,
+        ty: y - gap - h / 2,
+        rect: { x: x - w / 2, y: y - gap - h, w, h },
+      },
+    ];
+    const free = sides.find(
+      ({ rect }) =>
+        rect.x >= 0 &&
+        rect.x + w <= width &&
+        rect.y >= 0 &&
+        rect.y + h <= height &&
+        !placed.some((other) => overlaps(rect, other)),
+    );
+    const side = free ?? (style.always ? sides[2] : undefined);
+    if (side === undefined) return;
+    placed.push(side.rect);
+    const el = svg('text', {
+      x: num(side.tx),
+      y: num(side.ty),
+      fill: COLOURS.ink,
+      stroke: COLOURS.halo,
+      'stroke-width': num(0.45 * u),
+      'paint-order': 'stroke',
+      'stroke-linejoin': 'round',
+      'font-size': num(size),
+      'font-weight': style.bold ? '800' : '600',
+      'text-anchor': side.anchor,
+      'dominant-baseline': 'central',
+    });
+    el.textContent = text;
+    map.append(el);
+  };
+  if (hereOnLevel) {
+    const [x, y] = at(view.here.at);
+    const ring = 2.6 * u;
+    // The way the viewer faces is the top of the screen: a wedge from the mark towards it.
+    map.append(
+      svg('path', {
+        d: `M${num(x - 1.6 * u)} ${num(y - ring)}L${num(x)} ${num(y - ring - 3 * u)}L${num(x + 1.6 * u)} ${num(y - ring)}Z`,
+        fill: COLOURS.here,
+        stroke: COLOURS.halo,
+        'stroke-width': num(0.3 * u),
+      }),
+    );
+    const mark = svg('circle', {
+      cx: num(x),
+      cy: num(y),
+      r: num(ring),
+      fill: COLOURS.here,
+      stroke: COLOURS.halo,
+      'stroke-width': num(0.7 * u),
+    });
+    mark.dataset['wayfinding'] = 'here';
+    map.append(mark);
+    placed.push({ x: x - ring, y: y - ring - 3 * u, w: 2 * ring, h: 2 * ring + 3 * u });
+    label('You are here', [x, y], { size: 3.4 * u, bold: true, gap: ring + u, always: true });
+  }
+  const ranked = [...level.places]
+    .filter((place) => !(hereOnLevel && same(place.ref, view.here.ref)))
+    .sort((a, b) => labelRank(a) - labelRank(b));
+  for (const place of ranked) {
+    const r = symbolOf(place.kind).glyph === '' ? 1 * u : 1.7 * u;
+    label(cut(place.name, LABEL_MAX), at(place.at), {
+      size: 2.6 * u,
+      bold: false,
+      gap: r + 0.6 * u,
+      always: false,
+    });
+  }
+}
+
+/** One row of the directory. */
+function directoryRow(
+  row: WayfindingDirectoryRow,
+  levelName: string,
+  sizes: { row: number; detail: number; u: number },
+): HTMLDivElement {
+  const { u } = sizes;
+  const el = div({
+    display: 'grid',
+    'grid-template-columns': 'minmax(0, 1fr) auto auto',
+    'column-gap': px(1.5 * u),
+    'align-items': 'center',
+    padding: `${px(0.5 * u)} 0`,
+    'border-bottom': `${px(Math.max(1, 0.15 * u))} solid ${COLOURS.rule}`,
+  });
+  el.dataset['wayfinding'] = 'row';
+  const text = div({ 'min-width': '0' });
+  const nowrap = { 'white-space': 'nowrap', overflow: 'hidden' };
+  const name = isolated(
+    div({ ...nowrap, 'font-size': px(sizes.row), 'font-weight': '700' }),
+    cut(row.name, NAME_MAX),
+  );
+  name.dataset['wayfinding'] = 'name';
+  const detail = div({ ...nowrap, 'font-size': px(sizes.detail), color: COLOURS.panelSoft });
+  detail.dataset['wayfinding'] = 'detail';
+  detail.append(isolated(document.createElement('span'), cut(levelName, NAME_MAX)));
+  if (row.walkMinutes !== null && row.stepFreeMinutes !== row.walkMinutes) {
+    const more =
+      row.stepFreeMinutes === null
+        ? ' · No step-free route'
+        : ` · Step-free ${String(row.stepFreeMinutes)} min`;
+    detail.append(document.createTextNode(more));
+  }
+  text.append(name, detail);
+  el.append(text);
+  if (row.walkMinutes !== null && row.arrowDegrees !== null) {
+    const step = ((Math.round(row.arrowDegrees / 45) % 8) + 8) % 8;
+    const arrow = svg('svg', {
+      viewBox: '-10 -10 20 20',
+      width: num(4 * u),
+      height: num(4 * u),
+      role: 'img',
+      'aria-label': ARROW_WORDS[step] ?? 'ahead',
+    });
+    arrow.dataset['wayfinding'] = 'arrow';
+    arrow.append(
+      svg('path', {
+        d: 'M0 -9L7 -1H2.5V9H-2.5V-1H-7Z',
+        fill: COLOURS.panelInk,
+        transform: `rotate(${String(step * 45)})`,
+      }),
+    );
+    el.append(arrow);
+  } else {
+    el.append(div({}));
+  }
+  const time = div(
+    { 'font-size': px(sizes.row), 'font-weight': '700', 'white-space': 'nowrap' },
+    row.walkMinutes === null ? 'No route' : `${String(row.walkMinutes)} min`,
+  );
+  time.dataset['wayfinding'] = 'time';
+  el.append(time);
+  return el;
+}
+
+/** A small symbol of a kind of place, as the map draws it, for a heading of the directory. */
+function symbolMark(kind: string, side: number): SVGSVGElement {
+  const look = symbolOf(kind);
+  const mark = svg('svg', {
+    viewBox: '-10 -10 20 20',
+    width: num(side),
+    height: num(side),
+    'aria-hidden': 'true',
+  });
+  mark.dataset['wayfinding'] = 'symbol';
+  const paint = { fill: look.fill, stroke: COLOURS.panelInk, 'stroke-width': '1.5' };
+  mark.append(
+    look.shape === 'circle'
+      ? svg('circle', { cx: '0', cy: '0', r: '9', ...paint })
+      : svg('rect', { x: '-9', y: '-9', width: '18', height: '18', rx: '2', ...paint }),
+  );
+  if (look.glyph !== '') {
+    const glyph = svg('text', {
+      x: '0',
+      y: '0',
+      fill: COLOURS.halo,
+      'font-size': look.glyph.length > 2 ? '6' : '11',
+      'font-weight': '700',
+      'text-anchor': 'middle',
+      'dominant-baseline': 'central',
+    });
+    glyph.textContent = look.glyph;
+    mark.append(glyph);
+  }
+  return mark;
+}
+
+/**
+ * The heading of a group of rows: a category with its swatch and its name, or, for places with
+ * no category, a kind with its symbol and its name. Never a colour or a symbol alone.
+ */
+function groupHeading(row: WayfindingDirectoryRow, size: number, u: number): HTMLDivElement {
+  const el = div({
+    display: 'flex',
+    'align-items': 'center',
+    gap: px(u),
+    padding: `${px(0.9 * u)} 0 ${px(0.2 * u)}`,
+    'font-size': px(size),
+    'font-weight': '800',
+  });
+  if (row.category === null) {
+    el.dataset['wayfinding'] = 'kind';
+    el.append(
+      symbolMark(row.kind, 2.8 * u),
+      document.createTextNode(lookup(KIND_NAMES, row.kind, OTHER_NAME)),
+    );
+    return el;
+  }
+  el.dataset['wayfinding'] = 'category';
+  const swatch = div({
+    width: px(2.6 * u),
+    height: px(2.6 * u),
+    flex: 'none',
+    'background-color': lookup(CATEGORY_FILLS, row.category, OTHER_FILL),
+    border: `${px(Math.max(1, 0.25 * u))} solid ${COLOURS.panelInk}`,
+    'box-sizing': 'border-box',
+  });
+  swatch.dataset['wayfinding'] = 'swatch';
+  el.append(swatch, document.createTextNode(lookup(CATEGORY_NAMES, row.category, OTHER_NAME)));
+  return el;
+}
+
+/** What rows share a heading: their category, or for those with none, their kind. */
+const groupOf = (row: WayfindingDirectoryRow): string => row.category ?? `kind ${row.kind}`;
+
+/** A row to measure a heading by when the directory has none. */
+const SAMPLE_ROW: WayfindingDirectoryRow = {
+  ref: 'sample',
+  name: '',
+  kind: 'shop',
+  category: 'fashion',
+  level: '',
+  walkMinutes: null,
+  stepFreeMinutes: null,
+  arrowDegrees: null,
+};
+
+/** A page of the directory: the rows it shows, and whether each opens with its heading. */
+type Page = { row: number; heading: boolean }[];
+
+/**
+ * Draws a wayfinding screen into a new root element that fills its container (which must be
+ * positioned), sized from its own box. A screen that cannot be shown says so, and only that.
+ */
+export function renderWayfinding(
+  screen: WayfindingScreen,
+  env: WayfindingEnv,
+  show: WayfindingShow = {},
+): AppView {
+  const root = div({
+    position: 'absolute',
+    inset: '0',
+    overflow: 'hidden',
+    'background-color': COLOURS.ground,
+    color: COLOURS.ink,
+    'font-family': FONT,
+    'line-height': '1.2',
+    'font-variant-numeric': 'tabular-nums',
+  });
+  const hereLevel = screen.ok
+    ? screen.view.levels.find((l) => same(l.ref, screen.view.here.level))
+    : undefined;
+  if (!screen.ok || hereLevel === undefined) {
+    cannotShow(root);
+    return {
+      element: root,
+      ready: Promise.resolve(),
+      dispose: () => undefined,
+      setPage: () => undefined,
+    };
+  }
+  try {
+    return drawScreen(root, screen.view, hereLevel, env, show);
+  } catch {
+    // A fault of the drawing itself (a code too long for a QR code, say): the plain state.
+    root.replaceChildren();
+    cannotShow(root);
+    return {
+      element: root,
+      ready: Promise.resolve(),
+      dispose: () => undefined,
+      setPage: () => undefined,
+    };
+  }
+}
+
+/** The screen itself, once the view has the level of "You are here". May throw while it builds. */
+function drawScreen(
+  root: HTMLDivElement,
+  view: WayfindingScreenView,
+  hereLevel: WayfindingScreenLevel,
+  env: WayfindingEnv,
+  show: WayfindingShow,
+): AppView {
+  const requested = show.level ?? null;
+  const level =
+    (requested === null ? undefined : view.levels.find((l) => same(l.ref, requested))) ?? hereLevel;
+  const levelNames = new Map(view.levels.map((l) => [wayfindingRefKey(l.ref), l.name]));
+
+  const mapBox = div({ position: 'absolute', overflow: 'hidden' });
+  const map = svg('svg', { preserveAspectRatio: 'xMidYMid meet' });
+  map.dataset['wayfinding'] = 'map';
+  setStyles(map, {
+    position: 'absolute',
+    inset: '0',
+    width: '100%',
+    height: '100%',
+    display: 'block',
+  });
+  const title = isolated(
+    div({
+      position: 'absolute',
+      'font-weight': '800',
+      'white-space': 'nowrap',
+      overflow: 'hidden',
+      'background-color': COLOURS.halo,
+      'border-radius': '0.2em',
+      'box-sizing': 'border-box',
+    }),
+    cut(level.name, NAME_MAX),
+  );
+  title.dataset['wayfinding'] = 'level';
+  mapBox.append(map, title);
+
+  const panel = div({
+    position: 'absolute',
+    display: 'flex',
+    'flex-direction': 'column',
+    'box-sizing': 'border-box',
+    'background-color': COLOURS.panel,
+    color: COLOURS.panelInk,
+  });
+  panel.dataset['wayfinding'] = 'directory';
+  const heading = div({ 'font-weight': '800', flex: 'none' }, 'Directory');
+  const list = div({ flex: '1', 'min-height': '0', overflow: 'hidden' });
+  // Its line is kept when it is empty, so the list's height does not change with it.
+  const pageMark = div({
+    flex: 'none',
+    color: COLOURS.panelSoft,
+    'text-align': 'end',
+    'min-height': '1.2em',
+  });
+  pageMark.dataset['wayfinding'] = 'page';
+  const foot = div({ flex: 'none', display: 'flex', 'align-items': 'center' });
+  panel.append(heading, list, pageMark);
+  if (view.directoryNotListed > 0) {
+    const where = view.code === null ? 'not listed' : 'on the map on your phone';
+    panel.append(
+      div(
+        { flex: 'none', color: COLOURS.panelSoft },
+        `${String(view.directoryNotListed)} more places ${where}`,
+      ),
+    );
+  }
+  let code: SVGSVGElement | null = null;
+  if (view.code !== null) {
+    const { size, d } = qrPath(view.code);
+    const outer = String(size + 8);
+    // Black on white with a 4-module quiet zone, as the QR app draws it: inverted codes do not scan.
+    code = svg('svg', {
+      viewBox: `-4 -4 ${outer} ${outer}`,
+      'shape-rendering': 'crispEdges',
+      'aria-hidden': 'true',
+    });
+    code.dataset['wayfinding'] = 'code';
+    code.append(
+      svg('rect', { x: '-4', y: '-4', width: outer, height: outer, fill: '#ffffff' }),
+      svg('path', { d, fill: '#000000' }),
+    );
+    setStyles(code, { flex: 'none', display: 'block' });
+    foot.append(code, div({ 'font-weight': '700' }, 'Scan for the way on your phone'));
+    panel.append(foot);
+  }
+  root.append(mapBox, panel);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let fade: Animation | null = null;
+  let disposed = false;
+
+  function layout(width: number, height: number): void {
+    clearTimeout(timer);
+    fade?.cancel();
+    const u = Math.min(width, height) / 100;
+    const wide = width >= 1.15 * height;
+    const mapW = wide ? Math.round(width * 0.62) : width;
+    const mapH = wide ? height : Math.round(height * 0.58);
+    setStyles(mapBox, { left: '0', top: '0', width: px(mapW), height: px(mapH) });
+    setStyles(panel, {
+      left: px(wide ? mapW : 0),
+      top: px(wide ? 0 : mapH),
+      width: px(wide ? width - mapW : width),
+      height: px(wide ? height : height - mapH),
+      padding: px(3 * u),
+      gap: px(u),
+    });
+    const titleSize = 4.5 * u;
+    setStyles(title, {
+      left: px(2 * u),
+      top: px(2 * u),
+      'max-width': px(mapW - 4 * u),
+      'font-size': px(titleSize),
+      padding: `${px(0.3 * u)} ${px(1.2 * u)}`,
+    });
+    drawMap(map, view, level, show.route ?? null, {
+      width: mapW,
+      height: mapH,
+      top: 2 * u + titleSize * 1.2 + 0.6 * u,
+      u,
+    });
+
+    heading.style.setProperty('font-size', px(4 * u));
+    pageMark.style.setProperty('font-size', px(2.6 * u));
+    if (code !== null) {
+      const innerW = (wide ? width - mapW : width) - 6 * u;
+      const side = Math.min(0.4 * innerW, 0.22 * (wide ? height : height - mapH));
+      setStyles(code, { width: px(side), height: px(side) });
+      setStyles(foot, { gap: px(2 * u), 'font-size': px(2.8 * u) });
+    }
+    const sizes = { row: 3.2 * u, detail: 2.4 * u, u };
+    const rows = view.directory.map((row) =>
+      directoryRow(row, levelNames.get(wayfindingRefKey(row.level)) ?? '', sizes),
+    );
+    // Measured once, in a column, then cut into pages that fit the list's height.
+    const sample = groupHeading(view.directory[0] ?? SAMPLE_ROW, 2.8 * u, u);
+    list.replaceChildren(sample, ...rows);
+    const headingH = sample.offsetHeight;
+    const heights = rows.map((el) => el.offsetHeight);
+    const room = list.clientHeight;
+    const pages: Page[] = [];
+    let page: Page = [];
+    let used = 0;
+    let last: string | null = null;
+    view.directory.forEach((row, index) => {
+      const rowH = heights[index] ?? 0;
+      let opens = groupOf(row) !== last;
+      if (page.length > 0 && used + (opens ? headingH : 0) + rowH > room) {
+        pages.push(page);
+        page = [];
+        used = 0;
+        opens = true;
+      }
+      page.push({ row: index, heading: opens });
+      used += (opens ? headingH : 0) + rowH;
+      last = groupOf(row);
+    });
+    if (page.length > 0) pages.push(page);
+
+    const showPage = (n: number, animate: boolean): void => {
+      const shown = pages[n] ?? [];
+      list.replaceChildren(
+        ...shown.flatMap(({ row, heading: opens }) => {
+          const el = rows[row];
+          const entry = view.directory[row];
+          if (el === undefined || entry === undefined) return [];
+          return opens ? [groupHeading(entry, 2.8 * u, u), el] : [el];
+        }),
+      );
+      pageMark.textContent = pages.length > 1 ? `${String(n + 1)} / ${String(pages.length)}` : '';
+      if (animate && !env.reducedMotion) {
+        fade = list.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: FADE_MS,
+          easing: 'ease-out',
+        });
+      }
+      if (pages.length > 1) {
+        timer = setTimeout(
+          () => {
+            if (!disposed) showPage((n + 1) % pages.length, true);
+          },
+          PAGE_BASE_MS + PAGE_PER_ROW_MS * shown.length,
+        );
+      }
+    };
+    if (pages.length === 0) {
+      list.replaceChildren(
+        div({ color: COLOURS.panelSoft, 'font-size': px(sizes.row) }, 'No places are listed.'),
+      );
+      pageMark.textContent = '';
+      return;
+    }
+    showPage(0, false);
+  }
+
+  let resolveReady!: () => void;
+  const ready = new Promise<void>((resolve) => (resolveReady = resolve));
+  const observer = new ResizeObserver(() => {
+    const { clientWidth, clientHeight } = root;
+    if (clientWidth === 0 || clientHeight === 0 || disposed) return;
+    try {
+      layout(clientWidth, clientHeight);
+    } catch {
+      // A fault while laying out: stop, and show the plain state rather than half a screen.
+      disposed = true;
+      clearTimeout(timer);
+      fade?.cancel();
+      observer.disconnect();
+      root.replaceChildren();
+      cannotShow(root);
+    }
+    resolveReady();
+  });
+  observer.observe(root);
+
+  return {
+    element: root,
+    ready,
+    dispose() {
+      disposed = true;
+      clearTimeout(timer);
+      fade?.cancel();
+      observer.disconnect();
+    },
+    // The directory's own paging is the screen's; the portal's page control is for the Directory app.
+    setPage: () => undefined,
+  };
+}

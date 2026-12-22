@@ -269,6 +269,9 @@
       "table public.publication_asset": {
         "privileges": ["INSERT", "SELECT"]
       },
+      "table public.publication_map_asset": {
+        "privileges": ["INSERT", "SELECT"]
+      },
       "table public.schedule": {
         "privileges": [
           "DELETE",

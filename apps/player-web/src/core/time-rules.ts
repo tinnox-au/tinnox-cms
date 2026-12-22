@@ -94,12 +94,13 @@ export function playableIndexes(
   const covering = schedule === null ? [] : coveringAt(schedule, local);
   for (const candidate of [...covering, 0]) {
     if (candidate !== 0 && skipSlices.has(candidate)) continue;
-    // Apps have no availability window; working hours above apply to them too.
+    // Apps and maps have no availability window; working hours above apply to them too.
     const playable = indexesOf(candidate).filter((index) => {
       const asset = manifest.assets[index];
       return (
         asset !== undefined &&
         (asset.kind === 'app' ||
+          asset.kind === 'wayfinding' ||
           ((asset.availableFrom ?? '') <= local.stamp &&
             (asset.availableUntil === null || local.stamp < asset.availableUntil)))
       );

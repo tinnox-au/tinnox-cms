@@ -67,7 +67,9 @@ describe('PlaylistsPage: duplicating a playlist that holds a web page (CMS-18)',
     );
     const screen = await render(
       <AuthenticatedProvider
-        session={sessionFor('editor', { features: { webPages: false, wayfinding: false } })}
+        session={sessionFor('editor', {
+          features: { webPages: false, wayfinding: false, directory: true },
+        })}
       >
         <ToastProvider>
           <PushContext value={PUSH}>

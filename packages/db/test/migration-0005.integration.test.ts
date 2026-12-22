@@ -571,6 +571,8 @@ describe('forced row-level security after migration 0005', () => {
         'playlist_item',
         'publication',
         'publication_asset',
+        // 0030, applied with the rest.
+        'publication_map_asset',
         // 0009, applied with the rest.
         'schedule',
         'schedule_event',

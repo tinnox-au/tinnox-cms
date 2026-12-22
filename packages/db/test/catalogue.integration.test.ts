@@ -1254,6 +1254,36 @@ describe('[B4] tenant tables', () => {
          VALUES ($1, current_date, $2, 1)`,
         [link.rows[0]?.id, org.orgId],
       );
+      // A version 7 publication of that version with its map row (0030), as the push writes
+      // them: in one transaction, the manifest carrying the stored document's size and hash.
+      const publicationId = randomUUID();
+      await arrange.query(
+        `INSERT INTO publication (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
+         SELECT $1::uuid, $2, $3::uuid, $4,
+                jsonb_build_object(
+                  'schemaVersion', 7, 'publicationId', $1::uuid::text, 'displayId', $3::uuid::text,
+                  'assets', jsonb_build_array(jsonb_build_object(
+                    'kind', 'wayfinding',
+                    'map', jsonb_build_object(
+                      'assetId', v.id::text, 'bytes', v.public_bytes,
+                      'sha256', encode(v.public_sha256, 'hex'))))),
+                $5, $6
+         FROM wayfinding_map_version v WHERE v.id = $7`,
+        [
+          publicationId,
+          org.orgId,
+          org.displayId,
+          org.playlistId,
+          `catalogue-${publicationId}`,
+          org.membershipId,
+          version.rows[0]?.id,
+        ],
+      );
+      await arrange.query(
+        `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
+         VALUES ($1, 0, $2, $3)`,
+        [publicationId, org.orgId, version.rows[0]?.id],
+      );
       await arrange.query('COMMIT');
     } catch (error) {
       await arrange.query('ROLLBACK');

@@ -106,7 +106,7 @@ function serve(
 function frame(role: Role, on: boolean, element: ReactNode, at: string) {
   return (
     <AuthenticatedProvider
-      session={sessionFor(role, { features: { webPages: false, wayfinding: on } })}
+      session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
     >
       <ToastProvider>
         <MemoryRouter initialEntries={[at]}>

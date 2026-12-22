@@ -5,6 +5,7 @@ import {
   type DisplayDto,
   type MediaDto,
   type PlaylistDto,
+  type WayfindingAppDto,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
@@ -539,6 +540,46 @@ describe('playlist draft', () => {
     ]);
     const bad = validateDraft(updateItem(draft, 'new', { durationText: '0' }), DEFAULT_LIMITS);
     expect(!bad.ok && bad.errors.items['new']).toBe('Must be at least 1 s.');
+  });
+
+  it('keeps a map item in place with its time, saves it as an app item, and is dirty only when retimed', () => {
+    const map: WayfindingAppDto = {
+      id: ID(4),
+      name: 'Foyer map',
+      description: null,
+      mapId: ID(8),
+      hereRef: 'entrance',
+      facingDegrees: 90,
+      categories: [],
+      linkId: null,
+      usageCount: 1,
+      createdAt: T,
+      updatedAt: T,
+    };
+    const saved: PlaylistDto = {
+      ...playlist(),
+      items: [
+        { id: ID(7), position: 1, appId: map.id, durationMs: 45_000, wayfindingApp: map },
+        { id: ID(5), position: 0, appId: app(3).id, durationMs: 15_000, app: app(3) },
+      ],
+    };
+    const draft = draftFromPlaylist(saved);
+    expect(draft.items[1]).toMatchObject({
+      source: 'wayfinding',
+      key: ID(7),
+      wayfindingApp: map,
+      durationText: '45',
+    });
+    expect(itemRefId(draft.items[1]!)).toBe(map.id);
+    expect(isDirty(draft, saved)).toBe(false);
+    expect(isDirty(updateItem(draft, ID(7), { durationText: '50' }), saved)).toBe(true);
+    expect(isDirty(updateItem(draft, ID(7), { fit: 'cover' }), saved)).toBe(false);
+    const result = validateDraft(draft, DEFAULT_LIMITS);
+    expect(result.ok && result.value.items).toEqual([
+      { appId: app(3).id, durationMs: 15_000 },
+      { appId: map.id, durationMs: 45_000 },
+    ]);
+    expect(draftLoopMs(draft, DEFAULT_LIMITS)).toBe(60_000);
   });
 
   it('allows an empty draft to be saved', () => {

@@ -1,30 +1,16 @@
-# Semantic SAST, report-only (SAST plan Phase 0 step 1). CodeQL reads the TypeScript and
-# JavaScript sources as they are (build-mode none) and traces data from an HTTP request across
-# modules and helpers, which the lint's local rules cannot. Every pull request and push to main
-# runs three stock queries: SQL text, file paths and request destinations built from request data
-# (.github/codeql/targeted.yml). It also runs TINNOX's own queries (.github/codeql/queries, SAST
-# plan Phase 1), for flows the stock ones do not see, and their tests. Once a week, and when run by
-# hand, it runs the whole
-# security-extended suite on main for discovery (.github/codeql/discovery.yml). The two upload
+# Semantic SAST's discovery run (SAST plan Phase 0 step 1). Once a week on main, and when run by
+# hand, CodeQL reads the TypeScript and JavaScript sources as they are (build-mode none) and runs
+# the whole security-extended suite (.github/codeql/discovery.yml), for triage. Its results are
+# code scanning alerts in the Security tab, under their own category, and each run's SARIF file,
+# kept 14 days. It blocks nothing.
+#
+# The targeted queries, CodeQL's and TINNOX's own, run on every pull request and push to main in
+# the Semantic SAST job of .github/workflows/ci.yml (SAST plan step 7), held against the expiring
+# baseline and with their tests. Deploy's guard requires that job green on main; the two upload
 # under separate categories, so neither closes the other's alerts.
-#
-# The targeted run is then held against the expiring baseline, docs/security/sast-baseline.json
-# (npm run check:sast, plan step 2). It fails on a result without an entry, an entry past its
-# date or matching no result, a CodeQL error or warning, a rule that did not run, or a missing
-# SARIF file, so a broken scan never reads as green. A dismissal in the Security tab does not
-# count.
-#
-# Report-only: no ruleset requires it, and Deploy's guard reads ci.yml only, so it stays out of
-# ci.yml until its findings are triaged and a subset is promoted to a required job (plan step 7).
-# Until then a red run blocks nothing. Its results are code scanning alerts in the Security tab,
-# and each run's SARIF file, kept 14 days.
-name: Semantic SAST
+name: Semantic SAST discovery
 
 on:
-  pull_request:
-  push:
-    branches: [main]
-    paths-ignore: ['STATUS.md']
   # Mondays at 06:17 in Sydney during daylight saving (19:17 UTC on Sundays; 05:17 in winter),
   # off the top of the hour, when GitHub delays scheduled runs the most.
   schedule:
@@ -34,14 +20,9 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels its older run; every other run has a group of its own.
-concurrency:
-  group: sast-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
 jobs:
   codeql:
-    name: CodeQL (report-only)
+    name: CodeQL discovery (report-only)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -52,55 +33,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The weekly and hand-started runs discover; a pull request or a push to main runs the three
-      # targeted queries. The event name is read from the environment, not written into the shell.
-      - name: Choose the queries
-        id: queries
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
-            echo "config=./.github/codeql/discovery.yml" >> "$GITHUB_OUTPUT"
-            echo "category=/sast/discovery" >> "$GITHUB_OUTPUT"
-          else
-            echo "config=./.github/codeql/targeted.yml" >> "$GITHUB_OUTPUT"
-            echo "category=/sast/targeted" >> "$GITHUB_OUTPUT"
-          fi
-      - id: init
-        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: javascript-typescript
           build-mode: none
-          config-file: ${{ steps.queries.outputs.config }}
+          config-file: ./.github/codeql/discovery.yml
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          category: ${{ steps.queries.outputs.category }}
+          category: /sast/discovery
           output: sarif
-      # The run's SARIF file, which check:sast reads below. It lists each rule that ran and each
-      # result with its data flow.
       - name: Keep the SARIF file
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sast-sarif-${{ github.run_attempt }}
+          name: sast-discovery-sarif-${{ github.run_attempt }}
           path: sarif/
           if-no-files-found: warn
           retention-days: 14
-      # The expiring baseline, on the targeted run only: the discovery run is for triage.
-      - if: ${{ steps.queries.outputs.category == '/sast/targeted' }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - if: ${{ steps.queries.outputs.category == '/sast/targeted' }}
-        run: npm ci
-      - name: Hold the results against the baseline
-        if: ${{ steps.queries.outputs.category == '/sast/targeted' }}
-        run: npm run check:sast -- sarif/javascript.sarif
-      # Each TINNOX query on its planted flows (.github/codeql/queries/test): a query that stops
-      # seeing its flow, after a CodeQL update say, fails here instead of reading as no finding.
-      - name: Test TINNOX's queries
-        if: ${{ !cancelled() && steps.queries.outputs.category == '/sast/targeted' }}
-        env:
-          CODEQL: ${{ steps.init.outputs.codeql-path }}
-        run: '"$CODEQL" test run .github/codeql/queries/test'

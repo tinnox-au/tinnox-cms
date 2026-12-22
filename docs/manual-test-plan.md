@@ -599,9 +599,11 @@ Open **Layouts**.
 
 ### T12.2 The editor and preview
 
-- [ ] The **Zones** card shows **Band height (%)** at 15 with the hint about the content area, then two fieldsets **Main zone** and **Band**, each with a Playlist select and an **Open playlist** link.
+- [ ] The **Zones** card shows two fieldsets **Main zone** and **Band**, then **Band height (%)** at 15 with the hint about the content area. Each fieldset has a Playlist select, an **Open playlist** link, four edges (**Left**, **Right**, **Top**, **Bottom**, in per cent) and a size line, and an **Actions for …** button beside it. **Undo** and **Redo** sit in the Preview card's header.
 - [ ] The **Preview** card draws two outlined boxes on a landscape frame, labelled "Main zone: Main loop" and "Band: Ticker band". **Preview on** switches to Portrait and to `Reception TV`.
-- [ ] Set Band height to `4`: the preview says "Enter a band height from 5 to 50 to see the zones." Press **Save**: the field shows "Enter a whole number from 5 to 50." and nothing is saved. Set `25`: the band grows in the preview. Set it back to `15`.
+- [ ] Set Band height to `4`: the preview keeps the last valid zones. Press **Save**: the field shows "Enter a whole number from 5 to 50." and nothing is saved. Set `25`: the band grows in the preview. Set it back to `15`.
+- [ ] Type `33.33` in the band's **Top**: the Band height field goes and the band is called **Zone 2**; set the main zone's **Bottom** to `33.33` too and the size lines read 100 × 66.67 % and 100 × 33.33 %. From the main zone's actions choose **Split into columns** (a third zone appears, focus on its Playlist select), choose a playlist for it, then **Remove zone** on it, then **Undo**: the third zone comes back with its playlist. Press **Undo** until the band is at 15 % again: Band height comes back.
+- [ ] Type `90` in the band's **Top** and leave the field: a black gap opens under the main zone. **Actions for Zone 2** shows **Fill width** disabled with "No gap on either side"; choose **Fill height**: Top reads `85` again, the gap closes, focus is back on the actions button, and Band height comes back at 15. Both Fill items are now disabled. **Undo** brings the gap back.
 - [ ] Set Band height to `30` and **Save**: toast "Layout saved" with the detail "Screens that use it show Changes waiting until you push."
 
 ### T12.3 Assign and push the layout

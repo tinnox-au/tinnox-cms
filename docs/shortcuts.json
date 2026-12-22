@@ -424,12 +424,14 @@
     {
       "id": "SH-44",
       "path": "apps/portal/src/lib/layouts.ts",
-      "hash": "f5704577596c",
-      "what": "The layout editor offers one preset (a bottom band).",
-      "why": "It covers the layout the client asked for first; the API accepts any valid zone set.",
-      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "hash": "bbcfc3b1096f",
+      "what": "The layout editor offers one preset (a bottom band); other zones are sized by hand.",
+      "why": "It covers the layout the client asked for first; every zone's edges can be set by number and the API accepts any valid zone set.",
+      "acceptedBy": "Michael, 2026-12-22 chat (\"I approve\"), recorded as the answer to the layout canvas editor plan's question 2 (docs/portal-v2/layout-canvas-editor-plan.md:966)",
+      "owner": "Michael",
+      "acceptedOn": "2026-12-22",
       "source": "docs/portal-v2/stage-b.md:2615",
-      "removedBy": "Add numeric x, y, width and height fields per zone and top and side presets when the client asks (question 1)."
+      "removedBy": "Add top and side presets and a template gallery when the client asks (question 1)."
     },
     {
       "id": "SH-45",
@@ -738,6 +740,16 @@
       "acceptedBy": "unowned: built in CMS-18 step 3 and listed in docs/portal-v2/stage-c-web-pages.md section 9.3; no person has accepted it yet, for Michael at the step 3 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:460",
       "removedBy": "Carry the public suffix list (or a setting that names the domains) if TINNOX ever serves from a shared hosting suffix the rule does not know."
+    },
+    {
+      "id": "SH-81",
+      "path": "packages/app-render/src/directory-layout.ts",
+      "hash": "7cec958340fc",
+      "what": "The Directory app's readability floor is 1/40 of the box's short side (27 px on 1080), not the 1/12 of the other apps; nobody has looked at it on a real screen.",
+      "why": "At 1/12 a tenant board of about 23 lines does not fit a portrait screen, so a directory has a floor of its own (decision Q5 a of the Directory plan, CMS-142). Rows that do not fit at the floor go to further pages, and a name too long at the floor is cut and reported through `overflow`, so the floor only bounds how small text may get. The share is one named constant.",
+      "acceptedBy": "unowned: built in CMS-142 slice 3a on 2026-12-21. Michael chose a floor of its own, set after a look on a real screen (Q5 a of the Directory app plan), not this number; no person has accepted it yet, for Michael after the screen check",
+      "source": "packages/app-render/src/directory-layout.ts:11",
+      "removedBy": "Look at a directory at the floor on a real screen at a lobby's viewing distance, try 1/32 as well, and set the constant; planned after the floor is checked on a real portrait screen at viewing distance (plan section 12)."
     }
   ],
   "exclusions": [

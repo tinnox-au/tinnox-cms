@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { AppContentSchema } from './app.ts';
+import {
+  AppContentSchema,
+  ClockSettingsSchema,
+  CountdownSettingsSchema,
+  DateSettingsSchema,
+  QrSettingsSchema,
+  TextSettingsSchema,
+  TickerSettingsSchema,
+} from './app.ts';
 import {
   CanvasSchema,
   contentRectProblem,
@@ -22,6 +30,7 @@ import {
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { checkScheduleRule, scheduleRuleShape } from './schedule.ts';
+import { ManifestWayfindingItemSchema, type ManifestWayfindingItem } from './wayfinding-screen.ts';
 import { StoredWebAddressSchema, WebPageWidthSchema } from './web-page.ts';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
@@ -30,6 +39,7 @@ export const MANIFEST_SCHEMA_VERSION_V3 = 3;
 export const MANIFEST_SCHEMA_VERSION_V4 = 4;
 export const MANIFEST_SCHEMA_VERSION_V5 = 5;
 export const MANIFEST_SCHEMA_VERSION_V6 = 6;
+export const MANIFEST_SCHEMA_VERSION_V7 = 7;
 
 /**
  * The kinds and types of a manifest's media assets, frozen with player 0.1.0 and the same in every
@@ -182,22 +192,47 @@ const manifestV2Object = manifestV1Object
 export const ManifestV2Schema = manifestV2Object.superRefine(checkManifestV2Body);
 export type ManifestV2 = z.infer<typeof ManifestV2Schema>;
 
+const manifestAppItemFields = {
+  kind: z.literal('app'),
+  appId: AppIdSchema,
+  durationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs),
+};
+
 /**
  * A built-in app in the play list. Carries a copy of the app's content, not a
  * reference, so the player needs nothing else. No `assetId` on purpose: an app
- * is not media and never gets a download URL.
+ * is not media and never gets a download URL. Its content is every app type of today
+ * (`AppContentSchema`), so it is the item of the newest version only; versions 3 to 6 have
+ * `ManifestAppItemV3Schema`.
  */
 export const ManifestAppItemSchema = z
-  .object({
-    kind: z.literal('app'),
-    appId: AppIdSchema,
-    durationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs),
-    content: AppContentSchema,
-  })
+  .object({ ...manifestAppItemFields, content: AppContentSchema })
   .strict();
 export type ManifestAppItem = z.infer<typeof ManifestAppItemSchema>;
 
-export const ManifestItemV3Schema = z.union([ManifestAssetV2Schema, ManifestAppItemSchema]);
+/**
+ * What an app item of versions 3 to 6 shows: the six app types those versions were released
+ * with. Frozen, and written out so that a type added to `AppContentSchema` does not reach a
+ * version whose released players refuse it as `malformed`; a new type is a new manifest
+ * version. Held by manifest-frozen-apps.test.ts. The settings schemas are shared with
+ * `AppContentSchema`: a change to one of those six is a change to these versions.
+ */
+export const ManifestAppContentV3Schema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('clock'), settings: ClockSettingsSchema }).strict(),
+  z.object({ type: z.literal('date'), settings: DateSettingsSchema }).strict(),
+  z.object({ type: z.literal('countdown'), settings: CountdownSettingsSchema }).strict(),
+  z.object({ type: z.literal('ticker'), settings: TickerSettingsSchema }).strict(),
+  z.object({ type: z.literal('qr'), settings: QrSettingsSchema }).strict(),
+  z.object({ type: z.literal('text'), settings: TextSettingsSchema }).strict(),
+]);
+
+/** The app item of versions 3 to 6, and of a player's stored record. Frozen. */
+export const ManifestAppItemV3Schema = z
+  .object({ ...manifestAppItemFields, content: ManifestAppContentV3Schema })
+  .strict();
+export type ManifestAppItemV3 = z.infer<typeof ManifestAppItemV3Schema>;
+
+export const ManifestItemV3Schema = z.union([ManifestAssetV2Schema, ManifestAppItemV3Schema]);
 export type ManifestItemV3 = z.infer<typeof ManifestItemV3Schema>;
 
 /**
@@ -432,7 +467,7 @@ export type ManifestWebItem = z.infer<typeof ManifestWebItemSchema>;
 
 export const ManifestItemV6Schema = z.union([
   ManifestAssetV2Schema,
-  ManifestAppItemSchema,
+  ManifestAppItemV3Schema,
   ManifestWebItemSchema,
 ]);
 export type ManifestItemV6 = z.infer<typeof ManifestItemV6Schema>;
@@ -480,7 +515,35 @@ export const ManifestV6Schema = manifestV2Object
   .superRefine(checkManifestV6Body);
 export type ManifestV6 = z.infer<typeof ManifestV6Schema>;
 
-export type ManifestItem = ManifestAssetV1 | ManifestAssetV2 | ManifestAppItem | ManifestWebItem;
+export const ManifestItemV7Schema = z.union([
+  ManifestAssetV2Schema,
+  ManifestAppItemSchema,
+  ManifestWebItemSchema,
+  ManifestWayfindingItemSchema,
+]);
+export type ManifestItemV7 = z.infer<typeof ManifestItemV7Schema>;
+
+/**
+ * Manifest version 7 (docs/wayfinding-plan.md section 6.5): version 6 with one more item kind,
+ * `wayfinding`, a map drawn by the screen (./wayfinding-screen.ts), and one more app type,
+ * `directory` (CMS-142, ./directory.ts). Written exactly when an item of the publication is a
+ * wayfinding item or a directory app; every other screen keeps getting versions 1 to 6. A
+ * released player that does not know 7 reports `manifest_unsupported_version` and keeps its last
+ * content.
+ */
+export const ManifestV7Schema = manifestV2Object
+  .extend({
+    schemaVersion: z.literal(MANIFEST_SCHEMA_VERSION_V7),
+    assets: z.array(ManifestItemV7Schema).min(1).max(ABSOLUTE.maxPlaylistItems),
+    schedule: ManifestScheduleSchema.optional(),
+    zones: z.array(ManifestZoneSchema).min(2).max(ABSOLUTE.maxLayoutZones).optional(),
+  })
+  .strict()
+  .superRefine(checkManifestV6Body);
+export type ManifestV7 = z.infer<typeof ManifestV7Schema>;
+
+export type ManifestItem =
+  ManifestAssetV1 | ManifestAssetV2 | ManifestAppItem | ManifestWebItem | ManifestWayfindingItem;
 
 /**
  * True for an image or video item, false for an app or a web item. A positive test, so an item
@@ -500,6 +563,11 @@ export function isWebItem(item: ManifestItem): item is ManifestWebItem {
   return item.kind === 'web';
 }
 
+/** True for a wayfinding item (manifest version 7). */
+export function isWayfindingItem(item: ManifestItem): item is ManifestWayfindingItem {
+  return item.kind === 'wayfinding';
+}
+
 /** A file a manifest names: what a player downloads, stores and checks. */
 export interface ManifestFile {
   readonly assetId: string;
@@ -509,8 +577,9 @@ export interface ManifestFile {
 }
 
 /**
- * The files one item names: a media item's own, a web item's fallback image, none for an app or
- * a web item without a fallback. For the download list, the storage total and the checks of
+ * The media files one item names: a media item's own, a web item's fallback image, none for an
+ * app or a web item without a fallback. A wayfinding item names none: its map is not a media
+ * file and has no media type (`item.map`, ./wayfinding-screen.ts). For the download list, the storage total and the checks of
  * repeated assets, so a fallback image is fetched and verified as any other asset.
  */
 export function manifestItemFiles(item: ManifestItem): ManifestFile[] {
@@ -526,6 +595,7 @@ export const ManifestSchema = z.discriminatedUnion('schemaVersion', [
   ManifestV4Schema,
   ManifestV5Schema,
   ManifestV6Schema,
+  ManifestV7Schema,
 ]);
 export type Manifest = z.infer<typeof ManifestSchema>;
 
@@ -544,13 +614,21 @@ export const ManifestBeforeV6Schema = z.discriminatedUnion('schemaVersion', [
 export type ManifestBeforeV6 = z.infer<typeof ManifestBeforeV6Schema>;
 
 /**
- * The manifest in a player's stored records: every version, 6 with its web items included
+ * The manifest in a player's stored records: versions 1 to 6, 6 with its web items included
  * (stored-state level 2). The browser player stores what it parses. The device stores a version
  * only once the level its supervisor writes holds it (`DEVICE_STORED_MANIFEST_VERSION`, 6 since
  * release 0.9.0): a new version is read for one release before it is written, so that a
- * rollback never finds a record it cannot read.
+ * rollback never finds a record it cannot read. Version 7 is not a stored format yet: the
+ * stored-state level that reads it comes with the player that draws maps (wayfinding step 3.3).
  */
-export const StoredManifestSchema: z.ZodType<Manifest> = ManifestSchema;
+export const StoredManifestSchema: z.ZodType<Manifest> = z.discriminatedUnion('schemaVersion', [
+  ManifestV1Schema,
+  ManifestV2Schema,
+  ManifestV3Schema,
+  ManifestV4Schema,
+  ManifestV5Schema,
+  ManifestV6Schema,
+]);
 
 /** Playback facts of any manifest; version 1 carries the defaults. */
 export function manifestV2Facts(m: Manifest): {
@@ -580,6 +658,7 @@ function manifestRuns(m: Manifest): readonly ManifestSchedulePlaylist[] | null {
     case MANIFEST_SCHEMA_VERSION_V5:
       return m.zones;
     case MANIFEST_SCHEMA_VERSION_V6:
+    case MANIFEST_SCHEMA_VERSION_V7:
       return m.schedule?.playlists ?? m.zones ?? null;
     case MANIFEST_SCHEMA_VERSION:
     case MANIFEST_SCHEMA_VERSION_V2:
@@ -618,35 +697,47 @@ export function manifestPlaylists(m: Manifest): ManifestPlaylistSlice[] {
 
 /**
  * The zones of any manifest, each as a manifest a player can play on its own, so player code
- * has no version branches. Versions 1 to 4, and 6 without zones, give `[m]`, the same object.
+ * has no version branches. Versions 1 to 4, and 6 and 7 without zones, give `[m]`, the same object.
  * Version 5 gives one version 3 view per zone: the zone's run of `assets`, the zone's transition
  * and shuffle, and the zone's rectangle as the content rectangle; every other field is copied
- * from `m`. Version 6 with zones gives one version 6 view per zone in the same way, with no
- * `zones` (a zone may hold web items, which version 3 cannot). Built on the player; never stored
+ * from `m`. Versions 6 and 7 with zones give one view of their own version per zone in the same
+ * way, with no `zones` (a zone may hold web or wayfinding items, which version 3 cannot). Built on the player; never stored
  * or sent.
  */
+/** A zone's view of a version 6 or 7 manifest, without its items: the zone's own facts over `m`'s. */
+function zoneFacts(m: ManifestV6 | ManifestV7, zone: ManifestZone) {
+  return {
+    publicationId: m.publicationId,
+    displayId: m.displayId,
+    createdAt: m.createdAt,
+    canvas: m.canvas,
+    contentRect: zone.rect,
+    muted: m.muted,
+    timeZone: m.timeZone,
+    transition: zone.transition,
+    shuffle: zone.shuffle,
+    rotation: m.rotation,
+    workingHours: m.workingHours,
+  };
+}
+
 export function manifestZones(m: Manifest): Exclude<Manifest, ManifestV5>[] {
   if (m.schemaVersion === MANIFEST_SCHEMA_VERSION_V6) {
     if (m.zones === undefined) return [m];
     let from = 0;
     return m.zones.map((zone): ManifestV6 => {
-      const view: ManifestV6 = {
-        schemaVersion: MANIFEST_SCHEMA_VERSION_V6,
-        publicationId: m.publicationId,
-        displayId: m.displayId,
-        createdAt: m.createdAt,
-        canvas: m.canvas,
-        contentRect: zone.rect,
-        muted: m.muted,
-        timeZone: m.timeZone,
-        transition: zone.transition,
-        shuffle: zone.shuffle,
-        rotation: m.rotation,
-        workingHours: m.workingHours,
-        assets: m.assets.slice(from, from + zone.count),
-      };
+      const assets = m.assets.slice(from, from + zone.count);
       from += zone.count;
-      return view;
+      return { schemaVersion: MANIFEST_SCHEMA_VERSION_V6, ...zoneFacts(m, zone), assets };
+    });
+  }
+  if (m.schemaVersion === MANIFEST_SCHEMA_VERSION_V7) {
+    if (m.zones === undefined) return [m];
+    let from = 0;
+    return m.zones.map((zone): ManifestV7 => {
+      const assets = m.assets.slice(from, from + zone.count);
+      from += zone.count;
+      return { schemaVersion: MANIFEST_SCHEMA_VERSION_V7, ...zoneFacts(m, zone), assets };
     });
   }
   if (m.schemaVersion !== MANIFEST_SCHEMA_VERSION_V5) return [m];
@@ -680,6 +771,7 @@ export const MANIFEST_VERSIONS = [
   MANIFEST_SCHEMA_VERSION_V4,
   MANIFEST_SCHEMA_VERSION_V5,
   MANIFEST_SCHEMA_VERSION_V6,
+  MANIFEST_SCHEMA_VERSION_V7,
 ] as const;
 export type ManifestVersion = (typeof MANIFEST_VERSIONS)[number];
 
@@ -691,7 +783,7 @@ export type ManifestVersion = (typeof MANIFEST_VERSIONS)[number];
  */
 export function parseManifest(
   input: unknown,
-  highest: ManifestVersion = MANIFEST_SCHEMA_VERSION_V6,
+  highest: ManifestVersion = MANIFEST_SCHEMA_VERSION_V7,
 ):
   | { ok: true; manifest: Manifest }
   | { ok: false; reason: 'unsupported_version' | 'malformed'; message: string } {
@@ -715,7 +807,8 @@ export function parseManifest(
     | typeof ManifestV3Schema
     | typeof ManifestV4Schema
     | typeof ManifestV5Schema
-    | typeof ManifestV6Schema;
+    | typeof ManifestV6Schema
+    | typeof ManifestV7Schema;
   switch (version.data.schemaVersion) {
     case MANIFEST_SCHEMA_VERSION:
       schema = ManifestV1Schema;
@@ -734,6 +827,9 @@ export function parseManifest(
       break;
     case MANIFEST_SCHEMA_VERSION_V6:
       schema = ManifestV6Schema;
+      break;
+    case MANIFEST_SCHEMA_VERSION_V7:
+      schema = ManifestV7Schema;
       break;
     default:
       return unsupported();

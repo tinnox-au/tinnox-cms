@@ -1,5 +1,5 @@
 // The expiring baseline of Semantic SAST (SAST plan Phase 0 step 2). After the targeted CodeQL
-// run of .github/workflows/sast.yml, scripts/check-sast.ts holds its SARIF file against
+// run of .github/workflows/ci.yml, scripts/check-sast.ts holds its SARIF file against
 // docs/security/sast-baseline.json. The run is green only when CodeQL reports a clean run (the
 // run successful, no notification at warning or error level, and exactly the rules of
 // .github/codeql/targeted.yml ran), every result has an entry, and every entry is complete,
