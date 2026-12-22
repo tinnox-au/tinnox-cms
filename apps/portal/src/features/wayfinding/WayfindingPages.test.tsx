@@ -438,7 +438,7 @@ describe('import and publish', () => {
     await shows(places, 'Ground');
     await shows(places, 'Front gate');
     await shows(places, 'Visitor kiosk');
-    await expect.element(publish).not.toHaveTextContent('Plant room');
+    await expect.element(publish).not.toMatchTextContent(/Plant room/);
     await expect.element(publish.getByText(MAP.publicTitle)).toBeVisible();
     // Nothing can be sent until the sentence is confirmed.
     await expect
@@ -475,7 +475,7 @@ describe('import and publish', () => {
       .toHaveTextContent('2 places on 1 level, 1 path');
     // The places themselves are listed on this path too, and the hidden one is not.
     await shows(publish.getByTestId('wayfinding-publish-places'), 'Visitor kiosk');
-    await expect.element(publish).not.toHaveTextContent('Plant room');
+    await expect.element(publish).not.toMatchTextContent(/Plant room/);
     await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
     expect(api.getWayfindingVersionDocument).toHaveBeenCalledWith(
       MAP.id,
