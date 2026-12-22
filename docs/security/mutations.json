@@ -3095,8 +3095,8 @@
           "title": "[B19.5] the stored-state level"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "824b1bb3121bcbdb226390698e1dfc7b8dc2e004c038c90926f3450f8244159c"
+      "failedOn": "2026-12-23",
+      "digest": "9456ad380a79c43e505c8bcabb83c32d103dfec30db804577e092f9b3a9269ca"
     },
     {
       "id": "file-host-gets-authorization",
@@ -4775,8 +4775,8 @@
           "title": "[B19.5] the stored-state level"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "7e48ab95878d87dd69a3566518195968d1b7d9a9a40f962749fb61f723c2e779"
+      "failedOn": "2026-12-23",
+      "digest": "8eea4f4c0f458ba4fa4c2420659e810721a3178a41e7ecae5211122b5709b110"
     },
     {
       "id": "staging-map-unchecked",
