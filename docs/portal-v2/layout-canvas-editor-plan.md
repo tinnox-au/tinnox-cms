@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 3 are built. Questions 7 and 8 are open.
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are open.
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -285,10 +285,11 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 
 ### 4.15 Checks for each screen
 
-- The warning for the chosen shape stays (`LayoutPreview.tsx:108-119`). It is a polite live Banner in text, so a screen reader hears it.
+- The warning for the chosen shape stays (`LayoutPreview.tsx:108-119`). It is a polite live Banner in text, so a screen reader hears it. As built in slice 4, it moved from under the frame to the end of the Zones card, for the reason below: the preview now opens on a screen that uses the layout, so it can come and go while a Stepper is pressed.
 - On the canvas, a zone under 16 px on the chosen shape gets a hatch. That is a visual extra only: a zone label is hidden in a zone under 15 px tall (`layouts.css:195-200`). The text is in the zone's size line (4.6).
 - Slice 4 adds a warning Banner that names every screen that uses this layout and has a zone under 16 px. For example: "On Lobby · 192 × 96, the band is 192 × 5 px." The 16 px sentence follows, as today.
 - It uses the displays already loaded, so there is no new read.
+- As built, both warnings sit last in the Zones card, under the Band height field, the chosen shape's first, so their coming and going moves no control above them, as the Band height field's does under the zones.
 - Saving is not blocked. That keeps the default of client question 12: a thin band blocks that screen only (`stage-b.md:2850`).
 
 ### 4.16 Viewer and read-only
@@ -550,11 +551,12 @@ export function zoneAnnouncement(label: string, box: LayoutBox): string;
 /** The content areas of the screens whose assignedLayout is this layout, for leastSize (slice 1). */
 export function assignedAreas(displays: readonly Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>[], layoutId: string): readonly NamedArea[];
 
-// slice 4
+// slice 4 (as built: boxes are draftBoxes(draft), and a zone whose edges do not read, null, is left out)
+export interface ScreenZoneWarning { readonly screen: string; readonly label: string; readonly rect: Rect }
 export function assignedScreenWarnings(
-  displays: readonly Pick<DisplayDto, 'id' | 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>[],
-  layoutId: string, boxes: readonly LayoutBox[], labels: readonly string[],
-): readonly { readonly screen: string; readonly label: string; readonly rect: Rect }[];
+  displays: readonly Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>[],
+  layoutId: string, boxes: readonly (LayoutBox | null)[], labels: readonly string[],
+): readonly ScreenZoneWarning[];
 export function defaultShapeValue(displays: readonly Pick<DisplayDto, 'id' | 'assignedLayout'>[], layoutId: string): string;
 ```
 

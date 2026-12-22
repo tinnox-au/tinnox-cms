@@ -9,6 +9,7 @@ import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { previewShapes } from '../../lib/apps.ts';
+import { guidanceText, LAYOUT_ZONE_TOO_SMALL } from '../../lib/guidance.ts';
 import { leastSize, mergeTargets, overlapsOf, type Side } from '../../lib/layoutGeometry.ts';
 import {
   closed,
@@ -21,7 +22,9 @@ import {
 import {
   allBoxes,
   assignedAreas,
+  assignedScreenWarnings,
   BAND_PERCENT,
+  defaultShapeValue,
   draftBoxes,
   fillZone,
   layoutDraftFromDto,
@@ -44,6 +47,7 @@ import {
   zoneAnnouncement,
   zoneDraftOf,
   zoneEditOf,
+  zoneInSentence,
   zoneLabel,
   zoneSizeLine,
   zoneSizes,
@@ -156,9 +160,10 @@ function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): Layo
  * The editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7; the edges, the zone
  * actions and Undo of docs/portal-v2/layout-canvas-editor-plan.md, slice 1): the name and the
  * description, then 2 to 4 zones, each with a playlist and its four edges in per cent, beside a
- * preview of the zones on a screen shape; Cancel and Save in the header, Delete in its menu. A
- * zone's actions split it, fill its width or height (plan slice 3), make it the main zone or
- * remove it; Undo and Redo take back the zones (never the name or the description). While the
+ * preview of the zones on a screen shape (at first the first screen that uses the layout, plan
+ * slice 4); Cancel and Save in the header, Delete in its menu. A zone's actions split it,
+ * fill its width or height (plan slice 3), make it the main zone or remove it; Undo and Redo
+ * take back the zones (never the name or the description). While the
  * zones are the preset its band height has a field of its own. On the preview (plan slice 2) an editor selects a zone and drags its
  * inner edges, or the zone where it has room; one drag is one Undo step, recorded on release.
  * The pure rules (what changed, what is sent, the plain-words checks) are in `lib/layouts.ts`
@@ -192,7 +197,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     h: EMPTY_HISTORY,
   });
   const [announcement, setAnnouncement] = useState({ text: '', seq: 0 });
-  const [shapeValue, setShapeValue] = useState('landscape');
+  // Null: automatic, the first screen that uses the layout. Never saved.
+  const [shapeValue, setShapeValue] = useState<string | null>(null);
   // Page state, never saved: the main zone for an editor at the start, nothing for a Viewer.
   const [selectedAt, setSelected] = useState<number | null>(readOnly ? null : 0);
   const displays = useLoad(loadDisplays);
@@ -259,7 +265,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const displayList = displays.state.status === 'ready' ? displays.state.data : [];
   const shapes = previewShapes(displayList);
-  const option = shapes.find((candidate) => candidate.value === shapeValue) ?? shapes[0];
+  const shown = shapeValue ?? defaultShapeValue(displayList, saved.id);
+  const option = shapes.find((candidate) => candidate.value === shown) ?? shapes[0];
   // A gesture leaves no zone under 16 px on the chosen shape or on a screen that uses the layout.
   const least = leastSize([
     ...(option === undefined
@@ -281,6 +288,20 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const labels = draft.zones.map((_zone, index) => zoneLabel(index, preset));
   const boxes = draftBoxes(draft);
   const overlaps = overlapsOf(boxes);
+  const small =
+    option === undefined
+      ? []
+      : boxes.flatMap((box, index) => {
+          const size = box === null ? undefined : zoneSizes(option.shape, [box])[0];
+          return size?.tooSmall === true ? [{ index, rect: size.rect }] : [];
+        });
+  // The chosen screen is left out: the chosen shape's own warning names it.
+  const screenWarnings = assignedScreenWarnings(
+    displayList.filter((display) => display.id !== option?.value),
+    saved.id,
+    boxes,
+    labels,
+  );
   const selected = selectedAt === null ? null : Math.min(selectedAt, draft.zones.length - 1);
 
   const announce = (text: string) => {
@@ -916,6 +937,31 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                       />
                     )}
                   </Field>
+                </div>
+              )}
+              {/* Last, under the band height: the warnings come and go with the edges, and move no control above them. */}
+              {option !== undefined && small.length > 0 && (
+                <div data-testid="layout-preview-warning">
+                  <Banner tone="warn" live="polite">
+                    {small.map(({ index, rect }) => (
+                      <p key={index}>
+                        {`On ${option.label}, ${zoneInSentence(labels[index] ?? '')} is ${String(rect.width)} × ${String(rect.height)} px.`}{' '}
+                        {guidanceText(LAYOUT_ZONE_TOO_SMALL, !readOnly)}
+                      </p>
+                    ))}
+                  </Banner>
+                </div>
+              )}
+              {screenWarnings.length > 0 && (
+                <div data-testid="layout-screens-warning">
+                  <Banner tone="warn" live="polite">
+                    {screenWarnings.map(({ screen, label, rect }, index) => (
+                      <p key={index}>
+                        {`On ${screen}, ${zoneInSentence(label)} is ${String(rect.width)} × ${String(rect.height)} px.`}
+                      </p>
+                    ))}
+                    <p>{guidanceText(LAYOUT_ZONE_TOO_SMALL, !readOnly)}</p>
+                  </Banner>
                 </div>
               )}
             </div>

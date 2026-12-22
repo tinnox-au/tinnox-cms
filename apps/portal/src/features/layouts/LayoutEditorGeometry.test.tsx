@@ -1,7 +1,7 @@
 import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
@@ -23,6 +23,7 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
 });
 
 const T = '2026-12-13T03:00:00.000Z';
+const FRAME = { width: window.innerWidth, height: window.innerHeight };
 
 function summary(n: number): PortalPlaylistSummary {
   return {
@@ -80,8 +81,47 @@ function banded(top: number, updatedAt: string): LayoutDto {
   };
 }
 
-async function renderEditor(role: Role = 'editor', playlists = PLAYLISTS) {
-  listDisplays.mockResolvedValue([]);
+/** A screen of `width` × `height`, using the layout `layoutId` (none when null). */
+function display(n: number, width: number, height: number, layoutId: string | null): DisplayDto {
+  return {
+    id: ID(n),
+    siteId: ID(8),
+    name: `Screen ${String(n)}`,
+    description: null,
+    canvas: { width, height },
+    contentRect: null,
+    defaultFit: 'contain',
+    rotation: 0,
+    workingHours: null,
+    alertOfflineMinutes: 30,
+    alertBackOnline: true,
+    route: 'browser',
+    player: null,
+    tagIds: [],
+    assignedPlaylist: null,
+    assignedSchedule: null,
+    assignedLayout:
+      layoutId === null
+        ? null
+        : { id: layoutId, name: 'Foyer band', mainPlaylist: { id: ID(1), name: 'Playlist 1' } },
+    createdAt: T,
+    updatedAt: T,
+  };
+}
+
+/** Screen 1 does not use the layout; screens 2 (full HD) and 3 (a 192 × 96 LED) do. */
+const DISPLAYS = [
+  display(1, 192, 96, null),
+  display(2, 1920, 1080, LAYOUT.id),
+  display(3, 192, 96, LAYOUT.id),
+];
+
+async function renderEditor(
+  role: Role = 'editor',
+  playlists = PLAYLISTS,
+  displays: DisplayDto[] = [],
+) {
+  listDisplays.mockResolvedValue(displays);
   getLayout.mockResolvedValue(LAYOUT);
   const router = createMemoryRouter(
     [{ path: '/layouts/:id', element: <LayoutEditor initial={LAYOUT} playlists={playlists} /> }],
@@ -404,5 +444,100 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
         .element(screen.getByRole('menuitem', { name }))
         .toHaveAttribute('aria-disabled', 'true');
     }
+  });
+});
+
+describe('LayoutEditor: the screens that use the layout (layout canvas editor plan, slice 4)', () => {
+  const OTHER_SCREEN = 'layout-screens-warning';
+
+  it('names a screen that uses the layout where a zone is under 16 px, and follows the edges', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
+    const warning = screen.getByTestId(OTHER_SCREEN);
+    await expect
+      .element(warning.getByText('On Screen 3 · 192 × 96, the band is 192 × 14 px.'))
+      .toBeVisible();
+    await expect
+      .element(
+        warning.getByText(
+          'A zone needs at least 16 px each way, so screens of this shape cannot show this layout. Make it larger.',
+        ),
+      )
+      .toBeVisible();
+    // Screen 1 is as small but does not use the layout.
+    expect(warning.element().textContent).not.toContain('Screen 1');
+
+    const top = screen.getByTestId('layout-zone-1-top');
+    await userEvent.type(top, '{ArrowDown}');
+    await expect
+      .element(warning.getByText('On Screen 3 · 192 × 96, zone 2 is 192 × 15 px.'))
+      .toBeVisible();
+    await userEvent.type(top, '{ArrowDown}');
+    await expect.element(screen.getByTestId(OTHER_SCREEN)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'a screen that uses the layout', chosen: null, testId: OTHER_SCREEN },
+    { name: 'the chosen shape', chosen: 'Screen 3 · 192 × 96', testId: 'layout-preview-warning' },
+  ])(
+    'moves no zone control when the warning for $name comes or goes',
+    async ({ chosen, testId }) => {
+      // Tall enough that nothing scrolls: what moves on screen is the layout itself.
+      await page.viewport(FRAME.width, 4000);
+      try {
+        const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
+        if (chosen !== null) await screen.getByTestId('layout-preview-shape').selectOptions(chosen);
+        const band = screen.getByTestId('layout-band-percent');
+        const warning = screen.getByTestId(testId);
+        const top = screen.getByTestId('layout-zone-1-top');
+        await expect.element(warning).toBeVisible();
+        const at = top.element().getBoundingClientRect().top;
+        // 17 % of 96 px is 16 px: the warning goes, and comes back at 16 % (15 px).
+        await userEvent.type(band, '{ArrowUp}{ArrowUp}');
+        await expect.element(warning).not.toBeInTheDocument();
+        expect(top.element().getBoundingClientRect().top).toBe(at);
+        await userEvent.type(band, '{ArrowDown}');
+        await expect.element(warning).toBeVisible();
+        expect(top.element().getBoundingClientRect().top).toBe(at);
+      } finally {
+        await page.viewport(FRAME.width, FRAME.height);
+      }
+    },
+  );
+
+  it('opens on the first screen that uses the layout, keeps a choice in Preview on, and names a chosen screen once', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
+    const shape = screen.getByTestId('layout-preview-shape');
+    await expect.element(shape).toHaveValue(ID(2));
+
+    await shape.selectOptions('Screen 3 · 192 × 96');
+    await expect.element(shape).toHaveValue(ID(3));
+    await expect
+      .element(screen.getByTestId('layout-preview-warning'))
+      .toHaveTextContent(
+        'On Screen 3 · 192 × 96, the band is 192 × 14 px. A zone needs at least 16 px each way, so screens of this shape cannot show this layout. Make it larger.',
+      );
+    // Screen 2 is large enough, and screen 3 is named by the chosen shape's warning only.
+    await expect.element(screen.getByTestId(OTHER_SCREEN)).not.toBeInTheDocument();
+
+    await shape.selectOptions('Landscape 1920 × 1080');
+    await expect.element(shape).toHaveValue('landscape');
+    await expect.element(screen.getByTestId(OTHER_SCREEN)).toBeVisible();
+  });
+
+  it('gives a Viewer the fact and no instruction', async () => {
+    const screen = await renderEditor('viewer', PLAYLISTS, DISPLAYS);
+    const warning = screen.getByTestId(OTHER_SCREEN);
+    await expect
+      .element(warning.getByText('On Screen 3 · 192 × 96, the band is 192 × 14 px.'))
+      .toBeVisible();
+    await expect
+      .element(
+        warning.getByText(
+          'A zone needs at least 16 px each way, so screens of this shape cannot show this layout.',
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
+    expect(warning.element().textContent).not.toContain('Make it larger');
   });
 });

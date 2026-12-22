@@ -2,10 +2,10 @@ import type { LayoutBox } from '@tinnox/contracts';
 import { effectiveContentRect } from '@tinnox/domain';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
-import { guidanceText, LAYOUT_CANVAS_HINT, LAYOUT_ZONE_TOO_SMALL } from '../../lib/guidance.ts';
+import { guidanceText, LAYOUT_CANVAS_HINT } from '../../lib/guidance.ts';
 import { canMove, handleHitBox, handlesOf, overlapsOf } from '../../lib/layoutGeometry.ts';
-import { zoneInSentence, zoneSizes, zoneSizeSentence } from '../../lib/layouts.ts';
-import { Banner, Card, CardHeader, cssVars, cx, Field, Select, Truncate } from '../../ui/index.ts';
+import { zoneSizes, zoneSizeSentence } from '../../lib/layouts.ts';
+import { Card, CardHeader, cssVars, cx, Field, Select, Truncate } from '../../ui/index.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import type { ZoneDrag } from './useZoneDrag.ts';
 import './layouts.css';
@@ -29,7 +29,7 @@ export interface LayoutPreviewProps {
   readonly onShape: (value: string) => void;
   /** In the card's header: Undo and Redo for an editor. */
   readonly actions?: ReactNode;
-  /** The reader may change the layout: the too-small warning then says what to do, and the canvas marks and hint show. */
+  /** The reader may change the layout: the canvas marks and hint show. */
   readonly editable: boolean;
   /** The selected zone, outlined solid (the others dashed); null for a Viewer. */
   readonly selected: number | null;
@@ -96,9 +96,6 @@ export function LayoutPreview({
       : effectiveContentRect(shown.canvas, shown.contentRectOutOfBounds ? null : shown.contentRect);
   const sizes = boxes.map((box) =>
     shown === null || box === null ? null : (zoneSizes(shown, [box])[0] ?? null),
-  );
-  const small = sizes.flatMap((size, index) =>
-    size?.tooSmall === true ? [{ index, rect: size.rect }] : [],
   );
   const overlaps = overlapsOf(boxes);
   // Drags wait until every edge reads.
@@ -204,18 +201,6 @@ export function LayoutPreview({
           <p className="tx-layout-editor__help" data-testid="layout-preview-hint">
             {hint}
           </p>
-        )}
-        {option !== undefined && small.length > 0 && (
-          <div data-testid="layout-preview-warning">
-            <Banner tone="warn" live="polite">
-              {small.map(({ index, rect }) => (
-                <p key={index}>
-                  {`On ${option.label}, ${zoneInSentence(labels[index] ?? '')} is ${String(rect.width)} × ${String(rect.height)} px.`}{' '}
-                  {guidanceText(LAYOUT_ZONE_TOO_SMALL, editable)}
-                </p>
-              ))}
-            </Banner>
-          </div>
         )}
       </div>
     </Card>

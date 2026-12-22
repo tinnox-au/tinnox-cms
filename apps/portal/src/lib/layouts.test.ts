@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import type { CanvasPreviewShape } from './displayForm.ts';
 import {
   assignedAreas,
+  assignedScreenWarnings,
   BAND_PERCENT,
   bandLabel,
   bandPercentOf,
   bandPercentValue,
   bandZones,
   DEFAULT_LAYOUT_SORT,
+  defaultShapeValue,
   draftInputZones,
   fillZone,
   filterLayoutList,
@@ -685,6 +687,74 @@ describe('zone sizes', () => {
       { label: 'Lobby', area: { x: 0, y: 0, width: 1366, height: 768 } },
       { label: 'Bar', area: { x: 0, y: 0, width: 1920, height: 1080 } },
     ]);
+  });
+
+  it('names each zone under 16 px on a screen that uses the layout, screen by screen', () => {
+    const screen = (
+      name: string,
+      canvas: { width: number; height: number },
+      contentRect: CanvasPreviewShape['contentRect'],
+      layoutId: string | null,
+    ) => ({
+      name,
+      canvas,
+      contentRect,
+      assignedLayout:
+        layoutId === null
+          ? null
+          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+    });
+    const main = { x: 0, y: 0, width: 10_000, height: 8500 };
+    const band = { x: 0, y: 8500, width: 10_000, height: 1500 };
+    const led = { width: 192, height: 96 };
+    const displays = [
+      screen('Foyer', { width: 1920, height: 1080 }, null, ID(5)),
+      screen('Kitchen', led, null, ID(6)),
+      screen('Lobby', led, null, ID(5)),
+      // Its content rectangle lies outside the canvas, so the whole canvas counts.
+      screen('Bar', led, { x: 100, y: 0, width: 192, height: 96 }, ID(5)),
+      screen('Store', led, null, null),
+    ];
+    expect(assignedScreenWarnings(displays, ID(5), [main, band], ['Main zone', 'Band'])).toEqual([
+      { screen: 'Lobby · 192 × 96', label: 'Band', rect: { x: 0, y: 82, width: 192, height: 14 } },
+      { screen: 'Bar · 192 × 96', label: 'Band', rect: { x: 0, y: 82, width: 192, height: 14 } },
+    ]);
+    // A zone whose edges do not read is left out.
+    expect(assignedScreenWarnings(displays, ID(5), [main, null], ['Main zone', 'Zone 2'])).toEqual(
+      [],
+    );
+    // A band of 16 px on 192 × 96 is large enough.
+    const wider = { x: 0, y: 8300, width: 10_000, height: 1700 };
+    expect(
+      assignedScreenWarnings(
+        displays,
+        ID(5),
+        [{ ...main, height: 8300 }, wider],
+        ['Main zone', 'Band'],
+      ),
+    ).toEqual([]);
+    expect(assignedScreenWarnings(displays, ID(7), [main, band], ['Main zone', 'Band'])).toEqual(
+      [],
+    );
+  });
+
+  it('opens the preview on the first screen that uses the layout, otherwise Landscape', () => {
+    const using = (id: string, layoutId: string | null) => ({
+      id,
+      assignedLayout:
+        layoutId === null
+          ? null
+          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+    });
+    const displays = [
+      using(ID(1), null),
+      using(ID(2), ID(6)),
+      using(ID(3), ID(5)),
+      using(ID(4), ID(5)),
+    ];
+    expect(defaultShapeValue(displays, ID(5))).toBe(ID(3));
+    expect(defaultShapeValue(displays, ID(7))).toBe('landscape');
+    expect(defaultShapeValue([], ID(5))).toBe('landscape');
   });
 });
 

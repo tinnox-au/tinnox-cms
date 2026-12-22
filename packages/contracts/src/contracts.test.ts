@@ -1080,6 +1080,14 @@ describe('other request schemas', () => {
       expect(LoginQuerySchema.safeParse({ returnTo: bad }).success, bad).toBe(false);
     }
   });
+  it('takes prompt=login and no other prompt at sign-in', () => {
+    expect(LoginQuerySchema.safeParse({ prompt: 'login' }).success).toBe(true);
+    expect(LoginQuerySchema.safeParse({ prompt: 'login', returnTo: '/displays' }).success).toBe(
+      true,
+    );
+    for (const bad of ['none', 'consent', 'login consent', ''])
+      expect(LoginQuerySchema.safeParse({ prompt: bad }).success, bad).toBe(false);
+  });
   it('validates signed media URL parameters and worker results', () => {
     const q = { pub: U(2), reg: U(5), exp: '1794640000', sig: 'A'.repeat(43) };
     expect(MediaUrlQuerySchema.safeParse(q).success).toBe(true);

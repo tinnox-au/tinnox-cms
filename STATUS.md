@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 152
+next_id: 153
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -46,8 +46,6 @@ None.
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
-| CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
-| CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | proposed | - | 21 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
 
 ## To do
@@ -75,6 +73,7 @@ None.
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
+| CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
@@ -83,9 +82,9 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
-| CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-149 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | Michael 22 Dec | #272 | 22 Dec |
+| CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
+| CMS-152 | Layout editor: true save toast (plan question 8, option b) | Michael 22 Dec | #276 | 22 Dec |
 
 ## Done, last 14 days
 
@@ -93,11 +92,13 @@ None.
 |---|---|---|---|
 | CMS-151 | 22 Dec | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
 | CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
+| CMS-149 | 22 Dec | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | #272 |
 | CMS-147 | 22 Dec | Layout editor slice 3: Fill width and Fill height in a zone's actions menu (stacked on CMS-145) | #267 |
 | CMS-145 | 22 Dec | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | #266 |
 | CMS-144 | 22 Dec | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | #261 |
 | CMS-143 | 22 Dec | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
 | CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
+| CMS-136 | 22 Dec | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | #253 |
 | CMS-129 | 22 Dec | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | #242 |
 | CMS-141 | 21 Dec | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
 | CMS-140 | 21 Dec | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
@@ -566,6 +567,8 @@ from: CMS-110
 
 **Notes**
 - 18 Dec: Michael's decisions before phase 2 (W3, W4, W8, W11, W17, W10's test name) are recorded in the plan's section 14.8, in pull request 211, open. Phase 2 waits on his go.
+- 22 Dec: test now has its map host for releases (stack tinnox-cms-test updated, api/MAP_ORIGIN set). Left: DNS A record for map.test.tinnox-one.com.au (Michael).
+- 22 Dec: DNS A record for map.test.tinnox-one.com.au added at GoDaddy; it resolves to the test server.
 
 ### CMS-113
 from: CMS-112
@@ -596,6 +599,7 @@ from: CMS-112
 - 22 Dec: PR 259 (the Wayfinding app's routes) is merged. Step 3.1's last slice (a playlist takes a map, the push writes it into manifest version 7, the player downloads it; maps in one zone of a layout, Michael 22 Dec) is up for review as PR 262 with its Opus review and fixes; not merged.
 - 22 Dec: PR 265 (step 3.2) is open: prepareWayfindingScreenV2 in packages/domain, renderWayfinding in packages/app-render (contracts only, plan 6.9), the portal preview component, and record 14.21. Fable reviews how map text reaches the page.
 - 22 Dec: Step 3.3 in PR #270: player reads manifest v7, downloads/checks/keeps/draws maps offline, directory plays in v7, map play records; first device release of stored-state level 3 (reads 3, writes 2, still takes v6); record 14.22.
+- 22 Dec: Step 3.4 open as PR 274; plan 14.23.
 
 ### CMS-118
 from: CMS-112
@@ -695,8 +699,11 @@ check:board ran in the pull request's quality job in branch mode and passed; eve
 **Notes**
 - 21 Dec: Merged is not done: Cognito side untested. Next: update tinnox-cms-test-identity from the PR's template, run verify-identity.sh test, try both resets with a throwaway account (infra/aws/README.md section 9). The one-day expiry takes a day to show.
 - 21 Dec: Test pool trial 21 Dec: stack updated, verify passes, both resets work with a throwaway account (results in infra/aws/README.md section 9). Left: the one-day expiry (try the temporary password after 22 Dec evening), delete the throwaway account, check the portal guide once released.
-- 22 Dec: 22 Dec: day-old temporary password refused on the test pool (expired, must be reset by an administrator); throwaway account deleted. Left: see the guide on test after release; residual decision.
+- 22 Dec: day-old temporary password refused on the test pool (expired, must be reset by an administrator); throwaway account deleted. Left: see the guide on test after release; residual decision.
 - 22 Dec: RES-147 registered for the one-day mailbox window (accepted by Michael); PR set to merge when CI is green. Left: Deploy to test, then see the guide on the sign-in page.
+
+**Evidence**
+Released to test 22 Dec; Trouble signing in? seen open on app.test in dark mode; expiry and both resets tried on the test pool; RES-147 registered
 
 ### CMS-137
 
@@ -768,6 +775,9 @@ from: CMS-143
 ### CMS-149
 from: CMS-147
 
+**Evidence**
+PR #272 merged to main 22 Dec; typecheck, lint, docs checks, unit and layout component tests green
+
 ### CMS-150
 
 **Evidence**
@@ -777,3 +787,6 @@ Read back from GitHub after the change: the ruleset on main lists the shipped-im
 
 **Evidence**
 npm run review:change prints the plan and its tests guard the AGENTS.md headings and package.json scripts it names; every check green
+
+### CMS-152
+from: CMS-149

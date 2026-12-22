@@ -198,6 +198,21 @@ describe('signing in again after the sessions were ended', () => {
     return { preAuth: preAuth ?? '', state: idp.state };
   }
 
+  it('asks the provider for a new sign-in only when the login link says prompt=login (CMS-138)', async () => {
+    const plain = await fetch(`${t.url}/api/auth/login`, { redirect: 'manual' });
+    expect(plain.status).toBe(303);
+    expect(idp.begins.at(-1)?.reauthenticate).not.toBe(true);
+
+    const forced = await fetch(`${t.url}/api/auth/login?prompt=login&returnTo=%2Fscreens`, {
+      redirect: 'manual',
+    });
+    expect(forced.status).toBe(303);
+    expect(idp.begins.at(-1)).toEqual({ reauthenticate: true });
+
+    const other = await fetch(`${t.url}/api/auth/login?prompt=none`, { redirect: 'manual' });
+    expect(other.status).toBe(400);
+  });
+
   /** The provider's redirect back to the callback, with the browser's cookies. */
   function callback(
     login: { preAuth: string; state: string },
