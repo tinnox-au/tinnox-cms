@@ -1034,7 +1034,7 @@ For each:
 
 **8. The save toast.**
 
-**Answered 2026-12-22 by Michael: (b), softened to the house sentence.** Michael asked to follow Fable 5.2's recommendation. The detail is now "Nothing changes on a screen until you push.", as the playlist editor says (`PlaylistEditor.tsx:116`). It is true after every save. Option (c) would still be wrong after an edit saved and saved back, and for a screen that is Not pushed yet, Blocked or Parked, because push state compares with the manifest last pushed (`packages/domain/src/push.ts`). The schedule editor keeps the old sentence (`ScheduleEditor.tsx:154`).
+**Answered 2026-12-22 by Michael: (b), softened to the house sentence.** Michael asked to follow Fable 5.2's recommendation. The detail is now "Nothing changes on a screen until you push.", as the playlist editor says (`PlaylistEditor.tsx:116`). It is true after every save. Option (c) would still be wrong after an edit saved and saved back, and for a screen that is Not pushed yet, Blocked or Parked, because push state compares with the manifest last pushed (`packages/domain/src/push.ts`). The schedule editor's toast, which had the same sentence, was changed to match (`ScheduleEditor.tsx:154`).
 
 It says screens "show Changes waiting until you push" (`LayoutEditor.tsx:133`). That is untrue for an edit that rounds to the same pixels (risk 9).
 

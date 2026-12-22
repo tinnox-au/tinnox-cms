@@ -146,12 +146,12 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
         schedule,
         sent.draft.events.map((event) => event.key),
       ),
-    // Screens that use it now differ from what they were pushed, also when the page was left.
+    // What is waiting to be pushed may have changed, also when the page was left.
     onSavedAnywhere: push.refresh,
     onSaved: (schedule) => {
       setSaved(schedule);
       toast.success('Schedule saved', {
-        detail: 'Screens that use it show Changes waiting until you push.',
+        detail: 'Nothing changes on a screen until you push.',
       });
     },
     onFailed: (error, sent) => {
