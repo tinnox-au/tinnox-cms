@@ -77,7 +77,6 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-142 | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | Michael 21 Dec | - | 21 Dec |
-| CMS-144 | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
@@ -87,6 +86,7 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
+| CMS-144 | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | Michael 22 Dec | #261 | 22 Dec |
 
 ## Done, last 14 days
 
