@@ -250,7 +250,7 @@ Found while writing this sheet. None stops the sitting if you know it.
 3. **No soak length is written** for the first release. One day is proposed.
 4. **There is no list of used sequences.** Read the bucket and the device.
 5. **No document says which `--min-sequence` to give.** The two values in 1.3 and 1.4 are proposals.
-6. **The built-in release.** A new test image built with `TINNOX_FACTORY_SEQUENCE=<n1>` from the first release's commit would make the first release the last way back (`infra/player-image/README.md` sections 2, 3 and 19.1). It means flashing and pairing the Pi again.
+6. **The built-in release.** A new test image built from the first release's commit would have a built-in release that can read the new storage (`infra/player-image/README.md` sections 2, 3 and 19.1). Give it a `TINNOX_FACTORY_SEQUENCE` of its own, above `<n1>` and below `<n2>`, because one number must never name two releases. It means flashing and pairing the Pi again, just before 1.4, step 3. No document describes this order; it is worked out from the design's rules and has not been tried.
 7. **The staff tool does not check the order of the two releases.** It moves a channel to the second even when a screen never ran the first, and the refusal shows only in the device's own log.
 8. **The staff tool does not compare the hash with the file host.** A wrong hash makes every device refuse the release, and the only cure is the next number.
 9. **A push does not check a screen's player.** The portal lets you push a map to a screen that cannot show it.
