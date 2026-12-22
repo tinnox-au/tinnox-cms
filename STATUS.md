@@ -748,6 +748,7 @@ from: CMS-143
 
 **Notes**
 - 22 Dec: 22 Dec: PR #269 fixes alerts 1 (js/redos) and 29 (js/remote-property-injection); the other 27 are dismissed in code scanning with a reason each; none promoted. Alerts 1 and 29 close on the first discovery run on main after the merge.
+- 22 Dec: 22 Dec: the relay fix for alert 29 is dropped from PR #269, since fetcher/relay.ts is frozen into the device image; alert 29 is dismissed, to be fixed with the next fetcher change. PR #269 now fixes alert 1 only; it closes on the first discovery run on main after the merge.
 
 ### CMS-149
 from: CMS-147
