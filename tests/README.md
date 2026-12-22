@@ -80,7 +80,7 @@ follow and no control they may not use (SCR-18 to SCR-20; `judgeViewerStep` in
 `scripts/lib/viewer-wording.ts`): no sentence of the visible text may open with a word of
 `INSTRUCTION_WORDS` unless `VIEWER_WORDING_ALLOWED` in the spec accepts that sentence on that
 page with a reason, no enabled button, link or menu item it shows may open with one of
-`CONTROL_WORDS` (those words and "New"), and no field may be open to typing or choosing unless
+`CONTROL_WORDS` (those words and more; see `packages/domain/src/viewer-wording.ts`), and no field may be open to typing or choosing unless
 `VIEWER_PAGE_CONTROLS` in the spec names it for that page (searches, sorts and filters). It
 judges what is drawn, and a closed menu's items are not: of the menus a Viewer can open, it
 opens the row menu of Settings, Tags (other menus are not opened yet). The walk also opens the

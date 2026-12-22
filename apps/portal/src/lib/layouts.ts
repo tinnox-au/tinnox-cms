@@ -23,6 +23,7 @@ import { effectiveContentRect, zoneRect } from '@tinnox/domain';
 import type { CanvasPreviewShape } from './displayForm.ts';
 import {
   boxOfEdges,
+  fillBox,
   merged,
   overlapsOf,
   percentText,
@@ -282,6 +283,19 @@ export function mainFirst(draft: LayoutDraft, index: number): LayoutDraft {
     ...draft,
     bandPercent: null,
     zones: [zone, ...draft.zones.filter((_zone, at) => at !== index)],
+  });
+}
+
+/** Zone `index` grown across its width or height to its neighbours or the border; only its text is rewritten. Null when edges do not read or nothing would change. */
+export function fillZone(draft: LayoutDraft, index: number, axis: 'x' | 'y'): LayoutDraft | null {
+  const boxes = allBoxes(draft);
+  const zone = draft.zones[index];
+  const box = boxes === null ? null : fillBox(boxes, index, axis);
+  if (box === null || zone === undefined) return null;
+  return withPresetDerived({
+    ...draft,
+    bandPercent: null,
+    zones: draft.zones.with(index, zoneDraftOf(box, zone.playlistId)),
   });
 }
 

@@ -617,3 +617,26 @@ export function dragged(
       ),
   );
 }
+
+// Slice 3: Fill (plan section 4.7).
+
+/**
+ * Zone `index` grown on `axis` (4.7): each edge moved outward until it meets a neighbour or the
+ * border, by `room`, so a zone it already overlaps is no obstacle and it overlaps no other zone.
+ * Growing only, so no least size applies. Null when nothing would change.
+ */
+export function fillBox(
+  boxes: readonly LayoutBox[],
+  index: number,
+  axis: 'x' | 'y',
+): LayoutBox | null {
+  const box = boxes[index];
+  if (box === undefined) return null;
+  const [back, ahead] = SIDES[axis];
+  const less = room(boxes, index, back, () => true);
+  const more = room(boxes, index, ahead, () => true);
+  if (less === 0 && more === 0) return null;
+  return axis === 'x'
+    ? { ...box, x: box.x - less, width: box.width + less + more }
+    : { ...box, y: box.y - less, height: box.height + less + more };
+}
