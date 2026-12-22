@@ -28,7 +28,7 @@
 // off the handle before it is called (`const { query } = tx`, `tx.query.bind(tx)`,
 // `tx.query.call(tx, text)`, `tx.query.apply(tx, [text])`). Semantic SAST's tinnox/sql-text
 // traces request data into the statement past `as never` and a query taken off its handle,
-// report-only until SAST plan step 7.
+// a required check of ci.yml (SAST plan step 7).
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from '@typescript-eslint/utils';
 import { createRule } from './create-rule.ts';
 import { brandReader } from './typed.ts';

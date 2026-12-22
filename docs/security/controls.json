@@ -713,7 +713,61 @@
       "threats": [],
       "proof": "none",
       "owner": "TINNOX (control matrix section 5)",
-      "reason": "No static or dynamic analysis and no independent review; the negative tests are those of B1 to B17"
+      "reason": "No dynamic analysis and no independent review; the static analysis is S20.1 to S20.6, and the negative tests are those of B1 to B17"
+    },
+    {
+      "id": "S20.1",
+      "title": "Semantic SAST in CI: no request data traced across modules into SQL text, a file path or a request's destination (CodeQL's js/sql-injection, js/path-injection, js/request-forgery) outside the expiring baseline",
+      "threats": [
+        "T2"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.2",
+      "title": "Semantic SAST in CI: a player supervisor request goes only where its configuration says, never to a destination from a network answer or an unchecked fetcher request (tinnox/player-request-destination)",
+      "threats": [
+        "T8",
+        "T18"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.3",
+      "title": "Semantic SAST in CI: no upload name, request data or parser output in the arguments of ffprobe, ffmpeg, pdfinfo or pdftoppm (tinnox/media-tool-argument)",
+      "threats": [
+        "T1"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.4",
+      "title": "Semantic SAST in CI: no request data in the statement given to a handle's query, through another module, a forged SqlFragment or a query taken off its handle (tinnox/sql-text)",
+      "threats": [
+        "T2"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.5",
+      "title": "Semantic SAST in CI: no upload name, request data or network-answer name in an object key or a file path in place of a generated or checked one (tinnox/storage-path)",
+      "threats": [
+        "T2",
+        "T18"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.6",
+      "title": "Semantic SAST in CI: each TINNOX query still reports its planted flows, so a CodeQL update cannot silence one",
+      "threats": [],
+      "proof": "ci-step",
+      "step": "\"$CODEQL\" test run .github/codeql/queries/test"
     },
     {
       "id": "S21",
