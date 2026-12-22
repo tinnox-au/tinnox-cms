@@ -1237,3 +1237,32 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 **Still not verified.** Nothing here ran on a device: B28.4's checks on the Pi 5 wait for a device release that carries a map (section 14.22, step 3.5). The race tests set two requests against each other; three at once were not tried.
 
 **Review.** Fable 5.2, 23 December 2026, by reading the pull request; it ran nothing. No Critical, High, Medium or Low. Read: the control's row and its six parts in the register; the threat model's section 25 and the changed rows; every new mutation's change, the file it edits and the tests it names (28, each aimed at one promise: the guard trigger, the row's write, each lock, each judgement of a save and of a push, each header of the player's file route, each of the player's checks, text as text, the read of a map's screens); the frame of the race tests and their table of changes; the cross-organisation test's real push in place of the planted rows; and the player's fix (`WayfindingAppView.drawn`, asked after the item is ready). Found sound: no residual, allow-list entry, migration or grant was added; the one behaviour the race tests describe that is not a lock (a save reads the link without locking it) cannot put a revoked link's code on a screen, because the push locks and judges the link itself, and is written into the control's limits; it goes to Michael as a described limit, not as a residual. Not read line by line: each of the 20 race cases' bodies and the changed player tests. Unverified: the mutation runs themselves (recorded by the session), the whole integration suite and the end-to-end suite, which CI runs.
+
+### 14.25 Phase 3, step 3.5, first part: the run sheet for the sitting at the Pi (2026-12-23)
+
+**Written** (Opus 5.6, to the directing session's brief): `docs/wayfinding-step-3-5-run-sheet.md`, one document to follow at the bench: what must be true before, an early look with the browser player, the sitting in portrait and landscape, the measurements, the day's soak, the record to fill in, and what each bad result would mean. Documentation only: no code, test, version number or workflow changed, and no release was built, signed, numbered or offered. **Nothing in it was tried on a device.**
+
+**Read for it.** Sections 3.5, 5.6, 6.5 and 14.11 to 14.24 here; the release tool, its workflow (`.github/workflows/player-release.yml`) and its trust files' README; `docs/linux-player-update-design.md` sections 2, 7.3 and 14.2; `infra/aws/README.md` and its scripts; `infra/player-image/README.md`; the two earlier bench records (`docs/hardware-test-pi5-round-1.md`, `docs/bench-2026-12-13-cms18-web-pages.md`); the player's map code, the renderer and the portal's Wayfinding pages. The expected directory values were worked out by running `prepareWayfindingScreenV2` on the invented shopping centre's public part on a Mac.
+
+**Gaps found in how a release is cut, offered and soaked** (each is in the sheet's section 1.7, with the way it goes round it):
+
+1. The Player release workflow signs for production only. A test-site release is built and signed by hand on the Mac that holds the test key, and no single runbook has the steps; the sheet puts them together from four documents.
+2. The map's address needs the test site's stack updated from the current `infra/aws/environment.yml`, `bootstrap.sh` run again and then a Deploy. Section 14.16 says that 14.11 has the steps; it names the parts, with no order and no command for the stack's update. Without that update the site's release script stops (`MAP_HOST`).
+3. No document says how long the first release soaks. The written rule is only that it is confirmed on every screen of the channel. Proposed: one full day.
+4. No list of used sequences, and no rule for `--min-sequence`.
+5. The staff tool moves a channel to the second release even when a screen never ran the first; the device's refusal (`state_incompatible`) shows only in its own log.
+6. The bench Pi's image is older than level 3. After the second release its built-in release would start only in repair mode, unless it is flashed with an image built from the first release's commit.
+7. A push does not look at the screen's player (section 6.5, "Which players", still open).
+
+**Found by calculation, to be measured:**
+
+- **The directory needs longer than a map's usual time.** The invented map's 119 rows need about 170 s in landscape and 190 s in portrait. A map is added at 60 s, and each turn starts again at the first page, so by the code about two thirds of the directory would never be seen. The sheet uses 240 s.
+- **The code is small in portrait.** On a 24-inch monitor its pattern is about 40 mm in portrait and 54 mm in landscape. By the rule of ten times its side, a phone reads it from about 0.4 m and 0.5 m, and the gate asks for the distance where a person stands.
+
+**Cannot be taken with what exists** (the smallest way to take each is in the sheet, as a proposal, not built): the preparation's time on the TINNOX image, which writes no time down and has no developer tools; the read of a map near 8 MiB; anything of step 1.7 near its limits. The preparation can be timed on a stock Raspberry Pi OS on the same Pi.
+
+**The early look** uses a stock Raspberry Pi OS card and the Mac's own stack through an SSH tunnel, which makes it the Pi's `localhost`, or the test site over https once it is deployed. Plain `http` on the local network does not work: the service worker, Cache Storage and `crypto.subtle` need `https` or `localhost`. The TINNOX image cannot open it, and that stays so.
+
+**Unverified pending runtime.** Every command of the sheet; the black time of the switch with these releases; that the image's two font families have `→`, `♿` and `⇅`; that `fc-list` is on the image; the page counts and times of the directory; the code's size on the glass.
+
+**Checked.** `check:docs`. Prettier does not format Markdown in this repository (`.prettierignore`), so its check says nothing about these two files.
