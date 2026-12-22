@@ -276,6 +276,7 @@ from: CMS-32
 **Notes**
 - 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
 - 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job can meet the time limit of D14; D14 amended there (the End-to-end job now runs if: always() behind its parts). Whether the scheduled runs from before the parts count towards step 37 is Michael's call.
+- 23 Dec: 23 Dec: green first-attempt nightlies since the 19 Dec failure (all four copies failed): 20 and 21 Dec; no scheduled End-to-end run on 22 Dec. Before it, 13 green nights 6-18 Dec. Twenty in a row is not met yet.
 
 ### CMS-59
 from: CMS-42
