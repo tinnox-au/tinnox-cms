@@ -560,7 +560,7 @@ Read the current site time (player diagnostics, *Local time there*). Call the ne
 
 Expected:
 
-- [ ] Toast "Schedule saved" with the detail "Screens that use it show Changes waiting until you push."
+- [ ] Toast "Schedule saved" with the detail "Nothing changes on a screen until you push."
 - [ ] The schedule picker's description says screens need player 0.4.0 or later to play a schedule's events. Toast "Weekday schedule assigned".
 - [ ] The Content card now shows caption Schedule, `Weekday schedule`, "Default playlist: Main loop" and an **Open schedule** link. The preview caption says this is the default playlist of the schedule and events may show other playlists.
 - [ ] Before M: the player keeps playing `Main loop` (default). Player diagnostics *Schedule picks* reads "default playlist".
