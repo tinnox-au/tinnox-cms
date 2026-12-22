@@ -84,11 +84,16 @@ Resources:
       # Every user must use an authenticator app. No SMS and no e-mail codes.
       MfaConfiguration: 'ON'
       EnabledMfas: [SOFTWARE_TOKEN_MFA]
-      # A forgotten password or a lost authenticator is reset by TINNOX staff, as the
-      # runbook says, not by a link sent to the user.
+      # A forgotten password is reset by the person, with a code Cognito sends to their
+      # verified e-mail address ("Forgot your password?" on the sign-in pages). That
+      # resets the password only: the authenticator stays, so the mailbox alone signs
+      # nobody in. A lost authenticator is reset by TINNOX staff, together with the
+      # password, as the runbook says (docs/security/operations-and-release-checklist.md
+      # section 7). This setting can
+      # be changed on an existing pool.
       AccountRecoverySetting:
         RecoveryMechanisms:
-          - { Name: admin_only, Priority: 1 }
+          - { Name: verified_email, Priority: 1 }
       # Length over character classes, as the development realm: the second factor is
       # required for everyone.
       Policies:
@@ -98,8 +103,13 @@ Resources:
           RequireUppercase: false
           RequireNumbers: false
           RequireSymbols: false
-          TemporaryPasswordValidityDays: 3
-      # Invitations come from Cognito's own sender in this Region, at most 50 a day.
+          # One day (Michael, 21 December 2026): a temporary password is e-mailed at the
+          # invitation and again when staff reset a lost authenticator, and until it is
+          # used the mailbox alone is the way in. Unused after a day it stops working and
+          # staff send another.
+          TemporaryPasswordValidityDays: 1
+      # Invitations and password-reset codes come from Cognito's own sender in this
+      # Region, at most 50 a day in all.
       EmailConfiguration:
         EmailSendingAccount: COGNITO_DEFAULT
 
