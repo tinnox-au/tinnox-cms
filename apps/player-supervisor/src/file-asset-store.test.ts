@@ -2,6 +2,7 @@
 // (apps/player-web/src/platform/cache-assets.contract.browser.test.ts), then what only the files
 // have: the hash and length checks, the temporary file, the reserve, the stores of other
 // registrations and the modes (docs/linux-player-build-plan.md, step 8).
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -107,6 +108,84 @@ describe('the media files', () => {
     }
     return 'stored';
   };
+
+  // A map's public document (manifest version 7) is one more kind of file: JSON, kept as
+  // `<sha256>.json`. This release reads stored-state level 3, which may hold one, and still
+  // writes level 2, so it keeps one only once the level it writes is 3 (state-level.ts): the
+  // second of the two releases (design 7.3) changes that number and nothing here.
+  describe('a map', () => {
+    const MAP = 'application/json';
+    const bytes = new TextEncoder().encode(JSON.stringify({ format: 2, note: 'x'.repeat(5000) }));
+    const map = { bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
+
+    it('is not stored while this release writes level 2, whole or in parts', async () => {
+      const store = media.store(STORE_A);
+      expect(
+        await faultOf(store.write(map.sha256, MAP, map.bytes.length, chunks(map.bytes, 1000))),
+      ).toBe('invalid_request');
+      expect(await faultOf(store.appendPart(map.sha256, MAP, map.bytes.length, 0, map.bytes))).toBe(
+        'invalid_request',
+      );
+      expect(await namesIn()).toEqual([]);
+    });
+
+    it('is read, listed, served and deleted when a release of level 3 left one: a rollback from it', async () => {
+      // As the second release writes it: whole, read-only, under its hash.
+      await mkdir(join(dir, STORE_A), { recursive: true, mode: 0o700 });
+      await writeFile(join(dir, STORE_A, `${map.sha256}.json`), map.bytes, { mode: 0o400 });
+      const store = media.store(STORE_A);
+      expect(await store.list()).toEqual([map.sha256]);
+      expect(await store.entry(map.sha256)).toEqual({ bytes: map.bytes.length, mediaType: MAP });
+      expect(await store.has(map.sha256, map.bytes.length)).toBe(true);
+      const opened = await store.openRead(map.sha256);
+      expect(opened?.mediaType).toBe(MAP);
+      await opened?.close();
+      expect(new Uint8Array(await (await store.getBlob(map.sha256))!.arrayBuffer())).toEqual(
+        map.bytes,
+      );
+      await store.delete(map.sha256);
+      expect(await namesIn()).toEqual([]);
+    });
+
+    it('is stored in parts and whole once this release writes level 3, under the same checks as media', async () => {
+      await media.close();
+      media = await open({ stateWrites: 3 });
+      const store = media.store(STORE_A);
+      const half = Math.floor(map.bytes.length / 2);
+      expect(
+        await store.appendPart(map.sha256, MAP, map.bytes.length, 0, map.bytes.subarray(0, half)),
+      ).toEqual({ received: half, stored: false });
+      expect(
+        await store.appendPart(map.sha256, MAP, map.bytes.length, half, map.bytes.subarray(half)),
+      ).toEqual({ received: map.bytes.length, stored: true });
+      expect(await namesIn()).toEqual([`${map.sha256}.json`]);
+      expect((await stat(join(dir, STORE_A, `${map.sha256}.json`))).mode & 0o777).toBe(0o400);
+      expect(await store.entry(map.sha256)).toEqual({ bytes: map.bytes.length, mediaType: MAP });
+      // A map whose bytes are not its SHA-256, or longer than declared, is refused as media is.
+      const changed = map.bytes.slice();
+      changed[3] = (changed[3] ?? 0) ^ 1;
+      await store.delete(map.sha256);
+      expect(
+        await faultOf(store.write(map.sha256, MAP, changed.length, chunks(changed, 999))),
+      ).toBe('hash_mismatch');
+      expect(
+        await faultOf(store.write(map.sha256, MAP, map.bytes.length - 1, chunks(map.bytes, 999))),
+      ).toBe('length_mismatch');
+      expect(await namesIn()).toEqual([]);
+    });
+
+    it('takes no other type than JSON for a map, at either level', async () => {
+      await media.close();
+      media = await open({ stateWrites: 3 });
+      const store = media.store(STORE_A);
+      for (const type of ['text/html', 'application/javascript', 'image/svg+xml', 'text/plain']) {
+        expect(
+          await faultOf(store.write(map.sha256, type, map.bytes.length, chunks(map.bytes, 999))),
+          type,
+        ).toBe('invalid_request');
+      }
+    });
+  });
 
   describe('a write', () => {
     let asset: ContractAsset;

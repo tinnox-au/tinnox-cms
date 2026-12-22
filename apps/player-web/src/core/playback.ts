@@ -179,8 +179,9 @@ export interface ShownItem {
   readonly finished: Promise<void> | null;
   /**
    * True when what was revealed stands in for the item and is not the item: a web page's
-   * fallback image, or nothing while an emergency message is active (CMS-18). The item's turn
-   * runs its time as usual, and no play record says the page was shown.
+   * fallback image, or nothing while an emergency message is active (CMS-18); a map's plain
+   * state, "This map cannot be shown" (CMS-117). The item's turn runs its time as usual, and no
+   * play record says the page or the map was shown.
    */
   readonly substitute?: boolean;
 }

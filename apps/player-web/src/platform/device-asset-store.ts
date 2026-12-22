@@ -272,6 +272,21 @@ export class DeviceAssetStore implements PlayerAssetStore {
     });
   }
 
+  /** A map's document read whole into memory, never as a blob (LocalTransport.readInMemory). */
+  async getBytes(sha256: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    checkHash(sha256);
+    const what = 'map read';
+    const answer = await this.#transport.readInMemory(
+      what,
+      assetRoutePath('read', { store: this.#store, sha256 }),
+    );
+    if ('bytes' in answer) return answer.bytes;
+    if (answer.status === 404) return null;
+    throw new LocalFault('status', `${what}: HTTP ${answer.status} ${codeOf(answer.json)}`, {
+      status: answer.status,
+    });
+  }
+
   /**
    * The supervisor's address for a <video> or <img> element, which streams the file from it and
    * keeps no copy: nothing is read here but the entry, and there is nothing to release. Playback

@@ -8,6 +8,7 @@ import {
   isWebItem,
   LIBRARY_APP_TYPES,
   APP_TYPES,
+  manifestItemDownloads,
   manifestItemFiles,
   ManifestSchema,
   ManifestV6Schema,
@@ -138,10 +139,12 @@ describe('manifest v7: version 6 with the wayfinding item', () => {
     expect(parseManifest(v7())).toMatchObject({ ok: true });
   });
 
-  it('is not a stored format yet: a stored record holds versions 1 to 6 until step 3.3', () => {
-    // Letting a record hold 7 changes a stored format, which takes two device releases and a new
-    // stored-state level (apps/player-supervisor/src/update/state-level.ts).
-    expect(StoredManifestSchema.safeParse(v7()).success).toBe(false);
+  it('is a stored format of level 3: a stored record reads it (step 3.3)', () => {
+    // What a device writes is held by the level its supervisor writes
+    // (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state, still 6 in the first of the two
+    // releases); this is what a record may hold.
+    expect(StoredManifestSchema.safeParse(v7()).success).toBe(true);
+    expect(StoredManifestSchema.safeParse({ ...v7(), schemaVersion: 8 }).success).toBe(false);
     expect(
       StoredManifestSchema.safeParse(v7({ schemaVersion: 6, assets: [media(11), web()] })).success,
     ).toBe(true);
@@ -253,6 +256,22 @@ describe('manifest v7: the helpers', () => {
 
   it('names no media file for a wayfinding item: its map is not a media asset', () => {
     expect(items.map((item) => manifestItemFiles(item).length)).toEqual([1, 0, 0]);
+  });
+
+  it('names the map among the files a player downloads, as JSON', () => {
+    const files = items.map((item) =>
+      manifestItemDownloads(item).map(({ assetId, mediaType, bytes, sha256 }) => ({
+        assetId,
+        mediaType,
+        bytes,
+        sha256,
+      })),
+    );
+    expect(files).toEqual([
+      [{ assetId: U(11), mediaType: 'image/png', bytes: 10, sha256: SHA }],
+      [{ assetId: U(81), mediaType: 'application/json', bytes: 2048, sha256: 'cd'.repeat(32) }],
+      [],
+    ]);
   });
 });
 

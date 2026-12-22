@@ -84,6 +84,13 @@ export class CacheAssetStore implements PlayerAssetStore {
     return response.blob();
   }
 
+  async getBytes(sha256: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    const cache = await this.#open();
+    const response = await cache.match(this.#key(sha256));
+    if (response === undefined) return null;
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
   /** Cache Storage takes an asset whole: the player hands `put` a checked blob. */
   receive(): null {
     return null;

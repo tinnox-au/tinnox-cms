@@ -3,7 +3,7 @@
 // player's DeviceStateStore and DeviceAssetStore, through LocalTransport and the global fetch, talk
 // to a real supervisor process on a free port. A restart in the contract is a restart of that
 // process on the same data directory, as after a power cut.
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { get, type IncomingHttpHeaders } from 'node:http';
 import { join } from 'node:path';
 import { assetStoreName } from '@tinnox/player-state/asset-routes';
@@ -360,5 +360,76 @@ describe('DeviceAssetStore.receive against a real supervisor process', () => {
     await expect(intake.write(asset.bytes.slice(0, 100_000))).rejects.toBeInstanceOf(AbortedError);
     await intake.abandon();
     expect(await store.has(asset.sha256, asset.bytes.length)).toBe(false);
+  });
+});
+
+// A map's document on the device (CMS-117, step 3.3). The supervisor of this release reads
+// stored-state level 3 and writes level 2: it keeps no map, but reads one that the release after
+// it left (a rollback). The page reads a map whole into memory through the asset interface,
+// never as a blob and never at the address of a media element.
+describe('a map against a real supervisor process', () => {
+  let home: SupervisorHome;
+  let running: SupervisorProcess;
+  let sent: { method: string; target: string }[];
+  const recording: FetchLike = (input, init) => {
+    sent.push({ method: init?.method ?? 'GET', target: String(input).replace(running.origin, '') });
+    return fetch(input, init);
+  };
+  const document = new TextEncoder().encode(JSON.stringify({ format: 2, name: 'Yard' }));
+  let sha256: string;
+
+  beforeAll(async () => {
+    home = await makeSupervisorHome();
+    running = await home.start();
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', document));
+    sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  });
+  afterAll(async () => {
+    await running.stop();
+    await home.remove();
+  });
+
+  const storeOf = (org = CONTRACT_ORG_A, registration = CONTRACT_REGISTRATION_A) => {
+    sent = [];
+    return new DeviceAssetStore(new LocalTransport(running.origin, recording), org, registration);
+  };
+
+  it('is not stored by this release: the supervisor refuses it whole and in parts', async () => {
+    const store = storeOf();
+    await expect(
+      store.put(sha256, 'application/json', new Blob([document])),
+    ).rejects.toBeInstanceOf(PlayerFault);
+    const intake = store.receive(
+      { sha256, mediaType: 'application/json', bytes: document.byteLength },
+      new AbortController().signal,
+    );
+    await intake.write(document.slice());
+    await expect(intake.finish()).rejects.toBeInstanceOf(PlayerFault);
+    expect(await store.has(sha256, document.byteLength)).toBe(false);
+  });
+
+  it('is read whole into memory when a release of level 3 left one, from its own store only', async () => {
+    const dir = join(
+      home.dataDir,
+      'media',
+      assetStoreName(CONTRACT_ORG_A, CONTRACT_REGISTRATION_A),
+    );
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    await writeFile(join(dir, `${sha256}.json`), document, { mode: 0o400 });
+
+    const store = storeOf();
+    expect(await store.has(sha256, document.byteLength)).toBe(true);
+    expect(await store.list()).toEqual([sha256]);
+    expect(await store.getBytes(sha256)).toEqual(document);
+    // Through the asset interface with the player's header, not a media element's address.
+    expect(sent.at(-1)).toEqual({
+      method: 'GET',
+      target: `/local/assets/stores/${assetStoreName(CONTRACT_ORG_A, CONTRACT_REGISTRATION_A)}/${sha256}`,
+    });
+    // Another registration's store has no such file.
+    expect(await storeOf(CONTRACT_ORG_B, CONTRACT_REGISTRATION_B).getBytes(sha256)).toBeNull();
+    // And the page's clean-up removes it.
+    await store.delete(sha256);
+    expect(await store.getBytes(sha256)).toBeNull();
   });
 });
