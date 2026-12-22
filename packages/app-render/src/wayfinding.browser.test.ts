@@ -25,6 +25,7 @@ function row(
   return {
     ref,
     name,
+    kind: 'shop',
     category: 'fashion',
     level: 'g',
     walkMinutes: 3,
@@ -377,6 +378,34 @@ describe('renderWayfinding: the directory', () => {
     expect(names).toEqual(['Fashion', 'Food and drink', 'Health and beauty', 'Services', 'Home']);
   });
 
+  it('names the places with no category under their kind, with its symbol beside the words', async () => {
+    const host = await draw(
+      ok(
+        view({
+          directory: [
+            row('wc', 'Toilets', { kind: 'toilet', category: null }),
+            row('lib', 'Library', { kind: 'library', category: null }),
+          ],
+        }),
+      ),
+    );
+    const headings = [...host.querySelectorAll('[data-wayfinding="kind"]')];
+    // The words, beside the symbol (whose glyph is a picture, hidden from assistive technology).
+    const words = (el: Element) =>
+      [...el.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join('');
+    expect(headings.map(words)).toEqual(['Toilets', 'Libraries']);
+    for (const heading of headings) {
+      // The symbol's glyph is a picture for the eye: hidden, so the words are the heading.
+      expect(heading.querySelector('[data-wayfinding="symbol"]')?.getAttribute('aria-hidden')).toBe(
+        'true',
+      );
+    }
+    expect(directoryRow(host, 'Toilets').textContent).toContain('3 min');
+  });
+
   it('pages through itself when the rows do not fit, at a pace it can be read', async () => {
     vi.useFakeTimers();
     const many = Array.from({ length: 40 }, (_, n) =>
@@ -470,6 +499,45 @@ describe('renderWayfinding: fails closed', () => {
     const v = view();
     const host = await draw(ok({ ...v, here: { ...v.here, level: 'nowhere' } }));
     expect(host.textContent).toBe('This map cannot be shown.');
+  });
+});
+
+describe('renderWayfinding: a view from any caller', () => {
+  it('draws a kind, an area kind or a category outside its lists with a plain default', async () => {
+    const v = view();
+    const [ground, upper] = v.levels;
+    if (ground === undefined || upper === undefined) throw new Error('fixture');
+    // Outside the type's closed lists: what a caller other than the domain module could hand in.
+    const strange = JSON.parse(
+      JSON.stringify({
+        ...v,
+        levels: [
+          {
+            ...ground,
+            areas: [{ ...ground.areas[0], kind: 'constructor', category: 'toString' }],
+            places: [
+              ...ground.places,
+              { ref: 'odd', name: 'Odd Place', kind: 'teleporter', category: null, at: [-20, -20] },
+            ],
+          },
+          upper,
+        ],
+        directory: [
+          row('odd', 'Odd Place', { kind: 'teleporter' as never, category: '__proto__' as never }),
+        ],
+      }),
+    ) as WayfindingScreenView;
+    const host = await draw(ok(strange));
+    expect(host.querySelectorAll('[data-wayfinding="place"]')).toHaveLength(4);
+    expect(labelsOf(host)).toContain('Odd Place');
+    expect(directoryRow(host, 'Odd Place').textContent).toContain('3 min');
+    expect(directoryText(host)).toContain('Other places');
+  });
+
+  it('fails closed on a fault of its own: a code too long for a QR code', async () => {
+    const host = await draw(ok(view({ code: `https://map.example.test/#t=${'A'.repeat(5000)}` })));
+    expect(host.textContent).toBe('This map cannot be shown.');
+    expect(host.querySelector('svg')).toBeNull();
   });
 });
 

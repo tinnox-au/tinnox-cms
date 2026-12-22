@@ -49,16 +49,18 @@ export interface WayfindingScreenLevel {
 }
 
 /**
- * A row of the directory: a place of the chosen categories and how to get there from the
- * screen. `walkMinutes` is null when no walking route reaches it, and the screen then says so;
- * `stepFreeMinutes` is null when no step-free route does. `arrowDegrees` is the way the route
- * sets off, clockwise from straight ahead of the viewer, in steps of 45; null when there is no
- * route or the route sets off by a change of level where the screen stands.
+ * A row of the directory: a place, and how to get there from the screen. The places of the
+ * chosen categories come first, then every other named place a visitor looks for, under its
+ * kind (`category` null). `walkMinutes` is null when no walking route reaches it, and the screen
+ * then says so; `stepFreeMinutes` is null when no step-free route does. `arrowDegrees` is the
+ * way the route sets off, clockwise from straight ahead of the viewer, in steps of 45; null when
+ * there is no route or the route sets off by a change of level where the screen stands.
  */
 export interface WayfindingDirectoryRow {
   readonly ref: string;
   readonly name: string;
-  readonly category: WayfindingCategoryV2;
+  readonly kind: WayfindingPlaceKindV2;
+  readonly category: WayfindingCategoryV2 | null;
   /** The place's level, by reference: one of the view's `levels`. */
   readonly level: string;
   readonly walkMinutes: number | null;
@@ -77,9 +79,9 @@ export interface WayfindingScreenView {
     readonly at: WayfindingScreenPoint;
   };
   readonly levels: readonly WayfindingScreenLevel[];
-  /** In the order shown: by category, then by name. */
+  /** In the order shown: by category, then by kind, each by name. */
   readonly directory: readonly WayfindingDirectoryRow[];
-  /** Places of the chosen categories past the most the directory lists. */
+  /** Places past the most the directory lists. */
   readonly directoryNotListed: number;
   /** The address the screen's QR code says, or null for no code. Drawn as a code and nothing else. */
   readonly code: string | null;

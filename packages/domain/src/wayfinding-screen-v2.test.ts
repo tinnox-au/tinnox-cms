@@ -1,5 +1,9 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import type { WayfindingDirectoryRow, WayfindingScreenView } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
+import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
+import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 import {
   prepareWayfindingScreenV2,
   WAYFINDING_SCREEN_DIRECTORY_MAX,
@@ -106,17 +110,52 @@ const row = (view: WayfindingScreenView, ref: string): WayfindingDirectoryRow =>
 };
 
 describe('prepareWayfindingScreenV2: the directory', () => {
-  it('lists the places that have a category, by category then name, and leaves the rest out', () => {
+  it('lists the places that have a category by category then name, then the others by kind', () => {
     const view = viewOf(buildingMap(), FACING_EAST);
-    // fashion, food, health, services, home: the order of WAYFINDING_V2_CATEGORIES.
+    // fashion, food, health, services, home: the order of WAYFINDING_V2_CATEGORIES; then the
+    // toilets, which have none. The screen's own place (Information) is not listed.
     expect(view.directory.map((entry) => entry.name)).toEqual([
       'Shoe Shop',
       'Corner Café',
       'Dentist',
       'Locked Room',
       'Step Shop',
+      'Toilets',
     ]);
+    expect(view.directory.at(-1)).toMatchObject({ kind: 'toilet', category: null });
     expect(view.directoryNotListed).toBe(0);
+  });
+
+  it('lists every named place under its kind on a map with no category at all', () => {
+    const map = buildingMap();
+    for (const place of map.places.features) delete place.properties.category;
+    const view = viewOf(map, FACING_EAST);
+    // Toilets, rooms, cafés, shops: the order of the kinds (WAYFINDING_SCREEN_KIND_ORDER), each
+    // by name. Times and arrows as worked out above; the toilets are 50 m east: 42 s, 1 min.
+    expect(
+      view.directory.map(({ name, kind, category, walkMinutes, stepFreeMinutes, arrowDegrees }) => [
+        name,
+        kind,
+        category,
+        walkMinutes,
+        stepFreeMinutes,
+        arrowDegrees,
+      ]),
+    ).toEqual([
+      ['Toilets', 'toilet', null, 1, 1, 0],
+      ['Dentist', 'room', null, 2, 5, 0],
+      ['Locked Room', 'room', null, null, null, null],
+      ['Corner Café', 'cafe', null, 1, 1, 180],
+      ['Shoe Shop', 'shop', null, 3, 3, 0],
+      ['Step Shop', 'shop', null, 4, null, 0],
+    ]);
+  });
+
+  it('leaves out lifts, stairs and escalators: a route goes by them, nobody looks for one', () => {
+    const map = buildingMap();
+    map.places.features.push(placeV2('lift-g', 'g', 'lift', 'Lift', [0, 21]));
+    const view = viewOf(map, FACING_EAST);
+    expect(view.directory.map((entry) => entry.ref)).not.toContain('lift-g');
   });
 
   it('gives each row its level, walking time and the way to set off, from where the screen stands', () => {
@@ -124,6 +163,7 @@ describe('prepareWayfindingScreenV2: the directory', () => {
     expect(row(view, 'shoes')).toEqual({
       ref: 'shoes',
       name: 'Shoe Shop',
+      kind: 'shop',
       category: 'fashion',
       level: 'g',
       walkMinutes: 3,
@@ -168,7 +208,8 @@ describe('prepareWayfindingScreenV2: the directory', () => {
 
   it('lists only the chosen categories', () => {
     const view = viewOf(buildingMap(), { ...FACING_EAST, categories: ['food', 'health'] });
-    expect(view.directory.map((entry) => entry.ref)).toEqual(['cafe', 'dentist']);
+    // The setting narrows the places with a category; those with none are listed as before.
+    expect(view.directory.map((entry) => entry.ref)).toEqual(['cafe', 'dentist', 'wc']);
   });
 
   it('lists at most WAYFINDING_SCREEN_DIRECTORY_MAX places and counts the rest', () => {
@@ -184,8 +225,8 @@ describe('prepareWayfindingScreenV2: the directory', () => {
     }
     const view = viewOf(map, FACING_EAST);
     expect(view.directory).toHaveLength(WAYFINDING_SCREEN_DIRECTORY_MAX);
-    // 5 of the building's own and `extra` stalls, less what is listed.
-    expect(view.directoryNotListed).toBe(5 + extra - WAYFINDING_SCREEN_DIRECTORY_MAX);
+    // 6 of the building's own and `extra` stalls, less what is listed.
+    expect(view.directoryNotListed).toBe(6 + extra - WAYFINDING_SCREEN_DIRECTORY_MAX);
   });
 });
 
@@ -229,6 +270,38 @@ describe('prepareWayfindingScreenV2: the map', () => {
     const code = 'https://map.example.test/#t=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
     expect(viewOf(buildingMap(), { ...FACING_EAST, code }).code).toBe(code);
     expect(viewOf(buildingMap(), FACING_EAST).code).toBeNull();
+  });
+});
+
+describe('prepareWayfindingScreenV2: what a publish gives a screen', () => {
+  // The phone page's invented shopping centre: a whole map, with hidden features.
+  const whole = (): unknown =>
+    JSON.parse(
+      readFileSync(
+        new URL('../../../apps/wayfinding-web/dev-map-v2/shopping-centre.json', import.meta.url),
+        'utf8',
+      ),
+    );
+  const AT_INFO: WayfindingScreenSettingsV2 = { ...FACING_EAST, hereRef: 'info-g' };
+
+  it('refuses the whole map, which holds hidden features', () => {
+    expect(prepareWayfindingScreenV2(whole(), AT_INFO)).toEqual({
+      ok: false,
+      reason: 'not_public',
+    });
+  });
+
+  it('shows the public part the publish derives from it, as JSON', () => {
+    const checked = checkWayfindingMapV2(whole());
+    if (!checked.ok) throw new Error('the invented shopping centre no longer checks');
+    const published: unknown = JSON.parse(
+      JSON.stringify(deriveWayfindingPublicMap(checked.checked)),
+    );
+    const view = viewOf(published, AT_INFO);
+    expect(view.here.ref).toBe('info-g');
+    expect(view.levels.map((level) => level.ref)).toEqual(['outside', 'b1', 'g', 'l1', 'l2']);
+    expect(view.directory.length).toBeGreaterThan(50);
+    expect(view.directory.every((entry) => entry.walkMinutes !== null)).toBe(true);
   });
 });
 

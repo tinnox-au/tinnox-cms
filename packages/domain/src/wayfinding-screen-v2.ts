@@ -2,9 +2,11 @@ import {
   WAYFINDING_V2_CATEGORIES,
   wayfindingRefKey,
   type ManifestWayfindingItem,
+  type WayfindingCategoryV2,
   type WayfindingCoordinate,
   type WayfindingDirectoryRow,
   type WayfindingMapV2,
+  type WayfindingPlaceKindV2,
   type WayfindingScreen,
   type WayfindingScreenLevel,
   type WayfindingScreenPoint,
@@ -44,8 +46,37 @@ export type WayfindingScreenSettingsV2 = Pick<
 /**
  * The most places the directory lists. Each costs two route searches when the screen starts; a
  * directory of 120 rows already takes a dozen pages to go round, so more would not be read.
+ * The places of the chosen categories come first, so they are the last to be left out.
  */
 export const WAYFINDING_SCREEN_DIRECTORY_MAX = 120;
+
+/**
+ * The kinds of place the directory lists when a place has no category of its own, in this
+ * order: what a visitor asks for first, then rooms and services, then outdoor ones. Lifts,
+ * stairs and escalators are left out: a route goes by them, and the map shows them.
+ */
+export const WAYFINDING_SCREEN_KIND_ORDER: readonly WayfindingPlaceKindV2[] = [
+  'information',
+  'toilet',
+  'accessible_toilet',
+  'first_aid',
+  'aed',
+  'entrance',
+  'gate',
+  'room',
+  'office',
+  'library',
+  'food',
+  'cafe',
+  'shop',
+  'kiosk',
+  'atm',
+  'assembly_point',
+  'accessible_parking',
+  'parking',
+  'dock',
+  'weighbridge',
+];
 
 /** How far along the route the arrow looks for the way it sets off, in metres. */
 const ARROW_LOOK_M = 10;
@@ -147,17 +178,23 @@ function directoryOf(
   here: string,
 ): { rows: WayfindingDirectoryRow[]; notListed: number } {
   const wanted = settings.categories.length === 0 ? WAYFINDING_V2_CATEGORIES : settings.categories;
-  const order = (category: string) => WAYFINDING_V2_CATEGORIES.findIndex((c) => c === category);
+  // A group's place in the order: the categories first, in the format's order, then the kinds.
+  const group = (place: { kind: WayfindingPlaceKindV2; category?: WayfindingCategoryV2 }) =>
+    place.category === undefined
+      ? WAYFINDING_V2_CATEGORIES.length + WAYFINDING_SCREEN_KIND_ORDER.indexOf(place.kind)
+      : WAYFINDING_V2_CATEGORIES.indexOf(place.category);
   const candidates = map.places.features
-    .flatMap(({ properties }) => {
-      const { category } = properties;
-      if (category === undefined || !wanted.includes(category)) return [];
-      if (wayfindingRefKey(properties.ref) === wayfindingRefKey(here)) return [];
-      return [{ ...properties, category }];
-    })
+    .map(({ properties }) => properties)
+    .filter(
+      (place) =>
+        wayfindingRefKey(place.ref) !== wayfindingRefKey(here) &&
+        (place.category === undefined
+          ? WAYFINDING_SCREEN_KIND_ORDER.includes(place.kind)
+          : wanted.includes(place.category)),
+    )
     .sort(
       (a, b) =>
-        order(a.category) - order(b.category) ||
+        group(a) - group(b) ||
         a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
         (wayfindingRefKey(a.ref) < wayfindingRefKey(b.ref) ? -1 : 1),
     );
@@ -170,7 +207,8 @@ function directoryOf(
     return {
       ref: place.ref,
       name: place.name,
-      category: place.category,
+      kind: place.kind,
+      category: place.category ?? null,
       level: place.level,
       walkMinutes: walk.kind === 'route' ? minutes(walk.timeS) : null,
       stepFreeMinutes: stepFree.kind === 'route' ? minutes(stepFree.timeS) : null,

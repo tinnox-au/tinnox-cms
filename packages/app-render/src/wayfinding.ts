@@ -104,9 +104,12 @@ const BLUE = '#1d4f91';
 const GREEN = '#14532d';
 
 /** One symbol for each kind of place: a glyph in a shape, white on a dark fill. No two alike. */
-const SYMBOLS: Readonly<
-  Record<WayfindingPlaceKindV2, { glyph: string; shape: 'circle' | 'square'; fill: string }>
-> = {
+interface SymbolLook {
+  readonly glyph: string;
+  readonly shape: 'circle' | 'square';
+  readonly fill: string;
+}
+const SYMBOLS: Readonly<Record<WayfindingPlaceKindV2, SymbolLook>> = {
   room: { glyph: '', shape: 'circle', fill: DARK },
   shop: { glyph: '', shape: 'square', fill: DARK },
   food: { glyph: 'F', shape: 'circle', fill: DARK },
@@ -131,6 +134,51 @@ const SYMBOLS: Readonly<
   office: { glyph: 'O', shape: 'circle', fill: DARK },
   kiosk: { glyph: 'K', shape: 'circle', fill: DARK },
 };
+
+/** A kind of place outside `SYMBOLS` (a view from another caller) gets this. */
+const PLAIN_SYMBOL: SymbolLook = { glyph: '', shape: 'circle', fill: DARK };
+
+/** The words for each kind of place, as a heading of the directory. */
+const KIND_NAMES: Readonly<Record<WayfindingPlaceKindV2, string>> = {
+  room: 'Rooms',
+  shop: 'Shops',
+  food: 'Food',
+  cafe: 'Cafés',
+  entrance: 'Entrances',
+  information: 'Information',
+  toilet: 'Toilets',
+  accessible_toilet: 'Accessible toilets',
+  lift: 'Lifts',
+  stairs: 'Stairs',
+  escalator: 'Escalators',
+  atm: 'ATMs',
+  aed: 'Defibrillators',
+  first_aid: 'First aid',
+  assembly_point: 'Assembly points',
+  library: 'Libraries',
+  parking: 'Parking',
+  accessible_parking: 'Accessible parking',
+  gate: 'Gates',
+  dock: 'Docks',
+  weighbridge: 'Weighbridges',
+  office: 'Offices',
+  kiosk: 'Kiosks',
+};
+
+/** A name or a fill for a kind or a category the tables do not have. */
+const OTHER_NAME = 'Other places';
+const OTHER_FILL = '#d6d6d6';
+
+/**
+ * `table[key]` when the table has that key of its own, else `fallback`. The view's kinds and
+ * categories are closed lists by type only: a key such as "constructor" must not reach what
+ * every object inherits.
+ */
+function lookup<T>(table: Readonly<Record<string, T>>, key: string, fallback: T): T {
+  return Object.hasOwn(table, key) ? (table[key] ?? fallback) : fallback;
+}
+
+const symbolOf = (kind: string): SymbolLook => lookup<SymbolLook>(SYMBOLS, kind, PLAIN_SYMBOL);
 
 /** The way to set off, in words, for each step of 45 degrees clockwise from ahead. */
 const ARROW_WORDS = [
@@ -193,7 +241,7 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 /** Which places are labelled first when labels would overlap: shops, then destinations. */
 function labelRank(place: WayfindingScreenLevel['places'][number]): number {
   if (place.category !== null) return 0;
-  return SYMBOLS[place.kind].glyph === '' || place.kind === 'information' ? 1 : 2;
+  return symbolOf(place.kind).glyph === '' || place.kind === 'information' ? 1 : 2;
 }
 
 /** Draws `level` into `map`, sized `width` by `height`, `u` being 1% of the screen's short side. */
@@ -263,8 +311,8 @@ function drawMap(
         d: shape(area.rings),
         fill:
           area.category === null
-            ? (AREA_FILLS[area.kind] ?? COLOURS.floor)
-            : CATEGORY_FILLS[area.category],
+            ? lookup(AREA_FILLS, area.kind, COLOURS.floor)
+            : lookup(CATEGORY_FILLS, area.category, OTHER_FILL),
         stroke: COLOURS.areaEdge,
         'stroke-width': num(0.15 * u),
         'fill-rule': 'evenodd',
@@ -299,7 +347,7 @@ function drawMap(
   // Labels avoid every symbol and every label placed before them.
   const placed: Rect[] = [];
   for (const place of level.places) {
-    const symbol = SYMBOLS[place.kind];
+    const symbol = symbolOf(place.kind);
     const r = symbol.glyph === '' ? 1 * u : 1.7 * u;
     const [x, y] = at(place.at);
     placed.push({ x: x - r, y: y - r, w: 2 * r, h: 2 * r });
@@ -412,7 +460,7 @@ function drawMap(
     .filter((place) => !(hereOnLevel && same(place.ref, view.here.ref)))
     .sort((a, b) => labelRank(a) - labelRank(b));
   for (const place of ranked) {
-    const r = SYMBOLS[place.kind].glyph === '' ? 1 * u : 1.7 * u;
+    const r = symbolOf(place.kind).glyph === '' ? 1 * u : 1.7 * u;
     label(cut(place.name, LABEL_MAX), at(place.at), {
       size: 2.6 * u,
       bold: false,
@@ -487,7 +535,43 @@ function directoryRow(
   return el;
 }
 
-function categoryHeading(category: WayfindingCategoryV2, size: number, u: number): HTMLDivElement {
+/** A small symbol of a kind of place, as the map draws it, for a heading of the directory. */
+function symbolMark(kind: string, side: number): SVGSVGElement {
+  const look = symbolOf(kind);
+  const mark = svg('svg', {
+    viewBox: '-10 -10 20 20',
+    width: num(side),
+    height: num(side),
+    'aria-hidden': 'true',
+  });
+  mark.dataset['wayfinding'] = 'symbol';
+  const paint = { fill: look.fill, stroke: COLOURS.panelInk, 'stroke-width': '1.5' };
+  mark.append(
+    look.shape === 'circle'
+      ? svg('circle', { cx: '0', cy: '0', r: '9', ...paint })
+      : svg('rect', { x: '-9', y: '-9', width: '18', height: '18', rx: '2', ...paint }),
+  );
+  if (look.glyph !== '') {
+    const glyph = svg('text', {
+      x: '0',
+      y: '0',
+      fill: COLOURS.halo,
+      'font-size': look.glyph.length > 2 ? '6' : '11',
+      'font-weight': '700',
+      'text-anchor': 'middle',
+      'dominant-baseline': 'central',
+    });
+    glyph.textContent = look.glyph;
+    mark.append(glyph);
+  }
+  return mark;
+}
+
+/**
+ * The heading of a group of rows: a category with its swatch and its name, or, for places with
+ * no category, a kind with its symbol and its name. Never a colour or a symbol alone.
+ */
+function groupHeading(row: WayfindingDirectoryRow, size: number, u: number): HTMLDivElement {
   const el = div({
     display: 'flex',
     'align-items': 'center',
@@ -496,21 +580,44 @@ function categoryHeading(category: WayfindingCategoryV2, size: number, u: number
     'font-size': px(size),
     'font-weight': '800',
   });
+  if (row.category === null) {
+    el.dataset['wayfinding'] = 'kind';
+    el.append(
+      symbolMark(row.kind, 2.8 * u),
+      document.createTextNode(lookup(KIND_NAMES, row.kind, OTHER_NAME)),
+    );
+    return el;
+  }
   el.dataset['wayfinding'] = 'category';
   const swatch = div({
     width: px(2.6 * u),
     height: px(2.6 * u),
     flex: 'none',
-    'background-color': CATEGORY_FILLS[category],
+    'background-color': lookup(CATEGORY_FILLS, row.category, OTHER_FILL),
     border: `${px(Math.max(1, 0.25 * u))} solid ${COLOURS.panelInk}`,
     'box-sizing': 'border-box',
   });
   swatch.dataset['wayfinding'] = 'swatch';
-  el.append(swatch, document.createTextNode(CATEGORY_NAMES[category]));
+  el.append(swatch, document.createTextNode(lookup(CATEGORY_NAMES, row.category, OTHER_NAME)));
   return el;
 }
 
-/** A page of the directory: the rows it shows, and whether each opens with its category. */
+/** What rows share a heading: their category, or for those with none, their kind. */
+const groupOf = (row: WayfindingDirectoryRow): string => row.category ?? `kind ${row.kind}`;
+
+/** A row to measure a heading by when the directory has none. */
+const SAMPLE_ROW: WayfindingDirectoryRow = {
+  ref: 'sample',
+  name: '',
+  kind: 'shop',
+  category: 'fashion',
+  level: '',
+  walkMinutes: null,
+  stepFreeMinutes: null,
+  arrowDegrees: null,
+};
+
+/** A page of the directory: the rows it shows, and whether each opens with its heading. */
 type Page = { row: number; heading: boolean }[];
 
 /**
@@ -544,7 +651,29 @@ export function renderWayfinding(
       setPage: () => undefined,
     };
   }
-  const { view } = screen;
+  try {
+    return drawScreen(root, screen.view, hereLevel, env, show);
+  } catch {
+    // A fault of the drawing itself (a code too long for a QR code, say): the plain state.
+    root.replaceChildren();
+    cannotShow(root);
+    return {
+      element: root,
+      ready: Promise.resolve(),
+      dispose: () => undefined,
+      setPage: () => undefined,
+    };
+  }
+}
+
+/** The screen itself, once the view has the level of "You are here". May throw while it builds. */
+function drawScreen(
+  root: HTMLDivElement,
+  view: WayfindingScreenView,
+  hereLevel: WayfindingScreenLevel,
+  env: WayfindingEnv,
+  show: WayfindingShow,
+): AppView {
   const requested = show.level ?? null;
   const level =
     (requested === null ? undefined : view.levels.find((l) => same(l.ref, requested))) ?? hereLevel;
@@ -674,7 +803,7 @@ export function renderWayfinding(
       directoryRow(row, levelNames.get(wayfindingRefKey(row.level)) ?? '', sizes),
     );
     // Measured once, in a column, then cut into pages that fit the list's height.
-    const sample = categoryHeading('fashion', 2.8 * u, u);
+    const sample = groupHeading(view.directory[0] ?? SAMPLE_ROW, 2.8 * u, u);
     list.replaceChildren(sample, ...rows);
     const headingH = sample.offsetHeight;
     const heights = rows.map((el) => el.offsetHeight);
@@ -682,10 +811,10 @@ export function renderWayfinding(
     const pages: Page[] = [];
     let page: Page = [];
     let used = 0;
-    let last: WayfindingCategoryV2 | null = null;
+    let last: string | null = null;
     view.directory.forEach((row, index) => {
       const rowH = heights[index] ?? 0;
-      let opens = row.category !== last;
+      let opens = groupOf(row) !== last;
       if (page.length > 0 && used + (opens ? headingH : 0) + rowH > room) {
         pages.push(page);
         page = [];
@@ -694,7 +823,7 @@ export function renderWayfinding(
       }
       page.push({ row: index, heading: opens });
       used += (opens ? headingH : 0) + rowH;
-      last = row.category;
+      last = groupOf(row);
     });
     if (page.length > 0) pages.push(page);
 
@@ -705,7 +834,7 @@ export function renderWayfinding(
           const el = rows[row];
           const entry = view.directory[row];
           if (el === undefined || entry === undefined) return [];
-          return opens ? [categoryHeading(entry.category, 2.8 * u, u), el] : [el];
+          return opens ? [groupHeading(entry, 2.8 * u, u), el] : [el];
         }),
       );
       pageMark.textContent = pages.length > 1 ? `${String(n + 1)} / ${String(pages.length)}` : '';
@@ -739,7 +868,17 @@ export function renderWayfinding(
   const observer = new ResizeObserver(() => {
     const { clientWidth, clientHeight } = root;
     if (clientWidth === 0 || clientHeight === 0 || disposed) return;
-    layout(clientWidth, clientHeight);
+    try {
+      layout(clientWidth, clientHeight);
+    } catch {
+      // A fault while laying out: stop, and show the plain state rather than half a screen.
+      disposed = true;
+      clearTimeout(timer);
+      fade?.cancel();
+      observer.disconnect();
+      root.replaceChildren();
+      cannotShow(root);
+    }
     resolveReady();
   });
   observer.observe(root);
