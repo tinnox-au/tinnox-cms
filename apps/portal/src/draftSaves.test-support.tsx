@@ -225,6 +225,11 @@ export interface DraftSaveCase {
    */
   readonly savedElsewhere?: (version: string, name: string) => void;
   /**
+   * What `read` shows of the version `savedElsewhere` serves, for a row whose field is not the
+   * name. Without it, the name.
+   */
+  readonly shownElsewhere?: string;
+  /**
    * For a 'reload' row whose page offers "Discard changes": discards the draft as a person does,
    * the confirmation included. After a 409 stale the case expects it to load the current version
    * (FE-4 of the group E review); a 'reload' row whose page shows a Discard without this fails.
@@ -1091,6 +1096,76 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       savedElsewhere: (version, name) => {
         vi.mocked(api.getLayout).mockResolvedValue({ ...LAYOUT, name, updatedAt: version });
       },
+    },
+    {
+      form: 'form',
+      name: "the layout editor's zone edges",
+      path: '/layouts/:id',
+      at: `/layouts/${LAYOUT.id}`,
+      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      serve: (held) => {
+        vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
+        vi.mocked(api.listDisplays).mockResolvedValue([]);
+        vi.mocked(api.replaceLayout).mockImplementation(
+          (...args) => held.read(...args) as Promise<LayoutDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('layout-zone-1-top'),
+      formRoot: (screen) => screen.getByTestId('layout-editor'),
+      freeWhilePending: [
+        '[data-testid="layout-cancel"]',
+        '[data-testid="layout-menu"]',
+        '[data-testid="layout-preview-shape"]',
+      ],
+      // The band's top edge moves down, leaving a gap: still a layout the server takes.
+      change: (screen) => screen.getByTestId('layout-zone-1-top').fill('90'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}'),
+      read: (screen) => valueOf(screen.getByTestId('layout-zone-1-top')),
+      saveButton: (screen) => screen.getByTestId('layout-save'),
+      // The answer of `PUT /api/layouts/:id`: the layout with the zones that were sent.
+      answer: (args) => ({
+        ...LAYOUT,
+        zones: (bodyOf(args, 1) as Parameters<typeof api.replaceLayout>[1]).zones.map(
+          ({ playlistId, ...box }) => ({
+            playlist: {
+              id: playlistId,
+              name: PLAYLISTS.find((p) => p.id === playlistId)?.name ?? '',
+            },
+            ...box,
+          }),
+        ),
+        updatedAt: T,
+      }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('layout-save-state')),
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getLayout' },
+      refreshesPush: true,
+      guard: 'unsaved',
+      wholeDocument: 'reload',
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getLayout).mockResolvedValue({
+          ...LAYOUT,
+          name,
+          updatedAt: version,
+          zones: [
+            {
+              playlist: { id: ID(7), name: 'Foyer loop' },
+              x: 0,
+              y: 0,
+              width: 10_000,
+              height: 8000,
+            },
+            {
+              playlist: { id: ID(8), name: 'Menu board' },
+              x: 0,
+              y: 8000,
+              width: 10_000,
+              height: 2000,
+            },
+          ],
+        });
+      },
+      shownElsewhere: '80',
     },
   ],
   'features/displays/detail/useScreenDrafts.ts': [

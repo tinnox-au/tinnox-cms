@@ -1,0 +1,333 @@
+import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import { ApiRequestError } from '../../api/client.ts';
+import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
+import { ID } from '../../lib/mediaLibrary.test-support.ts';
+import { WithSession } from '../../session/session.test-support.tsx';
+import { ToastProvider } from '../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
+import { LayoutEditor } from './LayoutEditor.tsx';
+
+const { getLayout, listDisplays, replaceLayout } = vi.hoisted(() => ({
+  getLayout: vi.fn<() => Promise<LayoutDto>>(),
+  listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
+  replaceLayout: vi.fn<() => Promise<LayoutDto>>(),
+}));
+vi.mock('../../api/index.ts', () => ({ api: { getLayout, listDisplays, replaceLayout } }));
+vi.mock('../../shell/EditorPage.tsx', async () => {
+  const { EditorPageFrame } = await import('../../shell/EditorPage.test-support.tsx');
+  return { EditorPage: EditorPageFrame };
+});
+
+const T = '2026-12-13T03:00:00.000Z';
+
+function summary(n: number): PortalPlaylistSummary {
+  return {
+    id: ID(n),
+    name: `Playlist ${String(n)}`,
+    description: null,
+    itemCount: 1,
+    totalDurationMs: 60_000,
+    kinds: ['image'],
+    previewMediaIds: [],
+    assignedDisplayCount: 0,
+    createdAt: T,
+    updatedAt: T,
+    holdsWebPage: false,
+  };
+}
+
+/** The preset: a main zone over a 15 % band. */
+const LAYOUT: LayoutDto = {
+  id: ID(9),
+  name: 'Foyer band',
+  description: null,
+  zones: [
+    { playlist: { id: ID(1), name: 'Playlist 1' }, x: 0, y: 0, width: 10_000, height: 8500 },
+    { playlist: { id: ID(2), name: 'Playlist 2' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+  ],
+  assignedDisplayCount: 0,
+  createdAt: T,
+  updatedAt: T,
+};
+
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
+const PLAYLISTS = [summary(1), summary(2), summary(3)];
+
+/** The layout with the band's top at `top` basis points, at version `updatedAt`. */
+function banded(top: number, updatedAt: string): LayoutDto {
+  const [main, band] = LAYOUT.zones;
+  if (main === undefined || band === undefined) throw new Error('the fixture has two zones');
+  return {
+    ...LAYOUT,
+    updatedAt,
+    zones: [
+      { ...main, height: top },
+      { ...band, y: top, height: 10_000 - top },
+    ],
+  };
+}
+
+async function renderEditor(role: Role = 'editor', playlists = PLAYLISTS) {
+  listDisplays.mockResolvedValue([]);
+  getLayout.mockResolvedValue(LAYOUT);
+  const router = createMemoryRouter(
+    [{ path: '/layouts/:id', element: <LayoutEditor initial={LAYOUT} playlists={playlists} /> }],
+    { initialEntries: [`/layouts/${LAYOUT.id}`] },
+  );
+  const screen = await render(
+    <WithSession role={role}>
+      <ToastProvider>
+        <PushContext value={PUSH}>
+          <RouterProvider router={router} />
+        </PushContext>
+      </ToastProvider>
+    </WithSession>,
+  );
+  await expect.element(screen.getByTestId('layout-zone-0')).toBeVisible();
+  return screen;
+}
+
+type Screen = Awaited<ReturnType<typeof renderEditor>>;
+
+async function act(screen: Screen, zone: number, item: string) {
+  await screen.getByTestId(`layout-zone-${String(zone)}-actions`).click();
+  await screen.getByRole('menuitem', { name: item }).click();
+}
+
+describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor plan, slice 1)', () => {
+  it('moves the band as its Top edge is typed, leaves the preset at once and finds it again on leaving the field', async () => {
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    const drawn = screen.getByTestId('layout-preview-zone-1');
+    const before = drawn.element().getAttribute('style') ?? '';
+    await expect
+      .element(screen.getByRole('group', { name: 'Band' }))
+      .toHaveAttribute('data-testid', 'layout-zone-1');
+
+    await userEvent.type(top, '{ArrowUp}');
+    await expect.element(top).toHaveValue('86');
+    await expect.element(drawn).not.toHaveAttribute('style', before);
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('group', { name: 'Zone 2' }))
+      .toHaveAttribute('data-testid', 'layout-zone-1');
+
+    await userEvent.type(top, '{ArrowDown}');
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    await screen.getByTestId('layout-name').click();
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+    await expect
+      .element(screen.getByRole('group', { name: 'Band' }))
+      .toHaveAttribute('data-testid', 'layout-zone-1');
+    await expect.element(drawn).toHaveAttribute('style', before);
+  });
+
+  it('finds the preset again after a change made with the Stepper’s own buttons, once focus leaves the Stepper', async () => {
+    const screen = await renderEditor();
+    await screen.getByRole('button', { name: 'Increase band top edge' }).click();
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Decrease zone 2 top edge' }).click();
+    await expect.element(screen.getByTestId('layout-zone-1-top')).toHaveValue('85');
+    await screen.getByTestId('layout-name').click();
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+  });
+
+  it('finds the preset again at once when a Stepper button changes an edge without taking focus, as in Safari', async () => {
+    const screen = await renderEditor();
+    // A script click moves no focus, as a click on a button does not in Safari.
+    const press = (name: string) => {
+      const button = screen.getByRole('button', { name }).element();
+      if (!(button instanceof HTMLButtonElement)) throw new Error(`${name} is not a button`);
+      button.click();
+    };
+    press('Increase band top edge');
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    press('Decrease zone 2 top edge');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+  });
+
+  it('notes when two or more zones play video, and not for one', async () => {
+    const video = (n: number) => ({ ...summary(n), kinds: ['image' as const, 'video' as const] });
+    const screen = await renderEditor('editor', [video(1), video(2), summary(3)]);
+    await expect.element(screen.getByTestId('layout-video-zones')).toBeVisible();
+    await screen.getByTestId('layout-zone-1-playlist').selectOptions('Playlist 3');
+    await expect.element(screen.getByTestId('layout-video-zones')).not.toBeInTheDocument();
+  });
+
+  it('keeps the history across the person’s own save', async () => {
+    replaceLayout.mockResolvedValueOnce(banded(8600, '2026-12-13T03:05:00.000Z'));
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    await userEvent.type(top, '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+    await expect
+      .element(screen.getByTestId('layout-save-state'))
+      .toHaveAttribute('data-dirty', 'false');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+  });
+
+  it('empties the history when another version is loaded, also after a later save of the name', async () => {
+    const theirs = banded(8000, '2026-12-13T03:05:00.000Z');
+    replaceLayout
+      .mockRejectedValueOnce(
+        new ApiRequestError({
+          status: 409,
+          code: 'stale',
+          message: 'This layout was saved after the version this change was made on.',
+          fromApi: true,
+        }),
+      )
+      .mockResolvedValueOnce({
+        ...theirs,
+        name: 'Foyer three',
+        updatedAt: '2026-12-13T03:10:00.000Z',
+      });
+    const screen = await renderEditor();
+    const undo = screen.getByTestId('layout-undo');
+    await userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+
+    getLayout.mockResolvedValue(theirs);
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    await expect.element(screen.getByTestId('layout-zone-1-top')).toHaveValue('80');
+    await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+
+    await screen.getByTestId('layout-name').fill('Foyer three');
+    await screen.getByTestId('layout-save').click();
+    await expect
+      .element(screen.getByTestId('layout-save-state'))
+      .toHaveAttribute('data-dirty', 'false');
+    expect(replaceLayout).toHaveBeenCalledTimes(2);
+    await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('still draws the main zone while the second zone’s Left edge is empty', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-left').clear();
+    await expect.element(screen.getByTestId('layout-preview-zone-0')).toBeVisible();
+    await expect.element(screen.getByTestId('layout-preview-zone-1')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId('layout-preview'))
+      .toHaveAttribute('data-canvas', '1920x1080');
+  });
+
+  it('splits, removes and makes a main zone from the actions menu, moving focus and saying so', async () => {
+    const screen = await renderEditor();
+    const announcer = screen.getByTestId('layout-editor-announcer');
+
+    await act(screen, 0, 'Split into columns');
+    await expect.element(screen.getByTestId('layout-zone-2-playlist')).toHaveFocus();
+    await expect.element(screen.getByTestId('layout-zone-2-left')).toHaveValue('50');
+    await expect
+      .element(announcer)
+      .toHaveTextContent(
+        'Main zone is split into columns. Zone 3: left 50 %, right 100 %, top 0 %, bottom 85 %.',
+      );
+
+    // The right half covers the main zone's right side exactly, so it grows across it.
+    await act(screen, 0, 'Remove zone');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('The main zone is removed; zone 2 is now the main zone.');
+    await expect.element(screen.getByTestId('layout-zone-1-actions')).toHaveFocus();
+    await expect.element(screen.getByTestId('layout-zone-1-left')).toHaveValue('0');
+    await expect.element(screen.getByTestId('layout-zone-1-right')).toHaveValue('100');
+    await expect.element(screen.getByTestId('layout-zone-2')).not.toBeInTheDocument();
+
+    await act(screen, 1, 'Make main zone');
+    await expect.element(announcer).toHaveTextContent('Zone 2 is now the main zone.');
+    await expect.element(screen.getByTestId('layout-zone-0-actions')).toHaveFocus();
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+  });
+
+  it('brings a removed zone and its playlist back with Undo, and removes it again with Redo', async () => {
+    const screen = await renderEditor();
+    const announcer = screen.getByTestId('layout-editor-announcer');
+    await act(screen, 0, 'Split into columns');
+    await screen.getByTestId('layout-zone-2-playlist').selectOptions('Playlist 3');
+    await act(screen, 2, 'Remove zone');
+    await expect.element(screen.getByTestId('layout-zone-2')).not.toBeInTheDocument();
+
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(screen.getByTestId('layout-zone-2-playlist')).toHaveValue(ID(3));
+    await expect.element(screen.getByTestId('layout-zone-2-left')).toHaveValue('50');
+    await expect.element(announcer).toHaveTextContent('Undone: Zone 3 removed.');
+
+    await screen.getByTestId('layout-redo').click();
+    await expect.element(screen.getByTestId('layout-zone-2')).not.toBeInTheDocument();
+    await expect.element(announcer).toHaveTextContent('Redone: Zone 3 removed.');
+  });
+
+  it('keeps a name typed after a zone edit when the zone edit is undone', async () => {
+    const screen = await renderEditor();
+    await userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}');
+    await screen.getByTestId('layout-name').fill('Foyer two');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(screen.getByTestId('layout-zone-1-top')).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Foyer two');
+  });
+
+  it('soft-disables Undo and Redo while a save is on its way', async () => {
+    replaceLayout.mockReturnValue(new Promise<never>(() => undefined));
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    const undo = screen.getByTestId('layout-undo');
+    const redo = screen.getByTestId('layout-redo');
+    // Two visits to the field are two steps, so after one Undo both buttons have a step.
+    await userEvent.type(top, '{ArrowUp}');
+    await screen.getByTestId('layout-name').click();
+    await userEvent.type(top, '{ArrowUp}');
+    await undo.click();
+    await expect.element(undo).not.toHaveAttribute('aria-disabled');
+    await expect.element(redo).not.toHaveAttribute('aria-disabled');
+
+    await screen.getByTestId('layout-save').click();
+    await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(redo).toHaveAttribute('aria-disabled', 'true');
+    expect(replaceLayout).toHaveBeenCalledOnce();
+  });
+
+  it('shows an overlap at the field on Save, links to it, and drops it when the other zone is moved clear', async () => {
+    const screen = await renderEditor();
+    const left = screen.getByTestId('layout-zone-1-left');
+    await screen.getByTestId('layout-zone-1-top').fill('80');
+    await screen.getByTestId('layout-save').click();
+    await expect.element(left).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(left).toHaveAccessibleDescription(/Overlaps the main zone\./);
+
+    await screen.getByRole('link', { name: 'Zone 2, left edge: Overlaps the main zone.' }).click();
+    await expect.element(left).toHaveFocus();
+
+    await screen.getByTestId('layout-zone-0-bottom').fill('80');
+    await expect.element(left).not.toHaveAttribute('aria-invalid');
+    await expect.element(screen.getByTestId('layout-error-summary')).not.toBeInTheDocument();
+  });
+
+  it('gives a Viewer locked edge fields and no zone actions, Undo or Redo', async () => {
+    const screen = await renderEditor('viewer');
+    const steppers = screen.getByRole('spinbutton').all();
+    // Four edges for each of the two zones, and the band height.
+    expect(steppers).toHaveLength(9);
+    for (const stepper of steppers) await expect.element(stepper).toBeDisabled();
+    await expect.element(screen.getByTestId('layout-zone-0-actions')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('layout-zone-1-actions')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('layout-undo')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('layout-redo')).not.toBeInTheDocument();
+  });
+});

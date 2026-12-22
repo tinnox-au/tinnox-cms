@@ -77,8 +77,8 @@ describe('the rule data', () => {
     for (const word of INSTRUCTION_WORDS) expect(word).toMatch(/^[A-Z][a-z]+(?:-[a-z]+)?$/);
   });
 
-  it('checks control names for every instruction word and "New"', () => {
-    expect(CONTROL_WORDS).toEqual([...INSTRUCTION_WORDS, 'New']);
+  it('checks control names for every instruction word, "New" and the layout editor verbs', () => {
+    expect(CONTROL_WORDS).toEqual([...INSTRUCTION_WORDS, 'New', 'Split', 'Undo', 'Redo', 'Make']);
   });
 });
 

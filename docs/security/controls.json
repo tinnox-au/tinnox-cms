@@ -3312,6 +3312,17 @@
         "T23"
       ],
       "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-146"
+      ],
+      "reason": "The held-save table finds a pointer drag surface by its computed touch-action: none (the layout canvas's handles), which a touch drag needs before the press; a pointer handler on an element without touch-action: none, such as a mouse-only drag, is not judged by it, so one left live while a save is pending is not caught. The layout canvas's move of a zone by mouse or pen is such a handler: the canvas drops its pointer handlers while form.locked, and its component test (features/layouts/LayoutCanvas.test.tsx) holds the canvas; a reviewer checks any other.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-22 chat, open question 6 of docs/portal-v2/layout-canvas-editor-plan.md: option (a), record the residual with Michael as owner and a review date",
+      "acceptedOn": "2026-12-22",
+      "source": "apps/portal/src/draftSaves.test.tsx:11",
+      "reviewBy": "2027-03-22"
     }
   ]
 }
