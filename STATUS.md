@@ -84,12 +84,12 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
-| CMS-153 | Schedule editor: true save toast (same sentence as the layout editor) | Michael 23 Dec | #278 | 23 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
 | CMS-152 | 23 Dec | Layout editor: true save toast (plan question 8, option b) | #276 |
 | CMS-151 | 22 Dec | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
 | CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
@@ -787,3 +787,6 @@ PR #276 merged to main; layout save toast now says Nothing changes on a screen u
 
 ### CMS-153
 from: CMS-152
+
+**Evidence**
+PR #278 merged to main; schedule save toast now says Nothing changes on a screen until you push.
