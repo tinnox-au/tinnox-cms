@@ -3,7 +3,7 @@
 // first cases of UPD-03). Time is a virtual clock: no test waits minutes.
 import { access, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   BACKOFF_ENTRIES,
   decideDownload,
@@ -17,7 +17,7 @@ import {
   type DownloaderDeps,
 } from './download.ts';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
-import { realFileOps } from './fs-ops.ts';
+import { realFileOps, type FileOps } from './fs-ops.ts';
 import { deadlineFor, STALL_MS } from './http.ts';
 import type { ImageFeatures } from './image-features.ts';
 import { KEYSET_FILE, verifyKeySet } from './keyset.ts';
@@ -75,7 +75,16 @@ afterEach(async () => {
   await cleanup(device);
 });
 
+/** A wait for a report of one downloader (attemptEnd). */
+interface ReportWait {
+  readonly ends: (report: AttemptReport) => boolean;
+  readonly resolve: () => void;
+}
+/** Per downloader made here, the waits for its reports. */
+const reportWaits = new WeakMap<Downloader, Set<ReportWait>>();
+
 function downloader(clock: VirtualClock, extra: Partial<DownloaderDeps> = {}): Downloader {
+  const waits = new Set<ReportWait>();
   const made = new Downloader({
     fileBase: host.fileBase,
     apiOrigin: host.apiOrigin,
@@ -93,9 +102,48 @@ function downloader(clock: VirtualClock, extra: Partial<DownloaderDeps> = {}): D
     // No cap unless a test sets one: its sleeps would move the virtual clock.
     rateBytesPerSecond: Number.POSITIVE_INFINITY,
     ...extra,
+    // The waits hear every report first; the test's own owner, if it has one, then hears it too.
+    onOutcome: (report) => {
+      for (const wait of [...waits]) {
+        if (!wait.ends(report)) continue;
+        waits.delete(wait);
+        wait.resolve();
+      }
+      extra.onOutcome?.(report);
+    },
   });
+  reportWaits.set(made, waits);
   downloaders.push(made);
   return made;
+}
+
+/**
+ * Resolves at the end of the next attempt of `d` that `ends` accepts (by default, the next one):
+ * its report (`onOutcome`), which comes once status() and waiting() show it. The wait for an
+ * attempt that clock.advance() wakes. The attempt fetches, stages and syncs real files, which
+ * take what the machine takes: vi.waitFor's 1 s did not on a loaded machine (20 Dec), and the
+ * test's own timeout is now the only bound. settled() would resolve at once: right after the
+ * advance the woken job has not run yet, so the phase is still `retrying`. Called right after
+ * the advance, before that job runs, this cannot miss the report.
+ */
+function attemptEnd(
+  d: Downloader,
+  ends: (report: AttemptReport) => boolean = () => true,
+): Promise<void> {
+  const waits = reportWaits.get(d);
+  if (waits === undefined) throw new Error('not a downloader of this file');
+  return new Promise((resolve) => waits.add({ ends, resolve }));
+}
+
+/**
+ * Resolves once the job of `d` is over: at once if it is (idle, waiting or refused), else at the
+ * report of an attempt no retry follows. For a clock that does not hold its sleeps, whose retries
+ * run one after another with no advance between them. (On one that holds them, a failure waits
+ * for clock.advance(): wait for attemptEnd after each advance instead.)
+ */
+function jobEnd(d: Downloader): Promise<void> {
+  if (!['working', 'retrying'].includes(phase(d))) return Promise.resolve();
+  return attemptEnd(d, (report) => report.retryInMs === null);
 }
 
 const named = (event: string) => events.filter((e) => e.event === event);
@@ -168,7 +216,8 @@ describe('a whole download', () => {
     host.fault({ kind: 'truncate', afterBytes: 100 }, { times: 1 });
     const d = downloader(new VirtualClock());
     await d.check();
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await jobEnd(d);
+    expect(phase(d)).toBe('waiting');
     const text = JSON.stringify(events);
     expect(text).not.toContain('127.0.0.1');
     expect(text).not.toContain(device.base);
@@ -205,7 +254,8 @@ describe('what the downloader tells its owner', () => {
       },
     });
     await d.check();
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await jobEnd(d);
+    expect(phase(d)).toBe('waiting');
     expect(reports).toEqual([
       {
         outcome: {
@@ -239,7 +289,8 @@ describe('what the downloader tells its owner', () => {
     expect(attemptLines()).toEqual(linesOf(reports));
     // A second downloader finds it staged: its owner is told once `waiting()` holds it.
     await watching.check();
-    await vi.waitFor(() => expect(phase(watching)).toBe('waiting'));
+    await jobEnd(watching);
+    expect(phase(watching)).toBe('waiting');
     expect(seen).toEqual([join(device.paths.releasesDir, device.next.id)]);
   });
 
@@ -271,7 +322,8 @@ describe('what the downloader tells its owner', () => {
     host.fault({ kind: 'corrupt', offset: 10 }, { match: (p) => p.endsWith(appSha()), times: 3 });
     const { d, reports } = watched(new VirtualClock());
     await d.check();
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await jobEnd(d);
+    expect(phase(d)).toBe('waiting');
     const failures = reports.filter((r) => r.outcome.kind === 'failed');
     expect(failures.map((r) => [r.failures, r.hashFailures, r.retryInMs])).toEqual([
       [1, 1, RETRY_FIRST_MS],
@@ -388,7 +440,8 @@ describe('failures nothing expected', () => {
     expect(phase(d)).toBe('idle');
     // The same pointer again is a new job, and it stages the release.
     await d.check();
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await d.settled();
+    expect(phase(d)).toBe('waiting');
     await expectInstalled(device.next);
   });
 });
@@ -448,13 +501,15 @@ describe('UPD-03: a broken package', () => {
     expect((await stat(part)).size).toBe(6000);
 
     clock.advance(RETRY_FIRST_MS);
-    await vi.waitFor(() => expect(d.status().retryAt).toBe(RETRY_FIRST_MS + 2 * RETRY_FIRST_MS));
+    await attemptEnd(d);
+    expect(d.status().retryAt).toBe(RETRY_FIRST_MS + 2 * RETRY_FIRST_MS);
     expect(d.status().last).toMatchObject({ result: 'failed', reason: 'range_refused' });
     await expect(stat(part)).rejects.toThrow();
 
     await writeFile(host.pathOf(TEST_PRODUCT, '13', appSha()), full);
     clock.advance(2 * RETRY_FIRST_MS);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await attemptEnd(d);
+    expect(phase(d)).toBe('waiting');
     expect(rangesOf(appSha())).toEqual([null, 'bytes=6000-', null]);
     expect(clock.slept).toEqual([RETRY_FIRST_MS, 2 * RETRY_FIRST_MS]);
     await expectInstalled(device.next);
@@ -476,7 +531,8 @@ describe('UPD-03: a broken package', () => {
     for (const wait of [RETRY_FIRST_MS, 2 * RETRY_FIRST_MS]) {
       const before = named('update_failed').length;
       clock.advance(wait);
-      await vi.waitFor(() => expect(named('update_failed').length).toBe(before + 1));
+      await attemptEnd(d);
+      expect(named('update_failed').length).toBe(before + 1);
     }
     expect(
       named('update_failed').map((e) => [
@@ -491,7 +547,8 @@ describe('UPD-03: a broken package', () => {
     ]);
     host.clearFaults();
     clock.advance(RETRY_MAX_MS);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await attemptEnd(d);
+    expect(phase(d)).toBe('waiting');
     await expectInstalled(device.next);
   });
 
@@ -508,7 +565,8 @@ describe('UPD-03: a broken package', () => {
     await d.settled();
     expect(d.status().last).toMatchObject({ result: 'failed', reason: 'network' });
     clock.advance(RETRY_FIRST_MS);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await attemptEnd(d);
+    expect(phase(d)).toBe('waiting');
     const [first, second, ...rest] = rangesOf(appSha());
     expect(first).toBeNull();
     expect(second).toMatch(/^bytes=[1-9][0-9]*-$/);
@@ -558,7 +616,8 @@ describe('resume and Range', () => {
     await d.check();
     await d.settled();
     clock.advance(RETRY_FIRST_MS);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await attemptEnd(d);
+    expect(phase(d)).toBe('waiting');
     const ranges = rangesOf(appSha());
     expect(ranges).toHaveLength(3);
     expect(ranges[0]).toBeNull();
@@ -603,6 +662,31 @@ describe('[B19.7] the host is not trusted', () => {
 });
 
 describe('the bounds', () => {
+  /**
+   * File ops that write as the real ones do, and `held`, which resolves once `bytes` bytes of the
+   * file `sha256` are in its part: the downloader has read them from the host, and set its stall
+   * limit and deadline again after the last one (http.ts arms them before it hands a chunk on).
+   * The wait before the clock moves past a stall. The host's own count of stalled answers is no
+   * such wait: it counts an answer before the downloader has read what was sent.
+   */
+  function partHolding(sha256: string, bytes: number): { fs: FileOps; held: Promise<void> } {
+    let written = 0;
+    let resolve = () => {};
+    const held = new Promise<void>((resolveHeld) => {
+      resolve = resolveHeld;
+    });
+    const fs: FileOps = {
+      ...realFileOps,
+      append: async (path, chunk) => {
+        await realFileOps.append(path, chunk);
+        if (!path.endsWith(`${sha256}${PART_SUFFIX}`)) return;
+        written += chunk.byteLength;
+        if (written >= bytes) resolve();
+      },
+    };
+    return { fs, held };
+  }
+
   it('holds a request to the rate cap', async () => {
     const big = patterned(1024 * 1024, 5);
     const release = signedRelease(device.trust, 14, {
@@ -634,15 +718,18 @@ describe('the bounds', () => {
       { match: (p) => p.endsWith(appSha()), times: 1 },
     );
     const clock = new VirtualClock();
-    const d = downloader(clock);
+    const part = partHolding(appSha(), 1000);
+    const d = downloader(clock, { fs: part.fs });
     await d.check();
-    await vi.waitFor(() => expect(host.stalls).toBe(1));
+    await part.held;
+    expect(host.stalls).toBe(1);
     clock.advance(STALL_MS - 1);
     // Not yet.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(named('update_failed')).toEqual([]);
     clock.advance(1);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await jobEnd(d);
+    expect(phase(d)).toBe('waiting');
     expect(named('update_failed')[0]?.fields).toMatchObject({
       step: 'file',
       reason: 'stall',
@@ -661,16 +748,19 @@ describe('the bounds', () => {
     );
     const clock = new VirtualClock();
     // No stall limit to speak of: only the deadline can end the request.
-    const d = downloader(clock, { stallMs: Number.MAX_SAFE_INTEGER });
+    const part = partHolding(appSha(), 1000);
+    const d = downloader(clock, { stallMs: Number.MAX_SAFE_INTEGER, fs: part.fs });
     await d.check();
-    await vi.waitFor(() => expect(host.stalls).toBe(1));
+    await part.held;
+    expect(host.stalls).toBe(1);
     const deadline = deadlineFor(app()?.bytes ?? 0);
     expect(deadline).toBeGreaterThan(STALL_MS);
     clock.advance(deadline - 1);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(named('update_failed')).toEqual([]);
     clock.advance(1);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await jobEnd(d);
+    expect(phase(d)).toBe('waiting');
     expect(named('update_failed')[0]?.fields).toMatchObject({ step: 'file', reason: 'deadline' });
   });
 
@@ -681,7 +771,8 @@ describe('the bounds', () => {
     const clock = new VirtualClock();
     const d = downloader(clock);
     await d.check();
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await jobEnd(d);
+    expect(phase(d)).toBe('waiting');
     expect(clock.slept.filter((ms) => ms >= RETRY_FIRST_MS)).toEqual(
       [5, 10, 20, 40, 80, 160, 320, 360].map((minutes) => minutes * 60_000),
     );
@@ -947,7 +1038,8 @@ describe('the backoff across jobs', () => {
     ]);
     expect(rangesOf(appSha())).toHaveLength(fetched);
     clock.advance(RETRY_FIRST_MS);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await attemptEnd(d);
+    expect(phase(d)).toBe('waiting');
     expect(rangesOf(appSha())).toHaveLength(fetched + 1);
     // Each flip back waits twice as long.
     host.offer(other.key);
@@ -955,7 +1047,8 @@ describe('the backoff across jobs', () => {
     await d.settled();
     expect(d.status()).toMatchObject({ phase: 'retrying', retryAt: clock.now() + RETRY_FIRST_MS });
     clock.advance(RETRY_FIRST_MS);
-    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await attemptEnd(d);
+    expect(phase(d)).toBe('waiting');
     host.offer(device.next.key);
     await d.check();
     await d.settled();
@@ -976,7 +1069,8 @@ describe('the backoff across jobs', () => {
     await d.check();
     await d.settled();
     clock.advance(RETRY_FIRST_MS);
-    await vi.waitFor(() => expect(named('update_failed')).toHaveLength(2));
+    await attemptEnd(d);
+    expect(named('update_failed')).toHaveLength(2);
     await d.settled();
     host.offer(other.key);
     await d.check();
