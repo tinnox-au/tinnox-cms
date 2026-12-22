@@ -1290,3 +1290,19 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 **Observation.** The Overview tab's sentence says "Reload the player page on the screen to update it". That is right for a Chrome tab and wrong for a Linux device, which updates by its release channel. It has said so for web pages since version 6, and it is what a device on 0.10.0 will show when a map is pushed to it.
 
 **Not verified.** No release was built from this change, and nothing ran on a device.
+
+### 14.27 Phase 3, step 3.5, third part: release 0.11.0, the second device release (2026-12-23)
+
+**This change must not reach `main` before release 0.10.0 has been built from `main`** (design 7.3; the run sheet's P5 and P7). The proof is the built release's `release.json`: its `state` says that it writes 2. If this change were merged first, no release that reads level 3 and writes 2 could be cut, and no device could take 0.11.0 or go back from it.
+
+**Built** (Opus 5.6, to the directing session's brief): the nine points of section 14.22, "The second device release changes exactly this", and nothing beyond them. No migration, grant, residual, allow-list entry, `// shortcut:` or dependency. No release was built, signed, uploaded or offered.
+
+- **The levels.** `STATE_WRITES` is 3, `STATE_READS` stays `[1, 2, 3]`, `DEVICE_STORED_MANIFEST_VERSION` is 7 and `PLAYER_RELEASE` 0.11.0. So the supervisor stores a version 7 record and a map's document, and the device player takes version 7 from the server.
+- **The pins** of `writes-3-reads-1-2-3/` are a copy of `writes-2-reads-1-2-3/`, and the test finds every stored format equal to them: no format changed, only which level is written. The test does not write the folder by itself, as point 3 of section 14.22 says; it asks for it.
+- **Which releases it may replace or go back to.** By the rule of both manifests: 0.10.0 both ways, and 0.9.0, 0.8.0 and anything older neither way.
+- **Point 9, as recommended there.** The supervisor's media element route answers 404 for a map, with the same body as for a file it does not have; the page's own read, with the local header, still gives it.
+- **What follows from the levels:** the image check's line for a factory release reads `state writes 3` (its test names it), as it moved with 0.9.0; and the mutation `device-stores-version-7-early` is turned to the same promise from the other side (the stored version is 7 while the supervisor says that it writes 2), because the refusal it took out before is no longer this release's.
+
+**Tests turned around, not removed.** The store's cases of a release that writes level 2 now name that level, so the rollback to 0.10.0 stays held (it reads, lists, serves and deletes a map, and stores none). The rule that a route refuses a version above its level stays held with a lower number (`state-routes.test.ts`), and the player of 0.10.0 refusing version 7 in `sync.test.ts`. A real supervisor process now stores a map whole and in parts (`device-stores.contract.test.ts`).
+
+**Not verified.** Nothing ran on a device: the update from 0.10.0 to 0.11.0, the way back, and a map drawn from the device's own store are the run sheet's sections 1.4 and 3.

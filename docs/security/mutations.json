@@ -4761,18 +4761,18 @@
     },
     {
       "id": "device-stores-version-7-early",
-      "change": "The device stores manifest version 7 in the first release of stored-state level 3, which still writes level 2, so a rollback to 0.9.0 would find a record it cannot read",
+      "change": "The device stores manifest version 7 while its supervisor says that it writes stored-state level 2 (STATE_WRITES of release 0.10.0 beside the stored version of 0.11.0), so the launcher would let it go back to 0.9.0, which cannot read such a record",
       "edits": [
         {
-          "file": "packages/player-state/src/records.ts",
-          "find": "export const DEVICE_STORED_MANIFEST_VERSION = 6;",
-          "replace": "export const DEVICE_STORED_MANIFEST_VERSION = 7;"
+          "file": "apps/player-supervisor/src/update/state-level.ts",
+          "find": "export const STATE_WRITES = 3;",
+          "replace": "export const STATE_WRITES = 2;"
         }
       ],
       "tests": [
         {
-          "file": "apps/player-supervisor/src/state-routes.test.ts",
-          "title": "[B19.5] refuses to write a manifest of version 7 at the level this release writes, and gives one a later release wrote to the page (level 3)"
+          "file": "apps/player-supervisor/src/update/state-level.test.ts",
+          "title": "[B19.5] the stored-state level"
         }
       ],
       "failedOn": "2026-12-22",

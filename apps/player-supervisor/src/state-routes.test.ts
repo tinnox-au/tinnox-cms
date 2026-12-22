@@ -661,9 +661,7 @@ describe('the state routes and stored-state level 2 (manifest version 6, CMS-18)
     }
   });
 
-  it('[B19.5] refuses to write a manifest of version 7 at the level this release writes, and gives one a later release wrote to the page (level 3)', async () => {
-    // This release reads stored-state level 3 and writes level 2: its own routes, with the
-    // device's number, are the first of level 3's two releases.
+  it('stores a manifest of version 7 in the active and the staging record, and gives both back (level 3)', async () => {
     await file.replaceRegistration(REGISTRATION);
     const six = versionSix();
     const manifest = {
@@ -687,31 +685,20 @@ describe('the state routes and stored-state level 2 (manifest version 6, CMS-18)
         },
       ],
     };
-    expect(ActiveVersionSchema.safeParse({ manifest, activatedAt: AT }).success).toBe(true);
     const activate = await callStateRoute(server.port, 'activate', {
       registrationId: REGISTRATION.registrationId,
       manifest,
       at: AT,
     });
-    expect([activate.status, JSON.parse(bodyText(activate))]).toEqual([
-      400,
-      { error: 'invalid_request' },
-    ]);
-    const staging = await callStateRoute(server.port, 'putStaging', {
-      staging: { ...contractStaging(contractManifest(2)), manifest },
-    });
-    expect(staging.status).toBe(400);
-    expect(await file.getActive()).toBeNull();
-    expect(await file.getStaging()).toBeNull();
-
-    // A record of level 3, as the second release's supervisor writes it: a device that went
-    // back from that release to this one reads it, and its page plays it.
-    await file.activate(REGISTRATION.registrationId, manifest as never, AT);
-    const read = await callStateRoute(server.port, 'getActive', null);
-    expect(read.status).toBe(200);
-    expect(
-      (JSON.parse(bodyText(read)) as { active: { manifest: unknown } }).active.manifest,
-    ).toEqual(manifest);
+    expect([activate.status, JSON.parse(bodyText(activate))]).toEqual([200, { activated: true }]);
+    const staging = { ...contractStaging(contractManifest(2)), manifest };
+    expect((await callStateRoute(server.port, 'putStaging', { staging })).status).toBe(200);
+    expect(await file.getActive()).toEqual({ manifest, activatedAt: AT });
+    expect(await file.getStaging()).toEqual(staging);
+    const active = await callStateRoute(server.port, 'getActive', null);
+    expect(JSON.parse(bodyText(active))).toEqual({ active: { manifest, activatedAt: AT } });
+    const staged = await callStateRoute(server.port, 'getStaging', null);
+    expect(JSON.parse(bodyText(staged))).toEqual({ staging });
   });
 
   it('tells of a registration that is written or removed, with the one before it', async () => {

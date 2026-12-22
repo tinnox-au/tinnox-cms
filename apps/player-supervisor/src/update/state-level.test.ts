@@ -794,35 +794,24 @@ describe('[B19.5] the stored-state level', () => {
     expect(Math.max(...STATE_READS)).toBe(3);
   });
 
-  it('replaces, and goes back to, only a release that reads level 2: 0.8.0, 0.9.0, and none before them', () => {
+  it('replaces, and goes back to, only the first release of level 3: 0.10.0, and none before it', () => {
     // The rule the supervisor and the launcher both apply to two manifests (selection.ts), on
-    // this release's own numbers. 0.8.0 read level 2 and wrote level 1; 0.9.0 read levels 1 and
-    // 2 and wrote 2; every release before 0.8.0 read and wrote level 1.
+    // this release's own numbers. 0.10.0 read levels 1 to 3 and wrote 2; 0.9.0 read 1 and 2 and
+    // wrote 2; 0.8.0 read 1 and 2 and wrote 1; every release before 0.8.0 read and wrote level 1.
     const running = { reads: STATE_READS, writes: STATE_WRITES };
-    const first = { reads: [1, 2], writes: 1 };
-    const second = { reads: [1, 2], writes: 2 };
-    const before = { reads: [1], writes: 1 };
-    // Forward: this release offered to a device that runs the other one.
+    const first = { reads: [1, 2, 3], writes: 2 };
+    // Forward: this release offered to a device that runs the other one. Back: the other one
+    // offered to a device that runs this release.
     expect(statesCompatible(first, running)).toBe(true);
-    expect(statesCompatible(second, running)).toBe(true);
-    expect(statesCompatible(before, running)).toBe(false);
-    // Back: the other one offered to a device that runs this release.
     expect(statesCompatible(running, first)).toBe(true);
-    expect(statesCompatible(running, second)).toBe(true);
-    expect(statesCompatible(running, before)).toBe(false);
-  });
-
-  it('is the release a device must have run before the one that writes level 3', () => {
-    // The second release of level 3 (writes 3; it reads 2 and 3, and may still read 1) is
-    // offered to a device that runs this release and to none that runs 0.9.0, and goes back to
-    // this release only.
-    const running = { reads: STATE_READS, writes: STATE_WRITES };
-    const next = { reads: [1, 2, 3], writes: 3 };
-    const second = { reads: [1, 2], writes: 2 };
-    expect(statesCompatible(running, next)).toBe(true);
-    expect(statesCompatible(next, running)).toBe(true);
-    expect(statesCompatible(second, next)).toBe(false);
-    expect(statesCompatible(next, second)).toBe(false);
+    for (const older of [
+      { reads: [1, 2], writes: 2 },
+      { reads: [1, 2], writes: 1 },
+      { reads: [1], writes: 1 },
+    ]) {
+      expect(statesCompatible(older, running), JSON.stringify(older)).toBe(false);
+      expect(statesCompatible(running, older), JSON.stringify(older)).toBe(false);
+    }
   });
 
   it('writes one text for a description, whatever the order of its keys', () => {

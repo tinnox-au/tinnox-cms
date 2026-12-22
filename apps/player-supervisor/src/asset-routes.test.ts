@@ -2,6 +2,7 @@
 // AssetStore contract through real requests, then what the routes add: the checks of a store
 // name, a hash and an upload, the ranges of a read, and the proof that every route sits behind
 // the refusals of guard.ts.
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -341,6 +342,36 @@ describe('the asset routes', () => {
       expect([missing.status, errorCodeOf(missing)]).toEqual([404, 'not_found']);
       const elsewhere = await load(element(), { store: OTHER_STORE });
       expect([elsewhere.status, errorCodeOf(elsewhere)]).toEqual([404, 'not_found']);
+    });
+
+    it('answers 404 for a map, as for a file it does not have, while the page\u2019s own read gives it', async () => {
+      const bytes = new TextEncoder().encode('{"format":2}');
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const stored = await putAsset({
+        sha256,
+        bytes: bytes.length,
+        body: bytes,
+        type: 'application/json',
+      });
+      expect(stored.status).toBe(200);
+      const missing = await load(element(), { sha256: 'ab'.repeat(32) });
+      for (const headers of [
+        element(),
+        element('image'),
+        [...element(), ['Range', 'bytes=0-3'] as [string, string]],
+        [...element(), ['Range', 'bytes=999-'] as [string, string]],
+      ]) {
+        const response = await load(headers, { sha256 });
+        expect([response.status, response.bytes.toString('utf8')]).toEqual([
+          404,
+          missing.bytes.toString('utf8'),
+        ]);
+      }
+      const read = await assetRequest(port, {
+        target: assetRoutePath('read', { store: STORE, sha256 }),
+      });
+      expect([read.status, read.headers.get('content-type')]).toEqual([200, ['application/json']]);
+      expect(read.bytes).toEqual(Buffer.from(bytes));
     });
 
     it.each<[string, number, string, (p: number) => [string, string][]]>([
