@@ -16,9 +16,11 @@ import {
   type DeliveryStatusView,
   type OverviewResponse,
 } from '@tinnox/contracts';
+import { testOrgId, withOrg } from '@tinnox/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   actAsWorker,
+  addMember,
   assignPlaylist,
   createDisplay,
   createLayout,
@@ -344,6 +346,77 @@ describe('dashboard numbers, status of every display, audit filters', () => {
     expect((await outsider.fetch(`/api/displays/${second.id}/status`)).status).toBe(404);
     // "status" is the list, never mistaken for a display id; other words are still refused.
     expect((await operator.fetch('/api/displays/statuses')).status).toBe(400);
+  });
+
+  it('says which player each screen last reported, and never the text it sent', async () => {
+    const org = await createOrg('Reported player');
+    const operator = await signIn(t, org);
+    const viewer = await signIn(t, await addMember(org, 'viewer'));
+    const outsider = await signIn(t, await createOrg('Reported player outsider'));
+    const screen = await createDisplay(operator, org, 'Lobby');
+    const silent = await createDisplay(operator, org, 'Silent');
+    await pairPlayer(t, operator, silent.id);
+    const first = await pairPlayer(t, operator, screen.id);
+    const path = `/api/displays/${screen.id}/status`;
+    /** The single answer, as text too, after checking that the list says the same. */
+    const reported = async (reader: Operator) => {
+      const text = await (await reader.fetch(path)).text();
+      const { playerSoftware } = DeliveryStatusViewSchema.parse(JSON.parse(text));
+      const listed = (await statuses(reader)).find((view) => view.displayId === screen.id);
+      expect(listed?.playerSoftware).toEqual(playerSoftware);
+      return { playerSoftware, text };
+    };
+    // The history keeps at most one report in 10 s, so each report comes 11 s after the last.
+    const report = async (player: PairedPlayer, seq: number, version: string) => {
+      t.advanceClock(11_000);
+      const response = await heartbeat(player, screen.id, seq, {
+        player: { version, storagePersisted: null, online: true },
+      });
+      expect(response.status).toBe(200);
+    };
+
+    expect((await reported(operator)).playerSoftware).toBeNull();
+    await report(first, 1, 'player-web/0.9.0');
+    const browser = { kind: 'browser', version: '0.9.0' };
+    expect((await reported(operator)).playerSoftware).toEqual(browser);
+    // A Viewer reads it as the rest of the answer; another organisation's screen is an unknown one.
+    expect((await reported(viewer)).playerSoftware).toEqual(browser);
+    const foreign = await outsider.fetch(path);
+    const unknown = await outsider.fetch(`/api/displays/${randomUUID()}/status`);
+    expect([foreign.status, unknown.status]).toEqual([404, 404]);
+    expect(await foreign.text()).not.toContain('0.9.0');
+    expect(await statuses(outsider)).toEqual([]);
+
+    // The newest report counts.
+    await report(first, 2, 'player-device/0.10.0 r13 f14');
+    const device = { kind: 'device', version: '0.10.0', release: 13 };
+    expect((await reported(operator)).playerSoftware).toEqual(device);
+    await report(first, 3, '<img src=x onerror=alert(1)>');
+    const odd = await reported(operator);
+    expect(odd.playerSoftware).toEqual({ kind: 'unknown' });
+    expect(odd.text).not.toContain('onerror');
+
+    // A new player on the same screen: the old one's version is not shown for it.
+    const second = await pairPlayer(t, operator, screen.id);
+    expect((await reported(operator)).playerSoftware).toBeNull();
+    await report(second, 1, 'player-web/0.9.0');
+    expect((await reported(operator)).playerSoftware).toEqual(browser);
+    const others = (await statuses(operator)).filter((view) => view.displayId !== screen.id);
+    expect(others.map((view) => view.playerSoftware)).toEqual([null]);
+
+    // Once the history has been purged, the time of the last report is all that is left.
+    const deleted = await withOrg(
+      t.testSql('what the purge of old reports leaves'),
+      testOrgId(org.orgId),
+      (tx) =>
+        tx.query('DELETE FROM heartbeat_log WHERE display_id = $1 AND org_id = app_org_id()', [
+          screen.id,
+        ]),
+    );
+    expect(deleted.rowCount).toBe(4);
+    const purged = DeliveryStatusViewSchema.parse(await (await operator.fetch(path)).json());
+    expect(purged.playerSoftware).toBeNull();
+    expect(purged.lastHeartbeatAt).not.toBeNull();
   });
 
   describe('GET /api/audit filters', () => {

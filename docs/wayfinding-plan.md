@@ -1237,3 +1237,35 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 **Still not verified.** Nothing here ran on a device: B28.4's checks on the Pi 5 wait for a device release that carries a map (section 14.22, step 3.5). The race tests set two requests against each other; three at once were not tried.
 
 **Review.** Fable 5.2, 23 December 2026, by reading the pull request; it ran nothing. No Critical, High, Medium or Low. Read: the control's row and its six parts in the register; the threat model's section 25 and the changed rows; every new mutation's change, the file it edits and the tests it names (28, each aimed at one promise: the guard trigger, the row's write, each lock, each judgement of a save and of a push, each header of the player's file route, each of the player's checks, text as text, the read of a map's screens); the frame of the race tests and their table of changes; the cross-organisation test's real push in place of the planted rows; and the player's fix (`WayfindingAppView.drawn`, asked after the item is ready). Found sound: no residual, allow-list entry, migration or grant was added; the one behaviour the race tests describe that is not a lock (a save reads the link without locking it) cannot put a revoked link's code on a screen, because the push locks and judges the link itself, and is written into the control's limits; it goes to Michael as a described limit, not as a residual. Not read line by line: each of the 20 race cases' bodies and the changed player tests. Unverified: the mutation runs themselves (recorded by the session), the whole integration suite and the end-to-end suite, which CI runs.
+
+### 14.29 Phase 3, step 3.5: the screen's Overview tab says which player it runs (2026-12-23)
+
+**Why.** Michael decided on 23 December 2026 that a push gives no notice and no refusal for a player too old for a map, and that the Overview tab is corrected instead ("Follow your recommendations"; the question and the reasons are in section 14.26, which comes with release 0.10.0). A pull request of its own, from `main`, so that it does not wait for a release.
+
+**What the tab says now.** A row **Player version**, for every role:
+
+| The last report | The row |
+|---|---|
+| `player-web/0.9.0` | Browser player 0.9.0 |
+| `player-device/0.10.0 r13`, with or without an update's result after it | Linux device, player 0.10.0, release r13 |
+| `player-device/0.10.0` | Linux device, player 0.10.0, release number not reported |
+| Any other text | Reported in a form TINNOX CMS does not recognise |
+| None from the player paired now | No player version reported |
+| One older than the history is kept | Not known. TINNOX CMS keeps the version for a limited time after a report. |
+
+When the last report is stale the row adds that it comes from that report and that the screen may run another version now.
+
+**The advice under `manifest_unsupported_version`.** "Reload the player page" stays for a browser player. For a Linux device: it normally updates by itself in its update window (02:00 to 05:00 at the screen, unless it was set up with another), once TINNOX offers it the newer release, and shows the new content after that. "Normally" and "once" are there because the update design makes them true (sections 5.3 and 14.1): a display that staff have not assigned to a channel is offered nothing, and a device with no time zone never switches. With no known kind the tab says only that the content appears once the player is updated.
+
+**The API.** The status answer (`GET /api/displays/:id/status` and the list) had no version. It gains one field, `playerSoftware`: the kind, the release and the running release number, read under row-level security from the newest `heartbeat_log` row of the active registration, the read the update alert already does. The device's text is parsed by a strict pattern in `packages/domain/src/delivery-state.ts`; what does not match is `unknown`, and the text itself is never in an answer. An update's result (`f14`) stays with TINNOX staff (update design 14.4). No migration, grant, residual, allow-list entry or dependency.
+
+**Two limits.**
+
+- The version is kept only in the heartbeat history, 24 hours by default (`LIMIT_HEARTBEAT_LOG_RETENTION_HOURS`), so a screen that has been silent for longer shows "Not known". Keeping it for good needs a column on `display_delivery`, which is a migration; it was not made.
+- The answer's schema is strict, so a portal tab that was open before the release cannot read the new status until it is reloaded, as with the parked fields (shared decision 13 of `docs/licence-parked-screens-design.md`: such releases are grouped, with one reload note).
+
+**With the run sheet.** Section 14.25's sheet reads the running release on the Pi and stays as it is. Once this is released, the Overview tab can be used for the same reading.
+
+**Also corrected.** Checks 9 and 10 of `infra/player-image/README.md`, which said that the portal shows the heartbeat's version.
+
+**Tests.** The parser and the view (`delivery-state.test.ts`), the closed form of the answer (`portal-v2.test.ts`), the API with its own, another organisation's and an unknown screen, a Viewer, unreadable text, a new pairing and a purged history (`dashboard.integration.test.ts`), and the tab for each row and each advice (`OverviewTab.test.tsx`). The cross-organisation test already compares the two 404 answers of this route. Nothing here ran against a real device.
