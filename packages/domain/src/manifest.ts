@@ -6,7 +6,7 @@ import {
   MANIFEST_SCHEMA_VERSION_V5,
   MANIFEST_SCHEMA_VERSION_V6,
   MANIFEST_SCHEMA_VERSION_V7,
-  manifestItemFiles,
+  manifestItemDownloads,
   ManifestSchema,
   type Limits,
   type Manifest,
@@ -338,19 +338,19 @@ export function planPublication(input: PlanPublicationInput): PlanPublicationRes
 }
 
 /**
- * Distinct asset ids of every file a manifest names, in first-use order: its media items' and its
- * web items' fallback images (`manifestItemFiles`), so a fallback gets a download URL as any
- * other asset.
+ * Distinct asset ids of every file a manifest names, in first-use order: its media items', its
+ * web items' fallback images and its wayfinding items' maps (`manifestItemDownloads`), so each
+ * gets a download URL as any other asset.
  */
 export function manifestAssetIds(manifest: Manifest): string[] {
-  return [...new Set(manifest.assets.flatMap(manifestItemFiles).map((a) => a.assetId))];
+  return [...new Set(manifest.assets.flatMap(manifestItemDownloads).map((a) => a.assetId))];
 }
 
 /** Total bytes a player must store for a manifest (each distinct asset once). */
 export function manifestStorageBytes(manifest: Manifest): number {
   const seen = new Set<string>();
   let total = 0;
-  for (const asset of manifest.assets.flatMap(manifestItemFiles)) {
+  for (const asset of manifest.assets.flatMap(manifestItemDownloads)) {
     if (seen.has(asset.sha256)) continue;
     seen.add(asset.sha256);
     total += asset.bytes;

@@ -22,6 +22,13 @@ import {
   REGISTRATION_ID,
   type TestAsset,
 } from './fakes.test-support.ts';
+import { MapScreens } from './maps.ts';
+import {
+  makeDirectoryItem,
+  makeMap,
+  makeManifestV7,
+  makeWayfindingItem,
+} from './maps.test-support.ts';
 import { SyncLoop, syncCycle, type CycleResult, type SyncDeps } from './sync.ts';
 import { sleep } from './timing.ts';
 
@@ -239,7 +246,7 @@ describe('syncCycle', () => {
 
   it('reports an unsupported manifest version separately', async () => {
     w.api.manifestResults = [
-      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 7 } },
+      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 8 } },
     ];
     const result = await syncCycle(w.deps);
     expect(result.kind).toBe('update_failed');
@@ -269,6 +276,57 @@ describe('syncCycle', () => {
     expect(w.reported).toEqual([]);
   });
 
+  it('takes a version 7 manifest: its map is downloaded and kept, and a directory app needs nothing', async () => {
+    const yard = await makeMap();
+    w.api.media.set(yard.map.assetId, yard.data);
+    const manifest = makeManifestV7([w.a.asset, makeWayfindingItem(yard.map), makeDirectoryItem()]);
+    w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
+    expect(await syncCycle(w.deps)).toEqual({
+      kind: 'activated',
+      publicationId: manifest.publicationId,
+    });
+    expect(w.state.active?.manifest).toEqual(manifest);
+    expect(w.api.calls.requestMediaUrls).toEqual([[w.a.asset.assetId, yard.map.assetId]]);
+    expect(await w.assets.has(yard.map.sha256, yard.map.bytes)).toBe(true);
+    expect(w.reported).toEqual([]);
+  });
+
+  it('draws the kept map with the network gone, and does not download it again', async () => {
+    const yard = await makeMap();
+    w.api.media.set(yard.map.assetId, yard.data);
+    const item = makeWayfindingItem(yard.map);
+    const manifest = makeManifestV7([item]);
+    w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
+    expect((await syncCycle(w.deps)).kind).toBe('activated');
+
+    // The network goes: every call to the API now fails.
+    w.api.manifestResults = [new PlayerFault('network_error', 'injected: offline')];
+    w.api.mediaUrlsFailure = new PlayerFault('network_error', 'injected: offline');
+    w.api.media.clear();
+    expect((await syncCycle(w.deps)).kind).toBe('unreachable');
+    expect(w.state.active?.manifest).toEqual(manifest);
+
+    const screen = await new MapScreens(w.assets).screenFor(item);
+    expect(screen.ok && screen.view.here.name).toBe('Visitor kiosk');
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([yard.map.assetId]);
+  });
+
+  it('[B19.5] the device of the release that first reads stored-state level 3 (its supervisor still writes level 2) refuses version 7 as unsupported and keeps its content', async () => {
+    const old = makeManifestV6([w.a.asset]);
+    w.assets.seed(w.a);
+    w.state.active = { manifest: old, activatedAt: '2026-11-14T02:00:00.000Z' };
+    const yard = await makeMap();
+    w.api.media.set(yard.map.assetId, yard.data);
+    w.api.manifestResults = [
+      { kind: 'manifest', raw: makeManifestV7([makeWayfindingItem(yard.map)]) },
+    ];
+    const result = await syncCycle({ ...w.deps, manifestVersion: 6 });
+    expect(result.kind).toBe('update_failed');
+    expect(w.reported.map((e) => e.code)).toEqual(['manifest_unsupported_version']);
+    expect(w.state.active.manifest).toEqual(old);
+    expect(w.api.calls.requestMediaUrls).toEqual([]);
+  });
+
   it('[B19.5] a player whose platform stores fewer versions than its code reads (the device of 0.8.0, whose supervisor wrote level 1) refuses the newer one as unsupported and keeps its content', async () => {
     const manifest = makeManifestV6([w.a.asset, makeWebItem()]);
     w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
@@ -282,7 +340,7 @@ describe('syncCycle', () => {
   });
 
   it("remembers the publication of a manifest it refuses, when the document's id can be read", async () => {
-    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 7 };
+    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 8 };
     const malformed = { ...makeManifest([w.b.asset]), script: 'alert(1)' };
     w.api.manifestResults = [
       { kind: 'manifest', raw: unsupported },
@@ -407,7 +465,7 @@ describe('SyncLoop', () => {
 describe('SyncLoop.hintDesired', () => {
   it("an unsupported manifest's publication is remembered; a heartbeat hint for it does not wake the loop", async () => {
     const w = await world();
-    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 7 };
+    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 8 };
     w.api.defaultManifestResult = { kind: 'manifest', raw: refused };
     const abort = new AbortController();
     // The real sleep: after the refusal the loop waits out its update backoff (30 s or more).

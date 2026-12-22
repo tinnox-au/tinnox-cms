@@ -18,7 +18,13 @@ import {
 } from './fixtures.test-support.ts';
 import { validatePlaylist } from './playlist.ts';
 import { checkCapabilities } from './capability.ts';
-import { buildManifest, manifestVersionFor, planPublication } from './manifest.ts';
+import {
+  buildManifest,
+  manifestAssetIds,
+  manifestStorageBytes,
+  manifestVersionFor,
+  planPublication,
+} from './manifest.ts';
 import { firstDraftManifestDifference } from './push.ts';
 import type {
   AppRecord,
@@ -100,6 +106,14 @@ describe('a draft with a map', () => {
     const written = manifest.assets.find(isWayfindingItem);
     expect(written?.map).not.toBe(MAP.map);
     expect(written?.categories).not.toBe(MAP.categories);
+  });
+
+  it('names the map among the files a player downloads, and counts its bytes once', () => {
+    const twice = { ...draftWith([image]), items: [...draftWith([image]).items, MAP] };
+    const manifest = buildManifest(twice, identity);
+    expect(manifestAssetIds(manifest)).toEqual([ID.jpeg, MAP.map.assetId]);
+    // The image's 120 000 bytes (the library fixture) and the map's 2048, once.
+    expect(manifestStorageBytes(manifest)).toBe(120_000 + 2048);
   });
 
   it('is the same content as the manifest it was written into', () => {

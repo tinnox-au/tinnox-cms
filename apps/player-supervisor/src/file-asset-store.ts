@@ -6,7 +6,8 @@
 // The layout, under the media directory (MEDIA_DIR_NAME in the data directory):
 //
 //   <orgId>_<registrationId>/            one store (assetStoreName of @tinnox/player-state)
-//     <sha256>.<png|jpg|mp4>             the bytes, read-only, named by their hash and media type
+//     <sha256>.<png|jpg|mp4|json>        the bytes, read-only, named by their hash and media type
+//                                        (json: a map's public document, from stored-state level 3)
 //     .partial-<sha256>-<random>         a write or an upload in parts in progress; never read
 //
 // The media type is part of the file's name, so the bytes and their type arrive under the final
@@ -45,6 +46,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AssetStore, StorageEstimate } from '@tinnox/player-state';
+import { MAP_FILE_MEDIA_TYPE } from '@tinnox/contracts';
 import {
   ASSET_MEDIA_TYPES,
   ASSET_STORE_NAME_PATTERN,
@@ -52,6 +54,7 @@ import {
   type AssetErrorCode,
 } from '@tinnox/player-state/asset-routes';
 import type { Log } from './log.ts';
+import { STATE_WRITES } from './update/state-level.ts';
 
 /** The directory of the media stores, inside the supervisor's data directory. */
 export const MEDIA_DIR_NAME = 'media';
@@ -71,6 +74,7 @@ const EXTENSION: Readonly<Record<AssetMediaType, string>> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'video/mp4': 'mp4',
+  'application/json': 'json',
 };
 const MEDIA_TYPE_OF: ReadonlyMap<string, AssetMediaType> = new Map(
   ASSET_MEDIA_TYPES.map((type) => [EXTENSION[type], type]),
@@ -79,6 +83,20 @@ const STORED_NAME = /^([0-9a-f]{64})\.([a-z0-9]+)$/;
 
 const isMediaType = (value: string): value is AssetMediaType =>
   ASSET_MEDIA_TYPES.some((type) => type === value);
+
+/** The stored-state level from which a store keeps a map's document (design 7.3). */
+const MAP_LEVEL = 3;
+
+/**
+ * The type of a file a store may write at stored-state level `writes`: every type it reads, but
+ * a map only from level 3, which the release that first reads that level does not yet write.
+ */
+function writableType(value: string, writes: number): AssetMediaType {
+  if (!isMediaType(value) || (value === MAP_FILE_MEDIA_TYPE && writes < MAP_LEVEL)) {
+    throw new AssetFault('invalid_request', 'not a media type a store keeps');
+  }
+  return value;
+}
 
 /** The final name of a hash in a store's directory `dir`. */
 const storedPath = (dir: string, sha256: string, mediaType: AssetMediaType): string =>
@@ -230,6 +248,8 @@ interface Space {
   /** The device's one upload in parts. */
   readonly parts: PartsSlot;
   readonly log: Log;
+  /** The stored-state level this release writes. */
+  readonly stateWrites: number;
 }
 
 /** The media of one organisation and registration, in one directory. */
@@ -293,9 +313,7 @@ export class FileAssetStore implements AssetStore {
     source: AsyncIterable<Uint8Array>,
   ): Promise<void> {
     checkHash(sha256);
-    if (!isMediaType(mediaType)) {
-      throw new AssetFault('invalid_request', 'not a media type a store keeps');
-    }
+    const type = writableType(mediaType, this.#space.stateWrites);
     if (!Number.isSafeInteger(bytes) || bytes < 0) {
       throw new AssetFault('invalid_request', 'a byte count is a whole number');
     }
@@ -319,7 +337,7 @@ export class FileAssetStore implements AssetStore {
         await writeAll(handle, chunk);
       }
       if (count !== bytes) throw new AssetFault('length_mismatch', 'fewer bytes than declared');
-      await keep(this.#dir, temp, handle, hash, sha256, mediaType);
+      await keep(this.#dir, temp, handle, hash, sha256, type);
     } catch (error) {
       // Closed already when keep got that far: closing again fails, and that is ignored.
       await handle?.close().catch(() => undefined);
@@ -349,9 +367,7 @@ export class FileAssetStore implements AssetStore {
     part: Uint8Array,
   ): Promise<{ received: number; stored: boolean }> {
     checkHash(sha256);
-    if (!isMediaType(mediaType)) {
-      throw new AssetFault('invalid_request', 'not a media type a store keeps');
-    }
+    const type = writableType(mediaType, this.#space.stateWrites);
     if (!Number.isSafeInteger(bytes) || bytes < 1) {
       throw new AssetFault('invalid_request', 'a byte count is a whole number');
     }
@@ -382,7 +398,7 @@ export class FileAssetStore implements AssetStore {
         upload = {
           dir: this.#dir,
           sha256,
-          mediaType,
+          mediaType: type,
           bytes,
           temp,
           handle: await open(temp, 'wx', FILE_MODE),
@@ -397,7 +413,7 @@ export class FileAssetStore implements AssetStore {
           current === null ||
           current.dir !== this.#dir ||
           current.sha256 !== sha256 ||
-          current.mediaType !== mediaType ||
+          current.mediaType !== type ||
           current.bytes !== bytes ||
           current.count !== offset
         ) {
@@ -413,7 +429,7 @@ export class FileAssetStore implements AssetStore {
         if (upload.count < bytes) return { received: upload.count, stored: false };
         // Complete: from here it is kept under its final name, or nothing of it is left.
         slot.current = null;
-        await keep(this.#dir, upload.temp, upload.handle, upload.hash, sha256, mediaType);
+        await keep(this.#dir, upload.temp, upload.handle, upload.hash, sha256, type);
         // Parts write no request line when they go well (asset-routes.ts): this is the one line.
         this.#space.log('media_parts_stored', { bytes, parts: upload.parts });
         return { received: bytes, stored: true };
@@ -524,6 +540,11 @@ export interface MediaDirectoryOptions {
   readonly reserveBytes: number;
   /** The free space of the file system that holds `dir`; statfs unless a test names another. */
   readonly freeBytes?: (dir: string) => Promise<number>;
+  /**
+   * The stored-state level this release writes: STATE_WRITES unless a test names another. A map
+   * is kept from level 3 on (writableType).
+   */
+  readonly stateWrites?: number;
 }
 
 async function statfsFree(dir: string): Promise<number> {
@@ -540,10 +561,12 @@ export class MediaDirectory implements Space {
   /** The device's one upload in parts (FileAssetStore.appendPart). */
   readonly parts = new PartsSlot();
   readonly log: Log;
+  readonly stateWrites: number;
 
   private constructor(dir: string, options: MediaDirectoryOptions) {
     this.#dir = dir;
     this.log = options.log;
+    this.stateWrites = options.stateWrites ?? STATE_WRITES;
     this.#reserve = options.reserveBytes;
     this.#freeBytes = options.freeBytes ?? statfsFree;
   }

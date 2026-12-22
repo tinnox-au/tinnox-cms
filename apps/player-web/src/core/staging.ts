@@ -1,19 +1,23 @@
 import {
-  MANIFEST_SCHEMA_VERSION_V6,
+  isMapFile,
+  MANIFEST_SCHEMA_VERSION_V7,
   type ManifestVersion,
   parseManifest,
   type ManifestFile,
   type Manifest,
   type PlayerError,
+  type PlayerFile,
 } from '@tinnox/contracts';
 import { downloadAsset, downloadAssetTo, type DownloadDeps } from './download.ts';
+import { readStoredMap } from './maps.ts';
 
 /**
- * The newest manifest version the player's code reads: 6, with web items (CMS-18). What a
- * running player takes from the server is its platform's `manifestVersion`, which on the device
- * is what its supervisor may store (PlayerPlatform): 6 since release 0.9.0, 5 in 0.8.0.
+ * The newest manifest version the player's code reads: 7, with maps and directories (CMS-117,
+ * CMS-142). What a running player takes from the server is its platform's `manifestVersion`,
+ * which on the device is what its supervisor may store (PlayerPlatform): 6 since release 0.9.0,
+ * and still 6 in the release that first reads stored-state level 3.
  */
-export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V6;
+export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V7;
 import { retryAfterMsOf } from './retry-after.ts';
 import {
   AbortedError,
@@ -192,7 +196,7 @@ export async function stagePublication(
     throwIfAborted(deps.signal);
     await save({});
 
-    const missing: ManifestFile[] = [];
+    const missing: PlayerFile[] = [];
     let done = 0;
     for (const asset of unique) {
       if (await assets.has(asset.sha256, asset.bytes)) done += 1;
@@ -267,7 +271,8 @@ export async function stagePublication(
           await assets.delete(asset.sha256).catch(() => undefined);
           throw new PlayerFault('storage_error', 'a verified asset is missing from the cache');
         }
-        await deps.probe(asset, stored.url);
+        if (isMapFile(asset)) await checkStoredMap(deps, asset);
+        else await deps.probe(asset, stored.url);
       } finally {
         stored?.release();
       }
@@ -338,6 +343,21 @@ export async function stagePublication(
     // Unreferenced assets stay until the next successful collection.
   }
   return { kind: 'activated', publicationId };
+}
+
+/**
+ * A map's probe: the stored document is read back, checked again for size and SHA-256 and
+ * parsed. One that is not JSON is refused as `decode_failed`, as a picture that does not decode
+ * is, and removed so it is never taken for a good file. Whether it is a map the screen can show
+ * is the drawing's question: that one draws the renderer's plain state for its time.
+ */
+async function checkStoredMap(deps: StagingDeps, file: PlayerFile): Promise<void> {
+  try {
+    await readStoredMap(deps.assets, file);
+  } catch (err) {
+    await deps.assets.delete(file.sha256).catch(() => undefined);
+    throw err;
+  }
 }
 
 async function newerManifest(deps: StagingDeps, staged: Manifest): Promise<Manifest | null> {

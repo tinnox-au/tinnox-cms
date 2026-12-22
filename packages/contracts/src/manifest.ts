@@ -588,6 +588,36 @@ export function manifestItemFiles(item: ManifestItem): ManifestFile[] {
   return [];
 }
 
+/** The type a player keeps a map's public document under: JSON, and nothing else. */
+export const MAP_FILE_MEDIA_TYPE = 'application/json';
+
+/** A map's public document as a file a player downloads, stores and checks (manifest v7). */
+export interface MapFile {
+  readonly assetId: string;
+  readonly mediaType: typeof MAP_FILE_MEDIA_TYPE;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
+/** Every file a player downloads for an item: its media files, or a wayfinding item's map. */
+export type PlayerFile = ManifestFile | MapFile;
+
+/** True for a map's document, false for a media file. */
+export function isMapFile(file: PlayerFile): file is MapFile {
+  return file.mediaType === MAP_FILE_MEDIA_TYPE;
+}
+
+/**
+ * The files a player downloads, stores, checks and counts for one item: `manifestItemFiles`, and
+ * for a wayfinding item its map, by the same two routes and the same checks of size and SHA-256
+ * (docs/player-protocol-v1.md section 6). Kept apart from `manifestItemFiles`, which the
+ * manifest's own check of repeated assets reads, so what version 7 accepts does not change.
+ */
+export function manifestItemDownloads(item: ManifestItem): PlayerFile[] {
+  if (isWayfindingItem(item)) return [{ ...item.map, mediaType: MAP_FILE_MEDIA_TYPE }];
+  return manifestItemFiles(item);
+}
+
 export const ManifestSchema = z.discriminatedUnion('schemaVersion', [
   ManifestV1Schema,
   ManifestV2Schema,
@@ -614,12 +644,12 @@ export const ManifestBeforeV6Schema = z.discriminatedUnion('schemaVersion', [
 export type ManifestBeforeV6 = z.infer<typeof ManifestBeforeV6Schema>;
 
 /**
- * The manifest in a player's stored records: versions 1 to 6, 6 with its web items included
- * (stored-state level 2). The browser player stores what it parses. The device stores a version
- * only once the level its supervisor writes holds it (`DEVICE_STORED_MANIFEST_VERSION`, 6 since
- * release 0.9.0): a new version is read for one release before it is written, so that a
- * rollback never finds a record it cannot read. Version 7 is not a stored format yet: the
- * stored-state level that reads it comes with the player that draws maps (wayfinding step 3.3).
+ * The manifest in a player's stored records: versions 1 to 7, 6 with its web items (stored-state
+ * level 2) and 7 with its maps and directories (level 3). The browser player stores what it
+ * parses. The device stores a version only once the level its supervisor writes holds it
+ * (`DEVICE_STORED_MANIFEST_VERSION`, 6 since release 0.9.0): a new version is read for one
+ * release before it is written, so that a rollback never finds a record it cannot read. The
+ * release that reads level 3 still writes level 2; the one after it writes version 7.
  */
 export const StoredManifestSchema: z.ZodType<Manifest> = z.discriminatedUnion('schemaVersion', [
   ManifestV1Schema,
@@ -628,6 +658,7 @@ export const StoredManifestSchema: z.ZodType<Manifest> = z.discriminatedUnion('s
   ManifestV4Schema,
   ManifestV5Schema,
   ManifestV6Schema,
+  ManifestV7Schema,
 ]);
 
 /** Playback facts of any manifest; version 1 carries the defaults. */

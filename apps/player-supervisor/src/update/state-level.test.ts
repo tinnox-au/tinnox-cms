@@ -242,7 +242,20 @@ const HOURS = [{ start: '09:00', end: '17:00' }, null, null, null, null, null, n
 type Fields = Record<string, unknown>;
 
 function manifestsByVersion(): Readonly<
-  Record<'v1' | 'v2' | 'v3' | 'v4' | 'v5' | 'v6' | 'v6scheduled' | 'v6zones', Fields>
+  Record<
+    | 'v1'
+    | 'v2'
+    | 'v3'
+    | 'v4'
+    | 'v5'
+    | 'v6'
+    | 'v6scheduled'
+    | 'v6zones'
+    | 'v7'
+    | 'v7scheduled'
+    | 'v7zones',
+    Fields
+  >
 > {
   const v1: Record<string, unknown> = { ...contractManifest(1) };
   const v4: Record<string, unknown> = { ...contractScheduledManifest(1) };
@@ -300,12 +313,55 @@ function manifestsByVersion(): Readonly<
     schemaVersion: 6,
     assets: [windowed[0], { ...webItem, fallback: null }],
   };
-  return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones };
+  // Version 7 (stored-state level 3): version 6's shapes with a map, whose public document is a
+  // file of the manifest, and a Directory app.
+  const mapItem = {
+    kind: 'wayfinding',
+    appId: APP_ID,
+    durationMs: 30_000,
+    map: {
+      assetId: 'e5f6a7b8-0000-4000-8000-000000000081',
+      bytes: 2048,
+      sha256: 'cd'.repeat(32),
+    },
+    hereRef: 'main-gate',
+    facingDegrees: 90,
+    categories: ['food', 'services'],
+    code: `https://map.example.com/#t=${'A'.repeat(43)}`,
+  };
+  const directoryApp = {
+    kind: 'app',
+    appId: APP_ID,
+    durationMs: 20_000,
+    content: {
+      type: 'directory',
+      settings: {
+        title: 'Level 1',
+        columns: [{ kind: 'text', header: 'Tenant' }],
+        rows: [['Reception']],
+        sort: 'manual',
+        titleBarColour: '#000000',
+        titleTextColour: '#ffffff',
+        headerRowColour: '#222222',
+        headerTextColour: '#ffffff',
+        rowStripeColour: '#111111',
+        rowSlots: 'auto',
+        textSize: 'auto',
+        pageSeconds: 10,
+        textColour: '#ffffff',
+        backgroundColour: '#000000',
+      },
+    },
+  };
+  const v7 = { ...v2, schemaVersion: 7, assets: [...windowed.slice(0, 1), mapItem, directoryApp] };
+  const v7scheduled = { ...v4, schemaVersion: 7, assets: [windowed[0], mapItem] };
+  const v7zones = { ...v5, schemaVersion: 7, assets: [mapItem, directoryApp] };
+  return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones, v7, v7scheduled, v7zones };
 }
 
 /** For each refinement a manifest passes through, a record that only it refuses. */
 function manifestNearMisses(): Probe[] {
-  const { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones } = manifestsByVersion();
+  const { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones, v7 } = manifestsByVersion();
   const at = <T extends Record<string, unknown>>(base: T, changes: Record<string, unknown>) => ({
     ...base,
     ...changes,
@@ -394,6 +450,35 @@ function manifestNearMisses(): Probe[] {
       }),
     ],
     ['v6 zone counts that miss an asset', at(v6zones, { zones: [{ ...main, count: 2 }, band] })],
+    [
+      'v7 map directory naming a category twice',
+      at(v7, {
+        assets: (v7['assets'] as Record<string, unknown>[]).map((item) =>
+          item['kind'] === 'wayfinding' ? { ...item, categories: ['food', 'food'] } : item,
+        ),
+      }),
+    ],
+    [
+      'v7 directory app with no text column',
+      at(v7, {
+        assets: (v7['assets'] as Record<string, unknown>[]).map((item) => {
+          const content = item['content'] as { type: string; settings: Fields } | undefined;
+          return content?.type === 'directory'
+            ? {
+                ...item,
+                content: {
+                  ...content,
+                  settings: {
+                    ...content.settings,
+                    columns: [{ kind: 'arrow', header: 'Way' }],
+                    rows: [['left']],
+                  },
+                },
+              }
+            : item;
+        }),
+      }),
+    ],
   ];
 }
 
@@ -474,10 +559,13 @@ async function describeStateFile(): Promise<unknown> {
 /** The media layout: directory names, the write-in-progress prefix, and a store as it is on disk. */
 async function describeMedia(): Promise<unknown> {
   const root = await scratch();
+  // Every type this release may find on the disk: a map's too, which a release of the newest level
+  // it reads writes (file-asset-store.ts, writableType).
   const media = await MediaDirectory.open(join(root, MEDIA_DIR_NAME), {
     log: () => undefined,
     reserveBytes: 0,
     freeBytes: async () => Number.MAX_SAFE_INTEGER,
+    stateWrites: Math.max(...STATE_READS),
   });
   const store = media.store(
     '00000000-0000-4000-8000-000000000001_00000000-0000-4000-8000-000000000002',
@@ -697,27 +785,44 @@ describe('[B19.5] the stored-state level', () => {
   });
 
   it('writes a manifest version only once the level it writes holds it', () => {
-    // Level 1 is manifest versions 1 to 5; level 2 adds version 6 (state-level.ts). The state
-    // routes refuse a write above DEVICE_STORED_MANIFEST_VERSION (state-routes.test.ts), so
-    // the two numbers move together, in the second of the two releases.
-    expect(DEVICE_STORED_MANIFEST_VERSION).toBe(STATE_WRITES >= 2 ? 6 : 5);
+    // Level 1 is manifest versions 1 to 5; level 2 adds version 6; level 3 adds version 7
+    // (state-level.ts). The state routes refuse a write above DEVICE_STORED_MANIFEST_VERSION
+    // (state-routes.test.ts), so the two numbers move together, in the second of the two
+    // releases.
+    expect(DEVICE_STORED_MANIFEST_VERSION).toBe(STATE_WRITES >= 3 ? 7 : STATE_WRITES >= 2 ? 6 : 5);
     expect([...STATE_READS]).toContain(STATE_WRITES);
-    expect(Math.max(...STATE_READS)).toBe(2);
+    expect(Math.max(...STATE_READS)).toBe(3);
   });
 
-  it('replaces, and goes back to, only a release that reads level 2: 0.8.0, and none before it', () => {
+  it('replaces, and goes back to, only a release that reads level 2: 0.8.0, 0.9.0, and none before them', () => {
     // The rule the supervisor and the launcher both apply to two manifests (selection.ts), on
-    // this release's own numbers. 0.8.0 read level 2 and wrote level 1; every release before it
-    // read and wrote level 1.
+    // this release's own numbers. 0.8.0 read level 2 and wrote level 1; 0.9.0 read levels 1 and
+    // 2 and wrote 2; every release before 0.8.0 read and wrote level 1.
     const running = { reads: STATE_READS, writes: STATE_WRITES };
     const first = { reads: [1, 2], writes: 1 };
+    const second = { reads: [1, 2], writes: 2 };
     const before = { reads: [1], writes: 1 };
     // Forward: this release offered to a device that runs the other one.
     expect(statesCompatible(first, running)).toBe(true);
+    expect(statesCompatible(second, running)).toBe(true);
     expect(statesCompatible(before, running)).toBe(false);
     // Back: the other one offered to a device that runs this release.
     expect(statesCompatible(running, first)).toBe(true);
+    expect(statesCompatible(running, second)).toBe(true);
     expect(statesCompatible(running, before)).toBe(false);
+  });
+
+  it('is the release a device must have run before the one that writes level 3', () => {
+    // The second release of level 3 (writes 3; it reads 2 and 3, and may still read 1) is
+    // offered to a device that runs this release and to none that runs 0.9.0, and goes back to
+    // this release only.
+    const running = { reads: STATE_READS, writes: STATE_WRITES };
+    const next = { reads: [1, 2, 3], writes: 3 };
+    const second = { reads: [1, 2], writes: 2 };
+    expect(statesCompatible(running, next)).toBe(true);
+    expect(statesCompatible(next, running)).toBe(true);
+    expect(statesCompatible(second, next)).toBe(false);
+    expect(statesCompatible(next, second)).toBe(false);
   });
 
   it('writes one text for a description, whatever the order of its keys', () => {

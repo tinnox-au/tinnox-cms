@@ -3323,6 +3323,23 @@
       "acceptedOn": "2026-12-22",
       "source": "apps/portal/src/draftSaves.test.tsx:11",
       "reviewBy": "2027-03-22"
+    },
+    {
+      "findings": [
+        "RES-147"
+      ],
+      "reason": "After TINNOX staff reset a lost authenticator, the account has a temporary password, sent to the person's mailbox, and no authenticator: until the person signs in, whoever reads that mailbox can sign in, choose the password and enrol an authenticator of their own. The same holds for a new account between its invitation and its first sign-in. The window opens only when staff act on the request of the organisation's Owner or an Admin, and closes at the first sign-in or after one day, when the temporary password stops working (TemporaryPasswordValidityDays in infra/aws/identity.yml, checked by infra/aws/verify-identity.sh and seen on the test pool on 22 December 2026). The staff tool ends the member's sessions, sets the cut-off and writes membership.mfa_reset. Docs/security/threat-model.md section 24.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-22 chat, shown the threat model's limit and the open item \"Decide whether the one-day mailbox window is registered as a residual in controls.json.\": \"yes\"; on 21 December he chose the one-day e-mail (\"email 1 day is good\"). Owner Michael and the review date are the register's usual ones, set by the session and reported to him",
+      "acceptedOn": "2026-12-22",
+      "source": "docs/security/threat-model.md:335",
+      "controls": [
+        "B1.1"
+      ],
+      "threats": [
+        "T11"
+      ],
+      "reviewBy": "2027-03-22"
     }
   ]
 }

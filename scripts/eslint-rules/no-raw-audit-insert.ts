@@ -25,9 +25,11 @@ import { createRule } from './create-rule.ts';
 
 // The schema, when there is one, may be any name: only public holds audit_event, and an
 // interpolated schema is read as a placeholder name. The lookahead, not \b, ends the name, so
-// that a closing quote is allowed and audit_event_archive is not taken.
+// that a closing quote is allowed and audit_event_archive is not taken. A block comment's body
+// cannot hold its closer, so a run of comments is read one way only and the match never
+// backtracks exponentially (code scanning alert 1, js/redos).
 const AUDIT_INSERT =
-  /\b(?:INSERT|MERGE)\s+(?:\/\*[\s\S]*?\*\/\s*)*INTO\s+(?:"?[a-z_][a-z0-9_$]*"?\s*\.\s*)?"?audit_event"?(?![a-z0-9_$])/i;
+  /\b(?:INSERT|MERGE)\s+(?:\/\*(?:[^*]|\*+[^*/])*\*+\/\s*)*INTO\s+(?:"?[a-z_][a-z0-9_$]*"?\s*\.\s*)?"?audit_event"?(?![a-z0-9_$])/i;
 /** What an interpolation stands for when a template is read whole: a name. */
 const PLACEHOLDER = 'interpolated';
 

@@ -40,7 +40,7 @@
 // completes the count is answered `stored: true` when the SHA-256 matches, and 422 with no file
 // left when it does not, exactly as `put`. `abandonParts` drops an upload that will not finish.
 // Nothing of an upload survives a restart of the supervisor.
-import { MANIFEST_MEDIA_TYPES, ManifestMediaTypeSchema } from '@tinnox/contracts';
+import { MANIFEST_MEDIA_TYPES, MAP_FILE_MEDIA_TYPE } from '@tinnox/contracts';
 import { z } from 'zod';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 
@@ -80,9 +80,13 @@ export function assetStoreName(orgId: string, registrationId: string): string {
   return name;
 }
 
-/** The media types a store keeps: those of a manifest. */
-export const ASSET_MEDIA_TYPES = MANIFEST_MEDIA_TYPES;
-export const AssetMediaTypeSchema = ManifestMediaTypeSchema;
+/**
+ * The types of the files a store keeps: a manifest's media types, and a map's public document
+ * (manifest version 7, stored-state level 3). A store reads each of them; it writes a map only
+ * once the level its release writes holds one (apps/player-supervisor/src/file-asset-store.ts).
+ */
+export const ASSET_MEDIA_TYPES = [...MANIFEST_MEDIA_TYPES, MAP_FILE_MEDIA_TYPE] as const;
+export const AssetMediaTypeSchema = z.enum(ASSET_MEDIA_TYPES);
 
 /** The query parameter of `put` and `appendPart`: the byte count the manifest declares. */
 export const ASSET_BYTES_PARAM = 'bytes';

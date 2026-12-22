@@ -489,6 +489,19 @@ bundle the image build fails until the checksum is updated, in the Dockerfile an
 `DesiredDeliveryMediums EMAIL`). A person signs in with the e-mail address and sets up
 an authenticator app at the first sign-in.
 
+**Forgotten password, lost authenticator.** A person resets a forgotten password
+themselves: "Forgot your password?" on the sign-in pages sends a code to their e-mail
+address (`AccountRecoverySetting` in `identity.yml`). Cognito sends it only to a verified
+address, so an account created with `AdminCreateUser` needs `email_verified` set to
+`true`. The reset leaves the authenticator in place, so the one-time code is still
+asked for. A lost authenticator is never reset on the person's own request: they ask
+the Owner or an Admin of their organisation, who asks TINNOX, and staff remove the
+authenticator and send a new temporary password, as
+`docs/security/operations-and-release-checklist.md` section 7 says. A temporary
+password, at the invitation or after such a reset, lasts one day. The portal's sign-in page
+says both under "Trouble signing in?". Update this stack before the portal release that
+carries that text, or the page names a link Cognito does not show yet.
+
 ## 5. Open before the first deployment
 
 1. **RDS and the `BYPASSRLS` role: settled, RDS accepts it.** Tested on 25 November on
@@ -778,5 +791,32 @@ What stays behind on purpose, and keeps costing until removed by hand:
   --user-pool-id … --client-id … --return-merged-resources`, which shows what Cognito
   kept.
 - Managed login with only `ALLOW_REFRESH_TOKEN_AUTH` among the explicit flows, the first
-  sign-in of a user created by an administrator when account recovery is `admin_only`,
-  and what the ID token then contains.
+  sign-in of a user created by an administrator, and what the ID token then contains.
+- Password reset by e-mail and the reset of a lost authenticator were tried on the test
+  pool on 21 December 2026, with a throwaway account that is no member of the CMS, after
+  the stack was updated to `verified_email` and a one-day temporary password
+  (`verify-identity.sh test` passed). Seen: the sign-in page shows "Forgot your
+  password?"; the code arrives by e-mail and the new password is accepted; the next
+  sign-in still asks for the authenticator's code and shows no set-up; an address with no
+  account gets the same "we have sent a code" page. For the lost authenticator:
+  `admin-delete-software-token` works; `admin-create-user --message-action RESEND` is
+  refused for an account that has signed in (`UnsupportedUserStateException`, "status is
+  not FORCE_CHANGE_PASSWORD") and accepted after `admin-set-user-password` without
+  `--permanent`; the new temporary password arrives by e-mail, the passwords before it
+  are refused, and the sign-in asks for a new password and then the authenticator's
+  set-up. While the account was on the temporary password, "Forgot your password?"
+  showed its usual page and no code arrived within a few minutes. The e-mails come from
+  Cognito's own sender (`no-reply` at `verificationemail.com`). The three commands
+  were then run again in the runbook's order (password made temporary first) and all
+  succeeded, at 07:42 UTC. That temporary password was left unused and tried at
+  about 07:54 UTC on 22 December, a day and some minutes later: the sign-in page
+  refused it ("Temporary password has expired and must be reset by an administrator"),
+  and the account was still in `FORCE_CHANGE_PASSWORD`, last changed at 07:42 UTC on
+  the 21st. The throwaway account was then deleted. `admin-get-user` showed no `UserMFASettingList` for the account at any
+  point, enrolled or not, so that field does not say whether a person has an
+  authenticator.
+- Seen in the same trial, and older than this change: after the portal answers "no
+  access" to an account that is no member, "Sign in" does not show the sign-in form
+  again. Cognito still has that account's session and returns it at once, so the person
+  cannot sign in with another account until that session ends or they open Cognito's
+  `/logout` address.

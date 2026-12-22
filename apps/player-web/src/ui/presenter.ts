@@ -1,4 +1,4 @@
-import { renderApp, type AppView } from '@tinnox/app-render';
+import { renderApp, renderWayfinding, type AppView } from '@tinnox/app-render';
 import {
   isAppItem,
   isMediaItem,
@@ -9,10 +9,13 @@ import {
   type ManifestAssetV1,
   type Manifest,
   type ManifestItem,
+  type ManifestWayfindingItem,
   type ManifestWebItem,
   type Transition,
+  type WayfindingScreen,
 } from '@tinnox/contracts';
 import { AbortedError, PlayerFault, throwIfAborted } from '../core/errors.ts';
+import type { MapScreens } from '../core/maps.ts';
 import type { Presenter, ShownItem } from '../core/playback.ts';
 import type { AssetUrl } from '../core/types.ts';
 import {
@@ -191,6 +194,8 @@ export class DomPresenter implements Presenter {
   #prepared: PreparedWeb | null = null;
   /** Names the `prepare` whose answer is still awaited; a later call or a `show` replaces it. */
   #preparing: object | null = null;
+  /** What each map shows, shared by the session's zones; null draws every map's plain state. */
+  readonly #maps: Pick<MapScreens, 'screenFor'> | null;
 
   constructor(
     stage: DomStage,
@@ -198,12 +203,14 @@ export class DomPresenter implements Presenter {
     openUrl: (sha256: string) => Promise<AssetUrl | null>,
     now: () => number,
     web: PresenterWeb | null = null,
+    maps: Pick<MapScreens, 'screenFor'> | null = null,
   ) {
     this.#stage = stage;
     this.#zone = zone;
     this.#openUrl = openUrl;
     this.#now = now;
     this.#web = web;
+    this.#maps = maps;
     this.#contentEl = stage.box(zone);
   }
 
@@ -273,9 +280,15 @@ export class DomPresenter implements Presenter {
         substitute = web.substitute;
         built = { layer: web.layer, ready: Promise.resolve(), finished: null };
       } else {
-        // A map (manifest version 7). This player reads manifests up to version 6
-        // (PLAYER_MANIFEST_VERSION), so none it holds carries one until step 3.3 draws it.
-        throw new Error('this player does not draw maps');
+        // A map (manifest version 7): worked out while the item before it is still on screen,
+        // then laid out and drawn as an app is.
+        this.#pendingSha = asset.map.sha256;
+        const screen = await this.#screenOf(asset);
+        throwIfAborted(signal);
+        this.#applyGeometry(manifest);
+        built = this.#map(asset, screen);
+        // The plain state stands in for the map: the turn runs, and no play record is written.
+        substitute = !screen.ok;
       }
       layer = built.layer;
       await built.ready;
@@ -806,6 +819,45 @@ export class DomPresenter implements Presenter {
         }
       });
     return { layer, ready, finished };
+  }
+
+  /**
+   * What `item` shows: its map read back from the store, checked and worked out once
+   * (MapScreens). Anything that keeps it from being shown, or a read that has not answered in
+   * READY_TIMEOUT_MS, is the renderer's plain state for the item's time: a map never fails its
+   * turn, never blanks the zone and never holds up the loop.
+   */
+  async #screenOf(item: ManifestWayfindingItem): Promise<WayfindingScreen> {
+    const unreadable: WayfindingScreen = { ok: false, reason: 'failed' };
+    if (this.#maps === null) return unreadable;
+    return withTimeout(
+      this.#maps.screenFor(item),
+      READY_TIMEOUT_MS,
+      () => new Error('the map took too long to read'),
+    ).catch(() => unreadable);
+  }
+
+  /** A map drawn by the renderer (packages/app-render/src/wayfinding.ts), as an app layer. */
+  #map(
+    item: ManifestWayfindingItem,
+    screen: WayfindingScreen,
+  ): { layer: NewLayer; ready: Promise<void>; finished: null } {
+    const view = renderWayfinding(screen, {
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    });
+    const holder = el('div', { className: 'layer pending' }, [view.element]);
+    holder.dataset.appType = 'wayfinding';
+    const layer = this.#mount(holder, item.map.sha256, 'wayfinding', () => {
+      view.dispose();
+    });
+    const ready = withTimeout(
+      view.ready,
+      READY_TIMEOUT_MS,
+      () => new Error('map took too long to draw'),
+    ).catch((cause: unknown) => {
+      throw new PlayerFault('playback_error', 'map could not be drawn', { cause });
+    });
+    return { layer, ready, finished: null };
   }
 
   #app(

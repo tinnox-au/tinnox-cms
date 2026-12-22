@@ -104,6 +104,51 @@ describe('playItemFacts', () => {
     expect([0, 5].map((i) => zoneOf(i, null))).toEqual([0, 0]);
   });
 
+  it('reads a map (version 7) as its app row, never its map, place or link (CMS-117)', () => {
+    const token = 'A'.repeat(43);
+    const map = {
+      kind: 'wayfinding',
+      appId: APP,
+      durationMs: 30_000,
+      map: { assetId: MEDIA, bytes: 2048, sha256: 'cd'.repeat(32) },
+      hereRef: 'main-gate',
+      facingDegrees: 90,
+      categories: ['food'],
+      code: `https://map.example.com/#t=${token}`,
+    };
+    const read = playItemFacts(row({ schema_version: 7, item: map }), 0);
+    // The map's own id is a map version's, not a media file's: the record names the app.
+    expect(read).toEqual({ zone: 0, durationMs: 30_000, mediaId: null, appId: APP });
+    expect(JSON.stringify(read)).not.toContain(token);
+    expect(JSON.stringify(read)).not.toContain('main-gate');
+  });
+
+  it('reads a Directory app of version 7 as an app', () => {
+    const directory = {
+      kind: 'app',
+      appId: APP,
+      durationMs: 20_000,
+      content: { type: 'directory' },
+    };
+    expect(playItemFacts(row({ schema_version: 7, item: directory }), 0)).toEqual({
+      zone: 0,
+      durationMs: 20_000,
+      mediaId: null,
+      appId: APP,
+    });
+  });
+
+  it('gives the zone of a version 7 manifest with a layout, and zone 0 without one', () => {
+    const zones = [{ count: 2 }, { count: 1 }];
+    const zoneOf = (itemIndex: number, z: unknown) => {
+      const read = playItemFacts(row({ schema_version: 7, zones: z }), itemIndex);
+      return typeof read === 'string' ? read : read.zone;
+    };
+    expect([0, 1, 2].map((i) => zoneOf(i, zones))).toEqual([0, 0, 1]);
+    expect(zoneOf(3, zones)).toBe('manifest');
+    expect([0, 5].map((i) => zoneOf(i, null))).toEqual([0, 0]);
+  });
+
   it('says item_index for an index past the end of the list', () => {
     expect(playItemFacts(row({ item: null }), 7)).toBe('item_index');
   });

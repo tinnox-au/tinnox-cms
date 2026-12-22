@@ -304,6 +304,46 @@ describe('DeviceAssetStore', () => {
     ).rejects.toMatchObject({ failure: 'status', status: 503, storeAway: true });
   });
 
+  describe('a map read whole into memory (getBytes)', () => {
+    /** An answer whose body fails when it is read: a refusal that reads it shows. */
+    const unreadable = (headers: Record<string, string>): Response =>
+      new Response(
+        new ReadableStream({
+          pull: () => {
+            throw new Error('the body was read');
+          },
+        }),
+        { status: 200, headers },
+      );
+
+    it('reads the bytes when the answer names a size within the limit', async () => {
+      const { store, sent } = storeWith(
+        () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-length': '3' } }),
+      );
+      expect(await store.getBytes(HASH, 3)).toEqual(new Uint8Array([1, 2, 3]));
+      expect(sent[0]?.url).toBe(`${ORIGIN}/local/assets/stores/${ORG}_${REGISTRATION}/${HASH}`);
+    });
+
+    it.each([
+      ['a size over the limit', { 'content-length': '58000000' }],
+      ['no size', {}],
+      ['a size that is not a number', { 'content-length': 'many' }],
+    ])('refuses an answer with %s as a storage error, before its body is read', async (_n, h) => {
+      const { store } = storeWith(() => unreadable(h));
+      // `shape`: refused on what the answer says, not `unreachable`, which a body read gives.
+      await expect(store.getBytes(HASH, 2048)).rejects.toMatchObject({
+        code: 'storage_error',
+        failure: 'shape',
+      });
+    });
+
+    it('answers null for a hash the store does not hold', async () => {
+      expect(
+        await storeWith(() => json(404, { error: 'not_found' })).store.getBytes(HASH, 10),
+      ).toBeNull();
+    });
+  });
+
   it('rejects a hash that is not well formed before sending anything', async () => {
     const { store, sent } = storeWith(() => json(200, {}));
     await expect(store.has('AB'.repeat(32), 1)).rejects.toBeInstanceOf(PlayerFault);
