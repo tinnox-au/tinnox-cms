@@ -988,7 +988,9 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       const { id } = parseInput(IdParamSchema, request.params, 'address');
       return readOrg(db, session.orgId, async (tx) => {
         found(await loadMap(tx, id), MAP);
-        // A screen once, whatever it holds of the map; current only when every version of the map
+        // A deleted screen keeps its last publication (the delete is soft) but is in no list and
+        // no push, so nothing could clear a notice about it: it is left out. A screen once,
+        // whatever it holds of the map; current only when every version of the map
         // it holds is the published one. A map with nothing published has no current screen.
         const { rows } = await tx.query<{ id: string; name: string; current: boolean }>(
           `SELECT d.id, d.name, COALESCE(bool_and(v.id = m.published_version_id), false) AS current
@@ -997,7 +999,8 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
            JOIN publication_map_asset a ON a.map_version_id = v.id AND a.org_id = v.org_id
            JOIN display_delivery dd
              ON dd.desired_publication_id = a.publication_id AND dd.org_id = a.org_id
-           JOIN display d ON d.id = dd.display_id AND d.org_id = dd.org_id
+           JOIN display d
+             ON d.id = dd.display_id AND d.org_id = dd.org_id AND d.deleted_at IS NULL
            WHERE m.id = $1 AND m.org_id = app_org_id()
            GROUP BY d.id, d.name
            ORDER BY lower(d.name), d.id`,

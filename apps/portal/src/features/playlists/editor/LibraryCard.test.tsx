@@ -12,6 +12,7 @@ import { render } from 'vitest-browser-react';
 import type { LoadResult } from '../../../hooks/useLoad.ts';
 import type { EditorDraft, LibraryEntry } from '../../../lib/playlistEditor.ts';
 import { app, ID, wayfindingApp, webPage } from '../../../lib/mediaLibrary.test-support.ts';
+import type { DragSource } from './dragSource.ts';
 import { LibraryCard } from './LibraryCard.tsx';
 
 const { listTags, listFolders } = vi.hoisted(() => ({
@@ -42,6 +43,7 @@ function renderCard(
   webPages: LoadResult<WebPageDto[]> | null = null,
   onAdd: (entry: LibraryEntry) => number | null = () => null,
   maps: LoadResult<WayfindingAppDto[]> | null = null,
+  dragSource: { current: DragSource | null } = { current: null },
 ) {
   listTags.mockResolvedValue([TAG]);
   listFolders.mockResolvedValue([]);
@@ -61,7 +63,7 @@ function renderCard(
           maxImageItemDurationMs: 3_600_000,
           maxPlaylistItems: 200,
         }}
-        dragSource={{ current: null }}
+        dragSource={dragSource}
         onAdd={onAdd}
         locked={false}
       />
@@ -128,6 +130,19 @@ describe('LibraryCard: web pages (CMS-18)', () => {
 });
 
 describe('LibraryCard: maps (CMS-117, step 3.4)', () => {
+  it('drags a map as it drags an app: the card’s entry is what the filmstrip receives', async () => {
+    const made = wayfindingApp(6, { name: 'Foyer map' });
+    const dragSource: { current: DragSource | null } = { current: null };
+    const screen = await renderCard(null, () => null, ready([made]), dragSource);
+    const card = screen.getByTestId('playlist-editor-library-map').element();
+    const transfer = new DataTransfer();
+    card.dispatchEvent(new DragEvent('dragstart', { dataTransfer: transfer, bubbles: true }));
+    expect(dragSource.current).toEqual({ kind: 'wayfinding', wayfindingApp: made });
+    expect(transfer.getData('text/plain')).toBe('Foyer map');
+    card.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    expect(dragSource.current).toBeNull();
+  });
+
   it('offers no map while the organisation’s wayfinding is switched off', async () => {
     const screen = await renderCard(null, () => null, null);
     await expect.element(screen.getByTestId('playlist-editor-library-app')).toBeVisible();

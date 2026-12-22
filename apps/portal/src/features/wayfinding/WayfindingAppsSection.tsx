@@ -38,6 +38,8 @@ const NO_APPS: readonly WayfindingAppDto[] = [];
 export interface WayfindingAppsSectionProps {
   /** The organisation's maps, read by the page: the dialogs offer the published ones. */
   readonly maps: LoadState<readonly WayfindingMapDto[]>;
+  /** Reads the maps again (the page's own read). */
+  readonly onRereadMaps: () => void;
 }
 
 /**
@@ -47,7 +49,7 @@ export interface WayfindingAppsSectionProps {
  * takes while the switch is off. With the switch off and nothing stored the section is not
  * drawn: the page already says so.
  */
-export function WayfindingAppsSection({ maps }: WayfindingAppsSectionProps) {
+export function WayfindingAppsSection({ maps, onRereadMaps }: WayfindingAppsSectionProps) {
   const on = useSession().features.wayfinding;
   const canWrite = useCan('content.write') && on;
   const canDelete = useCan('content.delete');
@@ -187,6 +189,7 @@ export function WayfindingAppsSection({ maps }: WayfindingAppsSectionProps) {
       <AddWayfindingAppDialog
         open={adding}
         maps={maps}
+        onRereadMaps={onRereadMaps}
         onReread={reload}
         onClose={() => {
           setAdding(false);
@@ -196,6 +199,7 @@ export function WayfindingAppsSection({ maps }: WayfindingAppsSectionProps) {
       <EditWayfindingAppDialog
         app={editTarget}
         maps={maps}
+        onRereadMaps={onRereadMaps}
         onReread={reload}
         onClose={() => {
           setEditTarget(null);

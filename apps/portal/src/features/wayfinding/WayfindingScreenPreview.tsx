@@ -16,11 +16,11 @@ export interface WayfindingScreenPreviewProps {
   /** The address the screen's code says, or null for no code. */
   readonly code: string | null;
   /**
-   * Told how many places the screen's directory lists (every place it works out a row for), or
-   * null when the screen cannot show the map: what a caller puts into words for a reader who
+   * Told how many rows the screen's directory lists and how many places it counts as not
+   * listed (it lists at most 120), or null when the screen cannot show the map: what a caller puts into words for a reader who
    * cannot see the picture.
    */
-  readonly onListed?: (places: number | null) => void;
+  readonly onListed?: (directory: { rows: number; notListed: number } | null) => void;
 }
 
 /**
@@ -57,7 +57,9 @@ export function WayfindingScreenPreview({
   }, [onListed]);
   useEffect(() => {
     told.current?.(
-      screen.ok ? screen.view.directory.length + screen.view.directoryNotListed : null,
+      screen.ok
+        ? { rows: screen.view.directory.length, notListed: screen.view.directoryNotListed }
+        : null,
     );
   }, [screen]);
 

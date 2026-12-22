@@ -82,8 +82,8 @@ export function DeleteWayfindingAppDialog({
       returnFocus={returnFocus}
     >
       <p>
-        The Wayfinding app is removed for good; its map and links are not changed. Screens that
-        already show it keep it until their next push. {SCREENS_KEEP_NOTE}
+        The Wayfinding app is removed for good; its map and links are not changed.{' '}
+        {SCREENS_KEEP_NOTE}
       </p>
       <WriteErrorNotice
         failure={failure}

@@ -2409,6 +2409,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
               onAdded={() => undefined}
               onReread={hostReread}
               maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={hostReread}
             />
           )}
         />
@@ -2469,6 +2470,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
               onSaved={() => undefined}
               onReread={hostReread}
               maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={hostReread}
             />
           )}
         />

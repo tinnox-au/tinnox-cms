@@ -150,7 +150,7 @@ describe('PlaylistEditor: adding a map from the library (CMS-117, step 3.4)', ()
     expect(listWayfindingApps).not.toHaveBeenCalled();
   });
 
-  it('with it on offers the organisation’s maps, and a press adds one for a minute', async () => {
+  it('with it on offers the organisation’s maps, and a press adds one for a minute, which a save sends', async () => {
     replacePlaylist.mockImplementation((_from, body) =>
       Promise.resolve({
         ...PLAYLIST,
@@ -172,7 +172,12 @@ describe('PlaylistEditor: adding a map from the library (CMS-117, step 3.4)', ()
       .element(tiles.nth(1).getByTestId('playlist-editor-item-duration'))
       .toHaveValue('60');
     await expect.element(tiles.nth(1).getByText('Lobby map')).toBeVisible();
-    // The map just added is told apart in the library by where it is used.
-    await expect.element(card).toHaveAccessibleName(/Lobby map/);
+    await screen.getByRole('button', { name: 'Save draft' }).click();
+    await expect.poll(() => replacePlaylist.mock.calls.length).toBe(1);
+    const sent = replacePlaylist.mock.calls[0]?.[1];
+    expect(sent?.items).toEqual([
+      { appId: MAP.id, durationMs: 45_000 },
+      { appId: OFFERED.id, durationMs: 60_000 },
+    ]);
   });
 });

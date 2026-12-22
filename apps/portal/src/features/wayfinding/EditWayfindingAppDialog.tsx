@@ -1,5 +1,5 @@
 import type { WayfindingAppDto, WayfindingMapDto } from '@tinnox/contracts';
-import { useId, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -17,7 +17,7 @@ import {
 } from '../../lib/wayfindingApps.ts';
 import { savedWords } from '../../lib/writeFailure.ts';
 import { Button, Dialog, useToast, WriteErrorNotice } from '../../ui/index.ts';
-import { WayfindingAppFields } from './WayfindingAppFields.tsx';
+import { focusFirstInvalid, WayfindingAppFields } from './WayfindingAppFields.tsx';
 import './wayfinding.css';
 
 export interface EditWayfindingAppDialogProps {
@@ -29,6 +29,8 @@ export interface EditWayfindingAppDialogProps {
   /** Reads the list again, after a save whose answer was lost (SCR-11). */
   readonly onReread: () => void;
   readonly maps: LoadState<readonly WayfindingMapDto[]>;
+  /** Reads the maps again, when the API refused the map or the place as out of date. */
+  readonly onRereadMaps: () => void;
 }
 
 interface EditDraft {
@@ -68,9 +70,13 @@ export function EditWayfindingAppDialog({
   onSaved,
   onReread,
   maps,
+  onRereadMaps,
 }: EditWayfindingAppDialogProps) {
   const toast = useToast();
   const formId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  // Changes when the maps or places a refusal was about are read again.
+  const [readSeq, setReadSeq] = useState(0);
   const open = app !== null;
   const subject = useOpening(open);
   // The app as it was when the dialog opened; it stays while the dialog fades out.
@@ -98,6 +104,12 @@ export function EditWayfindingAppDialog({
       const errors = appErrorsFromApi(reason.details);
       if (errors.form === undefined) form.dismissFailure();
       form.edit({ ...draft, errors });
+      focusFirstInvalid(formRef.current);
+      // A map or a place the API no longer accepts may be one this page offers from old data.
+      if (errors.mapId !== undefined || errors.hereRef !== undefined) {
+        setReadSeq((n) => n + 1);
+        onRereadMaps();
+      }
     },
     reread: onReread,
   });
@@ -111,6 +123,7 @@ export function EditWayfindingAppDialog({
     const result = appPatchOf(fields, editedFrom);
     if (!result.ok) {
       form.edit({ ...form.draft, errors: result.errors });
+      focusFirstInvalid(formRef.current);
       return;
     }
     form.edit({ ...form.draft, errors: {} });
@@ -145,13 +158,14 @@ export function EditWayfindingAppDialog({
         </>
       }
     >
-      <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
+      <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
         <WriteErrorNotice failure={form.failure} {...SAVE_WORDS} onDismiss={form.dismissFailure} />
         <WayfindingAppFields
           draft={fields}
           errors={errors}
           locked={form.locked}
           maps={maps}
+          readSeq={readSeq}
           stored={current}
           onChange={(next) => {
             form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });

@@ -228,7 +228,7 @@ export function WayfindingMapsPage() {
         <EmptyState icon={MapPinned} title="Wayfinding is not switched on">
           <span data-testid="wayfinding-off">{WAYFINDING_OFF}</span>
         </EmptyState>
-        <WayfindingAppsSection maps={state} />
+        <WayfindingAppsSection maps={state} onRereadMaps={reload} />
         {dialogs}
       </Page>
     );
@@ -260,7 +260,7 @@ export function WayfindingMapsPage() {
           >
             {guidanceText(WAYFINDING_MAPS_EMPTY, canCreate)}
           </EmptyState>
-          <WayfindingAppsSection maps={state} />
+          <WayfindingAppsSection maps={state} onRereadMaps={reload} />
         </div>
         {dialogs}
       </Page>
@@ -309,7 +309,7 @@ export function WayfindingMapsPage() {
           rowTestId={(map) => `wayfinding-row-${map.id}`}
           loading={loading || refreshing}
         />
-        <WayfindingAppsSection maps={state} />
+        <WayfindingAppsSection maps={state} onRereadMaps={reload} />
       </div>
       {dialogs}
     </Page>

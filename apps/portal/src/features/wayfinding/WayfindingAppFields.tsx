@@ -19,11 +19,21 @@ import {
   publishedMaps,
   SCREENS_KEEP_NOTE,
   screenDescription,
+  type ScreenWords,
   toggleCategory,
   type AppErrors,
   type WayfindingAppDraft,
 } from '../../lib/wayfindingApps.ts';
-import { Banner, Checkbox, Field, Segmented, Select, Textarea, TextInput } from '../../ui/index.ts';
+import {
+  Banner,
+  Checkbox,
+  Field,
+  FieldGroup,
+  Segmented,
+  Select,
+  Textarea,
+  TextInput,
+} from '../../ui/index.ts';
 import { usePublicPart } from './usePublicPart.ts';
 import { WayfindingScreenPreview } from './WayfindingScreenPreview.tsx';
 import './wayfinding.css';
@@ -39,10 +49,26 @@ export interface WayfindingAppFieldsProps {
   readonly maps: LoadState<readonly WayfindingMapDto[]>;
   /** The app being edited, so what it names that is not on offer any more can still be shown. */
   readonly stored: WayfindingAppDto | null;
+  /**
+   * Changes whenever the dialog has found its maps or places out of date (the API refused the map
+   * or the place): the map's places and links are read again, the draft is kept.
+   */
+  readonly readSeq: number;
 }
 
 /** The value of the place option for a place that is no longer on the published map. */
 const GONE_PLACE = 'no-longer-public';
+/**
+ * After a refused Save, focus goes to the first field in the form that is marked invalid, once
+ * it has rendered: in a dialog this long the field may be out of view, and focus is what tells a
+ * screen reader that something is to be done.
+ */
+export function focusFirstInvalid(form: HTMLElement | null): void {
+  window.requestAnimationFrame(() => {
+    form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  });
+}
+
 const NO_LINKS: readonly WayfindingLinkDto[] = [];
 const NO_MAPS: readonly WayfindingMapDto[] = [];
 
@@ -66,6 +92,7 @@ export function WayfindingAppFields({
   locked,
   maps,
   stored,
+  readSeq,
 }: WayfindingAppFieldsProps) {
   const all = maps.status === 'ready' ? maps.data : NO_MAPS;
   const choices = useMemo(() => publishedMaps(all), [all]);
@@ -136,7 +163,7 @@ export function WayfindingAppFields({
           {(control) => (
             <Select
               {...control}
-              value={draft.mapId}
+              value={chosen !== null || unavailable ? draft.mapId : ''}
               disabled={locked || maps.status !== 'ready'}
               data-testid="wayfinding-app-map"
               onChange={(event) => {
@@ -164,7 +191,7 @@ export function WayfindingAppFields({
 
       {chosen !== null && chosen.publishedVersionId !== null && (
         <ChosenMap
-          key={`${chosen.id}:${chosen.publishedVersionId}`}
+          key={`${chosen.id}:${chosen.publishedVersionId}:${String(readSeq)}`}
           map={chosen}
           versionId={chosen.publishedVersionId}
           draft={draft}
@@ -201,7 +228,7 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
   const places = part.status === 'ready' ? part.data.places : null;
   const linkList = links.status === 'ready' ? links.data : NO_LINKS;
   const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
-  const [listed, setListed] = useState<number | null | undefined>(undefined);
+  const [listed, setListed] = useState<ScreenWords['directory'] | undefined>(undefined);
 
   // The place the screen stands at: kept only if the map's public part has it, else chosen again.
   const place = places?.find((item) => item.ref.toLowerCase() === draft.hereRef.toLowerCase());
@@ -220,6 +247,17 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
   const facing = /^\d{1,3}$/.test(draft.facingText.trim()) ? Number(draft.facingText.trim()) : null;
   const facingValid = facing !== null && facing <= 359;
   const code = link !== undefined && link.revokedAt === null ? link.address : null;
+  // A link chosen whose address is not known yet, or never will be, is not "no code".
+  const codeState: ScreenWords['code'] =
+    code !== null
+      ? 'phone'
+      : draft.linkId === ''
+        ? 'none'
+        : links.status === 'loading'
+          ? 'loading'
+          : links.status === 'error'
+            ? 'failed'
+            : 'none';
   const ready = part.status === 'ready' ? part.data : null;
   const shown =
     ready !== null && place !== undefined && facing !== null && facingValid
@@ -246,7 +284,7 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
               {...control}
               // A place that is no longer public is chosen by a word of ours, never by its own
               // reference: the page must not carry the reference of a hidden place.
-              value={placeGone ? GONE_PLACE : draft.hereRef}
+              value={placeGone ? GONE_PLACE : (place?.ref ?? '')}
               disabled={locked || places === null}
               data-testid="wayfinding-app-place"
               onChange={(event) => {
@@ -276,7 +314,6 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
       <div className="tx-wf-app-facing" data-testid="wayfinding-app-facing-field">
         <Field
           label="Direction"
-          error={errors.facingDegrees}
           hint="Which way a person looking at the screen faces. The map is turned so that what is ahead of them is at the top."
           required
         >
@@ -296,11 +333,18 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
                   {point.name} ({String(point.degrees)}°)
                 </option>
               ))}
-              <option value="other">Another direction (see the degrees)</option>
+              {pointValue(draft.facingText) === 'other' && (
+                <option value="other">Another direction (see the degrees)</option>
+              )}
             </Select>
           )}
         </Field>
-        <Field label="Exact direction" hint="Whole degrees clockwise from north, 0 to 359.">
+        <Field
+          label="Exact direction"
+          error={errors.facingDegrees}
+          hint="Whole degrees clockwise from north, 0 to 359."
+          required
+        >
           {(control) => (
             <TextInput
               {...control}
@@ -320,34 +364,42 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
         </Field>
       </div>
 
-      <fieldset className="tx-wf-categories" data-testid="wayfinding-app-categories">
-        <legend>Directory categories</legend>
-        <p className="tx-field__hint">
-          The directory lists every named place. The categories you choose come first; none chosen
-          means all of them.
-        </p>
-        {errors.categories !== undefined && <p className="tx-field__error">{errors.categories}</p>}
-        <div className="tx-wf-categories__list">
-          {WAYFINDING_V2_CATEGORIES.map((category) => (
-            <Checkbox
-              key={category}
-              checked={draft.categories.includes(category)}
-              disabled={locked}
-              label={CATEGORY_LABELS[category]}
-              onChange={(on) => {
-                onChange({ ...draft, categories: toggleCategory(draft.categories, category, on) });
-              }}
-            />
-          ))}
-        </div>
-      </fieldset>
+      <div data-testid="wayfinding-app-categories">
+        <FieldGroup
+          legend="Directory categories"
+          hint="The directory lists every named place. The categories you choose come first; none chosen means all of them."
+          error={errors.categories}
+        >
+          <div className="tx-wf-categories__list">
+            {WAYFINDING_V2_CATEGORIES.map((category) => (
+              <Checkbox
+                key={category}
+                checked={draft.categories.includes(category)}
+                disabled={locked}
+                aria-invalid={errors.categories === undefined ? undefined : true}
+                label={CATEGORY_LABELS[category]}
+                onChange={(on) => {
+                  onChange({
+                    ...draft,
+                    categories: toggleCategory(draft.categories, category, on),
+                  });
+                }}
+              />
+            ))}
+          </div>
+        </FieldGroup>
+      </div>
 
       <div data-testid="wayfinding-app-link-field">
         <Field
           label="Code on the screen"
           optional
           error={errors.linkId}
-          hint={`A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`}
+          hint={
+            links.status === 'error'
+              ? 'The links could not be read. Close this window and try again; until then the code cannot be changed.'
+              : `A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`
+          }
         >
           {(control) => (
             <Select
@@ -360,7 +412,11 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
               }}
             >
               <option value="">
-                {links.status === 'loading' ? 'Loading links' : 'No code on the screen'}
+                {links.status === 'loading'
+                  ? 'Loading links'
+                  : links.status === 'error'
+                    ? 'The links could not be loaded'
+                    : 'No code on the screen'}
               </option>
               {linkNotOffered && (
                 <option value={draft.linkId}>
@@ -410,7 +466,9 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
             <p className="tx-wf-app-preview__none">
               {part.status === 'loading'
                 ? 'Loading the map'
-                : 'Choose a place and a direction to see the screen.'}
+                : part.status === 'error'
+                  ? 'The map could not be read, so the screen cannot be shown here.'
+                  : 'Choose a place and a direction to see the screen.'}
             </p>
           )}
         </div>
@@ -421,10 +479,16 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
                 placeName: shown.place.name,
                 level: shown.place.level,
                 facing: shown.facing,
-                directoryPlaces: listed,
-                code: code !== null,
+                directory: listed,
+                code: codeState,
               })
-            : `${map.name}. Choose a place and a direction to see the screen.`}
+            : `${map.name}. ${
+                part.status === 'loading'
+                  ? 'Loading the map.'
+                  : part.status === 'error'
+                    ? 'The map could not be read, so the screen cannot be shown here.'
+                    : 'Choose a place and a direction to see the screen.'
+              }`}
         </p>
       </section>
     </>

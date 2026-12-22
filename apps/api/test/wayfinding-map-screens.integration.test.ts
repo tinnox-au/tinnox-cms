@@ -172,6 +172,22 @@ describe('the screens that show a map', () => {
     expect(given.displayId).not.toBe(left.displayId);
   });
 
+  it('leaves out a screen that was deleted, which keeps its last publication but is in no list and no push', async () => {
+    const map = await publishedWayfindingMap(alice, 'Deleted screen');
+    const kept = await pushMapTo(alice, org, map, 'Kept screen');
+    const gone = await pushMapTo(alice, org, map, 'Deleted screen');
+    expect((await screensOf(alice, map.mapId)).current).toBe(2);
+    const deleted = await alice.fetch(`/api/displays/${gone.displayId}`, { method: 'DELETE' });
+    expect(deleted.status, await deleted.clone().text()).toBe(204);
+    expect(await screensOf(alice, map.mapId)).toEqual({ current: 1, older: 0, olderScreens: [] });
+    await publishAgain(alice, map);
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 0,
+      older: 1,
+      olderScreens: [{ id: kept.displayId, name: 'Kept screen' }],
+    });
+  });
+
   it('names the older screens by name up to the limit and counts all of them', async () => {
     const map = await publishedWayfindingMap(alice, 'Many');
     const total = WAYFINDING_OLDER_SCREENS_LISTED + 2;

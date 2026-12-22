@@ -174,8 +174,8 @@ describe('what the preview shows, in words', () => {
         placeName: 'Front gate',
         level: 'Ground',
         facing: 90,
-        directoryPlaces: 12,
-        code: true,
+        directory: { rows: 12, notListed: 0 },
+        code: 'phone',
       }),
     ).toBe(
       'Campus. The screen stands at Front gate on Ground, facing East. Its directory lists 12 places and its code opens the map on a phone.',
@@ -189,12 +189,29 @@ describe('what the preview shows, in words', () => {
         placeName: 'Front gate',
         level: 'Ground',
         facing: 100,
-        directoryPlaces: 1,
-        code: false,
+        directory: { rows: 1, notListed: 0 },
+        code: 'none',
       }),
     ).toBe(
       'Campus. The screen stands at Front gate on Ground, facing 100° clockwise from north. Its directory lists 1 place and shows no code.',
     );
+  });
+
+  it('says how many places the map has beyond the directory, and a code still read or not read', () => {
+    const base = {
+      mapName: 'Campus',
+      placeName: 'Front gate',
+      level: 'Ground',
+      facing: 90,
+    } as const;
+    expect(
+      screenDescription({ ...base, directory: { rows: 120, notListed: 7 }, code: 'loading' }),
+    ).toBe(
+      'Campus. The screen stands at Front gate on Ground, facing East. Its directory lists 120 places (7 more are on the map) and its code is still being read.',
+    );
+    expect(
+      screenDescription({ ...base, directory: { rows: 2, notListed: 0 }, code: 'failed' }),
+    ).toContain('its code could not be read.');
   });
 
   it('says that a map that cannot be drawn cannot be shown', () => {
@@ -204,8 +221,8 @@ describe('what the preview shows, in words', () => {
         placeName: 'Front gate',
         level: 'Ground',
         facing: 90,
-        directoryPlaces: null,
-        code: false,
+        directory: null,
+        code: 'none',
       }),
     ).toBe('Campus. The screen cannot show this map.');
   });

@@ -8,8 +8,10 @@
  *    here" and the words beside it say what it shows, and the link's code is chosen.
  * 2. The Editor adds the app to a playlist from the library's "Maps" (it starts at a minute),
  *    saves it, assigns it to a screen and pushes.
- * 3. A paired browser player adopts a version 7 manifest and draws the map with "You are here"
- *    and the directory, with no Content-Security-Policy violation.
+ * 3. A paired browser player adopts a version 7 manifest and draws the map with "You are here",
+ *    the directory and the code, with no Content-Security-Policy violation.
+ * 4. The map is published again: its page says the screen has been given an older version and
+ *    offers the push of exactly that screen; the push is made and the notice goes.
  *
  * The map is INVENTED (support/wayfinding.ts: made-up names around longitude 135, latitude -30):
  * no real map enters the repository. The map is made and published through the API, as the
@@ -29,7 +31,7 @@ import {
 } from './support/portal.ts';
 import { PORTAL_URL } from './support/stack.ts';
 import { FIRST_ORG_ID } from './support/web-fixtures.ts';
-import { publishedMap } from './support/wayfinding.ts';
+import { inventedMap, publishedMap } from './support/wayfinding.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -45,6 +47,7 @@ let playerContext: BrowserContext;
 let player: Page;
 let displayId = '';
 let appId = '';
+let mapId = '';
 let playlistId = '';
 
 interface StoredManifest {
@@ -67,7 +70,7 @@ test.beforeAll(async ({ browser }) => {
     FIRST_ORG_ID,
   );
   expect(session.features.wayfinding, 'global set-up switched wayfinding on').toBe(true);
-  await publishedMap(admin.api, MAP_NAME);
+  mapId = await publishedMap(admin.api, MAP_NAME);
 
   playerContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   player = await playerContext.newPage();
@@ -154,10 +157,54 @@ test('the screen’s player draws the map with “You are here” and the direct
     expect.objectContaining({ kind: 'wayfinding', appId, hereRef: 'kiosk' }),
   ]);
   await expectPhase(player, 'playing');
+  // The renderer's own hooks (packages/app-render/src/wayfinding.ts), not any text of the layer.
   const layer = player.getByTestId('active-layer');
-  await expect(layer).toContainText('You are here', { timeout: 60_000 });
-  // The directory lists the named places beside the screen's own.
-  await expect(layer).toContainText('Front gate');
+  await expect(layer.locator('[data-wayfinding="map"]')).toBeVisible({ timeout: 60_000 });
+  await expect(layer.locator('[data-wayfinding="here"]')).toBeVisible();
+  await expect(layer).toContainText('You are here');
+  // The directory lists the named places beside the screen's own, as rows of its panel.
+  const directory = layer.locator('[data-wayfinding="directory"]');
+  await expect(directory).toBeVisible();
+  await expect(
+    directory.locator('[data-wayfinding="row"] [data-wayfinding="name"]', {
+      hasText: 'Front gate',
+    }),
+  ).toHaveCount(1);
   await expect(layer).not.toContainText('Plant room');
+  // The link's code is drawn from its address.
+  await expect(layer.locator('[data-wayfinding="code"] path[d]')).toHaveCount(1);
   expect(await cspViolations(player)).toEqual([]);
+});
+
+test('a map published again is offered for a push from its page, and the notice goes once the screen is pushed', async () => {
+  // A new version of the same invented map, published over the one the screen was given.
+  const current = (await (await admin.api.get(`/api/wayfinding/maps/${mapId}`)).json()) as {
+    publishedVersionId: string;
+  };
+  const imported = await admin.api.post(`/api/wayfinding/maps/${mapId}/versions`, inventedMap());
+  expect(imported.status(), await imported.text()).toBe(201);
+  const versionId = ((await imported.json()) as { id: string }).id;
+  const published = await admin.api.post(`/api/wayfinding/maps/${mapId}/publish`, {
+    versionId,
+    replacesVersionId: current.publishedVersionId,
+    confirmation: 'public_and_safe_1',
+  });
+  expect(published.status(), await published.text()).toBe(200);
+
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  const notice = page.getByTestId('wayfinding-older-screens');
+  await expect(notice).toContainText('1 screen has been given an older version of this map.');
+  await expect(notice.getByRole('link', { name: SCREEN_NAME })).toBeVisible();
+  // The push dialog lists that screen, pending: a map published again makes its screens wait.
+  await page.getByTestId('wayfinding-older-screens-push').click();
+  const body = page.getByTestId('push-dialog-body');
+  await expect(body.getByTestId(`push-row-check-${displayId}`)).toBeChecked();
+  await page.getByTestId('push-submit').click();
+  await expect(body.getByTestId('push-summary')).toContainText(/Pushed to 1 screen/, {
+    timeout: 90_000,
+  });
+  await page.getByTestId('push-done').click();
+  await expect(notice).toBeHidden();
+  expect(await cspViolations(page)).toEqual([]);
 });

@@ -1350,6 +1350,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <AddWayfindingAppDialog
               open
               maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
               onClose={noop}
               onAdded={noop}
               onReread={noop}
@@ -1366,6 +1367,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <AddWayfindingAppDialog
               open
               maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
               onClose={noop}
               onAdded={noop}
               onReread={noop}
@@ -1392,6 +1394,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <EditWayfindingAppDialog
               app={wayfindingApp(5, { mapId: WID(101), hereRef: 'kiosk' })}
               maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
               onClose={noop}
               onSaved={noop}
               onReread={noop}
@@ -1408,6 +1411,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <EditWayfindingAppDialog
               app={wayfindingApp(5, { mapId: WID(102), hereRef: 'kiosk' })}
               maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
               onClose={noop}
               onSaved={noop}
               onReread={noop}

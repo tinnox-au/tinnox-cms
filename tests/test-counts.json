@@ -29,17 +29,17 @@
     "25-licence-journey.spec.ts": 3,
     "26-wayfinding-portal.spec.ts": 3,
     "27-wayfinding-journey.spec.ts": 5,
-    "28-wayfinding-screen.spec.ts": 3
+    "28-wayfinding-screen.spec.ts": 4
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 11619,
+    "unit": 11620,
     "process": 26,
-    "component (chromium)": 1471,
-    "integration": 1436,
-    "api-integration": 675
+    "component (chromium)": 1489,
+    "integration": 1437,
+    "api-integration": 676
   }
 }

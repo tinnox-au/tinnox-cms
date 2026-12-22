@@ -43,11 +43,48 @@ const plural = (n: number, one: string, many = `${one}s`): string =>
 
 export const wayfindingAppCount = (n: number): string => plural(n, 'Wayfinding app');
 
-/** What the notice on a map's page says: how many screens show an older version of it. */
-export function olderScreensSentence(older: number): string {
-  return older === 1
-    ? '1 screen shows an older version of this map.'
-    : `${String(older)} screens show an older version of this map.`;
+/** What the notice on a map's page says, and whether it offers the push. */
+export interface ScreensNoticeWords {
+  readonly sentence: string;
+  readonly tail: string;
+  readonly canPush: boolean;
+}
+
+/**
+ * The notice of a map's page for `older` screens that were given a version of the map that is
+ * not the published one. The read judges the publication a screen was given, not what its player
+ * reports (an offline screen counts as given), so the words say "given", not "show". A map with
+ * nothing published has no version to give: the push is refused (`wayfinding_map_unavailable`),
+ * and while wayfinding is switched off every push of a map is (`wayfinding_not_enabled`).
+ */
+export function screensNoticeWords(
+  older: number,
+  published: boolean,
+  on: boolean,
+): ScreensNoticeWords {
+  const many = older !== 1;
+  const count = many ? `${String(older)} screens` : '1 screen';
+  const sentence = published
+    ? `${count} ${many ? 'have' : 'has'} been given an older version of this map.`
+    : `${count} still ${many ? 'have' : 'has'} this map, which is not published now.`;
+  if (!on) {
+    return {
+      sentence,
+      tail: `${SCREENS_KEEP_NOTE} Wayfinding is not switched on, so a push to ${many ? 'these screens' : 'this screen'} is refused until TINNOX turns it on.`,
+      canPush: false,
+    };
+  }
+  return published
+    ? {
+        sentence,
+        tail: `${SCREENS_KEEP_NOTE} Push ${many ? 'them' : 'it'} to give ${many ? 'them' : 'it'} the version published now.`,
+        canPush: true,
+      }
+    : {
+        sentence,
+        tail: `${SCREENS_KEEP_NOTE} ${many ? 'They go' : 'It goes'} on showing it until ${many ? 'they are' : 'it is'} given other content and pushed.`,
+        canPush: false,
+      };
 }
 
 // ------------------------------------------------------------------------ the direction
@@ -304,19 +341,31 @@ export interface ScreenWords {
   readonly placeName: string;
   readonly level: string;
   readonly facing: number;
-  /** How many places the directory lists; null when the screen cannot show the map. */
-  readonly directoryPlaces: number | null;
-  readonly code: boolean;
+  /**
+   * The rows the directory lists and the places it counts as not listed (the screen lists at
+   * most 120); null when the screen cannot show the map.
+   */
+  readonly directory: { readonly rows: number; readonly notListed: number } | null;
+  /** The code: opens the map on a phone, none chosen, or the link is still read or could not be. */
+  readonly code: 'phone' | 'none' | 'loading' | 'failed';
 }
+
+const CODE_WORDS: Readonly<Record<ScreenWords['code'], string>> = {
+  phone: 'its code opens the map on a phone',
+  none: 'shows no code',
+  loading: 'its code is still being read',
+  failed: 'its code could not be read',
+};
 
 /**
  * What the preview draws, in words for a reader who cannot see it (the preview is aria-hidden,
  * as every picture of a screen in the portal is).
  */
 export function screenDescription(words: ScreenWords): string {
-  if (words.directoryPlaces === null) return `${words.mapName}. The screen cannot show this map.`;
-  const code = words.code ? 'its code opens the map on a phone' : 'shows no code';
-  return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${plural(words.directoryPlaces, 'place')} and ${code}.`;
+  if (words.directory === null) return `${words.mapName}. The screen cannot show this map.`;
+  const { rows, notListed } = words.directory;
+  const more = notListed > 0 ? ` (${String(notListed)} more are on the map)` : '';
+  return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${plural(rows, 'place')}${more} and ${CODE_WORDS[words.code]}.`;
 }
 
 // ----------------------------------------------------------------------------- layouts

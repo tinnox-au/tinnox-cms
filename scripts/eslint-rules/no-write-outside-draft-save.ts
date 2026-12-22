@@ -67,8 +67,8 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'withdrawWayfindingMap',
   'revokeWayfindingLink',
   // Wayfinding apps (CMS-117, step 3.4): deleting one is one press in a ConfirmDialog with nothing
-  // typed, like deleteWebPage and deleteWayfindingMap; a playlist that holds it makes the API
-  // refuse, so a lost answer and a press again change nothing twice.
+  // typed, like deleteWebPage and deleteWayfindingMap. A press again after a lost answer changes
+  // nothing twice: the app is already gone, and the API answers 404.
   'deleteWayfindingApp',
   'logout',
 ];
