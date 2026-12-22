@@ -195,9 +195,12 @@ const NOT_PASSED: ReadonlySet<string> = new Set([
 /** Statuses that carry no body, whatever length their headers name. */
 const NO_BODY: ReadonlySet<number> = new Set([204, 304]);
 
-/** The headers of the answer for a host's answer: its status, then its own headers. */
+/**
+ * The headers of the answer for a host's answer: its status, then its own headers. The names are
+ * the host's, so the object has no prototype: one named __proto__ stays a header.
+ */
 export function answerHeaders(status: number, headers: IncomingHttpHeaders): OutgoingHttpHeaders {
-  const out: OutgoingHttpHeaders = {};
+  const out: OutgoingHttpHeaders = Object.create(null) as OutgoingHttpHeaders;
   for (const [name, value] of Object.entries(headers)) {
     if (value === undefined || NOT_PASSED.has(name) || name.startsWith('tinnox-fetcher')) continue;
     if (name === 'content-length' && NO_BODY.has(status)) continue;
