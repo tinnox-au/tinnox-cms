@@ -100,6 +100,7 @@ const EXPECTED_ROUTES = [
   'POST /api/wayfinding/maps/:id/publish',
   'POST /api/wayfinding/maps/:id/withdraw',
   'GET /api/wayfinding/maps/:id/links',
+  'GET /api/wayfinding/maps/:id/screens',
   'POST /api/wayfinding/maps/:id/links',
   'POST /api/wayfinding/links/:id/revoke',
   // Wayfinding apps (CMS-117): a map on a screen.
@@ -118,8 +119,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 13 of wayfinding maps (CMS-116) and the 5 of Wayfinding apps (CMS-117), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(94);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 14 of wayfinding maps (CMS-116 and CMS-117) and the 5 of Wayfinding apps (CMS-117), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(95);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -128,7 +129,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(42);
+    expect(reads).toHaveLength(43);
   });
 
   it('gives every read org.read, activity.read, member.read, report.read, alerts.manage or (a map document) map.write and no write org.read', () => {
@@ -358,7 +359,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(94);
+    expect(checkRouteTable(new Set())).toHaveLength(95);
   });
 });
 

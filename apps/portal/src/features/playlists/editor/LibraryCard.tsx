@@ -1,4 +1,10 @@
-import type { AppDto, Limits, MediaListResponse, WebPageDto } from '@tinnox/contracts';
+import type {
+  AppDto,
+  Limits,
+  MediaListResponse,
+  WayfindingAppDto,
+  WebPageDto,
+} from '@tinnox/contracts';
 import { useId, useMemo, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import type { LoadResult } from '../../../hooks/useLoad.ts';
@@ -10,6 +16,7 @@ import {
   capacityMessage,
   filterApps,
   filterLibrary,
+  filterWayfindingApps,
   filterWebPages,
   libraryCountLabel,
   libraryFiltersActive,
@@ -22,6 +29,7 @@ import {
   ROOT_FOLDER,
   usageInDraft,
   usageLabel,
+  WAYFINDING_META_LABEL,
   webPageMetaLabel,
   type EditorDraft,
   type KindFilter,
@@ -29,7 +37,7 @@ import {
   type LibraryFilters,
 } from '../../../lib/playlistEditor.ts';
 import { pruneSelection } from '../../../lib/selection.ts';
-import { Check, Globe, Images, Plus, RefreshCw, SearchX } from '../../../ui/icons.ts';
+import { Check, Globe, Images, MapPinned, Plus, RefreshCw, SearchX } from '../../../ui/icons.ts';
 import {
   Banner,
   Button,
@@ -71,7 +79,11 @@ const KIND_CHOICES: readonly { readonly value: KindFilter; readonly label: strin
 /** Offered only while the organisation's switch for web pages is on. */
 const WEB_CHOICE = { value: 'web', label: 'Web pages' } as const;
 
+/** Offered only while the organisation's wayfinding is switched on (W16). */
+const MAP_CHOICE = { value: 'wayfinding', label: 'Maps' } as const;
+
 const NO_APPS: readonly AppDto[] = [];
+const NO_MAPS: readonly WayfindingAppDto[] = [];
 const NO_WEB_PAGES: readonly WebPageDto[] = [];
 
 export interface LibraryCardProps {
@@ -82,6 +94,11 @@ export interface LibraryCardProps {
    * offered and the kind filter has no "Web pages".
    */
   readonly webPages: LoadResult<WebPageDto[]> | null;
+  /**
+   * The organisation's Wayfinding apps (CMS-117), or null while its wayfinding is switched off:
+   * then no map is offered and the kind filter has no "Maps".
+   */
+  readonly maps: LoadResult<WayfindingAppDto[]> | null;
   readonly draft: EditorDraft;
   readonly limits: DraftLimits;
   readonly dragSource: RefObject<DragSource | null>;
@@ -105,6 +122,7 @@ export function LibraryCard({
   media,
   apps,
   webPages,
+  maps,
   draft,
   limits,
   dragSource,
@@ -138,18 +156,26 @@ export function LibraryCard({
   const webList =
     webPages !== null && webPages.state.status === 'ready' ? webPages.state.data : NO_WEB_PAGES;
   const webMatches = useMemo(() => filterWebPages(webList, effective), [webList, effective]);
+  const mapList = maps !== null && maps.state.status === 'ready' ? maps.state.data : NO_MAPS;
+  const mapMatches = useMemo(() => filterWayfindingApps(mapList, effective), [mapList, effective]);
   const entries = useMemo<readonly LibraryEntry[]>(
     () => [
       ...matches.map((item) => ({ kind: 'media' as const, media: item })),
       ...appMatches.map((app) => ({ kind: 'app' as const, app })),
       ...webMatches.map((webPage) => ({ kind: 'web' as const, webPage })),
+      ...mapMatches.map((wayfindingApp) => ({ kind: 'wayfinding' as const, wayfindingApp })),
     ],
-    [matches, appMatches, webMatches],
+    [matches, appMatches, webMatches, mapMatches],
   );
-  const kindChoices = webPages === null ? KIND_CHOICES : [...KIND_CHOICES, WEB_CHOICE];
-  // Apps and web pages have no folder or tags: those filters do nothing while one is chosen.
-  const appsOnly = filters.kind === 'app' || filters.kind === 'web';
-  const otherCount = appList.length + webList.length;
+  const kindChoices = [
+    ...KIND_CHOICES,
+    ...(webPages === null ? [] : [WEB_CHOICE]),
+    ...(maps === null ? [] : [MAP_CHOICE]),
+  ];
+  // Apps, web pages and maps have no folder or tags: those filters do nothing while one is chosen.
+  const appsOnly =
+    filters.kind === 'app' || filters.kind === 'web' || filters.kind === 'wayfinding';
+  const otherCount = appList.length + webList.length + mapList.length;
   const usage = useMemo(() => usageInDraft(draft), [draft]);
   const filtered = libraryFiltersActive(effective);
   const full = remainingCapacity(draft, limits) === 0;
@@ -184,6 +210,7 @@ export function LibraryCard({
               media.reload();
               apps.reload();
               webPages?.reload();
+              maps?.reload();
               tags.reload();
               folders.reload();
             }}
@@ -254,7 +281,8 @@ export function LibraryCard({
           className="tx-small tx-muted"
           data-testid="playlist-editor-library-apps-note"
         >
-          {filters.kind === 'web' ? 'Web pages' : 'Apps'} have no folder or tags.
+          {filters.kind === 'web' ? 'Web pages' : filters.kind === 'wayfinding' ? 'Maps' : 'Apps'}{' '}
+          have no folder or tags.
         </p>
       )}
 
@@ -307,6 +335,14 @@ export function LibraryCard({
           error={webPages.state.error}
           title="Web pages could not be loaded"
           onRetry={webPages.reload}
+        />
+      )}
+
+      {maps?.state.status === 'error' && (
+        <ErrorNotice
+          error={maps.state.error}
+          title="Maps could not be loaded"
+          onRetry={maps.reload}
         />
       )}
 
@@ -372,15 +408,17 @@ export function LibraryCard({
               </p>
               {mediaOnlyFilters(effective) && filters.kind === 'all' && otherCount > 0 && (
                 <p className="tx-small tx-muted">
-                  {webList.length > 0
-                    ? 'Apps and web pages have no folder or tags, so they are not listed while those filters are on.'
+                  {webList.length > 0 || mapList.length > 0
+                    ? 'Apps, web pages and maps have no folder or tags, so they are not listed while those filters are on.'
                     : 'Apps have no folder or tags, so they are not listed while those filters are on.'}
                 </p>
               )}
               <ul
                 className="tx-playlist-editor__library-grid"
                 aria-label={
-                  webPages === null ? 'Ready media and apps' : 'Ready media, apps and web pages'
+                  webPages === null && maps === null
+                    ? 'Ready media and apps'
+                    : 'Ready media, apps, web pages and maps'
                 }
               >
                 {entries.slice(0, shown).map((entry) => {
@@ -427,6 +465,62 @@ export function LibraryCard({
                           <span className="tx-playlist-editor-media__details">
                             <span className="tx-playlist-editor-media__meta">
                               {webPageMetaLabel(webPage)}
+                            </span>
+                            {used !== null && (
+                              <span className="tx-playlist-editor-media__used">
+                                <Icon icon={Check} size={14} />
+                                <span className="tx-visually-hidden">, </span>
+                                {used}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  }
+                  if (entry.kind === 'wayfinding') {
+                    const { wayfindingApp } = entry;
+                    const used = usageLabel(usage.get(wayfindingApp.id) ?? 0);
+                    return (
+                      <li key={wayfindingApp.id}>
+                        <button
+                          type="button"
+                          className="tx-playlist-editor-media"
+                          draggable={!closed}
+                          aria-disabled={closed || undefined}
+                          aria-describedby={hintId}
+                          data-wayfinding-app-id={wayfindingApp.id}
+                          data-testid="playlist-editor-library-map"
+                          onClick={() => {
+                            if (!closed) onAdd(entry);
+                          }}
+                          onDragStart={(event) => {
+                            dragSource.current = entry;
+                            event.dataTransfer.effectAllowed = 'copy';
+                            event.dataTransfer.setData(MEDIA_DRAG_TYPE, wayfindingApp.id);
+                            event.dataTransfer.setData('text/plain', wayfindingApp.name);
+                          }}
+                          onDragEnd={() => {
+                            dragSource.current = null;
+                          }}
+                        >
+                          <span className="tx-playlist-editor-media__thumb">
+                            <span className="tx-playlist-editor-app-thumb">
+                              <Icon icon={MapPinned} size={28} />
+                            </span>
+                            <span className="tx-playlist-editor-media__add" aria-hidden="true">
+                              <Icon icon={Plus} size={16} />
+                            </span>
+                          </span>
+                          {/* The name comes from the content, so it holds every word shown (WCAG 2.5.3). */}
+                          <span className="tx-visually-hidden">Add </span>
+                          <Truncate className="tx-playlist-editor-media__name">
+                            {wayfindingApp.name}
+                          </Truncate>
+                          <span className="tx-visually-hidden">, </span>
+                          <span className="tx-playlist-editor-media__details">
+                            <span className="tx-playlist-editor-media__meta">
+                              {WAYFINDING_META_LABEL}
                             </span>
                             {used !== null && (
                               <span className="tx-playlist-editor-media__used">

@@ -230,3 +230,83 @@
   position: absolute;
   inset: 0;
 }
+
+/* ---------- The Wayfinding app's form: direction, categories and the preview ---------- */
+
+/* The compass point and the exact degrees side by side where there is room. */
+.tx-wf-app-facing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--s-4);
+  align-items: start;
+}
+
+.tx-wf-categories {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tx-wf-categories legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.tx-wf-categories__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--s-1) var(--s-4);
+}
+
+.tx-wf-app-preview {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.tx-wf-app-preview__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The screen's proportions; the preview fills this positioned box (WayfindingScreenPreview). */
+.tx-wf-app-preview__box {
+  position: relative;
+  overflow: hidden;
+  inline-size: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.tx-wf-app-preview__box[data-orientation='landscape'] {
+  aspect-ratio: 16 / 9;
+}
+
+.tx-wf-app-preview__box[data-orientation='portrait'] {
+  aspect-ratio: 9 / 16;
+  inline-size: min(100%, 260px);
+  justify-self: center;
+}
+
+.tx-wf-app-preview__none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--s-4);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.tx-wf-app-preview__words {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.tx-wf-older-screens {
+  margin: var(--s-1) 0;
+  padding-inline-start: var(--s-5);
+}

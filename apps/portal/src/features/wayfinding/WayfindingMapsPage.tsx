@@ -32,6 +32,7 @@ import {
 import { elementByTestId, rowByTestId } from '../shared/index.ts';
 import { CreateMapDialog } from './CreateMapDialog.tsx';
 import { DeleteMapDialog } from './DeleteMapDialog.tsx';
+import { WayfindingAppsSection } from './WayfindingAppsSection.tsx';
 import './wayfinding.css';
 
 const loadMaps = (signal: AbortSignal) => api.listWayfindingMaps(signal);
@@ -227,6 +228,7 @@ export function WayfindingMapsPage() {
         <EmptyState icon={MapPinned} title="Wayfinding is not switched on">
           <span data-testid="wayfinding-off">{WAYFINDING_OFF}</span>
         </EmptyState>
+        <WayfindingAppsSection maps={state} />
         {dialogs}
       </Page>
     );
@@ -258,6 +260,7 @@ export function WayfindingMapsPage() {
           >
             {guidanceText(WAYFINDING_MAPS_EMPTY, canCreate)}
           </EmptyState>
+          <WayfindingAppsSection maps={state} />
         </div>
         {dialogs}
       </Page>
@@ -306,6 +309,7 @@ export function WayfindingMapsPage() {
           rowTestId={(map) => `wayfinding-row-${map.id}`}
           loading={loading || refreshing}
         />
+        <WayfindingAppsSection maps={state} />
       </div>
       {dialogs}
     </Page>

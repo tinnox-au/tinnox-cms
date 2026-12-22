@@ -421,6 +421,7 @@ const OWN_READS: Readonly<Record<string, keyof World>> = {
   'GET /api/wayfinding/maps/:id': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/links': 'wayfindingMapId',
+  'GET /api/wayfinding/maps/:id/screens': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions/:versionId/document': 'wayfindingMapId',
   'GET /api/wayfinding/apps/:id': 'wayfindingAppId',
 };
@@ -703,7 +704,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     'answers every read of a %s organisation exactly as an active organisation’s: reads are never refused for a licence',
     async (which) => {
       const { owner } = which === 'fresh' ? fresh : lapsed;
-      expect(READS).toHaveLength(42);
+      expect(READS).toHaveLength(43);
       const wrong: string[] = [];
       for (const [method, pattern] of READS) {
         const path = pattern

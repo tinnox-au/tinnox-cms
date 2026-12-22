@@ -75,6 +75,7 @@ import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
 import {
   WayfindingLinkDtoSchema,
   WayfindingLinkListResponseSchema,
+  WayfindingMapScreensResponseSchema,
   WayfindingMapDtoSchema,
   WayfindingMapListResponseSchema,
   WayfindingVersionDtoSchema,
@@ -270,6 +271,7 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`POST ${ROUTES.wayfindingMapWithdrawPattern}`]: json(WayfindingMapDtoSchema),
   [`GET ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkListResponseSchema),
   [`POST ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkDtoSchema),
+  [`GET ${ROUTES.wayfindingMapScreensPattern}`]: json(WayfindingMapScreensResponseSchema),
   [`POST ${ROUTES.wayfindingLinkRevokePattern}`]: json(WayfindingLinkDtoSchema),
 
   [`POST ${ROUTES.playerPairing}`]: json(PairingCreateResponseSchema),

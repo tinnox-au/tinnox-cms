@@ -48,7 +48,7 @@ import {
   wayfindingVersion,
   WID,
 } from './features/wayfinding/wayfinding.test-support.ts';
-import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
+import { app, ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
 import {
   endingSoonFrom,
@@ -314,6 +314,15 @@ export function serveOrganisation(): void {
     }),
     published,
   ]);
+  // One Wayfinding app on the published map, and one screen that shows an older version (CMS-117).
+  vi.mocked(api.listWayfindingApps).mockResolvedValue([
+    wayfindingApp(31, { name: 'Foyer map', mapId: map.id, usageCount: 1 }),
+  ]);
+  vi.mocked(api.getWayfindingMapScreens).mockResolvedValue({
+    current: 1,
+    older: 1,
+    olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
+  });
   vi.mocked(api.listWayfindingLinks).mockResolvedValue([
     wayfindingLink(1, { label: 'Main entrance sign', opensLast30Days: 42 }),
     wayfindingLink(2, {
@@ -489,7 +498,7 @@ export const PAGE_SCANS = {
     at: '/apps/wayfinding',
     name: 'wayfinding maps',
     features: { webPages: false, wayfinding: true, directory: true },
-    ready: (screen) => screen.getByText('Map 2'),
+    ready: (screen) => [screen.getByText('Map 2'), screen.getByText('Foyer map')],
   },
   '/apps/wayfinding/:id': {
     at: `/apps/wayfinding/${WID(101)}`,
@@ -500,6 +509,7 @@ export const PAGE_SCANS = {
       heading('Map 1')(screen),
       screen.getByText('Main entrance sign'),
       screen.getByText('Old gate sign'),
+      screen.getByText('Lobby screen'),
     ],
   },
   // The editor pages wait on their heading only: residual RES-100 in docs/security/controls.json.

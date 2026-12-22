@@ -187,6 +187,9 @@ export const ROUTES = Object.freeze({
   /** GET: the map's links, revoked ones too. POST: make one (map.link; refused 409 while switched off). */
   wayfindingMapLinksPattern: '/api/wayfinding/maps/:id/links',
   wayfindingMapLinks: (id: string) => `/api/wayfinding/maps/${enc(id)}/links`,
+  /** GET: the screens whose current publication holds a version of the map (`org.read`). */
+  wayfindingMapScreensPattern: '/api/wayfinding/maps/:id/screens',
+  wayfindingMapScreens: (id: string) => `/api/wayfinding/maps/${enc(id)}/screens`,
   /** POST: revoke a link (map.link); 404 once it is revoked. */
   wayfindingLinkRevokePattern: '/api/wayfinding/links/:id/revoke',
   wayfindingLinkRevoke: (id: string) => `/api/wayfinding/links/${enc(id)}/revoke`,

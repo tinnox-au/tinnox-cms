@@ -12,7 +12,8 @@
       "12-layouts-portal.spec.ts",
       "21-playback-report-journey.spec.ts",
       "26-wayfinding-portal.spec.ts",
-      "27-wayfinding-journey.spec.ts"
+      "27-wayfinding-journey.spec.ts",
+      "28-wayfinding-screen.spec.ts"
     ],
     [
       "06-stage-b.spec.ts",

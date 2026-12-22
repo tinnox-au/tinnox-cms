@@ -2,6 +2,7 @@ import type { WayfindingMapDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { api } from '../../api/index.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
 
 const WITHDRAW_WORDS: WriteErrorWords = {
@@ -88,6 +89,9 @@ export function WithdrawMapDialog({
         Visitors can no longer open {shown?.name ?? 'the map'}: every link of it answers that the
         map cannot be found until a version is published again. The links are kept, and their
         printed codes work again after the next publish.
+      </p>
+      <p data-testid="wayfinding-withdraw-screens">
+        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it until then.
       </p>
       <WriteErrorNotice failure={failure} {...WITHDRAW_WORDS} />
     </ConfirmDialog>

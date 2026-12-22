@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, useToast, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
 
 const REVOKE_WORDS: WriteErrorWords = {
@@ -81,6 +82,9 @@ export function RevokeLinkDialog({ link, onClose, onRevoked, returnFocus }: Revo
       <p>
         Revoking is for good: the code printed for this link stops opening the map at once, and the
         link cannot be brought back. Make a new link to print a new code.
+      </p>
+      <p data-testid="wayfinding-revoke-screens">
+        {SCREENS_KEEP_NOTE} A screen that shows this link’s code keeps the dead code until then.
       </p>
       <WriteErrorNotice failure={failure} {...REVOKE_WORDS} repeatable onRetry={confirm} />
     </ConfirmDialog>

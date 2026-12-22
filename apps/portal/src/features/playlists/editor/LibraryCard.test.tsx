@@ -1,10 +1,17 @@
-import type { AppDto, FolderDto, MediaListResponse, TagDto, WebPageDto } from '@tinnox/contracts';
+import type {
+  AppDto,
+  FolderDto,
+  MediaListResponse,
+  TagDto,
+  WayfindingAppDto,
+  WebPageDto,
+} from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { LoadResult } from '../../../hooks/useLoad.ts';
 import type { EditorDraft, LibraryEntry } from '../../../lib/playlistEditor.ts';
-import { app, ID, webPage } from '../../../lib/mediaLibrary.test-support.ts';
+import { app, ID, wayfindingApp, webPage } from '../../../lib/mediaLibrary.test-support.ts';
 import { LibraryCard } from './LibraryCard.tsx';
 
 const { listTags, listFolders } = vi.hoisted(() => ({
@@ -34,6 +41,7 @@ const DRAFT: EditorDraft = {
 function renderCard(
   webPages: LoadResult<WebPageDto[]> | null = null,
   onAdd: (entry: LibraryEntry) => number | null = () => null,
+  maps: LoadResult<WayfindingAppDto[]> | null = null,
 ) {
   listTags.mockResolvedValue([TAG]);
   listFolders.mockResolvedValue([]);
@@ -46,6 +54,7 @@ function renderCard(
         })}
         apps={ready<AppDto[]>([app(1)])}
         webPages={webPages}
+        maps={maps}
         draft={DRAFT}
         limits={{
           minImageItemDurationMs: 1_000,
@@ -115,5 +124,38 @@ describe('LibraryCard: web pages (CMS-18)', () => {
     await expect.element(screen.getByTestId('playlist-editor-library-app')).not.toBeInTheDocument();
     await card.click();
     expect(added).toEqual([{ kind: 'web', webPage: webPage(5, { name: 'Sales board' }) }]);
+  });
+});
+
+describe('LibraryCard: maps (CMS-117, step 3.4)', () => {
+  it('offers no map while the organisation’s wayfinding is switched off', async () => {
+    const screen = await renderCard(null, () => null, null);
+    await expect.element(screen.getByTestId('playlist-editor-library-app')).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: 'Maps', exact: true }))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('playlist-editor-library-map')).not.toBeInTheDocument();
+  });
+
+  it('offers the maps while it is on, by their own chip, and adds one on a press', async () => {
+    const added: unknown[] = [];
+    const made = wayfindingApp(6, { name: 'Foyer map' });
+    const screen = await renderCard(
+      null,
+      (entry) => {
+        added.push(entry);
+        return 0;
+      },
+      ready([made]),
+    );
+    const card = screen.getByTestId('playlist-editor-library-map');
+    await expect.element(card).toHaveAccessibleName('Add Foyer map , Map');
+    await screen.getByRole('button', { name: 'Maps', exact: true }).click();
+    await expect
+      .element(screen.getByTestId('playlist-editor-library-apps-note'))
+      .toHaveTextContent('Maps have no folder or tags.');
+    await expect.element(screen.getByTestId('playlist-editor-library-app')).not.toBeInTheDocument();
+    await card.click();
+    expect(added).toEqual([{ kind: 'wayfinding', wayfindingApp: made }]);
   });
 });

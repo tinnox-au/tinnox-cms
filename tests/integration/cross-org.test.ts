@@ -1496,6 +1496,12 @@ describe('organisation isolation through the API', () => {
           NOT_FOUND('The map'),
         ),
       ),
+      'GET /api/wayfinding/maps/:id/screens': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/screens`),
+          NOT_FOUND('The map'),
+        ),
+      ),
       'POST /api/wayfinding/maps/:id/links': probes(
         notFound(
           (x) =>

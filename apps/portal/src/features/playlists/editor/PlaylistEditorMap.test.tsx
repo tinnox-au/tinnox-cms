@@ -17,18 +17,33 @@ import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
 
-const { listMedia, listApps, listWebPages, listTags, listFolders, replacePlaylist } = vi.hoisted(
-  () => ({
-    listMedia: vi.fn<() => Promise<MediaListResponse>>(),
-    listApps: vi.fn<() => Promise<AppDto[]>>(),
-    listWebPages: vi.fn<() => Promise<WebPageDto[]>>(),
-    listTags: vi.fn<() => Promise<[]>>(),
-    listFolders: vi.fn<() => Promise<[]>>(),
-    replacePlaylist: vi.fn<(from: StoredVersion, body: PlaylistInput) => Promise<PlaylistDto>>(),
-  }),
-);
+const {
+  listMedia,
+  listApps,
+  listWebPages,
+  listWayfindingApps,
+  listTags,
+  listFolders,
+  replacePlaylist,
+} = vi.hoisted(() => ({
+  listWayfindingApps: vi.fn<() => Promise<WayfindingAppDto[]>>(),
+  listMedia: vi.fn<() => Promise<MediaListResponse>>(),
+  listApps: vi.fn<() => Promise<AppDto[]>>(),
+  listWebPages: vi.fn<() => Promise<WebPageDto[]>>(),
+  listTags: vi.fn<() => Promise<[]>>(),
+  listFolders: vi.fn<() => Promise<[]>>(),
+  replacePlaylist: vi.fn<(from: StoredVersion, body: PlaylistInput) => Promise<PlaylistDto>>(),
+}));
 vi.mock('../../../api/index.ts', () => ({
-  api: { listMedia, listApps, listWebPages, listTags, listFolders, replacePlaylist },
+  api: {
+    listMedia,
+    listApps,
+    listWebPages,
+    listWayfindingApps,
+    listTags,
+    listFolders,
+    replacePlaylist,
+  },
 }));
 vi.mock('../../../shell/EditorPage.tsx', async () => {
   const { EditorPageFrame } = await import('../../../shell/EditorPage.test-support.tsx');
@@ -71,10 +86,11 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-async function renderEditor() {
+async function renderEditor(wayfinding = false, offered: WayfindingAppDto[] = []) {
   listMedia.mockResolvedValue({ items: [], storage: { usedBytes: 0, limitBytes: 1_000_000 } });
   listApps.mockResolvedValue([]);
   listWebPages.mockResolvedValue([]);
+  listWayfindingApps.mockResolvedValue(offered);
   listTags.mockResolvedValue([]);
   listFolders.mockResolvedValue([]);
   const router = createMemoryRouter(
@@ -84,7 +100,7 @@ async function renderEditor() {
   return render(
     <AuthenticatedProvider
       session={sessionFor('editor', {
-        features: { webPages: false, wayfinding: false, directory: false },
+        features: { webPages: false, wayfinding, directory: false },
       })}
     >
       <ToastProvider>
@@ -120,5 +136,43 @@ describe('PlaylistEditor: a map item', () => {
 
     await tile.getByTestId('playlist-editor-item-remove').click();
     await expect.element(screen.getByTestId('playlist-editor-item')).not.toBeInTheDocument();
+  });
+});
+
+const OFFERED: WayfindingAppDto = { ...MAP, id: ID(6), name: 'Lobby map', usageCount: 0 };
+
+describe('PlaylistEditor: adding a map from the library (CMS-117, step 3.4)', () => {
+  it('with wayfinding switched off offers no map, and keeps the map already in the playlist editable', async () => {
+    const screen = await renderEditor(false, [OFFERED]);
+    await expect.element(screen.getByTestId('playlist-editor-item')).toBeVisible();
+    await expect.element(screen.getByTestId('playlist-editor-library-app')).not.toBeInTheDocument();
+    expect(screen.getByTestId('playlist-editor-library-map').query()).toBeNull();
+    expect(listWayfindingApps).not.toHaveBeenCalled();
+  });
+
+  it('with it on offers the organisation’s maps, and a press adds one for a minute', async () => {
+    replacePlaylist.mockImplementation((_from, body) =>
+      Promise.resolve({
+        ...PLAYLIST,
+        items: body.items.map((item, position) => ({
+          id: ID(20 + position),
+          position,
+          appId: 'appId' in item ? item.appId : MAP.id,
+          durationMs: 'durationMs' in item && item.durationMs !== null ? item.durationMs : 1000,
+          wayfindingApp: 'appId' in item && item.appId === OFFERED.id ? OFFERED : MAP,
+        })),
+      }),
+    );
+    const screen = await renderEditor(true, [OFFERED]);
+    const card = screen.getByTestId('playlist-editor-library-map');
+    await expect.element(card).toHaveAccessibleName('Add Lobby map , Map');
+    await card.click();
+    const tiles = screen.getByTestId('playlist-editor-item');
+    await expect
+      .element(tiles.nth(1).getByTestId('playlist-editor-item-duration'))
+      .toHaveValue('60');
+    await expect.element(tiles.nth(1).getByText('Lobby map')).toBeVisible();
+    // The map just added is told apart in the library by where it is used.
+    await expect.element(card).toHaveAccessibleName(/Lobby map/);
   });
 });

@@ -29,6 +29,7 @@ import type {
   ScheduleSummaryDto,
   SiteDto,
   TagDto,
+  WayfindingAppDto,
   WayfindingLinkDto,
   WayfindingMapDto,
   WayfindingVersionDto,
@@ -45,8 +46,10 @@ import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { CARLOW_HOUSE } from './features/apps/directoryFixtures.ts';
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
+import { AddWayfindingAppDialog } from './features/wayfinding/AddWayfindingAppDialog.tsx';
 import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
 import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
+import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
@@ -56,6 +59,7 @@ import {
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
+  WID,
 } from './features/wayfinding/wayfinding.test-support.ts';
 import { DisplayDetailPage } from './features/displays/DisplayDetailPage.tsx';
 import { DisplayWizardPage } from './features/displays/DisplayWizardPage.tsx';
@@ -81,7 +85,7 @@ import { NameDialog } from './features/users/NameDialog.tsx';
 import { RoleDialog } from './features/users/RoleDialog.tsx';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
 import { APP_TYPE_LABELS } from './lib/apps.ts';
-import { ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
+import { ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
 
@@ -550,6 +554,18 @@ const WAYFINDING_SITES = {
   refreshError: null,
   fetchedAt: 0,
 } as const;
+/** The organisation's maps, one of them published, from which a Wayfinding app names its map. */
+const WAYFINDING_APP_MAPS = {
+  status: 'ready',
+  data: [wayfindingMap(1, { publishedVersionId: WID(201) })],
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
+/** What the app dialogs read of the chosen map: its document and its links. */
+function serveWayfindingApp(): void {
+  vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
+  vi.mocked(api.listWayfindingLinks).mockResolvedValue([]);
+}
 const leaveByRouter = async (_screen: RenderResult, router: Router) => {
   await router.navigate('/elsewhere');
 };
@@ -2375,6 +2391,116 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         await expect
           .element(screen.getByText(`Landed on /apps/wayfinding/${wayfindingMap(9).id}`))
           .toBeVisible();
+      },
+    },
+  ],
+  'features/wayfinding/AddWayfindingAppDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Add Wayfinding app',
+      path: '/apps/wayfinding',
+      at: '/apps/wayfinding',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <AddWayfindingAppDialog
+              open={open}
+              onClose={onClose}
+              onAdded={() => undefined}
+              onReread={hostReread}
+              maps={WAYFINDING_APP_MAPS}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.createWayfindingApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingAppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-app-name'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-app-add-dialog'),
+      // A body the form's own checks let through: a name, a published map and a place.
+      change: async (screen) => {
+        await screen.getByTestId('wayfinding-app-name').fill('Lobby map');
+        await screen.getByTestId('wayfinding-app-map').selectOptions(WID(101));
+        await expect.element(screen.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+        await screen.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('wayfinding-app-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('wayfinding-app-name')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-app-add-submit'),
+      // The answer of `POST /api/wayfinding/apps`: a new app with the name that was sent.
+      answer: (args) => wayfindingApp(9, { name: String(bodyOf(args, 0)['name']) }),
+      unsaved: (screen) => differs(screen.getByTestId('wayfinding-app-name'), ''),
+      failureTitle: 'The Wayfinding app was not added',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The dialog closes once the app was added.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('wayfinding-app-name')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/EditWayfindingAppDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Edit Wayfinding app',
+      patch: {
+        sends: ['name'],
+        other: {
+          change: (screen) => screen.getByTestId('wayfinding-app-degrees').fill('180'),
+          sends: ['facingDegrees'],
+        },
+        movedUnder: HELD_AT_OPENING,
+      },
+      path: '/apps/wayfinding',
+      at: '/apps/wayfinding',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <EditWayfindingAppDialog
+              app={open ? wayfindingApp(5, { mapId: WID(101), hereRef: 'kiosk' }) : null}
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+              maps={WAYFINDING_APP_MAPS}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.patchWayfindingApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingAppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-app-name'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-app-edit-dialog'),
+      change: (screen) => screen.getByTestId('wayfinding-app-name').fill('Lift lobby'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('wayfinding-app-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('wayfinding-app-name')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-app-edit-submit'),
+      // The answer of `PATCH /api/wayfinding/apps/:id`: the app with the name that was sent.
+      answer: (args) => ({
+        ...wayfindingApp(5, { mapId: WID(101), hereRef: 'kiosk' }),
+        name: String(bodyOf(args, 1)['name']),
+      }),
+      // Save is offered exactly while the form differs from the app it opened with.
+      unsaved: (screen) => offered(screen.getByTestId('wayfinding-app-edit-submit')),
+      failureTitle: 'The Wayfinding app was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The dialog closes once the change was saved.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('wayfinding-app-name')).not.toBeInTheDocument();
       },
     },
   ],

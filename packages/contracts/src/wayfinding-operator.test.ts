@@ -132,7 +132,7 @@ describe('answers and routes', () => {
     expect(keys).toContain('documentSha256');
   });
 
-  it('has a response contract for each of the twelve routes', () => {
+  it('has a response contract for each of the thirteen routes', () => {
     const routes = [
       `GET ${ROUTES.wayfindingMaps}`,
       `POST ${ROUTES.wayfindingMaps}`,
@@ -145,6 +145,7 @@ describe('answers and routes', () => {
       `POST ${ROUTES.wayfindingMapWithdrawPattern}`,
       `GET ${ROUTES.wayfindingMapLinksPattern}`,
       `POST ${ROUTES.wayfindingMapLinksPattern}`,
+      `GET ${ROUTES.wayfindingMapScreensPattern}`,
       `POST ${ROUTES.wayfindingLinkRevokePattern}`,
     ];
     for (const route of routes)

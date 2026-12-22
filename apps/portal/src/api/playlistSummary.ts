@@ -13,13 +13,18 @@ import { z } from 'zod';
  * The contracts' summary without `web` in `kinds`, and whether the playlist holds a web page.
  * Optional, so a summary made by a test simply holds none.
  */
-export type PortalPlaylistSummary = PlaylistSummaryDto & { readonly holdsWebPage?: boolean };
+export type PortalPlaylistSummary = PlaylistSummaryDto & {
+  readonly holdsWebPage?: boolean;
+  /** The playlist holds a map (CMS-117, step 3.4), taken out of `kinds` the same way. */
+  readonly holdsWayfinding?: boolean;
+};
 
 const PortalPlaylistSummarySchema = PlaylistSummaryDtoSchema.transform(
   ({ kinds, ...rest }): PortalPlaylistSummary => ({
     ...rest,
     kinds: kinds.filter((kind) => kind !== 'web' && kind !== 'wayfinding'),
     holdsWebPage: kinds.includes('web'),
+    holdsWayfinding: kinds.includes('wayfinding'),
   }),
 );
 

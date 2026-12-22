@@ -28,17 +28,18 @@
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
     "26-wayfinding-portal.spec.ts": 3,
-    "27-wayfinding-journey.spec.ts": 5
+    "27-wayfinding-journey.spec.ts": 5,
+    "28-wayfinding-screen.spec.ts": 3
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 11600,
+    "unit": 11619,
     "process": 26,
-    "component (chromium)": 1390,
-    "integration": 1428,
-    "api-integration": 667
+    "component (chromium)": 1451,
+    "integration": 1436,
+    "api-integration": 675
   }
 }
