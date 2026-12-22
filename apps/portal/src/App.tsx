@@ -1,4 +1,3 @@
-import { ROUTES } from '@tinnox/contracts';
 import { Fragment, lazy, Suspense, type ReactElement } from 'react';
 import {
   createBrowserRouter,
@@ -21,6 +20,7 @@ import { AppShell } from './shell/AppShell.tsx';
 import { HOME_PATH, screensPathFor } from './shell/nav.ts';
 import { NotFoundPage } from './shell/NotFoundPage.tsx';
 import { RequirePermission } from './shell/RequirePermission.tsx';
+import { loginHref } from './lib/loginHref.ts';
 import {
   LoadingScreen,
   RouteError,
@@ -30,17 +30,6 @@ import {
   SignInScreen,
   StandaloneErrorBoundary,
 } from './shell/Screens.tsx';
-
-const RETURN_TO_PATTERN = /^\/(?!\/)[A-Za-z0-9\-._~/]*$/;
-
-/** Sign-in is a full-page navigation: the API runs the OIDC flow and sets the session cookie. */
-function loginHref(): string {
-  const path = window.location.pathname;
-  if (path !== '/' && path.length <= 200 && RETURN_TO_PATTERN.test(path)) {
-    return `${ROUTES.authLogin}?${new URLSearchParams({ returnTo: path }).toString()}`;
-  }
-  return ROUTES.authLogin;
-}
 
 /**
  * A page loaded on first visit, so each feature is its own bundle. The page modules export
@@ -215,7 +204,11 @@ function Gate() {
   if (state.status === 'error') return <SessionErrorScreen error={state.error} onRetry={retry} />;
   if (state.status === 'anonymous') {
     return (
-      <SignInScreen reason={state.reason} authError={state.authError} loginHref={loginHref()} />
+      <SignInScreen
+        reason={state.reason}
+        authError={state.authError}
+        loginHref={loginHref(window.location.pathname, state.authError)}
+      />
     );
   }
   return (
