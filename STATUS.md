@@ -566,7 +566,7 @@ from: CMS-110
 
 **Notes**
 - 18 Dec: Michael's decisions before phase 2 (W3, W4, W8, W11, W17, W10's test name) are recorded in the plan's section 14.8, in pull request 211, open. Phase 2 waits on his go.
-- 22 Dec: 22 Dec: test now has its map host for releases (stack tinnox-cms-test updated, api/MAP_ORIGIN set). Left: DNS A record for map.test.tinnox-one.com.au (Michael).
+- 22 Dec: test now has its map host for releases (stack tinnox-cms-test updated, api/MAP_ORIGIN set). Left: DNS A record for map.test.tinnox-one.com.au (Michael).
 
 ### CMS-113
 from: CMS-112
