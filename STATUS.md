@@ -87,13 +87,13 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
 | CMS-144 | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | Michael 22 Dec | #261 | 22 Dec |
-| CMS-143 | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | Michael 22 Dec | #264 | 22 Dec |
 | CMS-145 | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | Michael 22 Dec | #266 | 22 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-143 | 22 Dec | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
 | CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
 | CMS-141 | 21 Dec | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
 | CMS-140 | 21 Dec | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
@@ -721,6 +721,9 @@ due: 4 Jan 2027
 
 **Notes**
 - 22 Dec: Merged: Semantic SAST is a job of ci.yml that Deploy's guard requires, controls S20.1 to S20.6. Left: add Semantic SAST to the required checks of the ruleset on main, so a merge waits on it too.
+
+**Evidence**
+Semantic SAST is a job of ci.yml that Deploy's guard requires, and the ruleset on main now lists it among its required checks; controls S20.1 to S20.6
 
 ### CMS-145
 from: CMS-144
