@@ -596,6 +596,9 @@ from: CMS-112
 ### CMS-118
 from: CMS-112
 
+**Notes**
+- 23 Dec: Step 4.1: the touch kiosk's design note is written and open for review in pull request 283; nine open points (K1 to K9) wait for Michael, and K2 is needed before release 0.10.0 is built.
+
 ### CMS-119
 
 **Notes**
