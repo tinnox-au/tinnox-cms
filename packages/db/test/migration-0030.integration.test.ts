@@ -315,7 +315,7 @@ describe('publication_map_asset after 0030, as the runtime role', () => {
     ]);
   });
 
-  it('refuses another version at the item’s position, and a position the manifest lacks', async () => {
+  it('[B28.1] refuses another version at the item’s position, and a position the manifest lacks', async () => {
     expect((await publish([wayfinding(current)], [[0, VERSIONS.first.id]])).violation).toEqual(
       refused,
     );
@@ -342,7 +342,7 @@ describe('publication_map_asset after 0030, as the runtime role', () => {
     expect((await publish([noKind], [[0, current]])).violation).toEqual(refused);
   });
 
-  it('refuses a manifest that promises other bytes than the stored document’s', async () => {
+  it('[B28.1] refuses a manifest that promises other bytes than the stored document’s', async () => {
     const facts = stored.get(current);
     if (facts === undefined) throw new Error('the current version is not seeded');
     expect(

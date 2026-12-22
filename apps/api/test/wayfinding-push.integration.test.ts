@@ -154,7 +154,7 @@ describe('pushing a map to a screen', () => {
     return JSON.stringify(error);
   }
 
-  it('writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document', async () => {
+  it('[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document', async () => {
     const screen = await screenWithMap('Lobby', campus, {
       hereRef: 'ENTRY',
       facingDegrees: 270,
@@ -326,7 +326,7 @@ describe('pushing a map to a screen', () => {
     expect(await mapRows(body.publicationId)).toEqual([]);
   });
 
-  it('refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on', async () => {
+  it('[B28.2] refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on', async () => {
     const screen = await screenWithMap('Gated', campus);
     await switchWayfinding(org, false);
     await expectRefused(screen, 'wayfinding_not_enabled', 'wayfinding is not switched on');
@@ -377,7 +377,7 @@ describe('pushing a map to a screen', () => {
     await switchWayfinding(org, true);
   });
 
-  it('refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id', async () => {
+  it('[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id', async () => {
     const bodies: string[] = [];
 
     const revoked = await publishedWayfindingMap(alice, 'Link to revoke');
@@ -555,6 +555,34 @@ describe('pushing a map to a screen', () => {
       expect(published.status).toBe(201);
     } finally {
       await noHost.close();
+    }
+  });
+
+  it('[B28.1] refuses a push whose app names another organisation’s map or link as it refuses one never issued', async () => {
+    // Neither can be saved through the app's routes: written as the migrator, as a fault could.
+    const neighbour = await createOrg('Maps pushed, named by a neighbour');
+    await switchWayfinding(neighbour, true);
+    const theirs = await publishedWayfindingMap(await signIn(t, neighbour), 'Their campus');
+    const naming = async (field: 'mapId' | 'linkId', id: string, code: string, words: string) => {
+      const screen = await screenWithMap('Names another', campus);
+      await asMigratorIn(org.orgId, (c) =>
+        c.query(
+          `UPDATE app SET settings = jsonb_set(settings, ARRAY[$2::text], to_jsonb($3::text))
+           WHERE id = $1`,
+          [screen.appId, field, id],
+        ),
+      );
+      const body = await expectRefused(screen, code, words);
+      expect(await desiredPublicationId(alice, screen.displayId)).toBeNull();
+      return body.replace(/"requestId":"[^"]*"/, '');
+    };
+    for (const [field, id, code, words] of [
+      ['mapId', theirs.mapId, 'wayfinding_map_unavailable', 'nothing published'],
+      ['linkId', theirs.linkId, 'wayfinding_link_unavailable', 'link was revoked'],
+    ] as const) {
+      expect(await naming(field, id, code, words)).toBe(
+        await naming(field, randomUUID(), code, words),
+      );
     }
   });
 

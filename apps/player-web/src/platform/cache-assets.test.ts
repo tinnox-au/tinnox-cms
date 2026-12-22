@@ -41,8 +41,11 @@ describe('CacheAssetStore.getBytes', () => {
   it.each([
     ['larger than the limit', { 'x-asset-bytes': '58000000' }],
     ['of no recorded size', {}],
-  ])('refuses a stored file %s as a storage error, before its body is read', async (_n, h) => {
-    const store = new CacheAssetStore(cachesWith(unreadable(h)), 'tinnox-media-v1:test', ORIGIN);
-    await expect(store.getBytes(HASH, 2048)).rejects.toMatchObject({ code: 'storage_error' });
-  });
+  ])(
+    '[B28.4] refuses a stored file %s as a storage error, before its body is read',
+    async (_n, h) => {
+      const store = new CacheAssetStore(cachesWith(unreadable(h)), 'tinnox-media-v1:test', ORIGIN);
+      await expect(store.getBytes(HASH, 2048)).rejects.toMatchObject({ code: 'storage_error' });
+    },
+  );
 });

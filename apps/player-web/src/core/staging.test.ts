@@ -742,7 +742,7 @@ describe('collectGarbage', () => {
   });
 });
 
-describe('[B18] stagePublication: a map (manifest v7)', () => {
+describe('[B18][B28.4] stagePublication: a map (manifest v7)', () => {
   let w: World;
   let yard: TestMap;
   let withMap: Manifest;

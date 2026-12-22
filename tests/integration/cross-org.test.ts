@@ -8,11 +8,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
   appClient,
+  appItem,
   asMigratorIn,
+  assignPlaylist,
   checkAlerts,
   createDisplay,
   createLayout,
   createOrg,
+  createPlaylist,
   createSchedule,
   createWayfindingMap,
   ERROR_STATUS,
@@ -23,6 +26,7 @@ import {
   newPairing,
   pairPlayer,
   publishImages,
+  push,
   readyDocument,
   readyImage,
   registeredRoutes,
@@ -282,6 +286,8 @@ describe('organisation isolation through the API', () => {
       MEDIA_DOCUMENTS_ENABLED: 'true',
       WEB_PAGES_ENABLED: 'true',
       DIRECTORY_APPS_ENABLED: 'true',
+      // The map host, which the push of an app with a link writes into the screen's code.
+      MAP_ORIGIN: 'https://map.tinnox.example',
     });
     orgA = await createOrg('Isolation A');
     orgB = await createOrg('Isolation B');
@@ -2283,79 +2289,42 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
-    // No route writes the wayfinding tables yet (0027; steps 2.2 and 2.3), and tinnox_app may
-    // not write a closure at all. In each organisation a map with a published version, a link,
-    // a closure and a day of opens, written as the migrator inside the organisation.
+    // No route writes a closure yet, and tinnox_app may not write one at all (0027); a day of
+    // opens is written by the public open, which map-open.test.ts drives. One of each on each
+    // organisation's own map and link, written as the migrator inside the organisation.
     for (const [org, world] of [
       [orgA, a],
       [orgB, b],
     ] as const) {
       await asMigratorIn(org.orgId, async (migrator) => {
-        const map = await migrator.query<{ id: string }>(
-          `INSERT INTO wayfinding_map (org_id, name, public_title)
-           VALUES ($1, 'Cross-org map', 'Cross-org map') RETURNING id`,
-          [org.orgId],
-        );
-        const mapId = map.rows[0]?.id;
-        const version = await migrator.query<{ id: string }>(
-          `INSERT INTO wayfinding_map_version
-             (org_id, map_id, document, checker_version, warning_codes, imported_by,
-              public_document, published_by, published_at, publish_confirmation)
-           VALUES ($1, $2, convert_to('{}', 'UTF8'), 1, '{}', $3,
-                   convert_to('{}', 'UTF8'), $3, now(), 'public_and_safe_1') RETURNING id`,
-          [org.orgId, mapId, org.membershipId],
-        );
-        await migrator.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
-          mapId,
-          version.rows[0]?.id,
-        ]);
-        const link = await migrator.query<{ id: string }>(
-          `INSERT INTO wayfinding_link (org_id, map_id, label, token, created_by)
-           VALUES ($1, $2, 'Cross-org screen', $3, $4) RETURNING id`,
-          [org.orgId, mapId, randomBytes(32).toString('base64url'), org.membershipId],
-        );
         await migrator.query(
           `INSERT INTO wayfinding_closure
              (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
            VALUES ($1, $2, '{p-1}', '{}', 'works', now(), now() + interval '1 day', $3)`,
-          [org.orgId, mapId, org.membershipId],
+          [org.orgId, world.wayfindingMapId, org.membershipId],
         );
         await migrator.query(
           `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
            VALUES ($1, current_date, $2, 1)`,
-          [link.rows[0]?.id, org.orgId],
+          [world.wayfindingLinkId, org.orgId],
         );
-        // No route writes a map on a screen yet (0030; wayfinding step 3.1): a version 7
-        // publication of that version with its map row, as the push will write them, in one
-        // transaction, the manifest carrying the stored document's size and hash.
-        const publicationId = randomUUID();
-        await migrator.query(
-          `INSERT INTO publication (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
-           SELECT $1::uuid, $2, $3::uuid, $4,
-                  jsonb_build_object(
-                    'schemaVersion', 7, 'publicationId', $1::uuid::text, 'displayId', $3::uuid::text,
-                    'assets', jsonb_build_array(jsonb_build_object(
-                      'kind', 'wayfinding',
-                      'map', jsonb_build_object(
-                        'assetId', v.id::text, 'bytes', v.public_bytes,
-                        'sha256', encode(v.public_sha256, 'hex'))))),
-                  $5, $6
-           FROM wayfinding_map_version v WHERE v.id = $7`,
-          [
-            publicationId,
-            org.orgId,
-            world.displayId,
-            world.playlistId,
-            `cross-org-${publicationId}`,
-            org.membershipId,
-            version.rows[0]?.id,
-          ],
-        );
-        await migrator.query(
-          `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
-           VALUES ($1, 0, $2, $3)`,
-          [publicationId, org.orgId, version.rows[0]?.id],
-        );
+      });
+    }
+    // Each organisation pushes its Wayfinding app to a screen of its own: the push is what writes
+    // publication_map_asset (0030), so a push that stopped writing it leaves the table empty and
+    // fails the rows' count below.
+    for (const [operator, org, world] of [
+      [alice, orgA, a],
+      [bob, orgB, b],
+    ] as const) {
+      const display = await createDisplay(operator, org, 'Isolation map screen');
+      const loop = await createPlaylist(operator, 'Isolation map loop', [
+        appItem(world.wayfindingAppId, 60),
+      ]);
+      await assignPlaylist(operator, display.id, loop);
+      const pushed = await push(operator, [display.id]);
+      expect(await pushed.json()).toMatchObject({
+        results: [{ displayId: display.id, outcome: 'published' }],
       });
     }
     // Each organisation's player has stored a batch with one record of its own publication
@@ -2394,6 +2363,7 @@ describe('organisation isolation through the API', () => {
           'wayfinding_link',
           'wayfinding_closure',
           'wayfinding_link_day',
+          'publication_map_asset',
         ]),
       );
       // The one table the runtime role reads by column, not whole (0026): its staff columns

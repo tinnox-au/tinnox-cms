@@ -521,6 +521,63 @@
       "proof": "test"
     },
     {
+      "id": "B28.1",
+      "title": "Maps on screens, the pinned version: a push writes into the manifest the published version of a map of the caller's own organisation, with the size and SHA-256 of its stored public document, and one row for each map item, which the database refuses when the manifest names another version, size or hash; a publish, a withdrawal, a deletion or a revocation waits for a push that is committing, and a push for it",
+      "threats": [
+        "T2",
+        "T24",
+        "T26"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.2",
+      "title": "Maps on screens, judged again: at every save of a Wayfinding app and at every push the organisation's switch is on, the map is one of its own with a published version, the place is in that version's public part and the link is one of that map, not revoked; a save is refused with one sentence for each field that says nothing about another organisation's id",
+      "threats": [
+        "T24",
+        "T26",
+        "T27"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.3",
+      "title": "Maps on screens, the player's file routes: a device is given an address for, and the bytes of, only the public document of a map version its own publication names, sent as JSON with nosniff, a sandbox policy and as an attachment, so no browser runs it",
+      "threats": [
+        "T2",
+        "T24",
+        "T26"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.4",
+      "title": "Maps on screens, the player's checks: a map is kept only with the size and SHA-256 the manifest gives and only if it is JSON, both are checked again at every read, and a read asks the store for no more than the map's own size, which both stores hold before they read the body",
+      "threats": [
+        "T9",
+        "T28"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.5",
+      "title": "Maps on screens, text as text: a map's names reach the page as text and never as markup, each isolated so that a direction override in one does not change the text beside it",
+      "threats": [
+        "T5",
+        "T28"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.6",
+      "title": "Maps on screens, the read of a map's screens: it answers another organisation's map like an id never issued and names only the caller's own screens that are not deleted",
+      "threats": [
+        "T2",
+        "T26"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1909,7 +1966,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1379",
+      "source": "apps/api/test/races.integration.test.ts:1395",
       "controls": [
         "B2.2",
         "B16"
@@ -1930,7 +1987,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1564",
+      "source": "apps/api/test/races.integration.test.ts:1580",
       "threats": [
         "T4"
       ],
@@ -1947,7 +2004,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1824",
+      "source": "apps/api/test/races.integration.test.ts:1840",
       "controls": [
         "B14"
       ],
@@ -1967,7 +2024,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1210",
+      "source": "apps/api/test/races.integration.test.ts:1226",
       "reviewBy": "2027-02-15"
     },
     {

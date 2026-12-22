@@ -617,6 +617,12 @@ const SAMPLE_ROW: WayfindingDirectoryRow = {
   arrowDegrees: null,
 };
 
+/** A drawn wayfinding screen, and whether it is the map or the plain state standing in for it. */
+export interface WayfindingAppView extends AppView {
+  /** False when the plain state is shown, a fault of the drawing included. Settled with `ready`. */
+  readonly drawn: boolean;
+}
+
 /** A page of the directory: the rows it shows, and whether each opens with its heading. */
 type Page = { row: number; heading: boolean }[];
 
@@ -628,7 +634,7 @@ export function renderWayfinding(
   screen: WayfindingScreen,
   env: WayfindingEnv,
   show: WayfindingShow = {},
-): AppView {
+): WayfindingAppView {
   const root = div({
     position: 'absolute',
     inset: '0',
@@ -646,6 +652,7 @@ export function renderWayfinding(
     cannotShow(root);
     return {
       element: root,
+      drawn: false,
       ready: Promise.resolve(),
       dispose: () => undefined,
       setPage: () => undefined,
@@ -659,6 +666,7 @@ export function renderWayfinding(
     cannotShow(root);
     return {
       element: root,
+      drawn: false,
       ready: Promise.resolve(),
       dispose: () => undefined,
       setPage: () => undefined,
@@ -673,7 +681,7 @@ function drawScreen(
   hereLevel: WayfindingScreenLevel,
   env: WayfindingEnv,
   show: WayfindingShow,
-): AppView {
+): WayfindingAppView {
   const requested = show.level ?? null;
   const level =
     (requested === null ? undefined : view.levels.find((l) => same(l.ref, requested))) ?? hereLevel;
@@ -758,6 +766,7 @@ function drawScreen(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let fade: Animation | null = null;
   let disposed = false;
+  let drawn = true;
 
   function layout(width: number, height: number): void {
     clearTimeout(timer);
@@ -873,6 +882,7 @@ function drawScreen(
     } catch {
       // A fault while laying out: stop, and show the plain state rather than half a screen.
       disposed = true;
+      drawn = false;
       clearTimeout(timer);
       fade?.cancel();
       observer.disconnect();
@@ -885,6 +895,9 @@ function drawScreen(
 
   return {
     element: root,
+    get drawn() {
+      return drawn;
+    },
     ready,
     dispose() {
       disposed = true;

@@ -2,7 +2,13 @@
 // (CMS-117 step 3.3; CMS-142): the map read from the store and drawn turned to its viewer with
 // its directory, the plain state for a map that cannot be shown, and the Directory app with and
 // without a map beside it, in one playlist and in two zones. Runs in the component project.
-import { manifestZones, type Manifest, type ManifestItem } from '@tinnox/contracts';
+import {
+  manifestZones,
+  type Manifest,
+  type ManifestItem,
+  type WayfindingScreen,
+  type WayfindingScreenView,
+} from '@tinnox/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeAsset, MemoryAssetStore } from '../core/fakes.test-support.ts';
 import { MapScreens } from '../core/maps.ts';
@@ -40,8 +46,11 @@ function keep(store: MemoryAssetStore, map: TestMap): void {
   store.blobs.set(map.map.sha256, new Blob([map.data], { type: 'application/json' }));
 }
 
-/** A 960 by 540 stage with a presenter for each zone asked for, sharing one MapScreens. */
-function page(zones = 1) {
+/**
+ * A 960 by 540 stage with a presenter for each zone asked for, sharing one MapScreens. `change`
+ * alters a screen that was worked out, before it is drawn.
+ */
+function page(zones = 1, change?: (view: WayfindingScreenView) => WayfindingScreenView) {
   const root = document.createElement('div');
   root.style.position = 'fixed';
   root.style.left = '0';
@@ -51,7 +60,13 @@ function page(zones = 1) {
   document.body.append(root);
   const stage = new DomStage(root);
   const store = new CountingStore();
-  const maps = new MapScreens(store);
+  const screens = new MapScreens(store);
+  const maps: Pick<MapScreens, 'screenFor'> = {
+    screenFor: async (item): Promise<WayfindingScreen> => {
+      const screen = await screens.screenFor(item);
+      return screen.ok && change !== undefined ? { ok: true, view: change(screen.view) } : screen;
+    },
+  };
   const presenters = Array.from(
     { length: zones },
     (_, zone) =>
@@ -135,6 +150,33 @@ describe('a map in a version 7 manifest', () => {
     expect(textOf(p.root.querySelector('[data-testid="active-layer"]'))).toBe(
       'This map cannot be shown.',
     );
+  });
+
+  // The map was read and worked out, and the drawing itself failed: the same stand-in.
+  it.each([
+    [
+      'while it is built (a code too long for a QR code)',
+      (view: WayfindingScreenView) => ({ ...view, code: 'A'.repeat(5000) }),
+    ],
+    [
+      'while it is laid out',
+      (view: WayfindingScreenView) =>
+        Object.defineProperty({ ...view }, 'directory', {
+          get: () => {
+            throw new Error('a fault of the drawing');
+          },
+        }),
+    ],
+  ])('is a stand-in when the drawing fails %s', async (_when, change) => {
+    const p = page(1, change);
+    const yard = await makeMap();
+    keep(p.store, yard);
+    const item = makeWayfindingItem(yard.map);
+    const shown = await p.show(item, makeManifestV7([item]));
+    expect(textOf(p.root.querySelector('[data-testid="active-layer"]'))).toBe(
+      'This map cannot be shown.',
+    );
+    expect(shown).toEqual({ finished: null, substitute: true });
   });
 
   it('keeps the map’s file from the garbage collector while it is on screen', async () => {

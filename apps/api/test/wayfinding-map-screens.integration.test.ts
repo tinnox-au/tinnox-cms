@@ -172,7 +172,7 @@ describe('the screens that show a map', () => {
     expect(given.displayId).not.toBe(left.displayId);
   });
 
-  it('leaves out a screen that was deleted, which keeps its last publication but is in no list and no push', async () => {
+  it('[B28.6] leaves out a screen that was deleted, which keeps its last publication but is in no list and no push', async () => {
     const map = await publishedWayfindingMap(alice, 'Deleted screen');
     const kept = await pushMapTo(alice, org, map, 'Kept screen');
     const gone = await pushMapTo(alice, org, map, 'Deleted screen');
@@ -206,7 +206,7 @@ describe('the screens that show a map', () => {
     );
   });
 
-  it('answers another organisation’s map and an id never issued alike, and names only the caller’s own screens', async () => {
+  it('[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens', async () => {
     const theirs = await publishedWayfindingMap(bob, 'Theirs');
     await pushMapTo(bob, other, theirs, 'Their screen');
     await publishAgain(bob, theirs);
