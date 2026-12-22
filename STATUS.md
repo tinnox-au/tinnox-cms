@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 152
+next_id: 153
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -74,6 +74,7 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
+| CMS-152 | Layout editor: true save toast (plan question 8, option b) | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
@@ -786,3 +787,6 @@ Read back from GitHub after the change: the ruleset on main lists the shipped-im
 
 **Evidence**
 npm run review:change prints the plan and its tests guard the AGENTS.md headings and package.json scripts it names; every check green
+
+### CMS-152
+from: CMS-149
