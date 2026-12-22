@@ -1,0 +1,359 @@
+import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
+import { Profiler } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
+import { ID } from '../../lib/mediaLibrary.test-support.ts';
+import { WithSession } from '../../session/session.test-support.tsx';
+import { ToastProvider } from '../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
+import { LayoutEditor } from './LayoutEditor.tsx';
+
+const { getLayout, listDisplays, replaceLayout } = vi.hoisted(() => ({
+  getLayout: vi.fn<() => Promise<LayoutDto>>(),
+  listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
+  replaceLayout: vi.fn<() => Promise<LayoutDto>>(),
+}));
+vi.mock('../../api/index.ts', () => ({ api: { getLayout, listDisplays, replaceLayout } }));
+vi.mock('../../shell/EditorPage.tsx', async () => {
+  const { EditorPageFrame } = await import('../../shell/EditorPage.test-support.tsx');
+  return { EditorPage: EditorPageFrame };
+});
+
+const T = '2026-12-13T03:00:00.000Z';
+
+function summary(n: number): PortalPlaylistSummary {
+  return {
+    id: ID(n),
+    name: `Playlist ${String(n)}`,
+    description: null,
+    itemCount: 1,
+    totalDurationMs: 60_000,
+    kinds: ['image'],
+    previewMediaIds: [],
+    assignedDisplayCount: 0,
+    createdAt: T,
+    updatedAt: T,
+    holdsWebPage: false,
+  };
+}
+
+/** The preset: a main zone over a 15 % band. */
+const LAYOUT: LayoutDto = {
+  id: ID(9),
+  name: 'Foyer band',
+  description: null,
+  zones: [
+    { playlist: { id: ID(1), name: 'Playlist 1' }, x: 0, y: 0, width: 10_000, height: 8500 },
+    { playlist: { id: ID(2), name: 'Playlist 2' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+  ],
+  assignedDisplayCount: 0,
+  createdAt: T,
+  updatedAt: T,
+};
+
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
+/** Commits of the editor's tree, so a test can tell that a pointer move rendered nothing. */
+let commits = 0;
+
+async function renderEditor(role: Role = 'editor') {
+  listDisplays.mockResolvedValue([]);
+  getLayout.mockResolvedValue(LAYOUT);
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/layouts/:id',
+        element: <LayoutEditor initial={LAYOUT} playlists={[summary(1), summary(2)]} />,
+      },
+    ],
+    { initialEntries: [`/layouts/${LAYOUT.id}`] },
+  );
+  const screen = await render(
+    <WithSession role={role}>
+      <ToastProvider>
+        <PushContext value={PUSH}>
+          <Profiler
+            id="layout-editor"
+            onRender={() => {
+              commits += 1;
+            }}
+          >
+            <RouterProvider router={router} />
+          </Profiler>
+        </PushContext>
+      </ToastProvider>
+    </WithSession>,
+  );
+  await expect.element(screen.getByTestId('layout-zone-0')).toBeVisible();
+  return screen;
+}
+
+type Screen = Awaited<ReturnType<typeof renderEditor>>;
+
+/** Every handle drawn on the canvas, by its test id. */
+function handleIds(screen: Screen): string[] {
+  return [...screen.container.querySelectorAll('[data-testid^="layout-preview-handle-"]')].map(
+    (handle) => handle.getAttribute('data-testid') ?? '',
+  );
+}
+
+function rectOf(screen: Screen, testId: string): DOMRect {
+  return screen.getByTestId(testId).element().getBoundingClientRect();
+}
+
+/**
+ * Touches on zone `index`'s handles, sent as events: this browser has a mouse and no fingers, so
+ * the capture a touch takes on the zone's outline is stood in for. Each call sends one event at
+ * an offset in CSS px from the centre of `handle`.
+ */
+function touchesOn(screen: Screen, index: number, handle: string) {
+  const zone = screen.getByTestId(`layout-preview-zone-${String(index)}`).element();
+  const held = new Set<number>();
+  vi.spyOn(zone, 'setPointerCapture').mockImplementation((id) => {
+    held.add(id);
+  });
+  vi.spyOn(zone, 'hasPointerCapture').mockImplementation((id) => held.has(id));
+  const hit = rectOf(screen, `layout-preview-handle-${String(index)}-${handle}`);
+  return (target: Element, type: string, pointerId: number, dy = 0) => {
+    if (type === 'pointerup') held.delete(pointerId);
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId,
+        pointerType: 'touch',
+        clientX: hit.left + hit.width / 2,
+        clientY: hit.top + hit.height / 2 + dy,
+      }),
+    );
+  };
+}
+
+/** Two frames, time enough for React to commit anything an event set off. */
+const frames = () =>
+  new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  });
+
+describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => {
+  it('selects a zone by a click on the preview and by focus in its fieldset, and says so after the legend', async () => {
+    const screen = await renderEditor();
+    const main = screen.getByTestId('layout-preview-zone-0');
+    const band = screen.getByTestId('layout-preview-zone-1');
+    await expect.element(main).toHaveAttribute('data-selected', 'true');
+    await expect
+      .element(screen.getByTestId('layout-zone-0-selected'))
+      .toHaveTextContent('Selected');
+
+    // Clear of the main zone's handle on the shared edge.
+    await band.click({ position: { x: 8, y: 8 } });
+    await expect.element(band).toHaveAttribute('data-selected', 'true');
+    await expect.element(main).not.toHaveAttribute('data-selected');
+    await expect.element(screen.getByTestId('layout-zone-1-selected')).toBeVisible();
+    await expect.element(screen.getByTestId('layout-zone-0-selected')).not.toBeInTheDocument();
+    // The group keeps the zone's name.
+    await expect
+      .element(screen.getByRole('group', { name: 'Band' }))
+      .toHaveAttribute('data-testid', 'layout-zone-1');
+
+    await screen.getByTestId('layout-zone-0-left').click();
+    await expect.element(main).toHaveAttribute('data-selected', 'true');
+    await expect.element(band).not.toHaveAttribute('data-selected');
+  });
+
+  it('gives each zone of the preset one handle, on the edge it shares, inside the content box, and only handles take touch', async () => {
+    const screen = await renderEditor();
+    const handle = screen.getByTestId('layout-preview-handle-0-s');
+    await expect.element(handle).toBeInTheDocument();
+    expect(handleIds(screen)).toEqual(['layout-preview-handle-0-s']);
+    const content = rectOf(screen, 'layout-preview-content');
+    const hit = rectOf(screen, 'layout-preview-handle-0-s');
+    expect(hit.top).toBeGreaterThanOrEqual(content.top);
+    expect(hit.bottom).toBeLessThanOrEqual(content.bottom);
+    expect(getComputedStyle(handle.element()).touchAction).toBe('none');
+    expect(
+      getComputedStyle(screen.getByTestId('layout-preview-zone-0').element()).touchAction,
+    ).toBe('auto');
+
+    await screen.getByTestId('layout-zone-1-top').click();
+    await expect.element(screen.getByTestId('layout-preview-handle-1-n')).toBeInTheDocument();
+    expect(handleIds(screen)).toEqual(['layout-preview-handle-1-n']);
+    await expect
+      .element(screen.getByTestId('layout-preview-hint'))
+      .toHaveTextContent(
+        'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
+      );
+  });
+
+  it('moves the edge the band shares with the main zone as one line, as one Undo step, and says where', async () => {
+    const screen = await renderEditor();
+    const band = screen.getByTestId('layout-preview-zone-1');
+    await band.click({ position: { x: 8, y: 8 } });
+    const handle = screen.getByTestId('layout-preview-handle-1-n');
+    await expect.element(handle).toBeInTheDocument();
+    const main = rectOf(screen, 'layout-preview-zone-0');
+    const content = rectOf(screen, 'layout-preview-content');
+
+    // Up to about 55 % of the height: the band becomes about 45 %, still the preset.
+    await userEvent.dragAndDrop(handle, screen.getByTestId('layout-preview-zone-0'), {
+      targetPosition: { x: main.width / 2, y: content.height * 0.55 },
+    });
+    const top = screen.getByTestId('layout-zone-1-top');
+    await expect.element(top).not.toHaveValue('85');
+    const value = Number(top.element().getAttribute('value'));
+    expect(Number.isInteger(value)).toBe(true);
+    expect(value).toBeGreaterThanOrEqual(50);
+    expect(value).toBeLessThanOrEqual(60);
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue(String(value));
+    await expect
+      .element(screen.getByTestId('layout-band-percent'))
+      .toHaveValue(String(100 - value));
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent(`Band: left 0 %, right 100 %, top ${String(value)} %, bottom 100 %.`);
+
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent('Undone: Band resized.');
+    await expect
+      .element(screen.getByTestId('layout-undo'))
+      .toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('ignores a second pointer during a drag, so the first one still commits one step', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-preview-zone-1').click({ position: { x: 8, y: 8 } });
+    const handle = screen.getByTestId('layout-preview-handle-1-n');
+    await expect.element(handle).toBeInTheDocument();
+    const send = touchesOn(screen, 1, 'n');
+    const zone = screen.getByTestId('layout-preview-zone-1').element();
+    const tenth = -rectOf(screen, 'layout-preview-content').height / 10;
+
+    send(handle.element(), 'pointerdown', 11);
+    send(zone, 'pointermove', 11, tenth);
+    // A second finger on the main zone, then on the handle.
+    send(screen.getByTestId('layout-preview-zone-0').element(), 'pointerdown', 12);
+    send(handle.element(), 'pointerdown', 13);
+    send(zone, 'pointermove', 11, tenth - 1);
+    send(zone, 'pointerup', 11, tenth - 1);
+
+    const top = screen.getByTestId('layout-zone-1-top');
+    await expect.element(top).toHaveValue('75');
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent('Band: left 0 %, right 100 %, top 75 %, bottom 100 %.');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+  });
+
+  it('renders nothing for a pointer move that leaves the boxes as they are', async () => {
+    const screen = await renderEditor();
+    const handle = screen.getByTestId('layout-preview-handle-0-s');
+    await expect.element(handle).toBeInTheDocument();
+    const send = touchesOn(screen, 0, 's');
+    const zone = screen.getByTestId('layout-preview-zone-0').element();
+    const height = rectOf(screen, 'layout-preview-content').height;
+
+    // Down past the border: the band stops at its least size.
+    send(handle.element(), 'pointerdown', 11);
+    send(zone, 'pointermove', 11, height);
+    const bottom = screen.getByTestId('layout-zone-0-bottom');
+    await expect.element(bottom).not.toHaveValue('85');
+    await frames();
+    const before = commits;
+    send(zone, 'pointermove', 11, height + 5);
+    send(zone, 'pointermove', 11, height + 10);
+    await frames();
+    expect(commits).toBe(before);
+    send(zone, 'pointerup', 11, height + 10);
+    await expect
+      .element(screen.getByTestId('layout-undo'))
+      .not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('takes the first click on a Stepper button of a zone that is not selected', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-preview-zone-1').click({ position: { x: 8, y: 8 } });
+    await screen.getByRole('button', { name: 'Increase main zone bottom edge' }).click();
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('86');
+    await expect.element(screen.getByTestId('layout-zone-0-selected')).toBeVisible();
+  });
+
+  it('moves a zone that has room with the mouse, and stops it at the border', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-right').fill('50');
+    const band = screen.getByTestId('layout-preview-zone-1');
+    await expect.element(band).toHaveAttribute('data-movable', 'true');
+    await expect
+      .element(screen.getByTestId('layout-preview-zone-0'))
+      .not.toHaveAttribute('data-movable');
+    const from = rectOf(screen, 'layout-preview-zone-1');
+    const content = rectOf(screen, 'layout-preview-content');
+
+    // From the band's bottom left, clear of its handles, a little past the right border.
+    await userEvent.dragAndDrop(band, screen.getByTestId('layout-preview-content'), {
+      sourcePosition: { x: 8, y: from.height - 4 },
+      targetPosition: { x: content.width - 2, y: from.bottom - content.top - 4 },
+    });
+    await expect.element(screen.getByTestId('layout-zone-1-left')).toHaveValue('50');
+    await expect.element(screen.getByTestId('layout-zone-1-right')).toHaveValue('100');
+    await expect.element(screen.getByTestId('layout-zone-1-top')).toHaveValue('85');
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent('Zone 2: left 50 %, right 100 %, top 85 %, bottom 100 %.');
+  });
+
+  it('draws no pointer surface while a save is held, and a drag where the handle was changes nothing', async () => {
+    replaceLayout.mockReturnValue(new Promise<never>(() => undefined));
+    const screen = await renderEditor();
+    await expect.element(screen.getByTestId('layout-preview-handle-0-s')).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+    await expect
+      .element(screen.getByTestId('layout-undo'))
+      .toHaveAttribute('aria-disabled', 'true');
+
+    expect(handleIds(screen)).toEqual([]);
+    const form = screen.getByTestId('layout-editor').element();
+    const touchless = [...form.querySelectorAll('*')].filter(
+      (element) => getComputedStyle(element).touchAction === 'none',
+    );
+    expect(touchless).toEqual([]);
+
+    const main = screen.getByTestId('layout-preview-zone-0');
+    const box = rectOf(screen, 'layout-preview-zone-0');
+    await userEvent.dragAndDrop(main, main, {
+      sourcePosition: { x: box.width / 2, y: box.height - 2 },
+      targetPosition: { x: box.width / 2, y: box.height / 2 },
+    });
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+    // Focus in the band's fieldset selected it; the press selected nothing.
+    await expect
+      .element(screen.getByTestId('layout-preview-zone-1'))
+      .toHaveAttribute('data-selected', 'true');
+    expect(replaceLayout).toHaveBeenCalledOnce();
+  });
+
+  it('gives a Viewer the picture only: no selection, no handles and no hint', async () => {
+    const screen = await renderEditor('viewer');
+    await expect.element(screen.getByTestId('layout-preview-zone-0')).toBeVisible();
+    await screen.getByTestId('layout-preview-zone-1').click();
+    expect(screen.container.querySelectorAll('[data-selected]')).toHaveLength(0);
+    expect(handleIds(screen)).toEqual([]);
+    await expect.element(screen.getByText('Selected', { exact: true })).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('layout-preview-hint')).not.toBeInTheDocument();
+  });
+});

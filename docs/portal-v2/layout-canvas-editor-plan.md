@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1, 2, 4 and 5 are answered (section 11); slice 1 is built. Questions 3, 6, 7 and 8 are open.
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 and 2 are built. Questions 7 and 8 are open.
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -972,6 +972,8 @@ It is "unowned" today (`docs/shortcuts.json:430`). AGENTS.md asks who may accept
 
 **3. DEC-30 and VNNOX as a reference.**
 
+**Answered 2026-12-22 by Michael: (b), a decision row.** DEC-53 (`docs/decisions-2026-11.md`) lets the four choices below stand under DEC-31's no-reuse boundary. It may need the client's agreement, because DEC-30 is theirs.
+
 DEC-30 is decided by the client. It makes Yodeck the reference for editor interaction (`decisions-2026-11.md:45`). DEC-31 bars reuse (`:46`), and no decision names VNNOX.
 
 This plan follows Yodeck in having Undo and Redo, a selection with handles, a choice of screen shape and snapping. It differs in four places:
@@ -1005,6 +1007,8 @@ Gapped and inset layouts have no player or e2e test (risk 6). The API already ac
 - c. Keep the editor to full tilings until (a) is done. Save refuses a layout whose zones do not cover the area (no overlap, and the areas sum to 10000²). Remove is offered only when `mergeTargets` finds a side. Cost: one check and one message, less freedom, and no drag-to-move at all, because a full tiling has no room.
 
 **6. A pointer handler the held-save check cannot see.**
+
+**Answered 2026-12-22 by Michael: (a), a residual.** RES-146 (`docs/security/controls.json`), owner Michael, review by 2027-03-22. Its source is the line of the `draftSaves.test.tsx` header that states the limit.
 
 After slice 2, a mouse-only pointer handler on an element without `touch-action: none` is not judged by the held-save table (6.5). AGENTS.md treats a form no check sees as a residual.
 

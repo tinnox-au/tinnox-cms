@@ -450,6 +450,41 @@ test('zones are sized by their edge fields, split, made main, removed and brough
   });
 });
 
+test('a band is resized by dragging the edge it shares with the main zone, and the stored basis points follow', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout drag ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  const band = page.getByTestId('layout-preview-zone-1');
+  await band.scrollIntoViewIfNeeded();
+  // Clear of the main zone's handle on the shared edge, which is selected at the start.
+  await band.click({ position: { x: 8, y: 8 } });
+  const handle = page.getByTestId('layout-preview-handle-1-n');
+  await expect(handle).toBeVisible();
+  const from = await handle.boundingBox();
+  const content = await page.getByTestId('layout-preview-content').boundingBox();
+  if (from === null || content === null) throw new Error('the handle and the canvas are drawn');
+
+  // Up by a tenth of the content height, in steps: the line snaps to 75 %.
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - content.height / 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('75');
+  await expect(page.getByTestId('layout-zone-0-bottom')).toHaveValue('75');
+  await expect(page.getByTestId('layout-band-percent')).toHaveValue('25');
+
+  await saveLayout(page);
+  expect((await storedLayout(id)).zones).toMatchObject(presetZones(25));
+});
+
 test('no CSP violation and no web storage on the layouts pages', async () => {
   await expectNoWebStorage(operator.page);
   expect(await cspViolations(operator.page)).toEqual([]);
