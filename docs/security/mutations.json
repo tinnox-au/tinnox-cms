@@ -904,7 +904,7 @@
         }
       ],
       "failedOn": "2026-12-22",
-      "digest": "7420740bf6f58069dc9d7d023275272acae0dab5cedfc67d181308271d00474c"
+      "digest": "ee3bc9ea12b496323f5f935b7d7552239b3335813e7cca8229835d2c868bd6c2"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "542ef14c509dd975f479c50bf5572d7f28860623008e99c98edfbb38ab551970"
+      "failedOn": "2026-12-22",
+      "digest": "122661ea48d285ef97341bedeed4b4f556286362b9ab80f9341d63433e94b3cb"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1456,7 +1456,7 @@
         }
       ],
       "failedOn": "2026-12-22",
-      "digest": "4d9a2e0aa0efd1ca3316e2975ef8fea0025ec6b2eff2f29c256abe0e01bcc3ee"
+      "digest": "56af356cbe158a647a6dd89ce127865a0de783a6bb4bb050ef524b182fbe3483"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "3a748bcb07157fd935d36c0a12397e86d1dda135b298dfbd100f258122777e29"
+      "failedOn": "2026-12-22",
+      "digest": "e3f3d5764183c207e117d2fca2f799bde61fb81c64b844ab8984456b58df97ec"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "e52ae715c5879ffe72ded1fd615bca103766c383b213ab7baee33ed49585e00f"
+      "failedOn": "2026-12-22",
+      "digest": "da2ffec741265668a5fe23bc5f42014901de47df30c9537371bac4fe1b060fd7"
     },
     {
       "id": "editor-triggers-emergency",
