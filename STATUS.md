@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 150
+next_id: 151
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -94,6 +94,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
 | CMS-143 | 22 Dec | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
 | CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
 | CMS-129 | 22 Dec | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | #242 |
@@ -747,3 +748,8 @@ from: CMS-143
 
 ### CMS-149
 from: CMS-147
+
+### CMS-150
+
+**Evidence**
+Read back from GitHub after the change: the ruleset on main lists the shipped-image check, and the repository's security settings show all four on
