@@ -231,6 +231,9 @@ test('the band height is raised by keyboard, and the preview gives the pixel siz
   const firstSave = saveAnswer();
   await saveLayout(page);
   await expect(notifications(page).getByText('Layout saved').first()).toBeVisible();
+  await expect(
+    notifications(page).getByText('Nothing changes on a screen until you push.').first(),
+  ).toBeVisible();
   let answer = await firstSave;
   for (const key of ['ArrowUp', 'ArrowDown']) {
     const before = ((await answer.json()) as { updatedAt: string }).updatedAt;

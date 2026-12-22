@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are open.
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Question 8 is answered. Question 7 is open.
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -937,7 +937,7 @@ Gated by question 1, option (a).
 6. **Player rendering of gaps and inset zones.** No player or e2e test covers it (`apps/player-web/src/core/layout-boxes.test-support.ts:3-10`; `packages/domain/src/layout.test-support.ts:65`, `:85`). See question 5.
 7. **Real hardware with 3 or 4 zones and video in several.** Untested (DEC-22 test T1, `docs/decisions-2026-11.md:37`; `stage-b.md:2885`). See question 4.
 8. **The hairline at a shared zone edge at a fractional scale** is listed as not verified (`stage-b.md:2885`). Snapping and joined edges make shared edges more common.
-9. **The save toast.** It promises "Changes waiting" (`LayoutEditor.tsx:132-134`). But push state compares planned manifests (`apps/api/src/publishing.ts:968-989`), so a change that rounds to the same pixels leaves a screen "Up to date". See question 8.
+9. **The save toast.** Closed by question 8. It promised "Changes waiting" (`LayoutEditor.tsx:231-233`). But push state compares planned manifests (`apps/api/src/publishing.ts:968-989`), so a change that rounds to the same pixels leaves a screen "Up to date".
 10. **Changing the draft to edge text** touches every reader of `LayoutZoneDraft`, for example `webPageZoneCount` (`LayoutEditor.tsx:152`). The typecheck finds them.
 11. **Labels that change.** "Band" becomes "Zone 2" at the first edge keystroke, and comes back when focus leaves if the zones are again the preset.
 12. **Undo can restore a playlist deleted in the meantime.** Save then answers 400 at `zones.n.playlistId`, which already goes to the field (`lib/layouts.ts:239-248`).
@@ -1033,6 +1033,8 @@ For each:
 - b. Leave it deferred, as `stage-b.md:2813-2821` records. Cost: none now.
 
 **8. The save toast.**
+
+**Answered 2026-12-22 by Michael: (b), softened to the house sentence.** Michael asked to follow Fable 5.2's recommendation. The detail is now "Nothing changes on a screen until you push.", as the playlist editor says (`PlaylistEditor.tsx:116`). It is true after every save. Option (c) would still be wrong after an edit saved and saved back, and for a screen that is Not pushed yet, Blocked or Parked, because push state compares with the manifest last pushed (`packages/domain/src/push.ts`). The schedule editor keeps the old sentence (`ScheduleEditor.tsx:154`).
 
 It says screens "show Changes waiting until you push" (`LayoutEditor.tsx:133`). That is untrue for an edit that rounds to the same pixels (risk 9).
 
