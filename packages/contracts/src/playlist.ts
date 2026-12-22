@@ -365,6 +365,11 @@ export const PUBLISH_REJECTION_CODES = [
   // A wayfinding item (CMS-117, docs/wayfinding-plan.md section 6.5): the organisation's switch
   // is off, or the screen's route shows no maps (capability `wayfinding`).
   'wayfinding_not_enabled',
+  // The built manifest is over the database's cap (CMS-142, Q11 a; measured before the insert).
+  'manifest_too_large',
+  // A directory (CMS-142) while DIRECTORY_APPS_ENABLED is off: no released player reads manifest
+  // version 7 yet.
+  'directory_not_enabled',
   // The organisation is in try-out or its licences have ended (docs/licence-phase-1-build-spec.md
   // section 6.3): the one issue of every screen it publishes or pushes to, decided before the
   // content is checked.

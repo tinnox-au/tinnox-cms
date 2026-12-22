@@ -1,0 +1,520 @@
+// Manifest versions 3 to 6 are frozen (docs/player-protocol-v1.md, "Version rule"): a released
+// player parses them with its own copy of the six app types and refuses any other as
+// `malformed`. So the app item of those versions, and of a player's stored record, takes those
+// six types and no type `AppContentSchema` gains later (CMS-142, the Directory app).
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  APP_TYPES,
+  AppContentSchema,
+  ManifestAppContentV3Schema,
+  ManifestAppItemSchema,
+  ManifestAppItemV3Schema,
+  ManifestItemV3Schema,
+  ManifestItemV6Schema,
+  ManifestItemV7Schema,
+  ManifestBeforeV6Schema,
+  ManifestSchema,
+  parseManifest,
+  StoredManifestSchema,
+} from './index.ts';
+
+const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const STYLE = { textColour: '#ffffff', backgroundColour: '#000000' };
+const CLOCK = { type: 'clock', settings: { hourCycle: '24', showSeconds: false, ...STYLE } };
+// A directory `AppContentSchema` accepts, so that what refuses it below is the version and not
+// its settings.
+const DIRECTORY = {
+  type: 'directory',
+  settings: {
+    title: 'Level 1',
+    columns: [{ kind: 'text', header: 'Tenant' }],
+    rows: [['Reception']],
+    sort: 'manual',
+    titleBarColour: '#000000',
+    titleTextColour: '#ffffff',
+    headerRowColour: '#222222',
+    headerTextColour: '#ffffff',
+    rowStripeColour: '#111111',
+    rowSlots: 'auto',
+    textSize: 'auto',
+    pageSeconds: 10,
+    ...STYLE,
+  },
+};
+
+const media = {
+  assetId: U(11),
+  mediaType: 'image/png',
+  kind: 'image',
+  bytes: 10,
+  sha256: 'ab'.repeat(32),
+  durationMs: 5000,
+  fit: 'contain',
+  width: 4,
+  height: 4,
+  availableFrom: null,
+  availableUntil: null,
+};
+const header = {
+  publicationId: U(2),
+  displayId: U(3),
+  createdAt: '2026-12-21T00:00:00.000Z',
+  canvas: { width: 1920, height: 1080 },
+  contentRect: null,
+  muted: true,
+  timeZone: 'Australia/Sydney',
+  transition: 'cut',
+  shuffle: false,
+  rotation: 0,
+  workingHours: null,
+};
+const SCHEDULE = {
+  playlists: [
+    { count: 1, transition: 'cut', shuffle: false },
+    { count: 1, transition: 'cut', shuffle: false },
+  ],
+  events: [
+    {
+      playlist: 1,
+      days: [true, true, true, true, true, false, false],
+      start: '09:00',
+      end: '17:00',
+    },
+  ],
+};
+const ZONES = [
+  { rect: { x: 0, y: 0, width: 1440, height: 1080 }, count: 1, transition: 'cut', shuffle: false },
+  {
+    rect: { x: 1440, y: 0, width: 480, height: 1080 },
+    count: 1,
+    transition: 'cut',
+    shuffle: false,
+  },
+];
+/** A manifest of each frozen version that holds apps, with one media item and one app item. */
+const FROZEN: Record<number, Record<string, unknown>> = {
+  3: {},
+  4: { schedule: SCHEDULE },
+  5: { zones: ZONES },
+  6: {},
+};
+const manifest = (schemaVersion: number, content: unknown): unknown => ({
+  ...header,
+  ...FROZEN[schemaVersion],
+  schemaVersion,
+  assets: [media, { kind: 'app', appId: U(12), durationMs: 5000, content }],
+});
+
+describe('the app item of manifest versions 3 to 6', () => {
+  it('takes exactly the six app types those versions were released with', () => {
+    // Written out, not read from APP_TYPES: this list never changes. A seventh type is a new
+    // manifest version, never an edit here.
+    expect(ManifestAppContentV3Schema.options.map((arm) => arm.shape.type.value)).toEqual([
+      'clock',
+      'date',
+      'countdown',
+      'ticker',
+      'qr',
+      'text',
+    ]);
+  });
+
+  it('is the frozen item in the item unions of versions 3 to 5 and of version 6', () => {
+    // By identity: the refusals below cannot tell the two items apart until `AppContentSchema`
+    // gains a seventh type.
+    for (const items of [ManifestItemV3Schema, ManifestItemV6Schema]) {
+      expect(items.options).toContain(ManifestAppItemV3Schema);
+      expect(items.options).not.toContain(ManifestAppItemSchema);
+    }
+    expect(ManifestItemV7Schema.options).toContain(ManifestAppItemSchema);
+  });
+
+  it('has the settings those versions were released with', () => {
+    // The six settings schemas are shared with `AppContentSchema`. A change here is a change to
+    // frozen versions: a released player refuses what it does not know.
+    expect(z.toJSONSchema(ManifestAppContentV3Schema)).toMatchInlineSnapshot(`
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "hourCycle": {
+                    "enum": [
+                      "12",
+                      "24",
+                    ],
+                    "type": "string",
+                  },
+                  "showSeconds": {
+                    "type": "boolean",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "hourCycle",
+                  "showSeconds",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "clock",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "format": {
+                    "enum": [
+                      "long",
+                      "short",
+                      "numeric",
+                    ],
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "format",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "date",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "finishedText": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 60,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "label": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 60,
+                    "type": "string",
+                  },
+                  "showSeconds": {
+                    "type": "boolean",
+                  },
+                  "target": {
+                    "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "target",
+                  "label",
+                  "finishedText",
+                  "showSeconds",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "countdown",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "speed": {
+                    "enum": [
+                      "slow",
+                      "medium",
+                      "fast",
+                    ],
+                    "type": "string",
+                  },
+                  "text": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "text",
+                  "speed",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "ticker",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "caption": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 80,
+                    "type": "string",
+                  },
+                  "content": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "content",
+                  "caption",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "qr",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "additionalProperties": false,
+                "properties": {
+                  "backgroundColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                  "body": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 280,
+                    "type": "string",
+                  },
+                  "heading": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 60,
+                    "type": "string",
+                  },
+                  "textColour": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "heading",
+                  "body",
+                  "textColour",
+                  "backgroundColour",
+                ],
+                "type": "object",
+              },
+              "type": {
+                "const": "text",
+                "type": "string",
+              },
+            },
+            "required": [
+              "type",
+              "settings",
+            ],
+            "type": "object",
+          },
+        ],
+      }
+    `);
+  });
+
+  it.each([3, 4, 5, 6])('version %i takes a clock and refuses a directory', (version) => {
+    expect(ManifestSchema.safeParse(manifest(version, CLOCK)).success).toBe(true);
+    expect(parseManifest(manifest(version, CLOCK))).toMatchObject({ ok: true });
+
+    expect(ManifestSchema.safeParse(manifest(version, DIRECTORY)).success).toBe(false);
+    expect(parseManifest(manifest(version, DIRECTORY))).toMatchObject({
+      ok: false,
+      reason: 'malformed',
+    });
+  });
+
+  it.each([3, 4, 5, 6])('a stored record of version %i refuses a directory', (version) => {
+    expect(StoredManifestSchema.safeParse(manifest(version, CLOCK)).success).toBe(true);
+    expect(StoredManifestSchema.safeParse(manifest(version, DIRECTORY)).success).toBe(false);
+  });
+
+  it.each([3, 4, 5])('a stored record of level 1, version %i, refuses a directory', (version) => {
+    expect(ManifestBeforeV6Schema.safeParse(manifest(version, CLOCK)).success).toBe(true);
+    expect(ManifestBeforeV6Schema.safeParse(manifest(version, DIRECTORY)).success).toBe(false);
+  });
+});
+
+describe('the app item of manifest version 7', () => {
+  it('takes a directory, which is a built-in app (decision Q7 a)', () => {
+    expect(APP_TYPES).toContain('directory');
+    expect(AppContentSchema.safeParse(DIRECTORY).success).toBe(true);
+    expect(ManifestSchema.safeParse(manifest(7, DIRECTORY)).success).toBe(true);
+    expect(parseManifest(manifest(7, DIRECTORY))).toMatchObject({ ok: true });
+  });
+});

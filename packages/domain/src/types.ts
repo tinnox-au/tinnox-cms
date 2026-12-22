@@ -103,6 +103,11 @@ export function isWebPageRecord(record: AppRecord): record is WebPageRecord {
   return 'webPage' in record;
 }
 
+/** A directory (CMS-142): a built-in app that needs manifest version 7. */
+export function isDirectoryRecord(record: AppRecord): boolean {
+  return !isWebPageRecord(record) && record.content.type === 'directory';
+}
+
 export interface DraftMediaItem {
   readonly mediaId: string;
   readonly durationMs: number | null;

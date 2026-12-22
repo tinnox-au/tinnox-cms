@@ -71,6 +71,8 @@ describe('organisation isolation through the API', () => {
     mediaTagId: string;
     displayTagId: string;
     appId: string;
+    /** A directory (CMS-142): a built-in app of its own type, with the cells a tenant typed. */
+    directoryAppId: string;
     /** A web page (CMS-18): an app row of its own type, with routes of its own. */
     webPageId: string;
     scheduleId: string;
@@ -144,6 +146,36 @@ describe('organisation isolation through the API', () => {
               showSeconds: false,
               textColour: '#ffffff',
               backgroundColour: '#000000',
+            },
+          },
+        },
+      }),
+    );
+    const directoryAppId = await created(
+      await operator.fetch('/api/apps', {
+        method: 'POST',
+        json: {
+          name: 'Isolation directory',
+          content: {
+            type: 'directory',
+            settings: {
+              title: 'Isolation tenants',
+              columns: [
+                { kind: 'arrow', header: '' },
+                { kind: 'text', header: 'Tenant' },
+              ],
+              rows: [['left', 'Harbour Coffee']],
+              sort: 'manual',
+              textColour: '#ffffff',
+              backgroundColour: '#000000',
+              titleBarColour: '#111111',
+              titleTextColour: '#ffffff',
+              headerRowColour: '#222222',
+              headerTextColour: '#ffffff',
+              rowStripeColour: '#181818',
+              rowSlots: 'auto',
+              textSize: 'auto',
+              pageSeconds: 10,
             },
           },
         },
@@ -228,6 +260,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId,
       displayTagId,
       appId,
+      directoryAppId,
       webPageId,
       scheduleId: schedule.id,
       layoutId: layout.id,
@@ -245,7 +278,11 @@ describe('organisation isolation through the API', () => {
   beforeAll(async () => {
     // Documents on (CMS-17), so each organisation has a document and its pages to protect, and
     // web pages on for both (CMS-18), so each has a web page.
-    t = await startTestApp({ MEDIA_DOCUMENTS_ENABLED: 'true', WEB_PAGES_ENABLED: 'true' });
+    t = await startTestApp({
+      MEDIA_DOCUMENTS_ENABLED: 'true',
+      WEB_PAGES_ENABLED: 'true',
+      DIRECTORY_APPS_ENABLED: 'true',
+    });
     orgA = await createOrg('Isolation A');
     orgB = await createOrg('Isolation B');
     await switchWebPages(orgA, true);
@@ -282,6 +319,7 @@ describe('organisation isolation through the API', () => {
       documentId: string;
       playlistId: string;
       appId: string;
+      directoryAppId: string;
       webPageId: string;
       wayfindingAppId: string;
       scheduleId: string;
@@ -299,6 +337,7 @@ describe('organisation isolation through the API', () => {
       `/api/media/${ids.documentId}/pages/1/thumbnail`,
       `/api/playlists/${ids.playlistId}`,
       `/api/apps/${ids.appId}`,
+      `/api/apps/${ids.directoryAppId}`,
       `/api/web-pages/${ids.webPageId}`,
       `/api/wayfinding/apps/${ids.wayfindingAppId}`,
       `/api/schedules/${ids.scheduleId}`,
@@ -312,6 +351,7 @@ describe('organisation isolation through the API', () => {
       documentId: unknown,
       playlistId: unknown,
       appId: unknown,
+      directoryAppId: unknown,
       webPageId: unknown,
       wayfindingAppId: unknown,
       scheduleId: unknown,
@@ -452,6 +492,7 @@ describe('organisation isolation through the API', () => {
         a.mediaTagId,
         a.displayTagId,
         a.appId,
+        a.directoryAppId,
         a.webPageId,
         a.wayfindingAppId,
         a.scheduleId,
@@ -474,9 +515,8 @@ describe('organisation isolation through the API', () => {
         '/api/displays',
         '/api/displays/status',
         '/api/push',
-        // One app, one web page and one Wayfinding app each: no list holds another's kind of
-        // row (CMS-18, CMS-117).
-        '/api/apps',
+        // One web page and one Wayfinding app each: no list holds another's kind of row
+        // (CMS-18, CMS-117). The Apps list holds two, below.
         '/api/web-pages',
         '/api/wayfinding/apps',
         '/api/schedules',
@@ -488,6 +528,8 @@ describe('organisation isolation through the API', () => {
       ]) {
         expect((await json<{ items: unknown[] }>(path)).items, path).toHaveLength(1);
       }
+      // A clock and a directory each.
+      expect((await json<{ items: unknown[] }>('/api/apps')).items, '/api/apps').toHaveLength(2);
       expect((await json<{ items: unknown[] }>('/api/tags')).items).toHaveLength(2);
       // The image and the document, and none of the document's pages (CMS-17).
       const own = operator === alice ? a : b;
@@ -644,6 +686,11 @@ describe('organisation isolation through the API', () => {
         bob.fetch(`/api/apps/${a.appId}`, { method: 'PATCH', json: { name: 'taken' } }),
       ],
       ['DELETE app', bob.fetch(`/api/apps/${a.appId}`, { method: 'DELETE' })],
+      [
+        'PATCH directory',
+        bob.fetch(`/api/apps/${a.directoryAppId}`, { method: 'PATCH', json: { name: 'taken' } }),
+      ],
+      ['DELETE directory', bob.fetch(`/api/apps/${a.directoryAppId}`, { method: 'DELETE' })],
       [
         'PATCH web page',
         bob.fetch(`/api/web-pages/${a.webPageId}`, {
@@ -1023,6 +1070,7 @@ describe('organisation isolation through the API', () => {
       readonly mediaTagId: string;
       readonly displayTagId: string;
       readonly appId: string;
+      readonly directoryAppId: string;
       readonly webPageId: string;
       readonly scheduleId: string;
       readonly layoutId: string;
@@ -1076,6 +1124,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId: a.mediaTagId,
       displayTagId: a.displayTagId,
       appId: a.appId,
+      directoryAppId: a.directoryAppId,
       webPageId: a.webPageId,
       scheduleId: a.scheduleId,
       layoutId: a.layoutId,
@@ -1268,13 +1317,18 @@ describe('organisation isolation through the API', () => {
       'POST /api/apps': none('app content names no object (packages/contracts/src/app.ts)'),
       'GET /api/apps/:id': probes(
         notFound((x) => as('GET', `/api/apps/${x.appId}`)),
+        notFound((x) => as('GET', `/api/apps/${x.directoryAppId}`)),
         // A web page (CMS-18) is no app to this route.
         notFound((x) => as('GET', `/api/apps/${x.webPageId}`), NOT_FOUND('The app')),
       ),
       'PATCH /api/apps/:id': probes(
         notFound((x) => as('PATCH', `/api/apps/${x.appId}`, { name: 'taken' })),
+        notFound((x) => as('PATCH', `/api/apps/${x.directoryAppId}`, { name: 'taken' })),
       ),
-      'DELETE /api/apps/:id': probes(notFound((x) => as('DELETE', `/api/apps/${x.appId}`))),
+      'DELETE /api/apps/:id': probes(
+        notFound((x) => as('DELETE', `/api/apps/${x.appId}`)),
+        notFound((x) => as('DELETE', `/api/apps/${x.directoryAppId}`)),
+      ),
 
       // Web pages (CMS-18): the row in the path, and the fallback image a body names. The
       // fallback's refusal is one sentence for another organisation's image and an id never

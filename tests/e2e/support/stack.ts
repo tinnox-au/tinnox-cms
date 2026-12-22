@@ -137,6 +137,8 @@ function fixedApiSettings(): Record<string, string> {
     // The first organisation's own switch is set by the staff tool in global set-up.
     WEB_PAGES_ENABLED: 'true',
     WEB_PAGES_TEST_SUFFIX: WEB_FIXTURES_SUFFIX,
+    // The Directory app (CMS-142): on for the whole run, as in the integration tests that create one.
+    DIRECTORY_APPS_ENABLED: 'true',
     // Wayfinding maps (CMS-116): the origin a map link's address is built on (support/urls.ts).
     // The first organisation's switch is set by the staff tool in global set-up.
     MAP_ORIGIN: MAP_URL,

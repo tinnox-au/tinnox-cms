@@ -8,6 +8,7 @@
  */
 import type {
   AuditListResponse,
+  DirectorySettings,
   DeliveryStatusView,
   LayoutDto,
   MediaDto,
@@ -37,6 +38,7 @@ import {
   schedule,
   tag,
 } from './dialogScans.test-support.tsx';
+import { CARLOW_HOUSE, LONG_LIST } from './features/apps/directoryFixtures.ts';
 import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { report } from './features/reports/playback.test-support.ts';
 import {
@@ -343,7 +345,10 @@ export interface PageScan {
    * things waits for one text from each, so it is not scanned as a skeleton (review of step 42).
    */
   readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
-  /** The session's features, where the page differs with them; all off when omitted. */
+  /**
+   * The session's features, where the page differs with them; when omitted, `sessionFor`'s:
+   * web pages and wayfinding off, directories on.
+   */
   readonly features?: SessionFeatures;
   /**
    * What shows for a role that sees less, where `ready` waits for a control only the others have
@@ -450,7 +455,7 @@ export const PAGE_SCANS = {
   '/media/web-pages': {
     at: '/media/web-pages',
     name: 'media, web pages',
-    features: { webPages: true, wayfinding: false },
+    features: { webPages: true, wayfinding: false, directory: true },
     ready: (screen) => screen.getByText('Web page 1'),
   },
   '/media/:id': {
@@ -475,7 +480,7 @@ export const PAGE_SCANS = {
   '/apps': {
     at: '/apps',
     name: 'apps',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     ready: (screen) => [screen.getByText('Clock 1'), screen.getByTestId('apps-wayfinding')],
   },
   // Scanned with the switch on; the page with it off is scanned in
@@ -483,13 +488,13 @@ export const PAGE_SCANS = {
   '/apps/wayfinding': {
     at: '/apps/wayfinding',
     name: 'wayfinding maps',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     ready: (screen) => screen.getByText('Map 2'),
   },
   '/apps/wayfinding/:id': {
     at: `/apps/wayfinding/${WID(101)}`,
     name: 'wayfinding map',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     // The versions and the links answer with the map: wait for one row of each.
     ready: (screen) => [
       heading('Map 1')(screen),
@@ -801,6 +806,48 @@ export const LICENCE_SCANS: readonly LicenceScan[] = [
 ];
 
 /**
+ * The app editor page with a Directory open (card CMS-142), which the first scan of `/apps/:id`
+ * (a clock) does not show: the table's grid and its buttons, the page buttons under the preview
+ * of a list too long for one page, and the table as text for a role that may not change it.
+ */
+export interface DirectoryPageScan {
+  readonly name: string;
+  readonly role: Role;
+  readonly settings: DirectorySettings;
+  readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
+}
+
+export const DIRECTORY_PAGE_SCANS: readonly DirectoryPageScan[] = [
+  {
+    name: 'app editor, directory',
+    role: 'owner',
+    settings: CARLOW_HOUSE,
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Lobby directory', level: 1 }),
+      screen.getByTestId('directory-row-0-cell-1'),
+    ],
+  },
+  {
+    name: 'app editor, directory with pages',
+    role: 'owner',
+    settings: LONG_LIST,
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Lobby directory', level: 1 }),
+      screen.getByTestId('app-editor-page-next'),
+    ],
+  },
+  {
+    name: 'app editor, directory, as a Viewer',
+    role: 'viewer',
+    settings: CARLOW_HOUSE,
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Lobby directory', level: 1 }),
+      screen.getByRole('button', { name: 'Print list' }),
+    ],
+  },
+];
+
+/**
  * Every page scan's name, in both schemes, including the Editor and Viewer scans and the scans at
  * MID_WIDTH: what the allow-list check of shellScreens.a11y.test.tsx reads.
  */
@@ -822,4 +869,8 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
   ),
   // The licence states (LICENCE_SCANS).
   ...LICENCE_SCANS.flatMap((scan) => SCHEMES.map((scheme) => `page ${scan.name} (${scheme})`)),
+  // A Directory in the app editor (DIRECTORY_PAGE_SCANS).
+  ...DIRECTORY_PAGE_SCANS.flatMap((scan) =>
+    SCHEMES.map((scheme) => `page ${scan.name} (${scheme})`),
+  ),
 ];

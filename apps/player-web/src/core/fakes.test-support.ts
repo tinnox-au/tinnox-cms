@@ -3,7 +3,7 @@
 import { isMediaItem } from '@tinnox/contracts';
 import type {
   Manifest,
-  ManifestAppItem,
+  ManifestAppItemV3,
   ManifestAssetV1,
   ManifestItem,
   ManifestScheduleEvent,
@@ -121,7 +121,7 @@ export function makeManifestV2(
 }
 
 /** A Clock app item (12-hour, white on black). */
-export function makeAppItem(durationMs = 10_000): ManifestAppItem {
+export function makeAppItem(durationMs = 10_000): ManifestAppItemV3 {
   return {
     kind: 'app',
     appId: crypto.randomUUID(),
@@ -140,7 +140,7 @@ export function makeAppItem(durationMs = 10_000): ManifestAppItem {
 
 /** A v3 manifest (v2 defaults plus app items); media items get no windows. */
 export function makeManifestV3(
-  items: readonly (ManifestAssetV1 | ManifestAppItem)[],
+  items: readonly (ManifestAssetV1 | ManifestAppItemV3)[],
   overrides: Partial<ManifestV3> = {},
 ): ManifestV3 {
   return {
@@ -155,7 +155,7 @@ export function makeManifestV3(
 
 /** One playlist of a v4 test manifest; cut and listed order unless said otherwise. */
 export interface TestPlaylist {
-  readonly items: readonly (ManifestAssetV1 | ManifestAppItem)[];
+  readonly items: readonly (ManifestAssetV1 | ManifestAppItemV3)[];
   readonly transition?: Transition;
   readonly shuffle?: boolean;
 }
@@ -209,8 +209,8 @@ export function makeWebItem(overrides: Partial<ManifestWebItem> = {}): ManifestW
 
 /** A v6 manifest of these items in one playlist (v3 defaults); media items get no windows. */
 export function makeManifestV6(
-  // Version 6 has no wayfinding item (version 7).
-  items: readonly Exclude<ManifestItem, { kind: 'wayfinding' }>[],
+  // Version 6 has no wayfinding item and no directory app (version 7).
+  items: readonly (Exclude<ManifestItem, { kind: 'wayfinding' | 'app' }> | ManifestAppItemV3)[],
   overrides: Partial<ManifestV6> = {},
 ): ManifestV6 {
   const { schemaVersion: _version, assets: _assets, ...base } = makeManifestV3([]);

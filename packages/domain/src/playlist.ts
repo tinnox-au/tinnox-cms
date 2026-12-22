@@ -6,7 +6,12 @@ import {
   type Limits,
   type ManifestWebFallback,
 } from '@tinnox/contracts';
-import { isAppDraftItem, isDocumentDraftItem, isWebPageRecord } from './types.ts';
+import {
+  isAppDraftItem,
+  isDirectoryRecord,
+  isDocumentDraftItem,
+  isWebPageRecord,
+} from './types.ts';
 import type {
   AppRecord,
   WebPageRecord,
@@ -39,6 +44,12 @@ export interface ValidatePlaylistOptions {
    * item is refused (`web_pages_not_enabled`).
    */
   readonly webPagesEnabled?: boolean;
+  /**
+   * 'publish' only: whether directories are switched on for this environment
+   * (DIRECTORY_APPS_ENABLED, CMS-142): no released player reads the manifest version a directory
+   * needs. Absent or false: every directory item is refused (`directory_not_enabled`).
+   */
+  readonly directoryEnabled?: boolean;
 }
 
 /**
@@ -311,6 +322,16 @@ export function validatePlaylist(
           const fallback = webFallbackOf(app, 'contain');
           if (!fallback.ok) issues.push(webFallbackIssue(index, fallback.problem));
         }
+      } else if (
+        options.mode === 'publish' &&
+        isDirectoryRecord(app) &&
+        options.directoryEnabled !== true
+      ) {
+        issues.push({
+          index,
+          code: 'directory_not_enabled',
+          message: `Item ${n} is a directory, and directories are not switched on yet: screens cannot show one until their player is updated.`,
+        });
       }
       return;
     }
@@ -393,11 +414,13 @@ export function buildPublicationDraft(
   limits: Limits,
   playback: PlaybackOptions,
   webPages: { readonly enabled: boolean } = { enabled: false },
+  directoryEnabled = false,
 ): DraftResult {
   const issues = validatePlaylist(items, mediaById, appsById, limits, {
     mode: 'publish',
     shuffle: playback.shuffle,
     webPagesEnabled: webPages.enabled,
+    directoryEnabled,
   });
   if (issues.length > 0) return { ok: false, issues };
 

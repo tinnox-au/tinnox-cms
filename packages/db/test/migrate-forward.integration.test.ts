@@ -57,6 +57,7 @@ import { WEB_PAGE } from './levels/seed-0024.ts';
 import { CREATED_BY, LICENCES } from './levels/seed-0026.ts';
 import { CREATED_BY as TRIAL_CREATED_BY, TRIAL } from './levels/seed-0029.ts';
 import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
+import { DIRECTORY } from './levels/seed-0031.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -188,7 +189,7 @@ describe('the chain from 0004 to the newest migration', () => {
   it('accounts for every row: what the seeders planted and what 0012 wrote', async () => {
     expect(await counts(reader())).toEqual({
       alert_recipient: 2,
-      app: 3,
+      app: 4,
       audit_event: 8,
       display: 10,
       display_alert: 1,
@@ -700,8 +701,26 @@ describe('what each migration did to the seeded rows', () => {
           fallback_media_id: null,
           fallback_media_is_page: false,
         },
+        // seed-0031's directory, likewise.
+        {
+          id: DIRECTORY.app,
+          type: 'directory',
+          fallback_media_id: null,
+          fallback_media_is_page: false,
+        },
       ].sort((a, b) => a.id.localeCompare(b.id)),
     );
+  });
+
+  it('keeps the directory seed-0031 planted, whose settings no other type could hold', async () => {
+    expect(
+      await rows(
+        'SELECT org_id, type, settings, pg_column_size(settings::text::jsonb) > 4096 AS large FROM app WHERE id = $1',
+        [DIRECTORY.app],
+      ),
+    ).toEqual([
+      { org_id: DIRECTORY.org, type: 'directory', settings: DIRECTORY.settings, large: true },
+    ]);
   });
 
   it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted, and the trial 0029 planted', async () => {

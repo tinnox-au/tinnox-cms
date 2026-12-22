@@ -133,6 +133,11 @@
       "file": "0030_wayfinding_on_screens.sql",
       "test": "packages/db/test/migration-0030.integration.test.ts",
       "reason": "It changes no existing row: it replaces app_type_known and publication_manifest_shape with lists that keep every earlier app type and manifest version and add wayfinding and 7, and adds one empty table, publication_map_asset, with its guard, its immutability triggers, its tenant policy and SELECT and INSERT for tinnox_app. The test upgrades a database at 0029 seeded by every level (apps of every earlier type, publications of versions 1 to 6, published and draft map versions in two organisations), checks that no app, publication or publication_asset row changed and that both checks are validated, then judges the new table as the catalogue holds it and, as the runtime role, every row its guard takes and every row it refuses."
+    },
+    {
+      "file": "0031_directory_app.sql",
+      "test": "packages/db/test/migration-0031.integration.test.ts",
+      "reason": "It changes no existing row and no grant: it replaces app_type_known with a list that keeps every earlier app type and adds directory, replaces app_settings_shape with one that keeps the object test for every row and the 4,096 bytes for every type but directory, and adds app_directory_settings_size, which holds a directory to 32,768 bytes. The test upgrades a database at 0030 seeded by every level, with an app of each earlier type added whose settings are exactly 4,096 bytes, checks that no app changed and that the three checks are validated, then judges as the runtime role what each type's settings may weigh, on insert and on edit, and that the largest directory the contract takes (DIRECTORY_SETTINGS_MAX_BYTES of JSON text, in the form jsonb stores least well) fits the database's limit."
     }
   ]
 }
