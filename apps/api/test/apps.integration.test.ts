@@ -3,15 +3,26 @@
  * type, the refusal while a playlist uses an app, and the audit trail.
  */
 import { randomUUID } from 'node:crypto';
-import { AppDtoSchema, AppListResponseSchema, type AppContent } from '@tinnox/contracts';
+import {
+  AppDtoSchema,
+  AppListResponseSchema,
+  PushPlanResponseSchema,
+  PushResponseSchema,
+  SessionResponseSchema,
+  type AppContent,
+} from '@tinnox/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CLOCK,
   appItem,
+  assignPlaylist,
   auditEvents,
   createApp,
+  createDisplay,
   createOrg,
   createPlaylist,
+  desiredPublicationId,
+  push,
   replaceDocument,
   signIn,
   startTestApp,
@@ -34,13 +45,39 @@ const TICKER: AppContent = {
   },
 };
 
+const DIRECTORY: AppContent = {
+  type: 'directory',
+  settings: {
+    title: 'Level 2 tenants',
+    columns: [
+      { kind: 'arrow', header: '' },
+      { kind: 'text', header: 'Tenant' },
+    ],
+    rows: [
+      ['left', 'Harbour Coffee'],
+      ['right', 'Quill Books'],
+    ],
+    sort: 'manual',
+    textColour: '#ffffff',
+    backgroundColour: '#000000',
+    titleBarColour: '#111111',
+    titleTextColour: '#ffffff',
+    headerRowColour: '#222222',
+    headerTextColour: '#ffffff',
+    rowStripeColour: '#181818',
+    rowSlots: 'auto',
+    textSize: 'auto',
+    pageSeconds: 10,
+  },
+};
+
 describe('apps', () => {
   let t: TestApp;
   let org: TestOrg;
   let alice: Operator;
 
   beforeAll(async () => {
-    t = await startTestApp();
+    t = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true' });
     org = await createOrg('Apps A');
     alice = await signIn(t, org);
   });
@@ -90,6 +127,40 @@ describe('apps', () => {
       description: null,
       content: { type: 'clock', settings },
     });
+  });
+
+  it('creates, reads, edits one cell of and deletes a directory, auditing the type and field names only', async () => {
+    const created = await createApp(alice, DIRECTORY, 'Level 2 directory');
+    expect(created.content).toEqual(DIRECTORY);
+    const read = AppDtoSchema.parse(await (await alice.fetch(`/api/apps/${created.id}`)).json());
+    expect(read.content).toEqual(DIRECTORY);
+
+    // An edit sends the whole settings object; one cell differs.
+    const rows = [...DIRECTORY.settings.rows];
+    rows[1] = ['right', 'Quill Stationery'];
+    const patched = await alice.fetch(`/api/apps/${created.id}`, {
+      method: 'PATCH',
+      json: { content: { type: 'directory', settings: { ...DIRECTORY.settings, rows } } },
+    });
+    expect(patched.status).toBe(200);
+    const after = AppDtoSchema.parse(await patched.json());
+    expect(after.content).toMatchObject({ type: 'directory', settings: { rows } });
+
+    expect((await alice.fetch(`/api/apps/${created.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await alice.fetch(`/api/apps/${created.id}`)).status).toBe(404);
+
+    const events = (await auditEvents(alice, '&category=app')).filter(
+      (e) => e.objectId === created.id,
+    );
+    expect(events.map((e) => [e.action, e.result, e.objectType, e.detail])).toEqual([
+      ['app.delete', 'success', 'app', { type: 'directory' }],
+      ['app.update', 'success', 'app', { fields: ['content'] }],
+      ['app.create', 'success', 'app', { type: 'directory' }],
+    ]);
+    const text = JSON.stringify(events);
+    for (const cell of ['Harbour Coffee', 'Quill Books', 'Quill Stationery', 'Level 2 tenants']) {
+      expect(text).not.toContain(cell);
+    }
   });
 
   it('refuses settings outside the contract and fields it does not know', async () => {
@@ -195,5 +266,180 @@ describe('apps', () => {
       ['app.create', 'success', 'app', { type: 'ticker' }],
     ]);
     expect(JSON.stringify(events)).not.toContain('Secret sale text');
+  });
+});
+
+describe('the directory switch (DIRECTORY_APPS_ENABLED, CMS-142)', () => {
+  // One database, two APIs: the environment's switch on, and off (its default).
+  let on: TestApp;
+  let off: TestApp;
+  let org: TestOrg;
+
+  beforeAll(async () => {
+    on = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true' });
+    off = await startTestApp();
+    org = await createOrg('Directory switch');
+  });
+  afterAll(async () => {
+    await on.close();
+    await off.close();
+  });
+
+  const directoryFeature = async (operator: Operator): Promise<boolean | null> => {
+    const session = SessionResponseSchema.parse(
+      await (await operator.fetch('/api/session')).json(),
+    );
+    return session.authenticated ? session.features.directory : null;
+  };
+
+  it('says directory in the session only while the switch is on', async () => {
+    expect(await directoryFeature(await signIn(on, org))).toBe(true);
+    expect(await directoryFeature(await signIn(off, org))).toBe(false);
+  });
+
+  it('refuses to create a directory while it is off, writing nothing, and leaves the other types and stored directories alone', async () => {
+    const stored = await createApp(await signIn(on, org), DIRECTORY, 'Made while on');
+    const operator = await signIn(off, org);
+    const auditBefore = (await auditEvents(operator)).length;
+
+    const refused = await operator.fetch('/api/apps', {
+      method: 'POST',
+      json: { name: 'Made while off', content: DIRECTORY },
+    });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as ErrorBody;
+    expect(body.error.code).toBe('conflict');
+    const list = AppListResponseSchema.parse(await (await operator.fetch('/api/apps')).json());
+    expect(list.items.map((a) => a.name)).toEqual(['Made while on']);
+    // A business-rule refusal writes no audit row (D3).
+    expect((await auditEvents(operator)).length).toBe(auditBefore);
+
+    // Every other type is still created.
+    await createApp(operator, CLOCK, 'Clock while off');
+    // A directory already stored is still edited and deleted.
+    const patched = await operator.fetch(`/api/apps/${stored.id}`, {
+      method: 'PATCH',
+      json: { name: 'Renamed while off' },
+    });
+    expect(patched.status).toBe(200);
+    expect((await operator.fetch(`/api/apps/${stored.id}`, { method: 'DELETE' })).status).toBe(204);
+  });
+
+  it('refuses a playlist save that adds a directory while it is off, keeps one already held, and refuses a copy', async () => {
+    const maker = await signIn(on, org);
+    const held = await createApp(maker, DIRECTORY, 'Held directory');
+    const spare = await createApp(maker, DIRECTORY, 'Never in the playlist');
+    const clock = await createApp(maker, CLOCK, 'Held clock');
+    const playlistId = await createPlaylist(maker, 'Held playlist', [
+      appItem(held.id, 60),
+      appItem(clock.id, 10),
+      appItem(held.id, 30),
+    ]);
+    const operator = await signIn(off, org);
+    const path = `/api/playlists/${playlistId}`;
+
+    // Held directory items may be kept, moved, retimed or removed.
+    const unchanged = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(held.id, 60), appItem(clock.id, 10), appItem(held.id, 30)],
+    });
+    expect(unchanged.status).toBe(200);
+    const moved = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(clock.id, 10), appItem(held.id, 45)],
+    });
+    expect(moved.status).toBe(200);
+
+    // None may be added: a second showing of the held one now, and one never held.
+    const more = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(clock.id, 10), appItem(held.id, 45), appItem(held.id, 20)],
+    });
+    expect(more.status).toBe(400);
+    expect(((await more.json()) as ErrorBody).error).toMatchObject({
+      code: 'validation_failed',
+      message:
+        'Directories are not switched on yet, so a directory cannot be added to a playlist: screens cannot show one until their player is updated.',
+      details: [
+        {
+          path: 'items[2]',
+          message: 'This directory cannot be added: directories are not switched on yet.',
+        },
+      ],
+    });
+    const another = await replaceDocument(operator, path, {
+      name: 'Held playlist',
+      items: [appItem(spare.id, 60), appItem(held.id, 45)],
+    });
+    expect(another.status).toBe(400);
+    expect(((await another.json()) as ErrorBody).error.details?.map((d) => d.path)).toEqual([
+      'items[0]',
+    ]);
+
+    // A copy would put the directory into a new playlist; an unknown id is still 404.
+    const copied = await operator.fetch(`${path}/duplicate`, { method: 'POST' });
+    expect(copied.status).toBe(409);
+    expect(((await copied.json()) as ErrorBody).error.code).toBe('conflict');
+    const unknown = await operator.fetch(`/api/playlists/${randomUUID()}/duplicate`, {
+      method: 'POST',
+    });
+    expect(unknown.status).toBe(404);
+
+    // Switched on, the same save and the copy go through.
+    const onAgain = await replaceDocument(maker, path, {
+      name: 'Held playlist',
+      items: [appItem(clock.id, 10), appItem(held.id, 45), appItem(spare.id, 20)],
+    });
+    expect(onAgain.status).toBe(200);
+    expect((await maker.fetch(`${path}/duplicate`, { method: 'POST' })).status).toBe(201);
+  });
+
+  it('refuses publish, the plan and push of a directory while it is off, and publishes once it is on', async () => {
+    const maker = await signIn(on, org);
+    const directory = await createApp(maker, DIRECTORY, 'Lobby directory');
+    const clock = await createApp(maker, CLOCK, 'Lobby clock');
+    const playlistId = await createPlaylist(maker, 'Lobby loop', [
+      appItem(clock.id, 10),
+      appItem(directory.id, 60),
+    ]);
+    const display = await createDisplay(maker, org, 'Lobby screen');
+    await assignPlaylist(maker, display.id, playlistId);
+    const sentence =
+      'Item 2 is a directory, and directories are not switched on yet: screens cannot show one until their player is updated.';
+
+    const operator = await signIn(off, org);
+    const published = await operator.fetch(`/api/playlists/${playlistId}/publish`, {
+      method: 'POST',
+      headers: { 'idempotency-key': randomUUID() },
+      json: { displayId: display.id },
+    });
+    expect(published.status).toBe(422);
+    expect(((await published.json()) as { error: unknown }).error).toMatchObject({
+      code: 'publication_rejected',
+      message: sentence,
+      details: [{ path: 'items[1]', message: sentence, code: 'directory_not_enabled' }],
+    });
+    const plan = PushPlanResponseSchema.parse(await (await operator.fetch('/api/push')).json());
+    expect(plan.items.find((row) => row.display.id === display.id)).toMatchObject({
+      state: 'blocked',
+      issues: [{ code: 'directory_not_enabled' }],
+    });
+    const refused = PushResponseSchema.parse(await (await push(operator, [display.id])).json());
+    expect(refused.results).toMatchObject([
+      { outcome: 'rejected', publicationId: null, issues: [{ code: 'directory_not_enabled' }] },
+    ]);
+    expect(await desiredPublicationId(operator, display.id)).toBeNull();
+    // Audited as every publish refusal is: one failure row per attempt, with the code.
+    const rejected = (await auditEvents(operator)).filter(
+      (e) => e.action === 'publication.create' && e.objectId === playlistId,
+    );
+    expect(rejected.map((e) => [e.result, e.detail])).toEqual([
+      ['failure', { displayId: display.id, reasons: ['directory_not_enabled'], via: 'push' }],
+      ['failure', { displayId: display.id, reasons: ['directory_not_enabled'], via: 'publish' }],
+    ]);
+
+    const pushed = PushResponseSchema.parse(await (await push(maker, [display.id])).json());
+    expect(pushed.results).toMatchObject([{ outcome: 'published' }]);
+    expect(await desiredPublicationId(maker, display.id)).not.toBeNull();
   });
 });

@@ -397,6 +397,11 @@ export const PUBLISH_REJECTION_CODES = [
   'wayfinding_place_hidden',
   'wayfinding_link_unavailable',
   'wayfinding_in_two_zones',
+  // The built manifest is over the database's cap (CMS-142, Q11 a; measured before the insert).
+  'manifest_too_large',
+  // A directory (CMS-142) while DIRECTORY_APPS_ENABLED is off: no released player reads manifest
+  // version 7 yet.
+  'directory_not_enabled',
   // The organisation is in try-out or its licences have ended (docs/licence-phase-1-build-spec.md
   // section 6.3): the one issue of every screen it publishes or pushes to, decided before the
   // content is checked.

@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 144
+next_id: 147
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -49,7 +49,7 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
 | CMS-129 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | proposed | - | 20 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | proposed | - | 21 Dec |
-| CMS-143 | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | proposed | - | 21 Dec |
+| CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
 
 ## To do
 
@@ -76,7 +76,6 @@ None.
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
-| CMS-142 | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | Michael 21 Dec | - | 21 Dec |
 
 ## In review
 
@@ -86,11 +85,15 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
+| CMS-144 | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | Michael 22 Dec | #261 | 22 Dec |
+| CMS-143 | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | Michael 22 Dec | #264 | 22 Dec |
+| CMS-145 | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | Michael 22 Dec | #266 | 22 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
 | CMS-141 | 21 Dec | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
 | CMS-140 | 21 Dec | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
 | CMS-139 | 21 Dec | SAST: cross-module SQL text that tinnox/sql-fragments misses (forged SqlFragment, query off its handle), SAST plan Phase 1 step 5 | #255 |
@@ -132,8 +135,6 @@ None.
 | CMS-44 | 9 Dec | T2 9 Dec: 20 of 20 power cuts started by themselves on Pi 5 (27 W PSU, bootloader 11 May); CM5 power-on stays with step 17 | #147 |
 | CMS-16 | 9 Dec | Playback report (stage C): what each screen played and when, from player reports | #144 |
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
-| CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
-| CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
 
 ## Parked
 
@@ -161,17 +162,6 @@ from: CMS-1
 
 **Notes**
 - 29 Nov: From the poteto group D review (29 Nov): small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice. axe also cannot decide contrast on some scans; see plan section 6.5.
-
-### CMS-14
-
-**Notes**
-- 6 Dec: Michael decided the design (DEC-40, docs/portal-v2/stage-c-emergency.md): A is option b, Admin and Owner only; B to G as recommended.
-- 6 Dec: B to G: text only, expiry required (24 hour maximum), heartbeat reply now and push with CMS-38, shows outside working hours, no stored message on restart, no staff trigger.
-- 7 Dec: Built and merged: design (PR 110), steps 1 to 8 (PRs 111 to 118). Not deployed to the test site.
-- 7 Dec: Delegated call, to review: an acknowledgement is accepted only up to 10 minutes after a message ended.
-- 7 Dec: Delegated calls, to review: a sender's repeated request returns the first message; another member reusing its key gets 409; a limit refusal is audited as denied.
-- 7 Dec: Delegated calls, to review: e-mail times are in UTC; no e-mail on expiry.
-- 7 Dec: Michael accepted residual RES-119 explicitly ("Accept RES-119"); the register already records it under decision A of DEC-40.
 
 ### CMS-16
 
@@ -221,17 +211,6 @@ from: CMS-13
 - 19 Nov: Needs the production sign-in service (A3), an e-mail service and a payment provider. Reverses DEC-27 (no self-serve sign-up in release 1) for a later release. See DEC-35.
 - 19 Nov: Placeholder only (Michael, 19 Nov: no clear info yet). Unknown: pricing and plans, payment provider, trial or not, what a new sign-up gets.
 - 16 Dec: Design written: docs/self-serve-signup-and-billing-design.md (on its way to main under CMS-98). Stripe is the only payment provider; the free trial is deferred. The work is split into the Open sign-up cards CMS-98 to CMS-108
-
-### CMS-25
-from: CMS-23
-
-**Notes**
-- 22 Nov: Closes with the adoption plan's steps: LYX-05 in step 3, LYX-04 in step 11, LYX-03 in step 29, LYX-01 and LYX-02 in step 38 (decision D18 of the plan). LYX-01 is a Medium player defect; it can be fixed alone with its unit test if it should not wait for step 38.
-- 23 Nov: LYX-04 and LYX-05 are fixed in pull request 37 (poteto steps 11 and 3). Still open: LYX-03 (step 29), LYX-01 and LYX-02 (step 38).
-- 7 Dec: Correction to the evidence: LYX-03 was fixed in PR 43 (step 29), not PR 62.
-
-**Evidence**
-No work left: all five were already fixed with tests on main. LYX-04, LYX-05 in PR 37; LYX-03 in PR 62 (step 29); LYX-01, LYX-02 in PR 63 (step 38). Adoption plan section 5 records it.
 
 ### CMS-27
 from: CMS-23
@@ -609,6 +588,8 @@ from: CMS-112
 **Notes**
 - 21 Dec: Step 3.1, first part (manifest version 7, the wayfinding item, migration 0030, the backup check for maps) is up for review as PR 256 with two Opus reviews and their fixes; not merged. Second part (app routes, push, player file routes) not started.
 - 21 Dec: PR 256 (step 3.1 first part) is merged. The second part's first slice (the Wayfinding app's five routes) is up for review as PR 259 with its Opus review and fixes; not merged. Next: playlists that take the app, the push, the player's file routes.
+- 22 Dec: PR 259 (the Wayfinding app's routes) is merged. Step 3.1's last slice (a playlist takes a map, the push writes it into manifest version 7, the player downloads it; maps in one zone of a layout, Michael 22 Dec) is up for review as PR 262 with its Opus review and fixes; not merged.
+- 22 Dec: PR 265 (step 3.2) is open: prepareWayfindingScreenV2 in packages/domain, renderWayfinding in packages/app-render (contracts only, plan 6.9), the portal preview component, and record 14.21. Fable reviews how map text reaches the page.
 
 ### CMS-118
 from: CMS-112
@@ -729,5 +710,19 @@ On the pull request Semantic SAST ran tinnox/storage-path clean on the real code
 **Evidence**
 The test reads the job's start from the worker's marker; its mutation was recorded again and fails with the timer off; every check green
 
+### CMS-142
+
+**Evidence**
+PR #263 merged 22 Dec; migration 0031_directory_app on main; off in production behind DIRECTORY_APPS_ENABLED until players read v7
+
 ### CMS-143
 due: 4 Jan 2027
+
+**Notes**
+- 22 Dec: Merged: Semantic SAST is a job of ci.yml that Deploy's guard requires, controls S20.1 to S20.6. Left: add Semantic SAST to the required checks of the ruleset on main, so a merge waits on it too.
+
+### CMS-145
+from: CMS-144
+
+### CMS-146
+from: CMS-142

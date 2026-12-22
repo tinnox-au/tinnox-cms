@@ -8,6 +8,7 @@ import {
 } from '@tinnox/contracts';
 import {
   isAppDraftItem,
+  isDirectoryRecord,
   isDocumentDraftItem,
   isWayfindingAppRecord,
   isWebPageRecord,
@@ -45,6 +46,12 @@ export interface ValidatePlaylistOptions {
    * item is refused (`web_pages_not_enabled`).
    */
   readonly webPagesEnabled?: boolean;
+  /**
+   * 'publish' only: whether directories are switched on for this environment
+   * (DIRECTORY_APPS_ENABLED, CMS-142): no released player reads the manifest version a directory
+   * needs. Absent or false: every directory item is refused (`directory_not_enabled`).
+   */
+  readonly directoryEnabled?: boolean;
 }
 
 /**
@@ -357,6 +364,16 @@ export function validatePlaylist(
         // What the app names was judged when its row was loaded; a save of the playlist judges
         // none of it, so a playlist may hold a map whose link was revoked until it is pushed.
         issues.push(wayfindingIssue(index, app.resolved.problem));
+      } else if (
+        options.mode === 'publish' &&
+        isDirectoryRecord(app) &&
+        options.directoryEnabled !== true
+      ) {
+        issues.push({
+          index,
+          code: 'directory_not_enabled',
+          message: `Item ${n} is a directory, and directories are not switched on yet: screens cannot show one until their player is updated.`,
+        });
       }
       return;
     }
@@ -439,11 +456,13 @@ export function buildPublicationDraft(
   limits: Limits,
   playback: PlaybackOptions,
   webPages: { readonly enabled: boolean } = { enabled: false },
+  directoryEnabled = false,
 ): DraftResult {
   const issues = validatePlaylist(items, mediaById, appsById, limits, {
     mode: 'publish',
     shuffle: playback.shuffle,
     webPagesEnabled: webPages.enabled,
+    directoryEnabled,
   });
   if (issues.length > 0) return { ok: false, issues };
 

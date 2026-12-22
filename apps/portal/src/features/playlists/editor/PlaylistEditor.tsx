@@ -79,6 +79,8 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const { limits, features } = useSession();
   // Web pages are offered only while the organisation's switch is on (CMS-18 section 4.2).
   const webPagesOn = features.webPages;
+  // Directories likewise only while their switch is on (CMS-142); a held one stays in the list.
+  const directoryOn = features.directory;
   const toast = useToast();
   const push = usePush();
   const readOnly = !useCanAtMount('content.write');
@@ -136,7 +138,13 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
       ),
     [media.state],
   );
-  const loadApps = useCallback((signal: AbortSignal) => api.listApps(signal), []);
+  const loadApps = useCallback(
+    async (signal: AbortSignal) => {
+      const list = await api.listApps(signal);
+      return directoryOn ? list : list.filter((one) => one.content.type !== 'directory');
+    },
+    [directoryOn],
+  );
   const apps = useLoad(loadApps);
   const loadWebPages = useCallback(
     (signal: AbortSignal) =>

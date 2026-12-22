@@ -580,18 +580,22 @@ describe('the two switches (section 4.2)', () => {
     expect(await features(await signIn(on, enabled))).toEqual({
       webPages: true,
       wayfinding: false,
+      directory: false,
     });
     expect(await features(await signIn(on, disabled))).toEqual({
       webPages: false,
       wayfinding: false,
+      directory: false,
     });
     expect(await features(await signIn(off, enabled))).toEqual({
       webPages: false,
       wayfinding: false,
+      directory: false,
     });
     expect(await features(await signIn(off, disabled))).toEqual({
       webPages: false,
       wayfinding: false,
+      directory: false,
     });
   });
 

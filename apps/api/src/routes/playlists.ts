@@ -35,13 +35,14 @@ import { readOrg, unaudited, type OrgReadTx } from '@tinnox/db';
 import {
   draftMediaId,
   isAppDraftItem,
+  isDirectoryRecord,
   isDocumentDraftItem,
   isWayfindingAppRecord,
   isWebPageRecord,
   validatePlaylist,
 } from '@tinnox/domain';
 import type { FastifyInstance } from 'fastify';
-import { APP_COLUMNS, toAppDto, type AppRow } from '../app-rows.ts';
+import { APP_COLUMNS, directoriesOff, toAppDto, type AppRow } from '../app-rows.ts';
 import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
@@ -105,6 +106,11 @@ const MAX_WEB_ITEM_DETAILS = 50;
 const MAP_ITEMS_REFUSED =
   'Wayfinding is not switched on for this organisation, so no map can be added to a playlist. Ask TINNOX to turn it on.';
 const MAP_ITEM_REFUSED = 'This item is a map, and wayfinding is not switched on.';
+/** A playlist save that adds a directory while DIRECTORY_APPS_ENABLED is off (CMS-142). */
+const DIRECTORY_ITEMS_REFUSED =
+  'Directories are not switched on yet, so a directory cannot be added to a playlist: screens cannot show one until their player is updated.';
+const DIRECTORY_ITEM_REFUSED =
+  'This directory cannot be added: directories are not switched on yet.';
 
 /**
  * A publish: a file of the playlist, or the playlist the display is given, went away between
@@ -525,6 +531,30 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             });
           }
         }
+        // The directory switch (CMS-142), by the same rule: with it off, a save may hold each
+        // directory at most as often as the stored playlist does, and none can be added.
+        const directoryIds = [...appsById.values()].filter(isDirectoryRecord).map((r) => r.id);
+        if (directoryIds.length > 0 && !ctx.config.directoryAppsEnabled) {
+          const held = await tx.query<{ app_id: string; n: string }>(
+            `SELECT app_id, count(*) AS n FROM playlist_item
+             WHERE playlist_id = $1 AND org_id = app_org_id() AND app_id = ANY($2::uuid[])
+             GROUP BY app_id`,
+            [id, directoryIds],
+          );
+          const allowance = new Map(held.rows.map((row) => [row.app_id, bigintToNumber(row.n)]));
+          const added: { path: string; message: string }[] = [];
+          items.forEach((item, index) => {
+            if (!isAppDraftItem(item) || !directoryIds.includes(item.appId)) return;
+            const left = allowance.get(item.appId) ?? 0;
+            if (left > 0) allowance.set(item.appId, left - 1);
+            else added.push({ path: `items[${index}]`, message: DIRECTORY_ITEM_REFUSED });
+          });
+          if (added.length > 0) {
+            throw new HttpError('validation_failed', DIRECTORY_ITEMS_REFUSED, {
+              details: added.slice(0, MAX_WEB_ITEM_DETAILS),
+            });
+          }
+        }
 
         await tx.query(
           'DELETE FROM playlist_item WHERE playlist_id = $1 AND org_id = app_org_id()',
@@ -642,6 +672,20 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             'conflict',
             'This playlist holds a map, and wayfinding is not switched on for this organisation, so it cannot be copied. Ask TINNOX to turn it on.',
           );
+        }
+        // A copy would add directories while their switch is off (CMS-142); also after the lookup.
+        if (!ctx.config.directoryAppsEnabled) {
+          const holdsDirectory = await tx.query(
+            `SELECT 1 FROM playlist_item i
+             JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
+             WHERE i.playlist_id = $1 AND i.org_id = app_org_id() AND a.type = 'directory' LIMIT 1`,
+            [id],
+          );
+          if (holdsDirectory.rows.length > 0) {
+            throw directoriesOff(
+              'This playlist holds a directory, and directories are not switched on yet, so it cannot be copied.',
+            );
+          }
         }
         const inserted = await tx.query<{ id: string }>(
           `INSERT INTO playlist (org_id, name, description, transition, shuffle)
@@ -911,6 +955,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             membershipId: session.membershipId,
             via: 'publish',
           });
+          if (!made.value.ok) {
+            return { value: refuse(publicationRejected(made.value.issues)), audit: made.audit };
+          }
           // With a schedule or a layout assigned the playlist column is null, so the row matches.
           await tx.query(
             `UPDATE display
@@ -921,7 +968,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             [displayId, playlistId],
           );
           return {
-            value: accept({ response: toPublishResponse(made.value, false), created: true }),
+            value: accept({ response: toPublishResponse(made.value.row, false), created: true }),
             audit: made.audit,
           };
         },

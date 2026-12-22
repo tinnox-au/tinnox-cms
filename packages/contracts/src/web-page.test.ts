@@ -221,16 +221,24 @@ describe('web page settings and shapes', () => {
     expect(WebPageDtoSchema.safeParse({ ...dto, settings: {} }).success).toBe(false);
   });
 
-  it('tells the portal whether web pages and wayfinding are on, and nothing else', () => {
+  it('tells the portal whether web pages, wayfinding and directories are on, and nothing else', () => {
+    expect(
+      SessionFeaturesSchema.safeParse({ webPages: true, wayfinding: false, directory: true })
+        .success,
+    ).toBe(true);
     expect(SessionFeaturesSchema.safeParse({ webPages: true, wayfinding: false }).success).toBe(
-      true,
+      false,
     );
     expect(SessionFeaturesSchema.safeParse({}).success).toBe(false);
     expect(SessionFeaturesSchema.safeParse({ webPages: true }).success).toBe(false);
     expect(SessionFeaturesSchema.safeParse({ wayfinding: true }).success).toBe(false);
     expect(
-      SessionFeaturesSchema.safeParse({ webPages: false, wayfinding: false, documents: true })
-        .success,
+      SessionFeaturesSchema.safeParse({
+        webPages: false,
+        wayfinding: false,
+        directory: false,
+        documents: true,
+      }).success,
     ).toBe(false);
   });
 });

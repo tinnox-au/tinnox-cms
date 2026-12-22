@@ -130,6 +130,11 @@ export function isWayfindingAppRecord(record: AppRecord): record is WayfindingAp
   return 'wayfinding' in record;
 }
 
+/** A directory (CMS-142): a built-in app that needs manifest version 7. */
+export function isDirectoryRecord(record: AppRecord): boolean {
+  return 'content' in record && record.content.type === 'directory';
+}
+
 export interface DraftMediaItem {
   readonly mediaId: string;
   readonly durationMs: number | null;

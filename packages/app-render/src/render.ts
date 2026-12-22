@@ -6,7 +6,9 @@ import type {
   QrSettings,
   TickerSettings,
 } from '@tinnox/contracts';
-import { fitText } from './fit.ts';
+import { directory } from './directory.ts';
+import { div, px, setStyles, svg } from './dom.ts';
+import { fitText, LINE_HEIGHT } from './fit.ts';
 import { qrPath } from './qr.ts';
 import { clockText, countdownText, dateText } from './text.ts';
 import { wallToEpoch } from './zone.ts';
@@ -19,6 +21,23 @@ export interface AppEnv {
   reducedMotion: boolean;
   /** Called when the text starts or stops overflowing (portal preview warning). */
   onOverflow?(overflowing: boolean): void;
+  /**
+   * Portal preview only, for its page buttons and its note on long names: a directory's pages
+   * and the rows (from 0) whose name is drawn smaller than the rest or cut. Called after a layout
+   * when any of it changed. The player sets none. Each mount reports afresh, so a consumer that
+   * keeps the result in state must compare it by value or keep `content` stable, or it loops
+   * through remounts; and a remount drops a `setPage` override, which the preview re-applies.
+   */
+  onDirectoryLayout?(layout: DirectoryFit): void;
+}
+
+/** What a directory's layout tells the portal preview (`AppEnv.onDirectoryLayout`). */
+export interface DirectoryFit {
+  readonly pageCount: number;
+  /** Shrunk on their own to fit, and whole. */
+  readonly shrunkRows: readonly number[];
+  /** Cut with an ellipsis even at the floor. */
+  readonly cutRows: readonly number[];
 }
 
 export interface AppView {
@@ -28,19 +47,24 @@ export interface AppView {
   readonly ready: Promise<void>;
   /** Clears timers, cancels animations, disconnects observers. */
   dispose(): void;
+  /**
+   * Portal preview only: shows this page of a paged directory (from 0; past the last shows the
+   * last) from now on, in place of the clock's, without drawing the app again. Other types
+   * ignore it; the player never calls it.
+   */
+  setPage(page: number): void;
 }
 
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
-const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Character heights per second (stage-b.md section 14). */
 const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium: 3, fast: 4.5 };
 
-type Styles = Record<string, string>;
-
 /** The root's content box (inside its padding) and the sizes derived from its short side. */
-interface Box {
+export interface Box {
   width: number;
   height: number;
+  /** The root's own short side, padding included. */
+  short: number;
   /** Readability floor for any font size. */
   min: number;
   /**
@@ -52,7 +76,7 @@ interface Box {
   gap: number;
 }
 
-interface Ctx {
+export interface Ctx {
   readonly env: AppEnv;
   /** Lays the app out again, for example after its text changed length. */
   refit(): void;
@@ -61,22 +85,11 @@ interface Ctx {
 }
 
 /** A drawn app: `layout` sizes it for the box and returns true when text overflows. */
-interface Drawn {
+export interface Drawn {
   layout(box: Box): boolean;
   dispose?(): void;
-}
-
-const px = (n: number): string => `${String(n)}px`;
-
-function setStyles(el: HTMLElement | SVGElement, styles: Styles): void {
-  for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value);
-}
-
-function div(styles: Styles, text?: string): HTMLDivElement {
-  const el = document.createElement('div');
-  setStyles(el, styles);
-  if (text !== undefined) el.textContent = text;
-  return el;
+  /** See `AppView.setPage`. */
+  setPage?(page: number): void;
 }
 
 /** A centred column filling the root's content box; the box text is fitted against. */
@@ -264,15 +277,6 @@ function ticker(root: HTMLElement, s: TickerSettings, ctx: Ctx): Drawn {
   };
 }
 
-function svg<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string>,
-): SVGElementTagNameMap[K] {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
-  return el;
-}
-
 function qr(root: HTMLElement, s: QrSettings): Drawn {
   const { size, d } = qrPath(s.content);
   const outer = String(size + 8);
@@ -345,6 +349,8 @@ function build(root: HTMLElement, content: AppContent, ctx: Ctx): Drawn {
       return qr(root, content.settings);
     case 'text':
       return textBlock(root, content.settings.heading, content.settings.body);
+    case 'directory':
+      return directory(root, content.settings, ctx);
   }
 }
 
@@ -364,7 +370,7 @@ export function renderApp(content: AppContent, env: AppEnv): AppView {
     color: textColour,
     'font-family': FONT,
     'font-weight': '700',
-    'line-height': '1.15',
+    'line-height': String(LINE_HEIGHT),
     'font-variant-numeric': 'tabular-nums',
   });
   let box: Box | null = null;
@@ -408,6 +414,7 @@ export function renderApp(content: AppContent, env: AppEnv): AppView {
     box = {
       width: width - 2 * gap,
       height: height - 2 * gap,
+      short,
       min: short / 12,
       last: short / 24,
       gap,
@@ -425,6 +432,9 @@ export function renderApp(content: AppContent, env: AppEnv): AppView {
       clearTimeout(timer);
       observer.disconnect();
       drawn.dispose?.();
+    },
+    setPage(page) {
+      if (!disposed) drawn.setPage?.(page);
     },
   };
 }

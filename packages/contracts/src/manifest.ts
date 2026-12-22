@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { AppContentSchema } from './app.ts';
+import {
+  AppContentSchema,
+  ClockSettingsSchema,
+  CountdownSettingsSchema,
+  DateSettingsSchema,
+  QrSettingsSchema,
+  TextSettingsSchema,
+  TickerSettingsSchema,
+} from './app.ts';
 import {
   CanvasSchema,
   contentRectProblem,
@@ -184,22 +192,47 @@ const manifestV2Object = manifestV1Object
 export const ManifestV2Schema = manifestV2Object.superRefine(checkManifestV2Body);
 export type ManifestV2 = z.infer<typeof ManifestV2Schema>;
 
+const manifestAppItemFields = {
+  kind: z.literal('app'),
+  appId: AppIdSchema,
+  durationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs),
+};
+
 /**
  * A built-in app in the play list. Carries a copy of the app's content, not a
  * reference, so the player needs nothing else. No `assetId` on purpose: an app
- * is not media and never gets a download URL.
+ * is not media and never gets a download URL. Its content is every app type of today
+ * (`AppContentSchema`), so it is the item of the newest version only; versions 3 to 6 have
+ * `ManifestAppItemV3Schema`.
  */
 export const ManifestAppItemSchema = z
-  .object({
-    kind: z.literal('app'),
-    appId: AppIdSchema,
-    durationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs),
-    content: AppContentSchema,
-  })
+  .object({ ...manifestAppItemFields, content: AppContentSchema })
   .strict();
 export type ManifestAppItem = z.infer<typeof ManifestAppItemSchema>;
 
-export const ManifestItemV3Schema = z.union([ManifestAssetV2Schema, ManifestAppItemSchema]);
+/**
+ * What an app item of versions 3 to 6 shows: the six app types those versions were released
+ * with. Frozen, and written out so that a type added to `AppContentSchema` does not reach a
+ * version whose released players refuse it as `malformed`; a new type is a new manifest
+ * version. Held by manifest-frozen-apps.test.ts. The settings schemas are shared with
+ * `AppContentSchema`: a change to one of those six is a change to these versions.
+ */
+export const ManifestAppContentV3Schema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('clock'), settings: ClockSettingsSchema }).strict(),
+  z.object({ type: z.literal('date'), settings: DateSettingsSchema }).strict(),
+  z.object({ type: z.literal('countdown'), settings: CountdownSettingsSchema }).strict(),
+  z.object({ type: z.literal('ticker'), settings: TickerSettingsSchema }).strict(),
+  z.object({ type: z.literal('qr'), settings: QrSettingsSchema }).strict(),
+  z.object({ type: z.literal('text'), settings: TextSettingsSchema }).strict(),
+]);
+
+/** The app item of versions 3 to 6, and of a player's stored record. Frozen. */
+export const ManifestAppItemV3Schema = z
+  .object({ ...manifestAppItemFields, content: ManifestAppContentV3Schema })
+  .strict();
+export type ManifestAppItemV3 = z.infer<typeof ManifestAppItemV3Schema>;
+
+export const ManifestItemV3Schema = z.union([ManifestAssetV2Schema, ManifestAppItemV3Schema]);
 export type ManifestItemV3 = z.infer<typeof ManifestItemV3Schema>;
 
 /**
@@ -434,7 +467,7 @@ export type ManifestWebItem = z.infer<typeof ManifestWebItemSchema>;
 
 export const ManifestItemV6Schema = z.union([
   ManifestAssetV2Schema,
-  ManifestAppItemSchema,
+  ManifestAppItemV3Schema,
   ManifestWebItemSchema,
 ]);
 export type ManifestItemV6 = z.infer<typeof ManifestItemV6Schema>;
@@ -492,8 +525,9 @@ export type ManifestItemV7 = z.infer<typeof ManifestItemV7Schema>;
 
 /**
  * Manifest version 7 (docs/wayfinding-plan.md section 6.5): version 6 with one more item kind,
- * `wayfinding`, a map drawn by the screen (./wayfinding-screen.ts). Written exactly when an item
- * of the publication is a wayfinding item; every other screen keeps getting versions 1 to 6. A
+ * `wayfinding`, a map drawn by the screen (./wayfinding-screen.ts), and one more app type,
+ * `directory` (CMS-142, ./directory.ts). Written exactly when an item of the publication is a
+ * wayfinding item or a directory app; every other screen keeps getting versions 1 to 6. A
  * released player that does not know 7 reports `manifest_unsupported_version` and keeps its last
  * content.
  */

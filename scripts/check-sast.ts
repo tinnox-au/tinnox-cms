@@ -2,7 +2,7 @@
 // step 2): holds the SARIF file of a targeted CodeQL run against docs/security/sast-baseline.json
 // and exits 1 on a result with no entry, an entry past its date or matching nothing, a CodeQL
 // error or warning, a rule of .github/codeql/targeted.yml that did not run, or no SARIF file.
-// .github/workflows/sast.yml runs it after the targeted analysis.
+// The Semantic SAST job of .github/workflows/ci.yml runs it after the targeted analysis.
 //   npm run check:sast -- <file.sarif>
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
