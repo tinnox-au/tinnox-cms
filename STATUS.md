@@ -746,6 +746,9 @@ from: CMS-145
 ### CMS-148
 from: CMS-143
 
+**Notes**
+- 22 Dec: 22 Dec: PR #269 fixes alerts 1 (js/redos) and 29 (js/remote-property-injection); the other 27 are dismissed in code scanning with a reason each; none promoted. Alerts 1 and 29 close on the first discovery run on main after the merge.
+
 ### CMS-149
 from: CMS-147
 
