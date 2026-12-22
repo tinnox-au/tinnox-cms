@@ -425,6 +425,11 @@ function whole(width: number, height: number): CanvasPreviewShape {
   return { canvas: { width, height }, contentRect: null, contentRectOutOfBounds: false };
 }
 
+/** A screen as "Preview on" names it: "Lobby · 192 × 96". */
+export function screenShapeLabel(display: Pick<DisplayDto, 'name' | 'canvas'>): string {
+  return `${display.name} · ${String(display.canvas.width)} × ${String(display.canvas.height)}`;
+}
+
 /** The "Preview on" choices: landscape, portrait and square full HD, then each screen with its content rectangle. */
 export function previewShapes(
   displays: readonly Pick<DisplayDto, 'id' | 'name' | 'canvas' | 'contentRect'>[],
@@ -435,7 +440,7 @@ export function previewShapes(
     { value: 'square', label: 'Square 1080 × 1080', shape: whole(1080, 1080) },
     ...displays.map((display) => ({
       value: display.id,
-      label: `${display.name} · ${String(display.canvas.width)} × ${String(display.canvas.height)}`,
+      label: screenShapeLabel(display),
       shape: shapeOfDisplay(display),
     })),
   ];

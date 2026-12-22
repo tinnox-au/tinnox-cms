@@ -20,6 +20,7 @@ import {
   type Rect,
 } from '@tinnox/contracts';
 import { effectiveContentRect, zoneRect } from '@tinnox/domain';
+import { screenShapeLabel } from './apps.ts';
 import type { CanvasPreviewShape } from './displayForm.ts';
 import {
   boxOfEdges,
@@ -661,11 +662,11 @@ export function zoneAnnouncement(label: string, box: LayoutBox): string {
   return `${label}: left ${percentText(box.x)} %, right ${percentText(box.x + box.width)} %, top ${percentText(box.y)} %, bottom ${percentText(box.y + box.height)} %.`;
 }
 
-/** The content areas of the screens that use this layout, for `leastSize`. A content rectangle outside its canvas counts as the whole canvas. */
-export function assignedAreas(
-  displays: readonly Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>[],
+/** The screens that use this layout, in order, each with its shape. A content rectangle outside its canvas counts as the whole canvas. */
+function assignedShapes<D extends Pick<DisplayDto, 'canvas' | 'contentRect' | 'assignedLayout'>>(
+  displays: readonly D[],
   layoutId: string,
-): readonly NamedArea[] {
+): readonly { readonly display: D; readonly shape: CanvasPreviewShape }[] {
   return displays.flatMap((display) => {
     if (display.assignedLayout?.id !== layoutId) return [];
     const rect = display.contentRect;
@@ -674,9 +675,63 @@ export function assignedAreas(
       rect.x + rect.width <= display.canvas.width &&
       rect.y + rect.height <= display.canvas.height;
     return [
-      { label: display.name, area: effectiveContentRect(display.canvas, fits ? rect : null) },
+      {
+        display,
+        shape: {
+          canvas: display.canvas,
+          contentRect: fits ? rect : null,
+          contentRectOutOfBounds: false,
+        },
+      },
     ];
   });
+}
+
+/** The content areas of the screens that use this layout, for `leastSize`. */
+export function assignedAreas(
+  displays: readonly Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>[],
+  layoutId: string,
+): readonly NamedArea[] {
+  return assignedShapes(displays, layoutId).map(({ display, shape }) => ({
+    label: display.name,
+    area: effectiveContentRect(shape.canvas, shape.contentRect),
+  }));
+}
+
+/** A zone under 16 px on a screen that uses the layout: "Lobby · 192 × 96", "Band", its pixels. */
+export interface ScreenZoneWarning {
+  readonly screen: string;
+  readonly label: string;
+  readonly rect: Rect;
+}
+
+/**
+ * Each zone that is too small on a screen that uses this layout, by the rule and rounding of
+ * `zoneSizes`, screen by screen in the displays' order. `boxes` and `labels` by zone; a zone
+ * whose edges do not read (null) is left out.
+ */
+export function assignedScreenWarnings(
+  displays: readonly Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>[],
+  layoutId: string,
+  boxes: readonly (LayoutBox | null)[],
+  labels: readonly string[],
+): readonly ScreenZoneWarning[] {
+  return assignedShapes(displays, layoutId).flatMap(({ display, shape }) =>
+    boxes.flatMap((box, index) => {
+      const size = box === null ? undefined : zoneSizes(shape, [box])[0];
+      return size?.tooSmall === true
+        ? [{ screen: screenShapeLabel(display), label: labels[index] ?? '', rect: size.rect }]
+        : [];
+    }),
+  );
+}
+
+/** The "Preview on" value the editor opens on: the first screen that uses this layout, otherwise Landscape. */
+export function defaultShapeValue(
+  displays: readonly Pick<DisplayDto, 'id' | 'assignedLayout'>[],
+  layoutId: string,
+): string {
+  return displays.find((display) => display.assignedLayout?.id === layoutId)?.id ?? 'landscape';
 }
 
 // ---------------------------------------------------------------------------
