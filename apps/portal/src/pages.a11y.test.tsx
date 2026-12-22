@@ -23,9 +23,10 @@ import {
   expectPhoneWidth,
   usePortalDocument,
 } from './a11y.test-support.ts';
-import { apiClient } from './api/index.ts';
+import { api, apiClient } from './api/index.ts';
 import { routes } from './App.tsx';
 import {
+  DIRECTORY_PAGE_SCANS,
   LICENCE_SCANS,
   MID_WIDTH,
   MID_WIDTH_PAGES,
@@ -40,7 +41,7 @@ import {
 } from './pageScans.test-support.tsx';
 import { expectSelectionBarFits, PHONE_WIDTH } from './ui/selectionBar.test-support.ts';
 import { BUILD_META_NAME } from './lib/buildId.ts';
-import { ID } from './lib/mediaLibrary.test-support.ts';
+import { app, ID } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES } from './routes.manifest.ts';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
@@ -265,6 +266,32 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
           `page ${scan.name} (${scheme})`,
           scan.dialogOpen === true ? { dialogOpen: true } : {},
         );
+      });
+    }
+  }
+
+  // Card CMS-142: the app editor with a Directory open, a paged one and the read-only table.
+  for (const scheme of SCHEMES) {
+    for (const scan of DIRECTORY_PAGE_SCANS) {
+      it(`${scan.name} (${scheme})`, async () => {
+        await emulateColorScheme(scheme);
+        vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor(scan.role));
+        vi.mocked(api.getApp).mockResolvedValue(
+          app(1, {
+            name: 'Lobby directory',
+            content: { type: 'directory', settings: scan.settings },
+          }),
+        );
+        const screen = await render(
+          <SessionProvider>
+            <SignedIn at={`/apps/${ID(1)}`} />
+          </SessionProvider>,
+        );
+        const ready = scan.ready(screen);
+        for (const locator of Array.isArray(ready) ? ready : [ready]) {
+          await expect.element(locator).toBeInTheDocument();
+        }
+        await expectAccessible(`page ${scan.name} (${scheme})`);
       });
     }
   }

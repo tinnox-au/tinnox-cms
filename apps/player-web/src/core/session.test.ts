@@ -1,7 +1,7 @@
 import {
   isMediaItem,
   type Manifest,
-  type ManifestAppItem,
+  type ManifestAppItemV3,
   type ManifestItem,
 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +34,7 @@ const THREE = [
 ];
 
 /** A still that holds for an hour: only a wake moves a zone on before then. */
-const still = (): ManifestAppItem => makeAppItem(HOUR);
+const still = (): ManifestAppItemV3 => makeAppItem(HOUR);
 
 function publication(rects: readonly (typeof MAIN)[], id?: string): Manifest {
   return makeManifestV5(

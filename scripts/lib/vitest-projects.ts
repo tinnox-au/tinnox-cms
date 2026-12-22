@@ -53,6 +53,8 @@ export const VITEST_PROJECT_FILES: Readonly<Record<VitestProject, ProjectFiles>>
       'apps/player-web/src/**/*.browser.test.ts',
       // The map page's start-up needs a document (apps/wayfinding-web/src/app.browser.test.ts).
       'apps/wayfinding-web/src/**/*.browser.test.ts',
+      // The wayfinding screen's drawing needs a document and layout (packages/app-render).
+      'packages/app-render/src/**/*.browser.test.ts',
     ],
     // Vitest's default excludes, which name nothing under either directory.
     exclude: [],

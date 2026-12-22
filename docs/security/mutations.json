@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "1336490b72663882aa1e2d60106df415be091bcfcf8ebc281e38c8199094b028"
+      "failedOn": "2026-12-22",
+      "digest": "7420740bf6f58069dc9d7d023275272acae0dab5cedfc67d181308271d00474c"
     },
     {
       "id": "member-isolation-off",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "2e3bdae8f2f3d073923b5d1dfedaf5d17eb87b1f1ca6e705533cb28d031f2e90"
+      "failedOn": "2026-12-22",
+      "digest": "4d9a2e0aa0efd1ca3316e2975ef8fea0025ec6b2eff2f29c256abe0e01bcc3ee"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -2787,7 +2787,7 @@
       "change": "The app renderer writes text through innerHTML",
       "edits": [
         {
-          "file": "packages/app-render/src/render.ts",
+          "file": "packages/app-render/src/dom.ts",
           "find": "  if (text !== undefined) el.textContent = text;",
           "replace": "  if (text !== undefined) el.innerHTML = text;"
         }
@@ -2798,8 +2798,8 @@
           "title": "[B9.2] app-render build checks"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "5b5f6204716fa39dd5f695f1dac41d6134d8f75df1bb8c5556691e0c58be854b"
+      "failedOn": "2026-12-22",
+      "digest": "ddde666b34fe5a394994feace682cf65021a38650ad3ab5fdf73d5da456f123e"
     },
     {
       "id": "heartbeat-unknown-keys",
@@ -4809,8 +4809,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "d2e0f53081f3baf943ee297af56b1027c219ce015052dfbe210e33f9ec4daf38"
+      "failedOn": "2026-12-22",
+      "digest": "cb5f98058c31d3696fc634712cd8ab69752b0f97635f4ddc01c8224d1092c3f6"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4832,8 +4832,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "df1da24592a45c2ca7da02ce7862f14fbceb07c96c829fc6ea464d9ef4e499a7"
+      "failedOn": "2026-12-22",
+      "digest": "0defaa4733bf7681cc94cc66b02fc6a0eff21a9e3d81cd42cb007633726586f8"
     },
     {
       "id": "web-item-added-while-switched-off",

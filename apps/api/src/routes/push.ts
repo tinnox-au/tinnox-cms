@@ -69,7 +69,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.get(ROUTES.push, async (request): Promise<PushPlanResponse> => {
     const session = operatorOf(request);
     return readOrg(db, session.orgId, async (tx) => {
-      const assessments = await loadPushPlan(tx, ctx);
+      const assessments = await loadPushPlan(tx, ctx, request.log);
       return { items: assessments.map(toPlanRow), pendingCount: pendingCount(assessments) };
     });
   });
@@ -176,7 +176,14 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
           via: 'push',
         });
         return {
-          value: { displayId, outcome: 'published', publicationId: made.value.id, issues: [] },
+          value: made.value.ok
+            ? { displayId, outcome: 'published', publicationId: made.value.row.id, issues: [] }
+            : {
+                displayId,
+                outcome: 'rejected',
+                publicationId: null,
+                issues: issueDetails(made.value.issues),
+              },
           audit: made.audit,
         };
       },

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { FitMode, Manifest, ManifestAssetV1, ManifestV1 } from '@tinnox/contracts';
+import type {
+  DirectorySettings,
+  FitMode,
+  Manifest,
+  ManifestAssetV1,
+  ManifestV1,
+} from '@tinnox/contracts';
 import {
   EVERY_DAY,
   ID,
@@ -18,7 +24,12 @@ import {
 import { buildManifest, type PlanPublicationResult } from './manifest.ts';
 import { markPlanned, type PlannedPublication } from './planned.ts';
 import { buildPublicationDraft } from './playlist.ts';
-import { decidePushState, draftMatchesManifest, firstDraftManifestDifference } from './push.ts';
+import {
+  decidePushState,
+  draftMatchesManifest,
+  firstDraftManifestDifference,
+  sameJson,
+} from './push.ts';
 import type {
   AppRecord,
   DisplayTarget,
@@ -816,5 +827,90 @@ describe('decidePushState', () => {
     expect(decidePushState({ plan: ok(otherPlaylist), currentManifest: publishedManifest() })).toBe(
       'changes',
     );
+  });
+});
+
+describe('sameJson, the comparison of app settings', () => {
+  /** A directory's settings (CMS-142): objects in an array, arrays in an array, and numbers. */
+  const board: DirectorySettings = {
+    title: 'CARLOW HOUSE',
+    columns: [
+      { kind: 'arrow', header: '' },
+      { kind: 'text', header: 'LVL' },
+      { kind: 'text', header: 'TENANTS' },
+    ],
+    rows: [
+      ['left', '2', 'Acme Pty Ltd'],
+      ['up', '12', 'Brightside Legal'],
+      ['right', 'G', 'Café Nero'],
+    ],
+    sort: 'manual',
+    textColour: '#ffffff',
+    backgroundColour: '#1a2b3c',
+    titleBarColour: '#000000',
+    titleTextColour: '#ffffff',
+    headerRowColour: '#334455',
+    headerTextColour: '#ffffff',
+    rowStripeColour: '#223344',
+    rowSlots: 26,
+    textSize: 'auto',
+    pageSeconds: 15,
+  };
+  /** Every object's keys in reverse order, at any depth, as a stored jsonb value may come back. */
+  const reversed = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(reversed)
+      : typeof value === 'object' && value !== null
+        ? Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([key, inner]) => [key, reversed(inner)]),
+          )
+        : value;
+  const changed = (change: Partial<DirectorySettings>): DirectorySettings => ({
+    ...board,
+    ...change,
+  });
+
+  it('matches settings that went through JSON with every key in another order', () => {
+    const stored = reversed(JSON.parse(JSON.stringify(board)));
+    expect(Object.keys(stored as object)[0]).toBe('pageSeconds');
+    expect(sameJson(board, stored)).toBe(true);
+    expect(sameJson(stored, board)).toBe(true);
+  });
+
+  it('sees one changed cell, header or number', () => {
+    const rows = board.rows.map((row, r) => (r === 1 ? ['up', '12', 'Brightside Law'] : row));
+    expect(sameJson(board, changed({ rows }))).toBe(false);
+    const columns = board.columns.map((c, i) => (i === 1 ? { ...c, header: 'LEVEL' } : c));
+    expect(sameJson(board, changed({ columns }))).toBe(false);
+    expect(sameJson(board, changed({ rowSlots: 27 }))).toBe(false);
+    expect(sameJson(board, changed({ rowSlots: 'auto' }))).toBe(false);
+    expect(sameJson(board, changed({ pageSeconds: 16 }))).toBe(false);
+  });
+
+  it('sees rows added, removed or in another order', () => {
+    const added = [...board.rows, ['none', '3', 'Fern & Co']];
+    expect(sameJson(board, changed({ rows: added }))).toBe(false);
+    expect(sameJson(board, changed({ rows: board.rows.slice(1) }))).toBe(false);
+    expect(sameJson(board, changed({ rows: [...board.rows].reverse() }))).toBe(false);
+  });
+
+  it('compares strings, numbers, booleans and null by value, and keys as a set', () => {
+    const flat = { a: 'x', b: true, c: null, d: 1 };
+    expect(sameJson(flat, { d: 1, c: null, b: true, a: 'x' })).toBe(true);
+    expect(sameJson({ showSeconds: true }, { showSeconds: false })).toBe(false);
+    expect(sameJson({ a: '1' }, { a: 1 })).toBe(false);
+    expect(sameJson({ a: null }, { a: {} })).toBe(false);
+    expect(sameJson({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameJson({ a: 1, b: 2 }, { a: 1 })).toBe(false);
+    expect(sameJson({ a: 1 }, { b: 1 })).toBe(false);
+  });
+
+  it('never takes an array for an object', () => {
+    expect(sameJson([], {})).toBe(false);
+    expect(sameJson({}, [])).toBe(false);
+    expect(sameJson(['a'], { 0: 'a' })).toBe(false);
+    expect(sameJson([['a']], [['a']])).toBe(true);
   });
 });

@@ -224,3 +224,9 @@
   margin: var(--s-1) 0 0;
   color: var(--ink-2);
 }
+
+/* The screen preview fills the positioned box it is given (WayfindingScreenPreview). */
+.tx-wf-screen-preview {
+  position: absolute;
+  inset: 0;
+}
