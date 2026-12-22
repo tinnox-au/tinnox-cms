@@ -129,12 +129,44 @@
   line-height: 18px;
 }
 
-/* One zone: an inset fill inside the card. Its controls wrap, so a phone never scrolls sideways. */
+/*
+ * One zone: an inset fill inside the card, its fieldset beside its actions button. Its controls
+ * wrap, so a phone never scrolls sideways.
+ */
 .tx-layout-zone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s-2);
   min-inline-size: 0;
   padding: var(--s-4) var(--s-5);
   border-radius: var(--r-md);
   background: var(--surface-2);
+}
+
+.tx-layout-zone__fields {
+  min-inline-size: 0;
+}
+
+/*
+ * The four edges: Left with Right, then Top with Bottom. A column is never under half the row,
+ * so there are at most two; when two Steppers do not fit, they stack one per row.
+ */
+.tx-layout-zone__edges {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(10.5rem, calc((100% - var(--s-4)) / 2))), 1fr)
+  );
+  gap: var(--s-4);
+  min-inline-size: 0;
+}
+
+.tx-layout-zone__size {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 /* A legend is laid out by the fieldset, not by a grid, so the parts space themselves. */
@@ -146,6 +178,16 @@
   color: var(--ink);
   font: 600 15px/20px var(--font-body);
   letter-spacing: -0.01em;
+}
+
+/* "Selected", right under the legend: the zone outlined solid on the preview. */
+.tx-layout-zone__fields > .tx-layout-zone__selected {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  min-height: 18px;
 }
 
 @media (max-width: 560px) {
@@ -175,9 +217,12 @@
  * A zone in the preview: an outline placed in the content area of the frame from its pixel
  * rectangle. The label is light on the dark panel in both themes (as canvasDiagram.css).
  */
-.tx-layout-preview__zone {
+.tx-layout-preview__zone,
+.tx-layout-preview__handles {
   --tx-zone-ink: var(--surface);
+}
 
+.tx-layout-preview__zone {
   position: absolute;
   inset-block-start: var(--tx-zone-top);
   inset-inline-start: var(--tx-zone-left);
@@ -200,9 +245,90 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .tx-layout-preview__zone {
+  .tx-layout-preview__zone,
+  .tx-layout-preview__handles {
     --tx-zone-ink: var(--ink);
   }
+}
+
+/*
+ * The canvas for an editor. The selected zone's outline is solid, the others dashed, so the
+ * style tells them apart, not colour. A press on a zone never starts a text selection.
+ */
+.tx-layout-preview__zone[data-selected] {
+  outline: 2px solid var(--tx-zone-ink);
+  outline-offset: -2px;
+}
+
+.tx-layout-preview__zone--editing {
+  user-select: none;
+}
+
+.tx-layout-preview__zone[data-movable] {
+  cursor: move;
+}
+
+/* Visual extras: each fieldset's size line says the same in words. */
+.tx-layout-preview__zone[data-small] {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--tx-canvas-mark) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+.tx-layout-preview__zone[data-overlaps] {
+  background-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+/*
+ * The handles of the selected zone, in a layer over the whole content box: a zone clips what it
+ * holds. Each hit box is 24 × 24 px, kept inside the content box, with a 10 px mark in it. Only
+ * a handle takes touch, so a touch on a zone still scrolls the page.
+ */
+.tx-layout-preview__handles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tx-layout-preview__handle {
+  position: absolute;
+  inset-block-start: var(--tx-handle-top);
+  inset-inline-start: var(--tx-handle-left);
+  display: grid;
+  place-items: center;
+  inline-size: var(--tx-handle-width);
+  block-size: var(--tx-handle-height);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tx-layout-preview__handle::after {
+  content: '';
+  inline-size: 10px;
+  block-size: 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--tx-canvas-fill);
+  border-radius: 2px;
+  background: var(--tx-zone-ink);
+}
+
+.tx-layout-preview__handle:is([data-handle='n'], [data-handle='s']) {
+  cursor: ns-resize;
+}
+
+.tx-layout-preview__handle:is([data-handle='e'], [data-handle='w']) {
+  cursor: ew-resize;
+}
+
+.tx-layout-preview__handle:is([data-handle='nw'], [data-handle='se']) {
+  cursor: nwse-resize;
+}
+
+.tx-layout-preview__handle:is([data-handle='ne'], [data-handle='sw']) {
+  cursor: nesw-resize;
 }
 
 .tx-layout-preview__label {

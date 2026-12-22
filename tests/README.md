@@ -30,7 +30,11 @@ change, and back to version 1). `support/operator.ts` gains `bandLayout`, `creat
 `replaceLayout` and `assignLayout`; `support/portal.ts` gains `createLayoutInPortal`,
 `saveLayout` and `assignLayoutOnScreenPage`; `support/player.ts` gains `zoneBox`. The layout
 canvas editor plan (question 5) added a test to `e2e/13-layouts-player.spec.ts`: four zones with
-gaps between them and one inset zone, each in its box, the gaps black.
+gaps between them and one inset zone, each in its box, the gaps black. Its slice 1 added a test
+to `e2e/12-layouts-portal.spec.ts`: zones sized by their edge fields, split, made the main zone,
+removed and brought back with Undo, and stored to the basis point. Its slice 2 added another:
+a band resized by dragging the edge it shares with the main zone, both zones following, and the
+stored basis points following the drag.
 
 Stage B slice 3 (schedules) added `e2e/09-schedules-portal.spec.ts` (creating a schedule
 through the dialog by keyboard; an event with no playlist refused, with the error summary

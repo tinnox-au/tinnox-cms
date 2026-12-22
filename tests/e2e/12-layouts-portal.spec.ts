@@ -395,6 +395,96 @@ test('an unassigned layout is deleted from its editor', async () => {
   expect((await operator.api.get(`/api/layouts/${layoutId}`)).status()).toBe(404);
 });
 
+test('zones are sized by their edge fields, split, made main, removed and brought back with Undo, and stored to the basis point', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout edges ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  const zone = (n: number, part: string) => page.getByTestId(`layout-zone-${String(n)}-${part}`);
+  const choose = async (n: number, item: string) => {
+    await zone(n, 'actions').click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  await expect(zone(0, 'bottom')).toHaveValue('85');
+
+  // A third of the height, typed to the hundredth: the preset ends and its band field goes.
+  await zone(0, 'bottom').fill('33.33');
+  await zone(1, 'top').fill('33.33');
+  await expect(page.getByLabel('Band height (%)')).toHaveCount(0);
+  await expect(zone(0, 'size')).toContainText('100 × 33.33 %');
+  await expect(zone(1, 'size')).toContainText('100 × 66.67 %');
+
+  // Zone 2 halved into columns; the new right half goes last and needs a playlist.
+  await choose(1, 'Split into columns');
+  await expect(zone(2, 'left')).toHaveValue('50');
+  await zone(2, 'playlist').selectOption({ label: bandName });
+
+  // The new zone becomes the main zone; the others keep their order.
+  await choose(2, 'Make main zone');
+  await expect(zone(0, 'left')).toHaveValue('50');
+  await expect(zone(0, 'playlist')).toHaveValue(bandId);
+
+  // The full-width top strip removed: the two zones under it grow up across it.
+  await choose(1, 'Remove zone');
+  await expect(zone(2, 'playlist')).toHaveCount(0);
+  await expect(zone(0, 'top')).toHaveValue('0');
+  await expect(zone(1, 'top')).toHaveValue('0');
+
+  await page.getByTestId('layout-undo').click();
+  await expect(page.getByTestId('layout-editor-announcer')).toHaveText('Undone: Zone 2 removed.');
+  await expect(zone(1, 'bottom')).toHaveValue('33.33');
+  await expect(zone(2, 'playlist')).toHaveValue(bandId);
+
+  await saveLayout(page);
+  expect(await storedLayout(id)).toMatchObject({
+    zones: [
+      { playlist: { id: bandId }, x: 5_000, y: 3_333, width: 5_000, height: 6_667 },
+      { playlist: { id: mainId }, x: 0, y: 0, width: 10_000, height: 3_333 },
+      { playlist: { id: bandId }, x: 0, y: 3_333, width: 5_000, height: 6_667 },
+    ],
+  });
+});
+
+test('a band is resized by dragging the edge it shares with the main zone, and the stored basis points follow', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout drag ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  const band = page.getByTestId('layout-preview-zone-1');
+  await band.scrollIntoViewIfNeeded();
+  // Clear of the main zone's handle on the shared edge, which is selected at the start.
+  await band.click({ position: { x: 8, y: 8 } });
+  const handle = page.getByTestId('layout-preview-handle-1-n');
+  await expect(handle).toBeVisible();
+  const from = await handle.boundingBox();
+  const content = await page.getByTestId('layout-preview-content').boundingBox();
+  if (from === null || content === null) throw new Error('the handle and the canvas are drawn');
+
+  // Up by a tenth of the content height, in steps: the line snaps to 75 %.
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - content.height / 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('75');
+  await expect(page.getByTestId('layout-zone-0-bottom')).toHaveValue('75');
+  await expect(page.getByTestId('layout-band-percent')).toHaveValue('25');
+
+  await saveLayout(page);
+  expect((await storedLayout(id)).zones).toMatchObject(presetZones(25));
+});
+
 test('no CSP violation and no web storage on the layouts pages', async () => {
   await expectNoWebStorage(operator.page);
   expect(await cspViolations(operator.page)).toEqual([]);
