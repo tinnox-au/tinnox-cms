@@ -97,7 +97,11 @@ describe('org-feature set web-pages', () => {
     const neighbour = await createOrg('Not switched');
     const owner = await signIn(t, org);
     const other = await signIn(t, neighbour);
-    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
+    expect(await featuresOf(owner)).toEqual({
+      webPages: false,
+      wayfinding: false,
+      directory: false,
+    });
     const refused = await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() });
     expect(refused.status).toBe(409);
 
@@ -127,8 +131,16 @@ describe('org-feature set web-pages', () => {
     ]);
 
     // The same API process, the next request.
-    expect(await featuresOf(owner)).toEqual({ webPages: true, wayfinding: false });
-    expect(await featuresOf(other)).toEqual({ webPages: false, wayfinding: false });
+    expect(await featuresOf(owner)).toEqual({
+      webPages: true,
+      wayfinding: false,
+      directory: false,
+    });
+    expect(await featuresOf(other)).toEqual({
+      webPages: false,
+      wayfinding: false,
+      directory: false,
+    });
     const created = await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() });
     expect(created.status).toBe(201);
     expect(
@@ -182,7 +194,11 @@ describe('org-feature set web-pages', () => {
       { feature: 'web_pages', enabled: false, requestRef: 'REQ-11', executedBy: STAFF },
     ]);
 
-    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
+    expect(await featuresOf(owner)).toEqual({
+      webPages: false,
+      wayfinding: false,
+      directory: false,
+    });
     expect(
       (await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() })).status,
     ).toBe(409);
@@ -239,7 +255,11 @@ describe('org-feature set wayfinding (CMS-116, W16)', () => {
     const owner = await signIn(t, org);
     const neighbour = await signIn(t, other);
     expect(await wayfindingOf(org)).toBe(false);
-    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
+    expect(await featuresOf(owner)).toEqual({
+      webPages: false,
+      wayfinding: false,
+      directory: false,
+    });
     expect((await newMap(owner)).status).toBe(409);
 
     const on = await setWayfinding(org, true, 'REQ-3001');
@@ -250,8 +270,16 @@ describe('org-feature set wayfinding (CMS-116, W16)', () => {
     expect(await wayfindingOf(org)).toBe(true);
     expect(await wayfindingOf(other)).toBe(false);
     // The session says so on the next request, for the portal's Apps › Wayfinding (step 2.4).
-    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: true });
-    expect(await featuresOf(neighbour)).toEqual({ webPages: false, wayfinding: false });
+    expect(await featuresOf(owner)).toEqual({
+      webPages: false,
+      wayfinding: true,
+      directory: false,
+    });
+    expect(await featuresOf(neighbour)).toEqual({
+      webPages: false,
+      wayfinding: false,
+      directory: false,
+    });
     expect((await newMap(owner)).status).toBe(201);
 
     const again = await setWayfinding(org, true, 'REQ-3002');
@@ -263,7 +291,11 @@ describe('org-feature set wayfinding (CMS-116, W16)', () => {
       `Wayfinding switched off for organisation ${org.orgId} ("Wayfinding switch").`,
     );
     expect((await newMap(owner)).status).toBe(409);
-    expect(await featuresOf(owner)).toEqual({ webPages: false, wayfinding: false });
+    expect(await featuresOf(owner)).toEqual({
+      webPages: false,
+      wayfinding: false,
+      directory: false,
+    });
     // Web pages were not touched.
     expect(await flagOf(org)).toBe(false);
     expect((await rowsAbout(org)).map((row) => row['detail'])).toEqual([

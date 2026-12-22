@@ -554,7 +554,7 @@ export function withCurrentMedia(
   item: DraftItem,
   mediaById: ReadonlyMap<string, MediaDto>,
 ): DraftItem {
-  if (item.source === 'app' || item.source === 'web') return item;
+  if (item.source === 'app' || item.source === 'web' || item.source === 'wayfinding') return item;
   const current = mediaById.get(item.media.id);
   return current === undefined || current === item.media ? item : { ...item, media: current };
 }

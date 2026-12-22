@@ -1,22 +1,32 @@
 // A map in a publication (docs/wayfinding-plan.md section 6.5, step 3.1): a draft that holds a
 // wayfinding item is written as manifest version 7, field by field, and a push compares each of
-// its fields with what the screen was last given. Resolving a playlist item into one is the
-// push's (the second part of step 3.1); these tests put the resolved item into a draft.
+// its fields with what the screen was last given. The first tests put a resolved item into a
+// draft; the last describe has the playlist rule that resolves a Wayfinding app into one.
 import { describe, expect, it } from 'vitest';
 import { ManifestV7Schema, isWayfindingItem } from '@tinnox/contracts';
 import {
   ID,
   appsWithWeb,
+  bandZones,
   display,
   library,
   limits,
+  planLayout,
   playback,
   route,
+  type FixturePlaylist,
 } from './fixtures.test-support.ts';
+import { validatePlaylist } from './playlist.ts';
 import { checkCapabilities } from './capability.ts';
 import { buildManifest, manifestVersionFor, planPublication } from './manifest.ts';
 import { firstDraftManifestDifference } from './push.ts';
-import type { DraftItem, PublicationDraft, ResolvedWayfindingItem } from './types.ts';
+import type {
+  AppRecord,
+  DraftItem,
+  PublicationDraft,
+  ResolvedWayfindingItem,
+  WayfindingAppRecord,
+} from './types.ts';
 
 const identity = {
   publicationId: '33333333-3333-4333-8333-000000000007',
@@ -154,5 +164,89 @@ describe('a draft with a map', () => {
       index: 0,
       field: 'kind',
     });
+  });
+});
+
+// ------------------------------------------------- a Wayfinding app in a playlist (the push)
+
+const APP_ID = '55555555-5555-4555-8555-000000000040';
+const { kind: _kind, appId: _appId, durationMs: _durationMs, ...RESOLVED } = MAP;
+const mapApp = (
+  resolved: WayfindingAppRecord['resolved'] = { ok: true, ...RESOLVED },
+  id = APP_ID,
+): WayfindingAppRecord => ({ id, wayfinding: true, resolved });
+const withApp = (...records: WayfindingAppRecord[]): Map<string, AppRecord> => {
+  const all = appsWithWeb();
+  for (const record of records) all.set(record.id, record);
+  return all;
+};
+const mapItem: DraftItem = { appId: APP_ID, durationMs: 60_000 };
+const planWith = (items: readonly DraftItem[], appsById: ReadonlyMap<string, AppRecord>) =>
+  planPublication({
+    display: display(),
+    items,
+    mediaById: library(),
+    appsById,
+    limits,
+    playback,
+    route: route(),
+  });
+
+describe('a Wayfinding app in a playlist', () => {
+  it('is pushed as the map item its row resolved to, in a version 7 manifest', () => {
+    const planned = planWith([image, mapItem], withApp(mapApp()));
+    if (!planned.ok) throw new Error(planned.issues.map((issue) => issue.message).join('; '));
+    expect(planned.draft.items[1]).toEqual({ ...MAP, appId: APP_ID });
+    expect(manifestVersionFor(planned.draft)).toBe(7);
+    expect(buildManifest(planned.draft, identity).assets[1]).toEqual({ ...MAP, appId: APP_ID });
+  });
+
+  it.each([
+    ['not_enabled', 'wayfinding_not_enabled', 'wayfinding is not switched on'],
+    ['map_unavailable', 'wayfinding_map_unavailable', 'deleted or has nothing published'],
+    ['place_hidden', 'wayfinding_place_hidden', 'is not on the published map'],
+    ['link_unavailable', 'wayfinding_link_unavailable', 'link was revoked'],
+  ] as const)('is refused a push when its app is %s, by its position', (problem, code, words) => {
+    const planned = planWith([image, mapItem], withApp(mapApp({ ok: false, problem })));
+    expect(planned.ok).toBe(false);
+    if (planned.ok) return;
+    expect(planned.issues).toHaveLength(1);
+    expect(planned.issues[0]).toMatchObject({ index: 1, code });
+    expect(planned.issues[0]?.message).toContain(words);
+    // Never the place, the token or an id.
+    expect(planned.issues[0]?.message).toMatch(/^Item 2 is a map/);
+    for (const secret of [MAP.hereRef, 'AAAA', MAP.map.assetId]) {
+      expect(planned.issues[0]?.message).not.toContain(secret);
+    }
+  });
+
+  it('is saved in a playlist whatever its app names, and held to an app’s time on screen', () => {
+    const apps = withApp(mapApp({ ok: false, problem: 'link_unavailable' }));
+    const draft = { mode: 'draft' } as const;
+    expect(validatePlaylist([image, mapItem], library(), apps, limits, draft)).toEqual([]);
+    const tooLong = { appId: APP_ID, durationMs: limits.maxImageItemDurationMs + 1 };
+    expect(validatePlaylist([tooLong], library(), apps, limits, draft)).toMatchObject([
+      { index: 0, code: 'duration_out_of_range' },
+    ]);
+    expect(validatePlaylist([tooLong], library(), apps, limits, draft)[0]?.message).toContain(
+      'maps must be shown for',
+    );
+  });
+
+  it('plays in one zone of a layout only: a second zone with a map is named', () => {
+    const other = '55555555-5555-4555-8555-000000000041';
+    const apps = withApp(mapApp(), mapApp({ ok: true, ...RESOLVED }, other));
+    const lists = (band: DraftItem): Record<string, FixturePlaylist> => ({
+      [ID.listDefault]: { name: 'Main', items: [mapItem] },
+      [ID.listBand]: { name: 'Band', items: [band] },
+    });
+    const zones = bandZones(20, ID.listDefault, ID.listBand);
+    expect(planLayout(lists(image), zones, { appsById: apps }).ok).toBe(true);
+    const two = planLayout(lists({ appId: other, durationMs: 60_000 }), zones, { appsById: apps });
+    expect(two.ok).toBe(false);
+    if (two.ok) return;
+    expect(two.issues).toMatchObject([
+      { index: null, code: 'wayfinding_in_two_zones', path: 'zones[1].playlist' },
+    ]);
   });
 });

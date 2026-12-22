@@ -451,6 +451,27 @@ describe('MEDIA_DOCUMENTS_ENABLED (CMS-17)', () => {
   });
 });
 
+describe('DIRECTORY_APPS_ENABLED (CMS-142)', () => {
+  it('is off unless set to exactly "true", and read by the API', () => {
+    expect(loadConfig(development).directoryAppsEnabled).toBe(false);
+    expect(
+      loadConfig({ ...development, DIRECTORY_APPS_ENABLED: 'false' }).directoryAppsEnabled,
+    ).toBe(false);
+    expect(
+      loadConfig({ ...development, DIRECTORY_APPS_ENABLED: 'true' }).directoryAppsEnabled,
+    ).toBe(true);
+    expect(RUNTIME_ENV_NAMES).toContain('DIRECTORY_APPS_ENABLED');
+  });
+
+  it('stops the API on any other value rather than guessing', () => {
+    for (const value of ['TRUE', 'yes', '1', 'on', 'enabled']) {
+      expect(problems({ ...development, DIRECTORY_APPS_ENABLED: value }).join(' ')).toContain(
+        'DIRECTORY_APPS_ENABLED',
+      );
+    }
+  });
+});
+
 describe('WEB_PAGES_ENABLED and the address rules (CMS-18)', () => {
   it('is off unless set to exactly "true", and read by the API', () => {
     expect(loadConfig(development).webPages.enabled).toBe(false);

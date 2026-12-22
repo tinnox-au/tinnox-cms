@@ -66,7 +66,7 @@ import {
   heartbeatRejection,
   reduceHeartbeat,
 } from '@tinnox/domain';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { changeAsDevice, verifyDeviceCredential, type VerifiedDevice } from '../auth/device.ts';
 import { AuthFailureGuard, clientKeyOf } from '../auth/failure-guard.ts';
@@ -134,6 +134,42 @@ function playerKey(request: FastifyRequest): string {
     return `cred:${createHash('sha256').update(header).digest('base64url').slice(0, 22)}`;
   }
   return `ip:${request.ip}`;
+}
+
+/**
+ * Serves a map's public document to the player that holds its signed address: the bytes the
+ * publish stored, whose SHA-256 the manifest carries. JSON and nothing else: never sniffed, never
+ * a document in a browser (the sandbox policy the media answers carry), always a download, and
+ * unchanging for its id. The whole document in one answer, at most the format's 8 MB; a Range
+ * request is answered with all of it. A cached copy (304) is answered from the hash alone,
+ * without reading the document.
+ */
+async function serveMapDocument(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  map: {
+    readonly versionId: string;
+    readonly sha256: string;
+    readonly read: () => Promise<Buffer | null>;
+  },
+): Promise<FastifyReply> {
+  const etag = `"${map.sha256}"`;
+  void reply
+    .header('etag', etag)
+    .header('cache-control', 'private, max-age=31536000, immutable')
+    .header('accept-ranges', 'none')
+    .header('x-content-type-options', 'nosniff')
+    .header('content-security-policy', "default-src 'none'; sandbox")
+    .header('content-disposition', `attachment; filename="tinnox-map-${map.versionId}.json"`);
+  const ifNoneMatch = request.headers['if-none-match'];
+  if (typeof ifNoneMatch === 'string' && ifNoneMatch.split(',').some((v) => v.trim() === etag)) {
+    return reply.code(304).send();
+  }
+  // A HEAD takes this path too: Fastify sends the headers and the size of the body it drops. No
+  // player sends one for a map, and the route's rate limit bounds what it costs.
+  const document = await map.read();
+  if (document === null) throw notFound('The media file');
+  return reply.type('application/json').send(document);
 }
 
 export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
@@ -609,7 +645,16 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
              AND p.display_id = $2 AND pa.media_id = ANY($3::uuid[])`,
           [input.publicationId, device.displayId, wanted],
         );
-        return new Set(rows.map((r) => r.media_id));
+        // A map (manifest version 7): the published version its publication names (0030).
+        const maps = await tx.query<{ map_version_id: string }>(
+          `SELECT DISTINCT pa.map_version_id
+           FROM publication_map_asset pa
+           JOIN publication p ON p.id = pa.publication_id AND p.org_id = pa.org_id
+           WHERE pa.publication_id = $1 AND pa.org_id = app_org_id()
+             AND p.display_id = $2 AND pa.map_version_id = ANY($3::uuid[])`,
+          [input.publicationId, device.displayId, wanted],
+        );
+        return new Set([...rows.map((r) => r.media_id), ...maps.rows.map((r) => r.map_version_id)]);
       });
       if (found === null) {
         throw new HttpError(
@@ -687,8 +732,47 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            LIMIT 1`,
           [claims.publicationId, device.displayId, claims.assetId],
         );
-        return rows[0];
+        if (rows[0] !== undefined) return rows[0];
+        // Not a media file of this publication: a map of it (manifest version 7; migration
+        // 0030), by the same three bindings. Its row exists only for the version this
+        // publication's manifest names, so no other version, draft or organisation's map is read.
+        // Its hash only: the document itself is read below, and only for an answer that
+        // carries it.
+        const maps = await tx.query<{ map_sha256: string }>(
+          `SELECT encode(v.public_sha256, 'hex') AS map_sha256
+           FROM publication p
+           JOIN publication_map_asset pa ON pa.publication_id = p.id AND pa.org_id = p.org_id
+           JOIN wayfinding_map_version v ON v.id = pa.map_version_id AND v.org_id = pa.org_id
+           WHERE p.id = $1 AND p.org_id = app_org_id() AND p.display_id = $2
+             AND pa.map_version_id = $3
+           LIMIT 1`,
+          [claims.publicationId, device.displayId, claims.assetId],
+        );
+        return maps.rows[0];
       });
+      if (asset !== undefined && 'map_sha256' in asset) {
+        return serveMapDocument(request, reply, {
+          versionId: claims.assetId,
+          sha256: asset.map_sha256,
+          // By the same three bindings again: the document of the version this publication names.
+          read: () =>
+            readOrg(db, device.orgId, async (tx) => {
+              const { rows } = await tx.query<{ public_document: Buffer }>(
+                `SELECT v.public_document
+                 FROM publication p
+                 JOIN publication_map_asset pa
+                   ON pa.publication_id = p.id AND pa.org_id = p.org_id
+                 JOIN wayfinding_map_version v
+                   ON v.id = pa.map_version_id AND v.org_id = pa.org_id
+                 WHERE p.id = $1 AND p.org_id = app_org_id() AND p.display_id = $2
+                   AND pa.map_version_id = $3
+                 LIMIT 1`,
+                [claims.publicationId, device.displayId, claims.assetId],
+              );
+              return rows[0]?.public_document ?? null;
+            }),
+        });
+      }
       // The manifest's types only: a library type a manifest never carries (a PDF) is no asset.
       const mimeType = playerAssetType(asset?.mime_type);
       if (

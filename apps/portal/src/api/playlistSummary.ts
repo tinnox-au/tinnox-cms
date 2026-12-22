@@ -18,7 +18,7 @@ export type PortalPlaylistSummary = PlaylistSummaryDto & { readonly holdsWebPage
 const PortalPlaylistSummarySchema = PlaylistSummaryDtoSchema.transform(
   ({ kinds, ...rest }): PortalPlaylistSummary => ({
     ...rest,
-    kinds: kinds.filter((kind) => kind !== 'web'),
+    kinds: kinds.filter((kind) => kind !== 'web' && kind !== 'wayfinding'),
     holdsWebPage: kinds.includes('web'),
   }),
 );

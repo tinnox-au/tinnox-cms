@@ -5,6 +5,7 @@ import {
   PLAYLIST_ITEM_KINDS,
   PLAYLIST_PREVIEW_COUNT,
   type AppDto,
+  type WayfindingAppDto,
   type WebPageDto,
   type DisplayDto,
   type FitMode,
@@ -465,6 +466,12 @@ export interface AssignedFirstWeb {
   readonly name: string;
 }
 
+/** The first item when it is a map (a Wayfinding app): the portal draws a mark, not a picture. */
+export interface AssignedFirstWayfinding {
+  readonly wayfindingApp: WayfindingAppDto;
+  readonly name: string;
+}
+
 export interface AssignedFirstItem {
   readonly media: Pick<MediaDto, 'id' | 'kind' | 'status'>;
   /** The media item's shown name. */
@@ -490,7 +497,8 @@ export interface AssignedContent {
   readonly kinds: readonly PlaylistItemKind[];
   readonly kindById: ReadonlyMap<string, MediaKind>;
   /** The item that plays first, or null for an empty playlist. */
-  readonly first: AssignedFirstItem | AssignedFirstApp | AssignedFirstWeb | null;
+  readonly first:
+    AssignedFirstItem | AssignedFirstApp | AssignedFirstWeb | AssignedFirstWayfinding | null;
 }
 
 /** What the screen page shows of the assigned playlist, from the playlist itself. */
@@ -517,7 +525,7 @@ export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): Ass
     }
   }
   const kinds = PLAYLIST_ITEM_KINDS.filter((kind) =>
-    // A web page is an app row: it counts as an app among the four kinds a summary knows.
+    // A web page or a map is an app row: it counts as an app among the four kinds a summary knows.
     items.some((item) => ('appId' in item ? 'app' : item.media.kind) === kind),
   );
   const head = items[0];
@@ -533,14 +541,16 @@ export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): Ass
         ? null
         : 'webPage' in head
           ? { webPage: head.webPage, name: head.webPage.name }
-          : 'appId' in head
-            ? { app: head.app, name: head.app.name }
-            : {
-                media: { id: head.media.id, kind: head.media.kind, status: head.media.status },
-                name: head.media.name,
-                fit: head.fit ?? defaultFit,
-                fitFromItem: head.fit !== null,
-              },
+          : 'wayfindingApp' in head
+            ? { wayfindingApp: head.wayfindingApp, name: head.wayfindingApp.name }
+            : 'appId' in head
+              ? { app: head.app, name: head.app.name }
+              : {
+                  media: { id: head.media.id, kind: head.media.kind, status: head.media.status },
+                  name: head.media.name,
+                  fit: head.fit ?? defaultFit,
+                  fitFromItem: head.fit !== null,
+                },
   };
 }
 
@@ -642,7 +652,9 @@ export function previewStateOf(
   if (!assigned) return 'nothing_assigned';
   if (content === 'loading' || content === 'unavailable') return content;
   if (content.first === null) return 'empty_playlist';
-  if ('app' in content.first || 'webPage' in content.first) return 'ready';
+  if ('app' in content.first || 'webPage' in content.first || 'wayfindingApp' in content.first) {
+    return 'ready';
+  }
   if (content.first.media.status === 'ready') return 'ready';
   return content.first.media.status;
 }

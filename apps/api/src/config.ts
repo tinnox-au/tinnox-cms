@@ -21,6 +21,7 @@
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
+ *   - DIRECTORY_APPS_ENABLED is exactly "true" or "false";
  *   - WEB_PAGES_ENABLED is exactly "true" or "false"; WEB_PAGES_TEST_SUFFIX, when set, is a name
  *     under the reserved .test domain.
  * Extra rules when NODE_ENV=production:
@@ -192,6 +193,18 @@ const EnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   /**
+   * The Directory app (CMS-142; docs/portal-v2/directory-app-plan.md section 11, decided
+   * 2026-12-22): "true" lets an operator create a directory, add one to a playlist and publish
+   * or push content that holds one; "false" (default) refuses all three, because no player
+   * reads the manifest version a directory needs until wayfinding step 3.3. Stored directories
+   * stay listed, editable and deletable, and a playlist keeps one it holds. Any other value
+   * stops the API at start-up.
+   */
+  DIRECTORY_APPS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
    * The end-to-end stack only (design section 9): one name under the reserved `.test` domain
    * whose hosts a web page's address may name, where the address rules refuse every other
    * reserved name. Production refuses to set it (T16). Lower case, as a host is after parsing.
@@ -349,6 +362,8 @@ export interface AppConfig {
   readonly mediaJobsDir: string;
   /** MEDIA_DOCUMENTS_ENABLED: PDF uploads are accepted and their pages stored (CMS-17). */
   readonly mediaDocumentsEnabled: boolean;
+  /** DIRECTORY_APPS_ENABLED: a directory may be created, added to a playlist and published (CMS-142). */
+  readonly directoryAppsEnabled: boolean;
   /** Web pages on screens (CMS-18). */
   readonly webPages: {
     /** WEB_PAGES_ENABLED: the environment's switch. The organisation's flag is the other. */
@@ -809,6 +824,7 @@ export function loadConfig(
     mediaRoot: absoluteFromRepo(e.MEDIA_ROOT),
     mediaJobsDir: absoluteFromRepo(e.MEDIA_JOBS_DIR),
     mediaDocumentsEnabled: e.MEDIA_DOCUMENTS_ENABLED,
+    directoryAppsEnabled: e.DIRECTORY_APPS_ENABLED,
     webPages: Object.freeze({ enabled: e.WEB_PAGES_ENABLED, addressRules: webAddressRules }),
     trustProxy: 'value' in trustProxy ? trustProxy.value : false,
     secureCookies,
