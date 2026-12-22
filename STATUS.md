@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 149
+next_id: 150
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -77,6 +77,7 @@ None.
 | CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
+| CMS-149 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
@@ -740,3 +741,6 @@ from: CMS-145
 
 ### CMS-148
 from: CMS-143
+
+### CMS-149
+from: CMS-147
