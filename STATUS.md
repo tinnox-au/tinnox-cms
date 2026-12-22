@@ -83,7 +83,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
-| CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-149 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | Michael 22 Dec | #272 | 22 Dec |
 
@@ -98,6 +97,7 @@ None.
 | CMS-144 | 22 Dec | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | #261 |
 | CMS-143 | 22 Dec | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
 | CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
+| CMS-136 | 22 Dec | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | #253 |
 | CMS-129 | 22 Dec | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | #242 |
 | CMS-141 | 21 Dec | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
 | CMS-140 | 21 Dec | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
@@ -697,6 +697,9 @@ check:board ran in the pull request's quality job in branch mode and passed; eve
 - 21 Dec: Test pool trial 21 Dec: stack updated, verify passes, both resets work with a throwaway account (results in infra/aws/README.md section 9). Left: the one-day expiry (try the temporary password after 22 Dec evening), delete the throwaway account, check the portal guide once released.
 - 22 Dec: 22 Dec: day-old temporary password refused on the test pool (expired, must be reset by an administrator); throwaway account deleted. Left: see the guide on test after release; residual decision.
 - 22 Dec: RES-147 registered for the one-day mailbox window (accepted by Michael); PR set to merge when CI is green. Left: Deploy to test, then see the guide on the sign-in page.
+
+**Evidence**
+Released to test 22 Dec; Trouble signing in? seen open on app.test in dark mode; expiry and both resets tried on the test pool; RES-147 registered
 
 ### CMS-137
 
