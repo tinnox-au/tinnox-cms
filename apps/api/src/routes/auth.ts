@@ -192,7 +192,12 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       const query = parseInput(LoginQuerySchema, request.query, 'query');
       let begin;
       try {
-        begin = await ctx.idp.beginLogin();
+        // prompt=login: the portal's sign-in button after a "no access" answer (CMS-138). The
+        // provider still has that account's session and would return it at once; asked this
+        // way it shows its sign-in form. The state is stored as a normal sign-in's.
+        begin = await ctx.idp.beginLogin(
+          query.prompt === 'login' ? { reauthenticate: true } : undefined,
+        );
       } catch (error) {
         request.log.error({ err: error }, 'identity provider unavailable at sign-in');
         return failureRedirect(ctx, reply, 'provider_unavailable');

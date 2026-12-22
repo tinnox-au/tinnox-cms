@@ -819,4 +819,6 @@ What stays behind on purpose, and keeps costing until removed by hand:
   access" to an account that is no member, "Sign in" does not show the sign-in form
   again. Cognito still has that account's session and returns it at once, so the person
   cannot sign in with another account until that session ends or they open Cognito's
-  `/logout` address.
+  `/logout` address. Since CMS-138 the portal's Sign in button after that answer
+  asks for a new sign-in (`prompt=login`, which managed login honours by AWS's
+  documentation); not yet tried on the test pool.
