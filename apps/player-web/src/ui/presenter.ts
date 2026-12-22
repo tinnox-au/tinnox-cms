@@ -1,4 +1,9 @@
-import { renderApp, renderWayfinding, type AppView } from '@tinnox/app-render';
+import {
+  renderApp,
+  renderWayfinding,
+  type AppView,
+  type WayfindingAppView,
+} from '@tinnox/app-render';
 import {
   isAppItem,
   isMediaItem,
@@ -240,7 +245,8 @@ export class DomPresenter implements Presenter {
     let layer: NewLayer | null = null;
     // The view the item on screen was laid out with; an app changes it before it is ready.
     const shownView = this.#view;
-    let substitute = false;
+    // Asked once the item is ready: a map's drawing may fail while it is laid out.
+    let substitute = (): boolean => false;
     // What was loaded ahead is for this item or for none.
     const prepared = isWebItem(asset) ? this.#takePrepared(asset) : null;
     if (prepared === null) this.#dropPrepared();
@@ -277,7 +283,7 @@ export class DomPresenter implements Presenter {
         // first, as for an app.
         this.#applyGeometry(manifest);
         const web = await this.#showWeb(asset, manifest, signal, prepared);
-        substitute = web.substitute;
+        substitute = () => web.substitute;
         built = { layer: web.layer, ready: Promise.resolve(), finished: null };
       } else {
         // A map (manifest version 7): worked out while the item before it is still on screen,
@@ -286,9 +292,10 @@ export class DomPresenter implements Presenter {
         const screen = await this.#screenOf(asset);
         throwIfAborted(signal);
         this.#applyGeometry(manifest);
-        built = this.#map(asset, screen);
+        const map = this.#map(asset, screen);
+        built = map;
         // The plain state stands in for the map: the turn runs, and no play record is written.
-        substitute = !screen.ok;
+        substitute = () => !map.view.drawn;
       }
       layer = built.layer;
       await built.ready;
@@ -313,7 +320,7 @@ export class DomPresenter implements Presenter {
       } else {
         previous?.dispose();
       }
-      return substitute ? { finished: null, substitute: true } : { finished: built.finished };
+      return substitute() ? { finished: null, substitute: true } : { finished: built.finished };
     } catch (err) {
       layer?.dispose();
       // An app lays out and shows the canvas before it is ready: put back what was on screen.
@@ -841,7 +848,7 @@ export class DomPresenter implements Presenter {
   #map(
     item: ManifestWayfindingItem,
     screen: WayfindingScreen,
-  ): { layer: NewLayer; ready: Promise<void>; finished: null } {
+  ): { layer: NewLayer; ready: Promise<void>; finished: null; view: WayfindingAppView } {
     const view = renderWayfinding(screen, {
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     });
@@ -857,7 +864,7 @@ export class DomPresenter implements Presenter {
     ).catch((cause: unknown) => {
       throw new PlayerFault('playback_error', 'map could not be drawn', { cause });
     });
-    return { layer, ready, finished: null };
+    return { layer, ready, finished: null, view };
   }
 
   #app(
