@@ -336,7 +336,7 @@ Decided by Michael on 21 December 2026: a forgotten password is reset by the per
 | T15 | Password-reset codes and temporary passwords share Cognito's own sender with invitations, 50 e-mails a day for the pool. Someone who asks for many password resets can use the day's allowance up, and invitations and staff resets then wait until the next day. Production needs its own mail service before open sign-up (CMS-106, CMS-107). |
 | Tried, and unverified pending runtime | Both resets were tried on the test pool on 21 December 2026 with a throwaway account: an e-mail password reset leaves the authenticator in place, and while an account is on a temporary password Cognito sends no reset code for it (`infra/aws/README.md` section 9). A temporary password left unused was refused a day and some minutes after it was set (22 December). The development realm (Keycloak) keeps password reset off, because its default reset flow can also reset the one-time code; the sign-in page's text therefore names a link the development sign-in page does not have. |
 
-## 25. Wayfinding phase 3: maps on screens (2026-12-22)
+## 25. Wayfinding phase 3: maps on screens (2026-12-23)
 
 Steps 3.1 to 3.4 of `docs/wayfinding-plan.md` (board card CMS-117) put a map on a screen: the Wayfinding app and its routes, manifest version 7 and the push, the player's file routes, the drawing, the player and the portal. Control B28 (parts B28.1 to B28.6) registers what holds them. No new threat and no new residual.
 
