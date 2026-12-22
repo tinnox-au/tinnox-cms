@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 151
+next_id: 152
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -76,6 +76,7 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-149 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | Michael 22 Dec | - | 22 Dec |
+| CMS-151 | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
@@ -594,6 +595,7 @@ from: CMS-112
 - 21 Dec: PR 256 (step 3.1 first part) is merged. The second part's first slice (the Wayfinding app's five routes) is up for review as PR 259 with its Opus review and fixes; not merged. Next: playlists that take the app, the push, the player's file routes.
 - 22 Dec: PR 259 (the Wayfinding app's routes) is merged. Step 3.1's last slice (a playlist takes a map, the push writes it into manifest version 7, the player downloads it; maps in one zone of a layout, Michael 22 Dec) is up for review as PR 262 with its Opus review and fixes; not merged.
 - 22 Dec: PR 265 (step 3.2) is open: prepareWayfindingScreenV2 in packages/domain, renderWayfinding in packages/app-render (contracts only, plan 6.9), the portal preview component, and record 14.21. Fable reviews how map text reaches the page.
+- 22 Dec: Step 3.3 in PR #270: player reads manifest v7, downloads/checks/keeps/draws maps offline, directory plays in v7, map play records; first device release of stored-state level 3 (reads 3, writes 2, still takes v6); record 14.22.
 
 ### CMS-118
 from: CMS-112
@@ -748,6 +750,7 @@ from: CMS-143
 
 **Notes**
 - 22 Dec: 22 Dec: PR #269 fixes alerts 1 (js/redos) and 29 (js/remote-property-injection); the other 27 are dismissed in code scanning with a reason each; none promoted. Alerts 1 and 29 close on the first discovery run on main after the merge.
+- 22 Dec: 22 Dec: the relay fix for alert 29 is dropped from PR #269, since fetcher/relay.ts is frozen into the device image; alert 29 is dismissed, to be fixed with the next fetcher change. PR #269 now fixes alert 1 only; it closes on the first discovery run on main after the merge.
 
 ### CMS-149
 from: CMS-147

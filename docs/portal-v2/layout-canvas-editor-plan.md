@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 and 2 are built. Questions 7 and 8 are open.
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 3 are built. Questions 7 and 8 are open.
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 

@@ -331,3 +331,78 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await expect.element(screen.getByTestId('layout-redo')).not.toBeInTheDocument();
   });
 });
+
+describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
+  it('fills the width in one step, says so, and one Undo puts both edges back', async () => {
+    const screen = await renderEditor();
+    const announcer = screen.getByTestId('layout-editor-announcer');
+    const left = screen.getByTestId('layout-zone-1-left');
+    const right = screen.getByTestId('layout-zone-1-right');
+    await left.fill('20');
+    await right.fill('60');
+
+    await act(screen, 1, 'Fill width');
+    await expect.element(left).toHaveValue('0');
+    await expect.element(right).toHaveValue('100');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Band: left 0 %, right 100 %, top 85 %, bottom 100 %.');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+    await expect.element(screen.getByTestId('layout-zone-1-actions')).toHaveFocus();
+
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(left).toHaveValue('20');
+    await expect.element(right).toHaveValue('60');
+    await expect.element(announcer).toHaveTextContent('Undone: Zone 2 width filled.');
+  });
+
+  it('fills the height down to the band and says so', async () => {
+    const screen = await renderEditor();
+    const bottom = screen.getByTestId('layout-zone-0-bottom');
+    await bottom.fill('70');
+
+    await act(screen, 0, 'Fill height');
+    await expect.element(bottom).toHaveValue('85');
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent('Main zone: left 0 %, right 100 %, top 0 %, bottom 85 %.');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+    await expect.element(screen.getByTestId('layout-zone-0-actions')).toHaveFocus();
+  });
+
+  it('keeps another zone’s playlist message, which a Fill does not make stale', async () => {
+    const screen = await renderEditor();
+    await act(screen, 0, 'Split into columns');
+    await screen.getByTestId('layout-save').click();
+    const playlist = screen.getByTestId('layout-zone-2-playlist');
+    await expect.element(playlist).toHaveAttribute('aria-invalid', 'true');
+
+    await screen.getByTestId('layout-zone-1-left').fill('20');
+    await act(screen, 1, 'Fill width');
+    await expect.element(screen.getByTestId('layout-zone-1-left')).toHaveValue('0');
+    await expect.element(playlist).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('disables Fill width and Fill height with a hint when there is no gap, and while an edge does not read', async () => {
+    const screen = await renderEditor();
+    const actions = screen.getByTestId('layout-zone-0-actions');
+    await actions.click();
+    for (const name of [
+      'Fill width, No gap on either side',
+      'Fill height, No gap on either side',
+    ]) {
+      await expect
+        .element(screen.getByRole('menuitem', { name }))
+        .toHaveAttribute('aria-disabled', 'true');
+    }
+    await actions.click();
+
+    await screen.getByTestId('layout-zone-1-left').clear();
+    await actions.click();
+    for (const name of ['Fill width, Edges do not read', 'Fill height, Edges do not read']) {
+      await expect
+        .element(screen.getByRole('menuitem', { name }))
+        .toHaveAttribute('aria-disabled', 'true');
+    }
+  });
+});

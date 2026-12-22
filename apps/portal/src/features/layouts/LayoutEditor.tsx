@@ -23,6 +23,7 @@ import {
   assignedAreas,
   BAND_PERCENT,
   draftBoxes,
+  fillZone,
   layoutDraftFromDto,
   layoutErrorEntries,
   layoutErrorsFromApi,
@@ -62,6 +63,8 @@ import {
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import {
+  ArrowsFromAxisDashedHorizontal,
+  ArrowsFromAxisDashedVertical,
   ArrowUpToLine,
   CircleCheck,
   CircleDashed,
@@ -152,9 +155,9 @@ function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): Layo
  * actions and Undo of docs/portal-v2/layout-canvas-editor-plan.md, slice 1): the name and the
  * description, then 2 to 4 zones, each with a playlist and its four edges in per cent, beside a
  * preview of the zones on a screen shape; Cancel and Save in the header, Delete in its menu. A
- * zone's actions split it, make it the main zone or remove it; Undo and Redo take back the
- * zones (never the name or the description). While the zones are the preset its band height
- * has a field of its own. On the preview (plan slice 2) an editor selects a zone and drags its
+ * zone's actions split it, fill its width or height (plan slice 3), make it the main zone or
+ * remove it; Undo and Redo take back the zones (never the name or the description). While the
+ * zones are the preset its band height has a field of its own. On the preview (plan slice 2) an editor selects a zone and drags its
  * inner edges, or the zone where it has room; one drag is one Undo step, recorded on release.
  * The pure rules (what changed, what is sent, the plain-words checks) are in `lib/layouts.ts`
  * and `lib/layoutGeometry.ts`; the server stays the authority. Without
@@ -395,6 +398,19 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     focusLater('layout-zone-0-actions');
   };
 
+  const fill = (index: number, axis: 'x' | 'y') => {
+    const next = fillZone(draft, index, axis);
+    // A geometry edit, not a structural one: only messages it makes untrue go (plan 4.17).
+    const label = `${labels[index] ?? ''} ${axis === 'x' ? 'width' : 'height'} filled`;
+    if (next === null || !edit(next, { label, group: null }, recheckedGeometry)) return;
+    setSelected(index);
+    const box = allBoxes(next)?.[index];
+    if (box !== undefined) {
+      announce(zoneAnnouncement(zoneLabel(index, next.bandPercent !== null), box));
+    }
+    focusLater(`layout-zone-${String(index)}-actions`);
+  };
+
   const drag = useZoneDrag({
     draft,
     boxes: allBoxes(draft),
@@ -474,6 +490,12 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     };
     const columnsHint = splitHint('columns');
     const rowsHint = splitHint('rows');
+    const fillHint = (axis: 'x' | 'y'): string | undefined => {
+      if (!readable) return 'Edges do not read';
+      return fillZone(draft, index, axis) === null ? 'No gap on either side' : undefined;
+    };
+    const widthHint = fillHint('x');
+    const heightHint = fillHint('y');
     return (
       <Menu
         placement="bottom-end"
@@ -509,6 +531,26 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           }}
         >
           Split into rows
+        </MenuItem>
+        <MenuItem
+          icon={ArrowsFromAxisDashedVertical}
+          disabled={widthHint !== undefined}
+          hint={widthHint}
+          onSelect={() => {
+            fill(index, 'x');
+          }}
+        >
+          Fill width
+        </MenuItem>
+        <MenuItem
+          icon={ArrowsFromAxisDashedHorizontal}
+          disabled={heightHint !== undefined}
+          hint={heightHint}
+          onSelect={() => {
+            fill(index, 'y');
+          }}
+        >
+          Fill height
         </MenuItem>
         {index > 0 && (
           <MenuItem

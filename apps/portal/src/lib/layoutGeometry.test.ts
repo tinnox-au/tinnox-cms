@@ -5,6 +5,7 @@ import {
   boxOfEdges,
   canMove,
   dragged,
+  fillBox,
   handleHitBox,
   handlesOf,
   joinedEdges,
@@ -562,5 +563,80 @@ describe('dragged', () => {
       { x: 0, y: 7000, width: 5000, height: 3000 },
       GRID_2X2[3],
     ]);
+  });
+});
+
+// Slice 3: Fill.
+describe('fillBox', () => {
+  const MAIN = { x: 0, y: 0, width: 10_000, height: 8500 };
+
+  it('closes a gap on x and on y', () => {
+    expect(fillBox([MAIN, { x: 0, y: 9000, width: 10_000, height: 1000 }], 1, 'y')).toEqual({
+      x: 0,
+      y: 8500,
+      width: 10_000,
+      height: 1500,
+    });
+    expect(fillBox([MAIN, { x: 2000, y: 8500, width: 4000, height: 1500 }], 1, 'x')).toEqual({
+      x: 0,
+      y: 8500,
+      width: 10_000,
+      height: 1500,
+    });
+  });
+
+  it('stops at the nearest neighbour on each side and shares its edge', () => {
+    const columns = [
+      { x: 0, y: 0, width: 2000, height: 10_000 },
+      { x: 4000, y: 0, width: 1000, height: 10_000 },
+      { x: 6000, y: 2000, width: 1000, height: 3000 },
+      { x: 9000, y: 0, width: 1000, height: 10_000 },
+    ];
+    expect(fillBox(columns, 2, 'x')).toEqual({ x: 5000, y: 2000, width: 4000, height: 3000 });
+  });
+
+  it('reaches the border on a side with no neighbour', () => {
+    const boxes = [
+      { x: 0, y: 0, width: 3000, height: 10_000 },
+      { x: 5000, y: 4000, width: 2000, height: 2000 },
+    ];
+    expect(fillBox(boxes, 1, 'x')).toEqual({ x: 3000, y: 4000, width: 7000, height: 2000 });
+    expect(fillBox(boxes, 1, 'y')).toEqual({ x: 5000, y: 0, width: 2000, height: 10_000 });
+  });
+
+  it('passes a zone that does not share its span on the other axis', () => {
+    const diagonal = [
+      { x: 0, y: 0, width: 3000, height: 3000 },
+      { x: 5000, y: 5000, width: 2000, height: 2000 },
+    ];
+    expect(fillBox(diagonal, 1, 'x')).toEqual({ x: 0, y: 5000, width: 10_000, height: 2000 });
+    expect(fillBox(diagonal, 1, 'y')).toEqual({ x: 5000, y: 0, width: 2000, height: 10_000 });
+  });
+
+  it('passes a zone that touches it at a corner only', () => {
+    const corner = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 5000, y: 5000, width: 5000, height: 5000 },
+    ];
+    expect(fillBox(corner, 1, 'x')).toEqual({ x: 0, y: 5000, width: 10_000, height: 5000 });
+    expect(fillBox(corner, 1, 'y')).toEqual({ x: 5000, y: 0, width: 5000, height: 10_000 });
+  });
+
+  it('passes a zone it already overlaps', () => {
+    const typed = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 4000, y: 4000, width: 3000, height: 3000 },
+    ];
+    expect(fillBox(typed, 1, 'x')).toEqual({ x: 0, y: 4000, width: 10_000, height: 3000 });
+  });
+
+  it('gives null when nothing would change', () => {
+    for (const boxes of [PRESET, L_SHAPE, GRID_2X2]) {
+      for (const [n] of boxes.entries()) {
+        expect(fillBox(boxes, n, 'x')).toBeNull();
+        expect(fillBox(boxes, n, 'y')).toBeNull();
+      }
+    }
+    expect(fillBox(PRESET, 2, 'x')).toBeNull();
   });
 });

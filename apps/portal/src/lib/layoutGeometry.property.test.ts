@@ -1,7 +1,13 @@
-import { ABSOLUTE, LAYOUT_UNITS, LayoutInputSchema, type LayoutBox } from '@tinnox/contracts';
+import {
+  ABSOLUTE,
+  LAYOUT_UNITS,
+  LayoutInputSchema,
+  rectsOverlap,
+  type LayoutBox,
+} from '@tinnox/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { dragged, merged, splitBox, type Handle } from './layoutGeometry.ts';
+import { dragged, fillBox, merged, splitBox, type Handle } from './layoutGeometry.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 
 // Plan section 8.1, and D11: every run draws a fresh seed, and a failure prints the seed and the
@@ -138,6 +144,11 @@ const handleDragArb = fc.record({
   dy: fc.integer({ min: -LAYOUT_UNITS, max: LAYOUT_UNITS }),
 });
 
+const fillArb = fc.record({
+  zone: fc.nat(),
+  fill: fc.constantFrom('x' as const, 'y' as const),
+});
+
 /** The snap tolerance of any frame, and any least size, as the editor passes them. */
 const optionsArb = fc.record({
   tolerance: fc.record({
@@ -173,11 +184,11 @@ function stillTouch(boxes: readonly LayoutBox[], pair: string): boolean {
 }
 
 describe('dragged: properties', () => {
-  it('any sequence of drags, splits and removes keeps a valid layout', () => {
+  it('any sequence of drags, fills, splits and removes keeps a valid layout', () => {
     fc.assert(
       fc.property(
         fc.oneof(tilingArb, insetArb),
-        fc.array(fc.oneof(dragArb, splitOrRemoveArb), { maxLength: 8 }),
+        fc.array(fc.oneof(dragArb, fillArb, splitOrRemoveArb), { maxLength: 8 }),
         optionsArb,
         (start, ops, options) => {
           let boxes: readonly LayoutBox[] = start;
@@ -185,6 +196,8 @@ describe('dragged: properties', () => {
             const n = step.zone % boxes.length;
             if ('handle' in step) {
               boxes = dragged(boxes, n, step.handle, step.dx, step.dy, options);
+            } else if ('fill' in step) {
+              boxes = boxes.with(n, fillBox(boxes, n, step.fill) ?? boxes[n]!);
             } else if (step.op === 'remove') {
               if (boxes.length > 2) boxes = merged(boxes, n);
             } else if (boxes.length < ABSOLUTE.maxLayoutZones) {
@@ -226,6 +239,29 @@ describe('dragged: properties', () => {
         expect(after.map(({ width, height }) => ({ width, height }))).toEqual(
           start.map(({ width, height }) => ({ width, height })),
         );
+      }),
+    );
+  });
+});
+
+describe('fillBox: properties', () => {
+  it('a fill never shrinks its zone, keeps its other axis, and overlaps no zone it did not', () => {
+    fc.assert(
+      fc.property(fc.oneof(tilingArb, insetArb), fillArb, (start, { zone, fill }) => {
+        const n = zone % start.length;
+        const box = start[n]!;
+        const grown = fillBox(start, n, fill) ?? box;
+        // Never shrinks: each edge stays or moves outward; the other axis does not change.
+        expect(grown.x).toBeLessThanOrEqual(box.x);
+        expect(grown.y).toBeLessThanOrEqual(box.y);
+        expect(grown.x + grown.width).toBeGreaterThanOrEqual(box.x + box.width);
+        expect(grown.y + grown.height).toBeGreaterThanOrEqual(box.y + box.height);
+        if (fill === 'x') expect([grown.y, grown.height]).toEqual([box.y, box.height]);
+        else expect([grown.x, grown.width]).toEqual([box.x, box.width]);
+        start.forEach((other, k) => {
+          if (k === n) return;
+          if (!rectsOverlap(box, other)) expect(rectsOverlap(grown, other), String(k)).toBe(false);
+        });
       }),
     );
   });
