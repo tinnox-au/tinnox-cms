@@ -345,7 +345,7 @@ Open exceptions (keep current):
 |---|---|---|---|---|---|
 | Host Node 23.10 is outside the supported engine ranges of eslint 10 and vitest 5 | Development machine | Low | CI uses Node 22 | _to be named_ | _to be set_ |
 
-Not in place: automated update pull requests, a software bill of materials, licence checks, static analysis, image scanning. Add these before external release (checklist items 7 and 12).
+Not in place: a software bill of materials, licence checks, image scanning. Add these before external release (checklist items 7 and 12). In place since December 2026: automated update pull requests (Dependabot, `.github/dependabot.yml`) and static analysis (Semantic SAST, a job of `.github/workflows/ci.yml`; control matrix S20.1 to S20.6).
 
 ## 7. Membership operations
 

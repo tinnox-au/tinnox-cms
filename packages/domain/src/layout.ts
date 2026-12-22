@@ -115,6 +115,24 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
     };
   }
 
+  // At most one zone may hold maps too (CMS-117; Michael, 22 December 2026): each is a full
+  // drawing with its own directory, heavy on a small device, and one is what a visitor reads.
+  const mapZones = drafts.flatMap((d, n) =>
+    d.items.some((item) => item.kind === 'wayfinding') ? [n] : [],
+  );
+  if (mapZones.length > 1) {
+    const [first, ...rest] = mapZones;
+    return {
+      ok: false,
+      issues: rest.map((n) => ({
+        index: null,
+        code: 'wayfinding_in_two_zones',
+        path: `zones[${n}].playlist`,
+        message: `Zone ${n + 1} of the layout shows a map, and so does zone ${(first ?? 0) + 1}. Maps can play in one zone of a layout only: remove them from the playlist of one of the two zones.`,
+      })),
+    };
+  }
+
   const [main] = drafts;
   // Unreachable: with no issue there is one draft per zone.
   if (main === undefined) throw new Error('a layout always has a main zone');

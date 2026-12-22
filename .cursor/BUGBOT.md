@@ -2,11 +2,11 @@
 
 ## Code Review Rules
 
-`.cursor/BUGBOT.md` is generated from this section by `npm run check:docs -- --write`; `npm run check:docs` fails when they differ. Edit `AGENTS.md` only, and keep every rule in this one file: no nested or override rule files.
+`.cursor/BUGBOT.md` is generated from this section by `npm run check:docs -- --write`; `npm run check:docs` fails when they differ. Edit `AGENTS.md` only, and keep every rule in this one file.
 
 Report findings as Critical, High, Medium, Low or Observation. Cite `path:line` for every finding. Say what you could not verify by reading alone and mark it "unverified pending runtime". Check `docs/decisions-2026-11.md`, `docs/security/control-matrix.md`, the `residuals` of `docs/security/controls.json` and earlier rounds under `docs/reviews/` first: a known, documented residual is reported as such, not as a new finding. A residual that names a form no check sees describes the check; a change that uses that form is a finding.
 
-A rule a check enforces is not repeated here: each section names its checks, then what they do not see, which you flag. When a check is red, fix the code, not the check. When you correct something a check could have caught, add the check, not a line here. For a new `// shortcut:` comment, allow-list entry or residual, judge whether the limit is acceptable, who may accept it, and whether it has an owner and a date. Documents: `npm run check:docs`, `npm run check:controls`, `npm run check:shortcuts` (`docs/shortcuts.json`).
+A rule a check enforces is not repeated here: each section names its checks, then what they do not see, which you flag. When a check is red, fix the code, not the check. When you correct something a check could have caught, add the check, not a line here. For a new `// shortcut:` comment, allow-list entry or residual, judge whether the limit is acceptable, who may accept it, and whether it has an owner and a date. Documents: `npm run check:docs`, `npm run check:controls`, `npm run check:shortcuts` (`docs/shortcuts.json`); SAST: `npm run check:sast`.
 
 ### 1. Three database roles
 

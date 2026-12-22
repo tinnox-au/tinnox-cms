@@ -1,5 +1,5 @@
-# The queries Semantic SAST runs on every pull request and push to main (.github/workflows/sast.yml,
-# SAST plan Phase 0 step 1): data from an HTTP request, traced across modules, into SQL text
+# The queries the Semantic SAST job of .github/workflows/ci.yml runs on every pull request and push
+# to main (SAST plan Phase 0 step 1, required since step 7): data from an HTTP request, traced across modules, into SQL text
 # (js/sql-injection), a file path (js/path-injection) or a request's destination
 # (js/request-forgery). The security-extended suite is the source, filtered to those three, so the
 # discovery run's alerts of other kinds stay in their own category. TINNOX's own queries

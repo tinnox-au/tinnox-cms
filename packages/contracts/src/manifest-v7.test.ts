@@ -14,6 +14,7 @@ import {
   ManifestV7Schema,
   MANIFEST_VERSIONS,
   parseManifest,
+  PUBLISH_REJECTION_CODES,
   StoredManifestSchema,
   WayfindingScreenSettingsSchema,
   type ManifestItem,
@@ -279,5 +280,12 @@ describe('the wayfinding app', () => {
     expect(WayfindingScreenSettingsSchema.safeParse({ ...settings, mapId: 'map' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('the publish codes', () => {
+  it('are shorter than a token looks: an audit row carries them, and its scan takes 32 characters for one', () => {
+    // scripts/lib/audit-row-scan.ts flags 32 or more characters of letters, digits, "-" and "_".
+    for (const code of PUBLISH_REJECTION_CODES) expect(code.length, code).toBeLessThan(32);
   });
 });
