@@ -84,12 +84,12 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
-| CMS-152 | Layout editor: true save toast (plan question 8, option b) | Michael 22 Dec | #276 | 22 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-152 | 23 Dec | Layout editor: true save toast (plan question 8, option b) | #276 |
 | CMS-151 | 22 Dec | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
 | CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
 | CMS-149 | 22 Dec | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | #272 |
@@ -140,7 +140,6 @@ None.
 | CMS-63 | 9 Dec | Fetcher frozen in image, supervisor loopback-only; pi-checks 52/52 on bench Pi 8 Dec, release 4 fetched through it | #126 |
 | CMS-44 | 9 Dec | T2 9 Dec: 20 of 20 power cuts started by themselves on Pi 5 (27 W PSU, bootloader 11 May); CM5 power-on stays with step 17 | #147 |
 | CMS-16 | 9 Dec | Playback report (stage C): what each screen played and when, from player reports | #144 |
-| CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 
 ## Parked
 
@@ -247,15 +246,6 @@ from: CMS-30
 
 ### CMS-38
 from: CMS-37
-
-### CMS-39
-from: CMS-37
-
-**Notes**
-- 25 Nov: 25 Nov: the stage 0 image (pull request 42) runs the source on Node 24's type stripping: production dependencies only, no tsx. Left for this card: CI tests the API through tsx on Node 22, so before stage 1 CI tests the image as built or a compiled build replaces it.
-
-**Evidence**
-CI job 'Shipped API image' builds the API, release and worker images with Deploy's script and runs the live check on the running container; a break only it catches was shown. Deploy path not yet run.
 
 ### CMS-42
 from: CMS-4
@@ -790,3 +780,6 @@ npm run review:change prints the plan and its tests guard the AGENTS.md headings
 
 ### CMS-152
 from: CMS-149
+
+**Evidence**
+PR #276 merged to main; layout save toast now says Nothing changes on a screen until you push.
