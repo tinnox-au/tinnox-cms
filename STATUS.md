@@ -73,7 +73,6 @@ None.
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | - | 23 Dec |
-| CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | - | 23 Dec |
 
 ## In review
 
@@ -84,6 +83,7 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
+| CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | #280 | 23 Dec |
 
 ## Done, last 14 days
 
