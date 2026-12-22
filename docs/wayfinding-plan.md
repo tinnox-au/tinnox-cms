@@ -1244,31 +1244,35 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 
 **Confirmed by Michael**, 23 December 2026, in chat with the directing session, before the note was written. Asked: "The kiosk reading for 4.1. Is the session's reading right, with its five assumptions: small sites in English first; TINNOX's Linux player with a touch display; no pan or pinch in the first version; a map-only screen as the normal case; security means a visitor at the panel, not someone opening the enclosure." His words: "Accept both, proceed with the implementation without introducing bugs" ("both": this and the release numbers 0.10.0 and 0.11.0).
 
-**What the note holds.** The session as three screens and one warning, with every transition; a keyboard the page draws and the search behind it; the idle rule; which playlists take touch; sizes in millimetres and the reach rules; threat T31 path by path, each with its control, the step that builds it, its check and what stays; the list of escapes for step 4.5 (4 first checks and 41 lines); privacy, with a paragraph proposed for the privacy draft; four modules, their interfaces and eight test seams, the fourth of which runs the player with and without a session and requires the same bytes; the portal's settings; the device image; what depends on measurements; what is left out; and what each step takes from it.
+**What the note holds.** The session as three screens and one warning, with every transition; a keyboard the page draws and the search behind it; the idle rule; which playlists take touch; sizes in millimetres and the reach rules; threat T31 path by path, each with its control, the step that builds it, its check and what stays; the list of escapes for step 4.5 (5 first checks and 41 lines); privacy, with a paragraph proposed for the privacy draft; four modules, their interfaces and eight test seams, the fourth of which runs the player with and without a session and requires the same bytes; the portal's settings; the device image; what depends on measurements; what is left out; and what each step takes from it.
 
-**Open points for Michael** (section 16 of the note, each with its options, costs and a recommendation). None is decided, and no code of phase 4 starts before they are.
+**Decided by Michael**, 23 December 2026, in chat with the directing session, on nine points put to him with their recommendations (section 16 of the note has each point's options and costs). Asked: "Do you accept all nine recommendations, or which would you change?" His words: "For Q2, is there any automated approach? Would that be better? How does normal touch screen software do? For other questions, all accept". His Q2 is K3; the other eight are decided as recommended.
 
-- K1: which playlists take touch.
-- K2: how the touch setting and the idle time reach the player. It must be answered before release 0.10.0 is built, because version 7 of the manifest is frozen from then on.
-- K3: where the panel's size comes from. It needs its answer with K2, since it is a field of the same object.
-- K4: whether the image work is a track of its own.
-- K5: whether the browser of a touch image may open `https` addresses.
-- K6: the idle time.
-- K7: one layout or a "lower controls" mode.
-- K8: a session in the portal's preview.
-- K9: whether the rule decided for maps (a push neither refuses nor warns for a player that is too old) carries over to touch.
-- K10: how an unregistered touch kiosk is paired again, since a pairing code on a public touch screen can be claimed by another organisation.
+- K1: touch only where the map plays alone or alone in its zone.
+- K2: the touch setting, the idle time and the panel's size reach the player in an optional object, `touch`, on the wayfinding item of manifest version 7, added before release 0.10.0 is built. The session of step 3.5 builds it in a pull request of its own; nothing writes it until step 4.4.
+- K4: one image source, with the image work as its own track and an early test image. So the image's half of step 4.6 leaves this phase's card.
+- K5: a touch kiosk opens no other web sites, and so shows no web pages. RES-129 is not widened.
+- K6: 60 seconds, then a 20 second warning; adjustable from 30 to 180 seconds.
+- K7: controls always within 400 mm of the panel's bottom edge, in one layout.
+- K8: no session in the portal's preview in the first version.
+- K9: with a player too old for touch the map shows without it, and a push gives no warning. The refusal named in step 4.4 is not built.
+
+**Open.**
+
+- K3: where the panel's size comes from. Rewritten for his question (section 16.1 of the note). Recommended: typed by staff in the first version, with step 4.5 recording what real panels report beside a tape measure; then the device's own reading, with a typed size overriding it, if panels are truthful.
+- K10: how an unregistered touch kiosk is paired again, since a pairing code on a public touch screen can be claimed by another organisation. It came out of the review, after the nine were put to him.
+- The residuals of the note's section 8.14 are not accepted by these decisions; they wait for step 4.7.
 
 **Where the note differs from this plan.**
 
 1. Step 4.6 says the flags and policy keys ship "as a signed release". They are in the image and reach a device only by a reflash. The restart's two halves, in the page and the supervisor, do ship in a release.
-2. T31's row in section 7.2 counts on the managed policy blocking "every address but the device's own page and the API". Since web pages in frames, the kiosk browser's allowlist holds `https://*` (RES-129, accepted for supervised pilot devices). K5.
-3. Step 4.4 and section 6.5 have the push judge the build a screen reports (15 December). Michael has since decided that a push does not: for directories on 21 December (Q8 b, `docs/portal-v2/directory-app-plan.md`) and for maps on 23 December (record 14.26, in pull request 281). No code does. K9.
-4. Section 8 has a control that brings everything lower for a seated visitor. The note recommends one layout that is always low. K7.
+2. T31's row in section 7.2 counts on the managed policy blocking "every address but the device's own page and the API". Since web pages in frames, the kiosk browser's allowlist holds `https://*` (RES-129, accepted for supervised pilot devices). A touch image will not have that entry (K5).
+3. Step 4.4 and section 6.5 have the push judge the build a screen reports (15 December). Michael has since decided that a push does not: for directories on 21 December (Q8 b, `docs/portal-v2/directory-app-plan.md`) for maps on 23 December (record 14.26, in pull request 281), and for touch the same day (K9). No code does.
+4. Section 8 has a control that brings everything lower for a seated visitor. Decided otherwise: one layout that is always low (K7).
 
 **Read for it.** Sections 1 to 4 and 6 to 12 here in the parts the note's section 19 lists, and records 14.18 to 14.24; record 14.25 and the run sheet on their branch; the deep-link contract, the privacy draft and the protocol; the image's README and recipe, the player's input, storage and network code, and the tender packs, partly through gathering agents that read and reported only. **Not read:** any standard; the tender files, except by an agent; the playback loop's body and the supervisor's watchdog line by line.
 
-**Not verified.** Nothing was tried on a panel, a device or in a browser. Every figure from a standard is from memory and is marked "to verify" (14 entries in the note's section 17): no tender on file gives a figure for a kiosk, and web research was not approved for this step. What Chromium and the compositor do with a touch, and whether the image's policy is in force on a device, stay unknown until step 4.5.
+**Not verified.** Nothing was tried on a panel, a device or in a browser. Every figure from a standard is from memory and is marked "to verify" (15 entries in the note's section 17): no tender on file gives a figure for a kiosk, and web research was not approved for this step. What Chromium and the compositor do with a touch, and whether the image's policy is in force on a device, stay unknown until step 4.5.
 
 **Changed in the last reading** (Opus 5.6): the refusal of an older player, which the note had taken as settled, is now K9; option (b) of K2 costs one device release more than (a), not two; without the device's page-in-front restart, a covering tab stays until the browser next restarts, not for a minute; a long press acts once, when it lifts, in every chapter; and smaller disagreements about where the route's code sits, "Done" during the warning, the 80 seconds and three wrong section numbers.
 
@@ -1276,7 +1280,7 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 
 **Review.** Opus, 23 December 2026, by reading at 78bf56bf; nothing was run. One High, ten Mediums and thirteen Lows, each fixed or answered here. Unverified: everything a panel, Chromium or the compositor does with touch, focus and visibility on the device; the figures of section 17; all timing on the Pi 5.
 
-- **High, fixed.** A panel whose size was not set was taken as 15.6 inches, with which no 16:9 landscape panel would ever have taken touch and portrait controls would have spread far above the band. The size is now required with touch on, and the smallest panels are stated: 15.6 inches in portrait, 21.5 in landscape.
+- **High, fixed.** A panel whose size was not set was taken as 15.6 inches, with which no 16:9 landscape panel would ever have taken touch and portrait controls would have spread far above the band. A session now needs a size, with none to fall back on, and the smallest panels are stated: 15.6 inches in portrait, 21.5 in landscape.
 - **Mediums, fixed.** (1) False touches could close the warning for ever: past the 10 minute cap only "I am still here" or "Done" closes it. (2) One stuck touch made every real finger the second: it is let go after 5 seconds. (3) A map's zone high on the panel takes no touch. (4) The restart waits for a signal that step 4.5 has proved and for a page that has once been in front, so a healthy kiosk cannot restart in a loop. (5) The pairing code of an unregistered kiosk can be claimed by another organisation: K10. (6) The plain state "This map cannot be shown." is not kept across turns. (7) The object K2 adds is given field by field, with who adds it and when. (8) K9 rests on the decision for maps of 23 December. (9) The two-run test is a component test, run for each ending. (10) The rules that close gestures hold on every device build from the first script; only taking a touch waits for the image's answer.
 - **Answered in part.** For (9), the review expected changes to the player so that the test can hold its time, random numbers and requests. The player's component test (`apps/player-web/src/app.browser.test.ts`) already replaces `fetch`, the platform and the clocks, and the rest are the browser's own functions, which a test can replace. The note therefore names the rig, and a change to `PlayerEnvironment` only if one of them cannot be held that way.
 - **Lows and observations, all taken**, among them: a push ends a turn at once, not at its end; a kiosk with no link shows a route that cannot be taken away; a blind person is not served by the kiosk without the link; 44 pixels are about 8 mm on a 32 inch 4K panel, so the installer measures a key on the glass.

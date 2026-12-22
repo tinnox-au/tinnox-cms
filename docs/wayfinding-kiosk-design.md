@@ -1,6 +1,6 @@
 # Wayfinding: the touch kiosk (design note for phase 4, step 4.1)
 
-Status: **PROPOSED**, 23 December 2026. Board card CMS-118. This is step 4.1 of `docs/wayfinding-plan.md` (section 9, phase 4), written from its section 6.9. Steps 4.2 to 4.8 are built from this note once Michael has decided its open points (section 16). It is a document: no code, migration or test came with it, and nothing in it was tried on a device or in a browser. Written by Fable 5.2 from the plan, the code at `origin/main` `cb8d3716`, the device image's notes and the tender packs on file; read through once for contradictions and finished by Opus 5.6; corrected after an independent review by Opus (the plan's record 14.28). Section 19 says what was read and what was not. The plan's record of this step is its section 14.28.
+Status: **DECIDED IN PART**, 23 December 2026: Michael took eight of its ten open points as recommended (section 16); K3 and K10 are open. Board card CMS-118. This is step 4.1 of `docs/wayfinding-plan.md` (section 9, phase 4), written from its section 6.9. Steps 4.2 to 4.8 are built from this note. It is a document: no code, migration or test came with it, and nothing in it was tried on a device or in a browser. Written by Fable 5.2 from the plan, the code at `origin/main` `cb8d3716`, the device image's notes and the tender packs on file; read through once for contradictions and finished by Opus 5.6; corrected after an independent review by Opus (the plan's record 14.28). Section 19 says what was read and what was not. The plan's record of this step is its section 14.28.
 
 **Words.** A **session** is one visitor's use of the kiosk, from the first touch to "Done" or the idle reset. The **resting view** is the screen of phase 3: the map, "You are here", the directory and the code. The **band** is the part of the panel where every control sits (section 7). The **touch image** is a device image that is built to take touch (section 13). **Believed** marks a statement about Chromium, the compositor or a panel that nobody has tried; step 4.5 tries it. **To verify** marks a figure written from memory of a standard; section 17 lists them all.
 
@@ -10,8 +10,8 @@ Status: **PROPOSED**, 23 December 2026. Board card CMS-118. This is step 4.1 of 
 - **Nothing of a session leaves the page.** The session lives in the memory of the page and nowhere else. It makes no request, writes to no storage, and is in no heartbeat, play record or log line. One exception, which says nothing of what was looked for: a fault inside a session sends one fixed error entry with its time, so it shows that a session was open then (8.8). One test runs the player with and without a session and requires the same bytes (section 11.4).
 - **The page draws every control and takes every touch.** There is no link, text field or file control in the page, so the browser has nothing of its own to offer. Chromium's gestures are closed three times over where that is possible: by a rule of the page, by a flag or policy key of the image, and by the restart when the page is no longer in front.
 - **The image is half of the control.** Today's image has nothing about touch, lets the kiosk browser open any `https` address, and changes only by a reflash. So the kiosk needs a touch image, and the page takes touches on a device only when the image says it is one (sections 8 and 13).
-- **Sizes are in millimetres.** Every control is at least 15 mm with 3 mm between, and sits in the lowest 400 mm of the panel, so one layout can serve a standing visitor and a seated one (section 7; recommended, open point K7).
-- **Ten open points are Michael's** (section 16): which playlists take touch; how the settings reach the player; where the panel's size comes from; the image track; the address allowlist; the idle time; one layout or a "lower controls" mode; a session in the portal preview; what a push does for a player too old for touch; how an unregistered touch kiosk is paired again.
+- **Sizes are in millimetres.** Every control is at least 15 mm with 3 mm between, and sits in the lowest 400 mm of the panel, so one layout can serve a standing visitor and a seated one (section 7; decided, K7).
+- **Eight of ten points are decided** (section 16): touch only where the map plays alone in its zone (K1); two fields added to manifest version 7 before 0.10.0 is built (K2); one image source, its own track (K4); no other web sites (K5); 60 seconds and a 20 second warning (K6); controls always in the lowest 400 mm (K7); no session in the portal preview (K8); no push warning for an older player (K9). **Open:** where the panel's size comes from (K3), and how an unregistered touch kiosk is paired again (K10).
 
 ## 1. What the kiosk is for
 
@@ -53,8 +53,8 @@ The first build is the least that meets it. Section 15 lists what is left out, b
 | The route | From the kiosk's own place only, on foot, with or without steps. Drawn level by level on the kiosk's map, with its steps as text |
 | To the phone | One code on the Route screen: the link's address with the start, the destination and the step-free choice |
 | Ending | "Done", the idle reset, an emergency message, a change of content |
-| Where it runs | Where the map is the only item its zone plays (section 6, open point K1) |
-| Sizes | One layout, every control in the band (section 7, open point K7) |
+| Where it runs | Where the map is the only item its zone plays (section 6; decided, K1) |
+| Sizes | One layout, every control in the band (section 7; decided, K7) |
 | The device | The Linux player on a touch image (section 13). The browser player takes touch for a demonstration |
 
 ## 3. The session, screen by screen
@@ -167,7 +167,7 @@ The device image has no on-screen keyboard package today (section 8.2, item 1), 
 
 | What | Value | Where it comes from |
 |---|---|---|
-| The idle time | 60 seconds without a touch | Plan section 6.9 proposes 60 seconds, as a setting. Open point K6 |
+| The idle time | 60 seconds without a touch | Plan section 6.9 proposes 60 seconds, as a setting. Decided, K6 |
 | The warning | 20 seconds, counting down in view | WCAG 2.2, success criterion 2.2.1: a person is warned before the time ends and has at least 20 seconds to ask for more with one simple action (to verify, V1) |
 | The longest a route stays up after its visitor walks away | 80 seconds; 200 with the idle time at its longest setting (12.1) | The two above. Wherever this note says 80 seconds, it means the default. This is the time the next person could see where the last one went (section 10) |
 | The cap | 10 minutes since the last touch on a control | Section 5.2 |
@@ -218,7 +218,7 @@ Two facts from the code decide what each answer costs:
 | Privacy cost | None | A count of sessions and their lengths per screen reaches the server: a W8 decision | The same |
 | Left for a mixed playlist | The resting view, with no "Touch to find your way" | | |
 
-**Recommendation: (a) for the first build.** It is what Michael's fourth assumption calls the normal case. It needs no change to the loop, and it is the only option where the promise "nothing of a session leaves the page" holds with no exception. (b) can be added later as its own step, after the W8 question it raises is answered. (c) is not recommended at all: it puts a touch target over every piece of content, framed web pages included. This is open point K1.
+**Decided: (a) for the first build** (K1). It is what Michael's fourth assumption calls the normal case. It needs no change to the loop, and it is the only option where the promise "nothing of a session leaves the page" holds with no exception. (b) can be added later as its own step, after the W8 question it raises is answered. (c) is not recommended at all: it puts a touch target over every piece of content, framed web pages included.
 
 ### 6.3 Where touch is on
 
@@ -228,7 +228,7 @@ The page takes touches for a map item only when all of these hold. Otherwise it 
 2. The playlist the zone is playing holds this map and nothing else (option (a)).
 3. On a device: the image says it is a touch image (section 13.2). In a browser tab there is no such test, and the page says nothing about escapes there (W15 c).
 4. The map's box is large enough for the session's layout at the sizes of section 7: at least 190 mm wide and 230 mm tall (a row of ten keys across; the typed letters, three rows of a list, the keyboard and "Done" down). A smaller zone keeps the resting view. The portal's form says so when the size entered cannot take touch on any screen of that shape (12.1).
-5. The box sits low enough: at least 230 mm of its height is inside the lowest 400 mm of the panel, as the viewer sees it. In a layout a map's zone can sit high on the panel, and its controls would then be out of reach (7.3).
+5. The panel's size is known (7.1), and the box sits low enough: at least 230 mm of its height is inside the lowest 400 mm of the panel, as the viewer sees it. In a layout a map's zone can sit high on the panel, and its controls would then be out of reach (7.3).
 6. The map can be shown. The plain state "This map cannot be shown." takes no touch.
 
 "Touch to find your way" is shown when these hold and the browser reports a touch panel (`navigator.maxTouchPoints` above zero; believed, step 4.5). A mouse works wherever a finger does: the page listens to pointers, not to touches, so the browser player with a mouse is the test bench of step 4.2.
@@ -251,9 +251,9 @@ The plan claims no compliance with AS 1428 for the digital product (section 8), 
 
 ### 7.1 Millimetres, and the pixels they come to
 
-The renderer sizes the resting view in hundredths of the box's short side, which suits text read from a distance: a larger panel is read from further away. Controls are different. A finger is the same size at every panel, so controls are sized in millimetres, and the page needs to know how many pixels a millimetre is. That number comes from the panel's size (open point K3).
+The renderer sizes the resting view in hundredths of the box's short side, which suits text read from a distance: a larger panel is read from further away. Controls are different. A finger is the same size at every panel, so controls are sized in millimetres, and the page needs to know how many pixels a millimetre is. That number comes from the panel's size (open point K3) and the screen's own pixels.
 
-**The size is required when touch is on**, in the portal's form and in the API (12.1). There is no size to fall back on. A guess at a small panel would draw everything larger: with 15.6 inches assumed, the 230 mm a session needs comes to about 1,280 pixels, so no 16:9 landscape panel of 1080 lines would ever take touch, and in portrait the controls would spread over 470 mm of a 32 inch panel and 810 mm of a 55 inch one, far above the band.
+**A session needs the size.** Under K3 (a), the recommendation, it is required when touch is on, in the portal's form and in the API (12.1). A player that has no size takes no touch and shows the resting view: there is no size to fall back on. A guess at a small panel would draw everything larger: with 15.6 inches assumed, the 230 mm a session needs comes to about 1,280 pixels, so no 16:9 landscape panel of 1080 lines would ever take touch, and in portrait the controls would spread over 470 mm of a 32 inch panel and 810 mm of a 55 inch one, far above the band.
 
 **The smallest panels supported** (16:9), from the box of 6.3, condition 4:
 
@@ -290,7 +290,7 @@ The panel sizes are worked out from the diagonal for a 16:9 panel (a 24 inch pan
 - **The page cannot see how the panel is mounted.** It can only keep the controls low on the panel. A panel hung high for reading from across a hall puts the band out of reach whatever the page does; the installation guide must say that a kiosk is mounted to the rule above, and step 4.8 measures it from a chair.
 - **In front of the panel:** the clear floor space, the approach from the side for a wall-mounted panel, and knee room under a tilted one are the enclosure's and the site's (assumption 5 and W15's open part). This note only says they exist.
 - **A short panel** (a 24 inch panel in landscape is 299 mm tall) is all band. Its session puts the map beside the controls, not above them.
-- **One layout or two** is open point K7. Plan section 8 has "one control brings everything lower for a seated visitor". This note recommends one layout with everything always in the band, so that a seated visitor has nothing to find and switch on first. Section 16 gives both options.
+- **One layout, not two** (decided, K7). Plan section 8 has "one control brings everything lower for a seated visitor". The decision is one layout with everything always in the band, so that a seated visitor has nothing to find and switch on first. 
 
 ### 7.4 Text and contrast
 
@@ -353,7 +353,7 @@ Read from `infra/player-image/README.md` and the recipe at `cb8d3716`. Nothing h
 
 1. **Nothing in the image is about touch.** No flag of the kiosk browser (`infra/player-image/recipe/layer/tinnox-kiosk.d/customize.overlay/usr/libexec/tinnox/kiosk-browser:241-264`), no key of its managed policy and no setting of the compositor names pinch, swipe, long press, selection or an on-screen keyboard, and no on-screen keyboard package is installed. Mice and touch panels are left working on purpose (`README.md:444`, `:465`).
 2. **Devices with keys are shut off, whole** (`README.md:439-442`). A touch panel that reports keys on its touch node is shut off with them. The one switch that would let it through (`kiosk_keys: y`) removes the whole rule, so it lets keyboards back, and the field build refuses it (`README.md:453`, `:456`).
-3. **The kiosk browser may open any `https` address.** With web pages in frames (`web_frame: y`, the default) the allowlist is `http://127.0.0.1:7421`, `data:*` and `https://*`: "This ends the guarantee of 17.5 that the kiosk browser opens nothing but the player's address" (`README.md:1350`). Michael accepted that on 14 December 2026 as part of RES-129, "for supervised pilot devices" (`docs/security/controls.json`, RES-129). So the plan's T31 control "the managed policy's block of every address but the device's own page and the API" is not what today's image does. Open point K5.
+3. **The kiosk browser may open any `https` address.** With web pages in frames (`web_frame: y`, the default) the allowlist is `http://127.0.0.1:7421`, `data:*` and `https://*`: "This ends the guarantee of 17.5 that the kiosk browser opens nothing but the player's address" (`README.md:1350`). Michael accepted that on 14 December 2026 as part of RES-129, "for supervised pilot devices" (`docs/security/controls.json`, RES-129). So the plan's T31 control "the managed policy's block of every address but the device's own page and the API" is not what today's image does. Decided (K5): a touch image does not have that entry.
 4. **There is no second layer.** "Nothing yet closes a tab or window that opens some other way (a touch long-press menu, if Chromium shows one; a page calling `window.open`). No Chromium 156 policy forbids a new tab or window in kiosk mode" (`README.md:458`). The page does not tell the supervisor when it is hidden.
 5. **A mouse's left click follows a link; its right click draws no menu under `--kiosk`; a long press was never tried** (`README.md:457`).
 6. **Whether Chromium loads the managed policy and applies each key is not verified on a device** (`README.md:388`), and the field image has never booted (`README.md:384`).
@@ -406,7 +406,7 @@ Steps: 4.2 the player, 4.3 the renderer, 4.4 the portal, 4.6 the image and the r
 | B3 | A file dialog, printing, a download | Nothing in the page asks for one (8.4). `AllowFileSelectionDialogs` false, `PrintingEnabled` false, `DownloadRestrictions` 3 (set today) | 4.2 | S7; G2; L19 | None known |
 | B4 | A permission prompt (location, camera, notifications, USB) | The page asks for none. Each is refused by policy (set today) | exists | G2 | None known |
 | B5 | A dialog of the page's own (`alert`, a "leave this page?" question) | The page calls none (8.4) | 4.2 | S7 | None known |
-| B6 | Chromium's own page is on screen (a failed load, a crashed page, a blocked address, a certificate warning) and takes touches | It offers a reload and links to help pages. The reload loads the player. The links are stopped by the allowlist once it holds only the player's own address (K5). The watchdog restarts the browser when the page stops reporting | 4.6 | G2; L16 to L18 | Chromium's page stays up until the watchdog acts: about a minute after a crash, and up to about three when the supervisor has just started, since the watchdog then waits 120 seconds before it counts (`README.md:803`, `:897`). With `https://*` allowed, a help link opens a web site in the kiosk |
+| B6 | Chromium's own page is on screen (a failed load, a crashed page, a blocked address, a certificate warning) and takes touches | It offers a reload and links to help pages. The reload loads the player. The links are stopped by the allowlist, which on a touch image holds only the player's own address (K5). The watchdog restarts the browser when the page stops reporting | 4.6 | G2; L16 to L18 | Chromium's page stays up until the watchdog acts: about a minute after a crash, and up to about three when the supervisor has just started, since the watchdog then waits 120 seconds before it counts (`README.md:803`, `:897`). |
 | B7 | Developer tools, page source, `chrome://` pages | Policy: `DeveloperToolsAvailability` 2 and the blocklist (set today) | exists | G2 | Not verified on a device (`README.md:388`) |
 | **C** | **Something plugged in** | | | | |
 | C1 | A keyboard: shortcuts for tabs, windows, zoom, printing, the console | Every device with keys is shut off below the browser (`README.md:439-442`) | exists | The build guard's key rule; L22 | The first seconds of a boot, before the rule applies (`README.md:459`) |
@@ -415,7 +415,7 @@ Steps: 4.2 the player, 4.3 the renderer, 4.4 the portal, 4.6 the image and the r
 | C4 | A USB stick, a network adapter, a phone | Nothing in the image mounts a stick. Nothing stops an adapter joining as a network (`README.md:250`, by reading) | none | L26, L27 | The ports are the enclosure's job (`README.md:739`) |
 | **D** | **Other content on the same device** | | | | |
 | D1 | A web page in its own window (CMS-18) is the front window, and a touch lands in a third party's page | A touch image has no web window (section 13.3). The push refuses a web page on a screen whose map has touch on (section 12.3) | 4.4, 4.6 | G4; the push's test | A screen pushed before the rule, until its next push |
-| D2 | A web page in a frame takes a touch | The frame is `inert` with `pointer-events: none` (`apps/player-web/src/ui/web-frame.ts:15`), not verified for the frame's own document. Under K5 (a) a touch image has no framed pages | exists, 4.6 | The hostile-page test that exists; G4 | Under K5 (b): a framed page on a touch kiosk, held by `inert` alone |
+| D2 | A web page in a frame takes a touch | The frame is `inert` with `pointer-events: none` (`apps/player-web/src/ui/web-frame.ts:15`), not verified for the frame's own document. A touch image has no framed pages (K5) | exists, 4.6 | The hostile-page test that exists; G4 | None on a touch image |
 | D3 | "Reset this player", outside the session: it makes an unregistered kiosk show a pairing code. Anyone who reads the code and has an account that may pair (`screen.pair`, Editor and up) in an organisation with a free licence can claim the device for that organisation and show their own content on the customer's wall | Open point K10. Recommended: on a touch image the button takes a mouse only, never a touch, and asks a second time. It unpairs nothing that is still paired: the screen shows only after an operator unregistered the device | 4.2 | A component test of the screen: a touch does nothing, a mouse needs two presses | The same is true of any device that shows a pairing code in public, a new one included (T3 covers a stolen code for a customer's own screen, not this) |
 | **E** | **The next visitor** | | | | |
 | E1 | The last search or route is still on screen | "Done", in the same place on every screen, with "Done clears this route from the screen." The idle reset, at most 80 seconds after the last touch | 4.2, 4.3 | S1, S3; L30 | A route on screen for up to 80 seconds after its visitor left without "Done" |
@@ -492,7 +492,7 @@ Channel by channel. "Adds" is what a session puts into the channel.
 | Channel | What it carries today | A session adds | Held by |
 |---|---|---|---|
 | The heartbeat | The publication, the item on screen in zone 0, the state, staging, up to 10 errors, the build | Nothing. The loop, and so the item it names, is untouched (6.4) | S4 |
-| Play records | One record for each item shown, with its time on screen | Nothing, under K1 (a): each turn of the map is recorded as it is with no session | S4 |
+| Play records | One record for each item shown, with its time on screen | Nothing (K1): each turn of the map is recorded as it is with no session | S4 |
 | The error list (sent in the heartbeat, kept in the device's state) | Player faults, with a short message | Only the fixed entry of 8.8 after a fault | S3; S7 (the session's modules cannot reach the error log) |
 | The alive report to the supervisor | The state, a sequence, a reason | Nothing of a session. Step 4.6 adds whether the page is in front, which is about the page (8.11) | The restart's own test |
 | The supervisor's state and files; IndexedDB and Cache Storage in a browser tab | The registration, the versions, the clock, media and maps | Nothing. The session's modules have no way to a store | S4; S7 |
@@ -543,7 +543,7 @@ The map is the customer's own published map, the public part of it, pinned at a 
 
 ### 8.14 Residuals this phase will ask Michael to accept
 
-They are decided when step 4.7 registers T31, not here. This list is so that none is a surprise.
+They are decided when step 4.7 registers T31, not here: Michael's decisions of 23 December (section 16) accept none of them. This list is so that none is a surprise.
 
 1. A gesture or a surface of Chromium or labwc that nobody found (the plan's residual).
 2. Reading over a shoulder; a route on screen after its visitor left without "Done": up to 80 seconds at the default idle time, 200 at its longest setting.
@@ -551,12 +551,10 @@ They are decided when step 4.7 registers T31, not here. This list is so that non
 4. A mouse or a touchpad on the ports can use the kiosk as a finger can.
 5. The ports, the card, the power and the bootloader (the enclosure and provisioning).
 6. A map's own text can try to mislead a visitor.
-7. Under K5 (b) only: any `https` address in the kiosk browser, on an unattended device.
-8. Under K1 (b) only: a session's time is in the play records.
-9. That Chromium applies the managed policy at all, until a device has shown it (`README.md:388`).
-10. A fault inside a session sends one fixed error entry with its time: the server can tell that a session was open then, and nothing of what was looked for.
-11. An unregistered kiosk that shows a pairing code can be claimed by another organisation: under K10 (a) by someone who reaches the ports, under K10 (b) by any visitor with such an account.
-12. A panel whose false touches keep landing on controls holds a session open.
+7. That Chromium applies the managed policy at all, until a device has shown it (`README.md:388`).
+8. A fault inside a session sends one fixed error entry with its time: the server can tell that a session was open then, and nothing of what was looked for.
+9. An unregistered kiosk that shows a pairing code can be claimed by another organisation: under K10 (a) by someone who reaches the ports, under K10 (b) by any visitor with such an account.
+10. A panel whose false touches keep landing on controls holds a session open.
 
 ### 8.15 For the review of each step
 
@@ -584,6 +582,7 @@ Written from the image's notes (`infra/player-image/README.md` sections 14, 17 a
 | P2 | Read in the log what the page reports: the number of touch points, the pointer's type for a touch | A number above zero; `touch` | Chromium on Wayland under labwc. Decides how "Touch to find your way" is shown (6.3) |
 | P3 | Touch each corner key and each corner of the map item's box, in portrait and in landscape | The control under the finger answers | The panel's mapping to the display. The page turns its content itself and the compositor is not turned (`apps/player-web/src/ui/stage.ts:110`), so a turned panel is the case to look at |
 | P4 | Touch with a wet finger, a glove, a pen, a knuckle | Whatever the panel does; nothing escapes | The panel. For the hardware choice (W15) |
+| P5 | Read the size the panel reports: the width and height in millimetres that the compositor gives for its output. Measure the glass with a tape. Do it for every panel at hand, monitors and televisions | Write both down beside each other, with the panel's make and how it is connected | Decides whether K3 (c) can follow |
 
 ### 9.2 Gestures
 
@@ -806,7 +805,7 @@ Plan 6.5: the Wayfinding app's settings are, "from phase 4 also whether touch is
 |---|---|---|---|
 | Touch | On or off | Off | Off is today's screen. On takes effect only where the conditions of 6.3 hold, and the form says so |
 | Idle time | 30 to 180 seconds | 60 | Shown only with touch on. The 20 second warning is added to it and is not a setting (K6) |
-| The panel's size | Its diagonal, in inches | None: required with touch on | Under K3 (a). The form and the API refuse touch without it, and the form says which panels are supported (7.1) |
+| The panel's size | Its diagonal, in inches | None: required with touch on | Under K3 (a), open. The form and the API refuse touch without it, and the form says which panels are supported (7.1) |
 
 - An app is one placement: it already holds the place the screen stands at and the direction its viewer faces. So a setting of the panel in front of that viewer fits the app, and needs no setting on the screen.
 - The settings are fields of the app's stored settings (`WayfindingScreenSettingsSchema`, `packages/contracts/src/wayfinding-screen.ts`), read with defaults so that every app stored today reads as touch off. They are edited by the routes that exist, under the keys that exist, and `app.update`'s audit row lists the names of the fields that changed, never a value, as today.
@@ -814,7 +813,7 @@ Plan 6.5: the Wayfinding app's settings are, "from phase 4 also whether touch is
 
 ### 12.2 How the settings reach the player
 
-This is open point K2. The settings must be in the manifest's wayfinding item, which is a strict object: a released player refuses a field it does not know (`docs/player-protocol-v1.md` section 9, the version rule).
+Decided: option (a) (K2). The settings must be in the manifest's wayfinding item, which is a strict object: a released player refuses a field it does not know (`docs/player-protocol-v1.md` section 9, the version rule).
 
 **Where the releases stand.** Michael set the numbers on 23 December 2026: 0.10.0 is the browser player that reads manifest version 7 and the first device release of stored-state level 3; 0.11.0 is the second device release. Neither is built. On `main` the code still names 0.9.0 (`apps/player-web/src/release.ts:5`); pull request 281 (open) sets the number to 0.10.0 and pull request 282 (draft) prepares 0.11.0. So no released player reads version 7 yet, and its shape can still change without a new version. That ends when 0.10.0 is built from `main`.
 
@@ -827,45 +826,45 @@ This is open point K2. The settings must be in the manifest's wayfinding item, w
 | The portal | The settings of 12.1 | The same | No setting. Touch is on wherever the device is a touch image and 6.3 holds; the idle time is 60 seconds; step 4.4 is only wording: a push cannot tell a kiosk, so it refuses nothing for one (12.3) |
 | What is lost | The fields are fixed before the touch test (4.5) and the pilot (4.8) have been run. A field found to be needed later costs what (b) costs | One more device release and its soak than (a) before a kiosk can be on a device | An operator cannot turn touch off for one screen or change the idle time, and the push cannot know which maps are kiosks |
 
-**Recommendation: (a), and decide it before 0.10.0 is built.** It keeps the portal's settings and needs one device release fewer than (b), and it is only possible now. Its cost is a small, reviewed change to version 7 in front of the release. (c) is the fallback if 0.10.0 must not wait.
+**Decided: (a)**, before 0.10.0 is built. It keeps the portal's settings and needs one device release fewer than (b), and it is only possible now. Its cost is a small, reviewed change to version 7 in front of the release.
 
-**The exact object, under (a).** One optional field, `touch`, on the wayfinding item (`ManifestWayfindingItemSchema`). Absent means touch is off. When it is there, every field in it is required and no other is taken (strict, as the item is):
+**The exact object.** One optional field, `touch`, on the wayfinding item (`ManifestWayfindingItemSchema`). Absent means touch is off. When it is there, both fields are there and no other is taken (strict, as the item is):
 
 | Field | Type and bounds | Meaning |
 |---|---|---|
-| `touch.idleSeconds` | A whole number, 30 to 180 | The idle time before the warning (K6). Absent from the object if K6 is (c) |
-| `touch.panelDiagonalMm` | A whole number, 390 to 2,600 (about 15.4 to 102 inches) | The panel's diagonal (K3). The portal takes inches and stores millimetres. Absent from the object if K3 is (b) or (c) |
+| `touch.idleSeconds` | A whole number, 30 to 180 | The idle time before the warning (K6) |
+| `touch.panelDiagonalMm` | A whole number, 250 to 3,000, or null | The panel's diagonal (K3). Null means that no size was entered. Whole millimetres keep fractions out of the manifest; the portal shows inches |
 
-The 20 second warning, the 10 minute cap, the sizes and the band are constants of the player, so a later release can change them with no new field. That keeps the object to what differs from one kiosk to the next.
+- **What a player does with null.** It takes no touch, unless a later release can read the size from the panel (K3 (c)). Under K3 (a) the form and the API never write null. The null is there so that (c) can come later with no change of format.
+- **The bounds are wider than what is supported.** They only refuse nonsense. Whether a panel is large enough is the form's to say and the player's to judge (7.1, 6.3).
+- **Checked against the session's design:** nothing else is needed from the manifest. The 20 second warning, the 10 minute cap, the sizes and the band are constants of the player. The panel's pixels and its orientation come from the page and the publication's own rotation. The place, the direction and the code are in the item already. Whether the image is a touch image is the device's to say (13.2).
 
-**Who, and when.** A small pull request of its own, before 0.10.0 is built: not step 4.4, which comes long after that release. It belongs to the session that prepares the release (pull request 281), with a review as step 3.1's contracts had. It changes the schema in `packages/contracts`, its tests, the protocol document, and the level 3 pins here and in pull request 282. The server writes the field only from step 4.4 on.
+**Who, and when.** The session of step 3.5 adds the object in a pull request of its own, before 0.10.0 is built. Nothing writes it until step 4.4, and 0.10.0 and 0.11.0 read it and ignore it.
 
 **One place already reads version 7:** the test site's browser player, which was deployed from `main` after pull request 270 (as the directing session reports). A tab left open there since before this change would refuse a manifest with the new object until it is reloaded. That is the test site only, and only once something writes the object.
 
 ### 12.3 What a push refuses
 
-Plan step 4.4 names two refusals: "a web page in its own window on a touch screen; a player too old". The first is designed here. The second meets a later decision of Michael's, so it is open point K9.
+Plan step 4.4 names two refusals: "a web page in its own window on a touch screen; a player too old". The first is designed here. The second is not built: Michael decided otherwise (K9).
 
-1. **A web page on a screen whose map has touch on.** A web page in its own window is the front window and would take a visitor's touches (8.5, D1). Which way a device shows a web page is the device's choice, made from its image's features (`apps/player-web/src/core/web.ts:51-54`), so the server cannot tell "in its own window" from "in a frame". It can tell that a publication holds both a map with touch on and a web page, if the item says that touch is on (K2 (a) or (b)).
-   - Under K5 (a), where a touch image shows no web pages at all: the push refuses any web page in such a publication.
-   - Under K5 (b): it refuses a web page that could be shown full screen (one outside a layout's zones), and lets a framed one through.
-   - Either way it is one new publish code, under 32 characters as record 14.20 requires, with one plain sentence that names nothing of the map or the page.
-2. **A player too old for touch: open point K9**, because Michael has since decided the same question for maps.
+1. **A web page on a screen whose map has touch on.** A web page in its own window is the front window and would take a visitor's touches (8.5, D1). Which way a device shows a web page is the device's choice, made from its image's features (`apps/player-web/src/core/web.ts:51-54`), so the server cannot tell "in its own window" from "in a frame". It can tell that a publication holds both a map with touch on and a web page, because the item says that touch is on.
+   - A touch image shows no web pages at all (K5), so the push refuses any web page in such a publication.
+   - It is one new publish code, under 32 characters as record 14.20 requires, with one plain sentence that names nothing of the map or the page.
+2. **A player too old for touch: neither refused nor warned about** (decided, K9: "the map shows without touch and a push gives no warning").
    - **The plan's text, 15 December 2026:** the phase 4 table names the refusal (step 4.4), and section 6.5 says a wayfinding item is "judged at push on the build each heartbeat reports".
    - **21 December 2026, for directories:** Q8 (b), "No refusal" for a player too old to read one (`docs/portal-v2/directory-app-plan.md`, section 11).
    - **23 December 2026, for maps:** asked "should I leave the push as it is and fix the Overview tab (show the player version, correct the Linux advice), or do you want a notice in the push dialog as well?", with the recommendation to leave the push, Michael answered "Follow your recommendations" (record 14.26, in pull request 281). So a push neither refuses nor warns for a player too old for a map. Nothing in the API's push reads the build a screen reports.
-   - **What is different for touch.** Those answers rest on the screen reporting an error that the portal shows, and on the screen keeping its old content. Under K2 (a) a player that reads version 7 but has no session shows the map at rest and reports no error. It fails safe, since no touch is taken, but nothing tells the operator that the kiosk is not live.
+   - **What is different for touch.** Those answers rest on the screen reporting an error that the portal shows, and on the screen keeping its old content. Under K2 (a) a player that reads version 7 but has no session shows the map at rest and reports no error. It fails safe, since no touch is taken, but nothing tells the operator that the kiosk is not live. The app's form therefore says which player release touch needs, and the Overview tab shows the version a screen runs.
 
 **What the push cannot judge:** whether the device is a touch image. A heartbeat says nothing of the image; "per-device capability reports are a later addition and would be a new field in a new heartbeat schema version" (`docs/player-protocol-v1.md` section 9). A screen with a new player on an image without touch shows the map without touch, and the portal cannot say so. Left out (section 15).
 
 ### 12.4 The preview
 
-The portal previews the resting view, as step 3.4 built it. Trying a session in the preview is open point K8.
+The portal previews the resting view, as step 3.4 built it. A session cannot be tried there in the first version (decided, K8).
 
 ### 12.5 What in this chapter is Michael's
 
-- The manifest's shape or version (K2).
-- What a push does for a player too old for touch (K9).
+- Where the panel's size comes from (K3, open).
 - **Believed to need no migration:** the settings are fields of the app row's stored settings. Step 4.4 reads the `app` table's checks before it builds. If a migration, a grant, a residual, an allow-list entry or a `// shortcut:` turns out to be needed anywhere in phase 4, the step stops and it goes to Michael as a question first.
 - The new publish code needs no database twin (record 14.18: no check lists publish codes).
 
@@ -880,7 +879,7 @@ Plan step 4.6 reads: "The image: the flags and policy keys the test found, with 
 ### 13.2 A touch image says so, and the page asks
 
 - **A touch image lists a feature**, `touch-1` proposed, in `/opt/tinnox/image-features`, by the rule that exists for features: "The image batch that brings it adds its name to that list and, in the build guard, the test that says the image has it" (`infra/player-image/README.md`, 19.12).
-- **The build guard's test for it** is that the image has every control of 13.4: the flags, the policy as listed, the compositor's file as built, and no web window; under K5 (a) no framed web pages either. An image that lacks one cannot list `touch-1`.
+- **The build guard's test for it** is that the image has every control of 13.4: the flags, the policy as listed, the compositor's file as built, and no web pages, in a window or in a frame. An image that lacks one cannot list `touch-1`.
 - **The supervisor tells the page**, as it already tells it which web features the image has (`apps/player-web/src/core/web.ts:31`, `:85`).
 - **The page takes touches on a device only when the image has the feature** (6.3, condition 3). On every other device, and until the answer has come, a map with touch on shows the resting view and a touch does nothing. A release with the session can therefore go to every device at once: where the image is not ready it only closes gestures (8.3).
 - **The release does not need the feature.** A release lists the features it cannot run without, and a device lacking one skips it (`docs/linux-player-update-design.md` section 17). The kiosk release runs everywhere, so it lists none for touch.
@@ -890,11 +889,11 @@ Plan step 4.6 reads: "The image: the flags and policy keys the test found, with 
 | | A touch image |
 |---|---|
 | Chromium's flags | Today's, and those step 4.5 finds for pinch, overscroll navigation, pull to refresh and touch drag. Names are found in the binary first (section 9) |
-| The managed policy | Today's keys. Under K5 (a) the allowlist is the supervisor's address and `data:*`, without `https://*`. Any key step 4.5 finds, for example against going past a certificate warning |
+| The managed policy | Today's keys. The allowlist is the supervisor's address and `data:*`, without `https://*`. Any key step 4.5 finds, for example against going past a certificate warning |
 | The compositor | labwc with its two empty bindings and no touch or gesture binding. Whatever step 4.5 finds it needs |
 | The key rule | As today. If the chosen panel reports keys, a rule that lets that one node through (section 14, row 6) |
 | Web pages in their own window | None. The window would be in front of the map and take its touches |
-| Web pages in a frame | None under K5 (a). Kept, `inert`, under K5 (b) |
+| Web pages in a frame | None (K5) |
 | The pointer | Not drawn, as today |
 | Sound | None, as today |
 
@@ -905,7 +904,7 @@ Plan step 4.6 reads: "The image: the flags and policy keys the test found, with 
 | G1 | The kiosk browser's command line has each lockdown flag: the touch flags of 4.5, and the ones with no check today (`--kiosk`, `--noerrdialogs`, `--disable-extensions` and the rest of 8.2, item 8) | A flag dropped by an edit | 4.6 |
 | G2 | The managed policy is exactly the listed keys at their values: the 12 the guard's list leaves out today, the allowlist, and no key the list does not name | A key dropped, changed or added unseen | 4.6 |
 | G3 | The compositor's files are as built: the two empty bindings, no touch or gesture element, and the unit starts labwc with that directory | labwc's own defaults coming back | 4.6 |
-| G4 | The feature list names `touch-1` only when G1 to G3 hold, never with `web-window-1`, and under K5 (a) never with `web-frame-1` | A device that says it is a touch image and is not | 4.6 |
+| G4 | The feature list names `touch-1` only when G1 to G3 hold, and never with `web-window-1` or `web-frame-1` | A device that says it is a touch image and is not | 4.6 |
 | G5 | The escape list's gestures (section 9, lines 1 to 15) played by a made touch device on the bench Pi, by script | A known gesture opened again by a change of image or of Chromium | 4.6 |
 | G6 | The escape list by hand, on the panel | What nobody thought of | 4.5, 4.8 |
 
@@ -919,7 +918,7 @@ Step 4.5 needs a device with a panel before any of 13.3 is known. So it needs a 
 
 ### 13.6 How the image work is run
 
-Open point K4. Michael asked whether the image work should be separate. The directing session's recommendation to him, which he has neither accepted nor refused, is option (a) below.
+Decided: option (a) (K4). Michael had asked whether the image work should be separate.
 
 | | (a) One note, the image as its own track | (b) Inside phase 4's steps, as the plan has it | (c) A separate kiosk image |
 |---|---|---|---|
@@ -927,7 +926,7 @@ Open point K4. Michael asked whether the image work should be separate. The dire
 | Cost | Two tracks to keep in step: the page's steps can finish before an image that lets them be used is flashed anywhere | The step's name hides a reflash; the queue of other image changes is not used; the page's release waits on image work or the other way round | Two sources to patch, check and review for every later change; twice the chance that one misses a fix |
 | What it gains | Each track reviews what it knows; a reflash carries every queued image change at once; the page's release can ship early, since it does nothing without the feature | One card | Nothing that a feature of one source does not give |
 
-**Recommendation: (a).** One source keeps every hardening change in both products. The feature makes the two tracks safe to run apart: the page does nothing on a device until the image says it is ready.
+**Why (a).** One source keeps every hardening change in both products. The feature makes the two tracks safe to run apart: the page does nothing on a device until the image says it is ready.
 
 ## 14. What depends on measurements nobody has
 
@@ -945,7 +944,7 @@ Nothing of the kiosk has run on a Raspberry Pi 5, and steps 1.7 and 3.5 (the lim
 | 8 | Which gestures Chromium on this image honours, and which flag or key stops each | That flags and policy can hold it to the app | Plan section 11: a rule in the compositor, the other compositor, or another device. Steps 4.6 to 4.8 then need another answer, found late, as Michael's order of the phase accepts | 4.5 |
 | 9 | Whether the page's visibility or focus changes when something covers it | That at least one does, and that the same one says "in front" on a healthy kiosk that has no keyboard | The restart of 8.11 has no signal and is not switched on. What stays is the 60 second rule for a page that stopped reporting, and a larger residual | 4.5, line 20 |
 | 10 | That Chromium applies the managed policy on a device at all (`README.md:388`) | That it does | Nothing of the image's lockdown holds, for any device. Everything stops until it does | 3.5 or 4.5 |
-| 11 | Whether a panel reports its true size | Not relied on, unless K3 (b) is chosen | K3 (a) | 4.5 |
+| 11 | Whether a panel reports its true size | Not relied on under K3 (a) | The typed size stays the only one. If panels are truthful, K3 (c) can follow | 4.5, line P5 |
 | 12 | The furthest distance at which a phone reads the route's code on real glass | 0.6 m with a 60 mm pattern | A larger code: on Route it has the room | 4.5 line 36, 4.8 |
 | 13 | Where a touch lands on a turned panel, and at the edges | Under the finger | A mapping in the compositor for that panel | 4.5, line P3 |
 | 14 | Where Chromium on this image writes a crash dump, and whether the device has swap | In the memory-backed profile; no swap | A setting of the image | 4.6 |
@@ -977,20 +976,20 @@ Each is out of the first build. None is forgotten.
 - A confirmation screen between a place and its route.
 - Sound, speech, a screen reader on the kiosk, a headphone socket, a keypad to feel (5.5).
 - Controls for larger text or higher contrast. The text is large and the contrast high to begin with.
-- A second layout with a "lower controls" control, if K7 (a) stands.
+- A second layout with a "lower controls" control (K7).
 - A moving invitation at rest beyond the words "Touch to find your way".
 - Printing a route; sending it by SMS or e-mail, which would collect a phone number or an address (the plan leaves SMS out for that reason).
 
 **Where it runs**
 
 - A session on a playlist of several items, and a touch on other content that brings the map up (K1 (b) and (c)).
-- A web page beside a touch map, if K5 (a) stands.
-- A session in the portal's preview, if K8 (a) stands.
+- A web page beside a touch map (K5).
+- A session in the portal's preview (K8).
 
 **What the portal knows**
 
 - Whether a device is a touch image, and whether touch is in use on a screen. Either needs a new heartbeat version (12.3).
-- That a screen's player is too old for touch, if K9 (a) stands.
+- That a screen's player is too old for touch (K9).
 - Any count of sessions, searches or destinations (W8; section 10).
 
 **A way in for staff**
@@ -1001,22 +1000,35 @@ Each is out of the first build. None is forgotten.
 
 - The choice of panel, the enclosure, cleaning, and the bootloader's settings at provisioning (W15's open part; `README.md:459`).
 
-## 16. Open points for Michael
+## 16. The points put to Michael
 
-Each has its options with what they cost, and one recommendation. Until they are decided, no code of phase 4 starts.
+**Decided, 23 December 2026**, in chat with the directing session. Asked, with nine points and their recommendations: "Do you accept all nine recommendations, or which would you change?" His words: "For Q2, is there any automated approach? Would that be better? How does normal touch screen software do? For other questions, all accept". His Q2 is K3. So K1, K2, K4, K5, K6, K7, K8 and K9 are decided, each as recommended. K3 is rewritten below for his question. K10 came out of the review, after the nine were put to him: he has been told of what it is about and has not been asked it yet.
 
-| # | Question | Options | Recommendation | Needed before |
+As they were put to him: K1, only where the map plays alone or alone in its zone. K2, added to the current format before 0.10.0 is built. K4, one image source, its own track, an early test image. K5, no other web sites. K6, 60 seconds, then a 20 second warning, 30 to 180 adjustable. K7, controls always within 400 mm of the panel's bottom edge. K8, no portal preview of a session in the first version. K9, the map shows without touch and a push gives no warning.
+
+The options not chosen are kept as the record. Where another chapter still names one, it says what that option would have cost. **The residuals of 8.14 are not accepted by these decisions**; they wait for step 4.7.
+
+| # | Question | Options | Decision, or recommendation | Needed before |
 |---|---|---|---|---|
-| **K1** | Which playlists take touch in the first build? (6.2) | **(a)** Only where the map is its zone's only item: a map-only screen, or a map in its own zone of a layout. No change to the playback loop; a session changes no report. **(b)** Also a playlist of several items: a touch on the map holds the playlist. Costs a hold in the loop every screen runs, and the held time shows a session and its length in the play records (a W8 question). **(c)** As (b), and a touch on any content brings the map up. Costs a touch layer over every kind of content | **(a)**. (b) later as its own step, after the W8 question | 4.2 |
-| **K2** | How do the touch setting and the idle time reach the player? (12.2) | **(a)** One optional object, `touch`, on the wayfinding item of manifest version 7 (its fields are in 12.2), added before 0.10.0 is built. Costs a small pull request in front of that release, and the fields are fixed before the touch test and the pilot: one found missing later costs what (b) costs; the kiosk then needs one ordinary release after 0.11.0. **(b)** Manifest version 8 after 0.10.0. Costs stored-state level 4 and two device releases with their soaks where (a) needs one. **(c)** No field: touch wherever the device is a touch image, 60 seconds fixed. Costs the portal's settings; the push's refusal of a web page beside a touch map, since a push then cannot tell a kiosk; and, with no panel size either, any landscape kiosk (K3 (c)) | **(a)**, decided before 0.10.0 is built; (c) if that release must not wait | The build of 0.10.0 |
-| **K3** | Where does the panel's size come from? (7.1) | **(a)** The operator enters the diagonal on the app, and touch cannot be on without it; it travels with K2's object, so it needs K2 (a) or (b). Costs one required field, and a wrong entry gives wrong sizes, which the installer finds by measuring one key. **(b)** The device reads it from the panel. Costs supervisor and image work, and panels are believed to report it unreliably. **(c)** No size: everything is sized for a 15.6 inch panel. **This means no landscape kiosk at all**, and in portrait the controls spread far above the band on a large panel (about 810 mm on 55 inches) | **(a)**. (c) only if K2 is (c), and then for portrait kiosks only | The build of 0.10.0, with K2 |
-| **K4** | How is the image work run? (13.6) | **(a)** One note; the image as its own track with its own card and pull requests, batched with the image changes that wait; one source with touch as a feature; an early test image for step 4.5. **(b)** Inside step 4.6 on this phase's card, as the plan has it. **(c)** A separate kiosk image source. Costs are in 13.6 | **(a)** | The test image for 4.5 |
-| **K5** | May the kiosk browser of a touch image open `https` addresses? (8.2, item 3) | **(a)** No: a touch image is built without web pages in frames, so its allowlist is the device's own page. Costs: a touch kiosk shows no web pages; two builds from one source; a device is one or the other until it is flashed again. A web page pushed to such a device with no touch map beside it is not refused, since the server cannot see the image: it fails on the screen, which shows the item's fallback picture or skips it. **(b)** Yes: RES-129, accepted for supervised pilot devices, is widened to unattended kiosks. Costs: any escape, and any help link on one of Chromium's own pages, lands on the open web; a wider residual to accept. Under either, a touch image shows no web page in a window of its own, which would be in front of the map (13.3) | **(a)** | 4.4 (the refusal's rule), 4.6 |
-| **K6** | The idle time (section 5) | **(a)** 60 seconds, then a 20 second warning; a setting from 30 to 180 seconds. A route stays up at most 80 seconds after its visitor left at the default, 200 at the longest setting. **(b)** A shorter time on the Route screen (30 and 20), since that is where a destination shows. Costs a warning after half a minute for someone reading the steps, and a second rule. **(c)** Fixed at 60 and 20, no setting (goes with K2 (c)) | **(a)** | 4.2 |
-| **K7** | One layout, or a "lower controls" mode? (7.3) | **(a)** One layout: every control always in the lowest 400 mm of the panel. Costs: on a tall panel a standing adult types at cash-machine height; there is no accessibility button to show a buyer, though "every control is always within reach" is the stronger claim. **(b)** Two layouts and a control that brings everything lower, as plan section 8 has it. Costs a second layout to build and test at every panel size, one more piece of session state, and a seated visitor must find and reach the control first | **(a)** | 4.3 |
-| **K8** | Can a session be tried in the portal's preview? (12.4; plan 6.9 asks the note to size it) | **(a)** Not in the first build. A session is shown to a buyer in the browser player, which is the real thing with a mouse. **(b)** Yes. Costs about a week on top of step 4.4: the engine and the kiosk's drawing in the portal, and the portal's own page checks meeting a drawing that closes zoom and selection on purpose | **(a)** | 4.4 |
-| **K9** | Does the rule for maps carry over to touch: a push neither refuses nor warns for a player that is too old? (12.3) | **(a)** Yes, as decided for maps on 23 December. The app's form says which player release touch needs, and the Overview tab shows the version a screen runs (the fix decided with it). Costs: an older player shows the map at rest and, unlike a map it cannot read, reports no error. **(b)** A notice in the push dialog that names the screens whose reported build is too old; the push goes through. Costs a new field in the push plan's answer, and the first code in the push that reads a build. **(c)** A refusal, as the plan's step 4.4 says. Costs the same and a publish code, and goes against both decisions | **(a)**, for him to confirm. It fails safe, and one rule holds for everything a push carries | 4.4 |
-| **K10** | How is an unregistered touch kiosk paired again? (8.5, D3) | **(a)** "Reset this player" takes a mouse only on a touch image, never a touch, and asks a second time. A technician plugs in a mouse, whose port is inside the enclosure. Costs: they must bring one; and a panel that reports its touches as a mouse would defeat it, which line P2 shows. **(b)** A touch works, with a second press. Costs: any visitor with an account that may pair, in an organisation with a free licence, can claim the kiosk and show their own content on the customer's wall. **(c)** No button on a touch image. Costs: the only way back is to flash the card again | **(a)** | 4.2 |
+| **K1** | Which playlists take touch in the first build? (6.2) | **(a)** Only where the map is its zone's only item: a map-only screen, or a map in its own zone of a layout. No change to the playback loop; a session changes no report. **(b)** Also a playlist of several items: a touch on the map holds the playlist. Costs a hold in the loop every screen runs, and the held time shows a session and its length in the play records (a W8 question). **(c)** As (b), and a touch on any content brings the map up. Costs a touch layer over every kind of content | **Decided: (a)**. (b) later as its own step, after the W8 question | 4.2 |
+| **K2** | How do the touch setting and the idle time reach the player? (12.2) | **(a)** One optional object, `touch`, on the wayfinding item of manifest version 7 (its fields are in 12.2), added before 0.10.0 is built. Costs a small pull request in front of that release, and the fields are fixed before the touch test and the pilot: one found missing later costs what (b) costs; the kiosk then needs one ordinary release after 0.11.0. **(b)** Manifest version 8 after 0.10.0. Costs stored-state level 4 and two device releases with their soaks where (a) needs one. **(c)** No field: touch wherever the device is a touch image, 60 seconds fixed. Costs the portal's settings; the push's refusal of a web page beside a touch map, since a push then cannot tell a kiosk; and any typed panel size | **Decided: (a)** | The build of 0.10.0 |
+| **K3** | Where does the panel's size come from? His question: is there an automated way, and would it be better? (7.1 and 16.1) | **(a)** Typed by staff, required when touch is on. Costs one field per app. A wrong entry gives wrong sizes, which the installer finds by measuring one key. Works on the device and in the browser player. **(b)** Read from the panel by the device. Costs work in the image and the supervisor, and panels do not always tell the truth. The browser player cannot do it at all, so a demonstration would still need a typed size. **(c)** The device's reading, used when it is plausible, with a typed size overriding it. Costs both of the above, and rules for what is plausible | **Open.** Recommended: **(a)** for the first version, with step 4.5 recording what real panels report beside a tape measure (line P5); then **(c)** if they are truthful. The null in K2's object lets (c) come with no change of format | 4.3 |
+| **K4** | How is the image work run? (13.6) | **(a)** One note; the image as its own track with its own card and pull requests, batched with the image changes that wait; one source with touch as a feature; an early test image for step 4.5. **(b)** Inside step 4.6 on this phase's card, as the plan has it. **(c)** A separate kiosk image source. Costs are in 13.6 | **Decided: (a)** | The test image for 4.5 |
+| **K5** | May the kiosk browser of a touch image open `https` addresses? (8.2, item 3) | **(a)** No: a touch image is built without web pages in frames, so its allowlist is the device's own page. Costs: a touch kiosk shows no web pages; two builds from one source; a device is one or the other until it is flashed again. A web page pushed to such a device with no touch map beside it is not refused, since the server cannot see the image: it fails on the screen, which shows the item's fallback picture or skips it. **(b)** Yes: RES-129, accepted for supervised pilot devices, is widened to unattended kiosks. Costs: any escape, and any help link on one of Chromium's own pages, lands on the open web; a wider residual to accept. Under either, a touch image shows no web page in a window of its own, which would be in front of the map (13.3) | **Decided: (a)** | 4.4 (the refusal's rule), 4.6 |
+| **K6** | The idle time (section 5) | **(a)** 60 seconds, then a 20 second warning; a setting from 30 to 180 seconds. A route stays up at most 80 seconds after its visitor left at the default, 200 at the longest setting. **(b)** A shorter time on the Route screen (30 and 20), since that is where a destination shows. Costs a warning after half a minute for someone reading the steps, and a second rule. **(c)** Fixed at 60 and 20, no setting (goes with K2 (c)) | **Decided: (a)** | 4.2 |
+| **K7** | One layout, or a "lower controls" mode? (7.3) | **(a)** One layout: every control always in the lowest 400 mm of the panel. Costs: on a tall panel a standing adult types at cash-machine height; there is no accessibility button to show a buyer, though "every control is always within reach" is the stronger claim. **(b)** Two layouts and a control that brings everything lower, as plan section 8 has it. Costs a second layout to build and test at every panel size, one more piece of session state, and a seated visitor must find and reach the control first | **Decided: (a)** | 4.3 |
+| **K8** | Can a session be tried in the portal's preview? (12.4; plan 6.9 asks the note to size it) | **(a)** Not in the first build. A session is shown to a buyer in the browser player, which is the real thing with a mouse. **(b)** Yes. Costs about a week on top of step 4.4: the engine and the kiosk's drawing in the portal, and the portal's own page checks meeting a drawing that closes zoom and selection on purpose | **Decided: (a)** | 4.4 |
+| **K9** | Does the rule for maps carry over to touch: a push neither refuses nor warns for a player that is too old? (12.3) | **(a)** Yes, as decided for maps on 23 December. The app's form says which player release touch needs, and the Overview tab shows the version a screen runs (the fix decided with it). Costs: an older player shows the map at rest and, unlike a map it cannot read, reports no error. **(b)** A notice in the push dialog that names the screens whose reported build is too old; the push goes through. Costs a new field in the push plan's answer, and the first code in the push that reads a build. **(c)** A refusal, as the plan's step 4.4 says. Costs the same and a publish code, and goes against both decisions | **Decided: (a)** | 4.4 |
+| **K10** | How is an unregistered touch kiosk paired again? (8.5, D3) | **(a)** "Reset this player" takes a mouse only on a touch image, never a touch, and asks a second time. A technician plugs in a mouse, whose port is inside the enclosure. Costs: they must bring one; and a panel that reports its touches as a mouse would defeat it, which line P2 shows. **(b)** A touch works, with a second press. Costs: any visitor with an account that may pair, in an organisation with a free licence, can claim the kiosk and show their own content on the customer's wall. **(c)** No button on a touch image. Costs: the only way back is to flash the card again | **Open.** Recommended: **(a)** | 4.2 |
+
+### 16.1 Can the size be read automatically? (K3)
+
+- **What a panel says.** A display reports its physical size in its EDID, the small record it sends over the cable. HDMI allows a television to report its shape there instead of its size (16 by 9, or 160 by 90 mm), and a projector may report zero. Desktop systems do use the value: Windows takes its default scale from it and asks makers to get it right. (All of this as found by the directing session; to verify, V15.)
+- **What a browser says.** Nothing: no page can read it. So the browser player always needs a typed size.
+- **What our image can do.** The compositor hands the size on. The image already has a small program that asks the compositor about its output, for web pages (`infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/libexec/tinnox/web-output-width`). It reads two of the output's events, the mode and the scale. The same conversation carries a third, the output's geometry (event 0 of `wl_output`), which it skips today, and which gives the width and height in millimetres and the panel's make and model. That is by the Wayland protocol as I remember it; it was not tried.
+- **What it would take.** Reading that event is a few lines. But the program belongs to the web window, which a touch image does not have (13.3), and it runs as the web window's user through that user's own socket. So a touch image needs its own reader, a way for the kiosk's user to run it, and a path for the answer to the page: a new image and a player release.
+- **What counts as plausible, under (c).** The width and height are not zero; the pair is not a shape alone (16 by 9, 160 by 90); their proportion is the picture's own, within a few per cent; the diagonal is in the supported range. Anything else counts as no reading, and the typed size is needed.
+- **So:** an automatic size is possible and would be better where it is true, since nobody can mistype it. Whether it is true is only known by looking at real panels, which is what line P5 does.
 
 **Not open, and why.** That the kiosk is touch (W5), on the Linux player (W15, confirmed or changed by step 4.5), switched on per organisation (W16), with the route worked out on the device (21 December), in one zone of a layout (22 December), with every named place listed (22 December), and with no count of sessions (plan 6.9, W8) are decided. The five assumptions of section 1 are confirmed. The residuals of 8.14 are decided at step 4.7.
 
@@ -1040,6 +1052,7 @@ Web research was not approved for this step, and no tender on file gives a figur
 | V12 | Chromium's flags `--disable-pinch`, `--overscroll-history-navigation=0`, `--pull-to-refresh=0`, `--disable-touch-drag-drop`, and a policy key against going past a certificate warning | Memory of Chromium's switches and policies. Each is looked for in the image's Chromium binary in step 4.5 before it is relied on | 9, 13.3 |
 | V13 | That `touch-action: none` also stops swipe-to-go-back and pull-to-refresh; that the browser reports touch points for a panel; that visibility or focus changes when a tab or window covers the page | Memory of how browsers behave | 8.3, 6.3, 8.11 |
 | V14 | A cash machine's keys are at about 750 to 1,200 mm above the floor | Memory; no source I can name | 7.3 |
+| V15 | What an EDID says of a display's size, what HDMI lets a television report instead, and what Windows does with it; that `wl_output`'s geometry event gives millimetres | The directing session's finding; the Wayland protocol from memory | 16.1 |
 
 The sizes this note chooses (15 mm, 3 mm, 20 mm, 5 mm capitals, the 400 mm band, the 600 mm block, the 750 to 800 mm mounting rule, the 60 mm code) are choices made to sit inside V1 to V11. If a check moves a figure, the choice moves with it.
 
@@ -1050,9 +1063,9 @@ The sizes this note chooses (15 mm, 3 mm, 20 mm, 5 mm capitals, the 400 mm band,
 | **4.2** The player | The engine and the driver with their interfaces; the states and transitions; the search and the groups; the idle rule; where touch is on; the map's drawing kept across its turns; the input rules I1 to I10; what the page is made of; the endings from outside; the failure rule; "Reset this player" as K10 is decided; the scans and the lint list; seams S1 to S4, S6, S7; the escape fixture | 3, 4, 5, 6.3, 6.4, 8.3, 8.4, 8.6 to 8.10, 8.12, 11 |
 | **Before 4.3** | Someone reads the standards and settles the figures of section 17, since the layout is built on them. The plan has no step for it: it needs an owner | 17 |
 | **4.3** The renderer | The view's drawing: Find, Route and the warning; the keyboard; the route along its way; the level buttons and the steps; the route's code and its size; sizes in millimetres and the band; portrait and landscape; text as text; seam S5 | 3, 4.2, 5.3, 7, 8.6, 11.2 |
-| **4.4** The portal | The settings and their words; how they reach the player, as K2 is decided; the refusal of a web page beside a touch map; what K9 decides for an older player; the preview as K8 is decided; the stop if a migration, grant or residual turns out to be needed | 12 |
+| **4.4** The portal | The settings and their words; the two fields of K2 written into the manifest; the refusal of a web page beside a touch map; the form's words on which player release touch needs (K9); the stop if a migration, grant or residual turns out to be needed | 12 |
 | **4.5** The touch screen test | The test image; the escape list and what to write down; the unknowns it settles | 9, 13.5, 14 |
-| **4.6** The image and the restart | The touch feature and how the page learns it; the flags and keys the test found; the allowlist as K5 is decided; checks G1 to G5; the restart's two halves, shipped as a release, and the image's part, shipped by a reflash; the crash dump and swap | 8.11, 13, 14 |
+| **4.6** The image and the restart | The touch feature and how the page learns it; the flags and keys the test found; the allowlist without other web sites (K5); checks G1 to G5; the restart's two halves, shipped as a release, and the image's part, shipped by a reflash; the crash dump and swap | 8.11, 13, 14 |
 | **4.7** T31 and the journey | The threat's rows, controls and checks for the threat model and the control matrix; the residuals to put to Michael; the journey S8; the privacy paragraph; the installation guide's page on mounting a kiosk (the height rule, the clear floor, one key measured on the glass, the ports inside the enclosure), which must exist before the pilot | 7.3, 8, 8.14, 10, 11.4 |
 | **4.8** The pilot | The gate; the reach check from a chair; people trying to get out, with the escape list in hand; the code's reading distance; the review of the whole phase, security first | 2, 7.3, 9, 14 |
 
