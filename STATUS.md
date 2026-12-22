@@ -695,6 +695,7 @@ check:board ran in the pull request's quality job in branch mode and passed; eve
 **Notes**
 - 21 Dec: Merged is not done: Cognito side untested. Next: update tinnox-cms-test-identity from the PR's template, run verify-identity.sh test, try both resets with a throwaway account (infra/aws/README.md section 9). The one-day expiry takes a day to show.
 - 21 Dec: Test pool trial 21 Dec: stack updated, verify passes, both resets work with a throwaway account (results in infra/aws/README.md section 9). Left: the one-day expiry (try the temporary password after 22 Dec evening), delete the throwaway account, check the portal guide once released.
+- 22 Dec: 22 Dec: day-old temporary password refused on the test pool (expired, must be reset by an administrator); throwaway account deleted. Left: see the guide on test after release; residual decision.
 
 ### CMS-137
 
