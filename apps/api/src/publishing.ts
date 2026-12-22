@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ABSOLUTE,
   AppContentSchema,
+  WAYFINDING_APP_TYPE,
   WEB_APP_TYPE,
   DocumentPageExceptionsSchema,
   HEADERS,
@@ -37,6 +38,7 @@ import {
   type WorkingHours,
   isMediaItem,
   isPushPending,
+  isWayfindingItem,
   isWebItem,
 } from '@tinnox/contracts';
 import { settle, sql, type AuditInput, type Change, type OrgReadTx, type OrgTx } from '@tinnox/db';
@@ -71,6 +73,7 @@ import { HttpError, parseInput } from './errors.ts';
 import { contentRectOf } from './display-state.ts';
 import { readParking, screenParkedMessage, type Parking } from './licence.ts';
 import { MEDIA_WINDOW_COLUMNS } from './media/rows.ts';
+import { loadWayfindingAppRecords } from './wayfinding-app-records.ts';
 import { webPagesSwitchedOn } from './web-page-rows.ts';
 
 /** The columns of `display` that planning a publication needs. */
@@ -716,6 +719,7 @@ export function itemRefs(items: readonly DraftItem[]): { mediaIds: string[]; app
  * a deleted image or a document's page is not found.
  */
 export async function loadAppRecords<T extends OrgReadTx>(
+  ctx: AppContext,
   tx: T,
   ids: readonly string[],
   lock: LockOn<T>,
@@ -739,7 +743,18 @@ export async function loadAppRecords<T extends OrgReadTx>(
     pageWidthPx: number;
     fallbackMediaId: string | null;
   }[] = [];
+  // A Wayfinding app (CMS-117) is judged where its record is made (wayfinding-app-records.ts).
+  const wayfindingRows = rows.filter((row) => row.type === WAYFINDING_APP_TYPE);
+  for (const record of await loadWayfindingAppRecords(
+    tx,
+    wayfindingRows,
+    lock,
+    ctx.config.mapOrigin,
+  )) {
+    byId.set(record.id, record);
+  }
   for (const row of rows) {
+    if (row.type === WAYFINDING_APP_TYPE) continue;
     if (row.type === WEB_APP_TYPE) {
       const settings = WebPageSettingsSchema.safeParse(row.settings);
       if (settings.success) {
@@ -934,7 +949,7 @@ export async function assessDisplays<T extends OrgReadTx>(
   };
   const refs = itemRefs([...drafts.values()].flatMap((draft) => draft.items));
   const mediaById = await loadMediaRecords(tx, refs.mediaIds, options.lock);
-  const appsById = await loadAppRecords(tx, refs.appIds, options.lock);
+  const appsById = await loadAppRecords(ctx, tx, refs.appIds, options.lock);
   const webPagesEnabled = await webPagesEnabledFor(ctx, tx, appsById);
 
   const assess = (display: DisplayPlanRow, loaded: LoadedPublication | null): DisplayAssessment => {
@@ -1142,6 +1157,20 @@ export async function createPublication(
      FROM unnest($2::int[], $3::uuid[]) AS t(position, media_id)`,
     [publicationId, media.map((m) => m.position), media.map((m) => m.mediaId)],
   );
+  // One row per map, at its item's position (migration 0030): the guard takes it only for the
+  // version the manifest names, with the stored document's own size and hash. The player's file
+  // routes read it, so this screen alone downloads that version's public document.
+  const maps = manifest.assets.flatMap((asset, i) =>
+    isWayfindingItem(asset) ? [{ position: i, versionId: asset.map.assetId }] : [],
+  );
+  if (maps.length > 0) {
+    await tx.query(
+      `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
+       SELECT $1, t.position, app_org_id(), t.version_id
+       FROM unnest($2::int[], $3::uuid[]) AS t(position, version_id)`,
+      [publicationId, maps.map((m) => m.position), maps.map((m) => m.versionId)],
+    );
+  }
   await tx.query(
     `INSERT INTO display_delivery (display_id, org_id, desired_publication_id, desired_at)
      VALUES ($1, app_org_id(), $2, $3)

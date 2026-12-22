@@ -28,6 +28,7 @@ import {
   type PlaylistListResponse,
   type PublishResponse,
   type Transition,
+  type WayfindingAppDto,
   type WebPageDto,
 } from '@tinnox/contracts';
 import { readOrg, unaudited, type OrgReadTx } from '@tinnox/db';
@@ -35,6 +36,7 @@ import {
   draftMediaId,
   isAppDraftItem,
   isDocumentDraftItem,
+  isWayfindingAppRecord,
   isWebPageRecord,
   validatePlaylist,
 } from '@tinnox/domain';
@@ -56,6 +58,13 @@ import {
   webPagesSwitchedOn,
   type WebPageRow,
 } from '../web-page-rows.ts';
+import {
+  IS_WAYFINDING_APP,
+  toWayfindingAppDto,
+  WAYFINDING_APP_COLUMNS,
+  type WayfindingAppRow,
+} from '../wayfinding-app-rows.ts';
+import { wayfindingSwitchedOn } from '../wayfinding-switch.ts';
 import {
   auditRejectedPublication,
   changeOncePerKey,
@@ -92,6 +101,10 @@ const WEB_ITEMS_REFUSED =
 const WEB_ITEM_REFUSED =
   'This web page cannot be added: web pages are not switched on for this organisation.';
 const MAX_WEB_ITEM_DETAILS = 50;
+/** The same refusal for maps while wayfinding is switched off (W16). */
+const MAP_ITEMS_REFUSED =
+  'Wayfinding is not switched on for this organisation, so no map can be added to a playlist. Ask TINNOX to turn it on.';
+const MAP_ITEM_REFUSED = 'This item is a map, and wayfinding is not switched on.';
 
 /**
  * A publish: a file of the playlist, or the playlist the display is given, went away between
@@ -124,6 +137,7 @@ interface SummaryRow extends PlaylistRow {
   has_document: boolean;
   has_app: boolean;
   has_web: boolean;
+  has_wayfinding: boolean;
   preview_media_ids: string[];
   assigned_display_count: string;
 }
@@ -162,6 +176,7 @@ async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto |
   // A web page (CMS-18) is an app row of its own type and its own DTO: read apart from the
   // built-in apps, whose content schema does not know it.
   const webPages = new Map<string, WebPageDto>();
+  const wayfindingApps = new Map<string, WayfindingAppDto>();
   if (appIds.length > 0) {
     const ids = [...new Set(appIds)];
     const appRows = await tx.query<AppRow>(
@@ -176,6 +191,13 @@ async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto |
       [ids],
     );
     for (const row of webRows.rows) webPages.set(row.id, toWebPageDto(row));
+    // A Wayfinding app (CMS-117) too: its own type and its own DTO.
+    const mapRows = await tx.query<WayfindingAppRow>(
+      `SELECT ${WAYFINDING_APP_COLUMNS} FROM app a
+       WHERE a.org_id = app_org_id() AND a.id = ANY($1::uuid[]) AND ${IS_WAYFINDING_APP}`,
+      [ids],
+    );
+    for (const row of mapRows.rows) wayfindingApps.set(row.id, toWayfindingAppDto(row));
   }
   return {
     id: row.id,
@@ -219,6 +241,16 @@ async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto |
           appId: item.app_id,
           durationMs: item.item_duration_ms ?? 0,
           webPage,
+        };
+      }
+      const wayfindingApp = wayfindingApps.get(item.app_id);
+      if (wayfindingApp !== undefined) {
+        return {
+          id: item.item_id,
+          position: item.position,
+          appId: item.app_id,
+          durationMs: item.item_duration_ms ?? 0,
+          wayfindingApp,
         };
       }
       const app = apps.get(item.app_id);
@@ -302,6 +334,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                 COALESCE(s.has_document, false) AS has_document,
                 COALESCE(s.has_app, false) AS has_app,
                 COALESCE(s.has_web, false) AS has_web,
+                COALESCE(s.has_wayfinding, false) AS has_wayfinding,
                 ARRAY(SELECT f.media_id
                       FROM (SELECT i.media_id, min(i.position) AS first_position
                             FROM playlist_item i
@@ -324,7 +357,8 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                   bool_or(m.kind = 'video') AS has_video,
                   bool_or(m.kind = 'document') AS has_document,
                   bool_or(i.app_id IS NOT NULL AND ${IS_BUILT_IN_APP}) AS has_app,
-                  bool_or(${IS_WEB_PAGE}) AS has_web
+                  bool_or(${IS_WEB_PAGE}) AS has_web,
+                  bool_or(${IS_WAYFINDING_APP}) AS has_wayfinding
            FROM playlist_item i
            LEFT JOIN media m ON m.id = i.media_id AND m.org_id = i.org_id
            LEFT JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
@@ -342,6 +376,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             document: r.has_document,
             app: r.has_app,
             web: r.has_web,
+            wayfinding: r.has_wayfinding,
           };
           return {
             id: r.id,
@@ -422,7 +457,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
 
         const refs = itemRefs(items);
         const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);
-        const appsById = await loadAppRecords(tx, refs.appIds, true);
+        const appsById = await loadAppRecords(ctx, tx, refs.appIds, true);
         // A playlist that plays in random order holds no document (CMS-17 section 6).
         const issues = validatePlaylist(items, mediaById, appsById, limits, {
           mode: 'draft',
@@ -458,6 +493,34 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           });
           if (added.length > 0) {
             throw new HttpError('validation_failed', WEB_ITEMS_REFUSED, {
+              details: added.slice(0, MAX_WEB_ITEM_DETAILS),
+            });
+          }
+        }
+        // The same for maps while wayfinding is switched off (W16): one already there can be
+        // kept, moved, retimed or removed, and none can be added. Read only when the save names
+        // a Wayfinding app.
+        const mapIds = new Set(
+          [...appsById.values()].filter(isWayfindingAppRecord).map((record) => record.id),
+        );
+        if (mapIds.size > 0 && !(await wayfindingSwitchedOn(tx))) {
+          const held = await tx.query<{ app_id: string; n: string }>(
+            `SELECT i.app_id, count(*) AS n FROM playlist_item i
+             JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
+             WHERE i.playlist_id = $1 AND i.org_id = app_org_id() AND ${IS_WAYFINDING_APP}
+             GROUP BY i.app_id`,
+            [id],
+          );
+          const allowance = new Map(held.rows.map((row) => [row.app_id, bigintToNumber(row.n)]));
+          const added: { path: string; message: string }[] = [];
+          items.forEach((item, index) => {
+            if (!isAppDraftItem(item) || !mapIds.has(item.appId)) return;
+            const left = allowance.get(item.appId) ?? 0;
+            if (left > 0) allowance.set(item.appId, left - 1);
+            else added.push({ path: `items[${index}]`, message: MAP_ITEM_REFUSED });
+          });
+          if (added.length > 0) {
+            throw new HttpError('validation_failed', MAP_ITEMS_REFUSED, {
               details: added.slice(0, MAX_WEB_ITEM_DETAILS),
             });
           }
@@ -565,6 +628,19 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
         if (holdsWebPage.rows.length > 0 && !(await webPagesSwitchedOn(ctx, tx))) {
           throw webPagesOff(
             'This playlist holds a web page, and web pages are not switched on for this organisation, so it cannot be copied. Ask TINNOX to turn them on.',
+          );
+        }
+        // The same for a map while wayfinding is switched off (W16).
+        const holdsMap = await tx.query(
+          `SELECT 1 FROM playlist_item i
+           JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
+           WHERE i.playlist_id = $1 AND i.org_id = app_org_id() AND ${IS_WAYFINDING_APP} LIMIT 1`,
+          [id],
+        );
+        if (holdsMap.rows.length > 0 && !(await wayfindingSwitchedOn(tx))) {
+          throw new HttpError(
+            'conflict',
+            'This playlist holds a map, and wayfinding is not switched on for this organisation, so it cannot be copied. Ask TINNOX to turn it on.',
           );
         }
         const inserted = await tx.query<{ id: string }>(
@@ -800,7 +876,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           }
           const refs = itemRefs(playlist.items);
           const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);
-          const appsById = await loadAppRecords(tx, refs.appIds, true);
+          const appsById = await loadAppRecords(ctx, tx, refs.appIds, true);
 
           const plan = planDraft(
             ctx,

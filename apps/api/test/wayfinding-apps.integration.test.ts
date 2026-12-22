@@ -16,7 +16,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WAYFINDING_OFF_MESSAGE } from '../src/wayfinding-switch.ts';
 import {
-  asMigratorIn,
+  appItem,
   auditEvents,
   createApp,
   createOrg,
@@ -28,6 +28,7 @@ import {
   expectError,
   importWayfindingVersion,
   publishedWayfindingMap,
+  replaceDocument,
   signIn,
   startTestApp,
   switchWayfinding,
@@ -316,16 +317,8 @@ describe('the Wayfinding app', () => {
 
   it('is refused its delete while a playlist holds it, and deleted once none does', async () => {
     const created = await create(alice);
-    const playlistId = await createPlaylist(alice, 'Lobby loop');
-    // No route puts a Wayfinding app into a playlist yet (the push's part): written as the
-    // migrator, as the playlist route will write it.
-    await asMigratorIn(org.orgId, (c) =>
-      c.query(
-        `INSERT INTO playlist_item (org_id, playlist_id, position, app_id, duration_ms)
-         VALUES ($1, $2, 0, $3, 60000)`,
-        [org.orgId, playlistId, created.id],
-      ),
-    );
+    // In a playlist as the playlist route puts it there.
+    const playlistId = await createPlaylist(alice, 'Lobby loop', [appItem(created.id, 60)]);
     const inUse = await expectError(
       await alice.fetch(appPath(created.id), { method: 'DELETE' }),
       'app_in_use',
@@ -337,9 +330,11 @@ describe('the Wayfinding app', () => {
       await (await alice.fetch(appPath(created.id))).json(),
     );
     expect(read.usageCount).toBe(1);
-    await asMigratorIn(org.orgId, (c) =>
-      c.query('DELETE FROM playlist_item WHERE playlist_id = $1', [playlistId]),
-    );
+    const emptied = await replaceDocument(alice, `/api/playlists/${playlistId}`, {
+      name: 'Lobby loop',
+      items: [],
+    });
+    expect(emptied.status).toBe(200);
     expect((await alice.fetch(appPath(created.id), { method: 'DELETE' })).status).toBe(204);
   });
 });

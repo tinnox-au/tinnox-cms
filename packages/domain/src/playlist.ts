@@ -6,7 +6,12 @@ import {
   type Limits,
   type ManifestWebFallback,
 } from '@tinnox/contracts';
-import { isAppDraftItem, isDocumentDraftItem, isWebPageRecord } from './types.ts';
+import {
+  isAppDraftItem,
+  isDocumentDraftItem,
+  isWayfindingAppRecord,
+  isWebPageRecord,
+} from './types.ts';
 import type {
   AppRecord,
   WebPageRecord,
@@ -18,6 +23,7 @@ import type {
   PublicationDraft,
   PublishIssue,
   ResolvedItem,
+  WayfindingAppProblem,
 } from './types.ts';
 
 export interface ValidatePlaylistOptions {
@@ -83,6 +89,40 @@ export function webFallbackOf(
       height: media.height,
     },
   };
+}
+
+/**
+ * The issue of a map that cannot be pushed as its Wayfinding app stands. Never names the place,
+ * which may be hidden by now, the map or the link.
+ */
+export function wayfindingIssue(index: number, problem: WayfindingAppProblem): PublishIssue {
+  const n = index + 1;
+  switch (problem) {
+    case 'not_enabled':
+      return {
+        index,
+        code: 'wayfinding_not_enabled',
+        message: `Item ${n} is a map, and wayfinding is not switched on for this organisation. Ask TINNOX to turn it on.`,
+      };
+    case 'map_unavailable':
+      return {
+        index,
+        code: 'wayfinding_map_unavailable',
+        message: `Item ${n} is a map whose map was deleted or has nothing published. Publish the map, or choose another map for the Wayfinding app.`,
+      };
+    case 'place_hidden':
+      return {
+        index,
+        code: 'wayfinding_place_hidden',
+        message: `Item ${n} is a map whose "You are here" place is not on the published map. Choose another place for the Wayfinding app.`,
+      };
+    case 'link_unavailable':
+      return {
+        index,
+        code: 'wayfinding_link_unavailable',
+        message: `Item ${n} is a map whose link was revoked or cannot be shown. Choose another link for the Wayfinding app, or none.`,
+      };
+  }
 }
 
 /** The issue of a web item whose fallback image cannot be published. Never names the address. */
@@ -282,6 +322,8 @@ export function validatePlaylist(
       // A web page (CMS-18) is named as an app is, and held to the same time on screen: the
       // image item's configured limits (design section 9.3, choice 3).
       const web = app !== undefined && isWebPageRecord(app);
+      // A map (CMS-117) too: named as an app is, and held to the same time on screen.
+      const map = app !== undefined && isWayfindingAppRecord(app);
       if (app === undefined) {
         issues.push({
           index,
@@ -295,7 +337,7 @@ export function validatePlaylist(
         issues.push({
           index,
           code: 'duration_out_of_range',
-          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
+          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : map ? 'maps' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
         });
       } else if (web && options.mode === 'publish') {
         // Both switches (section 4.2); the route's capability and the one-zone rule are judged
@@ -311,6 +353,10 @@ export function validatePlaylist(
           const fallback = webFallbackOf(app, 'contain');
           if (!fallback.ok) issues.push(webFallbackIssue(index, fallback.problem));
         }
+      } else if (map && options.mode === 'publish' && !app.resolved.ok) {
+        // What the app names was judged when its row was loaded; a save of the playlist judges
+        // none of it, so a playlist may hold a map whose link was revoked until it is pushed.
+        issues.push(wayfindingIssue(index, app.resolved.problem));
       }
       return;
     }
@@ -456,6 +502,25 @@ export function buildPublicationDraft(
           // A web page stores no window (section 9.6, choice 3).
           availableFrom: null,
           availableUntil: null,
+        });
+        return;
+      }
+      if (isWayfindingAppRecord(app)) {
+        // validatePlaylist refused it unless the app resolved; the second check keeps a map out
+        // of a manifest if that ever does not hold.
+        if (!app.resolved.ok) {
+          late.push(wayfindingIssue(index, app.resolved.problem));
+          return;
+        }
+        resolved.push({
+          kind: 'wayfinding',
+          appId: app.id,
+          durationMs: item.durationMs,
+          map: app.resolved.map,
+          hereRef: app.resolved.hereRef,
+          facingDegrees: app.resolved.facingDegrees,
+          categories: app.resolved.categories,
+          code: app.resolved.code,
         });
         return;
       }

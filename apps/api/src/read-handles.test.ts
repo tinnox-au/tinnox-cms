@@ -27,6 +27,7 @@ import {
   lockPublishKey,
   type LockOn,
 } from './publishing.ts';
+import { loadWayfindingAppRecords } from './wayfinding-app-records.ts';
 import { updateTags } from './tags.ts';
 
 describe('the handle a read helper takes (SCR-34)', () => {
@@ -58,7 +59,8 @@ describe('the handle a read helper takes (SCR-34)', () => {
       await loadScheduleDrafts(read, [], false);
       await loadLayoutDrafts(read, [], false);
       await loadMediaRecords(read, [], false);
-      await loadAppRecords(read, [], false);
+      await loadAppRecords(ctx, read, [], false);
+      await loadWayfindingAppRecords(read, [], false, null);
       await assessDisplays(read, ctx, [], { lock: false, keepDraft: false });
       // @ts-expect-error FOR SHARE on the playlists of a read-only transaction
       await loadPlaylistDrafts(read, [], true);
@@ -69,7 +71,9 @@ describe('the handle a read helper takes (SCR-34)', () => {
       // @ts-expect-error FOR KEY SHARE on the media
       await loadMediaRecords(read, [], true);
       // @ts-expect-error FOR KEY SHARE on the apps
-      await loadAppRecords(read, [], true);
+      await loadAppRecords(ctx, read, [], true);
+      // @ts-expect-error FOR SHARE on the maps and links a Wayfinding app names
+      await loadWayfindingAppRecords(read, [], true, null);
       // @ts-expect-error and all of them at once, as a push holds what it publishes
       await assessDisplays(read, ctx, [], { lock: true, keepDraft: true });
       // A change locks what it reads, or not.
