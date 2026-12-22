@@ -31,7 +31,7 @@ import { z } from 'zod';
 import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
 import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-support.ts';
-import { app, webPage } from '../lib/mediaLibrary.test-support.ts';
+import { app, ID, webPage, wayfindingApp } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -435,7 +435,7 @@ describe('endpoints: reads', () => {
         ROUTES.playlists,
         { items: [summary] },
         (api) => api.listPlaylists(signal),
-        [{ ...summary, holdsWebPage: false }],
+        [{ ...summary, holdsWebPage: false, holdsWayfinding: false }],
       ],
       [ROUTES.playlist(PLAYLIST), playlist, (api) => api.getPlaylist(PLAYLIST, signal), playlist],
       [
@@ -1279,6 +1279,63 @@ describe('endpoints: emergency messages (CMS-14, the routes of build step 3)', (
   });
 });
 
+describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
+  const made = wayfindingApp(6);
+
+  it('lists the apps with GET at /api/wayfinding/apps', async () => {
+    const { api, last } = await harness({ items: [made] });
+    expect(await api.listWayfindingApps()).toEqual([made]);
+    expect(last().method).toBe('GET');
+    expect(last().path).toBe('/api/wayfinding/apps');
+  });
+
+  it('adds one with POST, edits one with PATCH of the changed fields, deletes one with DELETE', async () => {
+    const body = {
+      name: made.name,
+      mapId: made.mapId,
+      hereRef: made.hereRef,
+      facingDegrees: made.facingDegrees,
+      categories: [],
+      linkId: null,
+    };
+    const added = await harness(made, 201);
+    expect(await added.api.createWayfindingApp(body)).toEqual(made);
+    expect(added.last().method).toBe('POST');
+    expect(added.last().path).toBe('/api/wayfinding/apps');
+    expect(added.last().body).toEqual(body);
+    expect(added.last().headers[HEADERS.csrf]).toBe(CSRF);
+
+    const edited = await harness({ ...made, facingDegrees: 180 });
+    await edited.api.patchWayfindingApp(made.id, changed({ facingDegrees: 180 }));
+    expect(edited.last().method).toBe('PATCH');
+    expect(edited.last().path).toBe(`/api/wayfinding/apps/${made.id}`);
+    expect(edited.last().body).toEqual({ facingDegrees: 180 });
+
+    const deleted = await harness(null, 204);
+    await expect(deleted.api.deleteWayfindingApp(made.id)).resolves.toBeUndefined();
+    expect(deleted.last().method).toBe('DELETE');
+    expect(deleted.last().path).toBe(`/api/wayfinding/apps/${made.id}`);
+  });
+
+  it('reads the screens that show a map with GET at /api/wayfinding/maps/:id/screens', async () => {
+    const answer = {
+      current: 1,
+      older: 2,
+      olderScreens: [{ id: made.id, name: 'Foyer screen' }],
+    };
+    const { api, last } = await harness(answer);
+    expect(await api.getWayfindingMapScreens(made.mapId)).toEqual(answer);
+    expect(last().method).toBe('GET');
+    expect(last().path).toBe(`/api/wayfinding/maps/${made.mapId}/screens`);
+  });
+
+  it('refuses an answer that names more screens than the contract lists', async () => {
+    const screens = Array.from({ length: 6 }, (_, n) => ({ id: ID(n + 1), name: `Screen ${n}` }));
+    const { api } = await harness({ current: 0, older: 6, olderScreens: screens });
+    await expect(api.getWayfindingMapScreens(made.mapId)).rejects.toThrow();
+  });
+});
+
 describe('endpoints: web pages (CMS-18, the routes step 7 assumes of step 3)', () => {
   const page = webPage(5);
 
@@ -1348,10 +1405,19 @@ describe('endpoints: web pages (CMS-18, the routes step 7 assumes of step 3)', (
     expect(await api.getPlaylist(PLAYLIST)).toEqual(answer);
   });
 
+  it('takes `wayfinding` out of a summary’s kinds into holdsWayfinding', async () => {
+    const { api } = await harness({
+      items: [{ ...summary, kinds: ['image', 'wayfinding'] }],
+    });
+    expect(await api.listPlaylists()).toEqual([
+      { ...summary, kinds: ['image'], holdsWebPage: false, holdsWayfinding: true },
+    ]);
+  });
+
   it('takes `web` out of a summary’s kinds into holdsWebPage', async () => {
     const { api } = await harness({ items: [{ ...summary, kinds: ['image', 'app', 'web'] }] });
     expect(await api.listPlaylists()).toEqual([
-      { ...summary, kinds: ['image', 'app'], holdsWebPage: true },
+      { ...summary, kinds: ['image', 'app'], holdsWebPage: true, holdsWayfinding: false },
     ]);
   });
 });

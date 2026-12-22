@@ -314,6 +314,31 @@ export function reachLine(reach: PublicReach): string {
     : `${PROFILE_LABELS[reach.profile]}: ${String(reach.connected)} of ${plural(reach.places, 'place')} reach each other`;
 }
 
+/** "Room 1.01 (Level 1)": a place with its level, since names repeat across levels. */
+export const placeLabel = (place: PublicPlace): string =>
+  `${place.name}${place.code === null ? '' : ` ${place.code}`} (${place.level})`;
+
+/** A version's public part: the document a screen is given, and the places a member may name. */
+export interface PublicPart {
+  /** The public document, as a push stores it and a screen draws it. */
+  readonly document: unknown;
+  readonly places: readonly PublicPlace[];
+}
+
+/**
+ * The public part of a stored version's document, as the publish derives it. A hidden place is in
+ * neither the document nor the places, so nothing the member sees or chooses can name one.
+ */
+export function publicPartOf(value: unknown): PublicPart {
+  const result = checkWayfindingMapV2(value);
+  if (!result.ok)
+    throw new Error('This version no longer passes the map checker. Import the map again.');
+  return {
+    document: deriveWayfindingPublicMap(result.checked),
+    places: publicPreview(result.checked, result.reachability).places,
+  };
+}
+
 /** What the browser's check of a version gives the pages: its preview and warnings. */
 export interface CheckedHere {
   readonly preview: PublicPreview;

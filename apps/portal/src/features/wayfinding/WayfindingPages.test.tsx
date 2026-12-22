@@ -7,7 +7,7 @@
 import type { Role, WayfindingLinkDto, WayfindingMapDto } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
@@ -18,6 +18,7 @@ import {
   WAYFINDING_OFF,
 } from '../../lib/wayfinding.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
 import { sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { WayfindingMapPage } from './WayfindingMapPage.tsx';
@@ -47,7 +48,10 @@ const api = vi.hoisted(() => ({
   withdrawWayfindingMap: vi.fn(),
   createWayfindingLink: vi.fn(),
   revokeWayfindingLink: vi.fn(),
+  listWayfindingApps: vi.fn(),
+  getWayfindingMapScreens: vi.fn(),
 }));
+const openPush = vi.hoisted(() => vi.fn<PushContextValue['openPush']>());
 vi.mock('../../api/index.ts', () => ({ api }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
@@ -103,21 +107,33 @@ function serve(
   api.listWayfindingLinks.mockResolvedValue(links);
 }
 
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush,
+  refreshPending: () => undefined,
+};
+
 function frame(role: Role, on: boolean, element: ReactNode, at: string) {
   return (
     <AuthenticatedProvider
       session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
     >
       <ToastProvider>
-        <MemoryRouter initialEntries={[at]}>
-          <Routes>
-            <Route
-              path={at === '/apps/wayfinding' ? '/apps/wayfinding' : '/apps/wayfinding/:id'}
-              element={element}
-            />
-            <Route path="*" element={<p>Elsewhere</p>} />
-          </Routes>
-        </MemoryRouter>
+        <PushContext value={PUSH}>
+          <MemoryRouter initialEntries={[at]}>
+            <Routes>
+              <Route
+                path={at === '/apps/wayfinding' ? '/apps/wayfinding' : '/apps/wayfinding/:id'}
+                element={element}
+              />
+              <Route path="*" element={<p>Elsewhere</p>} />
+            </Routes>
+          </MemoryRouter>
+        </PushContext>
       </ToastProvider>
     </AuthenticatedProvider>
   );
@@ -139,6 +155,10 @@ const shows = async (locator: Locator, text: string) => {
   await expect.poll(() => locator.query()?.textContent ?? '').toContain(text);
 };
 
+beforeEach(() => {
+  api.listWayfindingApps.mockResolvedValue([]);
+  api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
+});
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();

@@ -1,0 +1,739 @@
+/**
+ * Apps › Wayfinding, the Wayfinding apps (CMS-117, step 3.4; docs/wayfinding-plan.md sections 6.2
+ * and 6.5): the list beside the maps and its dialogs, by role and with the organisation's switch
+ * on and off; the plain choices for the place and the direction; the preview and its words; every
+ * refusal of the API at its field; and the notice on a map's page for screens that show an older
+ * version. The maps are INVENTED (wayfinding.test-support.ts): the hidden plant room of the yard
+ * must never be offered, named or shown.
+ */
+import type { PushPlanResponse, Role, WayfindingAppDto, WayfindingMapDto } from '@tinnox/contracts';
+import type { ReactNode } from 'react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Locator } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import { ApiRequestError } from '../../api/client.ts';
+import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
+import { sessionFor } from '../../session/session.test-support.tsx';
+import { ToastProvider } from '../../ui/index.ts';
+import { WayfindingMapPage } from './WayfindingMapPage.tsx';
+import { WayfindingMapsPage } from './WayfindingMapsPage.tsx';
+import {
+  inventedMap,
+  LINK_TOKEN,
+  wayfindingLink,
+  wayfindingMap,
+  wayfindingVersion,
+  WID,
+} from './wayfinding.test-support.ts';
+
+const api = vi.hoisted(() => ({
+  listSites: vi.fn(),
+  listWayfindingMaps: vi.fn(),
+  getWayfindingMap: vi.fn(),
+  getWayfindingVersionDocument: vi.fn(),
+  listWayfindingVersions: vi.fn(),
+  listWayfindingLinks: vi.fn(),
+  listWayfindingApps: vi.fn(),
+  createWayfindingApp: vi.fn(),
+  patchWayfindingApp: vi.fn(),
+  deleteWayfindingApp: vi.fn(),
+  getWayfindingMapScreens: vi.fn(),
+}));
+const openPush = vi.hoisted(() => vi.fn<PushContextValue['openPush']>());
+vi.mock('../../api/index.ts', () => ({ api }));
+vi.mock('../../shell/Page.tsx', () => ({
+  Page: ({
+    title,
+    actions,
+    children,
+  }: {
+    readonly title: string;
+    readonly actions?: ReactNode;
+    readonly children: ReactNode;
+  }) => (
+    <main id="main" tabIndex={-1}>
+      <h1>{title}</h1>
+      {actions}
+      {children}
+    </main>
+  ),
+}));
+
+const PUBLISHED = wayfindingVersion(1, {
+  status: 'published',
+  publishedAt: '2026-12-18T02:00:00.000Z',
+});
+const MAP: WayfindingMapDto = wayfindingMap(1, {
+  name: 'Campus yard',
+  publishedVersionId: PUBLISHED.id,
+  versionCount: 1,
+  activeLinkCount: 1,
+});
+const WITHDRAWN: WayfindingMapDto = wayfindingMap(2, { name: 'Old annex' });
+const SIGN = wayfindingLink(1, { label: 'Main entrance sign' });
+const OLD_SIGN = wayfindingLink(2, { label: 'Gate sign', revokedAt: '2026-12-19T04:00:00.000Z' });
+
+const FOYER: WayfindingAppDto = wayfindingApp(31, {
+  name: 'Foyer map',
+  description: 'Beside the lifts',
+  mapId: MAP.id,
+  hereRef: 'kiosk',
+  facingDegrees: 90,
+  categories: ['food'],
+  linkId: SIGN.id,
+  usageCount: 1,
+});
+const ANNEX: WayfindingAppDto = wayfindingApp(32, {
+  name: 'Annex map',
+  mapId: WITHDRAWN.id,
+  hereRef: 'kiosk',
+});
+
+function serve(apps: WayfindingAppDto[] = [FOYER, ANNEX]) {
+  api.listSites.mockResolvedValue([]);
+  api.listWayfindingMaps.mockResolvedValue([MAP, WITHDRAWN]);
+  api.listWayfindingApps.mockResolvedValue(apps);
+  api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+  api.listWayfindingLinks.mockResolvedValue([SIGN, OLD_SIGN]);
+  api.getWayfindingMap.mockResolvedValue(MAP);
+  api.listWayfindingVersions.mockResolvedValue([PUBLISHED]);
+  api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
+}
+
+/** The push plan the context holds; a test that swaps it makes the page read again. */
+let pushPlan: PushPlanResponse | null = null;
+const PUSH_PLAN: PushPlanResponse = { items: [], pendingCount: 0 };
+const pushValue = (): PushContextValue => ({
+  plan: pushPlan,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush,
+  refreshPending: () => undefined,
+});
+
+function frame(role: Role, on: boolean, element: ReactNode, at: string) {
+  return (
+    <AuthenticatedProvider
+      session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
+    >
+      <ToastProvider>
+        <PushContext value={pushValue()}>
+          <MemoryRouter initialEntries={[at]}>
+            <Routes>
+              <Route
+                path={at === '/apps/wayfinding' ? '/apps/wayfinding' : '/apps/wayfinding/:id'}
+                element={element}
+              />
+              <Route path="*" element={<p>Elsewhere</p>} />
+            </Routes>
+          </MemoryRouter>
+        </PushContext>
+      </ToastProvider>
+    </AuthenticatedProvider>
+  );
+}
+
+const openList = (role: Role, on = true) =>
+  render(frame(role, on, <WayfindingMapsPage />, '/apps/wayfinding'));
+const openMap = (role: Role, on = true) =>
+  render(frame(role, on, <WayfindingMapPage />, `/apps/wayfinding/${MAP.id}`));
+
+const shows = async (locator: Locator, text: string) => {
+  await expect.poll(() => locator.query()?.textContent ?? '').toContain(text);
+};
+
+/** The app list's own table, so that the maps' rows are not read by mistake. */
+const appRow = (screen: Awaited<ReturnType<typeof openList>>, app: WayfindingAppDto) =>
+  screen.getByTestId(`wayfinding-app-row-${app.id}`);
+
+beforeEach(() => {
+  pushPlan = null;
+  serve();
+});
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the list of Wayfinding apps, beside the maps', () => {
+  it('shows every member the apps, with the map each names and no place, and no control to a Viewer', async () => {
+    const screen = await openList('viewer');
+    await expect.element(appRow(screen, FOYER)).toBeVisible();
+    await shows(appRow(screen, FOYER), 'Campus yard');
+    await shows(appRow(screen, FOYER), 'East');
+    await shows(appRow(screen, FOYER), 'Beside the lifts');
+    // The place's reference is the app's own business: the list never shows it.
+    expect(document.body.textContent).not.toContain('kiosk');
+    expect(screen.getByTestId('wayfinding-apps-add').query()).toBeNull();
+    expect(screen.getByTestId('wayfinding-app-menu').query()).toBeNull();
+  });
+
+  it('gives an Editor Add, Edit and Delete', async () => {
+    const screen = await openList('editor');
+    await expect.element(appRow(screen, FOYER)).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-apps-add')).toBeVisible();
+    await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+    await expect.element(screen.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+    await expect.element(screen.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+  });
+
+  it('with the switch off still lists the apps and offers Delete, but no Add or Edit', async () => {
+    const screen = await openList('editor', false);
+    await expect.element(appRow(screen, FOYER)).toBeVisible();
+    expect(screen.getByTestId('wayfinding-apps-add').query()).toBeNull();
+    await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+    await expect.element(screen.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'Edit' }).query()).toBeNull();
+  });
+
+  it('says that an app whose map was withdrawn cannot be edited until it names a published map', async () => {
+    const screen = await openList('editor');
+    await shows(appRow(screen, ANNEX), 'Old annex');
+    await shows(appRow(screen, ANNEX), 'not published');
+    await screen.getByRole('button', { name: `Actions for ${ANNEX.name}` }).click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const dialog = screen.getByTestId('wayfinding-app-edit-dialog');
+    await shows(dialog, 'cannot be changed');
+    await shows(dialog, 'until it names a published map');
+  });
+
+  it('is empty in words that fit the role', async () => {
+    serve([]);
+    const editor = await openList('editor');
+    await shows(editor.getByTestId('wayfinding-apps-empty'), 'No Wayfinding apps yet.');
+    await expect.element(editor.getByTestId('wayfinding-apps-add')).toBeVisible();
+  });
+});
+
+describe('adding a Wayfinding app', () => {
+  /** Opens the dialog and waits for the chosen map's places and links. */
+  async function openAdd() {
+    const screen = await openList('editor');
+    await screen.getByTestId('wayfinding-apps-add').click();
+    const dialog = screen.getByTestId('wayfinding-app-add-dialog');
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    return { screen, dialog };
+  }
+
+  it('offers the places by name and level, never a hidden one, and says nothing of the hidden plant room', async () => {
+    const { dialog } = await openAdd();
+    const options = Array.from(
+      document.querySelectorAll('[data-testid="wayfinding-app-place"] option'),
+      (option) => option.textContent,
+    );
+    expect(options).toEqual(
+      expect.arrayContaining(['Front gate (Ground)', 'Visitor kiosk (Ground)']),
+    );
+    expect(options.join('|')).not.toMatch(/plant/i);
+    expect(document.body.textContent).not.toMatch(/plant/i);
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).toBeVisible();
+  });
+
+  it('chooses the direction by name, with the degrees beside it, each following the other', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-facing').selectOptions('225');
+    await expect.element(dialog.getByTestId('wayfinding-app-degrees')).toHaveValue('225');
+    await dialog.getByTestId('wayfinding-app-degrees').fill('100');
+    await expect.element(dialog.getByTestId('wayfinding-app-facing')).toHaveValue('other');
+    await dialog.getByTestId('wayfinding-app-degrees').fill('90');
+    await expect.element(dialog.getByTestId('wayfinding-app-facing')).toHaveValue('90');
+  });
+
+  it('draws the preview and says what it shows in words beside it', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-facing').selectOptions('90');
+    const words = dialog.getByTestId('wayfinding-app-preview-words');
+    await shows(words, 'Campus yard. The screen stands at Visitor kiosk on Ground, facing East.');
+    await shows(words, 'Its directory lists');
+    await shows(words, 'shows no code');
+    const preview = dialog.getByTestId('wayfinding-screen-preview');
+    await expect.element(preview).toHaveAttribute('data-state', 'drawn');
+    await expect.element(preview).toHaveAttribute('aria-hidden', 'true');
+    await expect.poll(() => preview.query()?.textContent ?? '').toContain('You are here');
+    // The picture has the proportions of a landscape screen, or of a portrait one on request.
+    const box = dialog.getByTestId('wayfinding-app-preview-box');
+    await expect.element(box).toHaveAttribute('data-orientation', 'landscape');
+    await dialog.getByRole('radio', { name: 'Portrait screen' }).click();
+    await expect.element(box).toHaveAttribute('data-orientation', 'portrait');
+  });
+
+  it('draws a link’s code from its address, and nowhere else shows the token', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-link').selectOptions(SIGN.id);
+    await shows(
+      dialog.getByTestId('wayfinding-app-preview-words'),
+      'its code opens the map on a phone',
+    );
+    expect(document.body.textContent).not.toContain(LINK_TOKEN);
+    // A revoked link is not offered to a new app.
+    const options = Array.from(
+      document.querySelectorAll('[data-testid="wayfinding-app-link"] option'),
+      (option) => option.textContent ?? '',
+    );
+    expect(options.join('|')).not.toContain('Gate sign');
+  });
+
+  it('sends the choices, the categories none chosen meaning all, and shows the app added', async () => {
+    api.createWayfindingApp.mockResolvedValue({ ...FOYER, name: 'Lobby map' });
+    const { screen, dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-facing').selectOptions('90');
+    await dialog.getByRole('checkbox', { name: 'Food and drink' }).click();
+    await dialog.getByTestId('wayfinding-app-link').selectOptions(SIGN.id);
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    expect(api.createWayfindingApp).toHaveBeenCalledWith({
+      name: 'Lobby map',
+      mapId: MAP.id,
+      hereRef: 'kiosk',
+      facingDegrees: 90,
+      categories: ['food'],
+      linkId: SIGN.id,
+    });
+    await expect.element(screen.getByText('Lobby map added')).toBeVisible();
+  });
+
+  it('checks the form before it sends anything', async () => {
+    const screen = await openList('editor');
+    await screen.getByTestId('wayfinding-apps-add').click();
+    const dialog = screen.getByTestId('wayfinding-app-add-dialog');
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect.element(dialog.getByText('Enter a name.')).toBeVisible();
+    await expect.element(dialog.getByText('Choose one of your published maps.')).toBeVisible();
+    expect(api.createWayfindingApp).not.toHaveBeenCalled();
+  });
+
+  it('shows each refusal of the API at its field, in the API’s own sentence', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'validation_failed',
+        message: 'The Wayfinding app is not valid.',
+        fromApi: true,
+        details: [
+          { path: 'hereRef', message: 'Choose a place visitors can see on the published map.' },
+          { path: 'linkId', message: 'Choose a link of this map that is not revoked.' },
+        ],
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    const place = dialog.getByTestId('wayfinding-app-place-field');
+    await shows(place, 'Choose a place visitors can see on the published map.');
+    await shows(
+      dialog.getByTestId('wayfinding-app-link-field'),
+      'Choose a link of this map that is not revoked.',
+    );
+  });
+
+  it('says that wayfinding is switched off when the API refuses the add with 409', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'conflict',
+        message: 'Wayfinding is not switched on for this organisation. Ask TINNOX to turn it on.',
+        fromApi: true,
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await shows(dialog, 'Wayfinding is not switched on for this organisation.');
+  });
+});
+
+describe('editing a Wayfinding app', () => {
+  async function openEdit(app: WayfindingAppDto = FOYER) {
+    const screen = await openList('editor');
+    await screen.getByRole('button', { name: `Actions for ${app.name}` }).click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const dialog = screen.getByTestId('wayfinding-app-edit-dialog');
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue(app.name);
+    return { screen, dialog };
+  }
+
+  it('sends only the name when only the name changed, and keeps the stored place', async () => {
+    api.patchWayfindingApp.mockResolvedValue({ ...FOYER, name: 'Lift lobby' });
+    const { dialog } = await openEdit();
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).toHaveValue('kiosk');
+    await dialog.getByTestId('wayfinding-app-name').fill('Lift lobby');
+    await dialog.getByTestId('wayfinding-app-edit-submit').click();
+    expect(api.patchWayfindingApp).toHaveBeenCalledWith(FOYER.id, { name: 'Lift lobby' });
+  });
+
+  it('shows a link revoked since, where the member can change it, when a name-only edit is refused for it', async () => {
+    const revoked = { ...FOYER, linkId: OLD_SIGN.id };
+    serve([revoked]);
+    api.patchWayfindingApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'validation_failed',
+        message: 'The Wayfinding app is not valid.',
+        fromApi: true,
+        details: [{ path: 'linkId', message: 'Choose a link of this map that is not revoked.' }],
+      }),
+    );
+    const { dialog } = await openEdit(revoked);
+    await expect.element(dialog.getByTestId('wayfinding-app-link')).not.toBeDisabled();
+    // The revoked link is still the one chosen, and says so; a new one can be chosen instead.
+    await expect.element(dialog.getByTestId('wayfinding-app-link')).toHaveValue(OLD_SIGN.id);
+    await shows(dialog.getByTestId('wayfinding-app-link-field'), 'Gate sign (revoked)');
+    await dialog.getByTestId('wayfinding-app-name').fill('Lift lobby');
+    await dialog.getByTestId('wayfinding-app-edit-submit').click();
+    await shows(
+      dialog.getByTestId('wayfinding-app-link-field'),
+      'Choose a link of this map that is not revoked.',
+    );
+    api.patchWayfindingApp.mockResolvedValue({ ...revoked, linkId: SIGN.id });
+    await dialog.getByTestId('wayfinding-app-link').selectOptions(SIGN.id);
+    await dialog.getByTestId('wayfinding-app-edit-submit').click();
+    expect(api.patchWayfindingApp).toHaveBeenLastCalledWith(FOYER.id, {
+      name: 'Lift lobby',
+      linkId: SIGN.id,
+    });
+  });
+
+  it('names a stored place that is no longer public as such, without its reference', async () => {
+    const hidden = { ...FOYER, hereRef: 'plant' };
+    serve([hidden]);
+    const { dialog } = await openEdit(hidden);
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    await shows(dialog.getByTestId('wayfinding-app-place-field'), 'no longer on the published map');
+    // Neither the text nor an attribute of the page holds the hidden place's reference.
+    const values = Array.from(document.querySelectorAll('option'), (option) => option.value);
+    expect(values.join('|')).not.toMatch(/plant/i);
+    expect(document.body.textContent).not.toMatch(/plant/i);
+  });
+});
+
+describe('deleting a Wayfinding app', () => {
+  async function openDelete() {
+    const screen = await openList('editor');
+    await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+    await screen.getByRole('menuitem', { name: 'Delete' }).click();
+    return screen.getByTestId('wayfinding-app-delete-dialog');
+  }
+
+  it('says that screens keep it until their next push, and deletes', async () => {
+    api.deleteWayfindingApp.mockResolvedValue(undefined);
+    const dialog = await openDelete();
+    await shows(
+      dialog,
+      'Screens keep showing what their last push gave them until they are pushed again.',
+    );
+    await dialog.getByRole('button', { name: 'Delete Wayfinding app' }).click();
+    expect(api.deleteWayfindingApp).toHaveBeenCalledWith(FOYER.id);
+  });
+
+  it('names the playlists that still hold it when the API refuses', async () => {
+    api.deleteWayfindingApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'app_in_use',
+        message: 'This Wayfinding app is used in a playlist. Remove it from the playlist first.',
+        fromApi: true,
+        details: [{ path: 'playlist', message: 'Foyer loop' }],
+      }),
+    );
+    const dialog = await openDelete();
+    await dialog.getByRole('button', { name: 'Delete Wayfinding app' }).click();
+    await shows(dialog, 'This Wayfinding app is used in a playlist.');
+    await shows(dialog, 'Foyer loop');
+  });
+});
+
+describe('the notice on a map’s page: screens given an older version', () => {
+  const lobby = { id: WID(7), name: 'Lobby screen' };
+  const one = { current: 0, older: 1, olderScreens: [lobby] };
+  const note = (screen: Awaited<ReturnType<typeof openMap>>) =>
+    screen.getByTestId('wayfinding-older-screens');
+
+  it('says nothing while no screen has been given an older version', async () => {
+    const screen = await openMap('editor');
+    await expect.element(screen.getByRole('heading', { level: 1, name: MAP.name })).toBeVisible();
+    await expect.poll(() => api.getWayfindingMapScreens.mock.calls.length).toBeGreaterThan(0);
+    expect(note(screen).query()).toBeNull();
+  });
+
+  it('names one screen, says screens keep their version until the push, and offers the push of it', async () => {
+    api.getWayfindingMapScreens.mockResolvedValue(one);
+    const screen = await openMap('editor');
+    await shows(note(screen), '1 screen has been given an older version of this map.');
+    await shows(note(screen), 'Push it to give it the version published now.');
+    await shows(
+      note(screen),
+      'Screens keep showing what their last push gave them until they are pushed again.',
+    );
+    await expect
+      .element(note(screen).getByRole('link', { name: 'Lobby screen' }))
+      .toHaveAttribute('href', `/screens/${WID(7)}`);
+    await screen.getByTestId('wayfinding-older-screens-push').click();
+    expect(openPush).toHaveBeenCalledWith({ only: [WID(7)] });
+  });
+
+  it('counts the screens it does not name, and then offers the push of every screen', async () => {
+    api.getWayfindingMapScreens.mockResolvedValue({
+      current: 2,
+      older: 8,
+      olderScreens: Array.from({ length: 5 }, (_, n) => ({
+        id: WID(10 + n),
+        name: `Screen ${String(n + 1)}`,
+      })),
+    });
+    const screen = await openMap('editor');
+    await shows(note(screen), '8 screens have been given an older version of this map.');
+    await shows(note(screen), 'Screen 5');
+    await shows(note(screen), 'and 3 more');
+    await screen.getByTestId('wayfinding-older-screens-push').click();
+    expect(openPush).toHaveBeenCalledWith({});
+  });
+
+  it('shows a Viewer the notice and no push', async () => {
+    api.getWayfindingMapScreens.mockResolvedValue(one);
+    const screen = await openMap('viewer');
+    await shows(note(screen), '1 screen has been given an older version');
+    // A fact, with no instruction the Viewer cannot follow (SCR-18).
+    expect(note(screen).query()?.textContent).not.toContain('Push it');
+    expect(screen.getByTestId('wayfinding-older-screens-push').query()).toBeNull();
+  });
+
+  it('for a map with nothing published says the screens still have it, and promises no new version', async () => {
+    const withdrawn = { ...MAP, publishedVersionId: null };
+    api.getWayfindingMap.mockResolvedValue(withdrawn);
+    api.listWayfindingVersions.mockResolvedValue([]);
+    api.getWayfindingMapScreens.mockResolvedValue(one);
+    const screen = await openMap('editor');
+    await shows(note(screen), '1 screen still has this map, which is not published now.');
+    await shows(note(screen), 'on showing it until it is given other content and pushed.');
+    expect(note(screen).query()?.textContent).not.toContain('version published now');
+    expect(screen.getByTestId('wayfinding-older-screens-push').query()).toBeNull();
+  });
+
+  it('while wayfinding is switched off says a push is refused, and offers none', async () => {
+    api.getWayfindingMapScreens.mockResolvedValue(one);
+    const screen = await openMap('owner', false);
+    await shows(note(screen), '1 screen has been given an older version of this map.');
+    await shows(note(screen), 'a push to this screen is refused until TINNOX turns it on');
+    expect(note(screen).query()?.textContent).not.toContain('version published now');
+    expect(screen.getByTestId('wayfinding-older-screens-push').query()).toBeNull();
+  });
+
+  it('is read again when the push plan changes, so it clears after the push it asked for', async () => {
+    api.getWayfindingMapScreens.mockResolvedValue(one);
+    const screen = await openMap('editor');
+    await shows(note(screen), '1 screen has been given');
+    api.getWayfindingMapScreens.mockResolvedValue({ current: 1, older: 0, olderScreens: [] });
+    pushPlan = { ...PUSH_PLAN };
+    await screen.rerender(
+      frame('editor', true, <WayfindingMapPage />, `/apps/wayfinding/${MAP.id}`),
+    );
+    await expect.poll(() => note(screen).query()).toBeNull();
+  });
+});
+
+describe('the wording of a withdrawal, a deletion and a revocation', () => {
+  it('says on the map’s page that a revoked link’s screens keep its code until the push', async () => {
+    const screen = await openMap('owner');
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Revoke' }).click();
+    await shows(
+      screen.getByTestId('wayfinding-revoke-dialog'),
+      'Screens keep showing what their last push gave them until they are pushed again.',
+    );
+  });
+});
+
+const MAP_B: WayfindingMapDto = wayfindingMap(3, {
+  name: 'Annex yard',
+  publishedVersionId: WID(203),
+});
+
+const refusalOf = (...details: { path: string; message: string }[]) =>
+  new ApiRequestError({
+    status: 400,
+    code: 'validation_failed',
+    message: 'The Wayfinding app is not valid.',
+    fromApi: true,
+    details,
+  });
+
+describe('the form: focus on a refusal, the degrees, the places and the states of its reads', () => {
+  async function openAdd(role: Role = 'editor') {
+    const screen = await openList(role);
+    await screen.getByTestId('wayfinding-apps-add').click();
+    return { screen, dialog: screen.getByTestId('wayfinding-app-add-dialog') };
+  }
+  async function chooseMap(dialog: Locator, id = MAP.id) {
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(id);
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+  }
+  async function openEdit(app: WayfindingAppDto) {
+    const screen = await openList('editor');
+    await screen.getByRole('button', { name: `Actions for ${app.name}` }).click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    return screen.getByTestId('wayfinding-app-edit-dialog');
+  }
+
+  it('moves focus to the first field that needs a change when Save is refused by the form’s own check', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveFocus();
+    await expect
+      .element(dialog.getByTestId('wayfinding-app-name'))
+      .toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('puts the degrees’ error on the exact-direction field, with focus, and none on the compass select', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-degrees').fill('400');
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    const degrees = dialog.getByTestId('wayfinding-app-degrees');
+    await expect.element(degrees).toHaveFocus();
+    await expect.element(degrees).toHaveAttribute('aria-invalid', 'true');
+    await expect
+      .element(degrees)
+      .toHaveAccessibleDescription(/Enter a whole number of degrees from 0 to 359\./);
+    await expect
+      .element(dialog.getByTestId('wayfinding-app-facing'))
+      .not.toHaveAttribute('aria-invalid');
+    expect(api.createWayfindingApp).not.toHaveBeenCalled();
+  });
+
+  it('moves focus to the field the API refused, and reads the maps and places again when it refused one of them', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      refusalOf({
+        path: 'hereRef',
+        message: 'Choose a place visitors can see on the published map.',
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    const mapReads = api.listWayfindingMaps.mock.calls.length;
+    const documentReads = api.getWayfindingVersionDocument.mock.calls.length;
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).toHaveFocus();
+    await expect.poll(() => api.listWayfindingMaps.mock.calls.length).toBeGreaterThan(mapReads);
+    await expect
+      .poll(() => api.getWayfindingVersionDocument.mock.calls.length)
+      .toBeGreaterThan(documentReads);
+    // What the member typed is still there.
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
+  });
+
+  it('chooses the place the map spells, whatever case the app stored it in', async () => {
+    const dialog = await openEdit({ ...FOYER, hereRef: 'KIOSK' });
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).toHaveValue('kiosk');
+  });
+
+  it('offers “Another direction” only while the degrees are no point of the compass', async () => {
+    const { dialog } = await openAdd();
+    await chooseMap(dialog);
+    const other = dialog.getByRole('option', { name: /Another direction/ });
+    expect(other.query()).toBeNull();
+    await dialog.getByTestId('wayfinding-app-degrees').fill('100');
+    await expect.element(other).toBeInTheDocument();
+    await dialog.getByTestId('wayfinding-app-degrees').fill('180');
+    await expect.element(other).not.toBeInTheDocument();
+  });
+
+  it('clears the place and the link when another map is chosen', async () => {
+    api.listWayfindingMaps.mockResolvedValue([MAP, MAP_B, WITHDRAWN]);
+    const { dialog } = await openAdd();
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-link').selectOptions(SIGN.id);
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP_B.id);
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).toHaveValue('');
+    await expect.element(dialog.getByTestId('wayfinding-app-link')).toHaveValue('');
+  });
+
+  it('says that the links could not be read, and does not call a chosen code "no code"', async () => {
+    api.listWayfindingLinks.mockRejectedValue(new Error('down'));
+    const dialog = await openEdit(FOYER);
+    await shows(dialog.getByTestId('wayfinding-app-link-field'), 'The links could not be read.');
+    await shows(dialog.getByTestId('wayfinding-app-link'), 'The links could not be loaded');
+    await expect.element(dialog.getByTestId('wayfinding-app-link')).toBeDisabled();
+    await shows(dialog.getByTestId('wayfinding-app-preview-words'), 'its code could not be read.');
+    expect(dialog.getByTestId('wayfinding-app-preview-words').query()?.textContent).not.toContain(
+      'shows no code',
+    );
+  });
+
+  it('says that the code is still being read while the links load', async () => {
+    api.listWayfindingLinks.mockReturnValue(new Promise(() => undefined));
+    const dialog = await openEdit(FOYER);
+    await shows(
+      dialog.getByTestId('wayfinding-app-preview-words'),
+      'its code is still being read.',
+    );
+  });
+
+  it('says that the map could not be read when its document fails, not to choose a place', async () => {
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    const dialog = await openEdit(FOYER);
+    const words = dialog.getByTestId('wayfinding-app-preview-words');
+    await shows(words, 'The map could not be read, so the screen cannot be shown here.');
+    expect(words.query()?.textContent).not.toContain('Choose a place');
+  });
+
+  it('names the categories as one group that the form ties its words to', async () => {
+    const { dialog } = await openAdd();
+    await chooseMap(dialog);
+    const group = dialog.getByRole('group', { name: 'Directory categories' });
+    await expect.element(group).toBeVisible();
+    await expect.element(group).toHaveAccessibleDescription(/none chosen means all of them/);
+  });
+});
+
+describe('the list, as it is without a map or without a switch', () => {
+  it('is not drawn while the switch is off and nothing is stored', async () => {
+    serve([]);
+    const screen = await openList('editor', false);
+    await expect.element(screen.getByTestId('wayfinding-off')).toBeVisible();
+    expect(screen.getByTestId('wayfinding-apps').query()).toBeNull();
+  });
+
+  it('says that an app’s map was deleted when no map of that id is left', async () => {
+    const orphan = wayfindingApp(33, { name: 'Orphan map', mapId: WID(199) });
+    serve([orphan]);
+    const screen = await openList('editor');
+    await shows(appRow(screen, orphan), 'A map that was deleted');
+    await shows(appRow(screen, orphan), 'Cannot be edited until it names a published map.');
+  });
+});
+
+describe('the wording where a map is withdrawn or deleted', () => {
+  it('says on the withdrawal that screens keep the map until they are pushed again', async () => {
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-withdraw').click();
+    await shows(
+      screen.getByTestId('wayfinding-withdraw-dialog'),
+      'Screens keep showing what their last push gave them until they are pushed again.',
+    );
+  });
+
+  it('says on the deletion that screens keep it, and that apps of it cannot be changed', async () => {
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-delete').click();
+    const dialog = screen.getByTestId('wayfinding-delete-dialog');
+    await shows(dialog, 'Screens keep showing what their last push gave them');
+    await shows(dialog, 'cannot be changed until it names another published map');
+  });
+});

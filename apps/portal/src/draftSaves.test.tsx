@@ -384,6 +384,7 @@ const PATCH_METHODS = [
   'patchMember',
   'renameFolder',
   'patchWayfindingMap',
+  'patchWayfindingApp',
 ] as const;
 const sentByPatch = () =>
   PATCH_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);

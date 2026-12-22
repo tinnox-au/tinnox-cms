@@ -1,0 +1,391 @@
+/**
+ * Wayfinding apps in the portal (CMS-117, step 3.4; docs/wayfinding-plan.md sections 6.2 and
+ * 6.5): a map on a screen. Pure functions, no DOM: the words, the form's draft, the bodies of
+ * `POST` and `PATCH /api/wayfinding/apps`, the plain choices for the direction, the sentence that
+ * says in words what the preview draws, and the API's refusals by field. The API stays the
+ * authority on every value: it judges the map, the place and the link together at every save.
+ */
+import {
+  WAYFINDING_V2_CATEGORIES,
+  type ApiErrorDetail,
+  type WayfindingAppCreate,
+  type WayfindingAppDto,
+  type WayfindingCategoryV2,
+  type WayfindingMapDto,
+} from '@tinnox/contracts';
+import type { PortalPlaylistSummary } from '../api/playlistSummary.ts';
+import { patchOf, type ChangedFields } from './patchOf.ts';
+import { descriptionProblem, nameProblem } from './playlistEditor.ts';
+
+// ------------------------------------------------------------------------------------ words
+
+/** Under the list's title. */
+export const WAYFINDING_APPS_INTRO =
+  'A Wayfinding app puts one of your published maps on a screen, with a “You are here” mark and a directory. It plays in a playlist like an image.';
+
+/** Said where a map is withdrawn, deleted or published again, or a link revoked (DEC-33). */
+export const SCREENS_KEEP_NOTE =
+  'Screens keep showing what their last push gave them until they are pushed again.';
+
+/** At the top of the edit dialog of an app whose map is no longer published. */
+export const APP_MAP_GONE =
+  'This app’s map was withdrawn or deleted, so the app cannot be changed, its name and description too, until it names a published map. Choose one below.';
+
+/** The sentence of a screen with no map published yet: nothing to choose from. */
+export const NO_PUBLISHED_MAPS =
+  'None of your maps is published yet. Import and publish a map first, then come back.';
+
+const plural = (n: number, one: string, many = `${one}s`): string =>
+  `${String(n)} ${n === 1 ? one : many}`;
+
+export const wayfindingAppCount = (n: number): string => plural(n, 'Wayfinding app');
+
+/** What the notice on a map's page says, and whether it offers the push. */
+export interface ScreensNoticeWords {
+  readonly sentence: string;
+  readonly tail: string;
+  readonly canPush: boolean;
+}
+
+/**
+ * The notice of a map's page for `older` screens that were given a version of the map that is
+ * not the published one. The read judges the publication a screen was given, not what its player
+ * reports (an offline screen counts as given), so the words say "given", not "show". A map with
+ * nothing published has no version to give: the push is refused (`wayfinding_map_unavailable`),
+ * and while wayfinding is switched off every push of a map is (`wayfinding_not_enabled`). A
+ * reader who may not push is told the fact and no instruction (SCR-18).
+ */
+export function screensNoticeWords(
+  older: number,
+  published: boolean,
+  on: boolean,
+  mayPush: boolean,
+): ScreensNoticeWords {
+  const many = older !== 1;
+  const count = many ? `${String(older)} screens` : '1 screen';
+  const sentence = published
+    ? `${count} ${many ? 'have' : 'has'} been given an older version of this map.`
+    : `${count} still ${many ? 'have' : 'has'} this map, which is not published now.`;
+  if (!on) {
+    return {
+      sentence,
+      tail: `${SCREENS_KEEP_NOTE} Wayfinding is not switched on, so a push to ${many ? 'these screens' : 'this screen'} is refused until TINNOX turns it on.`,
+      canPush: false,
+    };
+  }
+  return published
+    ? {
+        sentence,
+        tail: mayPush
+          ? `${SCREENS_KEEP_NOTE} Push ${many ? 'them' : 'it'} to give ${many ? 'them' : 'it'} the version published now.`
+          : SCREENS_KEEP_NOTE,
+        canPush: true,
+      }
+    : {
+        sentence,
+        tail: `${SCREENS_KEEP_NOTE} ${many ? 'They go' : 'It goes'} on showing it until ${many ? 'they are' : 'it is'} given other content and pushed.`,
+        canPush: false,
+      };
+}
+
+// ------------------------------------------------------------------------ the direction
+
+/**
+ * The direction a person looking at the screen faces, as the compass points: whole degrees
+ * clockwise from the map's north (the contract's `facingDegrees`). A member chooses by name; the
+ * degrees stay in a field for the exact value.
+ */
+export const FACING_POINTS: readonly { readonly degrees: number; readonly name: string }[] = [
+  { degrees: 0, name: 'North' },
+  { degrees: 45, name: 'North-east' },
+  { degrees: 90, name: 'East' },
+  { degrees: 135, name: 'South-east' },
+  { degrees: 180, name: 'South' },
+  { degrees: 225, name: 'South-west' },
+  { degrees: 270, name: 'West' },
+  { degrees: 315, name: 'North-west' },
+];
+
+/** "East" for a point of the compass, else "100° clockwise from north". */
+export function facingName(degrees: number): string {
+  return (
+    FACING_POINTS.find((point) => point.degrees === degrees)?.name ??
+    `${String(degrees)}° clockwise from north`
+  );
+}
+
+/** The format's closed list of categories, as a visitor reads them (the phone page's words). */
+export const CATEGORY_LABELS: Readonly<Record<WayfindingCategoryV2, string>> = {
+  fashion: 'Fashion',
+  food: 'Food and drink',
+  health: 'Health and beauty',
+  services: 'Services',
+  leisure: 'Leisure and kids',
+  home: 'Home',
+  technology: 'Technology',
+  groceries: 'Groceries',
+  major: 'Department stores and supermarkets',
+};
+
+// ------------------------------------------------------------------------------- the maps
+
+/** The maps an app may name: the published ones, by name. */
+export function publishedMaps(maps: readonly WayfindingMapDto[]): WayfindingMapDto[] {
+  return maps
+    .filter((map) => map.publishedVersionId !== null)
+    .sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
+}
+
+// ------------------------------------------------------------------------------- the form
+
+/** The form's fields as typed. `''` is none for the map, the place and the link. */
+export interface WayfindingAppDraft {
+  readonly name: string;
+  readonly description: string;
+  readonly mapId: string;
+  readonly hereRef: string;
+  /** Whole degrees, as typed. */
+  readonly facingText: string;
+  readonly categories: readonly WayfindingCategoryV2[];
+  readonly linkId: string;
+}
+
+export const EMPTY_APP_DRAFT: WayfindingAppDraft = {
+  name: '',
+  description: '',
+  mapId: '',
+  hereRef: '',
+  facingText: '0',
+  categories: [],
+  linkId: '',
+};
+
+export function appDraftFromDto(app: WayfindingAppDto): WayfindingAppDraft {
+  return {
+    name: app.name,
+    description: app.description ?? '',
+    mapId: app.mapId,
+    hereRef: app.hereRef,
+    facingText: String(app.facingDegrees),
+    categories: inOrder(app.categories),
+    linkId: app.linkId ?? '',
+  };
+}
+
+/** The categories in the format's order, so that the same set is the same list. */
+function inOrder(categories: readonly WayfindingCategoryV2[]): WayfindingCategoryV2[] {
+  return WAYFINDING_V2_CATEGORIES.filter((category) => categories.includes(category));
+}
+
+/** A category switched on or off. */
+export function toggleCategory(
+  categories: readonly WayfindingCategoryV2[],
+  category: WayfindingCategoryV2,
+  on: boolean,
+): WayfindingCategoryV2[] {
+  return inOrder(on ? [...categories, category] : categories.filter((one) => one !== category));
+}
+
+/** Another map chosen: a place and a link belong to one map, so both are chosen again. */
+export function chooseMapDraft(draft: WayfindingAppDraft, mapId: string): WayfindingAppDraft {
+  return { ...draft, mapId, hereRef: '', linkId: '' };
+}
+
+/** The fields an error is shown at, in the order of the form, and `form` for the rest. */
+export const APP_FIELDS_IN_ORDER = [
+  'name',
+  'mapId',
+  'hereRef',
+  'facingDegrees',
+  'categories',
+  'linkId',
+  'description',
+  'form',
+] as const;
+export type AppErrorField = (typeof APP_FIELDS_IN_ORDER)[number];
+export type AppErrors = Readonly<Partial<Record<AppErrorField, string>>>;
+
+/** The fields of an app that the form sends, as the routes take them. */
+export interface AppFields {
+  readonly name: string;
+  readonly description: string | null;
+  readonly mapId: string;
+  readonly hereRef: string;
+  readonly facingDegrees: number;
+  readonly categories: WayfindingCategoryV2[];
+  readonly linkId: string | null;
+}
+
+const FACING_PROBLEM = 'Enter a whole number of degrees from 0 to 359.';
+
+function facingOf(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d{1,3}$/.test(trimmed)) return null;
+  const degrees = Number(trimmed);
+  return degrees <= 359 ? degrees : null;
+}
+
+function draftErrors(draft: WayfindingAppDraft): AppErrors {
+  const errors: Partial<Record<AppErrorField, string>> = {};
+  const name = nameProblem(draft.name);
+  if (name !== null) errors.name = name;
+  if (draft.mapId === '') errors.mapId = 'Choose one of your published maps.';
+  if (draft.hereRef === '') errors.hereRef = 'Choose the place the screen stands at.';
+  if (facingOf(draft.facingText) === null) errors.facingDegrees = FACING_PROBLEM;
+  const description = descriptionProblem(draft.description);
+  if (description !== null) errors.description = description;
+  return errors;
+}
+
+/** The draft as the routes take it; only called once its own checks have passed. */
+function fieldsOf(draft: WayfindingAppDraft): AppFields {
+  const description = draft.description.replace(/\r\n?/g, '\n').trim();
+  return {
+    name: draft.name.trim(),
+    description: description === '' ? null : description,
+    mapId: draft.mapId,
+    hereRef: draft.hereRef,
+    facingDegrees: facingOf(draft.facingText) ?? 0,
+    categories: inOrder(draft.categories),
+    linkId: draft.linkId === '' ? null : draft.linkId,
+  };
+}
+
+export type AppCreateResult =
+  | { readonly ok: true; readonly value: WayfindingAppCreate }
+  | { readonly ok: false; readonly errors: AppErrors };
+
+/** The body of `POST /api/wayfinding/apps`, or the errors to show. */
+export function newAppBody(draft: WayfindingAppDraft): AppCreateResult {
+  const errors = draftErrors(draft);
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  const { description, ...fields } = fieldsOf(draft);
+  return { ok: true, value: description === null ? fields : { ...fields, description } };
+}
+
+/** The fields of a stored app, as the form compares them. */
+function storedFields(app: WayfindingAppDto): AppFields {
+  return {
+    name: app.name,
+    description: app.description,
+    mapId: app.mapId,
+    hereRef: app.hereRef,
+    facingDegrees: app.facingDegrees,
+    categories: inOrder(app.categories),
+    linkId: app.linkId,
+  };
+}
+
+export type AppPatchBody = ChangedFields<AppFields>;
+
+export type AppPatchResult =
+  | { readonly ok: true; readonly value: AppPatchBody | null }
+  | { readonly ok: false; readonly errors: AppErrors };
+
+/**
+ * The body of `PATCH /api/wayfinding/apps/:id`: only the fields that differ from `editedFrom`,
+ * the app as the form opened it (`patchOf`, D24), or null when nothing changed; or the errors.
+ * The API judges the map, the place and the link together as the edit leaves them, whichever of
+ * them the body names.
+ */
+export function appPatchOf(
+  draft: WayfindingAppDraft,
+  editedFrom: WayfindingAppDto,
+): AppPatchResult {
+  const errors = draftErrors(draft);
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: patchOf(storedFields(editedFrom), fieldsOf(draft)) };
+}
+
+/** The draft field each error is shown at. */
+const DRAFT_FIELD: Readonly<Record<Exclude<AppErrorField, 'form'>, keyof WayfindingAppDraft>> = {
+  name: 'name',
+  description: 'description',
+  mapId: 'mapId',
+  hereRef: 'hereRef',
+  facingDegrees: 'facingText',
+  categories: 'categories',
+  linkId: 'linkId',
+};
+
+/** The errors still true once `before` became `next`: an error leaves a field typed in again. */
+export function withoutErrorsOf(
+  errors: AppErrors,
+  before: WayfindingAppDraft,
+  next: WayfindingAppDraft,
+): AppErrors {
+  const kept: Partial<Record<AppErrorField, string>> = {};
+  for (const field of APP_FIELDS_IN_ORDER) {
+    const message = errors[field];
+    if (message === undefined || field === 'form') continue;
+    const key = DRAFT_FIELD[field];
+    if (before[key] === next[key]) kept[field] = message;
+  }
+  return kept;
+}
+
+/** A refusal's field details as messages at the fields, in the API's own words. */
+export function appErrorsFromApi(details: readonly ApiErrorDetail[]): AppErrors {
+  const errors: Partial<Record<AppErrorField, string>> = {};
+  for (const detail of details) {
+    const field = APP_FIELDS_IN_ORDER.find((name) => name === detail.path) ?? 'form';
+    const message = detail.message.trim();
+    errors[field] ??= message === '' ? 'The server refused this value.' : message;
+  }
+  return errors;
+}
+
+// ------------------------------------------------------------------------- the preview
+
+export interface ScreenWords {
+  readonly mapName: string;
+  readonly placeName: string;
+  readonly level: string;
+  readonly facing: number;
+  /**
+   * The rows the directory lists and the places it counts as not listed (the screen lists at
+   * most 120); null when the screen cannot show the map.
+   */
+  readonly directory: { readonly rows: number; readonly notListed: number } | null;
+  /** The code: opens the map on a phone, none chosen, or the link is still read or could not be. */
+  readonly code: 'phone' | 'none' | 'loading' | 'failed';
+}
+
+const CODE_WORDS: Readonly<Record<ScreenWords['code'], string>> = {
+  phone: 'its code opens the map on a phone',
+  none: 'shows no code',
+  loading: 'its code is still being read',
+  failed: 'its code could not be read',
+};
+
+/**
+ * What the preview draws, in words for a reader who cannot see it (the preview is aria-hidden,
+ * as every picture of a screen in the portal is).
+ */
+export function screenDescription(words: ScreenWords): string {
+  if (words.directory === null) return `${words.mapName}. The screen cannot show this map.`;
+  const { rows, notListed } = words.directory;
+  const more = notListed > 0 ? ` (${String(notListed)} more are on the map)` : '';
+  return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${plural(rows, 'place')}${more} and ${CODE_WORDS[words.code]}.`;
+}
+
+// ----------------------------------------------------------------------------- layouts
+
+/**
+ * Said where maps play in more than one zone of a layout: a push is refused
+ * (`wayfinding_in_two_zones`; Michael, 22 December 2026). Each map is a full drawing with its
+ * own directory, heavy on a small device, and one is what a visitor reads.
+ */
+export const MAPS_IN_TWO_ZONES =
+  'Maps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds a map.';
+
+/** How many zones of a layout play a playlist that holds a map. */
+export function wayfindingZoneCount(
+  zones: readonly { readonly playlistId: string }[],
+  playlists: readonly PortalPlaylistSummary[],
+): number {
+  const holding = new Set(
+    playlists.filter((playlist) => playlist.holdsWayfinding === true).map((p) => p.id),
+  );
+  return zones.filter((zone) => holding.has(zone.playlistId)).length;
+}

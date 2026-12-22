@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
+import { MAPS_IN_TWO_ZONES } from '../../lib/wayfindingApps.ts';
 import { WEB_PAGE_IN_ZONE_NOTE, WEB_PAGES_IN_TWO_ZONES } from '../../lib/webPages.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
@@ -21,7 +22,7 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
 
 const T = '2026-12-13T03:00:00.000Z';
 
-function summary(n: number, holdsWebPage: boolean): PortalPlaylistSummary {
+function summary(n: number, holdsWebPage: boolean, holdsWayfinding = false): PortalPlaylistSummary {
   return {
     id: ID(n),
     name: `Playlist ${String(n)}`,
@@ -34,6 +35,7 @@ function summary(n: number, holdsWebPage: boolean): PortalPlaylistSummary {
     createdAt: T,
     updatedAt: T,
     holdsWebPage,
+    holdsWayfinding,
   };
 }
 
@@ -75,7 +77,13 @@ const PUSH: PushContextValue = {
 };
 
 /** Playlist 1 and 2 hold a web page, playlist 3 does not. */
-const PLAYLISTS = [summary(1, true), summary(2, true), summary(3, false)];
+const PLAYLISTS = [
+  summary(1, true),
+  summary(2, true),
+  summary(3, false),
+  summary(4, false, true),
+  summary(5, false, true),
+];
 
 async function renderEditor(initial: LayoutDto, role: Role = 'viewer') {
   listDisplays.mockResolvedValue([]);
@@ -134,5 +142,22 @@ describe('LayoutEditor: web pages in zones (CMS-18 sections 3 and 4.3)', () => {
     await expect
       .element(screen.getByTestId('layout-web-zone'))
       .toHaveTextContent(WEB_PAGE_IN_ZONE_NOTE);
+  });
+});
+
+describe('LayoutEditor: maps in zones (CMS-117, step 3.4)', () => {
+  it('says nothing about one zone that plays a map', async () => {
+    const screen = await renderEditor(layout(4, 3));
+    await expect.element(screen.getByTestId('layout-zone-0')).toBeVisible();
+    await expect.element(screen.getByTestId('layout-map-zones')).not.toBeInTheDocument();
+  });
+
+  it('says that maps in two zones are refused, and follows the zones as they change', async () => {
+    const screen = await renderEditor(layout(4, 5), 'editor');
+    await expect
+      .element(screen.getByTestId('layout-map-zones'))
+      .toHaveTextContent(MAPS_IN_TWO_ZONES);
+    await screen.getByTestId('layout-zone-1-playlist').selectOptions('Playlist 3');
+    await expect.element(screen.getByTestId('layout-map-zones')).not.toBeInTheDocument();
   });
 });

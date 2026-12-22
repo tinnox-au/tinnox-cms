@@ -59,6 +59,7 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
+import { MAPS_IN_TWO_ZONES, wayfindingZoneCount } from '../../lib/wayfindingApps.ts';
 import {
   WEB_PAGE_IN_ZONE_NOTE,
   WEB_PAGES_IN_TWO_ZONES,
@@ -112,7 +113,8 @@ export interface LayoutEditorProps {
   readonly initial: LayoutDto;
   /**
    * Every playlist of the organisation, for the selects. `holdsWebPage` says which hold a web
-   * page (CMS-18): their zones get the notice of section 3.
+   * page (CMS-18): their zones get the notice of section 3; `holdsWayfinding` says which hold a
+   * map (CMS-117), of which one zone only may.
    */
   readonly playlists: readonly PortalPlaylistSummary[];
 }
@@ -250,6 +252,10 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const options = useMemo(() => playlistsByName(playlists), [playlists]);
   const webZoneCount = useMemo(() => webPageZoneCount(draft.zones, playlists), [draft, playlists]);
+  const mapZoneCount = useMemo(
+    () => wayfindingZoneCount(draft.zones, playlists),
+    [draft, playlists],
+  );
   const videoZones = videoZoneCount(draft.zones, playlists);
   const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
   const playlistNames = useMemo(
@@ -855,6 +861,13 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                   </Banner>
                 </div>
               ) : null}
+              {mapZoneCount > 1 && (
+                <div data-testid="layout-map-zones">
+                  <Banner tone="warn" live="polite">
+                    {MAPS_IN_TWO_ZONES}
+                  </Banner>
+                </div>
+              )}
               {videoZones > 1 && (
                 <div data-testid="layout-video-zones">
                   <Banner tone="info" live="polite">

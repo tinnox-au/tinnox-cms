@@ -9,7 +9,8 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
-import { linkLabelError, type PublicPlace } from '../../lib/wayfinding.ts';
+import { linkLabelError, placeLabel } from '../../lib/wayfinding.ts';
+import type { PublicPlace } from '../../lib/wayfinding.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
 import { Button, Dialog, Field, Select, TextInput, WriteErrorNotice } from '../../ui/index.ts';
 import './wayfinding.css';
@@ -42,10 +43,6 @@ const startDraft = (): LinkDraft => START;
 const changed = (draft: LinkDraft) => draft.label !== '' || draft.startRef !== '';
 
 const CREATE_WORDS = createdWords('The link was not made', 'link', 'The list of links');
-
-/** "Room 1.01 (Level 1)": a place with its level, since names repeat across levels. */
-const placeLabel = (place: PublicPlace): string =>
-  `${place.name}${place.code === null ? '' : ` ${place.code}`} (${place.level})`;
 
 /**
  * Makes a link to a map (`map.link`): a label that says where its code will be, and an optional

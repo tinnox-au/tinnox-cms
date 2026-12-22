@@ -15,6 +15,12 @@ export interface WayfindingScreenPreviewProps {
   readonly categories: readonly WayfindingCategoryV2[];
   /** The address the screen's code says, or null for no code. */
   readonly code: string | null;
+  /**
+   * Told how many rows the screen's directory lists and how many places it counts as not
+   * listed (it lists at most 120), or null when the screen cannot show the map: what a caller puts into words for a reader who
+   * cannot see the picture.
+   */
+  readonly onListed?: (directory: { rows: number; notListed: number } | null) => void;
 }
 
 /**
@@ -30,6 +36,7 @@ export function WayfindingScreenPreview({
   facingDegrees,
   categories,
   code,
+  onListed,
 }: WayfindingScreenPreviewProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -43,6 +50,18 @@ export function WayfindingScreenPreview({
       }),
     [document, hereRef, facingDegrees, categories, code],
   );
+
+  const told = useRef(onListed);
+  useEffect(() => {
+    told.current = onListed;
+  }, [onListed]);
+  useEffect(() => {
+    told.current?.(
+      screen.ok
+        ? { rows: screen.view.directory.length, notListed: screen.view.directoryNotListed }
+        : null,
+    );
+  }, [screen]);
 
   useEffect(() => {
     const box = boxRef.current;

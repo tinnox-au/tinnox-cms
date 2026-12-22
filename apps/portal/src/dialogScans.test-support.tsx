@@ -40,9 +40,12 @@ import { CARLOW_HOUSE, SQUARE_A_TO_G } from './features/apps/directoryFixtures.t
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { DeleteWebPageDialog } from './features/webPages/DeleteWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
+import { AddWayfindingAppDialog } from './features/wayfinding/AddWayfindingAppDialog.tsx';
 import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
 import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
 import { DeleteMapDialog } from './features/wayfinding/DeleteMapDialog.tsx';
+import { DeleteWayfindingAppDialog } from './features/wayfinding/DeleteWayfindingAppDialog.tsx';
+import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { LinkCodeDialog } from './features/wayfinding/LinkCodeDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
@@ -55,6 +58,7 @@ import {
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
+  WID,
 } from './features/wayfinding/wayfinding.test-support.ts';
 import { EndPairingDialog } from './features/displays/detail/ScreenDetail.tsx';
 import { DeleteScreenDialog } from './features/displays/DeleteScreenDialog.tsx';
@@ -100,7 +104,7 @@ import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/user
 import type { AuditNames } from './lib/auditView.ts';
 import { NO_APP_ERRORS } from './lib/apps.ts';
 import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
-import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
+import { app, ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
@@ -176,6 +180,21 @@ const WAYFINDING_SITES = {
   refreshError: null,
   fetchedAt: 0,
 } as const;
+
+/** The organisation's maps, one published: what a Wayfinding app's map is chosen from (CMS-117). */
+const WAYFINDING_APP_MAPS = {
+  status: 'ready',
+  data: [wayfindingMap(1, { publishedVersionId: WID(201) })],
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
+/** What the app dialogs read of the chosen map: its document and its links. */
+function serveWayfindingApp(): void {
+  vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
+  vi.mocked(api.listWayfindingLinks).mockResolvedValue([
+    wayfindingLink(1, { label: 'Main entrance sign' }),
+  ]);
+}
 
 /** What a dialog that reads the push plan sees: no plan yet, and controls that do nothing. */
 const PUSH: PushContextValue = {
@@ -1315,6 +1334,108 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         element: () => (
           <Host>
             <CreateMapDialog open sites={WAYFINDING_SITES} onClose={noop} onReread={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/AddWayfindingAppDialog.tsx': {
+    scans: [
+      {
+        dialog: 'AddWayfindingAppDialog',
+        name: 'add wayfinding app dialog',
+        serve: serveWayfindingApp,
+        element: () => (
+          <Host>
+            <AddWayfindingAppDialog
+              open
+              maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
+              onClose={noop}
+              onAdded={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'AddWayfindingAppDialog',
+        name: 'add wayfinding app dialog, with the preview drawn',
+        serve: serveWayfindingApp,
+        element: () => (
+          <Host>
+            <AddWayfindingAppDialog
+              open
+              maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
+              onClose={noop}
+              onAdded={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByTestId('wayfinding-app-map').selectOptions(WID(101));
+          await expect.element(screen.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+          await screen.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-screen-preview'),
+      },
+    ],
+  },
+  'features/wayfinding/EditWayfindingAppDialog.tsx': {
+    scans: [
+      {
+        dialog: 'EditWayfindingAppDialog',
+        name: 'edit wayfinding app dialog',
+        serve: serveWayfindingApp,
+        element: () => (
+          <Host>
+            <EditWayfindingAppDialog
+              app={wayfindingApp(5, { mapId: WID(101), hereRef: 'kiosk' })}
+              maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByTestId('wayfinding-screen-preview'),
+      },
+      {
+        dialog: 'EditWayfindingAppDialog',
+        name: 'edit wayfinding app dialog, the map no longer published',
+        element: () => (
+          <Host>
+            <EditWayfindingAppDialog
+              app={wayfindingApp(5, { mapId: WID(102), hereRef: 'kiosk' })}
+              maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByTestId('wayfinding-app-map-gone'),
+      },
+    ],
+  },
+  'features/wayfinding/DeleteWayfindingAppDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteWayfindingAppDialog',
+        name: 'delete wayfinding app dialog',
+        element: () => (
+          <Host>
+            <DeleteWayfindingAppDialog
+              app={wayfindingApp(5)}
+              onClose={noop}
+              onDeleted={noop}
+              onReread={noop}
+              rowFocus="opener"
+            />
           </Host>
         ),
       },

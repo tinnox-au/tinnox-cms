@@ -246,6 +246,29 @@ export const WayfindingLinkListResponseSchema = z
   .strict();
 export type WayfindingLinkListResponse = z.infer<typeof WayfindingLinkListResponseSchema>;
 
+/** How many screens `GET /api/wayfinding/maps/:id/screens` names; the rest are counted. */
+export const WAYFINDING_OLDER_SCREENS_LISTED = 5;
+
+/**
+ * `GET /api/wayfinding/maps/:id/screens` (`org.read`): the screens whose current publication holds
+ * a version of the map (docs/wayfinding-plan.md section 6.2, DEC-33). It judges the publication a
+ * screen was given (`display_delivery.desired_publication_id`), not what its player reports: an
+ * offline screen that was pushed counts as given. `current` were given the version that is
+ * published now; `older` were given an earlier one, or a map that has no published version since
+ * it was withdrawn: they keep it until their next push. `olderScreens` names the first few of the
+ * older ones by name, each once. Deleted screens are left out; only the caller's own are counted.
+ */
+export const WayfindingMapScreensResponseSchema = z
+  .object({
+    current: z.number().int().min(0),
+    older: z.number().int().min(0),
+    olderScreens: z
+      .array(z.object({ id: UuidSchema, name: z.string() }).strict())
+      .max(WAYFINDING_OLDER_SCREENS_LISTED),
+  })
+  .strict();
+export type WayfindingMapScreensResponse = z.infer<typeof WayfindingMapScreensResponseSchema>;
+
 /** The address of a link on the map host: the token in the fragment, so no server reads it. */
 export function wayfindingLinkAddress(mapOrigin: string, token: string): string {
   return `${mapOrigin}/#t=${token}`;

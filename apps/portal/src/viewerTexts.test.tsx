@@ -137,8 +137,11 @@ async function open(
   ready: (
     screen: Awaited<ReturnType<typeof render>>,
   ) => ReturnType<Awaited<ReturnType<typeof render>>['getByText']>,
+  features?: { webPages: boolean; wayfinding: boolean; directory: boolean },
 ) {
-  vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor(role));
+  vi.mocked(apiClient.loadSession).mockResolvedValue(
+    sessionFor(role, features === undefined ? {} : { features }),
+  );
   const screen = await render(
     <SessionProvider>
       <SignedIn at={at} />
@@ -225,6 +228,19 @@ describe('the Viewer reads the empty states of the lists (SCR-18 to SCR-20, FE-7
       expect(verdict(at, main)).toEqual([]);
     },
   );
+
+  it('/apps/wayfinding, with no Wayfinding app: says who adds one, and tells the Viewer nothing to do', async () => {
+    vi.mocked(api.listWayfindingMaps).mockResolvedValue([]);
+    vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+    const main = await open(
+      'viewer',
+      '/apps/wayfinding',
+      (screen) => screen.getByText(/No Wayfinding apps yet\./),
+      { webPages: false, wayfinding: true, directory: true },
+    );
+    expect(main.innerText).toMatch('An editor adds Wayfinding apps.');
+    expect(verdict('/apps/wayfinding', main)).toEqual([]);
+  });
 
   it('a media kind with no file in a library that has others says the same', async () => {
     vi.mocked(api.listMedia).mockResolvedValue({

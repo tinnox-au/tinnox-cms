@@ -104,6 +104,13 @@ export const DEFAULT_IMAGE_SECONDS = '10';
  */
 export const DEFAULT_WEB_PAGE_SECONDS = '60';
 
+/**
+ * A map's first time on screen (CMS-117, step 3.4). A map is read, not glanced at: its directory
+ * pages through itself and a visitor may scan the code, so it starts at a minute, as a web page
+ * does, and not at an image's 10 seconds.
+ */
+export const DEFAULT_WAYFINDING_SECONDS = '60';
+
 export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
   const ordered = [...playlist.items].sort((a, b) => a.position - b.position);
   return {
@@ -190,6 +197,20 @@ export function appendWebPage(
   key: string,
 ): PlaylistDraft {
   const item: DraftItem = { source: 'web', key, webPage, durationText: DEFAULT_WEB_PAGE_SECONDS };
+  return { ...draft, items: [...draft.items, item] };
+}
+
+export function appendWayfindingApp(
+  draft: PlaylistDraft,
+  wayfindingApp: WayfindingAppDto,
+  key: string,
+): PlaylistDraft {
+  const item: DraftItem = {
+    source: 'wayfinding',
+    key,
+    wayfindingApp,
+    durationText: DEFAULT_WAYFINDING_SECONDS,
+  };
   return { ...draft, items: [...draft.items, item] };
 }
 

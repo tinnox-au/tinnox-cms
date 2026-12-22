@@ -40,6 +40,7 @@ import {
   WAYFINDING_LINKS_PER_ORG_MAX,
   WAYFINDING_MAP_FIELDS,
   WAYFINDING_MAPS_PER_ORG_MAX,
+  WAYFINDING_OLDER_SCREENS_LISTED,
   WAYFINDING_V2_LIMITS,
   WAYFINDING_VERSIONS_PER_MAP_MAX,
   WAYFINDING_VERSIONS_PER_ORG_MAX,
@@ -60,6 +61,7 @@ import {
   type WayfindingMapDto,
   type WayfindingMapField,
   type WayfindingMapListResponse,
+  type WayfindingMapScreensResponse,
   type WayfindingVersionDto,
   type WayfindingVersionListResponse,
 } from '@tinnox/contracts';
@@ -971,6 +973,47 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
           [id, WAYFINDING_LINKS_PER_ORG_MAX],
         );
         return { items: rows.map((row) => toLinkDto(ctx, row)) };
+      });
+    },
+  );
+
+  // The screens that show a version of the map (step 3.4): the ones whose current publication
+  // (`display_delivery.desired_publication_id`) holds a row of `publication_map_asset` for one of
+  // the map's versions. Read under row-level security like every read here, so another
+  // organisation's map is 404 as an id never issued and only the caller's own screens are named.
+  app.get(
+    ROUTES.wayfindingMapScreensPattern,
+    async (request): Promise<WayfindingMapScreensResponse> => {
+      const session = operatorOf(request);
+      const { id } = parseInput(IdParamSchema, request.params, 'address');
+      return readOrg(db, session.orgId, async (tx) => {
+        found(await loadMap(tx, id), MAP);
+        // A deleted screen keeps its last publication (the delete is soft) but is in no list and
+        // no push, so nothing could clear a notice about it: it is left out. A screen once,
+        // whatever it holds of the map; current only when every version of the map
+        // it holds is the published one. A map with nothing published has no current screen.
+        const { rows } = await tx.query<{ id: string; name: string; current: boolean }>(
+          `SELECT d.id, d.name, COALESCE(bool_and(v.id = m.published_version_id), false) AS current
+           FROM wayfinding_map m
+           JOIN wayfinding_map_version v ON v.map_id = m.id AND v.org_id = m.org_id
+           JOIN publication_map_asset a ON a.map_version_id = v.id AND a.org_id = v.org_id
+           JOIN display_delivery dd
+             ON dd.desired_publication_id = a.publication_id AND dd.org_id = a.org_id
+           JOIN display d
+             ON d.id = dd.display_id AND d.org_id = dd.org_id AND d.deleted_at IS NULL
+           WHERE m.id = $1 AND m.org_id = app_org_id()
+           GROUP BY d.id, d.name
+           ORDER BY lower(d.name), d.id`,
+          [id],
+        );
+        const older = rows.filter((row) => !row.current);
+        return {
+          current: rows.length - older.length,
+          older: older.length,
+          olderScreens: older
+            .slice(0, WAYFINDING_OLDER_SCREENS_LISTED)
+            .map(({ id: displayId, name }) => ({ id: displayId, name })),
+        };
       });
     },
   );

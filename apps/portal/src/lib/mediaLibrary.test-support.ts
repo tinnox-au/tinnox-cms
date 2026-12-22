@@ -1,4 +1,4 @@
-import type { AppDto, MediaDto, WebPageDto } from '@tinnox/contracts';
+import type { AppDto, MediaDto, WayfindingAppDto, WebPageDto } from '@tinnox/contracts';
 
 /** A UUID made of one repeated digit, valid for the contracts' id schemas. */
 export const ID = (n: number): string => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
@@ -72,6 +72,24 @@ export function webPage(n: number, change: Partial<WebPageDto> = {}): WebPageDto
     url: `https://page-${n}.example.org/`,
     pageWidthPx: 1920,
     fallbackMediaId: null,
+    usageCount: 0,
+    createdAt: T,
+    updatedAt: T,
+    ...change,
+  };
+}
+
+/** A Wayfinding app (CMS-117) on the map `ID(8)`, standing at "entrance", facing east, no link. */
+export function wayfindingApp(n: number, change: Partial<WayfindingAppDto> = {}): WayfindingAppDto {
+  return {
+    id: ID(n),
+    name: `Map app ${n}`,
+    description: null,
+    mapId: ID(8),
+    hereRef: 'entrance',
+    facingDegrees: 90,
+    categories: [],
+    linkId: null,
     usageCount: 0,
     createdAt: T,
     updatedAt: T,

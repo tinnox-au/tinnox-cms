@@ -219,11 +219,15 @@ export function PlaylistsPage() {
     />
   );
 
-  const mosaic = (playlist: PlaylistSummaryDto, size: 'sm' | 'fill') => (
+  const mosaic = (
+    playlist: PlaylistSummaryDto & { readonly holdsWayfinding?: boolean },
+    size: 'sm' | 'fill',
+  ) => (
     <PlaylistMosaic
       size={size}
       mediaIds={playlist.previewMediaIds}
       kinds={playlist.kinds}
+      holdsMap={playlist.holdsWayfinding === true}
       kindOf={kindById === null ? undefined : kindOf}
     />
   );

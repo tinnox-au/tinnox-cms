@@ -1,5 +1,5 @@
 import { PLAYLIST_PREVIEW_COUNT, type MediaKind, type PlaylistItemKind } from '@tinnox/contracts';
-import { ListVideo } from '../../ui/icons.ts';
+import { ListVideo, MapPinned } from '../../ui/icons.ts';
 import { cx, Icon } from '../../ui/index.ts';
 import { PreviewThumb } from './MediaThumb.tsx';
 import './shared.css';
@@ -18,6 +18,11 @@ export interface PlaylistMosaicProps {
    * Without it a thumbnail in a mixed playlist is tried as a video first, then as an image.
    */
   readonly kindOf?: (mediaId: string) => MediaKind | undefined;
+  /**
+   * The playlist holds a map (CMS-117). A map has no thumbnail either, so a playlist of nothing
+   * else shows a map in the placeholder's place, and one with media shows its media.
+   */
+  readonly holdsMap?: boolean;
   /** 44 px square (`sm`, table rows), 72 px, 128 px, or the width of the container (`fill`, the default). */
   readonly size?: 'sm' | 'md' | 'lg' | 'fill';
   readonly className?: string;
@@ -32,6 +37,7 @@ export function PlaylistMosaic({
   mediaIds,
   kinds,
   kindOf,
+  holdsMap = false,
   size = 'fill',
   className,
 }: PlaylistMosaicProps) {
@@ -46,7 +52,7 @@ export function PlaylistMosaic({
     >
       {ids.length === 0 ? (
         <span className="tx-shared-mosaic__empty">
-          <Icon icon={ListVideo} size={size === 'sm' ? 18 : 24} />
+          <Icon icon={holdsMap ? MapPinned : ListVideo} size={size === 'sm' ? 18 : 24} />
         </span>
       ) : (
         ids.map((id) => (

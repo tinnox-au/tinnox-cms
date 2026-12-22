@@ -1,4 +1,10 @@
-import type { MediaDto, PlaylistInput, WebPageDto, PlaylistDto } from '@tinnox/contracts';
+import type {
+  MediaDto,
+  PlaylistInput,
+  WayfindingAppDto,
+  WebPageDto,
+  PlaylistDto,
+} from '@tinnox/contracts';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -79,6 +85,8 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const { limits, features } = useSession();
   // Web pages are offered only while the organisation's switch is on (CMS-18 section 4.2).
   const webPagesOn = features.webPages;
+  // Maps likewise only while the organisation's wayfinding is switched on (W16); a held one stays.
+  const wayfindingOn = features.wayfinding;
   // Directories likewise only while their switch is on (CMS-142); a held one stays in the list.
   const directoryOn = features.directory;
   const toast = useToast();
@@ -152,6 +160,12 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     [webPagesOn],
   );
   const webPages = useLoad(loadWebPages);
+  const loadMaps = useCallback(
+    (signal: AbortSignal) =>
+      wayfindingOn ? api.listWayfindingApps(signal) : Promise.resolve<WayfindingAppDto[]>([]),
+    [wayfindingOn],
+  );
+  const maps = useLoad(loadMaps);
 
   const validation = useMemo(() => validateEditorDraft(draft, limits), [draft, limits]);
   const errors = attempted && !validation.ok ? validation.errors : NO_EDITOR_ERRORS;
@@ -379,6 +393,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
               media={media}
               apps={apps}
               webPages={webPagesOn ? webPages : null}
+              maps={wayfindingOn ? maps : null}
               draft={draft}
               limits={limits}
               dragSource={dragSource}

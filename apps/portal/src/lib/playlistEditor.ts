@@ -22,6 +22,7 @@ import {
   type PushPlanResponse,
   type PushPlanRow,
   type Transition,
+  type WayfindingAppDto,
   type WebPageDto,
   type PlaylistDto,
 } from '@tinnox/contracts';
@@ -36,6 +37,7 @@ import { webPageHost } from './webPages.ts';
 import {
   appendApp,
   appendMedia,
+  appendWayfindingApp,
   appendWebPage,
   DEFAULT_IMAGE_SECONDS,
   draftFromPlaylist,
@@ -298,15 +300,17 @@ export type AddResult =
   | { readonly ok: true; readonly draft: EditorDraft; readonly index: number }
   | { readonly ok: false; readonly reason: 'full' | 'not_ready' | 'shuffled' };
 
-/** What the library offers to add: a ready media item, an app or a web page. */
+/** What the library offers to add: a ready media item, an app, a web page or a map. */
 export type LibraryEntry =
   | { readonly kind: 'media'; readonly media: MediaDto }
   | { readonly kind: 'app'; readonly app: AppDto }
-  | { readonly kind: 'web'; readonly webPage: WebPageDto };
+  | { readonly kind: 'web'; readonly webPage: WebPageDto }
+  | { readonly kind: 'wayfinding'; readonly wayfindingApp: WayfindingAppDto };
 
 export function entryName(entry: LibraryEntry): string {
   if (entry.kind === 'app') return entry.app.name;
   if (entry.kind === 'web') return entry.webPage.name;
+  if (entry.kind === 'wayfinding') return entry.wayfindingApp.name;
   return mediaDisplayName(entry.media);
 }
 
@@ -335,9 +339,11 @@ export function addEntry(
       ? appendApp(draft, entry.app, key)
       : entry.kind === 'web'
         ? appendWebPage(draft, entry.webPage, key)
-        : updateItem(appendMedia(draft, entry.media, key), key, {
-            durationText: initialDurationText(entry.media),
-          });
+        : entry.kind === 'wayfinding'
+          ? appendWayfindingApp(draft, entry.wayfindingApp, key)
+          : updateItem(appendMedia(draft, entry.media, key), key, {
+              durationText: initialDurationText(entry.media),
+            });
   const index =
     slot === undefined || !Number.isInteger(slot) ? end : Math.min(end, Math.max(0, slot));
   const moved = moveItem(appended, end, index - end);
@@ -580,7 +586,7 @@ export function keptAnnouncement(name: string, position: number): string {
 // ---------------------------------------------------------------------------
 // The library
 
-export type KindFilter = 'all' | MediaKind | 'app' | 'web';
+export type KindFilter = 'all' | MediaKind | 'app' | 'web' | 'wayfinding';
 
 /** Folder filter values that are not folder ids. */
 export const ALL_FOLDERS = 'all';
@@ -676,6 +682,22 @@ export function filterWebPages(
 export function webPageMetaLabel(webPage: Pick<WebPageDto, 'url'>): string {
   return `Web page · ${webPageHost(webPage.url)}`;
 }
+
+/**
+ * The Wayfinding apps that pass the search and filters, as `filterWebPages` judges web pages:
+ * "All" lists them only when no folder or tag filter is on; "Maps" ignores those filters.
+ */
+export function filterWayfindingApps(
+  maps: readonly WayfindingAppDto[],
+  filters: LibraryFilters,
+): readonly WayfindingAppDto[] {
+  if (filters.kind !== 'all' && filters.kind !== 'wayfinding') return [];
+  if (filters.kind === 'all' && mediaOnlyFilters(filters)) return [];
+  return maps.filter((map) => matchesSearch([map.name], filters.query));
+}
+
+/** The line under a map card's name. */
+export const WAYFINDING_META_LABEL = 'Map';
 
 /** The line under an app card's name: its type. */
 export function appMetaLabel(app: Pick<AppDto, 'content'>): string {

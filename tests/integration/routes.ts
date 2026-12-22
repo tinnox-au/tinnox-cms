@@ -12,9 +12,9 @@ import type { Role } from '@tinnox/contracts';
  * of portal v2, the 8 people routes of stage C (CMS-13), the 3 alert address routes (CMS-15),
  * the screen delete (CMS-41), the 4 emergency message routes (CMS-14), the 2 playback report
  * routes (CMS-16; every role reads them), the 2 page routes of a document (CMS-17; every
- * role reads them), the 5 web page routes (CMS-18; an Editor writes them, as apps), the 13
+ * role reads them), the 5 web page routes (CMS-18; an Editor writes them, as apps), the 14
  * wayfinding map routes (CMS-116; an Editor writes maps and links, an Admin publishes) and the 5
- * Wayfinding app routes (CMS-117; an Editor writes them, as apps): 94 in all.
+ * Wayfinding app routes (CMS-117; an Editor writes them, as apps): 95 in all.
  * session-csrf.test.ts fails when the application serves an operator route that is not listed
  * here, so a new route cannot skip the role checks unnoticed; it probes the
  * session, CSRF and Origin checks of every route from the application's own inventory.
@@ -107,6 +107,7 @@ export const OPERATOR_ROUTE_PATTERNS: readonly (readonly [string, string])[] = [
   ['POST', '/api/wayfinding/maps/:id/publish'],
   ['POST', '/api/wayfinding/maps/:id/withdraw'],
   ['GET', '/api/wayfinding/maps/:id/links'],
+  ['GET', '/api/wayfinding/maps/:id/screens'],
   ['POST', '/api/wayfinding/maps/:id/links'],
   ['POST', '/api/wayfinding/links/:id/revoke'],
   ['GET', '/api/wayfinding/apps'],

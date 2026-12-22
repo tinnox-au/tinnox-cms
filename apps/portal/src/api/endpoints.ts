@@ -42,10 +42,13 @@ import {
   TagListResponseSchema,
   WebPageDtoSchema,
   WebPageListResponseSchema,
+  WayfindingAppDtoSchema,
+  WayfindingAppListResponseSchema,
   WayfindingLinkDtoSchema,
   WayfindingLinkListResponseSchema,
   WayfindingMapDtoSchema,
   WayfindingMapListResponseSchema,
+  WayfindingMapScreensResponseSchema,
   WayfindingVersionDtoSchema,
   WayfindingVersionListResponseSchema,
   type AlertRecipientDto,
@@ -103,11 +106,15 @@ import {
   type WebPageCreate,
   type WebPageDto,
   type WebPagePatch,
+  type WayfindingAppCreate,
+  type WayfindingAppDto,
+  type WayfindingAppPatch,
   type WayfindingLinkCreate,
   type WayfindingLinkDto,
   type WayfindingMapCreate,
   type WayfindingMapDto,
   type WayfindingMapPatch,
+  type WayfindingMapScreensResponse,
   type WayfindingPublishRequest,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
@@ -281,6 +288,28 @@ export interface Endpoints {
   createWayfindingLink(mapId: string, input: WayfindingLinkCreate): Promise<WayfindingLinkDto>;
   /** Revokes a link for good (`map.link`): its printed code stops working. */
   revokeWayfindingLink(id: string): Promise<WayfindingLinkDto>;
+  /**
+   * The screens whose current publication holds a version of the map, how many of them show a
+   * version that is no longer the published one, and the first few of those by name (CMS-117).
+   */
+  getWayfindingMapScreens(
+    mapId: string,
+    signal?: AbortSignal,
+  ): Promise<WayfindingMapScreensResponse>;
+
+  /**
+   * Wayfinding apps, a map on a screen (CMS-117). Every member reads them, also while the
+   * organisation's wayfinding is switched off. Creating and editing need `content.write` and
+   * answer 409 `conflict` while it is off; deleting needs `content.delete`. A refused field is a
+   * 400 `validation_failed` with one sentence for it.
+   */
+  listWayfindingApps(signal?: AbortSignal): Promise<WayfindingAppDto[]>;
+  createWayfindingApp(input: WayfindingAppCreate): Promise<WayfindingAppDto>;
+  patchWayfindingApp(
+    id: string,
+    patch: ChangedFields<WayfindingAppPatch>,
+  ): Promise<WayfindingAppDto>;
+  deleteWayfindingApp(id: string): Promise<void>;
 
   /** A summary's `holdsWebPage` says whether the playlist holds a web page (`playlistSummary.ts`). */
   listPlaylists(signal?: AbortSignal): Promise<PortalPlaylistSummary[]>;
@@ -626,6 +655,33 @@ export function createEndpoints(client: ApiClient): Endpoints {
         { method: 'POST', path: ROUTES.wayfindingLinkRevoke(id), body: {} },
         WayfindingLinkDtoSchema,
       );
+    },
+    getWayfindingMapScreens(mapId, signal) {
+      return client.request(
+        get(ROUTES.wayfindingMapScreens(mapId), signal),
+        WayfindingMapScreensResponseSchema,
+      );
+    },
+
+    async listWayfindingApps(signal) {
+      return (
+        await client.request(get(ROUTES.wayfindingApps, signal), WayfindingAppListResponseSchema)
+      ).items;
+    },
+    createWayfindingApp(input) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingApps, body: input },
+        WayfindingAppDtoSchema,
+      );
+    },
+    patchWayfindingApp(id, patch) {
+      return client.request(
+        { method: 'PATCH', path: ROUTES.wayfindingApp(id), body: patch },
+        WayfindingAppDtoSchema,
+      );
+    },
+    deleteWayfindingApp(id) {
+      return client.requestNoContent({ method: 'DELETE', path: ROUTES.wayfindingApp(id) });
     },
 
     async listPlaylists(signal) {

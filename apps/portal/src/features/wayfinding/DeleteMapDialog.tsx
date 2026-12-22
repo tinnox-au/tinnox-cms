@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api } from '../../api/index.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import { linkCount } from '../../lib/wayfinding.ts';
+import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
 
@@ -83,6 +84,10 @@ export function DeleteMapDialog({
         <strong>Every printed code of this map stops working for good</strong>
         {links > 0 ? `, the codes of its ${linkCount(links)} included.` : '.'} Take the printed
         codes down.
+      </p>
+      <p data-testid="wayfinding-delete-screens">
+        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it until then, and a
+        Wayfinding app of this map cannot be changed until it names another published map.
       </p>
       <WriteErrorNotice
         failure={failure}

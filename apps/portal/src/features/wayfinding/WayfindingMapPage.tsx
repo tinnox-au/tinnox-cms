@@ -61,6 +61,7 @@ import { CreateLinkDialog } from './CreateLinkDialog.tsx';
 import { DeleteMapDialog } from './DeleteMapDialog.tsx';
 import { ImportMapDialog } from './ImportMapDialog.tsx';
 import { LinkCodeDialog } from './LinkCodeDialog.tsx';
+import { MapScreensNotice } from './MapScreensNotice.tsx';
 import { MapDetailsDialog } from './MapDetailsDialog.tsx';
 import { PublishMapDialog, type PublishTarget } from './PublishMapDialog.tsx';
 import { RevokeLinkDialog } from './RevokeLinkDialog.tsx';
@@ -453,6 +454,8 @@ export function WayfindingMapPage() {
             <p data-testid="wayfinding-changed">{changed}</p>
           </Banner>
         )}
+
+        <MapScreensNotice mapId={map.id} publishedVersionId={map.publishedVersionId} />
 
         <Card as="section" aria-labelledby="wayfinding-details-title">
           <CardHeader id="wayfinding-details-title" title="Details" />
