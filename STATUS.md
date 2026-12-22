@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 153
+next_id: 154
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -74,6 +74,7 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
+| CMS-153 | Schedule editor: true save toast (same sentence as the layout editor) | Michael 23 Dec | - | 23 Dec |
 
 ## In review
 
@@ -783,3 +784,6 @@ from: CMS-149
 
 **Evidence**
 PR #276 merged to main; layout save toast now says Nothing changes on a screen until you push.
+
+### CMS-153
+from: CMS-152
