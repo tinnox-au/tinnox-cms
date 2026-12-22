@@ -725,6 +725,9 @@ due: 4 Jan 2027
 ### CMS-145
 from: CMS-144
 
+**Notes**
+- 22 Dec: Merged into the slice 1 branch (#266, 22 Dec); reaches main with #261
+
 ### CMS-146
 from: CMS-142
 
