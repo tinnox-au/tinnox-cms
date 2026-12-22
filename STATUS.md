@@ -49,7 +49,6 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | proposed | - | 21 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
-| CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | proposed | - | 22 Dec |
 
 ## To do
 
@@ -77,6 +76,7 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-149 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | Michael 22 Dec | - | 22 Dec |
+| CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
