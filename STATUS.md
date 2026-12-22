@@ -84,7 +84,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
-| CMS-145 | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | Michael 22 Dec | #266 | 22 Dec |
 | CMS-147 | Layout editor slice 3: Fill width and Fill height in a zone's actions menu (stacked on CMS-145) | Michael 22 Dec | #267 | 22 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-151 | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | Michael 22 Dec | #271 | 22 Dec |
@@ -95,6 +94,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
+| CMS-145 | 22 Dec | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | #266 |
 | CMS-144 | 22 Dec | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | #261 |
 | CMS-143 | 22 Dec | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
 | CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
@@ -745,6 +745,9 @@ from: CMS-144
 
 **Notes**
 - 22 Dec: Merged into the slice 1 branch (#266, 22 Dec); reaches main with #261
+
+**Evidence**
+Merged into the slice 1 branch, which reached main with #261 on 22 Dec
 
 ### CMS-146
 from: CMS-142
