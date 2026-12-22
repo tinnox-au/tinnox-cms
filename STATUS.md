@@ -85,13 +85,13 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-136 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | Michael 21 Dec | #253 | 21 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-151 | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | Michael 22 Dec | #271 | 22 Dec |
 | CMS-149 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | Michael 22 Dec | #272 | 22 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-151 | 22 Dec | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
 | CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
 | CMS-147 | 22 Dec | Layout editor slice 3: Fill width and Fill height in a zone's actions menu (stacked on CMS-145) | #267 |
 | CMS-145 | 22 Dec | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | #266 |
@@ -772,3 +772,8 @@ from: CMS-147
 
 **Evidence**
 Read back from GitHub after the change: the ruleset on main lists the shipped-image check, and the repository's security settings show all four on
+
+### CMS-151
+
+**Evidence**
+npm run review:change prints the plan and its tests guard the AGENTS.md headings and package.json scripts it names; every check green
