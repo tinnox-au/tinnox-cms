@@ -2,7 +2,7 @@
 
 Status: **PROPOSED**, 23 December 2026. Board card CMS-118. This is step 4.1 of `docs/wayfinding-plan.md` (section 9, phase 4), written from its section 6.9. Steps 4.2 to 4.8 are built from this note once Michael has decided its open points (section 16). It is a document: no code, migration or test came with it, and nothing in it was tried on a device or in a browser. Written by Fable 5.2 from the plan, the code at `origin/main` `cb8d3716`, the device image's notes and the tender packs on file. Section 19 says what was read and what was not.
 
-**Chapters finished** (for a session that continues this note from the branch): 0 to 9. Still to write: 10 to 19.
+**Chapters finished** (for a session that continues this note from the branch): 0 to 13. Still to write: 14 to 19.
 
 **Words.** A **session** is one visitor's use of the kiosk, from the first touch to "Done" or the idle reset. The **resting view** is the screen of phase 3: the map, "You are here", the directory and the code. The **band** is the part of the panel where every control sits (section 7). The **touch image** is a device image that is built to take touch (section 13). **Believed** marks a statement about Chromium, the compositor or a panel that nobody has tried; step 4.5 tries it. **To verify** marks a figure written from memory of a standard; section 17 lists them all.
 
@@ -636,3 +636,256 @@ Written from the image's notes (`infra/player-image/README.md` sections 14, 17 a
 
 - **What the test can change** is the device side (plan section 11). If Chromium on this image cannot be held to the app by flags and policy, steps 4.6 to 4.8 need another answer: a rule in the compositor, the compositor the image's notes weighed against labwc (`README.md:356`), or another device.
 - **Running it again.** The bench has made keys and a mouse through `/dev/uinput` before (`README.md:454`). A made touch device can play lines 1 to 15 by script. Step 4.6 should leave such a script, so that the list runs after every change of the image and not only once by hand (section 13.4, G5). A script proves that a known gesture is still closed. It finds no new one; a person at the panel does.
+
+## 10. Privacy
+
+Plan section 7.4: "what a visitor searches for or picks at a kiosk stays in that kiosk's page until the session ends".
+
+- **Whose it is.** What a person types or chooses at the kiosk is theirs. The kiosk uses it to show them the way and for nothing else.
+- **Where it lives.** In the memory of the player's page: the typed letters, the chosen group, the destination, the step-free choice, the level looked at. Nowhere else on the device, and nowhere off it (8.10).
+- **When it is gone.** At "Done"; 80 seconds after the last touch at the latest; at once when an emergency message shows; when the content changes; and at any restart of the page, the browser or the device.
+- **Who can see it meanwhile.** The visitor, and anyone who can see the screen (8.5, E3). The screen says "Done clears this route from the screen." so that a visitor knows there is something to clear.
+- **What the phone gets.** The code carries the start, the destination and the step-free choice in the address's fragment. The phone keeps them on the phone (`docs/wayfinding-deep-links.md`). Opening the link is counted in the link's daily total like any scan (W8 b), with no way to tell a scan of a route's code from a scan at rest: both are the same link.
+- **No counts.** No count of sessions, searches or destinations is built, on the device or on the server. Destination counts exist only if W8 (c) is chosen, and plan 7.4 puts a privacy review before that. A count of sessions is a W8 question too (plan 6.9), and option K1 (b) would answer it by accident, which is one reason this note recommends against it for the first build.
+- **Personal information.** A session holds a destination, not a person: no name, account, phone number or device identifier is asked for or seen. A destination can still be sensitive (a clinic, a prayer room, a counselling service), which is why it stays on the device and why the 80 seconds matter.
+- **The privacy draft needs a paragraph.** `docs/wayfinding-privacy-draft.md` section 4 lists "The kiosk's session (phase 4)" as not covered. Proposed text, for the lawyer's read with the rest, to be moved into the draft by step 4.7:
+
+  > **Kiosks.** Some organisations show their map on a touch screen. What you type or choose on that screen is used there to show you the way. It is not sent to TINNOX or to anyone else and it is not stored. It is cleared when you press Done, and otherwise shortly after you walk away. The code on the screen holds your starting place and your destination so that your phone can show the same route; scanning it opens the map page described above.
+
+  Each sentence of it rests on a test of section 11.4 (S1 for "cleared", S4 for "not sent" and "not stored", S8 for the code), and the draft's table of what each sentence rests on gains those rows.
+- **Tender rows.** Monash scores analytics of "kiosk and touch-point interactions" (TR-126, Nice to have) "within the client's privacy limits" and asks for data minimisation (Part D, 1.4). The first build answers the second and not the first, on purpose.
+
+## 11. Where the code lives
+
+The rules that decide it are in the code today. `packages/app-render` imports contracts only and is handed what to draw (`eslint.config.js`, `IMPORT_LAYERS`; plan 6.9). The player may import the domain package. Pure logic lives in `packages/domain`, and the type two packages share lives in `packages/contracts`, as record 14.21 settled for the resting view.
+
+### 11.1 The modules
+
+Paths are proposals. Four modules, each with a small interface and a lot behind it.
+
+| Module | Path | Owns | May import | Tested |
+|---|---|---|---|---|
+| **The kiosk engine** | `packages/domain/src/wayfinding-kiosk.ts` | Every rule of a session: the states and transitions of section 3, the search and the groups, the route and its steps, the code's address, the idle rule. It keeps the checked map and its graph | Contracts, and the domain's own wayfinding modules | With no browser and no clock: plain data in, plain data out |
+| **The view** | `packages/contracts/src/wayfinding-kiosk-view.ts` | What a session screen shows, as plain data with no functions, and the closed list of actions a touch can be | Nothing | By its schema |
+| **The drawing** | `packages/app-render/src/wayfinding-kiosk.ts` | The elements, the layout in millimetres, and turning a finished touch on a control into that control's action | Contracts only | In Chromium, from views written by hand |
+| **The driver** | `apps/player-web/src/core/kiosk.ts` | Time (one tick a second while a session is open), the limits of I8, and the endings that come from outside: an emergency message, a change of content, a fault | Contracts, the domain, the player's clock | With a scripted clock and a drawing that records what it was given |
+
+The presenter (`apps/player-web/src/ui/presenter.ts`) stays what it is: it mounts the drawing in the zone, decides whether touch is on (6.3), and keeps the drawing across turns of the same map (6.4).
+
+### 11.2 The interfaces
+
+**The engine.** Three things to learn.
+
+```ts
+/** A map checked and made ready for a kiosk, or why it cannot be shown. Never throws. */
+function prepareWayfindingKioskV2(document: unknown, settings: WayfindingScreenSettingsV2): WayfindingKiosk | WayfindingKioskFailure;
+
+interface WayfindingKiosk {
+  /** The resting view: what `prepareWayfindingScreenV2` gives today. */
+  readonly screen: WayfindingScreenView;
+  /** The one state with nothing of a visitor in it. */
+  readonly rest: KioskState;
+  /** The next state. Pure. An event that does not fit the state returns the state; a fault inside returns `rest`. */
+  step(state: KioskState, event: KioskEvent): KioskState;
+  /** What to draw for a state. Pure. */
+  view(state: KioskState): WayfindingKioskView;
+}
+
+type KioskEvent =
+  | { kind: 'act'; action: KioskAction; atMs: number } // a finished touch on a control
+  | { kind: 'touch'; atMs: number } // a touch that hit no control (section 5.2)
+  | { kind: 'tick'; atMs: number } // time passing
+  | { kind: 'end' }; // an ending from outside
+```
+
+- `KioskState` is plain, frozen data. Callers hold it and hand it back; they do not read it.
+- `KioskAction` is a closed list: open, a key (one of the 37 characters), delete, clear, a group, all groups, a list's next or previous page, a place by its reference, a level by its reference, the steps' next or previous page, avoid steps on or off, back, done, stay.
+- `step` judges every action against the state it is given: a place that is not in the list on screen, a level the route does not cross, a character that is not a key are all ignored. So the drawing cannot make the engine do anything the screen did not offer.
+- `atMs` is a clock the wall clock cannot move, as the emergency message's countdown uses. The engine holds no timer and reads no clock.
+- `prepareWayfindingScreenV2` stays for the portal preview and for a map without touch. It is the same code: the kiosk's `screen` is its result.
+
+**The view.** The exact fields are step 4.2's. The rules are:
+
+1. Plain data. Every string is either the map's (a name, a code, a part of a step) or one of ours named by a closed id; the type says which, so the drawing knows what is text from outside.
+2. Every control the drawing may show is in the view, with the action it sends.
+3. The drawing sends back only an action the view gave it, as the same value.
+4. The route to draw is `WayfindingScreenRoute`, which exists (`packages/contracts/src/wayfinding-screen-view.ts:111-116`), in the view's own metres.
+
+**The drawing.**
+
+```ts
+function renderWayfindingKiosk(env: WayfindingKioskEnv, onAction: (action: KioskAction) => void, onTouch: () => void): {
+  readonly element: HTMLElement;
+  readonly ready: Promise<void>;
+  update(view: WayfindingKioskView): void;
+  dispose(): void;
+};
+```
+
+- `env` holds reduced motion and how many pixels a millimetre is, or that it is not known (7.1).
+- It keeps nothing of a session but what is on screen. `update` with the Rest view leaves no element, text or attribute of the screen before (S5 holds it).
+- It shares the map's drawing with `renderWayfinding`, which stays for the portal preview.
+- It follows the input rules I1 to I7 and 8.4. It never calls the engine and never reads a clock.
+
+**The driver.**
+
+```ts
+class KioskDriver {
+  constructor(kiosk: WayfindingKiosk, draw: (view: WayfindingKioskView) => void, clock: KioskClock);
+  act(action: KioskAction): void; // from the drawing
+  touch(): void; // from the drawing
+  end(): void; // from the presenter: an emergency message, a change of content
+  dispose(): void;
+}
+```
+
+- Its whole reach is what its constructor is given: the engine, a way to draw, a clock. It is given no transport, no store, no error log and no recorder, and a lint list keeps its file and the engine's from importing any of them. That is the first half of "nothing of a session leaves the page": the code that holds a session has no way out. S4 is the second half.
+- It runs one timer, a tick a second, only while the state is not `rest`. At rest nothing of the kiosk runs.
+- Every entry (`act`, `touch`, the tick) is one `try`. A fault ends the session and reports the fixed sentence of 8.8 through a callback that takes no argument.
+
+### 11.3 What changes in code that exists
+
+| Where | Change | Step |
+|---|---|---|
+| `apps/player-web/src/ui/presenter.ts` | A turn that shows the map already on screen keeps its drawing. A map with touch on is drawn by the kiosk's drawing and gets a driver. An ending from outside reaches the driver | 4.2 |
+| `apps/player-web/src/core/maps.ts` | `MapScreens` prepares a kiosk where touch is on, and still keeps the last eight | 4.2 |
+| `apps/player-web/src/app.ts` | Showing an emergency message ends every session. On a touch image the input rules of 8.3 hold for the whole page | 4.2 |
+| `apps/player-web/src/ui/screens.ts` | "Reset this player" asks a second time | 4.2 |
+| `packages/domain` | The search rule moves here from the phone page, which then imports it. A function turns a route into a `WayfindingScreenRoute` (record 14.21 left it for phase 4) | 4.2 |
+| `packages/app-render/src/wayfinding.ts` | The map's drawing is shared with the kiosk's drawing; the route's line along its way | 4.3 |
+| `packages/app-render/src/build-checks.test.ts`, and a twin for the player | The names of 8.4 | 4.2 |
+| `eslint.config.js` | The list that keeps the session's modules from the transport, the stores, the error log and the console | 4.2 |
+| `packages/player-state`, `apps/player-supervisor` | The image's touch feature told to the page; "in front" in the alive report; the restart | 4.6 |
+| `docs/player-protocol-v1.md` | What a player does with a map that has touch on; that a session changes no report | 4.2 |
+
+No new dependency is expected in any step. If one is wanted, it goes to Michael first.
+
+### 11.4 The test seams
+
+| | Seam | Where it runs | What it catches | What it misses |
+|---|---|---|---|---|
+| S1 | **The engine, state by state.** Every row of 3.1 and 3.2 on an invented two-level building; the search's rule and its order; the route and steps equal to what the route finder and the directions give for the same ends; the idle time, the warning and the cap with times handed in; and after every kind of ending the state is `rest` itself | Unit tests, no browser | A wrong transition, a wrong match, a session that outlives its ending in the engine's state | Anything the drawing or the driver keeps; real time |
+| S2 | **The engine under any run of events.** Random events on maps from the property tests' generator: `step` never throws, every state's view fits the view's schema, and every code's address is either absent or exactly the link's address with `from`, `to` and at most `step-free=1`, each reference fitting the reference rule, under 1,024 characters, and with none of the typed characters' sequence in it | Property test, no browser | A hole in the state machine; a code that carries anything else; a hostile map's reference | Speed on the device |
+| S3 | **The driver.** A scripted clock: the tick only while a session is open; the limits of I8; each ending from outside; a fault in the engine or the drawing ends the session and reports only the fixed sentence; no timer is left after `dispose` | Unit tests, no browser | A timer that leaks; a fault's text escaping; an ending that leaves the screen | A real browser's timers under load |
+| S4 | **The two runs** (8.10): the whole player, twice, on one scripted clock and the same fakes, with and without a session; every request, every store write and every console line the same, and none holding the markers | Unit test with the player's existing fakes (`apps/player-web/src/core/fakes.test-support.ts`); one case against a real supervisor process, as the device stores' contract test runs one | Any way a session changes what the player sends or stores | A channel the fakes do not stand for; timing below the clock's step; the browser's own files |
+| S5 | **The drawing.** From views written by hand, in Chromium: every control is a `button`; none of the elements of 8.4 is in the page; names that are markup, carry a direction override or run to 400 characters are text; a finished touch gives exactly one action and it is the control's own; a slide off, a second finger, a held press and a cancelled touch give none; the events of I2 to I5 are cancelled; after `update` with the Rest view no text or attribute of the screen before is left; every control is at least 15 mm with 3 mm between, and inside the band, at each panel size of 7.1 in portrait and landscape | Component tests in Chromium | The page being built wrongly; a layout that shrinks a control or lifts it out of the band; a leftover in the page | A real finger, glare, the angle of view; the image's Chromium |
+| S6 | **Gestures against the built player.** In Chromium with touch emulated, on a player showing a map with touch on: a made pinch leaves the page's scale at 1; a made swipe from each edge leaves the address and the history as they were; a made long press draws no menu and selects nothing; a wheel with Ctrl changes no zoom | Browser test of the player | A rule of 8.3 that was lost or does not cover a screen | The image's Chromium under labwc, which is not the test's browser; a real panel |
+| S7 | **The scans.** The sources of the renderer and of the player hold none of the element and call names of 8.4; the session's modules import nothing of the transport, the stores, the error log or the console | Build check and lint | The forbidden thing written plainly | The same thing by a computed name (8.4) |
+| S8 | **The journey** (step 4.7): with touch emulated, from a touch at rest through a search to a route; the code on the screen is the picture of exactly the expected address; that address, opened on an emulated phone, shows the same destination with the same step-free choice; then "Done", and again by the idle time | End-to-end test | The parts not fitting: the push, the player, the drawing, the deep-link contract and the phone page | A camera reading the code; a device |
+
+Steps 4.2 and 4.3 are done when S1 to S7 pass; S8 is step 4.7's. None of them stands in for the escape list: they prove the rules of the page, in a browser that is not the device's.
+
+## 12. What the portal sets (step 4.4)
+
+### 12.1 The settings
+
+Plan 6.5: the Wayfinding app's settings are, "from phase 4 also whether touch is used and the idle time that ends a visitor's session".
+
+| Setting | Values | Default | Notes |
+|---|---|---|---|
+| Touch | On or off | Off | Off is today's screen. On takes effect only where the conditions of 6.3 hold, and the form says so |
+| Idle time | 30 to 180 seconds | 60 | Shown only with touch on. The 20 second warning is added to it and is not a setting (K6) |
+| The panel's size | Its diagonal, in inches | Not set | Only under K3 (a). Not set means the smallest supported panel (7.1) |
+
+- An app is one placement: it already holds the place the screen stands at and the direction its viewer faces. So a setting of the panel in front of that viewer fits the app, and needs no setting on the screen.
+- The settings are fields of the app's stored settings (`WayfindingScreenSettingsSchema`, `packages/contracts/src/wayfinding-screen.ts`), read with defaults so that every app stored today reads as touch off. They are edited by the routes that exist, under the keys that exist, and `app.update`'s audit row lists the names of the fields that changed, never a value, as today.
+- The form's words say what touch does and what it does not: "Visitors can search this map and see a route on the screen. What they search for is not stored or reported."
+
+### 12.2 How the settings reach the player
+
+This is open point K2. The settings must be in the manifest's wayfinding item, which is a strict object: a released player refuses a field it does not know (`docs/player-protocol-v1.md` section 9, the version rule).
+
+**Where the releases stand.** Michael set the numbers on 23 December 2026: 0.10.0 is the browser player that reads manifest version 7 and the first device release of stored-state level 3; 0.11.0 is the second device release. Neither is cut: the code still names 0.9.0 (`apps/player-web/src/release.ts:5`). So no released player reads version 7 yet, and its shape can still change without a new version. That ends when 0.10.0 is cut.
+
+| | (a) Add the fields to version 7 before 0.10.0 is cut | (b) Manifest version 8, after 0.10.0 | (c) No field |
+|---|---|---|---|
+| What changes now | One optional object on the wayfinding item, absent on every item written today. The level 3 pins (`apps/player-supervisor/src/update/state-level-pins/writes-2-reads-1-2-3/`), which hold version 7's schema, are written again. 0.10.0 waits for that change | Nothing | Nothing |
+| What 0.10.0 and 0.11.0 do with a touch map | Read the object and ignore it: the resting view | Never receive one | Nothing to read |
+| The release that brings the session | One ordinary release for the browser and the device, after 0.11.0. The stored format does not change | Version 8 is a new stored format, so stored-state level 4 and two more device releases (one that reads it, one that writes it), each with its soak, as web pages and maps needed | One ordinary release |
+| A device's path to a kiosk | 0.10.0, 0.11.0, then the kiosk release | 0.10.0, 0.11.0, a release that reads level 4, then the kiosk release | 0.10.0, 0.11.0, then the kiosk release |
+| The portal | The settings of 12.1 | The same | No setting. Touch is on wherever the device is a touch image and 6.3 holds; the idle time is 60 seconds; step 4.4 is only the refusal and the wording |
+| What is lost | Nothing | Two device releases and their soaks before a kiosk can be on a device | An operator cannot turn touch off for one screen or change the idle time, and the push cannot know which maps are kiosks |
+
+**Recommendation: (a), and decide it before 0.10.0 is cut.** It is the cheapest by two device releases, and it is only possible now. Its cost is a small, reviewed change to version 7 in front of the release. (c) is the fallback if 0.10.0 must not wait.
+
+### 12.3 What a push refuses
+
+Plan step 4.4 names two refusals. Both follow from what the server can know.
+
+1. **A web page on a screen whose map has touch on.** A web page in its own window is the front window and would take a visitor's touches (8.5, D1). Which way a device shows a web page is the device's choice, made from its image's features (`apps/player-web/src/core/web.ts:51-54`), so the server cannot tell "in its own window" from "in a frame". It can tell that a publication holds both a map with touch on and a web page.
+   - Under K5 (a), where a touch image shows no web pages at all: the push refuses any web page in such a publication.
+   - Under K5 (b): it refuses a web page that could be shown full screen (one outside a layout's zones), and lets a framed one through.
+   - Either way it is one new publish code with one plain sentence, under 32 characters as record 14.20 requires, and it names nothing of the map or the page.
+2. **A player too old.** The push judges the build the screen last reported in a heartbeat (plan 6.5, "Which players", which step 3.4 left open until the release numbers were set). A screen whose build is older than the kiosk release is refused a map with touch on, with a sentence that says to update the player or turn touch off. A screen that has never reported is not judged. Under K2 (a) the refusal protects nobody (an older player shows the resting view); it is there so that no operator believes a kiosk is live when it is not.
+
+**What the push cannot judge:** whether the device is a touch image. A heartbeat says nothing of the image; "per-device capability reports are a later addition and would be a new field in a new heartbeat schema version" (`docs/player-protocol-v1.md` section 9). A screen with a new player on an image without touch shows the map without touch, and the portal cannot say so. Left out (section 15).
+
+### 12.4 The preview
+
+The portal previews the resting view, as step 3.4 built it. Trying a session in the preview is open point K8.
+
+### 12.5 What in this chapter is Michael's
+
+- The manifest's shape or version (K2).
+- **Believed to need no migration:** the settings are fields of the app row's stored settings. Step 4.4 reads the `app` table's checks before it builds. If a migration, a grant, a residual, an allow-list entry or a `// shortcut:` turns out to be needed anywhere in phase 4, the step stops and it goes to Michael as a question first.
+- The new publish code needs no database twin (record 14.18: no check lists publish codes).
+
+## 13. The device image
+
+### 13.1 Why the image is part of the kiosk
+
+The page's rules (8.3) reach only what Chromium hands to the page. A gesture that Chromium or the compositor takes for itself is closed only by a flag, a policy key or a compositor setting, and all three live in the image (8.2, item 9). So does the address allowlist. A page with the session on an image without them is a kiosk that anyone can leave.
+
+Plan step 4.6 reads: "The image: the flags and policy keys the test found, with their build checks; the hidden-page restart (page, supervisor, watchdog); shipped as a signed release". **Corrected here:** the restart's two halves, in the page and the supervisor, ship as a signed release. The flags, the policy keys, their build checks and any compositor setting are in the image's read-only root and reach a device only when its card is flashed again, by hand.
+
+### 13.2 A touch image says so, and the page asks
+
+- **A touch image lists a feature**, `touch-1` proposed, in `/opt/tinnox/image-features`, by the rule that exists for features: "The image batch that brings it adds its name to that list and, in the build guard, the test that says the image has it" (`infra/player-image/README.md`, 19.12).
+- **The build guard's test for it** is that the image has every control of 13.4: the flags, the policy as listed, the compositor's file as built, and, under K5 (a), neither web feature. An image that lacks one cannot list `touch-1`.
+- **The supervisor tells the page**, as it already tells it which web features the image has (`apps/player-web/src/core/web.ts:31`, `:85`).
+- **The page takes touches on a device only when the image has the feature** (6.3, condition 3). On every other device, a map with touch on shows the resting view and a touch does nothing. A release with the session can therefore go to every device at once: it changes nothing where the image is not ready.
+- **The release does not need the feature.** A release lists the features it cannot run without, and a device lacking one skips it (`docs/linux-player-update-design.md` section 17). The kiosk release runs everywhere, so it lists none for touch.
+
+### 13.3 What a touch image has, and has not
+
+| | A touch image |
+|---|---|
+| Chromium's flags | Today's, and those step 4.5 finds for pinch, overscroll navigation, pull to refresh and touch drag. Names are found in the binary first (section 9) |
+| The managed policy | Today's keys. Under K5 (a) the allowlist is the supervisor's address and `data:*`, without `https://*`. Any key step 4.5 finds, for example against going past a certificate warning |
+| The compositor | labwc with its two empty bindings and no touch or gesture binding. Whatever step 4.5 finds it needs |
+| The key rule | As today. If the chosen panel reports keys, a rule that lets that one node through (section 14, row 6) |
+| Web pages in their own window | None. The window would be in front of the map and take its touches |
+| Web pages in a frame | None under K5 (a). Kept, `inert`, under K5 (b) |
+| The pointer | Not drawn, as today |
+| Sound | None, as today |
+
+### 13.4 The image's checks
+
+| | Check | Holds | Step |
+|---|---|---|---|
+| G1 | The kiosk browser's command line has each lockdown flag: the touch flags of 4.5, and the ones with no check today (`--kiosk`, `--noerrdialogs`, `--disable-extensions` and the rest of 8.2, item 8) | A flag dropped by an edit | 4.6 |
+| G2 | The managed policy is exactly the listed keys at their values: the 12 the guard's list leaves out today, the allowlist, and no key the list does not name | A key dropped, changed or added unseen | 4.6 |
+| G3 | The compositor's files are as built: the two empty bindings, no touch or gesture element, and the unit starts labwc with that directory | labwc's own defaults coming back | 4.6 |
+| G4 | The feature list names `touch-1` only when G1 to G3 hold, and under K5 (a) never with a web feature | A device that says it is a touch image and is not | 4.6 |
+| G5 | The escape list's gestures (section 9, lines 1 to 15) played by a made touch device on the bench Pi, by script | A known gesture opened again by a change of image or of Chromium | 4.6 |
+| G6 | The escape list by hand, on the panel | What nobody thought of | 4.5, 4.8 |
+
+G1 to G4 are build checks in the form the image has (`postbuild10-check-variant`, with a planted fault for each in `test-guards.sh`). They close a gap that exists today for every device, touch or not.
+
+**What G1 to G4 do not see** is what the build guard never sees: whether Chromium accepts the policy at all, and a flag in a computed form (`README.md:398`). G5 and G6 are the proof on a device.
+
+### 13.5 The test image for step 4.5
+
+Step 4.5 needs a device with a panel before any of 13.3 is known. So it needs a test build early: today's test image, with the kiosk release's page, with touch accepted by a test-only switch that the field build refuses, and with the flags changeable over SSH so that each can be tried. It is a bench device of TINNOX's own; nothing of a customer's is on it.
+
+### 13.6 How the image work is run
+
+Open point K4. Michael asked whether the image work should be separate. The directing session's recommendation to him, which he has neither accepted nor refused, is option (a) below.
+
+| | (a) One note, the image as its own track | (b) Inside phase 4's steps, as the plan has it | (c) A separate kiosk image |
+|---|---|---|---|
+| What it is | This note covers the page and the image. The image work gets its own board card and its own pull requests, and is batched with the other image changes that wait, since an image changes only by a reflash by hand. One image source, with touch as a feature of it. An early test image for step 4.5 | Step 4.6 on card CMS-118 does the flags, the policy, their checks and the restart together | A second image source for kiosks, kept apart from the signage image |
+| Cost | Two tracks to keep in step: the page's steps can finish before an image that lets them be used is flashed anywhere | The step's name hides a reflash; the queue of other image changes is not used; the page's release waits on image work or the other way round | Two sources to patch, check and review for every later change; twice the chance that one misses a fix |
+| What it gains | Each track reviews what it knows; a reflash carries every queued image change at once; the page's release can ship early, since it does nothing without the feature | One card | Nothing that a feature of one source does not give |
+
+**Recommendation: (a).** One source keeps every hardening change in both products. The feature makes the two tracks safe to run apart: the page does nothing on a device until the image says it is ready.
