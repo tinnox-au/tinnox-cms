@@ -461,3 +461,35 @@ describe('a status asserted as a range or a negation (RCX-03)', { timeout: 30_00
     ).toEqual([expect.stringMatching(NOT_OK)]);
   });
 });
+
+// Vitest browser mode's toHaveTextContent(text) is an exact match on the whole text, so its
+// negation passes whatever else the element shows (review of layout slice 4).
+describe('a text negated with the exact text matcher', { timeout: 30_000 }, () => {
+  const EMPTY_NEGATION = /^In Vitest browser mode \.not\.toHaveTextContent\(text\) passes/;
+
+  it.each([
+    "await expect.element(dialog).not.toHaveTextContent('Plant room');",
+    'await expect.element(dialog).not.toHaveTextContent(`${name}`);',
+    'await expect.element(dialog).not.toHaveTextContent(name);',
+    'await expect.element(dialog).not.toHaveTextContent(/Plant room/);',
+    "await expect.element(dialog).not['toHaveTextContent']('Plant room');",
+    "expect(dialog.element()).not.toHaveTextContent('Plant room');",
+  ])('flags %s in a component test', async (code) => {
+    for (const path of [
+      'apps/portal/src/features/fixture.test.tsx',
+      'apps/wayfinding-web/src/fixture.test.tsx',
+      'apps/api/src/fixture.test.ts',
+    ]) {
+      expect(await flagged(path, code), path).toEqual([expect.stringMatching(EMPTY_NEGATION)]);
+    }
+  });
+
+  it('leaves a text with no argument, an exact match and the substring matcher alone', async () => {
+    const code = [
+      'await expect.element(dialog).not.toHaveTextContent();',
+      "await expect.element(dialog).toHaveTextContent('Plant room');",
+      'await expect.element(dialog).not.toMatchTextContent(/Plant room/);',
+    ].join('\n');
+    expect(await flagged('apps/portal/src/features/fixture.test.tsx', code)).toEqual([]);
+  });
+});
