@@ -626,12 +626,13 @@ Expected:
 
 1. **Screens → Add screen**: name `Tiny strip`, preset custom Width `200`, Height `100`, Create screen. Skip pairing (**Skip for now**), **Skip and finish**.
 2. On the `Tiny strip` screen page assign the layout `Lobby with ticker` (band 15 % of 100 px = 15 px, under the 16 px minimum).
-3. Open **Layouts → Lobby with ticker** and set **Preview on** to `Tiny strip`.
+3. Open **Layouts → Lobby with ticker**, note what **Preview on** opens on, then set it to `Tiny strip`.
 4. Open **Screens** and press **Push to screens** in the header (editor pages such as the layout editor have no header push button).
 
 Expected:
 
-- [ ] The layout preview shows a warning: "On Tiny strip…, the band is 200 × 15 px. A zone needs at least 16 px each way, so screens of this shape cannot show this layout. Make it larger."
+- [ ] **Preview on** opens on `Reception TV`, the first screen that uses the layout, and a warning at the end of the Zones card already says "On Tiny strip · 200 × 100, the band is 200 × 15 px." followed by the 16 px sentence.
+- [ ] The warning at the end of the Zones card now reads: "On Tiny strip…, the band is 200 × 15 px. A zone needs at least 16 px each way, so screens of this shape cannot show this layout. Make it larger." The warning for the other screens is gone, so `Tiny strip` is named once.
 - [ ] In the push dialog `Tiny strip` sits in the **Blocked** group with an issue that names the zone size and the 16 px minimum, and an **Open layout** link. It cannot be ticked. `Reception TV` is **Up to date**.
 - [ ] On the `Tiny strip` screen page, **Push state** reads **Blocked** with the same issue.
 - [ ] Remove the layout from `Tiny strip`: **Change → Remove content**, toast "Content removed". Push state: **Nothing assigned**.
