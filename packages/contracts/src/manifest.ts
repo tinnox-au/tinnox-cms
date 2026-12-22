@@ -649,7 +649,7 @@ export type ManifestBeforeV6 = z.infer<typeof ManifestBeforeV6Schema>;
  * parses. The device stores a version only once the level its supervisor writes holds it
  * (`DEVICE_STORED_MANIFEST_VERSION`, 6 since release 0.9.0): a new version is read for one
  * release before it is written, so that a rollback never finds a record it cannot read. The
- * release that reads level 3 still writes level 2; the one after it writes version 7.
+ * release that reads level 3, 0.10.0, still writes level 2; 0.11.0 writes version 7.
  */
 export const StoredManifestSchema: z.ZodType<Manifest> = z.discriminatedUnion('schemaVersion', [
   ManifestV1Schema,
