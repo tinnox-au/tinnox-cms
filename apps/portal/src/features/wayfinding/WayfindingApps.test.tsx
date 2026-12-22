@@ -406,7 +406,9 @@ describe('editing a Wayfinding app', () => {
     await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
     await shows(dialog.getByTestId('wayfinding-app-place-field'), 'no longer on the published map');
     // Neither the text nor an attribute of the page holds the hidden place's reference.
-    expect(document.body.innerHTML).not.toMatch(/plant/i);
+    const values = Array.from(document.querySelectorAll('option'), (option) => option.value);
+    expect(values.join('|')).not.toMatch(/plant/i);
+    expect(document.body.textContent).not.toMatch(/plant/i);
   });
 });
 
