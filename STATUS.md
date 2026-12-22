@@ -49,7 +49,6 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | proposed | - | 18 Dec |
 | CMS-129 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | proposed | - | 20 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | proposed | - | 21 Dec |
-| CMS-143 | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | proposed | - | 21 Dec |
 
 ## To do
 
@@ -77,6 +76,7 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-145 | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | Michael 22 Dec | - | 22 Dec |
+| CMS-143 | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | Michael 22 Dec | - | 22 Dec |
 
 ## In review
 
