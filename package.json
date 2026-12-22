@@ -52,6 +52,7 @@
     "mutations": "tsx scripts/mutations.ts",
     "scan:secrets": "node --disable-warning=ExperimentalWarning scripts/scan-secrets.mjs",
     "reset": "node scripts/reset-dev.mjs",
+    "review:change": "tsx scripts/review-change.ts",
     "backup:verify": "bash scripts/backup-restore-check.sh",
     "verify:oidc": "node scripts/verify-oidc-login.mjs"
   },
