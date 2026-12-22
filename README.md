@@ -87,6 +87,7 @@ The one-time code changes every 30 seconds, and Keycloak accepts each code once.
 | Dependency audit | `npm run audit` | network access to the npm registry |
 | Secret scan | `npm run scan:secrets` | Docker (gitleaks container, no network) |
 | Backup and restore exercise | `npm run backup:verify` | infra up, API stopped |
+| Which of these a change needs | `npm run review:change` (in Claude Code, `/review-change` also runs them and reviews the change against `AGENTS.md`) | nothing running; compares with `origin/main` |
 
 The end-to-end suite writes screenshots of key states and its measurements to `tests/.run/evidence/` (gitignored). The evidence cited in the validation record lives in `docs/evidence/`; refresh it deliberately with `E2E_EVIDENCE_DIR=docs/evidence npm run test:e2e`. At the end of a run the saved operator sessions are signed out and their browser states deleted. Results of the last full run are in [`docs/prototype-validation.md`](docs/prototype-validation.md).
 
