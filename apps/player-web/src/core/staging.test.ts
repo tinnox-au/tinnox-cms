@@ -17,6 +17,13 @@ import {
   REGISTRATION_ID,
   type TestAsset,
 } from './fakes.test-support.ts';
+import {
+  makeMap,
+  makeMapOfBytes,
+  makeManifestV7,
+  makeWayfindingItem,
+  type TestMap,
+} from './maps.test-support.ts';
 import { collectGarbage, stagePublication, type StagingDeps } from './staging.ts';
 import type { Manifest } from '@tinnox/contracts';
 
@@ -732,5 +739,137 @@ describe('collectGarbage', () => {
     w.state.active = null;
     const result = await collectGarbage(w.deps);
     expect(result.removed.sort()).toEqual([w.shared.asset.sha256, w.oldOnly.asset.sha256].sort());
+  });
+});
+
+describe('[B18] stagePublication: a map (manifest v7)', () => {
+  let w: World;
+  let yard: TestMap;
+  let withMap: Manifest;
+  beforeEach(async () => {
+    w = await world();
+    yard = await makeMap();
+    w.api.media.set(yard.map.assetId, yard.data);
+    withMap = makeManifestV7([w.fresh1.asset, makeWayfindingItem(yard.map)]);
+  });
+
+  /** Stages `manifest` and expects it to fail with `code`, the old version playing on. */
+  async function expectMapRefused(manifest: Manifest, code: string): Promise<void> {
+    const outcome = await stagePublication(manifest, w.deps);
+    expect(outcome.kind).toBe('failed');
+    if (outcome.kind === 'failed') {
+      expect(outcome.error.code).toBe(code);
+      expect(outcome.error.assetId).toBe(yard.map.assetId);
+      // Reported as a bad media file is: by code and asset id, never by its address.
+      expect(JSON.stringify(outcome.error)).not.toContain(API_ORIGIN);
+      expect(JSON.stringify(outcome.error)).not.toContain('/player/media');
+    }
+    expectOldVersionIntact(w);
+    expect(w.assets.blobs.has(yard.map.sha256)).toBe(false);
+  }
+
+  it('downloads the map by the media routes, checks it, keeps it and activates', async () => {
+    const outcome = await stagePublication(withMap, w.deps);
+
+    expect(outcome).toEqual({ kind: 'activated', publicationId: withMap.publicationId });
+    expect(w.state.active?.manifest).toEqual(withMap);
+    // One request for the addresses of every missing file of this publication, the map included.
+    expect(w.api.calls.requestMediaUrls).toEqual([[w.fresh1.asset.assetId, yard.map.assetId]]);
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([
+      w.fresh1.asset.assetId,
+      yard.map.assetId,
+    ]);
+    // Kept under its SHA-256, exactly the served bytes, typed as JSON.
+    const stored = w.assets.blobs.get(yard.map.sha256);
+    expect(stored?.type).toBe('application/json');
+    expect(new Uint8Array(await stored!.arrayBuffer())).toEqual(yard.data);
+    // A map is no picture: the decode probe is for media files only.
+    expect(w.probed).toEqual([w.fresh1.asset.assetId]);
+  });
+
+  it('counts the map in the room an update needs', async () => {
+    // 128 bytes are used by the old version; the image needs 100 more and the map its own size.
+    w.assets.quota = 128 + 100 + yard.map.bytes - 1;
+    const outcome = await stagePublication(withMap, w.deps);
+    expect(outcome.kind === 'failed' && outcome.error.code).toBe('quota_exceeded');
+    expectOldVersionIntact(w);
+    expect(w.api.calls.fetchMedia).toEqual([]);
+    // With one byte more it fits.
+    w.assets.quota += 1;
+    expect((await stagePublication(withMap, w.deps)).kind).toBe('activated');
+  });
+
+  it('refuses a map whose bytes do not have its SHA-256', async () => {
+    const other = yard.data.slice();
+    other[10] = other[10] === 0x41 ? 0x42 : 0x41;
+    w.api.script.set(yard.map.assetId, [{ kind: 'bytes', data: other }]);
+    await expectMapRefused(withMap, 'integrity_mismatch');
+  });
+
+  it('refuses a map shorter than the manifest says, every time it is asked for', async () => {
+    const short = yard.data.slice(0, yard.data.byteLength - 7);
+    w.api.script.set(
+      yard.map.assetId,
+      Array.from({ length: 6 }, () => ({ kind: 'bytes' as const, data: short })),
+    );
+    await expectMapRefused(withMap, 'size_mismatch');
+  });
+
+  it('refuses a download that keeps breaking off', async () => {
+    w.api.script.set(
+      yard.map.assetId,
+      Array.from({ length: 6 }, () => ({ kind: 'break' as const, after: 32 })),
+    );
+    await expectMapRefused(withMap, 'network_error');
+  });
+
+  it('stops a download that runs past the size the manifest says', async () => {
+    const longer = new Uint8Array(yard.data.byteLength + 64);
+    longer.set(yard.data);
+    w.api.script.set(yard.map.assetId, [{ kind: 'bytes', data: longer }]);
+    await expectMapRefused(withMap, 'size_mismatch');
+  });
+
+  it('refuses a map that is not JSON, and does not keep it', async () => {
+    const notJson = await makeMapOfBytes(new TextEncoder().encode('{"format":2,'));
+    w.api.media.set(notJson.map.assetId, notJson.data);
+    yard = notJson;
+    await expectMapRefused(
+      makeManifestV7([w.fresh1.asset, makeWayfindingItem(notJson.map)]),
+      'decode_failed',
+    );
+  });
+
+  it('takes the whole document again when its route answers a resumed request with all of it', async () => {
+    // The map's route has no ranges (Accept-Ranges: none): after a break, the next answer is a
+    // 200 with every byte, which the player takes from the start.
+    w.api.script.set(yard.map.assetId, [{ kind: 'break', after: 48 }, { kind: 'ignore_range' }]);
+    const outcome = await stagePublication(withMap, w.deps);
+    expect(outcome.kind).toBe('activated');
+    expect(await digestBlob(w.assets.blobs.get(yard.map.sha256)!)).toBe(yard.map.sha256);
+  });
+
+  it('hands the map to a store that takes it in parts, as JSON, which checks it itself', async () => {
+    w.assets.inParts = true;
+    const outcome = await stagePublication(withMap, w.deps);
+    expect(outcome.kind).toBe('activated');
+    expect(w.assets.puts).toBe(0);
+    expect(w.assets.blobs.get(yard.map.sha256)?.type).toBe('application/json');
+  });
+
+  it('removes the map with the publication that named it', async () => {
+    await stagePublication(withMap, w.deps);
+    expect(w.assets.blobs.has(yard.map.sha256)).toBe(true);
+    const without = makeManifest([w.fresh1.asset]);
+    expect((await stagePublication(without, w.deps)).kind).toBe('activated');
+    expect(w.assets.blobs.has(yard.map.sha256)).toBe(false);
+    expect(w.assets.deleted).toContain(yard.map.sha256);
+  });
+
+  it('keeps a map that is on screen until it is let go of', async () => {
+    await stagePublication(withMap, w.deps);
+    w.inUse.add(yard.map.sha256);
+    await stagePublication(makeManifest([w.fresh1.asset]), w.deps);
+    expect(w.assets.blobs.has(yard.map.sha256)).toBe(true);
   });
 });

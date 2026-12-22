@@ -1239,7 +1239,7 @@ describe('[B19.2] the decide step', () => {
     ],
     [
       'refuses a release that writes what the running one cannot read',
-      { state: { reads: [2, 3], writes: 3 } },
+      { state: { reads: [3, 4], writes: 4 } },
       {},
       { kind: 'refused', reason: 'state_incompatible' },
     ],
@@ -1314,7 +1314,7 @@ describe('[B19.2] the decide step', () => {
     [
       'refuses a repair the recorded level forbids',
       {},
-      { selection: { ...EMPTY_SELECTION, current: key, level: 3 } },
+      { selection: { ...EMPTY_SELECTION, current: key, level: 4 } },
       { kind: 'refused', reason: 'state_incompatible' },
     ],
     // The image's features (design 17.5): an ordinary install only.
@@ -1434,7 +1434,7 @@ describe('[B19.2] the decide step', () => {
     ],
     [
       'still refuses in repair mode a release the running one cannot follow',
-      { state: { reads: [2, 3], writes: 3 } },
+      { state: { reads: [3, 4], writes: 4 } },
       { needs: needs('fetcher-1'), repairMode: true },
       { kind: 'refused', reason: 'state_incompatible' },
     ],
@@ -1475,7 +1475,7 @@ describe('[B19.2] the decide step', () => {
     ],
     [
       'still judges a confirmed release against the running one, whatever it needs',
-      { state: { reads: [2, 3], writes: 3 } },
+      { state: { reads: [3, 4], writes: 4 } },
       {
         needs: needs('fetcher-1'),
         marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },

@@ -3015,8 +3015,8 @@
           "title": "[B19.2] the decide step"
         }
       ],
-      "failedOn": "2026-12-16",
-      "digest": "5e035fde028dfc5c610a8346b7c16a4684f1a4a85b6c76e3530d49adabf80412"
+      "failedOn": "2026-12-22",
+      "digest": "b91db7406057fcb009b30d1172295a7c5a18060d8a73282b9fae389fd5084ae5"
     },
     {
       "id": "launcher-request-floor-and-bad-ignored",
@@ -3091,8 +3091,8 @@
           "title": "[B19.5] the stored-state level"
         }
       ],
-      "failedOn": "2026-12-16",
-      "digest": "1f339646342cf0893facaca53f2ff8e83164bed4aa53b046be46d2ad8c06324d"
+      "failedOn": "2026-12-22",
+      "digest": "824b1bb3121bcbdb226390698e1dfc7b8dc2e004c038c90926f3450f8244159c"
     },
     {
       "id": "file-host-gets-authorization",
@@ -4727,10 +4727,71 @@
         {
           "file": "apps/player-web/src/core/sync.test.ts",
           "title": "[B19.5] a player whose platform stores fewer versions than its code reads (the device of 0.8.0, whose supervisor wrote level 1) refuses the newer one as unsupported and keeps its content"
+        },
+        {
+          "file": "apps/player-web/src/core/sync.test.ts",
+          "title": "[B19.5] the device of the release that first reads stored-state level 3 (its supervisor still writes level 2) refuses version 7 as unsupported and keeps its content"
         }
       ],
-      "failedOn": "2026-12-16",
-      "digest": "8b9fa37b8983d120dba003d36f3cdf9a93219828d52556adcfe83b29f12a2420"
+      "failedOn": "2026-12-22",
+      "digest": "81c77670042af8aea7058d1d7d06db9869f95b63a8132f3550ff810c07649536"
+    },
+    {
+      "id": "play-record-map-unread",
+      "change": "The play records route no longer reads a map (manifest version 7) as its Wayfinding app, so a map's play is dropped as a fault of the manifest",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "    kind: z.literal('wayfinding'),\n",
+          "replace": "    kind: z.literal('wayfinding-unread'),\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] stores a map’s play by its Wayfinding app, in a playlist and in a zone of a layout (manifest version 7)"
+        }
+      ],
+      "failedOn": "2026-12-22",
+      "digest": "e6edeafbaae34af8177949a9f0539bd398c9aee55712ec3f165f3db62cd8ae04"
+    },
+    {
+      "id": "device-stores-version-7-early",
+      "change": "The device stores manifest version 7 in the first release of stored-state level 3, which still writes level 2, so a rollback to 0.9.0 would find a record it cannot read",
+      "edits": [
+        {
+          "file": "packages/player-state/src/records.ts",
+          "find": "export const DEVICE_STORED_MANIFEST_VERSION = 6;",
+          "replace": "export const DEVICE_STORED_MANIFEST_VERSION = 7;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/state-routes.test.ts",
+          "title": "[B19.5] refuses to write a manifest of version 7 at the level this release writes, and gives one a later release wrote to the page (level 3)"
+        }
+      ],
+      "failedOn": "2026-12-22",
+      "digest": "7e48ab95878d87dd69a3566518195968d1b7d9a9a40f962749fb61f723c2e779"
+    },
+    {
+      "id": "staging-map-unchecked",
+      "change": "Staging no longer reads a map back and parses it before activation, so a map whose document is not JSON is kept as good and activated",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/staging.ts",
+          "find": "        if (isMapFile(asset)) await checkStoredMap(deps, asset);\n        else await deps.probe(asset, stored.url);\n",
+          "replace": "        if (!isMapFile(asset)) await deps.probe(asset, stored.url);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18] stagePublication: a map (manifest v7)"
+        }
+      ],
+      "failedOn": "2026-12-22",
+      "digest": "f8e2d5ec4315fd16551737894df722092f2a2c285339d05261efe3aa612ccb3d"
     },
     {
       "id": "server-fetches-a-web-page-address",

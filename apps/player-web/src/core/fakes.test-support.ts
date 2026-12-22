@@ -445,6 +445,12 @@ export class MemoryAssetStore implements PlayerAssetStore {
   async getBlob(sha256: string): Promise<Blob | null> {
     return this.blobs.get(sha256) ?? null;
   }
+  async getBytes(sha256: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
+    const blob = this.blobs.get(sha256);
+    if (blob === undefined) return null;
+    if (blob.size > maxBytes) throw new PlayerFault('storage_error', 'stored file too large');
+    return new Uint8Array(await blob.arrayBuffer());
+  }
   async openUrl(sha256: string): Promise<AssetUrl | null> {
     const blob = this.blobs.get(sha256);
     if (blob === undefined) return null;

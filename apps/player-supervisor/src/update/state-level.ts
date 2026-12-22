@@ -17,5 +17,14 @@
 // (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state is 6; state-level.test.ts holds the two
 // numbers together). A device takes this release only from one that reads level 2, and goes back
 // from it only to one: 0.8.0, never a release before it (state_incompatible).
+//
+// Level 3 (CMS-117 and CMS-142, maps and directories on screens): the active and the staging
+// record may hold a manifest of version 7, and a media store may hold a map's public document as
+// `<sha256>.json`. This is the first of its two releases: it reads level 3 and still writes level
+// 2, so the state routes store no manifest above version 6 (DEVICE_STORED_MANIFEST_VERSION stays
+// 6, and the device player still reports version 7 as unsupported) and a store keeps no map
+// (file-asset-store.ts, writableType). The second release changes STATE_WRITES to 3 and
+// DEVICE_STORED_MANIFEST_VERSION to 7, with its own folder of pins
+// (docs/wayfinding-plan.md section 14.22 lists all it changes).
 export const STATE_WRITES = 2;
-export const STATE_READS = [1, 2] as const;
+export const STATE_READS = [1, 2, 3] as const;

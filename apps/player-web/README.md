@@ -729,6 +729,39 @@ A Chrome-tab player that shows web pages should run in a Chrome profile of its o
 signed in: a shown page can frame other sites, which would open with that profile's sessions
 (a residual of the design note, section 5.5).
 
+### Maps and directories (manifest v7, wayfinding step 3.3)
+
+A wayfinding item draws a map of the Wayfinding app (CMS-117; `docs/wayfinding-plan.md`
+sections 6.5 and 14.22), and a Directory app is a built-in app that only version 7 carries
+(CMS-142).
+
+**Which build shows them.** The Chrome-tab player reads version 7 from the release built with
+step 3.3 (`PLAYER_MANIFEST_VERSION`). The device player still takes version 6: its supervisor
+reads stored-state level 3 and writes level 2 in this first of the two releases, so
+`DEVICE_STORED_MANIFEST_VERSION` stays 6 and version 7 is reported as
+`manifest_unsupported_version`. The second release raises both numbers.
+
+**The map is a file of the publication** (`manifestItemDownloads` of `@tinnox/contracts`: a
+media item's file, a web item's fallback image and a wayfinding item's map, typed
+`application/json`). It is asked for, downloaded, checked for size and SHA-256, kept, counted in
+the room an update needs and collected exactly as a media file is (`core/staging.ts`). Its probe
+is not a decode: the stored document is read back, checked again and parsed as JSON, and one that
+does not parse is `decode_failed` and removed.
+
+**Drawing** (`core/maps.ts`, `MapScreens`; `ui/presenter.ts`). The stored document is read whole
+into memory (`PlayerAssetStore.getBytes`, never a blob: on the device a blob of 16 MiB read
+from a response failed with Chromium's profile in RAM, `infra/player-image/README.md` 17.5),
+its size and SHA-256 checked again, parsed, and worked out with `prepareWayfindingScreenV2`
+once per map and item settings for the session, whichever zone shows it; the last eight are
+kept. `renderWayfinding` draws it at each turn. A map that cannot be read or shown draws "This
+map cannot be shown." for the item's time, as a stand-in (`ShownItem.substitute`), so it writes
+no play record; a map drawn writes one by its app. Working out the invented shopping centre
+(119 directory rows) took 10 to 12 ms in Chromium on a Mac, 30 ms the first time; the Pi 5 is
+not measured.
+
+**The code** is drawn as a QR code; the player never opens it, and the link's token in it is in
+no log line, heartbeat, play record or error message.
+
 ### Content-Security-Policy
 
 Set by a `<meta>` tag in `index.html`:
@@ -805,7 +838,16 @@ fakes for the state store, the asset store, the API and the presenter, plus
 - time rules (`core/time-rules.test.ts`, fixed instants in Australia/Melbourne): a
   daylight-saving day, `24:00`, a closed day, a window edge, fail-open on a clock behind
   the publication and on an unknown zone;
-- manifest v2 to v6 accepted in sync, version 7 refused, and version 6 refused by a player
+- maps (`core/maps.test.ts`, `core/staging.test.ts`, `core/sync.test.ts`,
+  `ui/wayfinding-presenter.browser.test.ts`): a map downloaded by the media routes, checked and
+  kept; refused for another hash, a short or broken download, more bytes than the manifest says,
+  and a document that is not JSON; counted in the room an update needs; removed with its
+  publication; drawn with the network gone; prepared once; the plain state for a document that
+  cannot be shown; a Directory app with and without a map beside it, in one playlist and in
+  two zones; the device of the first level 3 release refusing version 7. `makeMap`,
+  `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
+  (`core/maps.test-support.ts`);
+- manifest v2 to v7 accepted in sync, version 8 refused, and version 6 refused by a player
   whose platform stores versions 1 to 5 (the device in 0.8.0; from 0.9.0 the device platform
   takes version 6, `platform/local-transport.test.ts`); a refused manifest's
   publication is remembered, so a heartbeat hint for it does not wake the loop; a stored

@@ -47,11 +47,13 @@ import {
   appItem,
   asMigratorIn,
   assignLayout,
+  assignPlaylist,
   assignSchedule,
   capturedLogs,
   createApp,
   createDisplay,
   createLayout,
+  createWayfindingApp,
   createOrg,
   createPlaylist,
   createSchedule,
@@ -61,6 +63,7 @@ import {
   layoutZones,
   pairPlayer,
   PLAYER_ORIGIN,
+  publishedWayfindingMap,
   publishImages,
   push,
   reachedBefore,
@@ -70,6 +73,7 @@ import {
   signIn,
   startTestApp,
   statementHolds,
+  switchWayfinding,
   type Operator,
   type PairedPlayer,
   type TestApp,
@@ -545,6 +549,61 @@ describe('POST /player/plays', () => {
       expect(logged(batch['batchId'])).toMatchObject([
         { msg: 'play records were dropped', droppedBy: { zone: 3, item_index: 1 } },
       ]);
+    });
+
+    it('[B21] stores a map’s play by its Wayfinding app, in a playlist and in a zone of a layout (manifest version 7)', async () => {
+      await switchWayfinding(orgA, true);
+      const campus = await publishedWayfindingMap(alice, 'Plays campus');
+      // No code: this suite's API has no map host (MAP_ORIGIN), which a link's address needs.
+      const map = await createWayfindingApp(alice, campus, { name: 'Plays map', linkId: null });
+      const image = (await readyImage(t, alice)).id;
+
+      // A playlist of an image and the map.
+      const single = await createDisplay(alice, orgA, 'Map in a playlist');
+      const playlist = await createPlaylist(alice, 'Map loop', [
+        imageItem(image),
+        appItem(map.id, 30),
+      ]);
+      await assignPlaylist(alice, single.id, playlist);
+      expect((await push(alice, [single.id])).status).toBe(200);
+      const singlePublication = (await desiredPublicationId(alice, single.id)) ?? '';
+      const singlePlayer = await pairPlayer(t, alice, single.id);
+      expect(
+        await replyOf(
+          await send(
+            singlePlayer,
+            envelope([rec(singlePublication, { itemIndex: 1, durationMs: 30_000 })]),
+          ),
+        ),
+      ).toEqual({ stored: 1, dropped: 0, duplicate: false });
+      expect(
+        (await recordsOf(orgA, single.id)).map((r) => [r.item_index, r.zone, r.media_id, r.app_id]),
+      ).toEqual([[1, 0, null, map.id]]);
+
+      // A layout: an image in the main zone, the map in the band, which is zone 1.
+      const zoned = await createDisplay(alice, orgA, 'Map in a zone');
+      const main = await createPlaylist(alice, 'Beside the map', [imageItem(image)]);
+      const band = await createPlaylist(alice, 'The map', [appItem(map.id, 30)]);
+      const layout = await createLayout(alice, 'Image and map', layoutZones(main, band, 40));
+      await assignLayout(alice, zoned.id, layout.id);
+      expect((await push(alice, [zoned.id])).status).toBe(200);
+      const zonedPublication = (await desiredPublicationId(alice, zoned.id)) ?? '';
+      const zonedPlayer = await pairPlayer(t, alice, zoned.id);
+      expect(
+        await replyOf(
+          await send(
+            zonedPlayer,
+            envelope([
+              rec(zonedPublication, { itemIndex: 1, zone: 1, durationMs: 30_000 }),
+              // The map's index in the main zone is no item of it.
+              rec(zonedPublication, { itemIndex: 1, zone: 0, durationMs: 30_000 }),
+            ]),
+          ),
+        ),
+      ).toEqual({ stored: 1, dropped: 1, duplicate: false });
+      expect(
+        (await recordsOf(orgA, zoned.id)).map((r) => [r.item_index, r.zone, r.media_id, r.app_id]),
+      ).toEqual([[1, 1, null, map.id]]);
     });
 
     it('stores a hundred records in one batch, identical ones included, and logs that they overlap', async () => {

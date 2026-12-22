@@ -18,6 +18,7 @@ import {
   toPlayerError,
 } from './core/errors.ts';
 import { MisfitReporter } from './core/led-fit.ts';
+import { MapScreens } from './core/maps.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './core/retry-after.ts';
 import { HeartbeatLoop, type HeartbeatSnapshot } from './core/heartbeat.ts';
 import {
@@ -697,10 +698,12 @@ export class PlayerApp {
       },
     });
 
+    // One for the session: each map is read and worked out once, whichever zone shows it.
+    const maps = new MapScreens(assets);
     const playback: PlaybackSession = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
-      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web),
-      createPresenter: (zone) => new DomPresenter(stage, zone, openUrl, clock.now, web),
+      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web, maps),
+      createPresenter: (zone) => new DomPresenter(stage, zone, openUrl, clock.now, web, maps),
       clock,
       sleep,
       random: Math.random,
