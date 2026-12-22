@@ -221,7 +221,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     isDirty: layoutChanged,
     readOnly,
     save: ({ editedFrom, value }: SentLayout) => api.replaceLayout(editedFrom, value),
-    // Screens that use it now differ from what they were pushed, also when the page was left.
+    // What is waiting to be pushed may have changed, also when the page was left.
     onSavedAnywhere: push.refresh,
     onSaved: (layout, sent) => {
       setSaved(layout);
@@ -231,7 +231,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         h: held.at === sent.editedFrom.updatedAt ? held.h : EMPTY_HISTORY,
       }));
       toast.success('Layout saved', {
-        detail: 'Screens that use it show Changes waiting until you push.',
+        detail: 'Nothing changes on a screen until you push.',
       });
     },
     onFailed: (error, sent) => {
