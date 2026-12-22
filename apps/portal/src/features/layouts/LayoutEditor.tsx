@@ -1,4 +1,4 @@
-import { ABSOLUTE, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
+import { ABSOLUTE, type LayoutBox, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
 import { effectiveContentRect } from '@tinnox/domain';
 import { useCallback, useId, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -41,6 +41,7 @@ import {
   withPresetDerived,
   withZoneEdit,
   zoneAnnouncement,
+  zoneDraftOf,
   zoneEditOf,
   zoneLabel,
   zoneSizeLine,
@@ -95,6 +96,7 @@ import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
+import { useZoneDrag } from './useZoneDrag.ts';
 import './layouts.css';
 
 export const LAYOUTS_BACK = { to: '/layouts', label: 'Layouts' } as const;
@@ -125,6 +127,26 @@ const loadDisplays = (signal: AbortSignal) => api.listDisplays(signal);
 const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
   errors.zones.size === 0 ? errors : { ...errors, zones: new Map() };
 
+const sameBox = (a: LayoutBox, b: LayoutBox | undefined): boolean =>
+  b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+/**
+ * The draft with the boxes a drag gives, from the draft at its press: a zone the drag left alone
+ * keeps its text, and the same draft comes back when nothing moved.
+ */
+function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): LayoutDraft {
+  const before = allBoxes(start);
+  const zones = start.zones.map((zone, index) => {
+    const box = boxes[index];
+    return box === undefined || sameBox(box, before?.[index])
+      ? zone
+      : zoneDraftOf(box, zone.playlistId);
+  });
+  return zones.every((zone, index) => zone === start.zones[index])
+    ? start
+    : withPresetDerived({ ...start, bandPercent: null, zones });
+}
+
 /**
  * The editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7; the edges, the zone
  * actions and Undo of docs/portal-v2/layout-canvas-editor-plan.md, slice 1): the name and the
@@ -132,10 +154,12 @@ const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
  * preview of the zones on a screen shape; Cancel and Save in the header, Delete in its menu. A
  * zone's actions split it, make it the main zone or remove it; Undo and Redo take back the
  * zones (never the name or the description). While the zones are the preset its band height
- * has a field of its own. The pure rules (what changed, what is sent, the plain-words checks)
- * are in `lib/layouts.ts` and `lib/layoutGeometry.ts`; the server stays the authority. Without
+ * has a field of its own. On the preview (plan slice 2) an editor selects a zone and drags its
+ * inner edges, or the zone where it has room; one drag is one Undo step, recorded on release.
+ * The pure rules (what changed, what is sent, the plain-words checks) are in `lib/layouts.ts`
+ * and `lib/layoutGeometry.ts`; the server stays the authority. Without
  * `content.write` (decided when the page opens) it is read-only: no Cancel or Save, every
- * field locked, no zone actions and no Undo, nothing submits; Delete stays for a role that
+ * field locked, no zone actions, no Undo and no selection or handles, nothing submits; Delete stays for a role that
  * holds `content.delete`.
  */
 export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
@@ -164,6 +188,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   });
   const [announcement, setAnnouncement] = useState({ text: '', seq: 0 });
   const [shapeValue, setShapeValue] = useState('landscape');
+  // Page state, never saved: the main zone for an editor at the start, nothing for a Viewer.
+  const [selectedAt, setSelected] = useState<number | null>(readOnly ? null : 0);
   const displays = useLoad(loadDisplays);
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -246,6 +272,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const labels = draft.zones.map((_zone, index) => zoneLabel(index, preset));
   const boxes = draftBoxes(draft);
   const overlaps = overlapsOf(boxes);
+  const selected = selectedAt === null ? null : Math.min(selectedAt, draft.zones.length - 1);
 
   const announce = (text: string) => {
     setAnnouncement((previous) => ({ text, seq: previous.seq + 1 }));
@@ -337,6 +364,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     const next = splitZone(draft, index, into, least.min);
     if (!act(next, `${label} split into ${into}`)) return;
     const added = draft.zones.length;
+    setSelected(added);
     const box = allBoxes(next)?.[added];
     if (box !== undefined) {
       announce(`${label} is split into ${into}. ${zoneAnnouncement(zoneLabel(added, false), box)}`);
@@ -355,6 +383,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         : `${label} is removed.`,
     );
     const focus = taker === undefined ? 0 : taker > index ? taker - 1 : taker;
+    setSelected(focus);
     focusLater(`layout-zone-${String(focus)}-actions`);
   };
 
@@ -362,10 +391,51 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     const label = labels[index] ?? '';
     if (!act(mainFirst(draft, index), `${label} made the main zone`)) return;
     announce(`${label} is now the main zone.`);
+    setSelected(0);
     focusLater('layout-zone-0-actions');
   };
 
+  const drag = useZoneDrag({
+    draft,
+    boxes: allBoxes(draft),
+    min: least.min,
+    onSelect: setSelected,
+    onDrag: (start, moved) => {
+      // Held at a target, the border or a least size, the boxes stay: no edit, so no render.
+      const now = allBoxes(draft);
+      if (now !== null && moved.every((box, index) => sameBox(box, now[index]))) return;
+      form.edit(withDraggedBoxes(start, moved));
+    },
+    // One step for the whole drag, from the draft at its press, and only when a box changed.
+    onCommit: (start, index, handle, moved) => {
+      const next = withDraggedBoxes(start, moved);
+      if (next === start) {
+        if (draft !== start) form.edit(start);
+        return;
+      }
+      if (next !== draft && !form.edit(next)) return;
+      const label = zoneLabel(index, start.bandPercent !== null);
+      keepHistory(
+        recorded(
+          steps,
+          zoneEditOf(start),
+          `${label} ${handle === 'move' ? 'moved' : 'resized'}`,
+          null,
+        ),
+      );
+      setErrors(recheckedGeometry(errors, next));
+      const box = moved[index];
+      if (box !== undefined) {
+        announce(zoneAnnouncement(zoneLabel(index, next.bandPercent !== null), box));
+      }
+    },
+    onRestore: (start) => {
+      if (draft !== start) form.edit(start);
+    },
+  });
+
   const travel = (to: typeof undone, done: 'Undone' | 'Redone') => {
+    if (drag.active()) return;
     const result = to(steps, zoneEditOf(draft));
     if (result === null || !form.edit(withPresetDerived(withZoneEdit(draft, result.value)))) return;
     keepHistory(result.history);
@@ -669,6 +739,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
             option={option}
             onShape={setShapeValue}
             editable={!readOnly}
+            selected={selected}
+            pointer={locked ? undefined : drag}
             actions={
               readOnly ? undefined : (
                 <>
@@ -749,6 +821,14 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     }}
                     onEdgeBlur={leaveField}
                     actions={readOnly ? null : zoneActions(index)}
+                    selected={index === selected}
+                    onSelect={
+                      readOnly
+                        ? undefined
+                        : () => {
+                            setSelected(index);
+                          }
+                    }
                   />
                 ))}
               </div>

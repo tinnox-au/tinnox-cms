@@ -3,7 +3,12 @@
  * FCX-03 and FCX-04 of docs/reviews/2026-11-17-frontend-round-2). Each row of DRAFT_SAVE_CASES
  * (draftSaves.test-support.tsx) is driven through its real page, inside the real `EditorPage`,
  * with the save held until the test answers it:
- *   - the form takes no input while its save is pending, also after its tab or step came back;
+ *   - the form takes no input while its save is pending, also after its tab or step came back,
+ *     and every control in it shows that it takes none; a control is a form element, a role or
+ *     tab stop, something `draggable`, or a pointer drag surface, found by its computed
+ *     `touch-action: none` (a touch drag needs it before the press), which must not be rendered
+ *     while the save is pending. Not seen: a pointer handler on an element without
+ *     `touch-action: none` (a mouse-only drag). Residual RES-146 in docs/security/controls.json.
  *   - the answer settles the draft that was sent, and leaving no longer asks;
  *   - a failed save keeps the draft, says so, and leaving still asks;
  *   - a save whose answer was lost (a network error, 500 `commit_outcome_unknown`) says it could
@@ -268,10 +273,21 @@ const CONTROLS = [
 const TEXT_LIKE =
   /^(text|search|email|url|tel|password|number|date|time|datetime-local|month|week)$/;
 
+/**
+ * True for a surface a pointer drags (the layout canvas's handles): a touch drag needs
+ * `touch-action: none` before the press, so a real drag surface carries it. A pointer-only `div`
+ * matches nothing in CONTROLS.
+ */
+function takesPointerDrag(element: Element): boolean {
+  return getComputedStyle(element).touchAction === 'none';
+}
+
 /** True when the control shows, the way a person can tell, that it takes no input now. */
 function showsLocked(control: Element): boolean {
-  // Something that can still be dragged still changes the draft when it is dropped.
+  // Something that can still be dragged still changes the draft when it is dropped, whatever an
+  // ancestor's aria-disabled says: a drag surface is locked only by not being rendered.
   if (control instanceof HTMLElement && control.draggable) return false;
+  if (takesPointerDrag(control)) return false;
   if (control.matches(':disabled')) return true;
   if (control.closest('[aria-disabled="true"], [aria-readonly="true"]') !== null) return true;
   if (control instanceof HTMLTextAreaElement) return control.readOnly;
@@ -291,13 +307,18 @@ function describeControl(control: Element): string {
 /**
  * The controls of the row's form that still look as if they took input: those in its `formRoot`
  * and those in the `actions` of its EditorPage (a Discard there is part of the form too, and sits
- * outside any `formRoot`).
+ * outside any `formRoot`), and every pointer drag surface in either.
  */
 function openControls(row: DraftSaveCase, screen: RenderResult): string[] {
   const free = row.freeWhilePending ?? [];
   const actions = screen.container.querySelectorAll('.tx-page-header__actions');
   return [row.formRoot(screen).element(), ...actions]
-    .flatMap((root) => [...root.querySelectorAll(CONTROLS)])
+    .flatMap((root) => [
+      ...new Set([
+        ...root.querySelectorAll(CONTROLS),
+        ...[...root.querySelectorAll('*')].filter(takesPointerDrag),
+      ]),
+    ])
     .filter((control) => control.checkVisibility())
     .filter((control) => !free.some((selector) => control.closest(selector) !== null))
     .filter((control) => !showsLocked(control))
@@ -826,7 +847,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
   it('FCX-03: while its save is pending, every control of the form shows that it takes no input', async () => {
     const { screen, router } = await open(row);
     await changeAndSave(row, screen);
-    const message = `${row.name}: these controls of the form still look usable while its save is pending, and every input to them is dropped. Give each one \`form.locked\` of the hook's result (\`disabled\`, \`readOnly\` or \`aria-disabled\`, and \`draggable={!form.locked}\`), or, for a control that changes no draft (a search, a filter), name it in the row's \`freeWhilePending\` (apps/portal/src/draftSaves.test-support.tsx)`;
+    const message = `${row.name}: these controls of the form still look usable while its save is pending, and every input to them is dropped. Give each one \`form.locked\` of the hook's result (\`disabled\`, \`readOnly\` or \`aria-disabled\`, and \`draggable={!form.locked}\`; a pointer drag surface, one with \`touch-action: none\`, is not rendered while \`form.locked\`), or, for a control that changes no draft (a search, a filter), name it in the row's \`freeWhilePending\` (apps/portal/src/draftSaves.test-support.tsx)`;
     expect(openControls(row, screen), message).toEqual([]);
     if (row.awayAndBack !== undefined) {
       await row.awayAndBack(screen, router);

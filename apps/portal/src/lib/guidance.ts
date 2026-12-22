@@ -222,6 +222,13 @@ export const LAYOUT_ZONE_TOO_SMALL: Guided = {
   action: 'Make it larger.',
 };
 
+/** Under the layout preview, for a role that can change the layout; a Viewer gets nothing. */
+export const LAYOUT_CANVAS_HINT: Guided = {
+  fact: '',
+  action:
+    'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',

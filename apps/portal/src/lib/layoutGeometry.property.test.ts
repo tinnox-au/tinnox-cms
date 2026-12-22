@@ -1,7 +1,7 @@
 import { ABSOLUTE, LAYOUT_UNITS, LayoutInputSchema, type LayoutBox } from '@tinnox/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { merged, splitBox } from './layoutGeometry.ts';
+import { dragged, merged, splitBox, type Handle } from './layoutGeometry.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 
 // Plan section 8.1, and D11: every run draws a fresh seed, and a failure prints the seed and the
@@ -68,13 +68,12 @@ const insetArb = fc
     }),
   );
 
-const opsArb = fc.array(
-  fc.record({
-    op: fc.constantFrom('columns' as const, 'rows' as const, 'remove' as const),
-    zone: fc.nat(),
-  }),
-  { maxLength: 8 },
-);
+const splitOrRemoveArb = fc.record({
+  op: fc.constantFrom('columns' as const, 'rows' as const, 'remove' as const),
+  zone: fc.nat(),
+});
+
+const opsArb = fc.array(splitOrRemoveArb, { maxLength: 8 });
 
 function issuesOf(boxes: readonly LayoutBox[]) {
   return (
@@ -118,6 +117,115 @@ describe('splitBox and merged: properties', () => {
           expect(issuesOf(boxes)).toEqual([]);
           if (full) expect(areaOf(boxes)).toBe(LAYOUT_UNITS * LAYOUT_UNITS);
         }
+      }),
+    );
+  });
+});
+
+const HANDLES: readonly Handle[] = ['move', 'n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+const dragArb = fc.record({
+  zone: fc.nat(),
+  handle: fc.constantFrom(...HANDLES),
+  dx: fc.integer({ min: -LAYOUT_UNITS, max: LAYOUT_UNITS }),
+  dy: fc.integer({ min: -LAYOUT_UNITS, max: LAYOUT_UNITS }),
+});
+
+const handleDragArb = fc.record({
+  zone: fc.nat(),
+  handle: fc.constantFrom(...HANDLES.filter((handle) => handle !== 'move')),
+  dx: fc.integer({ min: -LAYOUT_UNITS, max: LAYOUT_UNITS }),
+  dy: fc.integer({ min: -LAYOUT_UNITS, max: LAYOUT_UNITS }),
+});
+
+/** The snap tolerance of any frame, and any least size, as the editor passes them. */
+const optionsArb = fc.record({
+  tolerance: fc.record({
+    x: fc.integer({ min: 0, max: 200 }),
+    y: fc.integer({ min: 0, max: 200 }),
+  }),
+  min: fc.record({
+    x: fc.integer({ min: 100, max: 2000 }),
+    y: fc.integer({ min: 100, max: 2000 }),
+  }),
+});
+
+/** Each pair of facing edges on one line whose spans overlap by more than 0 bp. */
+function touching(boxes: readonly LayoutBox[]): string[] {
+  const pairs: string[] = [];
+  boxes.forEach((a, i) =>
+    boxes.forEach((b, j) => {
+      if (a.x + a.width === b.x && a.y < b.y + b.height && b.y < a.y + a.height)
+        pairs.push(`${i} right ${j} left`);
+      if (a.y + a.height === b.y && a.x < b.x + b.width && b.x < a.x + a.width)
+        pairs.push(`${i} bottom ${j} top`);
+    }),
+  );
+  return pairs;
+}
+
+/** Whether the edges of a pair from `touching` still lie on one line. */
+function stillTouch(boxes: readonly LayoutBox[], pair: string): boolean {
+  const [i, side, j] = pair.split(' ');
+  const a = boxes[Number(i)]!;
+  const b = boxes[Number(j)]!;
+  return side === 'right' ? a.x + a.width === b.x : a.y + a.height === b.y;
+}
+
+describe('dragged: properties', () => {
+  it('any sequence of drags, splits and removes keeps a valid layout', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(tilingArb, insetArb),
+        fc.array(fc.oneof(dragArb, splitOrRemoveArb), { maxLength: 8 }),
+        optionsArb,
+        (start, ops, options) => {
+          let boxes: readonly LayoutBox[] = start;
+          for (const step of ops) {
+            const n = step.zone % boxes.length;
+            if ('handle' in step) {
+              boxes = dragged(boxes, n, step.handle, step.dx, step.dy, options);
+            } else if (step.op === 'remove') {
+              if (boxes.length > 2) boxes = merged(boxes, n);
+            } else if (boxes.length < ABSOLUTE.maxLayoutZones) {
+              const halves = splitBox(boxes[n]!, step.op, options.min);
+              if (halves !== null) boxes = [...boxes.with(n, halves[0]), halves[1]];
+            }
+            expect(issuesOf(boxes)).toEqual([]);
+          }
+        },
+      ),
+    );
+  });
+
+  it('after a handle drag, edges that touched still touch', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(tilingArb, insetArb),
+        handleDragArb,
+        optionsArb,
+        (start, drag, options) => {
+          const after = dragged(
+            start,
+            drag.zone % start.length,
+            drag.handle,
+            drag.dx,
+            drag.dy,
+            options,
+          );
+          for (const pair of touching(start)) expect(stillTouch(after, pair), pair).toBe(true);
+        },
+      ),
+    );
+  });
+
+  it("a move keeps every zone's size", () => {
+    fc.assert(
+      fc.property(fc.oneof(tilingArb, insetArb), dragArb, optionsArb, (start, drag, options) => {
+        const after = dragged(start, drag.zone % start.length, 'move', drag.dx, drag.dy, options);
+        expect(after.map(({ width, height }) => ({ width, height }))).toEqual(
+          start.map(({ width, height }) => ({ width, height })),
+        );
       }),
     );
   });

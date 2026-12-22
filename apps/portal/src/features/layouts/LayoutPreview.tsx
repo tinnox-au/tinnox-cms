@@ -1,11 +1,13 @@
 import type { LayoutBox } from '@tinnox/contracts';
 import { effectiveContentRect } from '@tinnox/domain';
-import { useId, type ReactNode } from 'react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
-import { guidanceText, LAYOUT_ZONE_TOO_SMALL } from '../../lib/guidance.ts';
+import { guidanceText, LAYOUT_CANVAS_HINT, LAYOUT_ZONE_TOO_SMALL } from '../../lib/guidance.ts';
+import { canMove, handleHitBox, handlesOf, overlapsOf } from '../../lib/layoutGeometry.ts';
 import { zoneInSentence, zoneSizes, zoneSizeSentence } from '../../lib/layouts.ts';
-import { Banner, Card, CardHeader, cssVars, Field, Select, Truncate } from '../../ui/index.ts';
+import { Banner, Card, CardHeader, cssVars, cx, Field, Select, Truncate } from '../../ui/index.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
+import type { ZoneDrag } from './useZoneDrag.ts';
 import './layouts.css';
 
 function percent(part: number, whole: number): string {
@@ -27,8 +29,36 @@ export interface LayoutPreviewProps {
   readonly onShape: (value: string) => void;
   /** In the card's header: Undo and Redo for an editor. */
   readonly actions?: ReactNode;
-  /** The reader may change the layout: the too-small warning then says what to do. */
+  /** The reader may change the layout: the too-small warning then says what to do, and the canvas marks and hint show. */
   readonly editable: boolean;
+  /** The selected zone, outlined solid (the others dashed); null for a Viewer. */
+  readonly selected: number | null;
+  /**
+   * The pointer editing (`useZoneDrag`). Absent for a Viewer and while a save is held, so
+   * nothing on the canvas then takes a press or carries `touch-action: none`.
+   */
+  readonly pointer?: ZoneDrag;
+}
+
+/** The content box in CSS px, for the handles, kept up to date while the overlay is drawn. */
+function useContentSize() {
+  const [size, setSize] = useState<{ readonly width: number; readonly height: number } | null>(
+    null,
+  );
+  const measure = useCallback((element: HTMLElement | null) => {
+    if (element === null) return undefined;
+    const observer = new ResizeObserver(() => {
+      const { width, height } = element.getBoundingClientRect();
+      setSize((held) =>
+        held?.width === width && held.height === height ? held : { width, height },
+      );
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return { size, measure };
 }
 
 /**
@@ -37,7 +67,10 @@ export interface LayoutPreviewProps {
  * outline placed from the pixel rectangle a push would give it (`zoneSizes`), so the preview
  * rounds as the player does; the others are left out and keep their index. The frame is a
  * picture: its accessible description gives the pixel sizes and the overlaps, and a zone under
- * 16 px is named in a warning, never shown by colour alone.
+ * 16 px is named in a warning, never shown by colour alone. For an editor (plan slice 2) the
+ * selected zone is outlined solid, and its handles sit on its inner edges in an overlay over it;
+ * a press drags an edge, or the zone where it has room. Nothing in the frame takes focus: the
+ * edge fields are the keyboard form of every drag.
  */
 // shortcut: zone outlines only, no live content or 1:1 zoom in the preview.
 export function LayoutPreview({
@@ -50,8 +83,11 @@ export function LayoutPreview({
   onShape,
   actions,
   editable,
+  selected,
+  pointer,
 }: LayoutPreviewProps) {
   const titleId = useId();
+  const content = useContentSize();
   const shape = option?.shape ?? null;
   const shown = boxes.some((box) => box !== null) ? shape : null;
   const area =
@@ -64,6 +100,18 @@ export function LayoutPreview({
   const small = sizes.flatMap((size, index) =>
     size?.tooSmall === true ? [{ index, rect: size.rect }] : [],
   );
+  const overlaps = overlapsOf(boxes);
+  // Drags wait until every edge reads.
+  const every = boxes.every((box) => box !== null) ? boxes : null;
+  const measured = content.size;
+  const handles =
+    pointer === undefined || every === null || selected === null || measured === null
+      ? []
+      : handlesOf(every, selected, measured).flatMap((handle) => {
+          const box = every[selected];
+          return box === undefined ? [] : [{ handle, hit: handleHitBox(box, handle, measured) }];
+        });
+  const hint = guidanceText(LAYOUT_CANVAS_HINT, editable);
 
   return (
     <Card as="section" className="tx-layout-preview-card" aria-labelledby={titleId}>
@@ -107,8 +155,19 @@ export function LayoutPreview({
               return (
                 <div
                   key={index}
-                  className="tx-layout-preview__zone"
+                  className={cx(
+                    'tx-layout-preview__zone',
+                    pointer !== undefined && 'tx-layout-preview__zone--editing',
+                  )}
                   data-testid={`layout-preview-zone-${String(index)}`}
+                  data-selected={index === selected || undefined}
+                  // Visual extras: the size line of each fieldset says both in words.
+                  data-small={(editable && size.tooSmall) || undefined}
+                  data-overlaps={(editable && overlaps.has(index)) || undefined}
+                  data-movable={
+                    (pointer !== undefined && every !== null && canMove(every, index)) || undefined
+                  }
+                  {...pointer?.zone(index)}
                   style={cssVars({
                     '--tx-zone-left': percent(rect.x - area.x, area.width),
                     '--tx-zone-top': percent(rect.y - area.y, area.height),
@@ -120,7 +179,32 @@ export function LayoutPreview({
                 </div>
               );
             })}
+          {area !== null && pointer !== undefined && selected !== null && (
+            // Over the selected zone, not inside it: a zone clips what it holds.
+            <div className="tx-layout-preview__handles" ref={content.measure} aria-hidden="true">
+              {handles.map(({ handle, hit }) => (
+                <div
+                  key={handle}
+                  className="tx-layout-preview__handle"
+                  data-handle={handle}
+                  data-testid={`layout-preview-handle-${String(selected)}-${handle}`}
+                  onPointerDown={pointer.handle(selected, handle)}
+                  style={cssVars({
+                    '--tx-handle-left': `${String(hit.x)}px`,
+                    '--tx-handle-top': `${String(hit.y)}px`,
+                    '--tx-handle-width': `${String(hit.width)}px`,
+                    '--tx-handle-height': `${String(hit.height)}px`,
+                  })}
+                />
+              ))}
+            </div>
+          )}
         </CanvasFrame>
+        {hint !== null && (
+          <p className="tx-layout-editor__help" data-testid="layout-preview-hint">
+            {hint}
+          </p>
+        )}
         {option !== undefined && small.length > 0 && (
           <div data-testid="layout-preview-warning">
             <Banner tone="warn" live="polite">
