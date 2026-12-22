@@ -3,12 +3,8 @@ import { useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { usedInLabel } from '../../lib/apps.ts';
-import {
-  facingName,
-  WAYFINDING_APPS_EMPTY,
-  WAYFINDING_APPS_INTRO,
-  wayfindingAppCount,
-} from '../../lib/wayfindingApps.ts';
+import { guidanceText, WAYFINDING_APPS_EMPTY } from '../../lib/guidance.ts';
+import { facingName, WAYFINDING_APPS_INTRO, wayfindingAppCount } from '../../lib/wayfindingApps.ts';
 import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
 import { Ellipsis, MapPinned, Plus, SquarePen, Trash } from '../../ui/icons.ts';
 import {
@@ -51,7 +47,9 @@ export interface WayfindingAppsSectionProps {
  */
 export function WayfindingAppsSection({ maps, onRereadMaps }: WayfindingAppsSectionProps) {
   const on = useSession().features.wayfinding;
-  const canWrite = useCan('content.write') && on;
+  // The role alone chooses the sentences; the switch only hides the controls (W16).
+  const mayWrite = useCan('content.write');
+  const canWrite = mayWrite && on;
   const canDelete = useCan('content.delete');
   const toast = useToast();
   const { state, reload } = useLoad(loadApps);
@@ -244,7 +242,7 @@ export function WayfindingAppsSection({ maps, onRereadMaps }: WayfindingAppsSect
         />
       ) : ready && apps.length === 0 ? (
         <p className="tx-wf-card-note" data-testid="wayfinding-apps-empty">
-          {WAYFINDING_APPS_EMPTY}
+          {guidanceText(WAYFINDING_APPS_EMPTY, mayWrite)}
         </p>
       ) : (
         <>

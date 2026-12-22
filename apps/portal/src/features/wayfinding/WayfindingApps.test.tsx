@@ -502,6 +502,8 @@ describe('the notice on a map’s page: screens given an older version', () => {
     api.getWayfindingMapScreens.mockResolvedValue(one);
     const screen = await openMap('viewer');
     await shows(note(screen), '1 screen has been given an older version');
+    // A fact, with no instruction the Viewer cannot follow (SCR-18).
+    expect(note(screen).query()?.textContent).not.toContain('Push it');
     expect(screen.getByTestId('wayfinding-older-screens-push').query()).toBeNull();
   });
 

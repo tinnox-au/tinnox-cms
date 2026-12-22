@@ -21,7 +21,7 @@ import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 
 /** Under the list's title. */
 export const WAYFINDING_APPS_INTRO =
-  'A Wayfinding app puts one of your published maps on a screen, with a “You are here” mark and a directory. Add it to a playlist like an image.';
+  'A Wayfinding app puts one of your published maps on a screen, with a “You are here” mark and a directory. It plays in a playlist like an image.';
 
 /** Said where a map is withdrawn, deleted or published again, or a link revoked (DEC-33). */
 export const SCREENS_KEEP_NOTE =
@@ -30,9 +30,6 @@ export const SCREENS_KEEP_NOTE =
 /** At the top of the edit dialog of an app whose map is no longer published. */
 export const APP_MAP_GONE =
   'This app’s map was withdrawn or deleted, so the app cannot be changed, its name and description too, until it names a published map. Choose one below.';
-
-export const WAYFINDING_APPS_EMPTY =
-  'No Wayfinding apps yet. Add one to put a published map on a screen.';
 
 /** The sentence of a screen with no map published yet: nothing to choose from. */
 export const NO_PUBLISHED_MAPS =
@@ -55,12 +52,14 @@ export interface ScreensNoticeWords {
  * not the published one. The read judges the publication a screen was given, not what its player
  * reports (an offline screen counts as given), so the words say "given", not "show". A map with
  * nothing published has no version to give: the push is refused (`wayfinding_map_unavailable`),
- * and while wayfinding is switched off every push of a map is (`wayfinding_not_enabled`).
+ * and while wayfinding is switched off every push of a map is (`wayfinding_not_enabled`). A
+ * reader who may not push is told the fact and no instruction (SCR-18).
  */
 export function screensNoticeWords(
   older: number,
   published: boolean,
   on: boolean,
+  mayPush: boolean,
 ): ScreensNoticeWords {
   const many = older !== 1;
   const count = many ? `${String(older)} screens` : '1 screen';
@@ -77,7 +76,9 @@ export function screensNoticeWords(
   return published
     ? {
         sentence,
-        tail: `${SCREENS_KEEP_NOTE} Push ${many ? 'them' : 'it'} to give ${many ? 'them' : 'it'} the version published now.`,
+        tail: mayPush
+          ? `${SCREENS_KEEP_NOTE} Push ${many ? 'them' : 'it'} to give ${many ? 'them' : 'it'} the version published now.`
+          : SCREENS_KEEP_NOTE,
         canPush: true,
       }
     : {

@@ -434,6 +434,13 @@ export const WAYFINDING_MAPS_EMPTY: Guided = {
   otherwise: 'An editor creates maps and imports their files.',
 };
 
+/** The empty list of Wayfinding apps (CMS-117). */
+export const WAYFINDING_APPS_EMPTY: Guided = {
+  fact: 'No Wayfinding apps yet.',
+  action: 'Add one to put a published map on a screen.',
+  otherwise: 'An editor adds Wayfinding apps.',
+};
+
 /** A map with no version yet. */
 export const MAP_NO_VERSIONS: Guided = {
   fact: 'This map has no version yet.',

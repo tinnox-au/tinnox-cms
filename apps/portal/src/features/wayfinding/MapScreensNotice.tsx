@@ -42,7 +42,7 @@ export function MapScreensNotice({ mapId, publishedVersionId }: MapScreensNotice
   if (state.status !== 'ready' || state.data.older === 0) return null;
   const { older, olderScreens } = state.data;
   const more = older - olderScreens.length;
-  const words = screensNoticeWords(older, publishedVersionId !== null, on);
+  const words = screensNoticeWords(older, publishedVersionId !== null, on, canPush);
   return (
     <Banner
       tone="warn"
