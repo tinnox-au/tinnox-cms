@@ -190,6 +190,14 @@ export const ROUTES = Object.freeze({
   /** POST: revoke a link (map.link); 404 once it is revoked. */
   wayfindingLinkRevokePattern: '/api/wayfinding/links/:id/revoke',
   wayfindingLinkRevoke: (id: string) => `/api/wayfinding/links/${enc(id)}/revoke`,
+  /**
+   * Wayfinding apps (CMS-117; docs/wayfinding-plan.md section 6.5): a map on a screen. GET: every
+   * member reads them (also while wayfinding is switched off). POST: create one (201).
+   */
+  wayfindingApps: '/api/wayfinding/apps',
+  /** GET: one app. PATCH: edit it. DELETE: remove it (409 `app_in_use` while a playlist has it). */
+  wayfindingAppPattern: '/api/wayfinding/apps/:id',
+  wayfindingApp: (id: string) => `/api/wayfinding/apps/${enc(id)}`,
 
   /** GET: the playback report's summary, JSON (report.read; `PlaybackReportQuerySchema`). CMS-16. */
   reportsPlayback: '/api/reports/playback',

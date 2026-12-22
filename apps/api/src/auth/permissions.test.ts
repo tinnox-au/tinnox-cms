@@ -102,6 +102,12 @@ const EXPECTED_ROUTES = [
   'GET /api/wayfinding/maps/:id/links',
   'POST /api/wayfinding/maps/:id/links',
   'POST /api/wayfinding/links/:id/revoke',
+  // Wayfinding apps (CMS-117): a map on a screen.
+  'GET /api/wayfinding/apps',
+  'POST /api/wayfinding/apps',
+  'GET /api/wayfinding/apps/:id',
+  'PATCH /api/wayfinding/apps/:id',
+  'DELETE /api/wayfinding/apps/:id',
   'GET /api/media/:id/pages/:n',
   'GET /api/media/:id/pages/:n/thumbnail',
   'GET /api/web-pages',
@@ -112,8 +118,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18) and the 13 of wayfinding maps (CMS-116), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(89);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 13 of wayfinding maps (CMS-116) and the 5 of Wayfinding apps (CMS-117), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(94);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -122,7 +128,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(40);
+    expect(reads).toHaveLength(42);
   });
 
   it('gives every read org.read, activity.read, member.read, report.read, alerts.manage or (a map document) map.write and no write org.read', () => {
@@ -198,6 +204,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'DELETE /api/media/:id',
     'DELETE /api/apps/:id',
     'DELETE /api/web-pages/:id',
+    'DELETE /api/wayfinding/apps/:id',
     'DELETE /api/schedules/:id',
     'DELETE /api/layouts/:id',
     'DELETE /api/tags/:id',
@@ -239,7 +246,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       if (key.startsWith('GET ')) expect(rule.licence, key).toBeUndefined();
       else expect(LICENCE_RULES, key).toContain(rule.licence);
     }
-    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(49);
+    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(52);
   });
 
   it('never refuses exactly the removals, the clearing of an emergency message and the wayfinding withdrawal', () => {
@@ -261,7 +268,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       .map(([key]) => key)
       .sort();
     expect(withRule('active')).toEqual(active);
-    expect(active).toHaveLength(25);
+    expect(active).toHaveLength(27);
   });
 
   it('cannot leave a write without its rule, nor give a read one', () => {
@@ -351,7 +358,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(89);
+    expect(checkRouteTable(new Set())).toHaveLength(94);
   });
 });
 
