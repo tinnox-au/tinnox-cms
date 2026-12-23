@@ -27,9 +27,28 @@ const CONFIRM_WORDS: WriteErrorWords = {
  * `/alerts/confirm#<token>` (docs/portal-v2/stage-c-alerts.md section 6): the link in the
  * confirmation e-mail. Shown without a session. The token is in the fragment, so it never
  * reaches a server log; the page posts it once and removes it from the address.
+ *
+ * Another link opened in the same tab (a second organisation's, or a newer e-mail's) changes only
+ * the fragment, so the browser loads nothing: the page starts again for it by itself. The answer
+ * to the link before goes to the body that is gone, so it never shows for the new one.
  */
 export function AlertConfirmPage() {
   useDocumentTitle('Confirm alert e-mails');
+  const [links, setLinks] = useState(1);
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash.slice(1) !== '') setLinks((count) => count + 1);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, []);
+  return <ConfirmLink key={links} />;
+}
+
+/** The page for one link: the one in the address when it is first shown. */
+function ConfirmLink() {
   // The token as the address held it at the first render, for the first outcome only; the effect
   // below reads it again and takes it out of the address (consumeUrlFragment).
   const [hadToken] = useState(() => window.location.hash.slice(1) !== '');
@@ -37,6 +56,7 @@ export function AlertConfirmPage() {
   // Null until the effect has taken the token out of the address.
   const token = useRef<string | null>(null);
   const started = useRef(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   const post = useCallback(() => {
     api.confirmAlertRecipient(token.current ?? '').then(
@@ -66,7 +86,9 @@ export function AlertConfirmPage() {
     <main className="tx-screen">
       <div className="tx-screen__card">
         <Wordmark size="lg" />
-        <h1 className="tx-screen__title">Alert e-mails</h1>
+        <h1 ref={titleRef} tabIndex={-1} className="tx-screen__title">
+          Alert e-mails
+        </h1>
         {outcome.kind === 'checking' && <Spinner size="lg" label="Confirming the address…" />}
         {outcome.kind === 'confirmed' && (
           <Banner tone="ok" live="polite" title="Alerts confirmed">
@@ -88,6 +110,8 @@ export function AlertConfirmPage() {
             {...CONFIRM_WORDS}
             repeatable
             onRetry={() => {
+              // The pressed button goes: the title above takes the focus it had.
+              titleRef.current?.focus();
               setOutcome({ kind: 'checking' });
               post();
             }}
