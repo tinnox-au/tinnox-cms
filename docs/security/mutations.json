@@ -7415,7 +7415,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "76bd2571b912b6d29514a92b4c4e7cf72aa8b4f69fec3719cdbaf3ea52d27c23"
+      "digest": "b230f706b2960db8a9643ce6cb178f176ab884afc760411759e84959c422d1de"
     },
     {
       "id": "kiosk-style-carries-letters",
@@ -7432,7 +7432,9 @@
           "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
           "title": "[B29.1] nothing of a session leaves the %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "825d1451d8329d3a2993afe3e1bdc0725fba2d9ad774778f15cf28cb765ab027"
     },
     {
       "id": "kiosk-driver-imports-unlinted",
