@@ -603,6 +603,9 @@ describe('forced row-level security after migration 0005', () => {
         'wayfinding_link',
         'wayfinding_closure',
         'wayfinding_link_day',
+        // 0032, applied with the rest.
+        'play_day',
+        'play_quarter',
         'session',
         'site',
         'tag',

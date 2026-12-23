@@ -1,4 +1,4 @@
--- 0032: members close paths, lifts, stairs and doors of a wayfinding map (step 5.2 of
+-- 0033: members close paths, lifts, stairs and doors of a wayfinding map (step 5.2 of
 -- docs/wayfinding-plan.md, section 6.2: "Members (map.write), from phase 5"). Every earlier file
 -- is unchanged.
 --
@@ -26,7 +26,7 @@
 --
 -- Locks: none that a reader or a writer of wayfinding_closure waits for. A column GRANT writes
 -- the table's catalogue rows alone; the table is neither read nor rewritten. An API from before
--- 0032 keeps working: it only reads the table. So migrate, then start the new API; before the
+-- 0033 keeps working: it only reads the table. So migrate, then start the new API; before the
 -- migration its two closure writes would answer 500 and change nothing.
 
 GRANT INSERT (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)

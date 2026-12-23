@@ -493,7 +493,7 @@ describe('grants', () => {
         ...columns('UPDATE', ['revoked_at', 'revoked_by']),
       ].sort(),
     );
-    // SELECT is 0027's; the two writes came with the closure routes (0032).
+    // SELECT is 0027's; the two writes came with the closure routes (0033).
     expect(await held('wayfinding_closure', 'tinnox_app')).toEqual(
       [
         'SELECT',
@@ -1693,7 +1693,7 @@ describe('a closure', () => {
   const violation = (c: ClosureRow) => pgViolation(insertClosure(a, mapId, c));
   const ref = (n: number): string => `p-${String(n)}`;
 
-  it('is read by the runtime role, which changes nothing of it but the clearing pair (0032)', async () => {
+  it('is read by the runtime role, which changes nothing of it but the clearing pair (0033)', async () => {
     const id = await newClosure(a, mapId, { pathRefs: ['p-1', 'p-2'], connectorRefs: ['lift-a'] });
     expect(
       await asApp(
