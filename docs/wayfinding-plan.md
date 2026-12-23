@@ -1340,3 +1340,42 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 **Limits.** S5 names the device's fonts and falls back to Arial and Verdana, of about the same widths, on a computer without them. The map's own names are placed by an estimate of their width; in DejaVu Sans a few touch each other, and on the resting view, which is unchanged, one can run past the map's edge. No migration, grant, residual, allow-list entry, shortcut or dependency.
 
 **Not verified.** Nothing ran on a real panel: a finger, glare, the angle of view and a phone reading the code are steps 4.5 and 4.8.
+
+### 14.36 Phase 4, step 4.2: a visitor's touches in the player (2026-12-23)
+
+The player takes a visitor through Find and Route on a map whose item has `touch`. The specification is `docs/wayfinding-kiosk-design.md` (pull request 283), sections 3 to 6, 8 and 11. No server writes `touch` before step 4.4, and a device needs an image with `touch-1` (pull request 290), so nothing changes on a screen until both are there. **It must not merge before release 0.11.0 has been built.**
+
+| Part | What it holds |
+|---|---|
+| `packages/domain/src/wayfinding-search.ts` | The search rule, moved from the phone page, so both use one |
+| `packages/contracts/src/wayfinding-kiosk-view.ts` | The plain views and actions between the engine and the drawing |
+| `packages/domain/src/wayfinding-kiosk.ts` | The engine: a pure function from a state, an action and a time to the next state and its view |
+| `apps/player-web/src/core/kiosk.ts` | The driver: one clock, one `try` around every way in, one report for each fault |
+| `apps/player-web/src/ui/presenter.ts`, `core/maps.ts`, `app.ts` | Where touch is on; the drawing kept across turns of the same map; the endings from outside |
+| `apps/player-web/src/ui/input-rules.ts`, `index.ts` | Rules I1 to I6: on a device from the first script, in a tab while such a map is on the page |
+
+**What each seam holds.**
+
+- **S1, S2** (`wayfinding-kiosk.test.ts`, `.property.test.ts`): every transition, the idle rule and the cap; any sequence of actions, foreign ones included, returns to rest, never throws, and gives a code only at the pushed link's own address.
+- **S3** (`core/kiosk.test.ts`): the driver on a made clock: late ticks, a device that slept, faults in the engine, the drawing and the report.
+- **S4** (`kiosk-two-runs.browser.test.ts`): the whole player, with and without a visitor, for five endings on both builds. Every request with its body and time, every store write and every console line are the same, but for the one fixed entry after a fault. Four planted leaks each fail it.
+- **S6** (`kiosk-gestures.process.test.ts`): the built device player, on its first screen, the pairing screen and the map. A pinch, a swipe from each edge, a long press, a mouse's other buttons and Ctrl with the wheel change nothing. The same gestures on a page without the rules zoom, scroll and select, and without the first-script rules the test fails.
+- **S7** (`page-surface.test.ts`, `scripts/lib/kiosk-session-lint.test.ts`): no source of the player or the renderer makes an element or a call of section 8.4, but the framed web page and the one reload; the session's modules import no transport, store or log and write no console line. The scan reads the sources of both packages, so the renderer's own build check needed no second list.
+- **The escape fixture** for step 4.5: `tests/fixtures/web-pages/pages/escape.html`.
+
+**What the note left open, and what was done.**
+
+- **Pages of a list** are cut by the drawing, which knows its height; the engine holds the whole list and the page's number. After a change of size "Previous" can need more than one press.
+- **Picking a group empties the box; typing leaves the group.** The item's categories choose the groups only, and the search finds every place. Kiosks are not destinations; lifts, stairs and escalators are found by name and are in no group.
+- **Under the warning** only "Done" and "I am still here" do what they say; any other touch closes the warning. At the cap those two are all that close it.
+- **A device that slept** through the warning (20 seconds late or more) goes to rest without showing it.
+- **Two walking times** show only where their minutes differ by two or more.
+- **`touch-1`** is asked at every turn, for one second at most; without a yes the map rests until the next turn. A yes is `true` and nothing else.
+- **The same map pushed again** with the same settings keeps the session. Any change of the map, its settings, its place on the panel or `touch` ends it.
+- **A fault's report** waits for the next ordinary heartbeat, since one sent at once would tell the time of a visit.
+- **"Reset this player" asks twice on every build**, not only on a touch image, so there is one behaviour to test.
+- **The stage is hidden from assistive technology** except while it holds a kiosk's controls. That names the buttons for a keyboard or a reader; it does not make the kiosk usable without sight (K11).
+
+**Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. The S4 run of the device build is given manifest version 7 by the test, since a device takes it only from release 0.11.0. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+**Not verified.** Nothing ran on a device, on the image's Chromium and compositor, or under a finger: steps 4.5 and 4.8.

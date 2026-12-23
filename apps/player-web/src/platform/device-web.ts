@@ -60,7 +60,7 @@ export function createDeviceWeb(
       features: {
         window: parsed.data.features['web-window-1'],
         frame: parsed.data.features['web-frame-1'],
-        touch: parsed.data.features[TOUCH_IMAGE_FEATURE],
+        touch: parsed.data.features[TOUCH_IMAGE_FEATURE] === true,
       },
       at: now(),
     };
