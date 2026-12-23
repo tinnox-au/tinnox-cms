@@ -804,7 +804,7 @@ export function pushSummary(rows: readonly PushPlanRow[]): string {
     );
   }
   if (blocked > 0) parts.push(`${blocked} ${blocked === 1 ? 'is' : 'are'} blocked.`);
-  // A parked screen's content is fine: more screens are connected than licensed
+  // Parked, not blocked by its content: more screens are connected than licensed
   // (docs/licence-parked-screens-design.md section 3.9).
   if (parked > 0) parts.push(`${parked} ${parked === 1 ? 'is' : 'are'} parked.`);
   if (waiting === 0 && blocked === 0 && parked === 0) {

@@ -1,7 +1,7 @@
 /**
  * The dashboard's "Changes waiting" card with a parked screen (docs/licence-parked-screens-design.md
  * section 3.9): a sentence of its own, not counted among the blocked screens, and no "Review
- * screens" for screens that a push cannot reach and whose content is fine.
+ * screens" for screens that a push cannot reach, whatever their content.
  */
 import type { PushPlanResponse, PushPlanRow } from '@tinnox/contracts';
 import type { ReactNode } from 'react';

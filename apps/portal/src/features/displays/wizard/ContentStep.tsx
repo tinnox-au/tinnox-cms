@@ -87,6 +87,7 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
     : playlists;
   const action = contentStepAction(chosen, assignedId);
   const pushRow = push.plan?.items.find((row) => row.display.id === display.id) ?? null;
+  const parked = pushRow !== null && isParkedPlanRow(pushRow);
   const pushBlock = assignedPushBlock(
     pushRow,
     playlists.find((playlist) => playlist.id === assignedId) ?? null,
@@ -114,7 +115,8 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
             icon={pushBlock === null ? Check : undefined}
             title={`Assigned: ${display.assignedPlaylist.name}`}
             actions={
-              pushBlock === null && !canPush ? undefined : pushBlock !== null ? (
+              // Nothing in the playlist would unpark a parked screen (parked screens, section 3.9).
+              parked || (pushBlock === null && !canPush) ? undefined : pushBlock !== null ? (
                 <ButtonLink
                   size="sm"
                   to={`/playlists/${display.assignedPlaylist.id}`}
@@ -142,7 +144,7 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
                 <span>
                   <PushStatePill
                     state={pushRow.state}
-                    parked={isParkedPlanRow(pushRow)}
+                    parked={parked}
                     testId="screen-wizard-push-state"
                   />
                 </span>

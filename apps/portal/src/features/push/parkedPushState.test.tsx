@@ -2,7 +2,7 @@
  * A parked screen's push state at the places outside the push dialog that show the push plan
  * (docs/licence-parked-screens-design.md section 3.9): the screen page's content card, the
  * content step of the add-screen wizard, the playlist editor's push card and the result of
- * assigning a playlist. Each reads "Parked", never "Blocked": nothing is wrong with the content.
+ * assigning a playlist. Each reads "Parked", never "Blocked": no fix of the content helps.
  * Each case fails if its place goes back. And its colour, in the push dialog and on the dashboard
  * too.
  */
@@ -210,6 +210,8 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
     await expect.element(pill).toHaveTextContent('Parked');
     await expect.element(pill).toHaveAttribute('data-parked', 'true');
     expect(screen.getByText('Blocked').query()).toBeNull();
+    // Nothing in the playlist would unpark the screen, so it is not sent there.
+    expect(screen.getByTestId('screen-wizard-open-playlist').query()).toBeNull();
   });
 
   it('reads Parked in the playlist editor, and the summary counts it as parked', async () => {
@@ -248,6 +250,12 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
     await expect
       .element(row.getByTestId('shared-push-state'))
       .toHaveAttribute('data-parked', 'true');
+    // Lobby does have a change waiting: it cannot be pushed.
+    await expect
+      .element(screen.getByTestId('playlists-assign-nothing-waiting'))
+      .toHaveTextContent(
+        'None of these screens has changes that can be pushed now. Push to screens says why for each one.',
+      );
   });
 });
 

@@ -70,8 +70,9 @@ export const PARKED_TEXT =
 
 /**
  * A plan row the push plan blocks only because its screen is parked (`screen_parked` alone,
- * section 3.3): nothing is wrong with its content, so it reads "Parked", never "Blocked". A
- * parked screen whose content has problems of its own as well stays blocked.
+ * section 3.3): no fix of its content would let it be pushed, so it reads "Parked", never
+ * "Blocked". That does not say its content is fine: the server reports `screen_parked` in the
+ * place of whatever the content check found. A row with any other issue stays blocked.
  */
 export function isParkedPlanRow(row: Pick<PushPlanRow, 'state' | 'issues'>): boolean {
   return (
@@ -90,8 +91,7 @@ export const PARKED_PUSH_PRESENTATION: PushStatePresentation = {
   state: 'blocked',
   tone: 'warn',
   label: PARKED_LABEL,
-  detail:
-    'Nothing is wrong with the assigned content: it can be pushed to this screen once the screen is no longer parked.',
+  detail: 'Nothing new can be pushed to this screen while it is parked.',
 };
 
 /**

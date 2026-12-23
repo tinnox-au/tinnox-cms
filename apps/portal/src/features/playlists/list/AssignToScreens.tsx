@@ -298,8 +298,8 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
           </ul>
           {nothingWaiting && (
             <p className="tx-small tx-muted" data-testid="playlists-assign-nothing-waiting">
-              None of these screens has changes waiting, so there is nothing to push now. Push to
-              screens says why for each one.
+              None of these screens has changes that can be pushed now. Push to screens says why for
+              each one.
             </p>
           )}
         </div>
