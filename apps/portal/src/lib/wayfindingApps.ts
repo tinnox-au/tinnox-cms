@@ -249,9 +249,17 @@ const LOWER_EDGE_PROBLEM = 'Enter whole millimetres from 0 to 2000, or leave thi
 const IDLE_PROBLEM = 'Enter a whole number of seconds from 30 to 180.';
 const MM_PER_INCH = 25.4;
 
-/** The panel's diagonal in whole millimetres, judged by the contract's bounds; null when it is none. */
-function panelMmOf(text: string): number | null {
+const inchesText = (mm: number): string => String(Math.round((mm / MM_PER_INCH) * 10) / 10);
+
+/**
+ * The panel's diagonal in whole millimetres, judged by the contract's bounds; null when it is
+ * none. While the text is still what the `stored` size gave, it is that size to the millimetre.
+ */
+function panelMmOf(text: string, stored: WayfindingAppTouch | null): number | null {
   const trimmed = text.trim();
+  if (stored !== null && trimmed === inchesText(stored.panelDiagonalMm)) {
+    return stored.panelDiagonalMm;
+  }
   if (!/^\d{1,3}(\.\d)?$/.test(trimmed)) return null;
   const mm = Math.round(Number(trimmed) * MM_PER_INCH);
   return WayfindingAppTouchSchema.shape.panelDiagonalMm.safeParse(mm).success ? mm : null;
@@ -280,22 +288,22 @@ function touchDraft(touch: WayfindingAppTouch | null): TouchDraft {
   return {
     touch: true,
     idleText: String(touch.idleSeconds),
-    panelText: String(Math.round((touch.panelDiagonalMm / MM_PER_INCH) * 10) / 10),
+    panelText: inchesText(touch.panelDiagonalMm),
     lowerEdgeText: touch.panelLowerEdgeMm === null ? '' : String(touch.panelLowerEdgeMm),
   };
 }
 
 /** The setting as the routes take it: null for touch off, whatever its fields still say. */
-function touchOf(draft: TouchDraft): WayfindingAppTouch | null {
+function touchOf(draft: TouchDraft, stored: WayfindingAppTouch | null): WayfindingAppTouch | null {
   const idleSeconds = idleOf(draft.idleText);
-  const panelDiagonalMm = panelMmOf(draft.panelText);
+  const panelDiagonalMm = panelMmOf(draft.panelText, stored);
   const panelLowerEdgeMm = lowerEdgeOf(draft.lowerEdgeText);
   if (!draft.touch || idleSeconds === null || panelDiagonalMm === null) return null;
   if (panelLowerEdgeMm === undefined) return null;
   return { idleSeconds, panelDiagonalMm, panelLowerEdgeMm };
 }
 
-function draftErrors(draft: WayfindingAppDraft): AppErrors {
+function draftErrors(draft: WayfindingAppDraft, stored: WayfindingAppTouch | null): AppErrors {
   const errors: Partial<Record<AppErrorField, string>> = {};
   const name = nameProblem(draft.name);
   if (name !== null) errors.name = name;
@@ -303,7 +311,8 @@ function draftErrors(draft: WayfindingAppDraft): AppErrors {
   if (draft.hereRef === '') errors.hereRef = 'Choose the place the screen stands at.';
   if (facingOf(draft.facingText) === null) errors.facingDegrees = FACING_PROBLEM;
   if (draft.touch) {
-    if (panelMmOf(draft.panelText) === null) errors['touch.panelDiagonalMm'] = PANEL_PROBLEM;
+    if (panelMmOf(draft.panelText, stored) === null)
+      errors['touch.panelDiagonalMm'] = PANEL_PROBLEM;
     if (lowerEdgeOf(draft.lowerEdgeText) === undefined)
       errors['touch.panelLowerEdgeMm'] = LOWER_EDGE_PROBLEM;
     if (idleOf(draft.idleText) === null) errors['touch.idleSeconds'] = IDLE_PROBLEM;
@@ -314,7 +323,7 @@ function draftErrors(draft: WayfindingAppDraft): AppErrors {
 }
 
 /** The draft as the routes take it; only called once its own checks have passed. */
-function fieldsOf(draft: WayfindingAppDraft): AppFields {
+function fieldsOf(draft: WayfindingAppDraft, stored: WayfindingAppTouch | null): AppFields {
   const description = draft.description.replace(/\r\n?/g, '\n').trim();
   return {
     name: draft.name.trim(),
@@ -324,7 +333,7 @@ function fieldsOf(draft: WayfindingAppDraft): AppFields {
     facingDegrees: facingOf(draft.facingText) ?? 0,
     categories: inOrder(draft.categories),
     linkId: draft.linkId === '' ? null : draft.linkId,
-    touch: touchOf(draft),
+    touch: touchOf(draft, stored),
   };
 }
 
@@ -334,9 +343,9 @@ export type AppCreateResult =
 
 /** The body of `POST /api/wayfinding/apps`, or the errors to show. */
 export function newAppBody(draft: WayfindingAppDraft): AppCreateResult {
-  const errors = draftErrors(draft);
+  const errors = draftErrors(draft, null);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  const { description, touch, ...fields } = fieldsOf(draft);
+  const { description, touch, ...fields } = fieldsOf(draft, null);
   return {
     ok: true,
     value: {
@@ -357,8 +366,7 @@ function storedFields(app: WayfindingAppDto): AppFields {
     facingDegrees: app.facingDegrees,
     categories: inOrder(app.categories),
     linkId: app.linkId,
-    // As the form would send it: a stored millimetre that is no tenth of an inch is no change.
-    touch: touchOf(touchDraft(app.touch)),
+    touch: app.touch,
   };
 }
 
@@ -378,9 +386,9 @@ export function appPatchOf(
   draft: WayfindingAppDraft,
   editedFrom: WayfindingAppDto,
 ): AppPatchResult {
-  const errors = draftErrors(draft);
+  const errors = draftErrors(draft, editedFrom.touch);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: patchOf(storedFields(editedFrom), fieldsOf(draft)) };
+  return { ok: true, value: patchOf(storedFields(editedFrom), fieldsOf(draft, editedFrom.touch)) };
 }
 
 /** The draft field each error is shown at. */
@@ -437,16 +445,27 @@ export const TOUCH_LIMITS: readonly string[] = [
   'The screen needs a touch panel and a player release later than 0.11.0. A Linux player also needs TINNOX’s touch image. An older player shows the map and takes no touch, and a push does not say so. The screen’s Overview tab shows the version it runs.',
   'A web page cannot be sent to a screen together with this map: the push is refused.',
   'This version does not speak, so a visitor who cannot see the screen cannot use it.',
-  'The preview below shows the screen as it waits for a visitor. A visit cannot be tried here.',
+  'The preview below shows the map without the invitation to touch that visitors see on it. A visit cannot be tried here.',
 ];
 
+/** The smallest 16:9 panels that are supported (section 7.1), in inches. */
+const SMALLEST_PORTRAIT = 15.6;
+const SMALLEST_LANDSCAPE = 21.5;
+/**
+ * The size from which the player takes no touch on a 16:9 screen 1920 pixels long: its controls
+ * are never under 44 pixels, which on a larger panel no longer fit low enough to reach
+ * (`wayfindingKioskFits`, packages/app-render). It grows with the pixels, so it is twice this at
+ * 3840. A change of the player's limit is this number.
+ */
+const TOO_LARGE_AT_1920 = 56;
+const TOO_LARGE_AT_3840 = 2 * TOO_LARGE_AT_1920;
+
 /** What to measure, beside the size (points K3 and section 7.1). */
-export const PANEL_HINT =
-  'Measure the picture from corner to corner, without the frame. An upright (portrait) screen needs 15.6 inches or more, a landscape one 21.5 inches or more.';
+export const PANEL_HINT = `Measure the picture from corner to corner, without the frame. On a 16:9 screen, ${String(SMALLEST_PORTRAIT)} inches or more is supported upright (portrait), and ${String(SMALLEST_LANDSCAPE)} inches or more in landscape. The panel must be under ${String(TOO_LARGE_AT_1920)} inches at 1920 × 1080 pixels, and under ${String(TOO_LARGE_AT_3840)} inches at 3840 × 2160; with fewer pixels, smaller still.`;
 
 /** The mounting rule of section 7.3. */
 export const LOWER_EDGE_HINT =
-  'From the floor to the bottom of the picture. Mount the panel at 800 mm, or at 850 mm when it is less than 350 mm tall, so that a person in a wheelchair can reach every control. The screen does not use this number yet.';
+  'From the floor to the bottom of the picture. Mount the panel at 800 mm, or at 850 mm when it is less than 350 mm tall: that keeps the controls low enough to reach from a wheelchair. The space in front of the panel matters too. The screen does not use this number yet.';
 
 export const IDLE_HINT =
   '30 to 180 seconds without a touch. The screen then asks whether anyone is there, and starts again 20 seconds later.';
@@ -454,21 +473,27 @@ export const IDLE_HINT =
 /** With touch on and no link chosen: the kiosk then shows no code (section 12.1). */
 export const TOUCH_WITHOUT_LINK = 'Visitors cannot take the route with them: choose a link.';
 
-/** The smallest 16:9 panels a visitor's controls fit on (section 7.1): 15.6 and 21.5 inches. */
-const SMALLEST_PORTRAIT_MM = 396;
-const SMALLEST_LANDSCAPE_MM = 546;
-
 /**
- * Said as soon as a size is typed that cannot take touch both ways up. It is not refused: the
- * app does not know how its screen is turned, and the player judges the panel it is on. Null
- * while the text is no size, which is Save's to say.
+ * Said as soon as a size is typed that touch does not support on every 16:9 screen. It is not
+ * refused: the app knows neither how its screen is turned nor its pixels, and the player judges
+ * the panel it is on. Null while the text is no size, which is Save's to say.
  */
 export function touchSizeNote(panelText: string): string | null {
-  const mm = panelMmOf(panelText);
-  if (mm === null || mm >= SMALLEST_LANDSCAPE_MM) return null;
-  return mm < SMALLEST_PORTRAIT_MM
-    ? 'This panel is too small for touch. The smallest is 15.6 inches on an upright (portrait) screen, and 21.5 inches on a landscape one.'
-    : 'A panel of this size takes touch only on an upright (portrait) screen. A landscape screen needs 21.5 inches or more.';
+  if (panelMmOf(panelText, null) === null) return null;
+  const inches = Number(panelText.trim());
+  if (inches < SMALLEST_PORTRAIT) {
+    return `This panel is smaller than touch supports. On a 16:9 screen the smallest supported is ${String(SMALLEST_PORTRAIT)} inches upright (portrait), and ${String(SMALLEST_LANDSCAPE)} inches in landscape.`;
+  }
+  if (inches < SMALLEST_LANDSCAPE) {
+    return `On a 16:9 screen, touch on a panel of this size is supported upright (portrait) only. Landscape is supported from ${String(SMALLEST_LANDSCAPE)} inches.`;
+  }
+  if (inches >= TOO_LARGE_AT_3840) {
+    return `This panel is larger than touch supports. It must be under ${String(TOO_LARGE_AT_3840)} inches at 3840 × 2160 pixels, and under ${String(TOO_LARGE_AT_1920)} inches at 1920 × 1080. The map shows and takes no touch.`;
+  }
+  if (inches >= TOO_LARGE_AT_1920) {
+    return `A panel of this size takes touch only on a 3840 × 2160 screen. At 1920 × 1080 pixels it must be under ${String(TOO_LARGE_AT_1920)} inches; from there the map shows and takes no touch.`;
+  }
+  return null;
 }
 
 /**

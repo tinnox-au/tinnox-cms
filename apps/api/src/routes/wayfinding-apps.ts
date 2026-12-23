@@ -150,6 +150,14 @@ function settingsOf(
   };
 }
 
+/**
+ * The settings as the row holds them. With touch off the key is left out and not stored as null,
+ * so an API put back to a version before the setting still reads the app.
+ */
+function storedJson(settings: WayfindingScreenSettings): string {
+  return JSON.stringify({ ...settings, touch: settings.touch ?? undefined });
+}
+
 export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { db } = ctx;
 
@@ -196,7 +204,7 @@ export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContex
       const inserted = await tx.query<{ id: string }>(
         `INSERT INTO app (org_id, type, name, description, settings)
          VALUES (app_org_id(), $1, $2, $3, $4::jsonb) RETURNING id`,
-        [WAYFINDING_APP_TYPE, input.name, input.description ?? null, JSON.stringify(settings)],
+        [WAYFINDING_APP_TYPE, input.name, input.description ?? null, storedJson(settings)],
       );
       const id = inserted.rows[0]?.id;
       if (id === undefined) throw new Error('Wayfinding app insert returned no row');
@@ -253,7 +261,7 @@ export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContex
           patch.name ?? null,
           patch.description !== undefined,
           patch.description ?? null,
-          JSON.stringify(settings),
+          storedJson(settings),
         ],
       );
       const dto = await loadApp(tx, id);

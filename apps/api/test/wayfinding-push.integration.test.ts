@@ -658,6 +658,25 @@ describe('pushing a map to a screen', () => {
     expect(JSON.stringify(await pushedItem())).toBe(JSON.stringify(off));
   });
 
+  it('pushes an app stored with no touch key as a map without touch, and lists its playlist without the flag', async () => {
+    const screen = await screenWithMap('Stored before', campus);
+    await asMigratorIn(org.orgId, (c) =>
+      c.query(`UPDATE app SET settings = settings - 'touch' WHERE id = $1`, [screen.appId]),
+    );
+    const { items } = PlaylistListResponseSchema.parse(
+      await (await alice.fetch('/api/playlists')).json(),
+    );
+    const listed = items.find((item) => item.id === screen.playlistId);
+    expect(listed?.kinds).toContain('wayfinding');
+    expect(listed).not.toHaveProperty('holdsTouchMap');
+    const player = await pairPlayer(t, alice, screen.displayId);
+    const pushed = PushResponseSchema.parse(await (await push(alice, [screen.displayId])).json());
+    expect(pushed.results).toMatchObject([{ outcome: 'published' }]);
+    const item = (await manifestOf(player)).assets[1];
+    expect(item).toMatchObject({ kind: 'wayfinding', appId: screen.appId });
+    expect(item).not.toHaveProperty('touch');
+  });
+
   it('refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither', async () => {
     const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     const app = await createWayfindingApp(alice, campus, { name: 'Touch map', touch });

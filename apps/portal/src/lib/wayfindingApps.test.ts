@@ -233,12 +233,54 @@ describe('the touch setting in the form', () => {
     });
   });
 
-  it('says which way up a panel must stand, and when it is too small for touch', () => {
-    expect(touchSizeNote('15.5')).toMatch(/^This panel is too small for touch\./);
-    for (const portraitOnly of ['15.6', '19', '21.4']) {
-      expect(touchSizeNote(portraitOnly), portraitOnly).toMatch(/upright \(portrait\)/);
+  it('keeps the stored millimetres while the size still reads as they gave it', () => {
+    // 1000 mm reads as 39.4 inches (1001 mm); 250 mm as 9.8, which typed anew is too small.
+    for (const [mm, text] of [
+      [1000, '39.4'],
+      [250, '9.8'],
+    ] as const) {
+      const touch = { idleSeconds: 60, panelDiagonalMm: mm, panelLowerEdgeMm: null };
+      const stored = wayfindingApp(3, { touch });
+      const draft = appDraftFromDto(stored);
+      expect(draft.panelText).toBe(text);
+      expect(appPatchOf({ ...draft, name: 'Lift kiosk' }, stored)).toEqual({
+        ok: true,
+        value: { name: 'Lift kiosk' },
+      });
+      expect(appPatchOf({ ...draft, idleText: '90' }, stored)).toEqual({
+        ok: true,
+        value: { touch: { ...touch, idleSeconds: 90 } },
+      });
+      expect(appPatchOf({ ...draft, touch: false }, stored)).toEqual({
+        ok: true,
+        value: { touch: null },
+      });
     }
-    for (const quiet of ['21.5', '43', '', '4', 'x']) expect(touchSizeNote(quiet)).toBeNull();
+    // The same text in an app that stored another size is judged as typed.
+    const other = wayfindingApp(3, {
+      touch: { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: null },
+    });
+    expect(appPatchOf({ ...appDraftFromDto(other), panelText: '9.8' }, other).ok).toBe(false);
+  });
+
+  it('says which sizes are supported which way up, and which are too small or too large', () => {
+    expect(touchSizeNote('15.5')).toMatch(/^This panel is smaller than touch supports\./);
+    for (const portraitOnly of ['15.6', '19', '21.4']) {
+      expect(touchSizeNote(portraitOnly), portraitOnly).toMatch(
+        /supported upright \(portrait\) only/,
+      );
+    }
+    // The player's own limits (wayfindingKioskFits): 56 inches at 1920 pixels, 112 at 3840.
+    for (const large of ['56', '65', '111.9']) {
+      expect(touchSizeNote(large), large).toMatch(/only on a 3840 × 2160 screen/);
+    }
+    for (const tooLarge of ['112', '118']) {
+      expect(touchSizeNote(tooLarge), tooLarge).toMatch(
+        /^This panel is larger than touch supports\./,
+      );
+    }
+    for (const quiet of ['21.5', '43', '55.9', '', '4', 'x'])
+      expect(touchSizeNote(quiet)).toBeNull();
   });
 
   it('puts the API’s refusals at the fields, which leave when the field is typed in again', () => {

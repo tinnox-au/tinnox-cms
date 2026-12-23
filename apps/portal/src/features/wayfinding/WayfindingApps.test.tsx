@@ -749,12 +749,14 @@ describe('the touch setting of the form (CMS-118)', () => {
     await expect.element(warning).not.toBeInTheDocument();
   });
 
-  it('says as the size is typed that a small panel takes touch one way up only', async () => {
+  it('says as the size is typed that a small panel is supported one way up only, and a large one at 4K only', async () => {
     const dialog = await openAdd();
     await dialog.getByTestId('wayfinding-app-touch').click();
     const note = dialog.getByTestId('wayfinding-app-panel-note');
     await dialog.getByTestId('wayfinding-app-panel').fill('19');
-    await shows(note, 'only on an upright (portrait) screen');
+    await shows(note, 'supported upright (portrait) only');
+    await dialog.getByTestId('wayfinding-app-panel').fill('65');
+    await shows(note, 'only on a 3840 × 2160 screen');
     await dialog.getByTestId('wayfinding-app-panel').fill('43');
     await expect.element(note).not.toBeInTheDocument();
   });

@@ -32,8 +32,8 @@ export const WAYFINDING_APP_COLUMNS = `a.id, a.name, a.description, a.settings,
 export const IS_WAYFINDING_APP = `a.type = '${WAYFINDING_APP_TYPE}'`;
 
 /**
- * Those of them with touch on. NULL, not false, for one stored before the setting existed (no
- * `touch` key), which `bool_or` skips.
+ * Those of them with touch on. NULL, not false, for one with touch off (no `touch` key), which
+ * `bool_or` skips.
  */
 export const IS_TOUCH_MAP = `(${IS_WAYFINDING_APP} AND jsonb_typeof(a.settings -> 'touch') = 'object')`;
 

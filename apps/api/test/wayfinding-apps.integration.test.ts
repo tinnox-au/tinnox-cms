@@ -382,6 +382,35 @@ describe('the Wayfinding app', () => {
       json: { name: 'Older app' },
     });
     expect(renamed.status).toBe(200);
+    expect(WayfindingAppDtoSchema.parse(await renamed.json())).toMatchObject({
+      name: 'Older app',
+      touch: null,
+    });
+  });
+
+  it('stores no touch key for an app with touch off, so that the version before can read it', async () => {
+    const hasKey = async (id: string) => {
+      let has: boolean | undefined;
+      await asMigratorIn(org.orgId, async (c) => {
+        const { rows } = await c.query<{ has: boolean }>(
+          `SELECT settings ? 'touch' AS has FROM app WHERE id = $1`,
+          [id],
+        );
+        has = rows[0]?.has;
+      });
+      return has;
+    };
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: null };
+    const app = await create(alice);
+    expect(await hasKey(app.id)).toBe(false);
+    for (const [value, has] of [
+      [touch, true],
+      [null, false],
+    ] as const) {
+      const saved = await alice.fetch(appPath(app.id), { method: 'PATCH', json: { touch: value } });
+      expect(saved.status).toBe(200);
+      expect(await hasKey(app.id)).toBe(has);
+    }
   });
 
   it('is refused its delete while a playlist holds it, and deleted once none does', async () => {
