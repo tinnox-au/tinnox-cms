@@ -18,7 +18,7 @@ export interface History<D> {
 
 export const EMPTY_HISTORY: History<never> = Object.freeze({ past: [], future: [], open: null });
 
-/** Always drops the future. Adds a step unless `group` is the open group. Keeps the last `limit` steps. */
+/** Always drops the future. Adds a step unless `group` is the open group. Keeps the last `limit` steps, 1 or more. */
 export function recorded<D>(
   history: History<D>,
   before: D,

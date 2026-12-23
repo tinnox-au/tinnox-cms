@@ -10,6 +10,10 @@
  *  - A publish, a withdrawal, a deletion and an edit of the map lock its row FOR UPDATE; an
  *    import and a new link lock it FOR SHARE. So of two writers of the map the second reads what
  *    the first left, and nothing is added to a map deleted meanwhile.
+ *    What shows the share lock is the addition that comes second (it waits for a deletion or a
+ *    publish and reads the row again). An addition that comes first also holds the row through
+ *    its insert's foreign key (FOR KEY SHARE), which a FOR UPDATE waits for with or without the
+ *    share lock: those races show the order of the two, not the share lock.
  *  - Maps, versions and links are counted under the organisation's 'wayfinding_count' lock.
  *  - A revocation is one conditional statement: the second waits for the row and finds it revoked.
  *
@@ -285,7 +289,10 @@ describe('a write to a map against its deletion that is committing', () => {
   });
 });
 
-describe('a deletion against an addition that is committing (the map’s row FOR SHARE)', () => {
+// The deletion waits for the map's row, which the addition holds twice: by its share lock and by
+// the key lock of its insert's foreign key. Either alone would make it wait, so these do not show
+// the share lock; the additions that come second, above, do.
+describe('a deletion against an addition that is committing', () => {
   it('an import: the deletion waits for it; the version is kept on the deleted map, and both are audited', async () => {
     const m = await publishedWayfindingMap(owner, 'Imported, then deleted');
     const mark = await auditMark();
@@ -324,7 +331,9 @@ describe('a deletion against an addition that is committing (the map’s row FOR
 describe('a link’s starting place against a publish that hides it', () => {
   // The open sends a link's starting place to visitors as stored, so a link must never start at
   // a place the published version hides. Whichever of the two comes second is the one refused.
-  it('the link is committing: the publish waits for it and is refused with its denied row; the place stays shown', async () => {
+  // The publish waits for the link's insert, whose foreign key holds the map's row, and then reads
+  // the link; the link's share lock is what the other order shows.
+  it('the link is committing: the publish comes after it, reads the new link and is refused with its denied row; the place stays shown', async () => {
     const m = await mapWithNext('Linked first', mapWithoutDesk());
     const mark = await auditMark();
     const { won, lost } = await race(
