@@ -830,6 +830,31 @@ export function findWayfindingRouteV2(
   if (!WayfindingGraphV2.is(graph)) {
     throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
   }
+  const rules = rulesOf(graph, request);
+  if ('kind' in rules) return rules;
+  const offMapM =
+    isFiniteNumber(request.offMapM) && request.offMapM >= 0
+      ? Math.min(request.offMapM, WAYFINDING_V2_ROUTING.maxOffMapM)
+      : WAYFINDING_V2_ROUTING.offMapM;
+  const start = resolveEnd(rules, request.from, 'from', offMapM);
+  if ('kind' in start) return start;
+  const end = resolveEnd(rules, request.to, 'to', offMapM);
+  if ('kind' in end) return end;
+
+  const reached = search(rules, start, end);
+  const moves = movesBack(rules, reached, start, end);
+  if (moves === null) return { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
+  return assemble(graph, rules, request.audience === 'all' ? 'all' : 'public', start, end, moves);
+}
+
+/**
+ * The rules of one request: its profile, its audience and what is closed; or why the profile is
+ * none. Throws a TypeError for closures that are not lists of references.
+ */
+function rulesOf(
+  graph: WayfindingGraphV2,
+  request: WayfindingRouteRequestV2,
+): Rules | WayfindingNoRouteV2 {
   const profile: unknown = request.profile;
   const kind: unknown =
     typeof profile === 'object' && profile !== null && 'kind' in profile ? profile.kind : null;
@@ -849,7 +874,7 @@ export function findWayfindingRouteV2(
   }
   const listed = (what: 'paths' | 'connectors'): unknown =>
     closed !== undefined && what in closed ? (closed as Record<string, unknown>)[what] : undefined;
-  const rules: Rules = {
+  return {
     profile: checkedProfile,
     publicOnly: request.audience !== 'all',
     closedEdges: closedIds(listed('paths'), 'paths', (ref) => graph.edgeIndex(ref)),
@@ -858,17 +883,16 @@ export function findWayfindingRouteV2(
     ),
     graph,
   };
-  const offMapM =
-    isFiniteNumber(request.offMapM) && request.offMapM >= 0
-      ? Math.min(request.offMapM, WAYFINDING_V2_ROUTING.maxOffMapM)
-      : WAYFINDING_V2_ROUTING.offMapM;
-  const start = resolveEnd(rules, request.from, 'from', offMapM);
-  if ('kind' in start) return start;
-  const end = resolveEnd(rules, request.to, 'to', offMapM);
-  if ('kind' in end) return end;
+}
 
-  const pace = paceOf(checkedProfile);
-  const vehicle = checkedProfile.kind === 'vehicle';
+/**
+ * The search: for each node (the destination is the last, one past the graph's own), how it was
+ * reached at its lowest cost, or null when it was not.
+ */
+function search(rules: Rules, start: Anchor, end: Anchor): (Reached | null)[] {
+  const { graph } = rules;
+  const pace = paceOf(rules.profile);
+  const vehicle = rules.profile.kind === 'vehicle';
   const tie = WAYFINDING_V2_COSTS.tieS;
   const startEdge = item(graph.edges, start.edge);
   const endEdge = item(graph.edges, end.edge);
@@ -972,12 +996,20 @@ export function findWayfindingRouteV2(
       offer(target, here + seconds, hereRides, how);
     }
   }
-  const finish = reached[target];
-  if (finish === null || finish === undefined) {
-    return { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
-  }
+  return reached;
+}
 
-  // The moves, gathered from the destination back to the start.
+/** The moves of the route, from the start to the destination; null when the search did not reach it. */
+function movesBack(
+  rules: Rules,
+  reached: readonly (Reached | null)[],
+  start: Anchor,
+  end: Anchor,
+): Move[] | null {
+  const finish = reached[reached.length - 1];
+  if (finish === null || finish === undefined) return null;
+  const { graph } = rules;
+  const [startEdge, endEdge] = [item(graph.edges, start.edge), item(graph.edges, end.edge)];
   const moves: Move[] = [];
   let node: number | null = null;
   if (finish.by === 'direct') {
@@ -1019,8 +1051,7 @@ export function findWayfindingRouteV2(
     node = how.from;
   }
   moves.reverse();
-
-  return assemble(graph, rules, request.audience === 'all' ? 'all' : 'public', start, end, moves);
+  return moves;
 }
 
 function levelInfo(rules: Rules, index: number): WayfindingRouteLevelV2 {
