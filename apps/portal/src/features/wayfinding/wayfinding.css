@@ -331,3 +331,8 @@
   gap: 2px;
   overflow-wrap: anywhere;
 }
+
+/* On a phone the column would else shrink until a level's name breaks inside a word. */
+.tx-wf-list__cell--place {
+  min-inline-size: 5.5rem;
+}

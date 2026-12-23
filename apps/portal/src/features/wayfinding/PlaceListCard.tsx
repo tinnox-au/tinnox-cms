@@ -65,33 +65,31 @@ export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCar
         id="wayfinding-place-list-title"
         title="Places as a spreadsheet"
         description="Download the places, change their names and uses in a spreadsheet, then update the map from it. The file also holds the places hidden from visitors, so share it with care."
-        actions={
-          <>
-            <Button
-              size="sm"
-              icon={Download}
-              busy={busy === 'download'}
-              onClick={() => {
-                void read('download');
-              }}
-              data-testid="wayfinding-place-list-download"
-            >
-              Download places as CSV
-            </Button>
-            <Button
-              size="sm"
-              icon={CloudUpload}
-              busy={busy === 'update'}
-              onClick={() => {
-                void read('update');
-              }}
-              data-testid="wayfinding-place-list-open"
-            >
-              Update from a list
-            </Button>
-          </>
-        }
       />
+      <div className="tx-cluster">
+        <Button
+          size="sm"
+          icon={Download}
+          busy={busy === 'download'}
+          onClick={() => {
+            void read('download');
+          }}
+          data-testid="wayfinding-place-list-download"
+        >
+          Download places as CSV
+        </Button>
+        <Button
+          size="sm"
+          icon={CloudUpload}
+          busy={busy === 'update'}
+          onClick={() => {
+            void read('update');
+          }}
+          data-testid="wayfinding-place-list-open"
+        >
+          Update from a list
+        </Button>
+      </div>
       {failure !== null && (
         <ErrorNotice error={failure} title="The map’s places could not be read" />
       )}

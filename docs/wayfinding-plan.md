@@ -1453,3 +1453,52 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 **Not verified.** Nothing here ran on a device.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and was checked by the directing session, by reading, at 79bbc35b: no finding.
+
+### 14.44 Phase 5, step 5.6: a map's places from a spreadsheet (2026-12-23)
+
+**Built** (Opus 5.6, to the directing session's brief). No migration, grant, residual, allow-list entry, `// shortcut:`, route or dependency: the CSV reader is our own. It stands on step 5.1's edits (`applyWayfindingPlaceEdits`) and on its `versionsSeen` check of the import route.
+
+- **The reader** (`readWayfindingPlaceList`, `packages/domain/src/wayfinding-place-list.ts`). Text into rows, or one plain refusal with the row's number. Commas, semicolons or tabs, whichever makes the header row name the most columns; quoted cells with quotes and line breaks in them; a byte order mark; CRLF, LF or CR. The columns are found by name, in any order. The cells themselves are read by `parseDelimitedText` (`delimited-text.ts`), moved out of the Directory app's `parseTable`, which now calls it: one tokenizer, not two.
+- **The match** (`matchWayfindingPlaceList`). One answer for each row: it changes a place, says nothing new, fits no one place, or is refused.
+- **The writer** (`writeWayfindingPlaceList`). Every place of the version, hidden ones too, in the columns the reader takes. Reading the file back changes nothing.
+- **The portal.** A card "Places as a spreadsheet" on the map's page, for who may change maps (`map.write`), with "Download places as CSV" and "Update from a list" (`PlaceListCard.tsx`, `PlaceListDialog.tsx`, `apps/portal/src/lib/placeList.ts`). The dialog takes a file or pasted cells and shows every row in three lists (Changes, Left out, Unchanged) with counts, 50 to a page. A row can be taken out. "Save as draft" sends the whole map made from the rows that are kept, through the import route; an Admin or Owner publishes it with the dialog that exists. `DataTable`'s selection got an optional `disabled`, so that the checkboxes hold still while the save is pending.
+
+**The columns and their words.** Capitals, spaces, hyphens, underscores and a last `.` or `:` do not matter. A list needs Reference or Room code, and Name or Use; any other column is named on the page as not read.
+
+| Column | Headings it is known by |
+|---|---|
+| Reference | reference, ref, place reference, place ref |
+| Building | building, building name, building code, block |
+| Level | level, level name, floor, floor name, storey |
+| Room code | room code, code, place code, room number, room no, room, number, door |
+| Name | name, place name, room name, shop name, shop, tenant, tenant name |
+| Use | use, room use, usage, type, room type, place type, kind, place kind |
+
+A use is one of the format's place kinds by its own name ("accessible toilet"), or one of these words: classroom, meeting room, seminar room, lecture theatre and laboratory (room); retail (shop); restaurant (food); café and coffee shop (cafe); entry (entrance); reception and information desk (information); toilets and wc (toilet); accessible toilets; lifts and elevator (lift); stairwell (stairs); defibrillator (aed); first aid room; assembly area (assembly point); car park and carpark (parking); accessible car park (accessible parking); loading dock (dock).
+
+**Security.**
+
+- The file is read in the browser and never sent. What is sent is a whole map, which the API checks as it checks any import from a stranger; the API trusts nothing the browser concluded.
+- Limits in the browser: 1 MiB, held before a file is read; 5,000 rows; 100 columns; 500 characters in a cell that is read; a name by the format's own rule. In the API: the import's limits, unchanged (threat T28).
+- Text of the file reaches the page as text nodes only, and a sentence that quotes it cuts it to 60 characters without its invisible ones. The download's name is always `map-places.csv`.
+- No formula is run. A cell we write that begins with `=`, `+`, `-` or `@` (also after quote marks, and in the full-width forms) gets a quote mark in front; the reader takes it off again.
+- A hidden place cannot become public: there is no column for it, a column called "Audience" is named as not read, and the form says so. A new name for a hidden place stays hidden with it.
+- The form says that a list of staff or other people is not what this is for. The card says that the download holds hidden places.
+
+**Choices the plan left open** (Michael may overrule each):
+
+1. A list changes the name and the use, and nothing else. A differing room code, level or building is said beside the row and not taken: the code and the level are what a row is found by, so a wrong cell there would otherwise move or rename the wrong room.
+2. A row with a reference is matched by it alone. A reference the map does not have is "not matched"; the row's room code is not tried instead.
+3. By code, the row's building and level must fit exactly one level of the map, by name, short name or reference. A row with no reference and no code is never matched by its name.
+4. Two rows for one place are both refused, however each found it.
+5. A blank cell changes nothing. A use the map does not know leaves the use as it is, with a note, and the row's name is still taken.
+6. A row with more cells than the header is refused: a comma without quotation marks has moved its cells. A quotation mark that is never closed refuses the whole file, with its row.
+7. The change starts from the newest draft when it is newer than the published version, else from the published version, as step 5.1's page does. A version added by someone else in the meantime refuses the save (409 `stale`) and nothing is stored.
+8. The download is of that same version.
+9. Pasting is a plain text field beside the file: cells copied from a spreadsheet are tab-separated text, which the same reader takes.
+
+**Limits to know.** A spreadsheet may turn the code "3.10" into "3.1" by itself; the reference column is safe from this, and the page shows the old name beside the new. A map with more than 5,000 places downloads whole but goes back in parts. Excel's plain "CSV" is not UTF-8 when it holds an accent; the refusal says which format to choose.
+
+**Tests.** The reader, match and writer by example and by property (`wayfinding-place-list.test.ts`, `wayfinding-place-list.property.test.ts`): never throws, gives no cell the file does not hold, reads back what any spreadsheet writes, and stays quick on text made to be slow. The Directory app's own tests of `parseTable` pass unchanged. The portal's part (`placeList.test.ts`, `PlaceList.test.tsx`), the endpoint's `versionsSeen`, the held-save row, the dialog scans in light and dark and in each state of the save. `tests/e2e/26-wayfinding-portal.spec.ts` has a fourth case: an Editor downloads the places, changes two names, one of them of a hidden place, and saves the draft, in which the hidden place is still hidden.
+
+**Not verified.** The end-to-end case was not run on this machine: its global set-up asks for a media worker with PDF documents on, which other sessions share. No file saved by a real Excel, Numbers or Google Sheets was tried, only text in the forms they write. No screen reader was used.

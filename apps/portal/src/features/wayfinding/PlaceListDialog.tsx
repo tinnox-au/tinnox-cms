@@ -112,7 +112,7 @@ const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
     header: 'Place',
     cell: (match) =>
       'place' in match ? (
-        <span className="tx-wf-list__cell">
+        <span className="tx-wf-list__cell tx-wf-list__cell--place">
           <span>{match.place.name}</span>
           <span className="tx-muted">
             {match.place.code === null
@@ -121,7 +121,7 @@ const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
           </span>
         </span>
       ) : (
-        <span className="tx-wf-list__cell">{match.label}</span>
+        <span className="tx-wf-list__cell tx-wf-list__cell--place">{match.label}</span>
       ),
   },
   {
