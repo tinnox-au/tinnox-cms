@@ -1238,6 +1238,37 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 
 **Review.** Fable 5.2, 23 December 2026, by reading the pull request; it ran nothing. No Critical, High, Medium or Low. Read: the control's row and its six parts in the register; the threat model's section 25 and the changed rows; every new mutation's change, the file it edits and the tests it names (28, each aimed at one promise: the guard trigger, the row's write, each lock, each judgement of a save and of a push, each header of the player's file route, each of the player's checks, text as text, the read of a map's screens); the frame of the race tests and their table of changes; the cross-organisation test's real push in place of the planted rows; and the player's fix (`WayfindingAppView.drawn`, asked after the item is ready). Found sound: no residual, allow-list entry, migration or grant was added; the one behaviour the race tests describe that is not a lock (a save reads the link without locking it) cannot put a revoked link's code on a screen, because the push locks and judges the link itself, and is written into the control's limits; it goes to Michael as a described limit, not as a residual. Not read line by line: each of the 20 race cases' bodies and the changed player tests. Unverified: the mutation runs themselves (recorded by the session), the whole integration suite and the end-to-end suite, which CI runs.
 
+### 14.25 Phase 3, step 3.5, first part: the run sheet for the sitting at the Pi (2026-12-23)
+
+**Written** (Opus 5.6, to the directing session's brief): `docs/wayfinding-step-3-5-run-sheet.md`, one document to follow at the bench: what must be true before, an early look with the browser player, the sitting in portrait and landscape, the measurements, the day's soak, the record to fill in, and what each bad result would mean. Documentation only: no code, test, version number or workflow changed, and no release was built, signed, numbered or offered. **Nothing in it was tried on a device.**
+
+**Read for it.** Sections 3.5, 5.6, 6.5 and 14.11 to 14.24 here; the release tool, its workflow (`.github/workflows/player-release.yml`) and its trust files' README; `docs/linux-player-update-design.md` sections 2, 7.3 and 14.2; `infra/aws/README.md` and its scripts; `infra/player-image/README.md`; the two earlier bench records (`docs/hardware-test-pi5-round-1.md`, `docs/bench-2026-12-13-cms18-web-pages.md`); the player's map code, the renderer and the portal's Wayfinding pages. The expected directory values were worked out by running `prepareWayfindingScreenV2` on the invented shopping centre's public part on a Mac.
+
+**Gaps found in how a release is cut, offered and soaked** (each is in the sheet's section 1.7, with the way it goes round it):
+
+1. The Player release workflow signs for production only. A test-site release is built and signed by hand on the Mac that holds the test key, and no single runbook has the steps; the sheet puts them together from four documents.
+2. The map's address needs the test site's stack updated from the current `infra/aws/environment.yml`, `bootstrap.sh` run again and then a Deploy. Section 14.16 says that 14.11 has the steps; it names the parts, with no order and no command for the stack's update. Without that update the site's release script stops (`MAP_HOST`).
+3. No document says how long the first release soaks. The written rule is only that it is confirmed on every screen of the channel. Proposed: one full day.
+4. No list of used sequences, and no rule for `--min-sequence`.
+5. The staff tool moves a channel to the second release even when a screen never ran the first; the device's refusal (`state_incompatible`) shows only in its own log.
+6. The bench Pi's image is older than level 3. After the second release its built-in release would start only in repair mode, unless it is flashed with an image built from the first release's commit.
+7. A push does not look at the screen's player (section 6.5, "Which players", still open).
+
+**Found by calculation, to be measured:**
+
+- **The directory needs longer than a map's usual time.** The invented map's 119 rows need about 170 s in landscape and 190 s in portrait. A map is added at 60 s, and each turn starts again at the first page, so by the code about two thirds of the directory would never be seen. The sheet uses 240 s.
+- **The code is small in portrait.** On a 24-inch monitor its pattern is about 40 mm in portrait and 54 mm in landscape. By the rule of ten times its side, a phone reads it from about 0.4 m and 0.5 m, and the gate asks for the distance where a person stands.
+
+**Cannot be taken with what exists** (the smallest way to take each is in the sheet, as a proposal, not built): the preparation's time on the TINNOX image, which writes no time down and has no developer tools; the read of a map near 8 MiB; anything of step 1.7 near its limits. The preparation can be timed on a stock Raspberry Pi OS on the same Pi.
+
+**The early look** uses a stock Raspberry Pi OS card and the Mac's own stack through an SSH tunnel, which makes it the Pi's `localhost`, or the test site over https once it is deployed. Plain `http` on the local network does not work: the service worker, Cache Storage and `crypto.subtle` need `https` or `localhost`. The TINNOX image cannot open it, and that stays so.
+
+**Unverified pending runtime.** Every command of the sheet; the black time of the switch with these releases; that the image's two font families have `→`, `♿` and `⇅`; that `fc-list` is on the image; the page counts and times of the directory; the code's size on the glass.
+
+**Checked.** `check:docs`. Prettier does not format Markdown in this repository (`.prettierignore`), so its check says nothing about these two files.
+
+**Review.** Fable 5.2, 23 December 2026, by reading the pull request; it ran nothing. No finding to fix. Read: the sheet's order and checklist, the first release's steps, the list of what the documents do not say, the early look, the proposed thresholds and this record. Checked against the repository: the scripts the sheet names exist (`player-release`, `start:built`, `org-feature` with its `--request-ref` and `--executed-by`), the test key's place and the upload's `--no-overwrite` are as `infra/player-image/trust/README.md` and `infra/aws/README.md` give them, and the update window and the 20 hours between attempts are the design's. Found sound: the sheet numbers and cuts nothing, keeps the second release's change off `main` until the first is built, asks for no weakened browser or stack setting (the early look reaches a secure context by `localhost` through a tunnel, or by the test site over https), and marks every threshold as proposed and every command as not run. Two results of its calculations go to Michael before the sitting, because they are design questions and not measurements: a 119-row directory needs about three minutes to page through, three times a map's default time on screen, and the code's pattern in portrait is about 40 mm, read from about 0.4 m. Not checked: each command's exact flags against the tools' help, the directory's page counts, and anything on a device.
+
 ### 14.29 Phase 3, step 3.5: the screen's Overview tab says which player it runs (2026-12-23)
 
 **Why.** Michael decided on 23 December 2026 that a push gives no notice and no refusal for a player too old for a map, and that the Overview tab is corrected instead ("Follow your recommendations"; the question and the reasons are in section 14.26, which comes with release 0.10.0). A pull request of its own, from `main`, so that it does not wait for a release.
@@ -1275,3 +1306,33 @@ When the last report is stale the row adds that it comes from that report and th
 **Review.** Sonnet, 23 December 2026, by reading at 5a55be0f; it ran no test. No Critical, High or Medium; four Lows (the device's advice, the time zone, two missing tests), fixed. Sound: the version is read under row-level security with the organisation named, in one statement; the device's text is matched by a strict bounded pattern and never echoed; no migration, grant, allow-list entry or residual. Unverified: anything on a device.
 
 **On the two tests, after the review.** The first gap was real: no case held the registration's condition in the query, and the new one fails with it taken out. The second was held already: the text match in this Vitest version takes the whole text, not a part, so four cases failed with the condition on `stale` taken out; a check that says it in words was added.
+
+### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
+
+**Why now.** The touch kiosk needs three facts from the manifest: how long a visitor may be idle, the size of the panel, and the height it hangs at. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. The height came later the same day: asked "Add the mounting height to the touch settings? I recommend yes. The note now needs different heights for different screens: 800 mm for most, and 850 mm for small ones. It has to go in before you build 0.10.0.", he answered "Yes for all three". After 0.10.0 the same facts would need manifest version 8, a new stored-state level and one more device release.
+
+**The order this sets.** This change first, then the run sheet (279), then release 0.10.0 (281); Michael builds and signs 0.10.0; then 0.11.0 (282). 0.10.0 must not be built before this is on `main`.
+
+**The change.** `ManifestWayfindingItemSchema` takes an optional strict object `touch`: `idleSeconds`, 30 to 180, `panelDiagonalMm`, 250 to 3000 or null, and `panelLowerEdgeMm`, the height of the panel's lower edge above the floor in millimetres, 0 to 2000 or null; whole numbers, all three required when the object is there. Absent means that touch is off. Nothing writes it: the app's settings, the routes, the push, the portal and the visitor's session are steps 4.2 to 4.4. The player reads it and ignores it.
+
+**What copies or compares the item field by field.** Three places in `packages/domain` do, and each would have lost the object with no error, since an optional field that is missing is no type error. So all three know it now:
+
+| Place | Without the change | Now |
+|---|---|---|
+| The planner (`playlist.ts`), from the app's row to the draft | A setting written by step 4.4 would not reach the draft | Copied when the row resolved to one; no row does today |
+| `buildManifest` (`manifest.ts`), from the draft to the manifest | It would not reach the manifest | Copied when it is there; no key is written when it is not, so an item without it has the same keys in the same order as before |
+| `firstDraftManifestDifference` (`push.ts`) | Switching touch on or off, or changing the idle time, would show no changes waiting | A field of its own, `touch`, in the comparison |
+
+The player's `MapScreens` names the settings that decide what is drawn and leaves `touch` out on purpose: the screen is the same.
+
+**The pins.** `writes-2-reads-1-2-3/` holds this schema, so it was written again, on purpose. It belongs to no release that shipped (0.9.0's folder is `writes-2-reads-1-2/`, unchanged). Compared as data with the folder on `main`: `records.txt` is equal once the property `touch` is taken out of the version 7 item in the active and in the staging record; `recordProbes.txt` is equal once the one new record, `v7touch`, is taken out of each; the other eight files did not change. The level stays 3 and its meaning is that of the first release that ships it.
+
+**Who could already hold version 7.** Production is not deployed. The released device players store versions 1 to 6. The test site's browser player was deployed after pull request 270 and reads version 7: what it stored has no `touch` and stays right, and a tab left open there would refuse a manifest that has one until it is reloaded. Nothing writes one.
+
+**Tests.** The object's bounds and near misses, and an item given back byte for byte with it and without it (`manifest-v7.test.ts`); the three places above (`wayfinding-screen.test.ts`); the device's and the browser's stores keep it over a restart (`file-state-store.test.ts`, `idb-store.contract.test.ts`); the same screen with it and without it, worked out once (`maps.test.ts`) and drawn in Chromium (`wayfinding-presenter.browser.test.ts`); and a stored manifest of versions 1 to 6 is read exactly as release 0.9.0 reads it, held against 0.9.0's own pins (`state-level.test.ts`). No migration, grant, residual, allow-list entry or dependency.
+
+**For step 4.4, which writes the object.** A portal tab loaded before this change refuses a push's answer that holds it, until the tab is reloaded (`packages/contracts/src/playlist.ts`, `PublishResponseSchema`): the push itself has succeeded. And an API rolled back past this change cannot read a stored manifest that has the object.
+
+**Not verified.** Nothing here ran on a device.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and is checked by the directing session.

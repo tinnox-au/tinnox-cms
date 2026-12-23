@@ -173,8 +173,25 @@ export const WayfindingCodeAddressSchema = z
   .regex(CODE_ADDRESS, 'expected a link’s address on the map host');
 
 /**
+ * A map that visitors may use by touch (CMS-118; docs/wayfinding-kiosk-design.md section 12.2):
+ * the idle time after which the screen asks whether anyone is there, the panel's diagonal, and the
+ * height of its lower edge above the floor, both in whole millimetres, or null when none was
+ * given. The bounds refuse nonsense only; whether a panel is large enough, or hangs at a height a
+ * visitor can reach, is not theirs to say.
+ */
+export const WayfindingTouchSchema = z
+  .object({
+    idleSeconds: z.number().int().min(30).max(180),
+    panelDiagonalMm: z.number().int().min(250).max(3000).nullable(),
+    panelLowerEdgeMm: z.number().int().min(0).max(2000).nullable(),
+  })
+  .strict();
+export type WayfindingTouch = z.infer<typeof WayfindingTouchSchema>;
+
+/**
  * A map in the play list (manifest version 7). `code` is null when the app names no link. The
- * item has no availability window, as an app item has none.
+ * item has no availability window, as an app item has none. Without `touch` the map takes none;
+ * nothing writes it yet, and a player without the visitor's session reads it and ignores it.
  */
 export const ManifestWayfindingItemSchema = z
   .object({
@@ -186,6 +203,7 @@ export const ManifestWayfindingItemSchema = z
     facingDegrees: WayfindingFacingSchema,
     categories: WayfindingDirectoryCategoriesSchema,
     code: WayfindingCodeAddressSchema.nullable(),
+    touch: WayfindingTouchSchema.optional(),
   })
   .strict();
 export type ManifestWayfindingItem = z.infer<typeof ManifestWayfindingItemSchema>;
