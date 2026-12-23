@@ -469,6 +469,15 @@ export const MAP_NO_CLOSURES: Guided = {
   otherwise: 'An editor closes a path, a lift or a door that cannot be used.',
 };
 
+/**
+ * What a closure does not reach (step 5.2): screens hold the map of their last push and are told
+ * of no closure. The sign is asked of those who can close.
+ */
+export const CLOSURE_SCREENS_NOTE: Guided = {
+  fact: 'Screens and kiosks do not know about closures: they go on showing the map as it was last pushed. A touch kiosk can still send people this way, and the walking times on screens without touch may be wrong too.',
+  action: 'Put a sign where the way is closed.',
+};
+
 /** Under a link's address, in the code dialog: who may stop the link (`map.link`, remove). */
 export const LINK_ADDRESS_KEY: Guided = {
   fact: 'Share the address only where the code may be seen.',

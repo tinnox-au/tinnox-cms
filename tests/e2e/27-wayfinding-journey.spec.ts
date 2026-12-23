@@ -290,7 +290,10 @@ test('an Editor closes a lift: a phone is routed by the other one, and back afte
   await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
   await page.getByTestId('wayfinding-close-something').click();
   const dialog = page.getByTestId('wayfinding-closure-dialog');
-  await dialog.getByText('Lift A (lift, Car park, Ground, Level 1 and Level 2)').click();
+  // By its box: the picture of the level names the lift too.
+  await dialog
+    .getByRole('checkbox', { name: 'Lift A (lift, Car park, Ground, Level 1 and Level 2)' })
+    .check();
   await dialog.getByTestId('wayfinding-closure-reason').selectOption('lift_out_of_service');
   // Tomorrow at this browser's wall clock: the map has no site, so the times are in its zone.
   const until = await page.evaluate(() => {

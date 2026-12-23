@@ -14,12 +14,12 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
+import { CLOSURE_SCREENS_NOTE, guidanceText } from '../../lib/guidance.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import {
   closedKeys,
   CLOSURE_PHONES_NOTE,
   CLOSURE_REASON_LABELS,
-  CLOSURE_SCREENS_NOTE,
   closureTimes,
   EFFECT_UNKNOWN,
   effectBasis,
@@ -451,7 +451,7 @@ export function AddClosureDialog({
               )}
             </Banner>
             <p>
-              {CLOSURE_PHONES_NOTE} {CLOSURE_SCREENS_NOTE}
+              {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, true)}
             </p>
             {mustConfirm && (
               <>

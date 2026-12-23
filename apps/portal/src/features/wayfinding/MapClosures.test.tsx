@@ -106,11 +106,17 @@ describe('the list', () => {
     expect(screen.getByRole('button').query()).toBeNull();
   });
 
-  it('says that screens and kiosks do not know about closures', async () => {
-    const screen = await show('viewer');
+  it('says that screens and kiosks do not know about closures, and asks a sign only of those who close', async () => {
+    const viewer = await show('viewer');
+    const note = viewer.getByTestId('wayfinding-closures-note');
+    await expect.element(note).toMatchTextContent('Screens and kiosks do not know about closures');
+    // The Viewer walk: no instruction to a role that cannot act (SCR-18).
+    await expect.element(note).not.toMatchTextContent('Put a sign');
+    await viewer.unmount();
+    const editor = await show('editor');
     await expect
-      .element(screen.getByTestId('wayfinding-closures-note'))
-      .toMatchTextContent('Screens and kiosks do not know about closures');
+      .element(editor.getByTestId('wayfinding-closures-note'))
+      .toMatchTextContent('Put a sign where the way is closed.');
   });
 
   it('offers no new closure while wayfinding is off or nothing is published, but still the end', async () => {

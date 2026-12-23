@@ -2,11 +2,10 @@ import type { SiteDto, WayfindingClosureDto, WayfindingMapDto } from '@tinnox/co
 import { useCallback, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { guidanceText, MAP_NO_CLOSURES } from '../../lib/guidance.ts';
+import { CLOSURE_SCREENS_NOTE, guidanceText, MAP_NO_CLOSURES } from '../../lib/guidance.ts';
 import {
   CLOSURE_PHONES_NOTE,
   CLOSURE_REASON_LABELS,
-  CLOSURE_SCREENS_NOTE,
   closureLines,
   closureMapOf,
   closureZone,
@@ -232,7 +231,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
           />
         ))}
       <p className="tx-wf-card-note" data-testid="wayfinding-closures-note">
-        {CLOSURE_PHONES_NOTE} {CLOSURE_SCREENS_NOTE}
+        {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, mayWrite)}
       </p>
       <AddClosureDialog
         map={adding ? map : null}

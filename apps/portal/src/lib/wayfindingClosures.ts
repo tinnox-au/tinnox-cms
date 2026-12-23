@@ -33,15 +33,9 @@ export const CLOSURE_REASON_LABELS: { readonly [R in WayfindingClosureReason]: s
   lift_out_of_service: 'A lift out of service',
 };
 
-/**
- * What a closure reaches and what it does not (plan step 5.2). Screens hold the map of their last
- * push and are told of no closure.
- */
+/** What a closure reaches (plan step 5.2); what it does not is CLOSURE_SCREENS_NOTE of lib/guidance.ts. */
 export const CLOSURE_PHONES_NOTE =
   'A phone that opens the map is routed around what is closed. A phone that already has the map open learns of it when the map is opened again.';
-export const CLOSURE_SCREENS_NOTE =
-  'Screens and kiosks do not know about closures: they go on showing the map as it was last pushed. A touch kiosk can still send people this way, and the walking times on screens without touch may be wrong too. Put a sign where the way is closed.';
-
 /** Under the picker, for paths the map file gave no reference: only a new import can name them. */
 export const pathsNotOffered = (count: number): string =>
   `${plural(count, 'path')} of this map ${count === 1 ? 'has' : 'have'} no reference in the map file, so ${count === 1 ? 'it' : 'they'} cannot be closed here. Give the paths a “ref” in the file and import it again.`;
