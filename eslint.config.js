@@ -1770,7 +1770,7 @@ export const UNSCOPED_HELPER_FILES = {
   'apps/api/src/alerts.ts':
     'not before the organisation is known, but across all of them: poolAsTx for displayAlertOrgs, the list of organisations the alert check then enters one by one with changeAsJob and readOrg',
   'apps/api/src/housekeeping.ts':
-    'not before the organisation is known, but across all of them: poolAsTx for the purges of expired sessions, old pairing sessions, heartbeat history and play records (sessionPurgeExpired, pairingPurge, heartbeatLogPurge, playRecordPurge)',
+    'not before the organisation is known, but across all of them: poolAsTx for the purges of expired sessions, old pairing sessions, heartbeat history, play records and their totals (sessionPurgeExpired, pairingPurge, heartbeatLogPurge, playRecordPurge, playTotalPurge)',
   'apps/api/src/media/pipeline.ts':
     'not before the organisation is known, but across all of them: poolAsTx for mediaProcessingJobs, the queue of media waiting for validation; each job is then handled inside readOrg and changeAsJob',
   'apps/api/src/routes/map.ts':
@@ -1780,7 +1780,7 @@ const UNSCOPED_HELPERS = ['poolAsTx'];
 // SEC-2 (group B review): the wrappers of packages/db/src/sec.ts that work across organisations.
 // displayAlertOrgs and mediaProcessingJobs name an OrgId for every organisation, and
 // deviceByRegistrationId one for a registration id that is no secret, so readOrg would take
-// any of them from a route; the four purges delete in every organisation with no audit row;
+// any of them from a route; the five purges delete in every organisation with no audit row;
 // membershipByOidcSub reads a member of any organisation by a subject the caller chose. A lookup
 // by the hash of a secret (sessionByIdHash, deviceByTokenHash, alertRecipientByTokenHash) proves
 // the caller holds that secret, and stays open to every file. wayfindingLinkByTokenHash (0027)
@@ -1797,6 +1797,7 @@ const CROSS_ORG_WRAPPERS = [
   'pairingPurge',
   'heartbeatLogPurge',
   'playRecordPurge',
+  'playTotalPurge',
   'membershipByOidcSub',
   'wayfindingLinkByTokenHash',
 ];

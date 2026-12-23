@@ -17,7 +17,7 @@ import { buildApp } from './app.ts';
 import { createIdentityProvider } from './auth/oidc.ts';
 import { ConfigError, loadConfig, runtimeEnv, type AppConfig } from './config.ts';
 import type { AppContext } from './context.ts';
-import { purgePlayRecords, runHousekeeping } from './housekeeping.ts';
+import { purgePlayRecords, purgePlayTotals, runHousekeeping } from './housekeeping.ts';
 import { createLogger } from './logger.ts';
 import { createMailer, type Mailer } from './mail.ts';
 import { MapOpenCounts, writeMapOpenCounts } from './map-counts.ts';
@@ -117,6 +117,17 @@ async function main(): Promise<void> {
       }
     } catch (error) {
       logger.error({ err: error }, 'play record purge failed');
+    }
+    // Apart again, for the same reason (CMS-78).
+    try {
+      const { error, ...purged } = await purgePlayTotals({ db, limits });
+      if (purged.stopped === 'failed') {
+        logger.error({ err: error, ...purged }, 'play total purge failed');
+      } else {
+        logger.info(purged, 'play total purge finished');
+      }
+    } catch (error) {
+      logger.error({ err: error }, 'play total purge failed');
     }
   };
   const housekeepingTimer = setInterval(() => void housekeeping(), HOUSEKEEPING_INTERVAL_MS);

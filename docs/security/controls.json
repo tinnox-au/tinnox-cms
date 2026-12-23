@@ -1403,7 +1403,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:592",
+      "source": "packages/db/src/sec.ts:619",
       "threats": [
         "T1"
       ],
@@ -1567,7 +1567,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2887",
+      "source": "eslint.config.js:2888",
       "controls": [
         "B4"
       ],
@@ -2060,7 +2060,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2773",
+      "source": "eslint.config.js:2774",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2964,7 +2964,7 @@
       "findings": [
         "RES-122"
       ],
-      "reason": "sec.play_record_purge (0021, CMS-16) deletes play batches and their records in every organisation, and tinnox_app may call it, as it may every sec.* function (AGENTS.md section 1). The retention is the caller's argument, and the function refuses only an age under nine days, the floor that keeps a replayed batch refused (docs/portal-v2/stage-c-playback-report.md sections 3.2 and 5.5). So a compromised runtime role can remove every organisation's play records older than nine days, 10 000 batches a call, where the configured retention is 93 days; it cannot remove newer ones, and it cannot edit any (no UPDATE or DELETE grant on either table). sec.heartbeat_log_purge has the same shape with a floor of one hour, over data kept for a day. A floor at the configured retention would need the limit in the database. Recorded at step 2 of CMS-16 for the owner's decision.",
+      "reason": "sec.play_record_purge (0021, CMS-16) deletes play batches and their records in every organisation, and tinnox_app may call it, as it may every sec.* function (AGENTS.md section 1). The retention is the caller's argument, and the function refuses only an age under nine days, the floor that keeps a replayed batch refused (docs/portal-v2/stage-c-playback-report.md sections 3.2 and 5.5). So a compromised runtime role can remove every organisation's play records older than nine days, 10 000 batches a call, where the configured retention is 93 days; it cannot remove newer ones, and it cannot edit any (no UPDATE or DELETE grant on either table). sec.heartbeat_log_purge has the same shape with a floor of one hour, over data kept for a day. A floor at the configured retention would need the limit in the database. Recorded at step 2 of CMS-16 for the owner's decision. Since 0032 (CMS-78) sec.play_total_purge has the same reach over the running totals of the playback report (play_quarter and play_day): tinnox_app may call it for every organisation, with any age of nine days or more, 100 000 rows of each table a call, where housekeeping asks for the configured retention and one day. The summary reads only the totals, so a total removed early is missing from it while the detail file still shows the records; while all the records of a block are kept, its total can be worked out again from them. tinnox_app cannot write or change a total (SELECT only on both tables). The acceptance of 2026-12-10 was given for sec.play_record_purge; the second function was added on 2026-12-23 and waits for the owner's decision.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, asked to accept residuals RES-122 and RES-123 or have them explained first: \"Accept both\"",
       "acceptedOn": "2026-12-10",
@@ -2978,7 +2978,7 @@
       "findings": [
         "RES-123"
       ],
-      "reason": "A play record is the player's own word (docs/portal-v2/stage-c-playback-report.md section 6.2; CMS-16, DEC-42). Whoever holds a device token, a changed player or a copy of one, can store plays that never happened through POST /player/plays, for that one display and for items that were really published to it, up to 8 days back and 400 000 records a day, until the player is revoked; nothing in the system can tell such a record from a true one. A cloned player (two copies with one token) records honestly in both places and doubles every count of its screen: records that share time in a zone are counted and logged, not refused. The server holds what it can: the display is the credential's, the item is read from the stored manifest, the time window, the bound of plays, one batch once, and the registration kept on every batch so a stolen credential's records can be told apart afterwards. The report says \"logged by the player\" and never \"audited\" or \"verified\". Evidence a player cannot forge alone is the deferred advertising work (spec 6.11). Recorded at step 3 of CMS-16 for the owner's decision.",
+      "reason": "A play record is the player's own word (docs/portal-v2/stage-c-playback-report.md section 6.2; CMS-16, DEC-42). Whoever holds a device token, a changed player or a copy of one, can store plays that never happened through POST /player/plays, for that one display and for items that were really published to it, up to 8 days back and 400 000 records a day, until the player is revoked; nothing in the system can tell such a record from a true one. A cloned player (two copies with one token) records honestly in both places and doubles every count of its screen: records that share time in a zone are counted and logged, not refused. The server holds what it can: the display is the credential's, the item is read from the stored manifest, the time window, the bound of plays, one batch once, and the registration kept on every batch so a stolen credential's records can be told apart afterwards. The report says \"logged by the player\" and never \"audited\" or \"verified\". Evidence a player cannot forge alone is the deferred advertising work (spec 6.11). Recorded at step 3 of CMS-16 for the owner's decision. Since 0032 (CMS-78) a false record is also added to the running totals the summary reads (play_quarter and play_day), and a total does not keep the registration. While all the records of a block are kept, its total can be worked out again from them without the false ones (no tool does it); once they are purged, a false total cannot be taken apart by registration. At today's retention a total outlives its records by about a day at most; totals kept longer than the records would make that longer. The acceptance of 2026-12-10 was given before the totals existed; what they add was recorded on 2026-12-23 and waits for the owner's decision.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, asked to accept residuals RES-122 and RES-123 or have them explained first: \"Accept both\"",
       "acceptedOn": "2026-12-10",

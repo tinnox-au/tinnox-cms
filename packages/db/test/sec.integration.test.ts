@@ -23,6 +23,7 @@ import {
   pairingClaim,
   pairingComplete,
   playRecordPurge,
+  playTotalPurge,
   pairingCreate,
   pairingPoll,
   poolAsTx,
@@ -1731,6 +1732,17 @@ describe('play record retention', () => {
     expect(await pgCode(playRecordPurge(db, NINE_DAYS, 10_001))).toBe('22023');
     // Nothing in this database is 366 days old: both counts, as numbers.
     expect(await playRecordPurge(db, 366 * 86_400, 10_000)).toEqual({ batches: 0, records: 0 });
+  });
+
+  // What it removes, and in which order, is in migration-0032.integration.test.ts.
+  it('purges the totals the same way, and refuses an age under nine days or a size outside 1 to 100 000', async () => {
+    const NINE_DAYS = 9 * 86_400;
+    expect(await pgCode(playTotalPurge(db, NINE_DAYS - 1, 100))).toBe('22023');
+    expect(await pgCode(playTotalPurge(db, NINE_DAYS, 0))).toBe('22023');
+    expect(await pgCode(playTotalPurge(db, NINE_DAYS, 100_001))).toBe('22023');
+    // By the time the records ended, which other files of this database choose freely: 50 years
+    // is older than any. Both counts, as numbers.
+    expect(await playTotalPurge(db, 50 * 366 * 86_400, 100_000)).toEqual({ quarters: 0, days: 0 });
   });
 });
 
