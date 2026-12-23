@@ -1426,3 +1426,14 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 **Not verified.** Nothing here ran on a device.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and is checked by the directing session.
+
+### 14.40 Phase 4, before the pilot: the installation page and the pilot's sheet (2026-12-23)
+
+Documentation only. No decision of `docs/wayfinding-kiosk-design.md` changes.
+
+- **`docs/wayfinding-kiosk-installation.md`**, for the person who mounts a kiosk. The design note gives it to step 4.7 and wants it before the pilot. This repository has no folder for installation guides; its one other guide, `docs/led-install-runbook.md`, lies in `docs/`, so this one lies beside it, with a row in `README.md`. Every figure is the note's, and what nobody has proven is marked.
+- **`docs/wayfinding-step-4-8-run-sheet.md`**, the pilot. The thresholds marked (p) are proposed, for Michael. Its words on consent and privacy have not been read by a lawyer.
+- **Found while writing: pairing again (K10) is done with a mouse that nobody can see.** The image draws no pointer (`infra/player-image/README.md`, 14.9), and it shuts off a mouse that has keys on the same node (14.8). The way in the page is the button's own background, which lights up under the mouse (`button:hover`, `apps/player-web/src/styles.css`). Line 33 of the escape list should try exactly that, with the mouse a technician would bring. If it is too hard, how a kiosk is paired again is a question for Michael.
+- **One reading of the note:** its "lower edge of the panel" is taken as the lower edge of the picture, not of the frame, because the page starts its controls from there.
+
+**Not verified.** No kiosk exists; nobody has followed either paper.
