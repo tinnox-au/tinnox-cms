@@ -1585,7 +1585,10 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <PublishMapDialog
               map={wayfindingMap(1, { publishedVersionId: WID(202) })}
               target={{
-                version: wayfindingVersion(1, { status: 'earlier' }),
+                version: wayfindingVersion(1, {
+                  status: 'earlier',
+                  publishedAt: '2026-12-19T02:00:00.000Z',
+                }),
                 checked: inventedPreview(),
               }}
               links={[wayfindingLink(1, { label: 'Dock sign', startRef: 'dock' })]}

@@ -3,7 +3,7 @@
  * imported and published each version, what changed against the published one, and publishing an
  * earlier version again. The first publish is in WayfindingPages.test.tsx.
  */
-import type { Role, WayfindingMapDto } from '@tinnox/contracts';
+import type { LicenceSummary, Role, WayfindingMapDto } from '@tinnox/contracts';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ import { render } from 'vitest-browser-react';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
-import { sessionFor } from '../../session/session.test-support.tsx';
+import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
 import { WayfindingMapPage } from './WayfindingMapPage.tsx';
@@ -82,10 +82,13 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-const openMap = (role: Role, on = true) =>
+const openMap = (role: Role, on = true, licence?: LicenceSummary) =>
   render(
     <AuthenticatedProvider
-      session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
+      session={sessionFor(role, {
+        features: { webPages: false, wayfinding: on, directory: true },
+        ...(licence === undefined ? {} : { licence }),
+      })}
     >
       <ToastProvider>
         <PushContext value={PUSH}>
@@ -196,6 +199,23 @@ describe('what changed', () => {
   });
 });
 
+describe('taking a version away', () => {
+  it.each([
+    ['wayfinding is switched off', false, undefined],
+    ['the organisation is read-only', true, LOCKED_LICENCE],
+  ] as const)('still compares and downloads while %s, and publishes nothing', async (...given) => {
+    const [, on, licence] = given;
+    const screen = await openMap('owner', on, licence);
+    await expect.element(row(screen, FIRST.id)).toBeVisible();
+    expect(screen.getByTestId('wayfinding-version-publish-again').query()).toBeNull();
+    await openMenu(screen, FIRST.id);
+    await expect.element(screen.getByRole('menuitem', { name: 'What changed' })).toBeVisible();
+    await screen.getByRole('menuitem', { name: 'Download' }).click();
+    await expect.element(screen.getByTestId('wayfinding-export-dialog')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-export-submit')).toBeEnabled();
+  });
+});
+
 describe('publishing an earlier version again', () => {
   const openAgain = async (screen: Screen) => {
     await row(screen, FIRST.id).getByTestId('wayfinding-version-publish-again').click();
@@ -214,7 +234,7 @@ describe('publishing an earlier version again', () => {
       versionId: FIRST.id,
       replacesVersionId: NOW.id,
       confirmation: 'public_and_safe_1',
-      again: true,
+      again: { publishedAt: FIRST.publishedAt },
     });
   });
 
@@ -236,13 +256,65 @@ describe('publishing an earlier version again', () => {
     await expect.element(effects).not.toMatchTextContent(/Gate s/);
   });
 
-  it('says that it does not know when the apps cannot be read', async () => {
+  it('takes no confirmation before the apps are read, and says that it is reading them', async () => {
+    let answer: (apps: unknown) => void = () => undefined;
+    api.listWayfindingApps.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const screen = await openMap('owner');
+    const dialog = await openAgain(screen);
+    const effects = dialog.getByTestId('wayfinding-publish-effects');
+    await shows(effects, 'Reading which Wayfinding apps stand on this map…');
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+    answer([wayfindingApp(1, { name: 'Kiosk screen', mapId: MAP.id, hereRef: 'kiosk' })]);
+    await shows(effects.getByTestId('wayfinding-publish-effect-apps'), 'Kiosk screen');
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+    await expect.element(effects).not.toMatchTextContent(/Reading which/);
+  });
+
+  it('reads the apps again each time it is opened', async () => {
+    const screen = await openMap('owner');
+    const dialog = await openAgain(screen);
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    api.listWayfindingApps.mockResolvedValue([
+      wayfindingApp(1, { name: 'New screen', mapId: MAP.id, hereRef: 'kiosk' }),
+    ]);
+    await openAgain(screen);
+    await shows(dialog.getByTestId('wayfinding-publish-effect-apps'), 'New screen');
+  });
+
+  it('says that it does not know when the apps cannot be read, and lets the member decide', async () => {
     api.listWayfindingApps.mockRejectedValue(new Error('offline'));
     const screen = await openMap('owner');
+    const dialog = await openAgain(screen);
     await shows(
-      (await openAgain(screen)).getByTestId('wayfinding-publish-effects'),
+      dialog.getByTestId('wayfinding-publish-effects'),
       'The Wayfinding apps of this map could not be read',
     );
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+  });
+
+  it('names ten of the places a version lacks, and counts the rest', async () => {
+    const many = inventedMap();
+    const places = many['places'] as { features: { properties: Record<string, unknown> }[] };
+    const [gate] = places.features;
+    for (let n = 1; n <= 12; n += 1) {
+      const copy = structuredClone(gate!);
+      Object.assign(copy.properties, { ref: `extra-${String(n)}`, name: `Extra ${String(n)}` });
+      places.features.push(copy);
+    }
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) =>
+      Promise.resolve(version === FIRST.id ? firstMap() : many),
+    );
+    const screen = await openMap('owner');
+    const lost = (await openAgain(screen)).getByTestId('wayfinding-publish-effect-places');
+    // The kiosk and the twelve.
+    await shows(lost, 'and 3 more');
+    expect(lost.element().querySelectorAll('li')).toHaveLength(10);
   });
 
   it('never confirms a version on what another version shows', async () => {

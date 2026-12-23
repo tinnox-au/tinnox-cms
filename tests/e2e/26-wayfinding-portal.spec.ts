@@ -199,7 +199,25 @@ test('an Admin publishes the first version again after a second one, and an Edit
   };
   const geojson = await saved();
   expect(geojson.name).toMatch(/^wayfinding-map-\d{4}-\d\d-\d\d-[0-9a-f]{8}\.geojson$/);
-  expect(JSON.parse(geojson.bytes.toString('utf8'))).toEqual(inventedMap());
+  const whole = JSON.parse(geojson.bytes.toString('utf8')) as {
+    type: string;
+    features: { properties: { layer: string } }[];
+  };
+  expect(whole.type).toBe('FeatureCollection');
+  const { format, ...layers } = inventedMap() as {
+    format: number;
+    [layer: string]: unknown;
+  };
+  expect(whole).toMatchObject({ format });
+  for (const [layer, collection] of Object.entries(layers)) {
+    const features = whole.features
+      .filter(({ properties }) => properties.layer === layer)
+      .map(({ properties: { layer: _, ...properties }, ...feature }) => ({
+        ...feature,
+        properties,
+      }));
+    expect({ type: 'FeatureCollection', features }).toEqual(collection);
+  }
 
   await dialog.getByRole('radio', { name: 'IMDF' }).check();
   await dialog.getByTestId('wayfinding-export-category').selectOption('businesscampus');

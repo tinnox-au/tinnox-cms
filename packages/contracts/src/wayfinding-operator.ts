@@ -114,15 +114,17 @@ export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
  * `POST /api/wayfinding/maps/:id/publish` (`map.publish`). `replacesVersionId` is the version the
  * member saw published, null for none: another publish or a withdrawal since answers 409 `stale`
  * (D24). `confirmation` is the code of the sentence the member confirmed (W4). `again` says the
- * member chose a version published before (step 5.3): without it such a version is refused, so a
- * repeated request or a page loaded before a withdrawal never brings a map back.
+ * member chose a version published before (step 5.3), and carries when they saw it published last
+ * (`publishedAt` of the versions list). Without it such a version is refused, and with another
+ * time than its last publish now, 409 `stale`: so a repeated request, or a page loaded before a
+ * publish or a withdrawal, never brings a map back.
  */
 export const WayfindingPublishRequestSchema = z
   .object({
     versionId: BodyIdSchema,
     replacesVersionId: BodyIdSchema.nullable(),
     confirmation: WayfindingPublishConfirmationSchema,
-    again: z.literal(true).optional(),
+    again: z.object({ publishedAt: UtcTimestampSchema }).strict().optional(),
   })
   .strict();
 export type WayfindingPublishRequest = z.infer<typeof WayfindingPublishRequestSchema>;

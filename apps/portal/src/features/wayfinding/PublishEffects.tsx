@@ -1,6 +1,5 @@
-import type { WayfindingLinkDto } from '@tinnox/contracts';
-import { api } from '../../api/index.ts';
-import { useLoad } from '../../hooks/useLoad.ts';
+import type { WayfindingAppDto, WayfindingLinkDto } from '@tinnox/contracts';
+import type { LoadState } from '../../hooks/useLoad.ts';
 import { placeLabel, type PublicPlace } from '../../lib/wayfinding.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { publishEffects } from '../../lib/wayfindingHistory.ts';
@@ -10,8 +9,6 @@ import './wayfinding.css';
 /** How many places the version lacks are named; the rest are counted. */
 const PLACES_NAMED = 10;
 
-const loadApps = (signal: AbortSignal) => api.listWayfindingApps(signal);
-
 export interface PublishEffectsProps {
   readonly mapId: string;
   /** The places visitors would see on the version. */
@@ -19,6 +16,8 @@ export interface PublishEffectsProps {
   /** The places visitors see now: empty while nothing is published, null while not known. */
   readonly publishedPlaces: readonly PublicPlace[] | null;
   readonly links: readonly WayfindingLinkDto[];
+  /** The organisation's Wayfinding apps, as the dialog reads them. */
+  readonly apps: LoadState<readonly WayfindingAppDto[]>;
 }
 
 /**
@@ -28,14 +27,19 @@ export interface PublishEffectsProps {
  * place that a later one added. The server decides: it refuses the publish for such a link, and
  * the next push for such an app.
  */
-export function PublishEffects({ mapId, places, publishedPlaces, links }: PublishEffectsProps) {
-  const { state } = useLoad(loadApps);
+export function PublishEffects({
+  mapId,
+  places,
+  publishedPlaces,
+  links,
+  apps,
+}: PublishEffectsProps) {
   const effects = publishEffects({
     mapId,
     places,
     publishedPlaces: publishedPlaces ?? [],
     links,
-    apps: state.status === 'ready' ? state.data : [],
+    apps: apps.status === 'ready' ? apps.data : [],
   });
   const lost = effects.lostPlaces;
   return (
@@ -74,7 +78,10 @@ export function PublishEffects({ mapId, places, publishedPlaces, links }: Publis
           </ul>
         </Banner>
       )}
-      {state.status === 'error' && (
+      {apps.status === 'loading' && (
+        <p className="tx-muted">Reading which Wayfinding apps stand on this map…</p>
+      )}
+      {apps.status === 'error' && (
         <p>
           The Wayfinding apps of this map could not be read, so this does not say which of them
           stand at a place this version does not show.

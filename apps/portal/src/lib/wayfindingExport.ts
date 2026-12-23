@@ -1,14 +1,19 @@
 /**
  * The files a version of a map is downloaded as (CMS-155; docs/wayfinding-plan.md sections 5.5
- * and 9, step 5.4): the map as TINNOX keeps it, as GeoJSON, and IMDF for other indoor map tools.
+ * and 9, step 5.4): the whole map as GeoJSON, and IMDF for other indoor map tools.
  * Pure functions, no DOM; the browser makes the file from the document it read, and no server
  * sees one.
  *
  * Both hold the hidden features too: they are the organisation's own copy, for `map.write`.
  */
-import type { WayfindingMapV2, WayfindingVersionDto } from '@tinnox/contracts';
+import {
+  wayfindingLabelSchema,
+  type WayfindingMapV2,
+  type WayfindingVersionDto,
+} from '@tinnox/contracts';
 import { exportImdf, IMDF_VENUE_CATEGORIES } from '@tinnox/domain';
 import { LAYER_LABELS } from './wayfinding.ts';
+import { toGeojson } from './wayfindingGeojson.ts';
 import { storedZip } from './zip.ts';
 
 export type ExportKind = 'geojson' | 'imdf';
@@ -64,8 +69,8 @@ export const EMPTY_VENUE: VenueDraft = {
 
 const code = (typed: string): string => typed.trim().toUpperCase();
 
-/** One line of at most 200 characters, as the domain's address rule asks. */
-const PLAIN_LINE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]{1,200}$/u;
+/** The rule `exportImdf` holds an address to: one line, with a character a person can see. */
+const AddressLine = wayfindingLabelSchema(200, 'address');
 
 /** What is wrong with each field; empty when a file can be made from them. */
 export function venueErrors(draft: VenueDraft): VenueErrors {
@@ -77,8 +82,8 @@ export function venueErrors(draft: VenueDraft): VenueErrors {
     const typed = draft[field].trim();
     if (typed === '') {
       if (empty !== undefined) errors[field] = empty;
-    } else if (!PLAIN_LINE.test(typed)) {
-      errors[field] = `${what} must be one line of plain text, at most 200 characters.`;
+    } else if (!AddressLine.safeParse(typed).success) {
+      errors[field] = `${what} must be one line of readable text, at most 200 characters.`;
     }
   };
   line('address', 'The address', 'Enter the street address.');
@@ -98,12 +103,9 @@ export function venueErrors(draft: VenueDraft): VenueErrors {
   return errors;
 }
 
-/**
- * The document as the server keeps it, byte for byte (the server stores `JSON.stringify` of the
- * checked map): importing the file again gives the same map.
- */
-export function geojsonFile(document: unknown): string {
-  return JSON.stringify(document);
+/** The whole map as one GeoJSON file: importing it again gives the same document. */
+export function geojsonFile(map: WayfindingMapV2): string {
+  return JSON.stringify(toGeojson(map));
 }
 
 /** An IMDF archive, and what it could not hold: "Paths: 12", by layer. */

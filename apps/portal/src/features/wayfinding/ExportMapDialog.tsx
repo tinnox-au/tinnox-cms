@@ -44,8 +44,8 @@ const KINDS = [
 
 const KIND_WORDS: { readonly [K in ExportKind]: string } = {
   geojson:
-    'The whole map in one file. Import it here again to get the same map. Its six layers are inside the one file, so most other map tools need them taken apart first.',
-  imdf: 'A ZIP file for other indoor map tools. IMDF has no paths and no word for some places and doors, so those are left out. Keep the GeoJSON file as your full copy.',
+    'The whole map in one file that other map tools can open. Each feature says in its property “layer” what it is. Import the file here again to get the same map.',
+  imdf: 'A ZIP file for other indoor map tools. It cannot be imported here. IMDF has no paths and no word for some places and doors, so those are left out. Keep the GeoJSON file as your full copy.',
 };
 
 /** The text fields of the venue, in the order asked. */
@@ -108,12 +108,13 @@ export function ExportMapDialog({ map, version, onClose }: ExportMapDialogProps)
     try {
       const document = await api.getWayfindingVersionDocument(map.id, from.id, controller.signal);
       if (controller.signal.aborted) return;
+      const stored = storedMap(document);
       const name = exportFileName(from, kind);
       if (kind === 'geojson') {
-        saveFile(name, new Blob([geojsonFile(document)], { type: 'application/geo+json' }));
+        saveFile(name, new Blob([geojsonFile(stored)], { type: 'application/geo+json' }));
         next = { status: 'saved', file: name, leftOut: [] };
       } else {
-        const { zip, leftOut } = imdfFile(storedMap(document), venue, {
+        const { zip, leftOut } = imdfFile(stored, venue, {
           mapId: map.id,
           title: map.publicTitle,
           created: new Date().toISOString(),
@@ -141,6 +142,8 @@ export function ExportMapDialog({ map, version, onClose }: ExportMapDialogProps)
   };
 
   const edit = (change: Partial<VenueDraft>) => {
+    // A file on its way holds the text of before: it is dropped, and Download asks again.
+    reading.current?.abort();
     setVenue({ ...venue, ...change });
     setOutcome(IDLE);
   };

@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { formatTimestamp } from '../../lib/format.ts';
-import { storedMap, versionDifference } from '../../lib/wayfindingHistory.ts';
+import { storedMap, versionDifference, type LayerChanges } from '../../lib/wayfindingHistory.ts';
 import { Button, Dialog, ErrorNotice } from '../../ui/index.ts';
 import './wayfinding.css';
 
@@ -76,13 +76,22 @@ function Difference({
       />
     );
   }
-  if (state.status === 'loading') return <p className="tx-muted">Comparing the two versions…</p>;
-  if (state.data.length === 0) return <p>This version and the published one hold the same map.</p>;
+  // One live region from the reading to the answer, so a screen reader hears the answer.
+  return (
+    <div role="status">
+      <Answer lines={state.status === 'ready' ? state.data : null} />
+    </div>
+  );
+}
+
+function Answer({ lines }: { readonly lines: readonly LayerChanges[] | null }) {
+  if (lines === null) return <p className="tx-muted">Comparing the two versions…</p>;
+  if (lines.length === 0) return <p>This version and the published one hold the same map.</p>;
   return (
     <>
       <p>This version has, against the published one:</p>
       <ul className="tx-wf-changes" data-testid="wayfinding-compare-lines">
-        {state.data.map((line) => (
+        {lines.map((line) => (
           <li key={line.layer}>
             <strong>{line.layer}:</strong> {line.changes.join(', ')}
           </li>

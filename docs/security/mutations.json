@@ -5991,6 +5991,23 @@
       "digest": "f127aa9dab32736e8a4b1b833d222fc417cfbae1b144c8b5012aa195835e71c7"
     },
     {
+      "id": "wayfinding-again-repeated",
+      "change": "A publish of an earlier version again no longer compares the publish the member saw with the version's last one, so a request sent twice brings back a map a colleague withdrew in between",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "            lastPublish?.getTime() !== Date.parse(body.again.publishedAt))",
+          "replace": "            lastPublish === undefined)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-history.integration.test.ts",
+          "title": "[B27.1] never brings back a map withdrawn after the publish the member saw, however often the request is sent"
+        }
+      ]
+    },
+    {
       "id": "wayfinding-public-part-keeps-hidden",
       "change": "The publish stores the checked map whole as its public document, so a hidden store and its path reach visitors",
       "edits": [

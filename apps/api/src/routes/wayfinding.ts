@@ -17,7 +17,8 @@
  * - The publish derives the public document from the stored one at the publish, never at an
  *   open, names the version it replaces (409 `stale` otherwise, D24), and records the sentence
  *   confirmed (W4). It never changes a screen by itself (DEC-33). A version published before is
- *   published again (step 5.3) by naming it once more: its row never changes (0027), so its
+ *   published again (step 5.3) by naming it once more, with the publish of it the member saw
+ *   last, so a request sent twice never undoes a withdrawal: its row never changes (0027), so its
  *   stored public document is shown, and only where today's rules would derive the same one.
  * - A link's starting place is sent to visitors as stored (step 2.3) and cannot be changed, so a
  *   link may name only a place of the published public part, and a publish whose public part
@@ -170,6 +171,30 @@ const VERSION_COLUMNS = `v.id, v.map_id,
   v.checker_version, v.warning_codes, encode(v.document_sha256, 'hex') AS document_sha256,
   v.document_bytes, v.imported_at, v.imported_by, v.published_at, v.published_by,
   v.publish_confirmation, encode(v.public_sha256, 'hex') AS public_sha256, v.public_bytes`;
+
+interface LastPublish {
+  readonly occurred_at: Date;
+  readonly actor_id: string;
+}
+
+/**
+ * The last successful publish of each version of a map, by the version's id. A version's row
+ * keeps its first publish and never changes (0027), so the last is read from the audit row each
+ * publish commits with. A version whose row retention has removed is not in the answer: its own
+ * columns are what is left.
+ */
+async function lastPublishes(tx: OrgReadTx, mapId: string): Promise<Map<string, LastPublish>> {
+  const { rows } = await tx.query<LastPublish & { readonly version_id: string }>(
+    `SELECT DISTINCT ON (detail ->> 'versionId')
+            detail ->> 'versionId' AS version_id, occurred_at, actor_id
+     FROM audit_event
+     WHERE org_id = app_org_id() AND category = 'wayfinding'
+       AND action = 'wayfinding.publish' AND result = 'success' AND object_id = $1::text
+     ORDER BY detail ->> 'versionId', id DESC`,
+    [mapId],
+  );
+  return new Map(rows.map((row) => [row.version_id, row]));
+}
 
 function toVersionDto(row: VersionRow): WayfindingVersionDto {
   return {
@@ -542,23 +567,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
            LIMIT $2`,
           [id, WAYFINDING_VERSIONS_PER_MAP_MAX],
         );
-        // A version's row keeps its first publish and never changes (0027), so the last one is
-        // read from the audit row each publish commits with. Where retention has removed that
-        // row, the version's own columns are left.
-        const last = await tx.query<{
-          version_id: string;
-          occurred_at: Date;
-          actor_id: string;
-        }>(
-          `SELECT DISTINCT ON (detail ->> 'versionId')
-                  detail ->> 'versionId' AS version_id, occurred_at, actor_id
-           FROM audit_event
-           WHERE org_id = app_org_id() AND category = 'wayfinding'
-             AND action = 'wayfinding.publish' AND result = 'success' AND object_id = $1::text
-           ORDER BY detail ->> 'versionId', id DESC`,
-          [id],
-        );
-        const published = new Map(last.rows.map((row) => [row.version_id, row]));
+        const published = await lastPublishes(tx, id);
         return {
           items: rows.map((row) => {
             const again = published.get(row.id);
@@ -766,7 +775,8 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
    * here, after the lookup, as the playlist publish does), the switch (`switched_off`), and then
    * `already_published`, `stale`, `not_checked`, `check_failed` and `link_start_hidden`. A
    * version published before goes through the same checks when the request says `again`, and is
-   * `already_published` when it does not or when it is the one published now.
+   * `already_published` when it does not or when it is the one published now; `stale` when it was
+   * published since the member saw it, also if that publish has been withdrawn.
    */
   app.post(ROUTES.wayfindingMapPublishPattern, async (request): Promise<WayfindingMapDto> => {
     const session = operatorOf(request);
@@ -800,7 +810,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
         `SELECT CASE WHEN published_at IS NULL OR $3 THEN document END AS document
          FROM wayfinding_map_version
          WHERE id = $1 AND map_id = $2 AND org_id = app_org_id()`,
-        [body.versionId, id, body.again === true && current !== body.versionId],
+        [body.versionId, id, body.again !== undefined && current !== body.versionId],
       );
       const document = found(rows[0], VERSION).document;
       if (document === null) return null;
@@ -829,8 +839,9 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
         const version = await tx.query<{
           public_sha256: string | null;
           public_bytes: number | null;
+          published_at: Date | null;
         }>(
-          `SELECT encode(public_sha256, 'hex') AS public_sha256, public_bytes
+          `SELECT encode(public_sha256, 'hex') AS public_sha256, public_bytes, published_at
            FROM wayfinding_map_version
            WHERE id = $1 AND map_id = $2 AND org_id = app_org_id() FOR UPDATE`,
           [body.versionId, id],
@@ -845,7 +856,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
         }
         if (
           before.public_sha256 !== null &&
-          (body.again !== true || map.published_version_id === body.versionId)
+          (body.again === undefined || map.published_version_id === body.versionId)
         ) {
           return denied(
             'already_published',
@@ -855,7 +866,19 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
             ),
           );
         }
-        if (map.published_version_id !== body.replacesVersionId) {
+        // A request sent twice names the same `replacesVersionId`, and finds it again when a
+        // colleague has withdrawn the map in between. So a publish again also names the last
+        // publish the member saw: read under the map's lock, which every publish holds.
+        const lastPublish =
+          body.again === undefined
+            ? null
+            : ((await lastPublishes(tx, id)).get(body.versionId)?.occurred_at ??
+              before.published_at);
+        if (
+          map.published_version_id !== body.replacesVersionId ||
+          (body.again !== undefined &&
+            lastPublish?.getTime() !== Date.parse(body.again.publishedAt))
+        ) {
           return denied(
             'stale',
             new HttpError(
@@ -865,8 +888,8 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
           );
         }
         // Not checked before the write because the organisation was read-only or switched off
-        // then, or this version was the one published, and is not now: nothing is refused, so nothing is recorded; the member sends it
-        // again.
+        // then, or this version was the one published, and is not now: nothing is refused, so
+        // nothing is recorded; the member sends it again.
         if (derived === null) {
           throw new HttpError(
             'service_unavailable',

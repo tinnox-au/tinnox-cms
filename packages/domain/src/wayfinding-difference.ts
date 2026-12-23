@@ -45,6 +45,7 @@ interface Entry {
 /** The features of a layer by what each is known by. */
 function entriesOf(map: WayfindingMapV2, layer: WayfindingLayerV2): Map<string, Entry> {
   const entries = new Map<string, Entry>();
+  const seen = new Map<string, number>();
   for (const { geometry, properties } of map[layer].features) {
     const { ref, name, audience, ...others } = properties;
     const line = JSON.stringify(geometry.coordinates);
@@ -56,9 +57,14 @@ function entriesOf(map: WayfindingMapV2, layer: WayfindingLayerV2): Map<string, 
         ? `line ${JSON.stringify('level' in others ? others.level : null)} ${line}`
         : `ref ${wayfindingRefKey(ref)}`;
     // Two paths of no reference may follow one line: the second is a feature of its own.
-    let key = known;
-    for (let n = 2; entries.has(key); n += 1) key = `${known} ${String(n)}`;
-    entries.set(key, { name, audience, rest: `${line} ${JSON.stringify(members)}` });
+    // Counted, not searched for: a map may hold thousands along one line.
+    const n = (seen.get(known) ?? 0) + 1;
+    seen.set(known, n);
+    entries.set(`${known} ${String(n)}`, {
+      name,
+      audience,
+      rest: `${line} ${JSON.stringify(members)}`,
+    });
   }
   return entries;
 }

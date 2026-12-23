@@ -5,6 +5,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { geojsonFile } from '../../lib/wayfindingExport.ts';
+import { storedMap } from '../../lib/wayfindingHistory.ts';
 import { ExportMapDialog } from './ExportMapDialog.tsx';
 import { inventedMap, wayfindingMap, wayfindingVersion } from './wayfinding.test-support.ts';
 
@@ -43,7 +45,7 @@ describe('downloading a version', () => {
     const [name, file] = saveFile.mock.calls[0] ?? [];
     expect(name).toBe('wayfinding-map-2026-12-19-00000201.geojson');
     expect(file?.type).toBe('application/geo+json');
-    expect(await file?.text()).toBe(JSON.stringify(inventedMap()));
+    expect(await file?.text()).toBe(geojsonFile(storedMap(inventedMap())));
   });
 
   it('asks for what IMDF needs before it reads, then saves the archive and says what it lacks', async () => {
@@ -71,6 +73,43 @@ describe('downloading a version', () => {
     expect(
       [...new Uint8Array((await file?.arrayBuffer()) ?? new ArrayBuffer(0))].slice(0, 4),
     ).toEqual([0x50, 0x4b, 3, 4]);
+  });
+
+  it('says that an IMDF file cannot be imported here', async () => {
+    const screen = await open();
+    await screen.getByRole('radio', { name: 'IMDF' }).click();
+    await expect.element(screen.getByText(/It cannot be imported here/)).toBeVisible();
+  });
+
+  it('makes one file, with the text as it was last typed, when a field is changed meanwhile', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    api.getWayfindingVersionDocument.mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const screen = await open();
+    await screen.getByRole('radio', { name: 'IMDF' }).click();
+    await screen.getByTestId('wayfinding-export-category').selectOptions('university');
+    await screen.getByTestId('wayfinding-export-address').fill('1 Old Street');
+    await screen.getByTestId('wayfinding-export-locality').fill('Nowhere');
+    await screen.getByTestId('wayfinding-export-submit').click();
+    await screen.getByTestId('wayfinding-export-address').fill('2 New Street');
+    await screen.getByTestId('wayfinding-export-submit').click();
+    for (const answer of answers) answer(inventedMap());
+    await expect.element(screen.getByTestId('wayfinding-export-done')).toBeVisible();
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    const text = await saveFile.mock.calls[0]?.[1].text();
+    expect(text).toContain('2 New Street');
+    expect(text).not.toContain('1 Old Street');
+  });
+
+  it('reads the version once however often Download is pressed while it is read', async () => {
+    api.getWayfindingVersionDocument.mockReturnValue(new Promise(() => undefined));
+    const screen = await open();
+    await screen.getByTestId('wayfinding-export-submit').click();
+    const form = screen.getByTestId('wayfinding-export-dialog').element().querySelector('form');
+    form?.requestSubmit();
+    form?.requestSubmit();
+    expect(api.getWayfindingVersionDocument).toHaveBeenCalledTimes(1);
   });
 
   it('says so when the version cannot be read, and saves nothing', async () => {

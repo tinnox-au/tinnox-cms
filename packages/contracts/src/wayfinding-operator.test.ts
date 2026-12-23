@@ -81,12 +81,15 @@ describe('the publish and the withdrawal', () => {
         false,
       );
     }
-    // An earlier version is published again only when the request says so (step 5.3).
+    // An earlier version is published again only when the request says which
+    // publish of it the member saw (step 5.3).
     for (const [again, taken] of [
-      [true, true],
+      [{ publishedAt: '2026-12-19T00:00:00.000Z' }, true],
       [undefined, true],
-      [false, false],
-      ['yes', false],
+      [true, false],
+      [{}, false],
+      [{ publishedAt: null }, false],
+      [{ publishedAt: 'yesterday' }, false],
     ] as const) {
       expect(WayfindingPublishRequestSchema.safeParse({ ...body, again }).success).toBe(taken);
     }

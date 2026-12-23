@@ -131,6 +131,20 @@ describe('compareWayfindingMaps', () => {
     expect(compareWayfindingMaps(before, after).paths).toEqual({ ...NONE, added: 1 });
   });
 
+  it('counts as many paths of no reference along one line as a map may hold, in no time', () => {
+    const [before, after] = pair((map) => {
+      const line = pathV2('g', [
+        [1, 1],
+        [2, 2],
+      ]);
+      map.paths.features.push(...Array.from({ length: 19_000 }, () => line));
+    });
+    const started = performance.now();
+    expect(compareWayfindingMaps(before, after).paths).toEqual({ ...NONE, added: 19_000 });
+    // 0.1 s; a search from the first for each took 82 s. 3 s for a loaded machine.
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
   it('answers counts alone: no name or reference of either map', () => {
     const difference = compareWayfindingMaps(
       ...pair((map) => {

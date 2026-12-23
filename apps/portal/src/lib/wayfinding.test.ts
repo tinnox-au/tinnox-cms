@@ -77,6 +77,24 @@ describe('the import check in the browser (plan 6.2)', () => {
     expect(fault?.message.length).toBeGreaterThan(20);
   });
 
+  it('refuses a downloaded map with a feature that names no layer of it, and judges the rest', () => {
+    const gate = { type: 'Feature', geometry: null, properties: { layer: 'places' } };
+    const read = (features: unknown, format: unknown = 2) => {
+      const map = { type: 'FeatureCollection', format, features };
+      const check = checkPickedFiles([file('map.geojson', map)]);
+      return check.ok ? [] : check.faults;
+    };
+    for (const properties of [{ layer: 'rooms' }, { layer: '__proto__' }, {}, null]) {
+      const [fault] = read([gate, { ...gate, properties }]);
+      expect(fault?.message).toMatch(/^Feature 2 of this file does not say which layer/);
+      expect(fault?.where).toBe('map.geojson');
+    }
+    expect(read([null])[0]?.message).toMatch(/^Feature 1 of this file/);
+    // What the layers hold is the checker's to judge, as for a document.
+    expect(read([gate])[0]?.message).not.toMatch(/of this file/);
+    expect(read([], 3)[0]?.where).toBe('The whole map');
+  });
+
   it('says what to do with what it cannot read', () => {
     const one = (name: string, text: string) => checkPickedFiles([{ name, text }]);
     const faultOf = (check: MapFileCheck) => (check.ok ? null : check.faults[0]);
@@ -103,8 +121,10 @@ describe('the import check in the browser (plan 6.2)', () => {
   });
 
   it('refuses files larger than any map before reading them', () => {
-    expect(filesTooLarge([WAYFINDING_V2_LIMITS.maxDocumentBytes])).toBe(false);
-    expect(filesTooLarge([WAYFINDING_V2_LIMITS.maxDocumentBytes, 1])).toBe(true);
+    // The largest document, downloaded as GeoJSON: 21 bytes more for each of 20,000 features.
+    const largest = WAYFINDING_V2_LIMITS.maxDocumentBytes + 420_000;
+    expect(filesTooLarge([largest])).toBe(false);
+    expect(filesTooLarge([largest, 1])).toBe(true);
   });
 });
 

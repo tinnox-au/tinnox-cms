@@ -72,10 +72,30 @@ function unzip(zip: Uint8Array): Map<string, unknown> {
 const options = { mapId: 'm-1', title: 'Invented Campus', created: '2026-12-23T01:02:03.000Z' };
 
 describe('the GeoJSON file', () => {
-  it('is the stored document, hidden places included, and imports again as the same map', () => {
+  it('is one FeatureCollection of the whole map, hidden places included, each feature with its layer', () => {
     const document = inventedMap();
-    const text = geojsonFile(document);
-    expect(text).toBe(JSON.stringify(document));
+    const file = JSON.parse(geojsonFile(storedMap(document))) as {
+      type: string;
+      features: { type: string; geometry: object; properties: { layer: string; ref: unknown } }[];
+    };
+    expect(file.type).toBe('FeatureCollection');
+    for (const feature of file.features) {
+      expect(Object.keys(feature).sort()).toEqual(['geometry', 'properties', 'type']);
+      expect(feature.type).toBe('Feature');
+    }
+    expect(file.features.map(({ properties }) => [properties.layer, properties.ref])).toEqual([
+      ['levels', 'ground'],
+      ['places', 'front-gate'],
+      ['places', 'kiosk'],
+      ['places', 'plant'],
+      ['paths', null],
+      ['paths', null],
+    ]);
+  });
+
+  it('imports again as the very document it was made from', () => {
+    const document = inventedMap();
+    const text = geojsonFile(storedMap(document));
     const check = checkPickedFiles([{ name: 'map.geojson', text }]);
     if (!check.ok) throw new Error('the file was refused');
     expect(JSON.stringify(check.checked.map)).toBe(JSON.stringify(storedMap(document)));
@@ -133,6 +153,18 @@ describe('the IMDF file', () => {
     expect(read(second.zip)).toEqual(first);
   });
 
+  it('gives every feature the same id in two files made at different times', () => {
+    const [early, late] = [options.created, '2027-03-01T00:00:00.000Z'].map((created) => {
+      const files = unzip(imdfFile(mapWithArea(), VENUE, { ...options, created }).zip);
+      files.delete('manifest.json');
+      return files;
+    });
+    expect(late).toEqual(early);
+    // And another map, with the same references, has ids of its own.
+    const other = unzip(imdfFile(mapWithArea(), VENUE, { ...options, mapId: 'm-2' }).zip);
+    expect(other.get('level.geojson')).not.toEqual(early?.get('level.geojson'));
+  });
+
   it('counts what IMDF cannot hold, by layer, and names nothing', () => {
     const { leftOut } = imdfFile(mapWithArea(), VENUE, options);
     expect(leftOut).toEqual(['Places: 2', 'Paths: 2']);
@@ -149,11 +181,20 @@ describe('the venue’s fields', () => {
     expect(venueErrors(VENUE)).toEqual({});
   });
 
+  it('refuse text that shows nothing, at its field', () => {
+    const blank = '\u3164\u2800';
+    expect(venueErrors({ ...VENUE, address: blank, locality: blank, postalCode: blank })).toEqual({
+      address: 'The address must be one line of readable text, at most 200 characters.',
+      locality: 'The town or suburb must be one line of readable text, at most 200 characters.',
+      postalCode: 'The postcode must be one line of readable text, at most 200 characters.',
+    });
+  });
+
   it('refuse a country or a state that is not a code, and text of more than one line', () => {
     expect(
       venueErrors({ ...VENUE, country: 'Australia', province: 'SA', address: 'a\nb' }),
     ).toEqual({
-      address: 'The address must be one line of plain text, at most 200 characters.',
+      address: 'The address must be one line of readable text, at most 200 characters.',
       country: 'Enter the two letters of the country, such as AU.',
       province: 'Enter the state with its country, such as AU-SA, or leave it empty.',
     });

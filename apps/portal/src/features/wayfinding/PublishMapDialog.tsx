@@ -34,6 +34,7 @@ import {
 } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
 import { PublishEffects } from './PublishEffects.tsx';
+import { useAppsAtOpening } from './useAppsAtOpening.ts';
 import { useCheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
 
@@ -87,7 +88,7 @@ const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
  * Publishes a draft, or an earlier version again (step 5.3: the same checks and confirmation;
- * `again` tells the server the member chose one published before). `map.publish`: Admin and
+ * `again` tells the server which publish of it the member saw). `map.publish`: Admin and
  * Owner, decision W4; plan 6.2. It shows what
  * visitors will see (the public part: its counts, every public place by level, and what is left
  * out as hidden), how many places reach each other, and the checker's warnings; then the member
@@ -138,20 +139,25 @@ export function PublishMapDialog({
   });
   const { confirmed } = form.draft;
   const version = shown?.version ?? null;
-  const again = version !== null && version.status !== 'draft';
+  // The publish of it the member sees on the page: another one since answers 409 `stale`.
+  const seenAt = version?.publishedAt ?? null;
   // The preview is read from the stored document when this tab did not check it: the member
   // confirms only what they were shown (plan 6.2, T24).
   const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
   const checked = loaded.status === 'ready' ? loaded.data : null;
+  // What the publish means for the Wayfinding apps is said before the confirmation, or that it
+  // is not known: no confirmation while they are being read.
+  const apps = useAppsAtOpening(open, subject);
+  const ready = checked !== null && apps.status !== 'loading';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (form.locked || version === null || checked === null || !confirmed) return;
+    if (form.locked || version === null || !ready || !confirmed) return;
     form.submit({
       versionId: version.id,
       replacesVersionId: map.publishedVersionId,
       confirmation: 'public_and_safe_1',
-      ...(again ? { again } : {}),
+      ...(seenAt === null ? {} : { again: { publishedAt: seenAt } }),
     });
   };
 
@@ -209,7 +215,9 @@ export function PublishMapDialog({
       open={open}
       onClose={onClose}
       size="lg"
-      title={again ? `Publish an earlier version of ${map.name}?` : `Publish ${map.name}?`}
+      title={
+        seenAt !== null ? `Publish an earlier version of ${map.name}?` : `Publish ${map.name}?`
+      }
       description="Check what visitors will see. Publishing changes no screen by itself."
       drafts={[form]}
       testId="wayfinding-publish-dialog"
@@ -223,7 +231,7 @@ export function PublishMapDialog({
             type="submit"
             form={formId}
             busy={form.pending}
-            aria-disabled={!confirmed || checked === null || undefined}
+            aria-disabled={!confirmed || !ready || undefined}
             data-testid="wayfinding-publish-submit"
           >
             Publish map
@@ -316,11 +324,12 @@ export function PublishMapDialog({
             places={checked.preview.places}
             publishedPlaces={map.publishedVersionId === null ? [] : publishedPlaces}
             links={links}
+            apps={apps}
           />
         )}
         <Checkbox
           checked={confirmed}
-          disabled={form.locked || checked === null}
+          disabled={form.locked || !ready}
           label={PUBLISH_CONFIRMATION_SENTENCE}
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"

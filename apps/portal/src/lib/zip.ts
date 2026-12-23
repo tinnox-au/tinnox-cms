@@ -57,8 +57,7 @@ export function storedZip(files: readonly ZipFile[]): Uint8Array<ArrayBuffer> {
   const names = new Set<string>();
   let offset = 0;
   for (const { name, data } of files) {
-    // The whole name: `$` alone would let a line break follow it.
-    if (FILE_NAME.exec(name)?.[0] !== name || names.has(name)) {
+    if (!FILE_NAME.test(name) || names.has(name)) {
       throw new RangeError('not a file name of a map archive');
     }
     names.add(name);
