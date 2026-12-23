@@ -141,6 +141,7 @@ The account has no password on either build, so it cannot log in at the console.
 | `pi-checks.sh` | The checks of section 19.9 that a script can run, over SSH against the test image on a Pi |
 | `pi-card-writes.sh` | What a playing Pi writes to its card and who writes it, over SSH against the test image (sections 17.9 check 8, 17.10 and 19.9; CMS-77) |
 | `pi-touch-bench.sh`, `touch-probe.html` | Flags to try and what a touch panel says of itself, over SSH against the touch test image; the test page it opens (section 21) |
+| `pi-touch-gestures.sh` | The kiosk's escape list, lines 1 to 15, played by a made touch panel, over SSH against the touch test image (section 21.6) |
 | `make-throwaway-trust.sh` | Trust files whose private keys are deleted at once, for an image that must never take an update: `ci.sh`'s builds, a test on the Mac (section 19.4) |
 | `trust/` | The trust files of images built from this repository, and how to make them (`trust/README.md`, section 19.4) |
 | `wifi.env.example` | The form of the Wi-Fi file |
@@ -1643,4 +1644,26 @@ Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md
 - **Run, in the builder container, on the root of an older field image brought up to this recipe:** `postbuild10-check-variant` whole, and the features part of `postbuild20-check-supervisor` alone, against every planted fault of G1 to G4, the features' own, and the passes. All were caught, each by its own check. The device part of `pi-touch-bench.sh`: `find` against that image's Chromium, `flags` against a stand-in for systemd. `open` with a stand-in for `ssh`, and the probe page in Chromium on the Mac.
 - **Not run:** `test-guards.sh` as a whole; `pi-touch-bench.sh` on a Pi; everything about a touch panel.
 - **Found by CI's first build of a touch image:** `inspect-image.sh` stopped on every image without window mode, because it read the web window's units without asking whether they are there. So `web_window: n` (20.8) had never made a whole image. Fixed.
-- **Left out, for after step 4.5:** the touch flags and keys and their checks; the gestures played by a made touch device (G5); the restart of a page that something covers.
+- **Left out, for after step 4.5:** the touch flags and keys and their checks. The gestures played by a made touch device (G5) are in 21.6. The restart of a page that something covers is built and off (`apps/player-supervisor/README.md`, "The watchdog").
+
+### 21.6 The gestures by script (G5)
+
+`pi-touch-gestures.sh` plays lines 1 to 15 of the kiosk's escape list (`docs/wayfinding-kiosk-design.md` 9.2) on a bench Pi with the touch test image: it makes a touch panel through `/dev/uinput` over SSH, plays one line, says what must be seen, and asks you. It is for every change of the image or of Chromium after step 4.5, so that a gesture found closed stays closed. It finds no new gesture, and the list by hand on a real panel (G6) stays.
+
+- **What it needs is in the test image already:** Python and its standard library (17.1 names it for the web window's helpers), the kernel's `uinput` module, and the test user's `sudo`. No package, permission or recipe change. It refuses an image that does not list `touch-1`. No build of the image has the script, and the field image has no SSH.
+- **You give it five places** on the picture, in per cent, read from screenshots: the script knows nothing of the layout, which depends on the panel's size.
+- **The made panel has no key** on its node, so the key rule (14.8) leaves it alone, as it would a real panel with none.
+- **`--check`** plays every line against nothing and fails on what a panel cannot do (a finger down twice, one left down). `ci.sh` runs it.
+
+**What was run: in a container on a Mac, not on a device.** The root of the ordinary test image of 7 December 2026 (Chromium 156.0.8078.129, labwc 0.20.2, Python 3.13.5), with `touch-1` written into its feature list, on Docker's own kernel:
+
+| Tried | Seen |
+|---|---|
+| Line 1 of the script, whole, with the image's Python | The kernel made the panel and handed out its events; the panel was gone afterwards. The image's udev calls it a touch screen, not a device with keys |
+| The same class of the script under the image's labwc and Chromium, `--kiosk`, on a screen that is only in memory (no GPU, not all of the image's flags; the udev record that names the panel was written by hand, since no udev ran) | labwc took the panel. Chromium reported 10 touch points and a pointer of type `touch`, exactly where the finger was |
+| A hold of 2 seconds and a spread, on Chromium's own "This page is blocked" page | **A selection with its handle and a "Copy" menu, and the page zoomed.** Nothing in today's command line stops either where a page does not refuse it. On the player's page the page's own rules do; on Chromium's own pages nothing does |
+| A page that says every two seconds whether it is visible and has the focus | Untouched: visible, **no focus**. After the first touch: visible, focus. With a second page opened over it in the same browser: **hidden**, no focus |
+
+**What the last row suggests, and does not prove:** visibility may be the signal for the restart of a covered page, and the focus not, since a healthy kiosk had none until somebody touched it. It also means that the focus tells the journal that a visitor came (the plan's record 14.37 asks for that to be looked at). Line 20 on the device decides both. A cover by a window of its own was not tried.
+
+**Not run:** the script over SSH; anything on a Pi; any line on the player's own page.

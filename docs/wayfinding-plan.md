@@ -1538,3 +1538,17 @@ Line 20 of the kiosk's escape list asks whether the page's visibility or its foc
 **Nothing of a session is in it, with one thing to look at.** The two-run test (S4) compares these reports too, and fails when a fact is made to follow a session. Its presses are made events, which move no focus. If a real first touch gives the page the focus on the device, `player_page` is logged within ten seconds of that touch, once for each start of the browser. It stays in the device's own journal and memory and is sent nowhere. Line 20 shows whether this happens; if it does, `focused` must go, or be read otherwise, before a pilot.
 
 **Not verified.** Nothing ran on a device: whether either fact changes there is what line 20 will tell. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+### 14.39 Phase 4, step 4.6, before the panel test: the restart of a covered page, switched off, and the gestures by script (2026-12-23)
+
+What step 4.6 can have ready before a touch panel is on the desk. No decision of `docs/wayfinding-kiosk-design.md` changes, and no flag or policy key is anywhere: they wait for step 4.5.
+
+- **The restart of 8.11 is built and off** (`apps/player-supervisor/src/watchdog.ts`). `IN_FRONT_SIGNALS`, the list of what a page must say of itself to be in front, is empty, and `covered.test.ts` holds it empty. Line 20 of the escape list turns it on: whoever has its result puts the proved signal into that list and changes that test. Until then it is no control of T31.
+- **It follows 8.11:** only on a touch image, only after this load of the page has said "in front", two reports in a row 10 seconds apart, through the watchdog's own action, counted in its ladder. The second report counts from 9 seconds after the first, so that a timer a little early does not make it three.
+- **Two rules the note does not have**, both to restart less. In an update's trial a covered page is left alone until the trial is over: a visitor could otherwise fail an update by covering the page. And after a restart that did not come, the same load is asked for again only after the watchdog's 120 seconds.
+- **How a new load is known:** its first report says nothing of the page. That was so already, and is now relied on. Nothing changes in the page or in what it sends.
+- **A gap, for the residuals of step 4.7:** a page already covered when the supervisor itself restarts is not seen, since that supervisor never heard it say "in front". It stays covered until the browser next restarts, at the latest at 03:30.
+- **G5 is `infra/player-image/pi-touch-gestures.sh`.** The test image can make a touch device with what it has; nothing was added to it. What it plays, what it needs and what was seen in a container is in `infra/player-image/README.md`, 21.6.
+- **Two things seen in that container, for step 4.5 to confirm.** The page was visible and had no focus until the first touch; covered by a tab, it was hidden. So visibility looks like the signal and the focus does not, and `player_page` in the device's journal does show the first touch after each start of the browser, which 14.37 says must be settled before a pilot. And on Chromium's own pages a hold opened a "Copy" menu and a spread zoomed.
+
+**Not verified.** Nothing ran on a device or with a panel. No migration, grant, residual, allow-list entry, shortcut, dependency or image package.

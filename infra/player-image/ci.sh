@@ -176,6 +176,9 @@ bash -n "$here/pi-checks.sh" || fail "pi-checks.sh does not parse"
 # pi-touch-bench.sh tries flags on a bench Pi with a touch panel (README.md section 21): the same.
 bash -n "$here/pi-touch-bench.sh" || fail "pi-touch-bench.sh does not parse"
 "$here/pi-touch-bench.sh" --print-remote | bash -n || fail "the device part of pi-touch-bench.sh does not parse"
+# pi-touch-gestures.sh plays the escape list's gestures there (21.6). --check plays them against nothing.
+bash -n "$here/pi-touch-gestures.sh" || fail "pi-touch-gestures.sh does not parse"
+"$here/pi-touch-gestures.sh" --check || fail "pi-touch-gestures.sh plays something a touch panel cannot do"
 
 for variant in $variants; do
   df -h "$here" || true # the runner's free space, for a build that runs out of it

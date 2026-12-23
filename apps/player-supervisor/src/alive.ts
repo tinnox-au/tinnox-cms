@@ -8,8 +8,8 @@
 // seconds would fill the journal with lines that say nothing new.
 //
 // What the page of a touch image says of itself (AlivePageSchema) is kept in the same way, in
-// memory, with the time of the report that said it, and logged on a change only. Nothing acts on
-// it: the restart of a covered page is step 4.6 of docs/wayfinding-plan.md.
+// memory, with the time of the report that said it, and logged on a change only. The watchdog
+// hears it with the report, and restarts a covered page once a signal is proved (watchdog.ts).
 //
 // The release (docs/linux-player-update-design.md, section 7.1). A supervisor started by the
 // launcher knows its release's sequence (TINNOX_RELEASE_SEQUENCE), and the page sends the sequence
@@ -44,7 +44,7 @@ const SYSTEM_CLOCKS: AliveClocks = { now: () => new Date(), elapsed: () => perfo
 /** The last report of the page. */
 export class AliveTracker {
   readonly #clocks: AliveClocks;
-  #listener: (() => void) | null = null;
+  #listener: ((page: AlivePage | null) => void) | null = null;
   #last: { readonly state: AliveState; readonly at: string; readonly elapsed: number } | null =
     null;
 
@@ -54,15 +54,15 @@ export class AliveTracker {
     this.#clocks = clocks;
   }
 
-  /** Records a report; returns true when the state differs from the last one. */
-  record(state: AliveState): boolean {
+  /** Records a report, with what it said of the page; true when the state differs from the last. */
+  record(state: AliveState, page: AlivePage | null = null): boolean {
     const changed = this.#last?.state !== state;
     this.#last = {
       state,
       at: this.#clocks.now().toISOString(),
       elapsed: this.#clocks.elapsed(),
     };
-    this.#listener?.();
+    this.#listener?.(page);
     return changed;
   }
 
@@ -81,7 +81,7 @@ export class AliveTracker {
   }
 
   /** Calls `listener` at every report from now on (the watchdog); one listener at a time. */
-  onReport(listener: () => void): void {
+  onReport(listener: (page: AlivePage | null) => void): void {
     this.#listener = listener;
   }
 
@@ -147,10 +147,10 @@ export function aliveRoute(
         return OTHER_RELEASE;
       }
       // The state is one of a closed list of words, so it may be logged.
-      if (tracker.record(parsed.data.state)) log('player_state', { state: parsed.data.state });
-      const { page } = parsed.data;
+      const { state, page } = parsed.data;
+      if (tracker.record(state, page)) log('player_state', { state });
       if (page !== undefined && tracker.recordPage(page)) log('player_page', page);
-      options.onReport?.({ state: parsed.data.state, reason: parsed.data.reason ?? null });
+      options.onReport?.({ state, reason: parsed.data.reason ?? null });
       return { status: 200, json: {} };
     },
   };
