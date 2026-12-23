@@ -1181,12 +1181,15 @@ export interface WayfindingReachRequestV2 {
   readonly from: readonly string[];
   readonly profile: WayfindingProfileV2;
   readonly closed?: WayfindingClosuresV2 | undefined;
+  /** True: asks for the ways back instead, the places that have a route TO each of `from`. */
+  readonly towards?: boolean | undefined;
 }
 
 /**
  * For each start of `request.from`, in order, every public place the route finder gives a route
  * to, as indexes into `graph.places`: exactly the places `findWayfindingRouteV2` answers with a
- * route for the same profile and closures under the public audience, found with one walk of the
+ * route for the same profile and closures under the public audience (`towards`: every place it
+ * answers with a route from, to that start), found with one walk of the
  * network for each start instead of one search for each pair. The rules of whom a path or a
  * connector admits, and of a place's door, are the route finder's own functions; a property test
  * holds the two to the same answer.
@@ -1201,7 +1204,7 @@ export function wayfindingReachV2(
   if (!WayfindingGraphV2.is(graph)) {
     throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
   }
-  const { profile, closed } = request;
+  const { profile, closed, towards = false } = request;
   if (profile.kind === 'vehicle' && !(isFiniteNumber(profile.heightM) && profile.heightM > 0)) {
     throw new TypeError('a vehicle needs a height');
   }
@@ -1235,20 +1238,22 @@ export function wayfindingReachV2(
     };
     if (start.node !== null) visit(start.node);
     else {
+      // Off along the path as it is drawn; towards a start, in along it, so the ends change over.
       const { from, to } = item(graph.edges, start.edge);
-      visit(to);
-      if (pathAdmitsBackward(rules, start.edge)) visit(from);
+      visit(towards ? from : to);
+      if (pathAdmitsBackward(rules, start.edge)) visit(towards ? to : from);
     }
     for (let node = open.pop(); node !== undefined; node = open.pop()) {
       for (const link of item(graph.links, node)) {
         if (link.kind === 'path') {
           if (!pathAdmits(rules, link.edge)) continue;
-          if (link.forward || pathAdmitsBackward(rules, link.edge)) visit(link.to);
+          if (link.forward !== towards || pathAdmitsBackward(rules, link.edge)) visit(link.to);
           continue;
         }
         item(graph.connectors, link.connector).points.forEach((point, toPoint) => {
           if (toPoint === link.point) return;
-          if (rideAdmits(rules, link.connector, link.point, toPoint)) visit(point.node);
+          const [on, off] = towards ? [toPoint, link.point] : [link.point, toPoint];
+          if (rideAdmits(rules, link.connector, on, off)) visit(point.node);
         });
       }
     }
@@ -1257,12 +1262,14 @@ export function wayfindingReachV2(
       const back = pathAdmitsBackward(rules, end.edge);
       const { from, to } = item(graph.edges, end.edge);
       const arrives =
-        end.node !== null ? seen[end.node] === 1 : seen[from] === 1 || (back && seen[to] === 1);
+        end.node !== null
+          ? seen[end.node] === 1
+          : seen[towards ? to : from] === 1 || (back && seen[towards ? from : to] === 1);
       const alongOnePath =
         start.edge === end.edge &&
         start.node === null &&
         end.node === null &&
-        (end.alongM >= start.alongM || back);
+        ((towards ? start.alongM >= end.alongM : end.alongM >= start.alongM) || back);
       if (arrives || alongOnePath) reached.add(place);
     });
     return reached;

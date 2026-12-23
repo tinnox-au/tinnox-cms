@@ -61,7 +61,7 @@ afterAll(async () => {
 
 /**
  * An invented hall of two floors: the entrance and the cafe on the ground, the library above,
- * joined by a lift and by stairs, and a hidden office behind a hidden path and a hidden door.
+ * joined by a lift and by stairs, a car park at the end of a driveway, and a hidden office behind a hidden path and a hidden door.
  */
 function hall(): unknown {
   const fc = (features: unknown[]) => ({ type: 'FeatureCollection', features });
@@ -132,12 +132,36 @@ function hall(): unknown {
       place('cafe', 'G', 'cafe', 135.0004),
       place('Library', '1', 'library', 135.0004),
       place('office', 'G', 'room', 135.0006, 'hidden'),
+      feature('Point', [135.0002, -30.00021], {
+        ref: 'cars',
+        level: 'G',
+        kind: 'parking',
+        name: 'cars',
+        code: null,
+      }),
     ]),
     paths: fc([
       path('West', 'G', 135, 135.0002),
       path('east', 'G', 135.0002, 135.0004),
       path('upper', '1', 135.0002, 135.0004),
       path('back', 'G', 135.0004, 135.0006, 'hidden'),
+      // For vehicles alone, from the entrance.
+      feature(
+        'LineString',
+        [
+          [135, -30],
+          [135.0002, -30.0002],
+        ],
+        {
+          ref: 'drive',
+          level: 'G',
+          name: null,
+          modes: 'vehicle',
+          step_free: false,
+          oneway: 'no',
+          max_height_m: null,
+        },
+      ),
     ]),
     connectors: fc([connector('lift', 'lift', 135.0002), connector('stairs', 'stairs', 135.0002)]),
   };
@@ -285,7 +309,23 @@ describe('adding a closure', () => {
       startsAt: closure.startsAt,
       endsAt: closure.endsAt,
       cutOff: { walk: 0, stepFree: 1, vehicle: 0 },
+      noWayOut: { walk: 0, stepFree: 1, vehicle: 0 },
       confirmed: true,
+    });
+  });
+
+  it('judges a closure with the paths, too, that are closed already', async () => {
+    await added(h, { pathRefs: ['upper'], connectorRefs: [] });
+    expect((await audited())[0]?.detail).toMatchObject({ cutOff: { walk: 1 } });
+    await added(h, { pathRefs: ['east'], connectorRefs: [] });
+    expect((await audited())[0]?.detail).toMatchObject({ cutOff: { walk: 2 } });
+  });
+
+  it('counts what it takes from vehicles', async () => {
+    await added(h, { pathRefs: ['drive'], connectorRefs: [] });
+    expect((await audited())[0]?.detail).toMatchObject({
+      cutOff: { walk: 0, stepFree: 0, vehicle: 1 },
+      noWayOut: { walk: 0, stepFree: 0, vehicle: 1 },
     });
   });
 
@@ -324,6 +364,27 @@ describe('adding a closure', () => {
     const { id } = (await link.json()) as { id: string };
     await editor.fetch(ROUTES.wayfindingLinkRevoke(id), { method: 'POST' });
     expect((await list(h)).startRefs).toEqual(['cafe']);
+  });
+
+  it.each([
+    ['a screen’s place', (on: Hall) => createWayfindingApp(editor, on, { hereRef: 'cafe' })],
+    [
+      'a link’s start',
+      (on: Hall) =>
+        editor.fetch(ROUTES.wayfindingMapLinks(on.mapId), {
+          method: 'POST',
+          json: { label: 'Cafe table', startRef: 'cafe' },
+        }),
+    ],
+  ])('works out the add from %s as well as from the entrance', async (_, stand) => {
+    // From the entrance alone, closing the way to the cafe takes one place: the cafe.
+    const east = { pathRefs: ['east'], connectorRefs: [] };
+    expect((await clear((await added(h, east)).id)).status).toBe(200);
+    expect((await audited())[1]?.detail).toMatchObject({ cutOff: { walk: 1 } });
+    // Whoever stands in the cafe loses the entrance too.
+    await stand(h);
+    await added(h, east);
+    expect((await audited())[0]?.detail).toMatchObject({ cutOff: { walk: 2 } });
   });
 
   it('[B27.9] takes only what the published public map holds, a hidden path like one that never was', async () => {

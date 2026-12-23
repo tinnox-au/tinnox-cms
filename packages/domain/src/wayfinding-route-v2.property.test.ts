@@ -941,6 +941,25 @@ describe('findWayfindingRouteV2: properties', () => {
             ),
         );
         expect(reach).toEqual(routed);
+        // And the other way about: the places that have a route TO each of them.
+        const back = wayfindingReachV2(graph, {
+          from: refs,
+          profile: c.profile,
+          closed,
+          towards: true,
+        });
+        const indexes = refs.map((ref) => graph.placeIndex(ref));
+        expect(back).toEqual(
+          indexes.map(
+            (to) =>
+              new Set(
+                indexes.filter(
+                  (from, n) =>
+                    from !== undefined && to !== undefined && routed[n]?.has(to) === true,
+                ),
+              ),
+          ),
+        );
       }),
       { numRuns: 1000 },
     );

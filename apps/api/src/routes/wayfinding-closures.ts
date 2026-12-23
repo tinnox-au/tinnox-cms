@@ -206,16 +206,16 @@ function notConfirmed(effect: WayfindingClosureEffect | null): HttpError {
     'conflict',
     effect === null
       ? 'What this closure cuts off cannot be worked out for this map. Confirm it to close anyway.'
-      : 'With this closure, some places can no longer be reached. Check them and confirm it to close anyway.',
+      : 'With this closure, some places can no longer be reached, or have no way out any more. Check them and confirm it to close anyway.',
     { details: [{ path: 'confirmsCutOff', message: 'Confirm this to close anyway.' }] },
   );
 }
 
-/** The counts an audit row keeps of an effect: places no start reaches any more. */
-function cutOffCounts(effect: WayfindingClosureEffect | null) {
+/** The counts an audit row keeps of an effect: places nobody gets to, or out of, any more. */
+function countsOf(effect: WayfindingClosureEffect | null, what: 'cutOff' | 'noWayOut') {
   if (effect === null) return null;
   const of = (profile: 'walk' | 'step_free' | 'vehicle') =>
-    effect.losses.find((loss) => loss.profile === profile)?.cutOff.length ?? 0;
+    effect.losses.find((loss) => loss.profile === profile)?.[what].length ?? 0;
   return { walk: of('walk'), stepFree: of('step_free'), vehicle: of('vehicle') };
 }
 
@@ -370,7 +370,8 @@ export function registerWayfindingClosureRoutes(app: FastifyInstance, ctx: AppCo
                   reason: closure.reason,
                   startsAt: closure.startsAt,
                   endsAt: closure.endsAt,
-                  cutOff: cutOffCounts(effect),
+                  cutOff: countsOf(effect, 'cutOff'),
+                  noWayOut: countsOf(effect, 'noWayOut'),
                   confirmed: mustConfirm,
                 },
               },

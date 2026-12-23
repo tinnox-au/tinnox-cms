@@ -86,7 +86,14 @@ describe('what a closure cuts off', () => {
   it('a closed lift cuts the upper floor off without steps, and nothing on foot', () => {
     const effect = wayfindingClosureEffect(hall(), [], { connectors: ['lift'] });
     expect(effect?.starts).toEqual(['front', 'back']);
-    expect(loss(effect, 'walk')).toEqual({ profile: 'walk', served: 4, cutOff: [], from: [] });
+    expect(loss(effect, 'walk')).toEqual({
+      profile: 'walk',
+      served: 4,
+      cutOff: [],
+      from: [],
+      noWayOut: [],
+      outBy: [],
+    });
     expect(loss(effect, 'step_free')).toEqual({
       profile: 'step_free',
       served: 4,
@@ -94,6 +101,11 @@ describe('what a closure cuts off', () => {
       from: [
         { start: 'front', lost: 1 },
         { start: 'back', lost: 1 },
+      ],
+      noWayOut: ['library'],
+      outBy: [
+        { exit: 'front', lost: 1 },
+        { exit: 'back', lost: 1 },
       ],
     });
     expect(closureNeedsConfirmation(effect)).toBe(true);
@@ -116,7 +128,133 @@ describe('what a closure cuts off', () => {
         { start: 'back', lost: 3 },
         { start: 'front', lost: 1 },
       ],
+      // Whoever stands at an entrance is at a way out, so none is counted among the places.
+      noWayOut: [],
+      outBy: [{ exit: 'back', lost: 2 }],
     });
+  });
+
+  // One entrance; the library above is reached by an escalator up and left by another down.
+  const escalators = (screen = false) =>
+    buildWayfindingGraphV2(
+      checkedForTest(
+        mapV2({
+          levels: [levelV2('g', 0, box(-10, -10, 80, 10)), levelV2('l1', 1, box(-10, -10, 80, 10))],
+          places: [
+            placeV2('front', 'g', 'entrance', 'Front', [0, 1]),
+            placeV2('library', 'l1', 'library', 'Library', [40, 1]),
+            ...(screen ? [placeV2('screen', 'l1', 'kiosk', 'Screen', [30, 1])] : []),
+          ],
+          paths: [
+            pathV2(
+              'g',
+              [
+                [0, 0],
+                [20, 0],
+              ],
+              { ref: 'west' },
+            ),
+            pathV2(
+              'l1',
+              [
+                [20, 0],
+                [40, 0],
+              ],
+              { ref: 'upper' },
+            ),
+          ],
+          connectors: [
+            connectorV2(
+              'up',
+              'escalator',
+              [
+                ['g', [20, 0]],
+                ['l1', [20, 0]],
+              ],
+              { direction: 'forward' },
+            ),
+            connectorV2(
+              'down',
+              'escalator',
+              [
+                ['g', [20, 0]],
+                ['l1', [20, 0]],
+              ],
+              { direction: 'backward' },
+            ),
+          ],
+        }),
+      ),
+    );
+
+  it('counts the ways back too: with the only way down closed, nobody upstairs gets out', () => {
+    const effect = wayfindingClosureEffect(escalators(), [], { connectors: ['down'] });
+    expect(loss(effect, 'walk')).toEqual({
+      profile: 'walk',
+      served: 1,
+      cutOff: [],
+      from: [],
+      noWayOut: ['library'],
+      outBy: [{ exit: 'front', lost: 1 }],
+    });
+    expect(closureNeedsConfirmation(effect)).toBe(true);
+    // The way up alone: nobody new gets there, and whoever is there can leave.
+    const up = loss(wayfindingClosureEffect(escalators(), [], { connectors: ['up'] }), 'walk');
+    expect(up).toMatchObject({ cutOff: ['library'], noWayOut: [] });
+  });
+
+  it('takes an entrance for a way out, never a screen that stands upstairs', () => {
+    const effect = wayfindingClosureEffect(escalators(true), ['screen'], { connectors: ['down'] });
+    // Whoever stands at the screen has no way out either.
+    expect(loss(effect, 'walk')?.noWayOut).toEqual(['library', 'screen']);
+  });
+
+  it('needs the confirmation when places are lost from one start only', () => {
+    // The screen upstairs still reaches the library; the entrance does not.
+    const effect = wayfindingClosureEffect(escalators(true), ['screen'], { connectors: ['up'] });
+    expect(loss(effect, 'walk')).toMatchObject({
+      cutOff: [],
+      from: [{ start: 'front', lost: 1 }],
+      noWayOut: [],
+    });
+    expect(closureNeedsConfirmation(effect)).toBe(true);
+  });
+
+  it('counts vehicles: a closed driveway cuts the car park off for them alone', () => {
+    const graph = buildWayfindingGraphV2(
+      checkedForTest(
+        mapV2({
+          levels: [levelV2('g', 0, box(-10, -30, 80, 30))],
+          places: [
+            placeV2('gate', 'g', 'gate', 'Gate', [0, 1]),
+            placeV2('cars', 'g', 'parking', 'Car park', [40, 1]),
+          ],
+          paths: [
+            pathV2(
+              'g',
+              [
+                [0, 0],
+                [40, 0],
+              ],
+              { ref: 'drive', modes: 'vehicle', step_free: false },
+            ),
+            pathV2(
+              'g',
+              [
+                [0, 0],
+                [20, 20],
+                [40, 0],
+              ],
+              { ref: 'walkway' },
+            ),
+          ],
+        }),
+      ),
+    );
+    const effect = wayfindingClosureEffect(graph, [], { paths: ['drive'] });
+    expect(loss(effect, 'walk')).toMatchObject({ cutOff: [], from: [], noWayOut: [] });
+    expect(loss(effect, 'vehicle')).toMatchObject({ served: 1, cutOff: ['cars'] });
+    expect(closureNeedsConfirmation(effect)).toBe(true);
   });
 
   it('starts from the screens’ places too, and never counts a kiosk as a place to go', () => {
@@ -159,6 +297,37 @@ describe('what a closure cuts off', () => {
       ),
     );
     expect(wayfindingClosureEffect(graph, [], { paths: ['only'] })).toBeNull();
+  });
+
+  it('says it cannot say for a map of very many places and paths, however few its entrances', () => {
+    // 9,000 places beside 9,000 paths: finding each place's door is what takes the time there.
+    const graph = buildWayfindingGraphV2(
+      checkedForTest(
+        mapV2({
+          levels: [levelV2('g', 0, box(-10, -10, 420, 460))],
+          places: Array.from({ length: 9000 }, (_, n) =>
+            placeV2(`p${n}`, 'g', n === 0 ? 'entrance' : 'room', `Room ${n}`, [
+              (n % 400) + 0.5,
+              Math.floor(n / 400) + 0.5,
+            ]),
+          ),
+          paths: Array.from({ length: 9000 }, (_, n) => {
+            const [x, y] = [(n % 100) * 4, Math.floor(n / 100) * 5];
+            return pathV2(
+              'g',
+              [
+                [x, y],
+                [x + 4, y],
+              ],
+              { ref: `w${n}` },
+            );
+          }),
+        }),
+      ),
+    );
+    const began = performance.now();
+    expect(wayfindingClosureEffect(graph, [], { paths: ['w1'] })).toBeNull();
+    expect(performance.now() - began).toBeLessThan(500);
   });
 
   it('leaves out a way of travelling the map does not serve', () => {

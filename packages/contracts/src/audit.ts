@@ -893,6 +893,12 @@ export interface AuditEventShapes {
         readonly stepFree: number;
         readonly vehicle: number;
       } | null;
+      /** The public places with no way out to an entrance any more, counted as `cutOff` is. */
+      readonly noWayOut: {
+        readonly walk: number;
+        readonly stepFree: number;
+        readonly vehicle: number;
+      } | null;
       readonly confirmed: boolean;
     };
   };
