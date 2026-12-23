@@ -29,7 +29,7 @@
     "25-licence-journey.spec.ts": 3,
     "26-wayfinding-portal.spec.ts": 3,
     "27-wayfinding-journey.spec.ts": 5,
-    "28-wayfinding-screen.spec.ts": 4
+    "28-wayfinding-screen.spec.ts": 5
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,
