@@ -588,6 +588,15 @@ describe('POST /map/v1/open: the lookup, the read and the kept document', () => 
             [link.mapId],
           ),
       ],
+      [
+        'deleted',
+        (link) =>
+          inOrg(watched, org, 'UPDATE wayfinding_map SET deleted_at = now() WHERE id = $1', [
+            link.mapId,
+          ]),
+      ],
+      // Last: the links made before it would stop answering too.
+      ['switched off', () => switchWayfinding(org, false)],
     ];
     const refused: string[] = [];
     for (const [what, change] of cases) {
@@ -604,6 +613,7 @@ describe('POST /map/v1/open: the lookup, the read and the kept document', () => 
       hold.release();
       expect(await wholeAnswer(await pending), what).toEqual(reference);
     }
+    await switchWayfinding(org, true);
     // Not counted, either: the opens were not answered.
     await writeMapCounts(watched);
     const counted = (await countsOf(watched, org)).map((row) => row.link_id);

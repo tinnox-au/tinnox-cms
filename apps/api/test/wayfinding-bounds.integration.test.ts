@@ -139,7 +139,7 @@ describe('a version’s document', () => {
 });
 
 describe('a screen’s map file', () => {
-  it('[B28.3] reads the public document from the database once, however often the file is fetched, and still checks the address every time', async () => {
+  it('reads the public document from the database once, however often the file is fetched, and still checks the address every time', async () => {
     const { org, owner } = await organisation('Wayfinding map file cost');
     const map = await publishedWayfindingMap(owner);
     const app = await createWayfindingApp(owner, map);
