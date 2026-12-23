@@ -1,4 +1,4 @@
-import type { WayfindingPlaceKindV2 } from '@tinnox/contracts';
+import { WAYFINDING_EMERGENCY_KINDS, type WayfindingPlaceKindV2 } from '@tinnox/contracts';
 
 // What the map puts at each place, decided without the DOM so it is unit-tested in Node:
 // a shop's badge (a logo, or the name's initials) with its name under it, or an amenity's dark
@@ -67,10 +67,10 @@ export const AMENITY_SYMBOLS: Readonly<Partial<Record<WayfindingPlaceKindV2, Ame
   escalator: symbol(null, ESCALATOR),
   information: symbol(null, INFORMATION, AMENITY_ZOOM, true),
   atm: symbol('ATM', null),
-  aed: symbol('AED', null),
-  first_aid: symbol(null, CROSS),
+  aed: symbol('AED', null, 0, true),
+  first_aid: symbol(null, CROSS, 0, true),
   entrance: symbol(null, ENTRANCE, AMENITY_ZOOM, true),
-  assembly_point: symbol('AP', null, AMENITY_ZOOM, true),
+  assembly_point: symbol('AP', null, 0, true),
   parking: symbol('P', null, SPACE_ZOOM),
   accessible_parking: symbol(null, WHEELCHAIR, SPACE_ZOOM),
   gate: symbol('Gate', null, AMENITY_ZOOM - 1, true),
@@ -179,10 +179,10 @@ export function nameFits(label: MeasuredLabel, roomHeightPx: number): boolean {
  * the other shows on zooming in, when they come apart. A kind not listed comes after these.
  */
 export const AMENITY_PRIORITY: readonly WayfindingPlaceKindV2[] = [
+  // Never hidden by another: `placeSigns` parts these first (docs/wayfinding-plan.md 14.45).
+  ...WAYFINDING_EMERGENCY_KINDS,
   'information',
   'entrance',
-  'first_aid',
-  'aed',
   'lift',
   'escalator',
   'stairs',
@@ -192,7 +192,6 @@ export const AMENITY_PRIORITY: readonly WayfindingPlaceKindV2[] = [
   'gate',
   'dock',
   'weighbridge',
-  'assembly_point',
   'accessible_parking',
   'parking',
 ];
@@ -218,10 +217,15 @@ export function amenityRank(kind: WayfindingPlaceKindV2, marked: boolean): numbe
 /**
  * The symbols to hide so that none overlaps another: taken by rank (then by id, so the answer
  * never depends on the order given), each kept unless it is within `gapPx` of one already kept.
+ * `signs` are the emergency symbols, which stand already.
  */
-export function declutter(spots: readonly Spot[], gapPx = SYMBOL_GAP_PX): Set<string> {
+export function declutter(
+  spots: readonly Spot[],
+  gapPx = SYMBOL_GAP_PX,
+  signs: readonly Spot[] = [],
+): Set<string> {
   const hidden = new Set<string>();
-  const kept: Spot[] = [];
+  const kept: Spot[] = [...signs];
   const ordered = [...spots].sort(
     (a, b) => a.rank - b.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
@@ -233,6 +237,54 @@ export function declutter(spots: readonly Spot[], gapPx = SYMBOL_GAP_PX): Set<st
     }
   }
   return hidden;
+}
+
+/** Emergency symbols keep this far apart, centre to centre: "AED" is the widest, 40 px. */
+export const SIGN_GAP_PX = 44;
+/** The most a symbol is moved off its place, in pixels, before it waits for a closer zoom. */
+const SIGN_MOVE_PX = 48;
+
+/**
+ * Where the emergency symbols stand: each at its own place, or as little beside it as keeps it
+ * off the ones before it (by rank) and off `others`, the start's and the destination's marks.
+ * One with no such spot near by (dozens on one screen of a campus) is left out of the answer: it
+ * shows on zooming in, when they come apart.
+ */
+export function placeSigns(signs: readonly Spot[], others: readonly Spot[] = []): readonly Spot[] {
+  const kept: Spot[] = [];
+  const ordered = [...signs].sort(
+    (a, b) => a.rank - b.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  const moves = [0, SIGN_MOVE_PX / 2, SIGN_MOVE_PX].flatMap((far) =>
+    Array.from({ length: far === 0 ? 1 : 16 }, (_, n) => [
+      far * Math.cos((n * Math.PI) / 8),
+      far * Math.sin((n * Math.PI) / 8),
+    ]),
+  );
+  for (const sign of ordered) {
+    const free = moves
+      .map(([dx = 0, dy = 0]) => ({ ...sign, x: sign.x + dx, y: sign.y + dy }))
+      .find((spot) =>
+        [...others, ...kept].every(
+          (other) =>
+            other.id === sign.id || Math.hypot(other.x - spot.x, other.y - spot.y) >= SIGN_GAP_PX,
+        ),
+      );
+    if (free !== undefined) kept.push(free);
+  }
+  return kept;
+}
+
+/** What a drawn label covers, in pixels of the map. */
+export interface LabelBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export function boxesMeet(a: LabelBox, b: LabelBox): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 /** A tap this close to a marker's middle, in pixels, is a tap on it (a 44 px target). */
@@ -270,5 +322,6 @@ export function spotAt(
 export function amenityDetail(symbol: AmenitySymbol, zoom: number, marked: boolean): LabelDetail {
   if (marked) return 'full';
   if (zoom < symbol.minZoom) return 'none';
-  return symbol.named && zoom >= NAME_ZOOM_AMENITY ? 'full' : 'badge';
+  // An emergency symbol, which shows at every zoom, has its name at every zoom as well.
+  return symbol.named && (symbol.minZoom === 0 || zoom >= NAME_ZOOM_AMENITY) ? 'full' : 'badge';
 }

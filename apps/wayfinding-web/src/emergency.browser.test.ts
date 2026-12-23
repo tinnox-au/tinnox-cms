@@ -86,3 +86,72 @@ describe('a map with no emergency place has the pickers it had', () => {
     expect(await digest(written(picker('start')) + written(picker('destination')))).toBe(before);
   });
 });
+
+describe('a visitor who looks for a defibrillator or first aid', () => {
+  const shown = (el: Element | null): boolean => el !== null && !(el as HTMLElement).hidden;
+  const text = (id: string): string => document.getElementById(id)?.textContent ?? '';
+  const press = (kind: string): void =>
+    document.querySelector<HTMLButtonElement>(`[data-nearest="${kind}"]`)?.click();
+  const choose = (which: 'start' | 'destination', words: string): void => {
+    const box = picker(which).querySelector<HTMLInputElement>('input[type="search"]');
+    if (box === null) throw new Error('no search');
+    box.value = words;
+    box.dispatchEvent(new Event('input'));
+    picker(which).querySelector<HTMLButtonElement>('button.place[data-ref]')?.click();
+  };
+
+  it('finds them first, under a plain heading, with what to do in an emergency', async () => {
+    await open(centre(true));
+    const block = picker('destination').querySelector('.emergency');
+    expect(block?.querySelector('h3')?.textContent).toBe('Emergency and first aid');
+    expect(block?.textContent).toContain('In an emergency, call 000. This map may be out of date.');
+    await vi.waitFor(() => {
+      expect(
+        [...(block?.querySelectorAll('li .place-name') ?? [])].map((el) => el.textContent),
+      ).toEqual(['Defibrillator (AED)', 'First Aid']);
+    });
+    // Before every category and every other group, and in no other.
+    const headings = [...picker('destination').querySelectorAll('h3, summary')].map(
+      (el) => el.textContent,
+    );
+    expect(headings.slice(0, 3)).toEqual([
+      'Emergency and first aid',
+      'On this map (2)',
+      'Or browse by type',
+    ]);
+    expect(headings.filter((words) => /emergency/i.test(words))).toHaveLength(1);
+    // Where are you: the same group first, with nothing to press for the nearest.
+    expect(picker('start').querySelector('summary')?.textContent).toBe(
+      'Emergency and first aid (2)',
+    );
+    expect(picker('start').querySelector('[data-nearest]')).toBeNull();
+  });
+
+  it('gets the way to the nearest with one press, once the page knows where they are', async () => {
+    await open(centre(true));
+    press('aed');
+    // Asked for where they are, and nothing else.
+    expect(shown(picker('start'))).toBe(true);
+    expect(text('destination-name')).toBe('Nearest defibrillator');
+    choose('start', 'Information Desk');
+    expect(text('status')).toBe('Nearest defibrillator: Defibrillator (AED)');
+    expect(text('emergency-call')).toBe('In an emergency, call 000.');
+    expect(document.querySelectorAll('#steps .step').length).toBeGreaterThan(0);
+    // From here on it is one press: the start is known.
+    document.getElementById('destination-field')?.click();
+    press('first_aid');
+    expect(text('status')).toBe('Nearest first aid: First Aid');
+    expect(shown(picker('destination'))).toBe(false);
+  });
+
+  it('finds the defibrillator by "defib", and is told to call 000 on the way to it', async () => {
+    await open(centre(true));
+    choose('start', 'Information Desk');
+    choose('destination', 'defib');
+    expect(text('status')).toBe('Route to Defibrillator (AED)');
+    expect(shown(document.getElementById('emergency-call'))).toBe(true);
+    document.getElementById('destination-field')?.click();
+    choose('destination', 'Teal');
+    expect(shown(document.getElementById('emergency-call'))).toBe(false);
+  });
+});

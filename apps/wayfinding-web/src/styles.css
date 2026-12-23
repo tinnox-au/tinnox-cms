@@ -30,6 +30,8 @@
   --fault-bg: #fde7e6;
   --fault-fg: #5c0b06;
   --focus: #b35c00;
+  /* White on it is 5:1 or more, and it is 3:1 or more against --bg, in both palettes. */
+  --emergency: #14532d;
   --shadow: rgb(20 30 50 / 0.12);
   /* Not the route's blue: the dot sits on the route and must stand out from it. */
   --dot: #111111;
@@ -63,6 +65,7 @@
     --fault-bg: #3d1210;
     --fault-fg: #ffd2cd;
     --focus: #ffb35c;
+    --emergency: #1b7f45;
     --shadow: rgb(0 0 0 / 0.5);
     --dot-stale: #8a8a8a;
     --label-bg: rgb(16 18 20 / 0.9);
@@ -728,6 +731,44 @@ button:disabled {
 .category-list {
   display: grid;
   gap: 0.5rem;
+}
+
+/* The emergency places: their words say what they are, and the edge finds the eye. */
+.emergency {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 2px solid var(--emergency);
+  border-radius: 0.875rem;
+}
+
+.emergency .picker-subheading {
+  margin-top: 0;
+  color: var(--fg);
+}
+
+.emergency-note,
+.emergency-call {
+  margin: 0 0 0.625rem;
+  font-weight: 600;
+}
+
+.emergency-call {
+  margin: 0.25rem 0 0;
+}
+
+.emergency-nearest {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.place--emergency {
+  align-items: center;
+  justify-content: center;
+  border-color: var(--emergency);
+  background: var(--emergency);
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .category summary {

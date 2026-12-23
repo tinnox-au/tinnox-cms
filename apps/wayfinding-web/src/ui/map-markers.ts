@@ -1,4 +1,9 @@
-import type { WayfindingCategoryV2, WayfindingPlaceKindV2 } from '@tinnox/contracts';
+import {
+  isWayfindingEmergencyKind,
+  wayfindingEmergencyLabel,
+  type WayfindingCategoryV2,
+  type WayfindingPlaceKindV2,
+} from '@tinnox/contracts';
 import type { IControl, Map as MapLibreMap } from 'maplibre-gl';
 import type { CategoryColours } from '../core/categories.ts';
 import {
@@ -106,6 +111,7 @@ export function placeMarker(place: PlaceFields): PlaceMarker {
     else symbol.textContent = amenity.text;
     symbol.classList.toggle('is-long', (amenity.text ?? '').length > 2);
     root = el('div', { className: `map-amenity map-amenity--${place.kind}` }, [symbol, name]);
+    root.classList.toggle('is-emergency', isWayfindingEmergencyKind(place.kind));
   } else {
     const badge = el('span', { className: 'map-shop__badge' }, [
       badgeContent(place.name, place.logo),
@@ -115,7 +121,8 @@ export function placeMarker(place: PlaceFields): PlaceMarker {
     root.classList.toggle('is-major', category === 'major');
   }
   root.setAttribute('role', 'img');
-  root.setAttribute('aria-label', place.name);
+  const what = wayfindingEmergencyLabel(place);
+  root.setAttribute('aria-label', what === null ? place.name : `${place.name}, ${what}`);
   root.title = place.name;
   return {
     element: root,

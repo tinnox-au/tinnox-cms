@@ -113,6 +113,7 @@ describe('categories', () => {
   it('groups the places plainly, leaving out a group with none, in a fixed order', () => {
     const groups = categoryGroups(PLACES);
     expect(groups.map((group) => group.heading)).toEqual([
+      'Emergency and first aid',
       'Shops and food',
       'Toilets',
       'Lifts, stairs and entrances',
@@ -122,7 +123,9 @@ describe('categories', () => {
       'Gates, docks and weighbridges',
     ]);
     expect(groups.reduce((sum, group) => sum + group.places.length, 0)).toBe(PLACES.length);
-    const shops = groups[0];
+    // Defibrillators, then first aid, then where to assemble, whatever their names.
+    expect(groups[0]?.places.map((place) => place.kind)).toEqual(['aed', 'first_aid']);
+    const shops = groups[1];
     expect(shops?.places.every((place) => ['shop', 'food', 'cafe'].includes(place.kind))).toBe(
       true,
     );
