@@ -119,7 +119,7 @@ Going back to try-out would let a customer get five screens of free signage for 
 
 - The database holds "one per organisation" with a unique index. The staff tool holds "only in try-out" and says why when it refuses.
 - A trial for an organisation whose licence has ended (to win a customer back) is a normal licence with the reason `pilot` or `staff_exception`.
-- An organisation in try-out with a licence that starts later may have a trial until that licence starts. This is useful: "the contract starts on 1 February, set up the screens now".
+- An organisation in try-out with a licence that starts later may have a trial meanwhile. This is useful: "the contract starts on 1 February, set up the screens now". The trial counts to its own last day, so when the licence starts before that, the two add up; `licence-end --until <the day before the licence's first day>` on the trial prevents it.
 
 **Voiding (shared decision 2, DECIDED by Michael, 2026-12-18 ("Approve all"): "only a licence that was never used may be voided; after first use, staff end it with `--now`").** Today `licence-end --void` accepts any licence that is not void yet, started or not (`plannedEnd`, `scripts/lib/provision.ts`). Voiding a trial that was used would free its one-trial slot and return the organisation to try-out, where screens are never held. The decision closes that for every licence.
 
