@@ -1237,3 +1237,29 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 **Still not verified.** Nothing here ran on a device: B28.4's checks on the Pi 5 wait for a device release that carries a map (section 14.22, step 3.5). The race tests set two requests against each other; three at once were not tried.
 
 **Review.** Fable 5.2, 23 December 2026, by reading the pull request; it ran nothing. No Critical, High, Medium or Low. Read: the control's row and its six parts in the register; the threat model's section 25 and the changed rows; every new mutation's change, the file it edits and the tests it names (28, each aimed at one promise: the guard trigger, the row's write, each lock, each judgement of a save and of a push, each header of the player's file route, each of the player's checks, text as text, the read of a map's screens); the frame of the race tests and their table of changes; the cross-organisation test's real push in place of the planted rows; and the player's fix (`WayfindingAppView.drawn`, asked after the item is ready). Found sound: no residual, allow-list entry, migration or grant was added; the one behaviour the race tests describe that is not a lock (a save reads the link without locking it) cannot put a revoked link's code on a screen, because the push locks and judges the link itself, and is written into the control's limits; it goes to Michael as a described limit, not as a residual. Not read line by line: each of the 20 race cases' bodies and the changed player tests. Unverified: the mutation runs themselves (recorded by the session), the whole integration suite and the end-to-end suite, which CI runs.
+
+### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
+
+**Why now.** The touch kiosk needs two facts from the manifest: how long a visitor may be idle, and the size of the panel. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. After 0.10.0 the same two facts would need manifest version 8, a new stored-state level and one more device release.
+
+**The order this sets.** This change first, then the run sheet (279), then release 0.10.0 (281); Michael builds and signs 0.10.0; then 0.11.0 (282). 0.10.0 must not be built before this is on `main`.
+
+**The change.** `ManifestWayfindingItemSchema` takes an optional strict object `touch`: `idleSeconds`, 30 to 180, and `panelDiagonalMm`, 250 to 3000 or null, whole numbers, both required when the object is there. Absent means that touch is off. Nothing writes it: the app's settings, the routes, the push, the portal and the visitor's session are steps 4.2 to 4.4. The player reads it and ignores it.
+
+**What copies or compares the item field by field.** Three places in `packages/domain` do, and each would have lost the object with no error, since an optional field that is missing is no type error. So all three know it now:
+
+| Place | Without the change | Now |
+|---|---|---|
+| The planner (`playlist.ts`), from the app's row to the draft | A setting written by step 4.4 would not reach the draft | Copied when the row resolved to one; no row does today |
+| `buildManifest` (`manifest.ts`), from the draft to the manifest | It would not reach the manifest | Copied when it is there; no key is written when it is not, so an item without it has the same keys in the same order as before |
+| `firstDraftManifestDifference` (`push.ts`) | Switching touch on or off, or changing the idle time, would show no changes waiting | A field of its own, `touch`, in the comparison |
+
+The player's `MapScreens` names the settings that decide what is drawn and leaves `touch` out on purpose: the screen is the same.
+
+**The pins.** `writes-2-reads-1-2-3/` holds this schema, so it was written again, on purpose. It belongs to no release that shipped (0.9.0's folder is `writes-2-reads-1-2/`, unchanged). Compared as data with the folder on `main`: `records.txt` is equal once the property `touch` is taken out of the version 7 item in the active and in the staging record; `recordProbes.txt` is equal once the one new record, `v7touch`, is taken out of each; the other eight files did not change. The level stays 3 and its meaning is that of the first release that ships it.
+
+**Who could already hold version 7.** Production is not deployed. The released device players store versions 1 to 6. The test site's browser player was deployed after pull request 270 and reads version 7: what it stored has no `touch` and stays right, and a tab left open there would refuse a manifest that has one until it is reloaded. Nothing writes one.
+
+**Tests.** The object's bounds and near misses, and an item given back byte for byte with it and without it (`manifest-v7.test.ts`); the three places above (`wayfinding-screen.test.ts`); the device's and the browser's stores keep it over a restart (`file-state-store.test.ts`, `idb-store.contract.test.ts`); the same screen with it and without it, worked out once (`maps.test.ts`) and drawn in Chromium (`wayfinding-presenter.browser.test.ts`); and a stored manifest of versions 1 to 6 is read exactly as release 0.9.0 reads it, held against 0.9.0's own pins (`state-level.test.ts`). No migration, grant, residual, allow-list entry or dependency.
+
+**Not verified.** Nothing here ran on a device. The review of record is Fable's, with 0.11.0's (pull request 282), because this is the stored format.
