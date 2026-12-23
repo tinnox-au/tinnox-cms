@@ -110,14 +110,15 @@ export function playerSoftwareText(player: PlayerSoftware): string {
 /**
  * What brings a player that is too old for its content up to date. A Linux device installs only
  * a release that staff offer it, in its own window (docs/linux-player-update-design.md 5.3 and
- * 14.1), so the sentence says "normally". Without a known kind it says only what is true of both.
+ * 14.1), so the sentence says "normally"; a new kind of content takes a device two releases
+ * (7.3), so one update may not be enough. Without a known kind it says only what is true of both.
  */
 export function updateAdvice(player: PlayerSoftware | null): string {
   switch (player?.kind) {
     case 'browser':
       return 'Reload the player page on the screen to update it.';
     case 'device':
-      return 'A Linux device normally updates by itself in its update window (02:00 to 05:00 at the screen, unless it was set up with another), once TINNOX offers it the newer release. It shows the new content after that.';
+      return "A Linux device normally updates by itself in its update window (02:00 to 05:00 in the device's time zone, unless another window was set), once TINNOX offers it a release that can show this content. It may take more than one update before the content shows.";
     case 'unknown':
     case undefined:
       return 'The screen shows the new content once its player is updated.';

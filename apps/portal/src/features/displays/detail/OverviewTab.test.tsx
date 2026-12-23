@@ -91,6 +91,10 @@ describe('OverviewTab', () => {
   ])('says which player last reported: %s', async (_name, playerSoftware, text) => {
     const screen = await renderTab({ playerSoftware });
     await expect.element(screen.getByTestId('status-player')).toHaveTextContent(text);
+    // The last report is not old here, so nothing is said about its age.
+    await expect
+      .element(screen.getByTestId('status-player'))
+      .not.toMatchTextContent(/last report|another version/);
   });
 
   it('says that no version was reported, apart from one that is no longer kept', async () => {
@@ -129,7 +133,7 @@ describe('OverviewTab', () => {
     [
       'a Linux device',
       { kind: 'device', version: '0.10.0', release: 13 },
-      'This player is older than these settings. A Linux device normally updates by itself in its update window (02:00 to 05:00 at the screen, unless it was set up with another), once TINNOX offers it the newer release. It shows the new content after that.',
+      "This player is older than these settings. A Linux device normally updates by itself in its update window (02:00 to 05:00 in the device's time zone, unless another window was set), once TINNOX offers it a release that can show this content. It may take more than one update before the content shows.",
     ],
     [
       'a player it cannot tell',

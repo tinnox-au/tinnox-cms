@@ -399,7 +399,19 @@ describe('dashboard numbers, status of every display, audit filters', () => {
     // A new player on the same screen: the old one's version is not shown for it.
     const second = await pairPlayer(t, operator, screen.id);
     expect((await reported(operator)).playerSoftware).toBeNull();
-    await report(second, 1, 'player-web/0.9.0');
+    // Nor once the new one has reported, within 10 s of the old one's last report: the history
+    // does not keep that report, and its newest row is still the old player's.
+    const early = await heartbeat(second, screen.id, 1, {
+      player: { version: 'player-web/0.9.0', storagePersisted: null, online: true },
+    });
+    expect(early.status).toBe(200);
+    const soon = await reported(operator);
+    expect(soon.playerSoftware).toBeNull();
+    expect(JSON.parse(soon.text)).toMatchObject({
+      registrationId: second.registrationId,
+      lastHeartbeatAt: expect.any(String) as string,
+    });
+    await report(second, 2, 'player-web/0.9.0');
     expect((await reported(operator)).playerSoftware).toEqual(browser);
     const others = (await statuses(operator)).filter((view) => view.displayId !== screen.id);
     expect(others.map((view) => view.playerSoftware)).toEqual([null]);
