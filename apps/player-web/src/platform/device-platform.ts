@@ -231,6 +231,7 @@ class DeviceStorage implements PlayerStorage {
  * What the page says of itself in its reports, on a touch image only (AlivePageSchema): null until
  * the image has said that it takes touch, and always on one that does not. Read when a report is
  * sent, so that no touch, and no change a touch makes, sends anything or moves a report.
+ * A load's first report never has it: the supervisor's watchdog knows a new load by that.
  */
 export function touchImageFacts(web: PlatformWeb): () => AlivePage | null {
   let touch: boolean | null = null;

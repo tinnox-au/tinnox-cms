@@ -55,8 +55,10 @@ export const ALIVE_SEQUENCE_MAX = 999_999_999_999_999;
  * What the page of a touch image says of itself (CMS-118; docs/wayfinding-kiosk-design.md 8.11):
  * facts of the browser, side by side, and no judgement of whether the page is in front, since
  * which of them changes when something covers the page is not known yet (line 20 of the note's
- * escape list). Nothing acts on them. Read when a report is sent and at no touch, and nothing of
- * a visitor: the kind of the last pointer would say that somebody had touched the screen.
+ * escape list). The supervisor's watchdog acts on those in its IN_FRONT_SIGNALS, which is empty
+ * until then. Read when a report is sent and at no touch. The kind of the last pointer is left out:
+ * it would say that somebody had touched the screen. `focused` very probably says so too, once for
+ * each start of the browser, and goes before a pilot (docs/wayfinding-plan.md, 14.39).
  */
 export const AlivePageSchema = z
   .object({
@@ -79,7 +81,8 @@ export type AlivePage = z.infer<typeof AlivePageSchema>;
  * - `reason`: why an `idle` page shows nothing, for the trial's table of healthy states. Only
  *   with `idle`;
  * - `page`: from a touch image only. A supervisor of an older release refuses a report that has
- *   it (400), and the page then leaves it out (device-platform.ts).
+ *   it (400), and the page then leaves it out (device-platform.ts). The first report of a load has
+ *   none, and the watchdog takes a report without it for a new load.
  */
 export const AliveRequestSchema = z
   .object({

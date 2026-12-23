@@ -461,7 +461,7 @@ const TOO_LARGE_AT_1920 = 56;
 const TOO_LARGE_AT_3840 = 2 * TOO_LARGE_AT_1920;
 
 /** What to measure, beside the size (points K3 and section 7.1). */
-export const PANEL_HINT = `Measure the picture from corner to corner, without the frame. On a 16:9 screen, ${String(SMALLEST_PORTRAIT)} inches or more is supported upright (portrait), and ${String(SMALLEST_LANDSCAPE)} inches or more in landscape. The panel must be under ${String(TOO_LARGE_AT_1920)} inches at 1920 × 1080 pixels, and under ${String(TOO_LARGE_AT_3840)} inches at 3840 × 2160; with fewer pixels, smaller still.`;
+export const PANEL_HINT = `Measure the picture from corner to corner, without the frame. On a 16:9 screen, ${String(SMALLEST_PORTRAIT)} inches or more is supported upright (portrait), and ${String(SMALLEST_LANDSCAPE)} inches or more in landscape. The panel must be under ${String(TOO_LARGE_AT_1920)} inches at 1920 × 1080 pixels, and under ${String(TOO_LARGE_AT_3840)} inches at 3840 × 2160; with fewer pixels, smaller still. Use a panel of 1920 × 1080 pixels or more: at 1280 × 720 in landscape, some sizes near 27 inches take no touch.`;
 
 /** The mounting rule of section 7.3. */
 export const LOWER_EDGE_HINT =

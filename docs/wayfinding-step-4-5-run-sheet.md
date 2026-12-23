@@ -34,7 +34,7 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 | | For |
 | --- | --- |
 | The Pi 5, its power supply, a 64 GB card or larger | Both |
-| The touch panel, its HDMI and USB cables. Any other touch panels, monitors and televisions at hand, for the sizes | Both |
+| The touch panel, of 1920 × 1080 pixels or more (at 1280 × 720 in landscape, 26.4 to 28.0 inches takes no touch), its HDMI and USB cables. Any other touch panels, monitors and televisions at hand, for the sizes | Both |
 | The Mac with this repository and Docker, on the same network as the Pi | Both |
 | A tape measure, a phone camera | Both |
 | A glove, a pen, a cloth, some water | A |
@@ -436,5 +436,5 @@ Mounting (line 35): lower edge \_\_\_\_ mm · keyboard \_\_\_\_ mm · list \_\_\
 
 1. Copy the record into `docs/wayfinding-plan.md` as step 4.5's, with the screenshots' findings in words. Photographs of people stay out.
 2. Step 4.6 puts the flags and keys that worked into the image, with their build checks, and lets a field image say that it is a touch image. Until then no field image does.
-3. Left for 4.6 on purpose: the script that plays lines 1 to 15 with a made touch device, and the restart of a covered page. Both need this sitting's answers.
+3. Two things are built and wait for this sitting (the plan's record 14.39). The script that plays lines 1 to 15 with a made touch panel, `infra/player-image/pi-touch-gestures.sh`, has not been run on a Pi: run it after sitting B, and compare what it shows with what your finger showed. The restart of a covered page is switched off until line 20 has proved a signal and the conditions of that record are met.
 4. Take the card out and keep it with its label, or flash the ordinary image over it. Remove the test screen from the portal.

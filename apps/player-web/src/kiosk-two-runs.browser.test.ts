@@ -2,7 +2,8 @@
 // leaves the page. The whole player runs twice on the same scripted time: once with a visitor who
 // types marker letters and picks a marker place, once with nobody there. Every request, every
 // write to a store and every console line of the two runs must be the same, with the time each
-// was made, and so must the document and the names of the globals after it; only a fault may add
+// was made, and so must the addresses the browser loaded by itself (a picture, a style), the
+// document and the names of the globals after it; only a fault may add
 // one fixed error entry. Once for each way a session ends, on the browser's platform and on the
 // device's, whose store writes are requests to the supervisor.
 //
@@ -94,6 +95,12 @@ const settle = async (): Promise<void> => {
   }
 };
 
+/** What the browser itself says it loaded, bound before the fake clock replaces `performance`. */
+const entries = performance.getEntriesByType.bind(performance);
+const loads = (): string[] => entries('resource').map(({ name }) => name);
+// The browser keeps 250 by itself, and the test's own modules are among them.
+performance.setResourceTimingBufferSize(10_000);
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -115,6 +122,7 @@ function markedMap(): Promise<TestMap> {
 async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   // The test frame's own body holds blank lines, which only the first run would see.
   document.body.replaceChildren();
+  const loadedBefore = loads().length;
   const said: Said[] = [];
   const said_ = (what: string, body: unknown): void => {
     said.push({ at: Date.now() - START, what, body });
@@ -411,11 +419,18 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     history.state,
     document.title,
     state.errors,
+    loads().slice(loadedBefore),
   ]);
   await app.reset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  // The list of loads still grows: a full one would hide a load.
+  const probe = `/two-runs-probe-${crypto.randomUUID()}`;
+  new Image().src = probe;
+  await vi.waitFor(() => {
+    expect(loads().at(-1)).toContain(probe);
+  });
   document.body.replaceChildren();
   return { said, seen, left, kept };
 }
