@@ -24,7 +24,7 @@ import {
  * it as any known name. The image batch that brings the feature sets the flag to false.
  *
  * `imageOnly`: the name is one an image lists and a release never needs (the two web features of
- * CMS-18, docs/portal-v2/stage-c-web-pages.md 3.5): a release that named one would be skipped
+ * CMS-18, docs/portal-v2/stage-c-web-pages.md 3.5, and touch, CMS-118): a release that named one would be skipped
  * whole by every device on an older image, so the player asks its supervisor per item instead.
  * The image check takes such a name in the image's own list; `build`, `sign` and `publish`
  * refuse it in a release's needs, whatever option is given.
@@ -49,6 +49,13 @@ export const KNOWN_IMAGE_FEATURES = [
     imageOnly: false,
     means:
       'the image has the fetcher, protocol 1, and its unit hands the supervisor the socket (section 15)',
+  },
+  {
+    name: 'touch-1',
+    reserved: false,
+    imageOnly: true,
+    means:
+      'the image is a touch kiosk: the lockdown a page that takes touches needs, and no web pages in a window or a frame (CMS-118, docs/wayfinding-kiosk-design.md 13.2 to 13.4; never a release need)',
   },
   {
     name: 'web-frame-1',

@@ -26,6 +26,19 @@ body {
   color: var(--ink);
 }
 
+/*
+ * Rules I1, I2 and I6 of docs/wayfinding-kiosk-design.md, section 8.3 (ui/input-rules.ts): the
+ * browser handles no touch itself, selects nothing and scrolls nothing past its end. On every
+ * element, because a box that scrolls starts its own answer to `touch-action`.
+ */
+.input-held,
+.input-held * {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* The output frame: black, with the publication canvas letterboxed inside it. */
 #stage {
   position: fixed;

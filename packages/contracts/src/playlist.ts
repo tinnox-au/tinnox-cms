@@ -251,6 +251,11 @@ export const PlaylistSummaryDtoSchema = z
       .refine((kinds) => ascending(kinds.map((kind) => PLAYLIST_ITEM_KINDS.indexOf(kind))), {
         message: 'each kind once, in the order of PLAYLIST_ITEM_KINDS',
       }),
+    /**
+     * There, and true, when a map of the playlist has touch on (CMS-118): beside a web page a push
+     * refuses it (`wayfinding_touch_with_web`), which the layout editor says before the push.
+     */
+    holdsTouchMap: z.literal(true).optional(),
     /** The first distinct media ids in play order, for the thumbnail mosaic. */
     previewMediaIds: z.array(MediaIdSchema).max(PLAYLIST_PREVIEW_COUNT),
     /** How many displays have this playlist assigned. */
@@ -391,12 +396,14 @@ export const PUBLISH_REJECTION_CODES = [
   // A wayfinding item (CMS-117, docs/wayfinding-plan.md section 6.5): the organisation's switch
   // is off, or the screen's route shows no maps (capability `wayfinding`); what the Wayfinding
   // app names is no longer fit at the push (its map deleted or with nothing published, its place
-  // not on the published map, its link revoked); or maps in two zones of a layout.
+  // not on the published map, its link revoked); maps in two zones of a layout; or a map with
+  // touch on in one publication with a web page (CMS-118).
   'wayfinding_not_enabled',
   'wayfinding_map_unavailable',
   'wayfinding_place_hidden',
   'wayfinding_link_unavailable',
   'wayfinding_in_two_zones',
+  'wayfinding_touch_with_web',
   // The built manifest is over the database's cap (CMS-142, Q11 a; measured before the insert).
   'manifest_too_large',
   // A directory (CMS-142) while DIRECTORY_APPS_ENABLED is off: no released player reads manifest

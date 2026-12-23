@@ -10,8 +10,9 @@
 #          one with a throwaway key whose private half is deleted before the build starts,
 #          both with throwaway trust files (make-throwaway-trust.sh: a development root for the
 #          test build, a plain root for the field build) whose private
-#          keys are deleted too, and a placeholder file host, then the release packaging as a dry
-#          run.
+#          keys are deleted too, and a placeholder file host, then the touch kiosk's bench image
+#          (README.md section 21), which no release ever packages, then the release packaging as a
+#          dry run.
 #          TINNOX_CHECK_PR_HEAD (set by the workflow on a pull request) names the pull request's
 #          head in the notes, since GitHub checks out its merge commit.
 # release  TINNOX_RELEASE_TAG must be a tag player-image-v<version> on HEAD, HEAD must be on
@@ -68,7 +69,7 @@ trap 'rm -rf "$keys"' EXIT
 chmod 700 "$keys"
 
 # What this run may not take from the environment of whoever runs it.
-unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_WIFI_SAE
+unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_WIFI_SAE TINNOX_TOUCH
 export TINNOX_WIFI_FILE=none
 # The API origin every image from CI is built for (README.md 17.2, 18.4).
 api=https://app.test.tinnox-one.com.au
@@ -172,6 +173,12 @@ bash -n "$here/pi-card-writes.sh" || fail "pi-card-writes.sh does not parse"
 # pi-checks.sh runs the checks of README.md 19.9 on a bench Pi and never runs here either.
 bash -n "$here/pi-checks.sh" || fail "pi-checks.sh does not parse"
 "$here/pi-checks.sh" --print-remote | bash -n || fail "the device part of pi-checks.sh does not parse"
+# pi-touch-bench.sh tries flags on a bench Pi with a touch panel (README.md section 21): the same.
+bash -n "$here/pi-touch-bench.sh" || fail "pi-touch-bench.sh does not parse"
+"$here/pi-touch-bench.sh" --print-remote | bash -n || fail "the device part of pi-touch-bench.sh does not parse"
+# pi-touch-gestures.sh plays the escape list's gestures there (21.6). --check plays them against nothing.
+bash -n "$here/pi-touch-gestures.sh" || fail "pi-touch-gestures.sh does not parse"
+"$here/pi-touch-gestures.sh" --check || fail "pi-touch-gestures.sh plays something a touch panel cannot do"
 
 for variant in $variants; do
   df -h "$here" || true # the runner's free space, for a build that runs out of it
@@ -545,6 +552,25 @@ for variant in $variants; do
   # (README.md 17.6; CMS-62, CMS-59, CMS-77).
   "$here/check-large-media.sh" "$variant"
 done
+
+# The touch kiosk's bench image (CMS-118, README.md section 21): the test build with
+# TINNOX_TOUCH=bench, in check mode only, through the same guards. Its inspection must show what
+# makes it one, and nothing of web pages; the packaging below never sees it. The ordinary images
+# above must not say touch-1, which their own `image features file:` line holds.
+if [ "$mode" = check ]; then
+  TINNOX_TOUCH=bench TINNOX_TRUST_DIR="$keys/trust-test" TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
+  expect test-touch-bench 'image features file: fetcher-1 touch-1' 'image features file mode: 0644, owner 0' \
+    'image-check: ok' 'image-check: image features: fetcher-1, touch-1' \
+    'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
+    'policy URLBlocklist: ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "view-source:*", "*"]' \
+    'absent   /usr/lib/systemd/system/tinnox-web.service' 'absent   /usr/libexec/tinnox/web-window' \
+    'absent   /usr/share/tinnox/web/policy/tinnox-web.json' 'user tinnox-web: none' \
+    'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)' \
+    'present  /usr/sbin/sshd'
+  [ -f "$here/out/test-touch-bench/tinnox-player-test-touch-bench.img" ] || fail "the touch image has another name than tinnox-player-test-touch-bench.img"
+  cp "$here/out/test-touch-bench/inspection.txt" "$metadata/tinnox-player-test-touch-bench-$label.inspection.txt"
+  cp "$here/out/test-touch-bench/manifest" "$metadata/tinnox-player-test-touch-bench-$label.manifest.txt"
+fi
 
 # The release packaging. A dry run in check mode: only `gh release create` (the workflow's last
 # step) differs between a pull request and a tag.

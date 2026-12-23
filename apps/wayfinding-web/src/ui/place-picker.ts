@@ -1,13 +1,7 @@
 import { wayfindingRefKey, type WayfindingCategoryV2 } from '@tinnox/contracts';
+import { WAYFINDING_SEARCH_LIMIT, wayfindingPlaceSearch } from '@tinnox/domain';
 import { CATEGORY_COLOURS } from '../core/categories.ts';
-import {
-  categoryChoices,
-  categoryGroups,
-  placeDetail,
-  searchPlaces,
-  SEARCH_LIMIT,
-  type PlaceEntry,
-} from '../core/places.ts';
+import { categoryChoices, categoryGroups, placeDetail, type PlaceEntry } from '../core/places.ts';
 import { el } from './dom.ts';
 import { icon } from './icons.ts';
 
@@ -180,16 +174,17 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
     mark();
   };
 
+  const search = wayfindingPlaceSearch(places);
   const showResults = () => {
     const query = input.value;
     if (chosenCategory !== null) showCategory(null);
-    const { matches, total } = searchPlaces(places, query);
+    const { matches, total } = search(query);
     results.replaceChildren(...matches.map((place) => placeButton(place, onChoose)));
     if (query.trim() === '') count.textContent = '';
     else if (total === 0)
       count.textContent = 'No place matches that. Check the spelling, or browse below.';
     else if (total > matches.length) {
-      count.textContent = `${total} places match. Showing the first ${SEARCH_LIMIT}: type more to narrow them down.`;
+      count.textContent = `${total} places match. Showing the first ${WAYFINDING_SEARCH_LIMIT}: type more to narrow them down.`;
     } else count.textContent = `${total} place${total === 1 ? '' : 's'} found.`;
     mark();
   };

@@ -379,7 +379,7 @@ Wayfinding is part of the CMS, not a second system. Through phase 5 it adds no s
 
 ### 7.2 Threats
 
-Numbers continue the threat model. The licence's threat took T23 first (2026-12-17), so these are T24 to T31, one above the numbers this table had until 2026-12-20, which the dated records of section 14 and the comments of migration 0027 (never edited once merged) still carry: their T23 is T24 here, and so on up to their T30, which is T31. Registered in `docs/security/threat-model.md` by step 2.7 (T24 to T30; T31 when phase 4 is built), with control B27 in the control matrix and residuals in `docs/security/controls.json`.
+Numbers continue the threat model. The licence's threat took T23 first (2026-12-17), so these are T24 to T31, one above the numbers this table had until 2026-12-20, which the dated records of section 14 and the comments of migration 0027 (never edited once merged) still carry: their T23 is T24 here, and so on up to their T30, which is T31. Registered in `docs/security/threat-model.md` by step 2.7 (T24 to T30; T31 when phase 4 is built), with control B27 in the control matrix and residuals in `docs/security/controls.json`. T31 was registered by step 4.7 with control B29 (section 14.38); its row below is the proposal, and `docs/security/threat-model.md` section 27 says what is built.
 
 | # | Threat | STRIDE | Mitigation (proposed) | Residual |
 |---|---|---|---|---|
@@ -1346,7 +1346,7 @@ The options put to Michael: a) leave it as web pages have it; b) a notice in the
 - K3: staff type the panel's size, required when touch is on. The device's own reading, with a typed size overriding it, follows step 4.5 if real panels report their size truthfully.
 - K10: on a touch image, "Reset this player" takes a mouse only, never a touch, and asks a second time.
 
-The residuals of the note's section 8.14 are not accepted by these decisions; they wait for step 4.7.
+The residuals of the note's section 8.14 are not accepted by these decisions; Michael decided them later the same day (section 14.38).
 
 **K11 and the mounting height, the same day.** Asked three things with a recommendation each, he answered "Yes for all three".
 
@@ -1384,7 +1384,7 @@ No point of the note is open.
 - **Answered in part.** For (9), the review expected changes to the player so that the test can hold its time, random numbers and requests. The player's component test (`apps/player-web/src/app.browser.test.ts`) already replaces `fetch`, the platform and the clocks, and the rest are the browser's own functions, which a test can replace. The note therefore names the rig, and a change to `PlayerEnvironment` only if one of them cannot be held that way.
 - **Lows and observations, all taken**, among them: a push ends a turn at once, not at its end; a kiosk with no link shows a route that cannot be taken away; a blind person is not served by the kiosk without the link; 44 pixels are about 8 mm on a 32 inch 4K panel, so the installer measures a key on the glass.
 - **Made after the review, for the next reviewer to read** (Opus 5.6, with the checked figures; the directing session let them stand): a panel under 350 mm tall is mounted at 850 mm, not 800 (7.3); the order of the controls, with "Done" at the top right, Route's steps under their controls, and a start 45 mm above the lower edge on taller panels (7.3, 7.6); and a map's zone in a layout of at least 190 by 340 mm or 380 by 230 mm, low on the panel (6.3, 7.6). The directing session read what changed after the review, by reading, on 23 December 2026: no finding.
-- **No owner yet:** the installation guide's page on mounting a kiosk, before the pilot. (The other, checking the figures, was done the same day: above.)
+- **Had no owner then, done since:** the page on mounting a kiosk, `docs/wayfinding-kiosk-installation.md` (section 14.40). (The other, checking the figures, was done the same day: above.)
 
 ### 14.29 Phase 3, step 3.5: the screen's Overview tab says which player it runs (2026-12-23)
 
@@ -1453,6 +1453,252 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 **Not verified.** Nothing here ran on a device.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and was checked by the directing session, by reading, at 79bbc35b: no finding.
+
+### 14.34 Phase 4, step 4.4: touch in the portal, and what a push does with it (2026-12-23)
+
+**Built** (Opus 5.6, to the directing session's brief), from chapter 12 of `docs/wayfinding-kiosk-design.md`. No migration, grant, `sec.*` function, `// shortcut:`, residual, allow-list entry or new dependency, no new route or key, and no change to the `touch` object of 14.30.
+
+- **The setting.** A Wayfinding app has one more field, `touch` (`WayfindingAppTouchSchema`, `packages/contracts/src/wayfinding-screen.ts`): null for off, or the manifest's object with the panel's size required (K3). So an app cannot be stored with touch on and no size, whatever writes it, and nothing of the panel is kept for an app with touch off. An app stored before reads as off: the stored schema has the default, and the bodies of the two routes have none, so an edit that does not name `touch` leaves it alone. With touch off the row holds no key of it, so its settings are what they were before this step. The `app` table's own check asks for an object of at most 4,096 bytes and no more (0007, 0031), so no migration. The routes, their keys and their roles are as they were; `app.update` lists `touch`, never a value.
+- **The form** (`WayfindingAppFields.tsx`, in the add and the edit dialog, which only a member who may edit can open). Off, it says what touch does. On, it says what touch needs and does not do, asks for the size in inches (whole millimetres are stored), the height of the lower edge in millimetres (optional, with the mounting rule of the note's 7.3) and the idle time, warns while no link is chosen, and says as the size is typed when a 16:9 panel is supported upright only (under 21.5 inches), is smaller than supported (under 15.6), takes touch on a 3840 × 2160 screen only (from 56) or on neither (from 112). These are said and not refused: an app knows neither which way its screen is turned nor its pixels, and the player judges the panel. Each refusal, the form's or the API's, is at its field, with focus on the first.
+- **The push.** `apps/api/src/wayfinding-app-records.ts` is the one place that gives a push the object, and only when the setting is on; with it off the item has no key of it, and is byte for byte the item of before. A change of the setting alone is a change to push (14.30's comparison).
+- **The refusal** (12.3, item 1): `wayfinding_touch_with_web`, judged by `touchWithWebIssues` (`packages/domain/src/playlist.ts`) in all three plans: a playlist, a schedule over all its playlists, and a layout over all its zones. Its sentence names nothing of the map or the page. It arrives where a push's other reasons do. The playlist and the layout editor say it before the push, to every role and as a fact. For the layout editor a playlist's summary says `holdsTouchMap: true` when a map in it has touch on, and has no such key otherwise.
+- **A player too old** is neither refused nor warned about (K9). The form says which release touch needs.
+
+**What the note left open, and how it was settled** (Michael may overrule each):
+
+1. One nested field and not three flat ones, for the reason above. The audit row therefore says `touch` for any of the three facts.
+2. The size takes at most one decimal ("15.6"), so that what is shown again is what was typed. A size another client stored that is no tenth of an inch (1,000 mm) shows rounded; while that text stands, the stored millimetres are kept, in the check and in what is sent.
+3. What was typed stays in the form when touch is switched off and on again before Save; Save with touch off sends null, so the size is asked for again the next time.
+4. "Which player release": no release has the session yet, so the form says "later than 0.11.0". The release that brings the session should put its own number there (`TOUCH_LIMITS`, `apps/portal/src/lib/wayfindingApps.ts`).
+5. The height's hint says that the screen does not use the number yet, since the first version of the player does not (12.2).
+6. The schedule editor has no early notice: the push says it. The step names the two other editors only.
+7. In a schedule the refusal covers the whole schedule, also when the map and the page never play in the same hour: the publication holds both, and a touch image shows no web page at all (K5).
+8. The upper limits come from the player's own fit rule (`wayfindingKioskFits`, step 4.2, read at 6038baa9 and run here over the sizes from 10 to 118 inches): no control is under 44 pixels, so on a larger panel the controls no longer fit low enough. A 16:9 screen 1920 pixels long stops at 56 inches and one of 3840 at 112, both ways up; one of 1280 already at about 37, which the hint says as "with fewer pixels, smaller still". Whether that floor should change is with Michael; in the form it is one constant, `TOO_LARGE_AT_1920`. The same rule takes a landscape panel from 18.5 inches, so the form says "supported" of the note's 21.5 and not that a smaller one takes no touch.
+
+**An open tab, and going back.** A portal tab loaded before this change reads the API's answers strictly. Until it is reloaded it refuses the list of Wayfinding apps, a playlist that holds a map, the playlists' list once one holds a map with touch on, and a push's answer that holds the object; that push itself has succeeded. An API put back to a version before 14.30 cannot read a stored manifest that has the object, and one before this step cannot read an app with touch on; an app with touch off it reads as before.
+
+**Tests.** The setting's bounds, its default and the two bodies (`manifest-v7.test.ts`); the refusal in the three plans, and that it is none with touch off or without a web page (`wayfinding-screen.test.ts`); the routes, the stored app of before, and the audit row's fields (`wayfinding-apps.integration.test.ts`); the object in the manifest, the same item again with touch off, a change of it alone, and the refusal by publish, the plan and push (`wayfinding-push.integration.test.ts`); the form's conversions, errors and words (`wayfindingApps.test.ts`), the form itself (`WayfindingApps.test.tsx`), the notices (`PlaylistEditorMap.test.tsx`, `LayoutEditorWebPages.test.tsx`), and the dialog's scans with touch on, at rest and in its write states; and one end-to-end case, from the switch to the manifest a paired browser player holds (`28-wayfinding-screen.spec.ts`).
+
+**Not verified.** No player has the visitor's session yet, so nothing here was seen to take a touch. The smallest sizes of the form are the note's figures for a 16:9 panel and the largest come from the player's arithmetic; none was measured on a panel. Until a player with the session is released, a member could switch touch on and nothing would happen at the screen: this change waits for it.
+
+**Left for step 4.7.** A row of the control matrix for the refusal, with its mutation (the review's O3).
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 277ec02e, by reading and by running the unit and component tests of what changed in a copy. No Critical or High; one Medium (no upper limit said for the panel's size) and four Lows, fixed. Unverified: anything that takes a touch.
+
+### 14.35 Phase 4, step 4.3: what a touch kiosk draws (2026-12-23)
+
+`packages/app-render` draws a visitor's session: Find, Route, the warning and the resting screen's invitation, from the plain views of step 4.2. The specification is `docs/wayfinding-kiosk-design.md` (pull request 283), sections 3, 7, 8.3, 8.4, 8.6 and 11.2. Nothing mounts it here: the player's part is step 4.2's.
+
+| File in `packages/app-render/src/` | What it holds |
+|---|---|
+| `wayfinding.ts` | The map's drawing, now shared, with a route's line, its end and its changes of level. The resting view is the same: 36 views gave the same elements and attributes before and after, and its present tests pass unchanged |
+| `wayfinding-kiosk-layout.ts` | Every figure of section 7 as a named constant, and the arithmetic; `wayfindingKioskFits` for conditions 4 and 5 of section 6.3 |
+| `wayfinding-kiosk-touch.ts` | Rules I1 to I7 on the drawing's own element |
+| `wayfinding-kiosk.ts` | `renderWayfindingKiosk`, with the interface of section 11.2 |
+| `wayfinding-kiosk.shopping-centre.json` | For the tests alone: the invented shopping centre's ground floor and the engine's 119 routes from its Information Desk, since this package may not import the engine |
+
+**The sizes, drawn against calculated.** The layout holds at every panel of section 7.1, in portrait and landscape, with the widths of both device fonts.
+
+| | The note | As drawn |
+|---|---|---|
+| Controls with 19 mm keys | 246 mm, never over 255 | 246 mm; 260.5 mm on 43 in at 1920 px, where 44 px is 21.8 mm and is the larger rule |
+| The lift on a panel of 350 mm or more | 45 mm | 45 mm; 40 mm on that same panel, so that "Done" still ends 300 mm up |
+| Steps in the smallest box | Five lines | Five lines, one fewer in DejaVu Sans when "Done clears this route from the screen." takes two |
+| Capitals | 7.5 mm | 7.5 mm rounded up to a whole pixel, 7.9 mm at most: Linux draws a letter's height in whole pixels, and on 32 in at 1920 px the exact size came out at 7.38 mm |
+| The code | About 70 mm | 73 to 79 mm with its white edge, because each module is a whole number of pixels |
+| 65 in at 1920 px | Not named | Refused: 44 px controls put "Done" over 300 mm |
+
+**What the note left open, and what was done.**
+
+- **The code never covers the map.** The map is drawn beside it or above it, whichever draws that building larger. On 15.6 inches in portrait that leaves the map about 110 mm wide on Route. On a large landscape panel the code goes above the controls.
+- **The link's code on Find** shows only where the map beside it is at least 75% of its size without.
+- **"That is as long as a name gets here.", "No place matches. Pick a group below." and "Keep typing to see fewer places."** each take the place of one row, since the note's heights have no line for them. A full box with no match says only the second.
+- **Level buttons** carry full names where all fit in one row, else short names; with more than two rows of short names, those nearest the level that is showing.
+- **A name longer than its box** is measured and its text cut, with an ellipsis, as the renderer cuts names: no `text-overflow` and no line clamp, which the stylesheet scan (`scripts/lib/stylesheet-scan.ts`) and RES-95 keep to the portal.
+- **A change between two levels of one height**, such as a door to the outside, says "To" and the level's name, with a doorway in its mark and no arrow.
+- **A session's map measures its names.** "You are here", the destination and the changes of level stay inside the map, clear of one another and of the route's line, on the side that hides the fewest symbols; one with no free side is left out, "You are here" never. "You are here" can also stand over the wedge that shows the way the viewer faces. A test draws the way to all 119 places of the invented shopping centre at three panels, also turned round: those words are never on the line, nor on the defibrillator's or the first aid sign.
+- **A fault at rest calls `onFault` too**, once for each: a second fault while the first is being answered is not told, because the answer is to draw the resting view again.
+- **The pressed blue and the invitation's strip are `#0950b5`**, a little darker than the route's line, so that white on them is over 7 to 1.
+- **A sentence of ours is a row that the engine does not count.** A list can so have one page more than its rows alone; a test holds it to that one. The drawing cannot go to a page that the view does not offer, so the engine counts the row (step 4.2).
+- **On 15.6 inches a group's name in the box can be cut** beside "All groups" and "Done".
+
+**Tests.** Seam S5 (`wayfinding-kiosk.browser.test.ts`, 92 tests in Chromium): what the page is made of, hostile names, one own action for each finished touch and none for the rest, nothing left after a session, a change of size, faults, what is left after `dispose`, the sentences, the sizes at 12 panels in two fonts, contrast. 14 faults were planted in the code one at a time, and each fails it. The layout has 40 unit tests. Beside them the screens were drawn once in Linux's Chromium with the real Liberation Sans and DejaVu Sans at the 12 panels: no capital is under 7.5 mm and nothing overflows. On the smallest panel the pictures showed a destination's name running off the map in DejaVu Sans; a session now keeps such a name in. S5 found two faults that the pictures had not shown: the route's line had no length when its movement was set, so it never moved; and in DejaVu Sans "Previous steps" wrapped over the steps.
+
+**Limits.** S5 names the device's fonts and falls back to Arial and Verdana, of about the same widths, on a computer without them. On the resting view, which is unchanged, names are placed by an estimate of their width; in DejaVu Sans a few touch each other and one can run past the map's edge. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+**Not verified.** Nothing ran on a real panel: a finger, glare, the angle of view and a phone reading the code are steps 4.5 and 4.8.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at cc72c2d2, by reading, running the package's tests, planting faults and drawing the screens. No Critical or High; two Mediums (the words for a door between two levels of one height; a last page out of reach, fixed in step 4.2) and four Lows, fixed. The resting view was byte-identical to `main` in 80 renders. Unverified: a real panel, the device's fonts and speed.
+
+### 14.36 Phase 4, step 4.2: a visitor's touches in the player (2026-12-23)
+
+The player takes a visitor through Find and Route on a map whose item has `touch`. The specification is `docs/wayfinding-kiosk-design.md` (pull request 283), sections 3 to 6, 8 and 11. No server writes `touch` before step 4.4, and a device needs an image with `touch-1` (pull request 290), so nothing changes on a screen until both are there. **It must not merge before release 0.11.0 has been built.**
+
+| Part | What it holds |
+|---|---|
+| `packages/domain/src/wayfinding-search.ts` | The search rule, moved from the phone page, so both use one |
+| `packages/contracts/src/wayfinding-kiosk-view.ts` | The plain views and actions between the engine and the drawing |
+| `packages/domain/src/wayfinding-kiosk.ts` | The engine: a pure function from a state, an action and a time to the next state and its view |
+| `apps/player-web/src/core/kiosk.ts` | The driver: one clock, one `try` around every way in, one report for each fault |
+| `apps/player-web/src/ui/presenter.ts`, `core/maps.ts`, `app.ts` | Where touch is on; the drawing kept across turns of the same map; the endings from outside |
+| `apps/player-web/src/ui/input-rules.ts`, `index.ts` | Rules I1 to I6: on a device from the first script, in a tab while such a map is on the page |
+
+**What each seam holds.**
+
+- **S1, S2** (`wayfinding-kiosk.test.ts`, `.property.test.ts`): every transition, the idle rule and the cap; the line, the times, the levels and the steps equal to what the route finder and the directions give, from and to every place of the two-level map, on foot and avoiding steps; any sequence of actions, foreign ones included, returns to rest, never throws, and gives a code only at the pushed link's own address.
+- **S3** (`core/kiosk.test.ts`): the driver on a made clock: late ticks, a device that slept, faults in the engine, the drawing and the report.
+- **S4** (`kiosk-two-runs.browser.test.ts`): the whole player, with and without a visitor, for every ending on both builds (the storage lost on the browser's only). Every request with its body and time, every store write and every console line are the same, but for the one fixed entry after a fault; so are the whole document and the names of the globals afterwards.
+- **S6** (`kiosk-gestures.process.test.ts`): the built device player, on its first screen, the pairing screen and the map. A pinch, a swipe from each edge, a long press, a mouse's other buttons and Ctrl with the wheel change nothing. The same gestures on a page without the rules zoom, scroll and select, or the test fails. The fingers are single touch points, since Chromium on Linux, as in CI, does nothing for the ready-made pinch: before that was corrected the control failed in CI, and the pinch there proved nothing. Without the first-script rules the test fails. A pinch before the first script changes nothing either.
+- **S7** (`page-surface.test.ts`, `scripts/lib/kiosk-session-lint.test.ts`): no source of the player or the renderer makes an element or a call of section 8.4, but the framed web page and the one reload; the session's modules import no transport, store or log, load no module with `import()`, name no store, transport or global object, and write no console line. The scan reads the sources of both packages, so the renderer's own build check needed no second list.
+- **The escape fixture** for step 4.5: `tests/fixtures/web-pages/pages/escape.html`.
+
+**What the note left open, and what was done.**
+
+- **Pages of a list** are cut by the drawing, which knows its height; the engine holds the whole list and the page's number. After a change of size "Previous" can need more than one press. The engine counts one row more than the list has, for the sentence the drawing may add; `kiosk-presenter.browser.test.ts` pages both to the end together.
+- **Picking a group empties the box; typing leaves the group.** The item's categories choose the groups only, and the search finds every place. Kiosks are not destinations; lifts, stairs and escalators are found by name and are in no group.
+- **Under the warning** only "Done" and "I am still here" do what they say; any other touch closes the warning. At the cap those two are all that close it.
+- **A device that slept** through the warning (20 seconds late or more) goes to rest without showing it.
+- **Two walking times** show only where their minutes differ by two or more.
+- **`touch-1`** is asked at every turn, for one second at most; before the first answer the map rests. An answer that is late leaves the last one standing. A yes is `true` and nothing else.
+- **The same map pushed again** with the same settings keeps the session. Any change of the map, its settings, its place on the panel or `touch` ends it.
+- **A fault's report** waits for the next ordinary heartbeat, since one sent at once would tell the time of a visit.
+- **"Reset this player" asks twice on every build**, not only on a touch image, so there is one behaviour to test. Presses less than a second apart are one press, and after ten seconds without the second one it asks again from the beginning.
+- **The limits of I8 count from the end of the work**, so a tap that waited behind a route does nothing to the screen that follows.
+- **The stage is hidden from assistive technology** except while it holds a kiosk's controls. That names the buttons for a keyboard or a reader; it does not make the kiosk usable without sight (K11).
+
+**Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+**Security review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6038baa9, by reading, by running the unit and component tests and by planting faults in a copy. No Critical or High; one Medium (the checks passed planted leaks) and five Lows, fixed. Held: the ways out, the endings, the code's address, floods and faults. Unverified: anything on a device or a panel.
+
+**Correctness review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6038baa9. No Critical or High, and no regression for screens without touch; three Mediums (S6's control on Linux, a slow answer from the supervisor, S1's missing comparison) and three Lows, fixed. The phone page's search gave the same results before and after its move on 4,000 random cases. Unverified: anything on a device.
+
+The five leaks of the security review, each planted again in the driver, which sent the typed letters:
+
+| Planted | Lint | S4 |
+|---|---|---|
+| `indexedDB.open` | caught | caught |
+| `document.body.dataset` | caught | caught |
+| `caches.open`, then `put` | caught | caught |
+| `Object.assign(globalThis, …)` | caught | caught, in the first run only: the name stays |
+| `import('../platform/api.ts')` | caught | not seen while nothing is sent; a request it made would be |
+
+**Not verified.** Nothing ran on a device, on the image's Chromium and compositor, or under a finger: steps 4.5 and 4.8.
+
+### 14.37 Phase 4, step 4.6, its first half brought forward: what the page says of itself (2026-12-23)
+
+Line 20 of the kiosk's escape list asks whether the page's visibility or its focus changes when something covers it, and step 4.6 takes its restart signal from the answer. Nothing reported either, so line 20 could not be read. This adds the report and **no restart**. No decision of `docs/wayfinding-kiosk-design.md` changes.
+
+- **The page** (`apps/player-web/src/platform/device-platform.ts`), on an image that lists `touch-1` and on no other, adds three facts to each alive report: `visible`, `focused` and `touchPoints`. They are what the browser says, side by side, with no judgement of whether the page is in front. They are read when the report is sent, every ten seconds; no event sends a report or moves one.
+- **The supervisor** (`apps/player-supervisor/src/alive.ts`) keeps the last of them in memory with the time of its report, logs `player_page` when one changes, and shows them in `GET /local/health`.
+- **To read them on a test image, over SSH:** `sudo journalctl -b -u tinnox-supervisor --no-pager | grep player_page` for every change since the boot, and `wget -qO- http://127.0.0.1:7421/local/health` for the last values and their time. A cover that lasts less than ten seconds can fall between two reports.
+- **Two releases side by side.** An older page sends no `page`, and nothing changes. An older supervisor refuses the field (400), which would leave the page uncounted and the browser restarted; the page sends the same report again without it, at once, and leaves it out from then on.
+- **The pointer's type (line P2) is left out.** The kind of the last pointer would say that somebody had touched the screen. The bench's touch probe answers P2.
+
+**Nothing of a session is in it, with one thing to look at.** The two-run test (S4) compares these reports too, and fails when a fact is made to follow a session. Its presses are made events, which move no focus. If a real first touch gives the page the focus on the device, `player_page` is logged within ten seconds of that touch, once for each start of the browser. It stays in the device's own journal and memory and is sent nowhere. Line 20 shows whether this happens; if it does, `focused` must go, or be read otherwise, before a pilot.
+
+**Not verified.** Nothing ran on a device: whether either fact changes there is what line 20 will tell. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+### 14.38 Phase 4, step 4.7: the kiosk as a whole, and threat T31 (2026-12-23)
+
+The parts of steps 4.2, 4.3, 4.4 and the first half of 4.6 (pull requests 289 to 293) in one tree for the first time, with a journey through all of them, threat T31, control B29 and the residuals for Michael. Release 0.11.0 is built without it. The branch holds pull requests 294 and 295 too, whose records are sections 14.39 and 14.40, so it is the whole of the phase's software as built so far.
+
+**Where the parts meet.**
+
+| Meeting | Result |
+|---|---|
+| The setting the portal writes, the push's item, what the player reads | They agree: one schema. The journey types a panel of 32 inches and 30 seconds in the form, and the player's stored item has 813 mm and 30 |
+| The form's words about panel sizes and the drawing's fit rule | They agree at every tenth of an inch from 15.6 to 118, both ways up, at 1920 and at 3840 pixels. No test tied the form's numbers to the rule; `apps/portal/src/lib/wayfindingApps.test.ts` does now |
+| The engine's view and the drawing | They agree. The code on the glass, read from the screen's pixels, is the code of exactly the expected address |
+| The image's `touch-1`, the supervisor's answer, the page | They agree: one name, one constant, and a yes is `true` alone. The field build of the touch image does not list it, so no kiosk at a site takes a touch before step 4.6 is finished |
+| Test counts | 290 and 292 both changed a test of the page's image features; 293 had put it right. The floors here are the combined tree's |
+| Sentences the merge made untrue | Two, put right here: the header of `tests/e2e/28-wayfinding-screen.spec.ts` (a player without the session), and section 21.2 of the image's README (no page asks yet) |
+
+No fault in the safety of the product was found where the parts meet. Two faults in what a visitor sees:
+
+| Fault | Owner |
+|---|---|
+| The "You are here" label lies over the first stretch of the route on the kiosk's map | Session wayfinding-4-3, whose drawing it is: fixed in its commit e606eeb8, merged here. The words now stand clear of the line (section 14.35) |
+| At 1280 × 720 pixels in landscape, 26.4 to 28.0 inches takes no touch, though smaller and larger panels do. No other shape tried has such a gap in landscape (1280 × 800, 1366 × 768, 1600 × 900, 1920 × 1080, 2560 × 1440, 3840 × 2160) | Step 4.7: words only, and the rule stays. The portal's form (step 4.4's file), the run sheet of step 4.5 and the installation page advise 1920 × 1080 or more |
+
+**The journey** (seam S8, `tests/e2e/29-wayfinding-kiosk.spec.ts`), touch emulated in Chromium: an Editor switches touch on in the app and pushes; the screen invites; a visitor types a room's code, picks the place and avoids steps; the code opens the same route, step-free, on an emulated phone, none of whose requests names the start or the destination; "Done" clears, and the idle time clears once more. Then the typed letters, the place's reference and its name are in no request of the player, its last play records included, in no more rows of the database than before the visit, and not on the screen's page. **It does not prove** a finger, a panel, the device's Chromium or compositor, reading the code with a camera, or the device's own log.
+
+**Control B29**, in seven parts, each title under a mutation that failed it on 23 December 2026: what a session leaves (B29.1, B29.2), ways out (B29.3), where touch is on (B29.4), the code's address (B29.5), the push beside a web page (B29.6), floods and faults (B29.7). `docs/security/threat-model.md` section 27 has every path of the note's section 8.5 with its part, and what waits for a panel.
+
+**The residuals, decided.** Michael, 23 December 2026, in chat with the directing session, after a table of each risk with its condition, asked "Do you accept my recommendations on the 15 risks, or would you change any?": "Yes, I accept recommendations." So:
+
+- **Nine are accepted, each with its condition,** and are in `docs/security/controls.json` as RES-148 to RES-156, with a review at the pilot (step 4.8) and by 23 March 2027 at the latest.
+- **Five are not accepted: 1, 3, 7, 13 and 14.** Each must be settled before a kiosk goes to a customer. They are open here and in section 1 of `docs/wayfinding-step-4-8-run-sheet.md`, and are not in the register. The panel test (step 4.5) answers 1, 7 and 14; for 3 the panel test comes first and then the restart is switched on; for 13 `focused` is removed.
+- **One was decided before,** on the same day: 11, no speech (K11). A lawyer's check is owed before the first sale.
+
+Numbers 1 to 10 are the note's section 8.14, against what was built; 11 is K11; 12 to 15 are what the build and its reviews added.
+
+| # | What stays | In practice | Recommendation | Michael, 23 December 2026 |
+|---|---|---|---|---|
+| 1 | A gesture or a screen of Chromium or its window manager that nobody found | Someone gets the map off the screen, or a menu of the browser on it. The touch image is built to open no address but the player's own, so they reach no website, if the panel test confirms it (residual 7) | **Decide after the panel test (4.5).** Accept what is left then: no test can show that no such gesture exists | **Not accepted.** Open until step 4.5 |
+| 2 | A route can be read by others, and stays after a visitor who leaves without "Done": 80 seconds as set, 200 at the longest setting. False touches, such as water on the glass, can hold it for up to ten minutes more | The next person sees that somebody looked for a clinic or a prayer room, not who | **Accept.** Advise sites with sensitive places to keep 60 seconds or less | **Accepted:** RES-148 |
+| 3 | A page that is not the player's stays on the screen until something restarts the browser: Chromium's crash page about a minute, its error page up to about three. **Another tab or window: until 03:30 the next morning**, because the restart for it is built and switched off (section 14.39). Even when it is on, two covers are not noticed, and stay until the browser next restarts, at the latest at 03:30: a page already covered when the supervisor itself restarts, and a page covered within about its first ten seconds, before it has said that it is in front (section 14.39) | A kiosk that shows the wrong thing for most of a day, until staff restart it. Nothing leaks | **Do not accept as it is.** Make "the restart is on" a condition of the first kiosk at a site, and switch it on only when line 20 has proved a signal on a real panel and the page sends one more report as soon as the image's answer arrives, which closes most of the second gap (section 14.39); `focused` is gone by then (residual 13). Then accept about 25 seconds and what is left of the two gaps | **Not accepted.** Open until step 4.5, and then the restart switched on |
+| 4 | A mouse or a touchpad plugged into the device works as a finger | Somebody who reaches the ports can use the map, as anyone at the glass can. Wheel and other buttons do nothing | **Accept** | **Accepted:** RES-149 |
+| 5 | The ports, the memory card, the power and the start-up program are open to whoever opens the enclosure | They can switch it off, take the card, or start other software. In the first seconds of a boot a keyboard works, before the image shuts it off | **Accept, on the condition** that every kiosk hangs in a locked enclosure with no reachable port, checked before the first kiosk at a site: `docs/wayfinding-kiosk-installation.md` section 4 asks for it. You have already said that this phase is about a visitor at the panel, not someone opening the enclosure | **Accepted:** RES-150 |
+| 6 | A name on the customer's own map can mislead ("Screen locked. Scan here") | It shows only where names show, never as a button or as the kiosk's own message. Only a member who may publish that map can write it | **Accept** | **Accepted:** RES-151 |
+| 7 | Nobody has yet seen on a device that Chromium obeys the policy file that blocks other addresses, downloads, printing and developer tools | If it does not, several rows of the threat's table have one layer less | **Do not accept.** The panel test reads it off the device in minutes; decide on the result | **Not accepted.** Open until step 4.5 |
+| 8 | A fault during a visit sends one fixed error line, at most once an hour, with the time | The portal can tell that somebody was using that kiosk then, and nothing of what they looked for | **Accept.** Without it a faulty kiosk is never noticed | **Accepted:** RES-152 |
+| 9 | A kiosk that was removed in the portal and shows a pairing code can be claimed by another TINNOX customer who reads the code | It takes someone with a mouse at the ports, or present while a technician pairs it. They could then show their content on that screen. On the device it never happens to a screen that is still paired: that takes a keyboard, which the device shuts off, if the panel test confirms it | **Accept.** `docs/wayfinding-kiosk-installation.md` sections 5 and 6 say to pair with no visitor watching; it must be followed from the first kiosk at a site | **Accepted:** RES-153 |
+| 10 | A broken panel that keeps pressing real buttons holds a visit open | The kiosk is useless until the panel is replaced; at most ten presses a second, so the device keeps working | **Accept** | **Accepted:** RES-154 |
+| 11 | **K11: no speech.** A visitor who is blind cannot use the kiosk, and nothing tells them that a code is there. The warning before it clears is by sight alone | They need the link beforehand, from the customer's website or a message. The kiosk does not meet the standard AS EN 301 549 on this, and a transport or government buyer may refuse it for that | **You decided this on 23 December: leave speech out and tell buyers.** What is owed is **a lawyer's check**, under the Disability Discrimination Act, before the first kiosk is sold; no lawyer has seen it. The portal's touch setting already says it | Decided before: K11. The lawyer's check is owed before the first sale |
+| 12 | In a Chrome tab on a touch computer the map takes touches with none of the device's lockdown around it | Anyone can leave the map for the whole browser and the computer | **Accept for trials and demonstrations only.** `docs/wayfinding-kiosk-installation.md` section 1 says never to use a Chrome tab; from the first kiosk at a site, a public kiosk is TINNOX's Linux player with the touch image | **Accepted:** RES-155 |
+| 13 | The device's own log can show the first touch after each start of the browser, because the page gets the focus then (seen in a container, section 14.39; not on a device). It is sent nowhere and is lost with the log | Someone with TINNOX's key to a test device could tell when that touch was, once a day, and nothing else. A field device has no such login | **Do not accept: remove it.** `focused` comes out of the report and the log before the pilot, whichever signal the panel test picks | **Not accepted.** Open until `focused` is out, before the pilot |
+| 14 | Where Chromium writes a crash dump on the image is not known. It would hold the page's memory, a visit's included | Believed to be in memory and gone at the next start, and never sent | **Do not accept yet.** Step 4.6 looks, as the note's section 8.10 says; it costs one look during the panel test | **Not accepted.** Open until step 4.5 |
+| 15 | A kiosk can be dead to the touch, and nobody is told: a panel that also reports keys is shut off whole; an ordinary image or an older player takes no touch; a panel's size may not fit | The map shows as on any screen, without "Touch to find your way". The portal does not say it, and a push does not either. Nothing leaks | **Accept, if** the installer checks that "Touch to find your way" shows and that one touch works: `docs/wayfinding-kiosk-installation.md` section 5, check 9 | **Accepted:** RES-156 |
+
+**The privacy draft** (`docs/wayfinding-privacy-draft.md`) has the kiosk's paragraph and what each sentence rests on. It says two things the note's proposal left out: how long the screen keeps a visit whose visitor walked away, and that the code also holds the choice to avoid steps, which can say something about a person. It stays a draft until a lawyer has read it.
+
+**Security review.** The `security-review` skill on the whole branch, by a fresh Opus 5.6 reviewer, 23 December 2026, at 95dfb145, by reading. No High or Medium vulnerability in the code. Three Mediums where a document or a proof said more than the code holds, and seven Lows:
+
+| Finding | Answer |
+|---|---|
+| M1: the privacy draft and the protocol named one trace of a visit where residual 13 lists a second | Both name it now. The paragraph for visitors speaks only of what they typed or chose, and stands |
+| M2: the mutation of the gestures left the styles that stop pinch and swipe in place | Two more mutations, `kiosk-touch-handling-allowed` and `kiosk-first-paint-unheld`, take the styles and the page's first class away; the two tests of them carry B29.3 |
+| M3: an element that loads an address (`img.src`) in a session's module passed every check | Planted, and it did. The source scan refuses the common ones in the session's modules now, and since the review below the two-run test sees every load, under the mutations `kiosk-picture-carries-letters` and `kiosk-style-carries-letters`. The presenter is under neither rule, and the row says so |
+| L1: this paragraph was missing | Written |
+| L2, L3, L4, L7: sentences on the image's answer, the second reset button, the routes a second and "alone" | Corrected |
+| L5: the journey looked at the phone's POST requests only | It looks at every request of the phone, for the start and the destination |
+| L6: the mutation of the lint rules covers part of them | A second, `kiosk-driver-imports-unlinted`, takes away the driver's import rule. The other rules stay tested without a mutation |
+
+Held, by the review: every publish and push goes through the three planners that refuse a web page beside a touch map; the code's address; text as text; the endings; where touch is on; the image's guards. It adds one question for the panel test, which the run sheet already asks (line P2): a panel that presents itself as a mouse would pass the "mouse only" check.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6c551d2d and 0ff117ad, by reading, by running the kiosk's unit and component tests and by planting all 29 mutations and nine faults of its own, eight of them caught before this fix, in a copy. The ninth, a `performance.mark` with what was typed or chosen, stays in the page's memory only; the two-run test records marks and measures now, lint refuses `performance` in the session's modules, and `kiosk-session-marked` holds it. No Critical or High; two Mediums (two more loads the scan could not see; the label over the route) and seven Lows, fixed. Unverified: anything on a panel or a device.
+
+**Not verified.** Nothing ran on a device, on the image's Chromium and compositor, or under a finger: steps 4.5 and 4.8. No migration, grant, allow-list entry, shortcut or dependency.
+
+### 14.39 Phase 4, step 4.6, before the panel test: the restart of a covered page, switched off, and the gestures by script (2026-12-23)
+
+What step 4.6 can have ready before a touch panel is on the desk. No decision of `docs/wayfinding-kiosk-design.md` changes, and no flag or policy key is anywhere: they wait for step 4.5.
+
+- **The restart of 8.11 is built and off** (`apps/player-supervisor/src/watchdog.ts`). `IN_FRONT_SIGNALS`, the list of what a page must say of itself to be in front, is empty, and `covered.test.ts` holds it empty. Line 20 of the escape list turns it on: whoever has its result puts the proved signal into that list and changes that test. Until then it is no control of T31.
+- **It follows 8.11:** only on a touch image, only after this load of the page has said "in front", two reports in a row 10 seconds apart, through the watchdog's own action, counted in its ladder. The second report counts from 9 seconds after the first, so that a timer a little early does not make it three.
+- **Two rules the note does not have**, both to restart less. In an update's trial a covered page is left alone until the trial is over: a visitor could otherwise fail an update by covering the page. And after a restart that did not come, the same load is asked for again only after the watchdog's 120 seconds.
+- **How a new load is known:** its first report says nothing of the page. That was so already, and is now relied on. Nothing changes in the page or in what it sends.
+- **Two gaps, for the residuals of step 4.7.** A page already covered when the supervisor itself restarts is not seen, since that supervisor never heard it say "in front". It stays covered until the browser next restarts, at the latest at 03:30. And a page covered within about its first ten seconds is never restarted: its first report says nothing of the page, so it never said "in front".
+- **Before the restart is switched on**, all of these: line 20 has proved a signal on a real panel; the page sends one more report as soon as the image's answer arrives, which closes most of the second gap (the first report must still say nothing of the page, or a new load is not known); `focused` is gone from the report, or the signal is not the focus.
+- **G5 is `infra/player-image/pi-touch-gestures.sh`.** The test image can make a touch device with what it has; nothing was added to it. What it plays, what it needs and what was seen in a container is in `infra/player-image/README.md`, 21.6.
+- **Two things seen in that container, for step 4.5 to confirm.** The page was visible and had no focus until the first touch; covered by a tab, it was hidden. So visibility looks like the signal and the focus does not, and `player_page` in the device's journal does show the first touch after each start of the browser, which 14.37 says must be settled before a pilot. And on Chromium's own pages a hold opened a "Copy" menu and a spread zoomed.
+
+**Not verified.** Nothing ran on a device or with a panel. No migration, grant, residual, allow-list entry, shortcut, dependency or image package.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 8a026cdc, by reading, by running 329 unit tests and by planting 15 faults in a copy. No Critical or High; Lows only for this part, fixed: the second gap above was not named; four planted faults passed the tests, and each now fails one (what the ladder forgets at a silence, the hour that arms the device restart, and the two lines of `main.ts` that hand the watchdog the page's facts and the image's answer); the script did not say that nobody has run it on a Pi; the comment on the page's facts said that they hold nothing of a visitor; and the run sheet of step 4.5 still said that the script and the restart were to be built. Unverified: everything on a device or a panel.
+
+### 14.40 Phase 4, before the pilot: the installation page and the pilot's sheet (2026-12-23)
+
+Documentation only. No decision of `docs/wayfinding-kiosk-design.md` changes.
+
+- **`docs/wayfinding-kiosk-installation.md`**, for the person who mounts a kiosk. The design note gives it to step 4.7 and wants it before the pilot. This repository has no folder for installation guides; its one other guide, `docs/led-install-runbook.md`, lies in `docs/`, so this one lies beside it, with a row in `README.md`. Every figure is the note's, and what nobody has proven is marked.
+- **`docs/wayfinding-step-4-8-run-sheet.md`**, the pilot. The thresholds marked (p) are proposed, for Michael. Its words on consent and privacy have not been read by a lawyer.
+- **Found while writing: pairing again (K10) is done with a mouse that nobody can see.** The image draws no pointer (`infra/player-image/README.md`, 14.9), and it shuts off a mouse that has keys on the same node (14.8). The way in the page is the button's own background, which lights up under the mouse (`button:hover`, `apps/player-web/src/styles.css`). Line 33 of the escape list should try exactly that, with the mouse a technician would bring. If it is too hard, how a kiosk is paired again is a question for Michael.
+- **One reading of the note:** its "lower edge of the panel" is taken as the lower edge of the picture, not of the frame, because the page starts its controls from there.
+
+**Not verified.** No kiosk exists; nobody has followed either paper.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 5e2b63fc, by reading, by running 329 unit tests and by planting 15 faults in a copy (the tests and the faults are of pull requests 293 and 294, reviewed with this one). No Critical or High; three Mediums and four Lows for these papers, fixed. Mediums: that a kiosk comes back by itself after a power cut is not established; on an upright panel the pairing page, and the mouse with it, lie on their side; and the words read to the people named 15 minutes for everyone and did not say that somebody walks behind them. Lows: a person in a wheelchair could have been sent towards a stair; the typed results that stay were not named; the privacy sentence for the customer had no mark that no lawyer has read it; and `focused` must be settled before the pilot. Unverified: everything on a device or a panel.
 
 ### 14.43 Phase 5, step 5.1: editing the places of a map (2026-12-23)
 

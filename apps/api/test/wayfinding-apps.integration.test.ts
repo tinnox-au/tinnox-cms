@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WAYFINDING_OFF_MESSAGE } from '../src/wayfinding-switch.ts';
 import {
   appItem,
+  asMigratorIn,
   auditEvents,
   createApp,
   createOrg,
@@ -313,6 +314,103 @@ describe('the Wayfinding app', () => {
     expect(all).toContain('wayfinding.link_create');
     expect(all).not.toContain(campus.token);
     await expectError(await alice.fetch(appPath(created.id)), 'not_found');
+  });
+
+  it('has touch off until it is switched on with the panel’s size, and an edit that does not name it leaves it', async () => {
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    const created = await create(alice);
+    expect(created.touch).toBeNull();
+    const patch = (json: Readonly<Record<string, unknown>>) =>
+      alice.fetch(appPath(created.id), { method: 'PATCH', json });
+    const stored = async () =>
+      WayfindingAppDtoSchema.parse(await (await alice.fetch(appPath(created.id))).json()).touch;
+
+    expect((await patch({ touch })).status).toBe(200);
+    expect(await stored()).toEqual(touch);
+    expect((await patch({ name: 'Kiosk' })).status).toBe(200);
+    expect(await stored()).toEqual(touch);
+
+    // The API judges it, whatever a form did: no size, a size or a time out of bounds, a fact
+    // nobody knows. Each is refused at its field and changes nothing.
+    for (const [bad, path] of [
+      [{ idleSeconds: 60, panelLowerEdgeMm: null }, 'touch.panelDiagonalMm'],
+      [{ idleSeconds: 60, panelDiagonalMm: 1092 }, 'touch.panelLowerEdgeMm'],
+      [{ ...touch, panelLowerEdgeMm: 2001 }, 'touch.panelLowerEdgeMm'],
+      [{ ...touch, panelDiagonalMm: null }, 'touch.panelDiagonalMm'],
+      [{ ...touch, panelDiagonalMm: 100 }, 'touch.panelDiagonalMm'],
+      [{ ...touch, idleSeconds: 29 }, 'touch.idleSeconds'],
+      [{ ...touch, idleSeconds: 181 }, 'touch.idleSeconds'],
+      [{ ...touch, speech: true }, 'touch'],
+    ] as const) {
+      for (const response of [
+        await patch({ touch: bad }),
+        await alice.fetch(apps, { method: 'POST', json: body({ touch: bad }) }),
+      ]) {
+        const error = (await expectError(response, 'validation_failed')) as {
+          details?: { path: string }[];
+        };
+        expect(error.details?.map((detail) => detail.path)).toEqual([path]);
+      }
+    }
+    expect(await stored()).toEqual(touch);
+
+    expect((await patch({ touch: null })).status).toBe(200);
+    expect(await stored()).toBeNull();
+    const kiosk = await create(alice, { touch: { ...touch, panelLowerEdgeMm: null } });
+    expect(kiosk.touch).toEqual({ ...touch, panelLowerEdgeMm: null });
+
+    // The audit rows name the field and no value.
+    const events = (await auditEvents(alice, '&category=app')).filter(
+      (e) => e.objectId === created.id && e.action === 'app.update',
+    );
+    expect(events.map((e) => e.detail)).toEqual([
+      { fields: ['touch'] },
+      { fields: ['name'] },
+      { fields: ['touch'] },
+    ]);
+  });
+
+  it('reads an app stored before the touch setting existed as touch off, with no migration', async () => {
+    const created = await create(alice);
+    await asMigratorIn(org.orgId, (c) =>
+      c.query(`UPDATE app SET settings = settings - 'touch' WHERE id = $1`, [created.id]),
+    );
+    const read = await alice.fetch(appPath(created.id));
+    expect(WayfindingAppDtoSchema.parse(await read.json()).touch).toBeNull();
+    const renamed = await alice.fetch(appPath(created.id), {
+      method: 'PATCH',
+      json: { name: 'Older app' },
+    });
+    expect(renamed.status).toBe(200);
+    expect(WayfindingAppDtoSchema.parse(await renamed.json())).toMatchObject({
+      name: 'Older app',
+      touch: null,
+    });
+  });
+
+  it('stores no touch key for an app with touch off, so that the version before can read it', async () => {
+    const hasKey = async (id: string) => {
+      let has: boolean | undefined;
+      await asMigratorIn(org.orgId, async (c) => {
+        const { rows } = await c.query<{ has: boolean }>(
+          `SELECT settings ? 'touch' AS has FROM app WHERE id = $1`,
+          [id],
+        );
+        has = rows[0]?.has;
+      });
+      return has;
+    };
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: null };
+    const app = await create(alice);
+    expect(await hasKey(app.id)).toBe(false);
+    for (const [value, has] of [
+      [touch, true],
+      [null, false],
+    ] as const) {
+      const saved = await alice.fetch(appPath(app.id), { method: 'PATCH', json: { touch: value } });
+      expect(saved.status).toBe(200);
+      expect(await hasKey(app.id)).toBe(has);
+    }
   });
 
   it('is refused its delete while a playlist holds it, and deleted once none does', async () => {

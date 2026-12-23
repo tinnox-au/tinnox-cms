@@ -1,4 +1,9 @@
 import { WAYFINDING_V2_PLACE_KINDS } from '@tinnox/contracts';
+import {
+  normaliseWayfindingSearch as normaliseSearch,
+  WAYFINDING_SEARCH_LIMIT as SEARCH_LIMIT,
+  wayfindingPlaceSearch,
+} from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import { CATEGORY_ORDER } from './categories.ts';
 import {
@@ -6,14 +11,11 @@ import {
   categoryGroups,
   destinationEntries,
   levelEntries,
-  normaliseSearch,
   openingLevel,
   pickerLevels,
   placeDetail,
   placeEntries,
   PLACE_CATEGORIES,
-  searchPlaces,
-  SEARCH_LIMIT,
   uncategorisedKinds,
   type PlaceEntry,
 } from './places.ts';
@@ -23,6 +25,9 @@ import { checkSite } from './site.ts';
 const CENTRE = shoppingCentre();
 const LEVELS = levelEntries(CENTRE.map);
 const PLACES = placeEntries(CENTRE.map, LEVELS);
+/** The domain's search as the page's picker asks it. */
+const searchPlaces = (places: readonly PlaceEntry[], query: string, limit?: number) =>
+  wayfindingPlaceSearch(places)(query, limit);
 
 describe('the level picker', () => {
   it('lists the levels in ordinal order, by name, with the short name as a hint', () => {

@@ -18,6 +18,21 @@ fail() {
    exit 1
 }
 
+# A touch kiosk's image (CMS-118, README.md section 21): no web pages in a window or a frame, the
+# address allowlist, and no key presses. touch_bench, which makes the page take touches before the
+# lockdown for them is known (step 4.5's test), is the test build's alone. First, so that no other
+# check refuses such a build for another reason.
+if igconf isy tinnox_touch_bench 2> /dev/null; then
+   [[ $IGconf_tinnox_variant == test ]] || fail "touch_bench is y; only the test build may take touches before step 4.6 has closed what a touch can reach"
+   igconf isy tinnox_touch || fail "touch_bench is y without touch"
+fi
+if igconf isy tinnox_touch 2> /dev/null; then
+   for switch in web_window web_frame kiosk_keys; do
+      ! igconf isy "tinnox_$switch" || fail "touch is y with $switch y; a touch image has no web pages and takes no key presses"
+   done
+   igconf isy tinnox_url_allowlist || fail "touch is y with url_allowlist n; a touch image opens nothing but the player"
+fi
+
 # Both builds: no password login and no automatic login. root and the device user have a
 # locked or empty-and-disabled password field (`!` or `*` first), and no getty unit or drop-in
 # logs anyone in by itself.
