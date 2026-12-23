@@ -6993,7 +6993,9 @@
           "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
           "title": "[B29.3] change nothing on the device’s %s screen"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a12f5d9d4a6d3f23b8bcbf649e37e78b53db5818e9fa0c361040102835912e9c"
     },
     {
       "id": "player-reset-by-touch",
@@ -7369,7 +7371,9 @@
           "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
           "title": "[B29.3] a pinch before the device’s first script changes nothing"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "75efd8b67c4c69b19f4069a474e6032ee8bac8a5d767c4aa16ec6a38e80def8a"
     },
     {
       "id": "kiosk-first-paint-unheld",
@@ -7386,7 +7390,9 @@
           "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
           "title": "[B29.3] a pinch before the device’s first script changes nothing"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "98d9a7c7b11e14db6668dfdb03a27b9e686cd881392b743c2f4fbc37cdeb18e3"
     },
     {
       "id": "kiosk-picture-carries-letters",
@@ -7403,7 +7409,9 @@
           "file": "apps/player-web/src/page-surface.test.ts",
           "title": "[B29.1] no module of a visitor’s session makes an element that loads an address"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "76bd2571b912b6d29514a92b4c4e7cf72aa8b4f69fec3719cdbaf3ea52d27c23"
     },
     {
       "id": "kiosk-driver-imports-unlinted",
@@ -7420,7 +7428,9 @@
           "file": "scripts/lib/kiosk-session-lint.test.ts",
           "title": "[B29.1] the modules of a touch session"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ff328337b10033f39a360dcc375e5b5df2ec05f36a18598edeb9b180f258a0ba"
     }
   ]
 }
