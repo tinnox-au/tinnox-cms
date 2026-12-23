@@ -169,7 +169,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
 
   /**
    * Reloads the session silently while signed in: the same member's new session (role and
-   * keys) replaces the old one and the router stays mounted. A failure keeps the state.
+   * keys) replaces the old one and the router stays mounted. A failure keeps the state. A page
+   * calls it after its own change (`useRefreshSession`), also during a refresh: the one in flight
+   * may have been answered before the change, so it is cancelled, not joined.
    */
   const refresh = useCallback((): void => {
     if (stateRef.current.status !== 'authenticated') return;

@@ -11,6 +11,7 @@ import {
   walkBackAndForward,
 } from '../lib/urlMarker.test-support.ts';
 import { leaveTo } from '../lib/urlMarker.ts';
+import { useRefreshSession } from './AuthenticatedSession.tsx';
 import { SESSION_REFRESH_MIN_MS, SessionProvider, useSessionState } from './SessionContext.tsx';
 import { LOCKED_LICENCE, sessionFor, TRYOUT_LICENCE } from './session.test-support.tsx';
 
@@ -246,13 +247,16 @@ function AuthErrorProbe() {
   );
 }
 
+/** The signed-in part, with a page's control that changed the screens in use. */
 function Member() {
   const { state } = useSessionState();
+  const refreshSession = useRefreshSession();
   return (
     <p data-testid="member">
       {state.status === 'authenticated'
         ? `${state.session.user.role}:${state.session.user.membershipId}`
         : ''}
+      <button type="button" aria-label="Read again" onClick={refreshSession} />
     </p>
   );
 }
@@ -384,6 +388,22 @@ describe('SessionProvider: the silent refresh', () => {
     window.dispatchEvent(new Event('focus'));
     expect(loadSession).toHaveBeenCalledTimes(1);
     await settle();
+  });
+
+  it('loads it again for a page, during a refresh too: that one may be older than the change', async () => {
+    const older = deferred<SessionResponse>();
+    const screen = await signedIn(
+      () => older.promise,
+      () => Promise.resolve(VIEWER),
+    );
+    notifyForbidden();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    await screen.getByRole('button', { name: 'Read again' }).click();
+    expect(loadSession).toHaveBeenCalledTimes(2);
+    await expect.element(screen.getByTestId('member')).toMatchTextContent(/^viewer:/);
+    older.resolve(EDITOR);
+    await settle();
+    await expect.element(screen.getByTestId('member')).toMatchTextContent(/^viewer:/);
   });
 
   it('loads the session once for several refusals during one refresh', async () => {

@@ -546,11 +546,23 @@ describe('the licence after a change of the screens in use', () => {
     await expectWithinLimit(screen);
   });
 
-  it("reads it again when a player is revoked on the screen's own page", async () => {
-    vi.mocked(api.revokePlayer).mockResolvedValue(revoked);
+  it.each([
+    ['answered', () => vi.mocked(api.revokePlayer).mockResolvedValue(revoked)],
+    ['whose answer was lost', () => vi.mocked(api.revokePlayer).mockRejectedValue(lost)],
+  ])("reads it again after a revocation %s on the screen's own page", async (_answer, serve) => {
+    serve();
     const screen = await openOverLimit(`/screens/${ID(1)}?tab=pairing`);
     await screen.getByTestId('screen-detail-revoke').click();
     await screen.getByRole('dialog').getByRole('button', { name: 'Cancel pairing' }).click();
+    await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+  });
+
+  it("reads it again after the answer to a deletion was lost on the screen's own page", async () => {
+    vi.mocked(api.deleteDisplay).mockRejectedValue(lost);
+    const screen = await openOverLimit(`/screens/${ID(1)}`);
+    await screen.getByTestId('screen-detail-menu').click();
+    await screen.getByRole('menuitem', { name: 'Delete screen' }).click();
+    await screen.getByTestId('screens-delete-dialog-confirm').click();
     await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
   });
 
@@ -575,7 +587,7 @@ describe('the licence after a change of the screens in use', () => {
     await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
   });
 
-  it.each([
+  const PAIRING_FORMS = [
     ['the wizard', wizardPath(ID(1), 'pair'), 'screen-wizard-code', 'screen-wizard-pair-submit'],
     [
       "the screen's page",
@@ -583,7 +595,20 @@ describe('the licence after a change of the screens in use', () => {
       'screen-detail-pairing-code',
       'screen-detail-pair',
     ],
-  ])(
+  ] as const;
+
+  it.each(PAIRING_FORMS)(
+    'reads it again when the answer to a pairing was lost on %s',
+    async (_page, at, code, pair) => {
+      vi.mocked(api.claimPairing).mockRejectedValue(lost);
+      const screen = await openOverLimit(at);
+      await screen.getByTestId(code).fill('ABCD-2345');
+      await screen.getByTestId(pair).click();
+      await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+    },
+  );
+
+  it.each(PAIRING_FORMS)(
     'reads it again when a pairing is answered after the person left %s',
     async (_page, at, code, pair) => {
       let answer: () => void = () => undefined;
