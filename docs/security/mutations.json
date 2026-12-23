@@ -5331,7 +5331,7 @@
     },
     {
       "id": "claim-counts-the-claimed-screen",
-      "change": "The pairing claim counts the screen being claimed among the screens in use, so a new player for a broken one on a screen at the limit is refused instead of being free",
+      "change": "The pairing claim counts the screen being claimed among the screens in use and no longer asks whether it already uses a licence, so a new player for a broken one on a screen at the limit is refused instead of being free",
       "edits": [
         {
           "file": "apps/api/src/licence.ts",
@@ -5350,8 +5350,8 @@
           "title": "[B26.2] lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "1b21f6067dbdd324c17abf8842a24c001431ada5c47821e4d67ae0c18b8991f3"
+      "failedOn": "2026-12-24",
+      "digest": "477ecdb0b00a08a9d8a85ff0ad1aef94d0e792801f4a89aa8ccbb51d6333c0ca"
     },
     {
       "id": "claim-without-the-screen-licence-lock",
