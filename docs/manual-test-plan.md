@@ -706,7 +706,7 @@ On `Reception TV`, **Pairing** tab.
 
 ### T15.2 Reset the player and pair again
 
-1. On the player press **Reset this player**.
+1. On the player press **Reset this player**, wait a second and press it again. The button asks for the second press for ten seconds; a double-click counts as one.
 2. It reloads and shows a new pairing code. Enter it on the Pairing tab, **Pair player**.
 
 Expected:

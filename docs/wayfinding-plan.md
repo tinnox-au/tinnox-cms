@@ -1395,16 +1395,16 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 
 **What each seam holds.**
 
-- **S1, S2** (`wayfinding-kiosk.test.ts`, `.property.test.ts`): every transition, the idle rule and the cap; any sequence of actions, foreign ones included, returns to rest, never throws, and gives a code only at the pushed link's own address.
+- **S1, S2** (`wayfinding-kiosk.test.ts`, `.property.test.ts`): every transition, the idle rule and the cap; the line, the times, the levels and the steps equal to what the route finder and the directions give, from and to every place of the two-level map, on foot and avoiding steps; any sequence of actions, foreign ones included, returns to rest, never throws, and gives a code only at the pushed link's own address.
 - **S3** (`core/kiosk.test.ts`): the driver on a made clock: late ticks, a device that slept, faults in the engine, the drawing and the report.
 - **S4** (`kiosk-two-runs.browser.test.ts`): the whole player, with and without a visitor, for every ending on both builds (the storage lost on the browser's only). Every request with its body and time, every store write and every console line are the same, but for the one fixed entry after a fault; so are the whole document and the names of the globals afterwards.
-- **S6** (`kiosk-gestures.process.test.ts`): the built device player, on its first screen, the pairing screen and the map. A pinch, a swipe from each edge, a long press, a mouse's other buttons and Ctrl with the wheel change nothing. The same gestures on a page without the rules zoom, scroll and select, and without the first-script rules the test fails. A pinch before the first script changes nothing either.
+- **S6** (`kiosk-gestures.process.test.ts`): the built device player, on its first screen, the pairing screen and the map. A pinch, a swipe from each edge, a long press, a mouse's other buttons and Ctrl with the wheel change nothing. The same gestures on a page without the rules zoom, scroll and select, or the test fails. The fingers are single touch points, since Chromium on Linux, as in CI, does nothing for the ready-made pinch: before that was corrected the control failed in CI, and the pinch there proved nothing. Without the first-script rules the test fails. A pinch before the first script changes nothing either.
 - **S7** (`page-surface.test.ts`, `scripts/lib/kiosk-session-lint.test.ts`): no source of the player or the renderer makes an element or a call of section 8.4, but the framed web page and the one reload; the session's modules import no transport, store or log, load no module with `import()`, name no store, transport or global object, and write no console line. The scan reads the sources of both packages, so the renderer's own build check needed no second list.
 - **The escape fixture** for step 4.5: `tests/fixtures/web-pages/pages/escape.html`.
 
 **What the note left open, and what was done.**
 
-- **Pages of a list** are cut by the drawing, which knows its height; the engine holds the whole list and the page's number. After a change of size "Previous" can need more than one press.
+- **Pages of a list** are cut by the drawing, which knows its height; the engine holds the whole list and the page's number. After a change of size "Previous" can need more than one press. The engine counts one row more than the list has, for the sentence the drawing may add; `kiosk-presenter.browser.test.ts` pages both to the end together.
 - **Picking a group empties the box; typing leaves the group.** The item's categories choose the groups only, and the search finds every place. Kiosks are not destinations; lifts, stairs and escalators are found by name and are in no group.
 - **Under the warning** only "Done" and "I am still here" do what they say; any other touch closes the warning. At the cap those two are all that close it.
 - **A device that slept** through the warning (20 seconds late or more) goes to rest without showing it.
@@ -1412,7 +1412,7 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 - **`touch-1`** is asked at every turn, for one second at most; before the first answer the map rests. An answer that is late leaves the last one standing. A yes is `true` and nothing else.
 - **The same map pushed again** with the same settings keeps the session. Any change of the map, its settings, its place on the panel or `touch` ends it.
 - **A fault's report** waits for the next ordinary heartbeat, since one sent at once would tell the time of a visit.
-- **"Reset this player" asks twice on every build**, not only on a touch image, so there is one behaviour to test. Presses less than a second apart are one press.
+- **"Reset this player" asks twice on every build**, not only on a touch image, so there is one behaviour to test. Presses less than a second apart are one press, and after ten seconds without the second one it asks again from the beginning.
 - **The limits of I8 count from the end of the work**, so a tap that waited behind a route does nothing to the screen that follows.
 - **The stage is hidden from assistive technology** except while it holds a kiosk's controls. That names the buttons for a keyboard or a reader; it does not make the kiosk usable without sight (K11).
 
@@ -1420,7 +1420,9 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 
 **Security review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6038baa9, by reading, by running the unit and component tests and by planting faults in a copy. No Critical or High; one Medium (the checks passed planted leaks) and five Lows, fixed. Held: the ways out, the endings, the code's address, floods and faults. Unverified: anything on a device or a panel.
 
-The five leaks, each planted again in the driver, which sent the typed letters:
+**Correctness review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6038baa9. No Critical or High, and no regression for screens without touch; three Mediums (S6's control on Linux, a slow answer from the supervisor, S1's missing comparison) and three Lows, fixed. The phone page's search gave the same results before and after its move on 4,000 random cases. Unverified: anything on a device.
+
+The five leaks of the security review, each planted again in the driver, which sent the typed letters:
 
 | Planted | Lint | S4 |
 |---|---|---|

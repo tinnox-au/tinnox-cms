@@ -355,9 +355,12 @@ function kioskOf(
     page: 0,
   });
 
-  /** The last page there can be: only the drawing knows where a page ends (contracts, `page`). */
+  /**
+   * The last page there can be: only the drawing knows where a page ends (contracts, `page`), and
+   * it puts at most one sentence of its own among the rows ("Keep typing to see fewer places.").
+   */
   const lastListPage = (find: Finding): number =>
-    Math.max(0, Math.ceil(find.list.rows.length / ROWS_ON_A_PAGE) - 1);
+    Math.ceil((find.list.rows.length + 1) / ROWS_ON_A_PAGE) - 1;
   const lastStepsPage = (route: Routing): number => {
     const letters = (shownLevel(route)?.steps ?? [])
       .flat()
