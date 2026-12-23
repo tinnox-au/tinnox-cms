@@ -710,7 +710,9 @@ export function drawMap(
     });
   }
   if (target !== undefined) {
-    label(cut(target.name, LABEL_MAX), at(target.at), {
+    // Beside an emergency place's symbol, which stands clear of the pin; else beside the place.
+    const sign = signs.find(({ place }) => place === target);
+    label(cut(target.name, LABEL_MAX), sign?.spot ?? at(target.at), {
       size: 3.4 * u,
       bold: true,
       gap: 2.6 * u,

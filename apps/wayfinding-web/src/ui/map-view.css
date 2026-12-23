@@ -151,6 +151,8 @@
 /* An emergency place: white on green, square for a defibrillator and first aid, and over the rest. */
 .map-amenity.is-emergency {
   z-index: 2;
+  /* "Defibrillator (AED)" on one line, with the name's own ground. */
+  max-width: 7rem;
 }
 
 .map-amenity.is-emergency .map-amenity__symbol {

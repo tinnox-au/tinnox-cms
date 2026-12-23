@@ -7,7 +7,7 @@ import {
 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { renderWayfinding } from './wayfinding.ts';
+import { drawMap, renderWayfinding } from './wayfinding.ts';
 import centre from './wayfinding-kiosk.shopping-centre.json';
 
 const pointsOf = (text: string) =>
@@ -188,6 +188,54 @@ describe('emergency places on the map', () => {
     const said = [...mapOf(host).querySelectorAll('text')].map((el) => el.textContent);
     expect(said).toContain('Lobby');
     expect(hidden(host)).toEqual([]);
+  });
+
+  it.each([
+    [1080, 900],
+    [1060, 1020],
+    [900, 640],
+  ])('leave the name of the one a visitor goes to off the line, at %i by %i', (width, height) => {
+    const view = centreView(true);
+    const level = view.levels.find(({ ref }) => ref === view.here.level);
+    const aed = level?.places.find(({ kind }) => kind === 'aed');
+    if (level === undefined || aed === undefined) throw new Error('no defibrillator');
+    const [here, there] = [view.here.at, aed.at];
+    const map = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    map.setAttribute('width', String(width));
+    map.setAttribute('height', String(height));
+    document.body.append(map);
+    mounted.push({ dispose: () => map.remove(), host: document.createElement('div') });
+    const pen = document.createElement('canvas').getContext('2d');
+    const [line] = drawMap(
+      map,
+      view,
+      level,
+      { legs: [{ level: level.ref, points: [here, [here[0], there[1]], there] }] },
+      { width, height, top: 0, u: 10.8 },
+      aed.ref,
+      (text, size, bold) => {
+        if (pen === null) return 0;
+        pen.font = `${bold ? '700' : '600'} ${String(size)}px sans-serif`;
+        return pen.measureText(text).width;
+      },
+    );
+    const name = [...map.querySelectorAll('text')].find((el) => el.textContent === aed.name);
+    if (line === undefined || name === undefined) throw new Error('no line or no name');
+    const box = name.getBoundingClientRect();
+    const from = map.getBoundingClientRect();
+    const long = line.getTotalLength();
+    const on = Array.from({ length: 200 }, (_, n) => line.getPointAtLength((n / 199) * long));
+    expect(
+      on.filter(
+        ({ x, y }) =>
+          x + from.x > box.left &&
+          x + from.x < box.right &&
+          y + from.y > box.top &&
+          y + from.y < box.bottom,
+      ),
+    ).toHaveLength(0);
+    const signs = [...map.querySelectorAll('[data-emergency]')];
+    expect(signs.filter((sign) => covers(sign.getBoundingClientRect(), box))).toEqual([]);
   });
 
   it('do not hold the screen up when a map has thousands', async () => {

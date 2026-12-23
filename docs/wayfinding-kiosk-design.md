@@ -157,6 +157,7 @@ The device image has no on-screen keyboard package today (section 8.2, item 1), 
 
 ### 4.4 The groups
 
+- **Since step 5.5 of the plan** (its section 14.45), a map with emergency places has "Nearest defibrillator", "Nearest first aid" and the group "Emergency and first aid" before all others. A map with none is as below.
 - The groups are the directory's: the categories that have places, in the format's order, then the kinds of place in the directory's order (`WAYFINDING_SCREEN_KIND_ORDER`). Each is a button with its swatch or symbol, its name and how many places it holds.
 - A group lists its places by name, with each place's level. No walking time is shown in a list: the directory works times out for its first 120 rows only, and a list where some rows have a time and some do not would read as a fault. The time is on the Route screen.
 - Typing while a group is open leaves the group and searches every place.

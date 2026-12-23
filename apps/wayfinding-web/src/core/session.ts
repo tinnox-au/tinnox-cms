@@ -678,7 +678,9 @@ function withNearest(state: SessionState): SessionState {
   });
   if (start.kind === 'gps') {
     // Found from the position once, it stays: the next fix, a rough one or none changes nothing.
-    if (answered !== null && answered.from === null && answered.travel === travel) return state;
+    // Where none could be reached, the next position may be past what was in the way.
+    const kept = answered?.from === null && answered.travel === travel;
+    if (kept && state.destinationRef !== null) return state;
     const fix = state.decidingFix;
     if (fix !== null && !isRoughFix(fix) && !isIndoors(site, fix, start.levelRef)) {
       const { ref, offMap } = find(positionEnd(fix, start.levelRef));
