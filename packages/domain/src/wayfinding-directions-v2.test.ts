@@ -2220,9 +2220,15 @@ describe('describeWayfindingRouteV2: cost (M4)', () => {
     });
     const graph = graphOf(map);
     const route = routeOn(graph, AB);
-    const started = performance.now();
+    // The time this process worked, never the wall clock, which counts what else the machine
+    // does (wayfinding-route-v2.limits.test.ts says what that cost once).
+    const worked = () => {
+      const { user, system } = process.cpuUsage();
+      return (user + system) / 1000;
+    };
+    const started = worked();
     const steps = describeWayfindingRouteV2(route, graph);
-    const took = performance.now() - started;
+    const took = worked() - started;
     expect(steps.length).toBeGreaterThan(9000);
     // About 30 ms on a laptop; the quadratic version this replaces took 1.7 s.
     expect(took).toBeLessThan(1000);
