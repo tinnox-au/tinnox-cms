@@ -7164,7 +7164,7 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/web/assemble.ts",
-          "find": "    touch: listed(TOUCH_IMAGE_FEATURE),",
+          "find": "    touch: listed(TOUCH_IMAGE_FEATURE) && !touchBesideWeb,",
           "replace": "    touch: true,"
         }
       ],
@@ -7174,8 +7174,8 @@
           "title": "[B29.4] is false on an image without the name, with a later version of it, or with no list"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "1f63b3d9dd4f8084d9f582cb6f84ce2e03533325e4c957b50869ed5e95842511"
+      "failedOn": "2026-12-24",
+      "digest": "56a34b05306728c8a8ce72e05edc60a22c2d92ec740a7fe712152ea6a9a9f152"
     },
     {
       "id": "kiosk-code-place-unjudged",
