@@ -1,6 +1,6 @@
 import type { TagDto, TagScope } from '@tinnox/contracts';
 import { useState } from 'react';
-import { isRoleRefusal } from '../../api/client.ts';
+import { isRefusedForAll } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
@@ -213,12 +213,12 @@ export function TagsDialog({
     form.submit({ jobs: edited, earlier: null });
   };
 
-  // A refusal by role is the same for every item and every retry: only Close is left.
-  const roleRefused =
-    failed !== null && failed.outcome.failed.some((failure) => isRoleRefusal(failure.error));
+  // Every item and every retry would be refused the same way: only Close is left.
+  const refusedForAll =
+    failed !== null && failed.outcome.failed.some((failure) => isRefusedForAll(failure.error));
 
   const retry = () => {
-    if (failed === null || roleRefused || locked) return;
+    if (failed === null || refusedForAll || locked) return;
     form.submit({
       jobs: failed.outcome.failed.map((failure) => failure.item),
       earlier: failed.outcome,
@@ -251,7 +251,7 @@ export function TagsDialog({
         showFailed ? (
           <>
             <Button onClick={onClose}>Close</Button>
-            {!roleRefused && (
+            {!refusedForAll && (
               <Button variant="primary" onClick={retry} data-testid={`${testId}-retry`}>
                 Try again
               </Button>
