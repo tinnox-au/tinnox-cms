@@ -100,6 +100,7 @@ function view(n: number, change: Partial<DeliveryStatusView> = {}): DeliveryStat
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    playerSoftware: null,
     asOf: T,
     ...change,
   };

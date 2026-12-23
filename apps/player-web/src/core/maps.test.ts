@@ -63,7 +63,7 @@ describe('MapScreens', () => {
     const screens = new MapScreens(store);
     const item = makeWayfindingItem(yard.map);
     const resting = await screens.screenFor(item);
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     expect(await screens.screenFor({ ...item, touch })).toBe(resting);
     // And when it is the first to be worked out.
     expect(await new MapScreens(store).screenFor({ ...item, touch })).toEqual(resting);

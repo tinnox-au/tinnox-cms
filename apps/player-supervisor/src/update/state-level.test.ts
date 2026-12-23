@@ -357,13 +357,13 @@ function manifestsByVersion(): Readonly<
   const v7 = { ...v2, schemaVersion: 7, assets: [...windowed.slice(0, 1), mapItem, directoryApp] };
   const v7scheduled = { ...v4, schemaVersion: 7, assets: [windowed[0], mapItem] };
   const v7zones = { ...v5, schemaVersion: 7, assets: [mapItem, directoryApp] };
-  // The optional touch object (CMS-118): with the panel's size, and with none given.
+  // The optional touch object (CMS-118): with the panel's size and height, and with neither given.
   const v7touch = {
     ...v2,
     schemaVersion: 7,
     assets: [
-      { ...mapItem, touch: { idleSeconds: 60, panelDiagonalMm: 1092 } },
-      { ...mapItem, touch: { idleSeconds: 180, panelDiagonalMm: null } },
+      { ...mapItem, touch: { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 } },
+      { ...mapItem, touch: { idleSeconds: 180, panelDiagonalMm: null, panelLowerEdgeMm: null } },
     ],
   };
   return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones, v7, v7scheduled, v7zones, v7touch };
