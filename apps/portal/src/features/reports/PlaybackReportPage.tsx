@@ -241,6 +241,20 @@ function ItemMedia({ item }: { readonly item: NonNullable<PlaybackSummaryRow['it
   );
 }
 
+/**
+ * The notes that qualify a row's time on screen: in its column, and in a phone-narrow table on a
+ * line of their own under the row (`timeNoteLine`), so the item's name keeps the width.
+ */
+function timeNotes(row: PlaybackSummaryRow): string[] {
+  const notes = obscuredNotes(row.obscuredMs);
+  return row.uncertainRecords > 0 ? [...notes, PLAYBACK_TIME_UNCERTAIN] : notes;
+}
+
+function timeNoteLine(row: PlaybackSummaryRow): ReactNode {
+  const notes = timeNotes(row);
+  return notes.length === 0 ? null : notes.map((note, index) => <span key={index}>{note}</span>);
+}
+
 const itemColumns: readonly DataTableColumn<PlaybackSummaryRow>[] = [
   {
     id: 'item',
@@ -273,14 +287,11 @@ const itemColumns: readonly DataTableColumn<PlaybackSummaryRow>[] = [
     cell: (row) => (
       <span className="tx-playback-time">
         <span className="tx-playback-time__total">{formatPlaybackTime(row.onScreenMs)}</span>
-        {obscuredNotes(row.obscuredMs).map((note, index) => (
+        {timeNotes(row).map((note, index) => (
           <span key={index} className="tx-playback-time__apart">
             {note}
           </span>
         ))}
-        {row.uncertainRecords > 0 && (
-          <span className="tx-playback-time__apart">{PLAYBACK_TIME_UNCERTAIN}</span>
-        )}
       </span>
     ),
   },
@@ -336,6 +347,7 @@ function ScreenSection({
         rows={rows}
         rowId={playbackRowKey}
         rowTestId={(row) => `playback-row-${playbackRowKey(row)}`}
+        narrowRowNote={timeNoteLine}
         className="tx-playback-table"
       />
     </Card>
@@ -723,6 +735,7 @@ export function PlaybackReportPage() {
         loadingRows={6}
         rowTestId={(row) => `playback-row-${playbackRowKey(row)}`}
         empty={searchEmpty}
+        narrowRowNote={timeNoteLine}
         className="tx-playback-table"
       />
     );

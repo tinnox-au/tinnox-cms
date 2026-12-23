@@ -21,9 +21,18 @@ html {
   scrollbar-gutter: stable;
 }
 
+/*
+ * The viewport covers the whole screen (index.html, viewport-fit=cover). On a phone in landscape
+ * the notch takes one side, so the page's content keeps to the safe area between the sides; its
+ * backgrounds fill the rest. Fixed parts keep to it themselves: the drawer (shell.css), dialogs
+ * (dialog.css), the selection bar (table.css), toasts (toast.css) and the skip link (below). The
+ * top inset is 0 in Safari, whose own bar holds the status bar.
+ * shortcut: the top inset is not handled, until the portal is installable as a home-screen app.
+ */
 body {
   margin: 0;
   min-block-size: 100dvh;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
@@ -379,7 +388,7 @@ body {
 .tx-skip-link {
   position: fixed;
   inset-block-start: var(--s-2);
-  inset-inline-start: var(--s-2);
+  inset-inline-start: calc(var(--s-2) + env(safe-area-inset-left, 0px));
   z-index: 100;
   display: inline-flex;
   align-items: center;
