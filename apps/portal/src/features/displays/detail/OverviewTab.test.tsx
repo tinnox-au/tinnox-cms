@@ -71,6 +71,46 @@ describe('OverviewTab', () => {
     );
   });
 
+  // The one thing said of a player too old for what was pushed, web pages and maps alike: the push
+  // itself never asks which build a screen runs (docs/wayfinding-plan.md section 14.26).
+  it('says a player is too old when it reports a manifest version it cannot read, and for no other error', async () => {
+    const errors: DeliveryStatusView['errors'] = [
+      {
+        code: 'manifest_unsupported_version',
+        message: 'Manifest version 7 is not supported.',
+        at: T,
+        publicationId: ID(3),
+        assetId: null,
+      },
+      {
+        code: 'integrity_mismatch',
+        message: 'The file is not the one published.',
+        at: T,
+        publicationId: ID(3),
+        assetId: ID(4),
+      },
+    ];
+    const screen = await render(
+      <WithSession role="viewer">
+        <OverviewTab
+          status={{
+            status: 'ready',
+            data: { ...VIEW, errors },
+            refreshError: null,
+            fetchedAt: performance.now(),
+          }}
+          onReload={() => undefined}
+          contentKind={null}
+        />
+      </WithSession>,
+    );
+    const rows = screen.getByTestId('status-errors').getByRole('listitem');
+    const tooOld = /This player is older than these settings\./;
+    await expect.element(rows.nth(0)).toMatchTextContent(tooOld);
+    await expect.element(rows.nth(1)).toMatchTextContent(/integrity_mismatch/);
+    await expect.element(rows.nth(1)).not.toMatchTextContent(tooOld);
+  });
+
   it.each<[string, DeliveryStatusView['playerSoftware'], string]>([
     ['a browser', { kind: 'browser', version: '0.9.0' }, 'Browser player 0.9.0'],
     [

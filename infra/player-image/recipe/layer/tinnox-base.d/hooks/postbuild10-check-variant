@@ -229,10 +229,16 @@ if api:
     want["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"] + (["https://*"] if frame else [])
 ours = os.path.join(root, "managed", "tinnox-kiosk.json")
 bad = []
-for folder, _, names in os.walk(root):
-    for name in sorted(names):
+# A link is refused, not followed: os.walk does not enter a linked folder, and Chromium does.
+for path in (os.path.dirname(root), root):
+    if os.path.islink(path):
+        bad.append(f"/etc/chromium{path[len(os.path.dirname(root)):]} is a link")
+for folder, folders, names in os.walk(root):
+    for name in sorted(folders + names):
         path = os.path.join(folder, name)
-        if path != ours:
+        if os.path.islink(path):
+            bad.append(f"/etc/chromium/policies{path[len(root):]} is a link")
+        elif name in names and path != ours:
             bad.append(f"/etc/chromium/policies{path[len(root):]} is another policy file")
 try:
     with open(ours) as f:
@@ -259,8 +265,9 @@ EOF
 # the lockdown (--kiosk, --noerrdialogs, --disable-extensions, no first-run page, no default
 # browser question, no restore bubble), no traffic of its own (README.md 16.5), no sound and a
 # covered page's timers kept (20.7, 20.8). A flag dropped, changed or added is an edit here too.
-# $shm is nothing or its one flag; $profile, $cache and $url are one argument each. Not seen:
-# whether Chromium still knows a flag (one it does not know does nothing and says nothing).
+# $shm is nothing or its one flag; $profile, $cache and $url are one argument each. Not seen: a
+# start of Chromium or an address made in a computed form, and whether Chromium still knows a flag
+# (one it does not know does nothing and says nothing).
 browser_script=$fs/usr/libexec/tinnox/kiosk-browser
 # shellcheck disable=SC2016 # kiosk-browser's lines, unexpanded
 expected='exec /usr/lib/chromium/chromium \
@@ -293,7 +300,15 @@ command_line=$(sed -n '/^exec /,$p' "$browser_script")
    fail "kiosk-browser's command line is not the reviewed one: $(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$command_line") | tr '\n' ' ')"
 [[ $(grep -E '(^|[^A-Za-z_])shm=' "$browser_script" | sed 's/^ *//') == $'shm=\'\'\nshm=--disable-dev-shm-usage' ]] ||
    fail "kiosk-browser gives Chromium something else than --disable-dev-shm-usage through \$shm"
-[[ $(grep -vE '^[[:space:]]*#' "$browser_script" | grep -cE '/chromium/chromium|/bin/chromium') == 1 ]] ||
+# $url is the last argument, so an address that is a flag would be one: its assignments are held too.
+# shellcheck disable=SC2016 # kiosk-browser's lines, unexpanded
+[[ $(grep -vE '^[[:space:]]*#' "$browser_script" | grep -E '(^|[^A-Za-z_])url=' | sed 's/^ *//') == 'url='\'\''
+TINNOX_PLAYER_URL=*) url=${line#TINNOX_PLAYER_URL=} ;;
+url="data:text/html;base64,$(printf '\''%s'\'' "$page" | base64 -w 0)"' ]] ||
+   fail "kiosk-browser sets \$url to something else than player.conf's address or its own page"
+# By its path or by its bare name.
+[[ $(grep -vE '^[[:space:]]*#' "$browser_script" |
+   grep -cE '/chromium/chromium|/bin/chromium|\./chromium|(^|[^A-Za-z0-9_./-])chromium([^A-Za-z0-9_/-]|$)') == 1 ]] ||
    fail "kiosk-browser starts Chromium in more than one place"
 # Where a flag could be given to Chromium: its own flag files and wrapper, the units and
 # scripts that start it, the kiosk's configuration, and the kiosk's home and configuration on
@@ -415,10 +430,11 @@ done
 # And what each of the two units starts (G1 and G3 of docs/wayfinding-kiosk-design.md 13.4): the
 # browser's kiosk-browser, the compositor's labwc with TINNOX's directory as its only
 # configuration; once in the unit's file, with no drop-in that sets a command, or puts another
-# file system or directory over the ones the checks here read (the policy, labwc's files).
+# file system or directory over the ones the checks here read (the policy, labwc's files), or
+# hides one.
 declare -A starts=([tinnox-browser]=/usr/libexec/tinnox/kiosk-browser
    [tinnox-compositor]='/usr/bin/labwc --config-dir /usr/share/tinnox/labwc')
-remount='Root(Directory|Image)|Bind(ReadOnly)?Paths|TemporaryFileSystem|MountImages|ExtensionImages|ExtensionDirectories'
+remount='Root(Directory|Image)|Bind(ReadOnly)?Paths|TemporaryFileSystem|MountImages|ExtensionImages|ExtensionDirectories|Inaccessible(Paths|Directories)'
 for unit_policy in tinnox-browser:stop tinnox-compositor:continue; do
    unit=${unit_policy%%:*} policy=${unit_policy#*:}
    case $policy in
