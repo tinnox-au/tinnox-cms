@@ -84,7 +84,8 @@ export function RevokeLinkDialog({ link, onClose, onRevoked, returnFocus }: Revo
         link cannot be brought back. Make a new link to print a new code.
       </p>
       <p data-testid="wayfinding-revoke-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this link’s code keeps the dead code until then.
+        {SCREENS_KEEP_NOTE} A screen that shows this link’s code keeps the dead code, and a push to
+        it is refused, until its Wayfinding app names another link or none.
       </p>
       <WriteErrorNotice failure={failure} {...REVOKE_WORDS} repeatable onRetry={confirm} />
     </ConfirmDialog>

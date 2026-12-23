@@ -546,9 +546,15 @@ describe('the wording of a withdrawal, a deletion and a revocation', () => {
     const screen = await openMap('owner');
     await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
     await screen.getByRole('menuitem', { name: 'Revoke' }).click();
+    const dialog = screen.getByTestId('wayfinding-revoke-dialog');
     await shows(
-      screen.getByTestId('wayfinding-revoke-dialog'),
+      dialog,
       'Screens keep showing what their last push gave them until they are pushed again.',
+    );
+    // A push of an app whose link is revoked is refused (`wayfinding_link_unavailable`).
+    await shows(
+      dialog.getByTestId('wayfinding-revoke-screens'),
+      'keeps the dead code, and a push to it is refused, until its Wayfinding app names another link or none.',
     );
   });
 });
@@ -854,9 +860,15 @@ describe('the wording where a map is withdrawn or deleted', () => {
   it('says on the withdrawal that screens keep the map until they are pushed again', async () => {
     const screen = await openMap('owner');
     await screen.getByTestId('wayfinding-version-withdraw').click();
+    const dialog = screen.getByTestId('wayfinding-withdraw-dialog');
     await shows(
-      screen.getByTestId('wayfinding-withdraw-dialog'),
+      dialog,
       'Screens keep showing what their last push gave them until they are pushed again.',
+    );
+    // A push of a map with nothing published is refused (`wayfinding_map_unavailable`).
+    await shows(
+      dialog.getByTestId('wayfinding-withdraw-screens'),
+      'goes on showing it, and a push to it is refused, until a version is published again or the screen is given other content.',
     );
   });
 
@@ -865,6 +877,10 @@ describe('the wording where a map is withdrawn or deleted', () => {
     await screen.getByTestId('wayfinding-delete').click();
     const dialog = screen.getByTestId('wayfinding-delete-dialog');
     await shows(dialog, 'Screens keep showing what their last push gave them');
+    await shows(
+      dialog.getByTestId('wayfinding-delete-screens'),
+      'goes on showing it, and a push to it is refused, until the screen is given other content.',
+    );
     await shows(dialog, 'cannot be changed until it names another published map');
   });
 });

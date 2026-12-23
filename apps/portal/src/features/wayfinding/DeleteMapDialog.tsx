@@ -86,8 +86,9 @@ export function DeleteMapDialog({
         codes down.
       </p>
       <p data-testid="wayfinding-delete-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it until then, and a
-        Wayfinding app of this map cannot be changed until it names another published map.
+        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it, and a push to it is
+        refused, until the screen is given other content. A Wayfinding app of this map cannot be
+        changed until it names another published map.
       </p>
       <WriteErrorNotice
         failure={failure}

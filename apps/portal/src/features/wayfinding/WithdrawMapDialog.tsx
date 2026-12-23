@@ -91,7 +91,8 @@ export function WithdrawMapDialog({
         printed codes work again after the next publish.
       </p>
       <p data-testid="wayfinding-withdraw-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it until then.
+        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it, and a push to it is
+        refused, until a version is published again or the screen is given other content.
       </p>
       <WriteErrorNotice failure={failure} {...WITHDRAW_WORDS} />
     </ConfirmDialog>
