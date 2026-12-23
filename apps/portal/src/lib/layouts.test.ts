@@ -192,6 +192,9 @@ describe('the draft', () => {
     expect(layoutIsDirty(saved, { ...draft, description: 'Lunch' })).toBe(true);
     expect(layoutIsDirty(saved, withBand(draft, '20'))).toBe(true);
     expect(layoutIsDirty(saved, withPlaylist(draft, 1, CLOCK))).toBe(true);
+    // The last zone removed into a gap: the others are as they were.
+    const three = layout(5, { zones: CUSTOM_ZONES });
+    expect(layoutIsDirty(three, { ...custom, zones: custom.zones.slice(0, 2) })).toBe(true);
   });
 
   it('compares boxes, not text, and is dirty while an edge or the band height does not read', () => {
@@ -662,6 +665,9 @@ describe('zone sizes', () => {
       { rect: { x: 0, y: 86, width: 192, height: 10 }, tooSmall: true },
     ]);
     expect(zoneSizes(shape(192, 96), bandZones(20, MAIN, BAND))[1]?.tooSmall).toBe(false);
+    // A column 10 px wide.
+    const column = { x: 0, y: 0, width: 1000, height: 10_000 };
+    expect(zoneSizes(shape(96, 192), [column])[0]?.tooSmall).toBe(true);
   });
 
   it('names an overlap and leaves out a zone whose edges do not read', () => {
