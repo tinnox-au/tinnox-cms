@@ -64,33 +64,35 @@ export function PublishClosures({
               : `${String(reopened.length)} closures would stop working: visitors would be sent that way again`
           }
         >
-          <p>
-            This version has nothing with the reference they name, so on it they close nothing
-            there. Go back to keep the way closed, or confirm each one. If the way still cannot be
-            used, close it again as soon as this version is published.
-          </p>
-          {reopened.map(({ closure, lines }) => (
-            <Checkbox
-              key={closure.id}
-              checked={accepted.has(closure.id)}
-              disabled={locked}
-              label={
-                <>
-                  Send visitors this way again: {lines.slice(0, NAMED).join('; ')}
-                  {lines.length > NAMED && ` and ${String(lines.length - NAMED)} more`}.
-                </>
-              }
-              hint={`${
-                closure.state === 'coming'
-                  ? `To be closed from ${zoneTime(closure.startsAt, zone)}`
-                  : 'Closed now'
-              }, until ${zoneTime(closure.endsAt, zone)}. Reason: ${CLOSURE_REASON_LABELS[closure.reason]}.`}
-              data-testid={`wayfinding-publish-reopen-${closure.id}`}
-              onChange={() => {
-                onToggle(closure.id);
-              }}
-            />
-          ))}
+          <div className="tx-stack">
+            <p>
+              What is closed has no match on this version: it was renamed, split, redrawn or hidden.
+              Go back to keep the way closed, or confirm each one. If the way still cannot be used,
+              close it again as soon as this version is published.
+            </p>
+            {reopened.map(({ closure, lines }) => (
+              <Checkbox
+                key={closure.id}
+                checked={accepted.has(closure.id)}
+                disabled={locked}
+                label={
+                  <>
+                    Send visitors this way again: {lines.slice(0, NAMED).join('; ')}
+                    {lines.length > NAMED && ` and ${String(lines.length - NAMED)} more`}.
+                  </>
+                }
+                hint={`${
+                  closure.state === 'coming'
+                    ? `To be closed from ${zoneTime(closure.startsAt, zone)}`
+                    : 'Closed now'
+                }, until ${zoneTime(closure.endsAt, zone)}. Reason: ${CLOSURE_REASON_LABELS[closure.reason]}.`}
+                data-testid={`wayfinding-publish-reopen-${closure.id}`}
+                onChange={() => {
+                  onToggle(closure.id);
+                }}
+              />
+            ))}
+          </div>
         </Banner>
       )}
       {moved.length > 0 && (

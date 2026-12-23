@@ -112,27 +112,29 @@ export function EndClosureDialog({
         </>
       }
     >
-      <ul className="tx-wf-preview__reach">
-        {(shown === null ? [] : closureLines(shown, map)).map((line, index) => (
-          <li key={index}>{line}</li>
+      <div className="tx-stack">
+        <ul className="tx-wf-preview__reach">
+          {(shown === null ? [] : closureLines(shown, map)).map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+        {others.map(({ refs, closure: other }) => (
+          <p key={other.id}>
+            Another closure still closes {closureLines(refs, map).join('; ')} until{' '}
+            {zoneTime(other.endsAt, zone)}.
+          </p>
         ))}
-      </ul>
-      {others.map(({ refs, closure: other }) => (
-        <p key={other.id}>
-          Another closure still closes {closureLines(refs, map).join('; ')} until{' '}
-          {zoneTime(other.endsAt, zone)}.
+        <p>
+          {coming
+            ? 'It will not be closed: visitors go on being sent this way.'
+            : others.length === 0
+              ? 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'
+              : opensNothing
+                ? 'Nothing opens yet: to open it, end the other closure too.'
+                : 'Visitors who open the map are sent the rest of this way again at once. End it only when the way can be used.'}
         </p>
-      ))}
-      <p>
-        {coming
-          ? 'It will not be closed: visitors go on being sent this way.'
-          : others.length === 0
-            ? 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'
-            : opensNothing
-              ? 'Nothing opens yet: to open it, end the other closure too.'
-              : 'Visitors who open the map are sent the rest of this way again at once. End it only when the way can be used.'}
-      </p>
-      <WriteErrorNotice failure={form.failure} {...END_WORDS} repeatable onRetry={confirm} />
+        <WriteErrorNotice failure={form.failure} {...END_WORDS} repeatable onRetry={confirm} />
+      </div>
     </Dialog>
   );
 }

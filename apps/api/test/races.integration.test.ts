@@ -2461,7 +2461,7 @@ describe('a closure of a wayfinding map against another change (step 5.2)', () =
 
   it('[B27.9] a closure that is committing: a publish without its path waits, and is refused', async () => {
     const map = await publishedWayfindingMap(owner, 'Reopened while closed');
-    const without = JSON.parse(
+    const without: unknown = JSON.parse(
       JSON.stringify(wayfindingTestMap()).replaceAll('"corridor"', '"hall"'),
     );
     const next = await importWayfindingVersion(owner, map.mapId, without);
