@@ -105,6 +105,8 @@ interface Finding {
 
 interface Routing {
   readonly to: WayfindingKioskRouteView['to'];
+  /** Where avoiding steps goes: `to`, or another when the nearest of a kind was asked for. */
+  readonly stepFreeTo: WayfindingKioskRouteView['to'];
   readonly walk: Way | null;
   readonly stepFree: Way | null;
   readonly avoidSteps: boolean;
@@ -211,6 +213,13 @@ const sameGroup = (a: WayfindingKioskGroup, b: WayfindingKioskGroup): boolean =>
       ? b.by === 'kind' && a.kind === b.kind
       : b.by === 'emergency';
 
+const goalOf = ({ ref, row, levelRef }: Destination): WayfindingKioskRouteView['to'] => ({
+  ref,
+  name: row.name,
+  level: row.level,
+  levelRef,
+});
+
 /** Every named place a visitor can ask to go to, by name: all but the kiosks and `here` (4.3). */
 function destinationsOf({ map, view }: ReadyWayfindingScreen): readonly (Destination & {
   readonly group: WayfindingKioskGroup | null;
@@ -304,9 +313,10 @@ function kioskOf(
   );
 
   const nearest = frozen(
-    ready.nearest.map(({ kind, ref }) => ({
+    ready.nearest.map(({ kind, ref, cut }) => ({
       kind,
       action: destinations.find((place) => place.ref === ref)?.row.action ?? null,
+      ...(cut ? { unsure: true as const } : {}),
     })),
   );
 
@@ -430,12 +440,19 @@ function kioskOf(
               ? list.rows.includes(to.row)
               : list.nearest?.some((entry) => entry.action?.ref === to.ref) === true);
           if (!offered) return null;
+          // Asked for as the nearest: without steps, the nearest without steps.
+          const other =
+            list.of === 'groups'
+              ? ready.nearest.find(({ ref }) => ref === to.ref)?.stepFreeRef
+              : undefined;
+          const stepFreeTo = destinations.find((place) => place.ref === other) ?? to;
           return {
             find,
             route: fromStart({
-              to: { ref: to.ref, name: to.row.name, level: to.row.level, levelRef: to.levelRef },
+              to: goalOf(to),
+              stepFreeTo: goalOf(stepFreeTo),
               walk: wayTo(to.ref, WALK),
-              stepFree: wayTo(to.ref, STEP_FREE),
+              stepFree: wayTo(stepFreeTo.ref, STEP_FREE),
               avoidSteps: false,
             }),
           };
@@ -569,6 +586,7 @@ function kioskOf(
     return {
       on,
       action: { kind: 'avoid_steps', on: !on },
+      ...(route.stepFreeTo.ref === route.to.ref ? {} : { other: true as const }),
       times:
         stepFree.minutes - walk.minutes >= LONGER_MINUTES
           ? { walkMinutes: walk.minutes, stepFreeMinutes: stepFree.minutes }
@@ -601,21 +619,17 @@ function kioskOf(
       } as const;
       if (route !== null) {
         const way = shownWay(route);
+        const to = route.avoidSteps ? route.stepFreeTo : route.to;
         return {
           ...shared,
           screen: 'route',
-          to: route.to,
+          to,
           route: routeOf(route),
           avoidSteps: avoidStepsOf(route),
           code:
             way === null
               ? null
-              : wayfindingRouteAddress(
-                  settings.code,
-                  settings.hereRef,
-                  route.to.ref,
-                  route.avoidSteps,
-                ),
+              : wayfindingRouteAddress(settings.code, settings.hereRef, to.ref, route.avoidSteps),
           back: { kind: 'back' },
         };
       }

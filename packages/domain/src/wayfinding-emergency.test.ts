@@ -7,14 +7,21 @@ import {
   wayfindingEmergencyLabel,
   type WayfindingMapV2,
 } from '@tinnox/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
-import { nearestWayfindingEmergency, wayfindingEmergencyPlaces } from './wayfinding-emergency.ts';
+import {
+  nearestWayfindingEmergency,
+  WAYFINDING_NEAREST_MAX_ROUTES,
+  wayfindingEmergencyPlaces,
+} from './wayfinding-emergency.ts';
 import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { twoLevelMap } from './wayfinding-maps.test-support.ts';
 import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import { wayfindingPlaceSearch } from './wayfinding-search.ts';
 import { placeV2 } from './wayfinding-v2.test-support.ts';
+
+// The routes it asks for are counted; they are the real ones.
+vi.mock('./wayfinding-route-v2.ts', { spy: true });
 
 const place = (ref: string, kind: string, name: string) => ({ ref, kind, name, code: null });
 
@@ -79,6 +86,17 @@ describe('the search finds them by the words people use', () => {
     ['defibrillators', ['aed', 'lobby']],
     ['automated external defibrillator', ['aed', 'lobby']],
     ['defib level 2', ['lobby']],
+    ['defibrilator', ['aed', 'lobby']],
+    ['defribillator', ['aed', 'lobby']],
+    ['defibulator', ['aed', 'lobby']],
+    ['difibrillator', ['aed', 'lobby']],
+    ['nearest defibrillator', ['aed', 'lobby']],
+    ['where is the closest AED', ['aed', 'lobby']],
+    ['AED machine', ['aed', 'lobby']],
+    ['1st aid', ['nurse']],
+    ['first aid kit', ['nurse']],
+    ['first aid room', ['nurse']],
+    ['nearest first aid', ['nurse']],
     ['first aid', ['nurse']],
     ['First-Aid', ['nurse']],
     ['aid', ['nurse', 'shop']],
@@ -90,12 +108,37 @@ describe('the search finds them by the words people use', () => {
     // Two letters find by name only, as they did.
     ['de', ['cafe']],
     ['emergency phone', []],
-    ['defibx', []],
+    // Any word that begins "defib" means one; a word that only looks for one does not.
+    ['defibx', ['aed', 'lobby']],
+    ['nearest', []],
+    ['kit', []],
   ])('%s', (query, expected) => {
     expect(refs(query)).toEqual(expected);
     // The kiosk's keyboard has no punctuation and no small letters.
     const typed = query.toUpperCase().replaceAll('-', ' ');
     expect(kiosk(typed).matches.map(({ ref }) => ref)).toEqual(expected);
+  });
+
+  it.each(['EXT', 'AUTO', 'MUS', 'ASS', 'POINT', 'EVAC', 'ROOM', 'MACHINE'])(
+    'leaves %s to the names it is in',
+    (typed) => {
+      const signs = PLACES.filter(({ kind }) => isWayfindingEmergencyKind(kind));
+      const shop = place('new', 'shop', `${typed}ra Barn`);
+      const found = wayfindingPlaceSearch([...signs, shop], { joined: true })(typed);
+      expect(found.matches).toEqual([shop]);
+    },
+  );
+
+  it.each([
+    ['DEF', 'Defiant Shoes'],
+    ['EME', 'Emerald Jewellers'],
+    ['FIR', 'Fir Tree Café'],
+    ['MUSTER', 'Muster Street Deli'],
+  ])('puts a name that begins with %s before them', (typed, name) => {
+    const signs = PLACES.filter(({ kind }) => isWayfindingEmergencyKind(kind));
+    const found = wayfindingPlaceSearch([...signs, place('new', 'shop', name)])(typed);
+    expect(found.matches[0]?.name).toBe(name);
+    expect(found.total).toBeGreaterThan(1);
   });
 
   it('takes them typed as one word on the kiosk', () => {
@@ -156,6 +199,41 @@ describe('nearestWayfindingEmergency', () => {
   it('says so when none can be reached, or there is none of the kind', () => {
     expect(nearest(graphOf(island))).toEqual({ ref: null, offMap: false });
     expect(nearest(graphOf(west), { kind: 'first_aid' })).toEqual({ ref: null, offMap: false });
+  });
+
+  it('never gives one that visitors may not see', () => {
+    const staff = placeV2('staff', 'g', 'aed', 'AED S', [90, 20], { audience: 'hidden' });
+    expect(nearest(graphOf(staff, west)).ref).toBe('west');
+    expect(nearest(graphOf(staff))).toEqual({ ref: null, offMap: false });
+    // Nor do they take the turn of one that visitors may see.
+    const many = Array.from({ length: WAYFINDING_NEAREST_MAX_ROUTES }, (_, n) =>
+      placeV2(`s-${String(n)}`, 'g', 'aed', `S ${String(n)}`, [100 + n / 10, 20], {
+        audience: 'hidden',
+      }),
+    );
+    expect(nearest(graphOf(...many, west)).ref).toBe('west');
+  });
+
+  it('does not say that there is none when it has not asked them all', () => {
+    // Past the most routes it asks for, all on the path that joins nothing; one more further off.
+    const cutOff = Array.from({ length: WAYFINDING_NEAREST_MAX_ROUTES }, (_, n) =>
+      placeV2(`i-${String(n)}`, 'g', 'aed', `Island ${String(n)}`, [21 + n / 10, 50]),
+    );
+    const far = placeV2('far', 'g', 'aed', 'Far', [395, 20]);
+    expect(nearest(graphOf(...cutOff, far))).toEqual({ ref: null, offMap: false, cut: true });
+    expect(nearest(graphOf(...cutOff))).toEqual({ ref: null, offMap: false });
+  });
+
+  it('stops asking once no other can be nearer', () => {
+    // One beside the start, then more than it may ask for, all further than the first way takes.
+    const near = placeV2('near', 'g', 'aed', 'Near', [101, 20]);
+    const rest = Array.from({ length: 300 }, (_, n) =>
+      placeV2(`r-${String(n)}`, 'g', 'aed', `R ${String(n)}`, [300 + n / 4, 20]),
+    );
+    const graph = graphOf(near, ...rest);
+    const routes = vi.mocked(findWayfindingRouteV2).mockClear();
+    expect(nearest(graph).ref).toBe('near');
+    expect(routes).toHaveBeenCalledTimes(1);
   });
 
   it('says that a position is off the map, so that the caller can start elsewhere', () => {

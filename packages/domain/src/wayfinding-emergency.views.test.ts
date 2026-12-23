@@ -2,6 +2,7 @@
 // directory and in the groups, in one order, and one touch to the nearest. The map is
 // `twoLevelMap`, whose times are worked out by hand in its header.
 import {
+  isWayfindingEmergencyKind,
   WayfindingKioskViewSchema,
   type WayfindingKioskAction,
   type WayfindingKioskView,
@@ -13,6 +14,7 @@ import { twoLevelMap } from './wayfinding-maps.test-support.ts';
 import {
   prepareWayfindingScreenV2,
   WAYFINDING_SCREEN_DIRECTORY_MAX,
+  WAYFINDING_SCREEN_EMERGENCY_MAX,
   type WayfindingScreenSettingsV2,
 } from './wayfinding-screen-v2.ts';
 import { placeV2 } from './wayfinding-v2.test-support.ts';
@@ -31,6 +33,10 @@ const ZONE_B = placeV2('zone-b', 'g', 'aed', 'Zone B', [10, 20]);
 // A category of its own, which is where a first aid room used to be listed.
 const ROOM = placeV2('aid', 'g', 'first_aid', 'Aid room', [150, 22], { category: 'health' });
 const OVAL = placeV2('oval', 'g', 'assembly_point', 'Oval', [380, 20]);
+// From the Shoe Shop (316, 20): 84 m and up the steps, or 166 m on the flat.
+const UP_STEPS = placeV2('up-steps', 'g', 'aed', 'Top of the steps', [400, 38]);
+const FLAT = placeV2('flat', 'g', 'aed', 'Atrium wall', [150, 20]);
+const CUT_OFF = placeV2('cut-off', 'g', 'aed', 'A first by name', [25, 50]);
 const ISLAND = placeV2('island', 'g', 'aed', 'Island', [25, 50]);
 
 const withPlaces = (...places: Place[]): WayfindingMapV2 => {
@@ -71,6 +77,36 @@ describe('the screen’s directory', () => {
     expect(refs(withPlaces(ROOM), { categories: ['food'] })).toEqual(['aid', 'cafe', 'wc']);
   });
 
+  it('lists the nearest few of a great many, counts the rest, and leaves room for the shops', () => {
+    const many = Array.from({ length: 130 }, (_, n) =>
+      placeV2(`aed-${String(n)}`, 'g', 'aed', `AED ${String(n)}`, [390 - 2 * n, 20]),
+    );
+    const view = listed(withPlaces(...many, OVAL, ROOM));
+    const emergency = view.directory.filter(({ kind }) => isWayfindingEmergencyKind(kind));
+    // They stand every 2 m from x 132 on, the last of them the nearest to Information at x 100.
+    expect(emergency.map(({ ref }) => ref)).toEqual([
+      'aed-129',
+      'aid',
+      'aed-128',
+      'aed-127',
+      'aed-126',
+      'oval',
+    ]);
+    expect(view.emergencyNotListed).toBe(132 - WAYFINDING_SCREEN_EMERGENCY_MAX);
+    expect(view.directory.map(({ ref }) => ref)).toContain('shoes');
+    // They are counted once, in their own row.
+    expect(view.directoryNotListed).toBe(0);
+  });
+
+  it('says nothing of others when all of them are listed', () => {
+    expect(listed(withPlaces(OVAL, ROOM))).not.toHaveProperty('emergencyNotListed');
+  });
+
+  it('keeps on its first rows one that can be reached without steps', () => {
+    const refsAt = refs(withPlaces(UP_STEPS, FLAT, CUT_OFF, OVAL), { hereRef: 'shoes' });
+    expect(refsAt.slice(0, 2)).toEqual(['up-steps', 'flat']);
+  });
+
   it('never leaves one out for want of room', () => {
     const shops = Array.from({ length: WAYFINDING_SCREEN_DIRECTORY_MAX }, (_, n) =>
       placeV2(`s${String(n)}`, 'g', 'shop', `Shop ${String(n)}`, [n + 5, 20], {
@@ -100,6 +136,7 @@ describe('the kiosk', () => {
     return view;
   };
   const OPEN = { kind: 'open' } as const;
+  const LINK = 'https://map.example.test/#t=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_';
   const EMERGENCY = { kind: 'group', group: { by: 'emergency' } } as const;
   const keys = (text: string) =>
     Array.from(text, (key) => ({ kind: 'key', key }) as WayfindingKioskAction);
@@ -147,6 +184,51 @@ describe('the kiosk', () => {
     expect(after(kiosk, OPEN, { kind: 'place', ref: 'atrium' }).screen).toBe('find');
   });
 
+  it('goes to the nearest without steps when the visitor avoids them, and says it is another', () => {
+    const kiosk = kioskOf(withPlaces(UP_STEPS, FLAT), { hereRef: 'shoes', code: LINK });
+    const to = { kind: 'place', ref: 'up-steps' } as const;
+    const avoid = (on: boolean) => ({ kind: 'avoid_steps', on }) as const;
+    expect(groups(after(kiosk, OPEN)).nearest).toEqual([{ kind: 'aed', action: to }]);
+    expect(after(kiosk, OPEN, to)).toMatchObject({
+      to: { ref: 'up-steps' },
+      avoidSteps: { on: false, action: avoid(true), other: true },
+    });
+    const without = after(kiosk, OPEN, to, avoid(true));
+    expect(without).toMatchObject({
+      to: { ref: 'flat', name: { map: 'Atrium wall' } },
+      route: { minutes: 2 },
+      avoidSteps: { on: true, action: avoid(false), other: true },
+      code: `${LINK}&from=shoes&to=flat&step-free=1`,
+    });
+    // And back again.
+    expect(after(kiosk, OPEN, to, avoid(true), avoid(false))).toMatchObject({
+      to: { ref: 'up-steps' },
+      avoidSteps: { on: false },
+    });
+  });
+
+  it('keeps to a place the visitor chose by its name, steps or none', () => {
+    const kiosk = kioskOf(withPlaces(UP_STEPS, FLAT), { hereRef: 'shoes' });
+    const chosen = after(kiosk, OPEN, EMERGENCY, { kind: 'place', ref: 'up-steps' });
+    expect(chosen).toMatchObject({ avoidSteps: { on: false, action: null } });
+    expect(chosen).not.toHaveProperty('avoidSteps.other');
+  });
+
+  it('says nothing of another when the nearest is the same without steps', () => {
+    const kiosk = kioskOf(withPlaces(FLAT));
+    const chosen = after(kiosk, OPEN, { kind: 'place', ref: 'flat' });
+    expect(chosen).not.toHaveProperty('avoidSteps.other');
+  });
+
+  it('is not sure that there is none when it could not ask for them all', () => {
+    const cutOff = Array.from({ length: 121 }, (_, n) =>
+      placeV2(`i-${String(n)}`, 'g', 'aed', `Island ${String(n)}`, [21 + n / 10, 50]),
+    );
+    expect(groups(after(kioskOf(withPlaces(...cutOff)), OPEN)).nearest).toEqual([
+      { kind: 'aed', action: null, unsure: true },
+    ]);
+  });
+
   it('says so when none can be reached, and offers no kind the map does not have', () => {
     const kiosk = kioskOf(withPlaces(ISLAND));
     expect(groups(after(kiosk, OPEN)).nearest).toEqual([{ kind: 'aed', action: null }]);
@@ -181,5 +263,9 @@ describe('the kiosk', () => {
     const pages = Math.ceil((rows.length + nearest.length) / 3);
     const next = Array.from({ length: pages - 1 }, () => ({ kind: 'list_next' }) as const);
     expect(after(kiosk, OPEN, ...next)).toMatchObject({ listPage: { page: pages - 1 } });
+    // One sentence of the drawing's own may be among the rows, and past that there is no page.
+    const last = Math.ceil((rows.length + nearest.length + 1) / 3) - 1;
+    const past = Array.from({ length: pages + 5 }, () => ({ kind: 'list_next' }) as const);
+    expect(after(kiosk, OPEN, ...past)).toMatchObject({ listPage: { page: last, next: null } });
   });
 });

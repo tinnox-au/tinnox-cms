@@ -41,38 +41,70 @@ export function wayfindingEmergencyPlaces<
     );
 }
 
-/** What people call each kind, in English, the one language there is; beside a place's own name. */
-const CALLED: Readonly<Record<WayfindingEmergencyKind, readonly string[]>> = {
-  aed: ['aed', 'defib', 'defibrillator', 'automated external defibrillator', 'emergency'],
-  first_aid: ['first aid', 'emergency'],
-  assembly_point: ['assembly point', 'muster point', 'evacuation point', 'emergency'],
+/**
+ * What people call each kind, in English, the one language there is; beside a place's own name.
+ * `called` are whole searches; `words` may stand in one with others; and a search may stop in the
+ * middle of one of `begun`. A closed list.
+ */
+const CALLED: Readonly<
+  Record<WayfindingEmergencyKind, Readonly<Record<'called' | 'words' | 'begun', readonly string[]>>>
+> = {
+  aed: { called: ['aed', 'emergency'], words: ['aed', 'emergency'], begun: ['defib', 'emergency'] },
+  first_aid: {
+    called: ['first aid', '1st aid', 'aid', 'emergency'],
+    words: ['first', '1st', 'aid', 'aider', 'emergency'],
+    begun: ['first', 'emergency'],
+  },
+  assembly_point: {
+    called: ['assembly point', 'muster point', 'evacuation point', 'emergency'],
+    words: ['assembly', 'muster', 'evacuation', 'emergency'],
+    begun: ['emergency'],
+  },
 };
+/** How a word for a defibrillator begins, spelt right or as it is often misspelt. */
+const DEFIBRILLATOR = /^(?:defib|deffib|defrib|difib|defilib|defillib)/;
+/** Words that say nothing of the place, and find none by themselves. */
+const BESIDE = new Set(
+  (
+    'a an the is are where find my me to for of in near nearest nearby closest ' +
+    'automated automatic external machine device kit box cabinet room station point post'
+  ).split(' '),
+);
 /** Fewer letters than this find by the name alone: "a" is no search for a defibrillator. */
 const LEAST_LETTERS = 3;
 
+const singular = (word: string): string => word.replace(/s$/, '');
+
 /**
- * How well a normalised search finds a place of `kind` by what people call it: 0 when it is one
- * of those words, 1 when each word of it begins one or is in `own` (the place's name and code),
- * null when it does not.
+ * How well a normalised search finds a place of `kind` by what people call it: 0 when it is what
+ * people call one; 2 when it only begins that or holds more, each other word being in `own` (the
+ * place's name and code), so that a name which begins with the same letters comes first; null when
+ * it does not find it.
  */
-export function wayfindingEmergencyMatch(kind: string, own: string, query: string): 0 | 1 | null {
+export function wayfindingEmergencyMatch(kind: string, own: string, query: string): 0 | 2 | null {
   if (!isWayfindingEmergencyKind(kind)) return null;
-  const called = CALLED[kind];
-  const together = query.replaceAll(' ', '');
-  if (called.some((words) => words.replaceAll(' ', '') === together)) return 0;
-  const known = called.flatMap((words) => words.split(' '));
+  const { called, words, begun } = CALLED[kind];
+  const isWord = (word: string): boolean =>
+    words.includes(word) ||
+    words.includes(singular(word)) ||
+    (kind === 'aed' && DEFIBRILLATOR.test(word));
+  const wholly = (search: readonly string[]): boolean =>
+    called.some((entry) => entry.replaceAll(' ', '') === singular(search.join(''))) ||
+    (kind === 'aed' && search.length === 1 && DEFIBRILLATOR.test(search[0] ?? ''));
+  const all = query.split(' ');
+  const said = all.filter((word) => !BESIDE.has(singular(word)) && !BESIDE.has(word));
+  if (wholly(all) || wholly(said)) return 0;
   const begins = (word: string): boolean =>
-    word.length >= LEAST_LETTERS &&
-    [word, word.replace(/s$/, '')].some((one) => known.some((entry) => entry.startsWith(one)));
-  const words = query.split(' ');
-  return words.some(begins) && words.every((word) => begins(word) || own.includes(word)) ? 1 : null;
+    word.length >= LEAST_LETTERS && begun.some((entry) => entry.startsWith(word));
+  const known = (word: string): boolean => isWord(word) || begins(word);
+  return said.some(known) && said.every((word) => known(word) || own.includes(word)) ? 2 : null;
 }
 
 /**
  * The most routes one question asks for, as many as the screen's directory lists places
  * (`WAYFINDING_SCREEN_DIRECTORY_MAX`): a map may hold thousands of places of one kind. They are
  * asked nearest first by the straight line, so past it only places further off than 120 others
- * are not weighed.
+ * are not weighed, and an answer of none says so (`cut`).
  */
 export const WAYFINDING_NEAREST_MAX_ROUTES = 120;
 
@@ -88,6 +120,8 @@ export interface WayfindingNearest {
   readonly ref: string | null;
   /** True when that is because the start itself is on no path the profile may use. */
   readonly offMap: boolean;
+  /** Set when none was found and more were left unasked: one of those may be reached. */
+  readonly cut?: true;
 }
 
 /**
@@ -96,27 +130,37 @@ export interface WayfindingNearest {
  */
 export function nearestWayfindingEmergency(
   graph: WayfindingGraphV2,
-  { kind, from, profile, closed }: WayfindingNearestRequest,
+  request: WayfindingNearestRequest,
 ): WayfindingNearest {
+  const { refs, offMap, cut } = nearestWayfindingEmergencies(graph, request, 1);
+  return { ref: refs[0] ?? null, offMap, ...(refs.length === 0 && cut ? { cut: true } : {}) };
+}
+
+/** The `count` nearest of a kind that can be reached, nearest first; as `nearestWayfindingEmergency`. */
+export function nearestWayfindingEmergencies(
+  graph: WayfindingGraphV2,
+  { kind, from, profile, closed }: WayfindingNearestRequest,
+  count: number,
+): { readonly refs: readonly string[]; readonly offMap: boolean; readonly cut: boolean } {
   const start =
     from.kind === 'position'
       ? toMetres(localFrame(graph.origin), from.lon, from.lat)
       : graph.places[graph.placeIndex(from.ref) ?? -1]?.xy;
-  if (start === undefined) return { ref: null, offMap: false };
-  const candidates = wayfindingEmergencyPlaces(
+  if (start === undefined) return { refs: [], offMap: false, cut: false };
+  const all = wayfindingEmergencyPlaces(
     graph.places.filter((place) => place.kind === kind && place.audience === 'public'),
   )
     .map(({ ref, xy }) => ({ ref, straightM: distanceM(start, xy) }))
-    .sort((a, b) => a.straightM - b.straightM)
-    .slice(0, WAYFINDING_NEAREST_MAX_ROUTES);
+    .sort((a, b) => a.straightM - b.straightM);
   const pace =
     profile.kind === 'vehicle' ? WAYFINDING_V2_COSTS.vehicleMps : WAYFINDING_V2_COSTS.walkMps;
-  let best: { ref: string; timeS: number; offPathM: number } | null = null;
-  for (const { ref, straightM } of candidates) {
-    if (best !== null) {
+  const best: { ref: string; timeS: number; offPathM: number }[] = [];
+  for (const { ref, straightM } of all.slice(0, WAYFINDING_NEAREST_MAX_ROUTES)) {
+    const last = best[count - 1];
+    if (last !== undefined) {
       // No way is quicker than the straight line at this pace, less what the two ends are off it.
-      const ends = best.offPathM + WAYFINDING_PLACE_SNAP_M + WAYFINDING_PLACE_STAND_IN_M;
-      if ((straightM - ends) / pace > best.timeS) break;
+      const ends = last.offPathM + WAYFINDING_PLACE_SNAP_M + WAYFINDING_PLACE_STAND_IN_M;
+      if ((straightM - ends) / pace > last.timeS) break;
     }
     const route = findWayfindingRouteV2(graph, {
       from,
@@ -126,13 +170,17 @@ export function nearestWayfindingEmergency(
       closed,
     });
     if (route.kind === 'route') {
-      if (best === null || route.timeS < best.timeS) {
-        best = { ref, timeS: route.timeS, offPathM: route.start.offPathM };
-      }
+      best.push({ ref, timeS: route.timeS, offPathM: route.start.offPathM });
+      // Stable: of two as near, the one asked first stays first.
+      best.sort((a, b) => a.timeS - b.timeS).splice(count);
     } else if (route.end === 'from') {
       // Of the start alone: the same for every place.
-      return { ref: null, offMap: route.reason === 'off_map' };
+      return { refs: [], offMap: route.reason === 'off_map', cut: false };
     }
   }
-  return { ref: best?.ref ?? null, offMap: false };
+  return {
+    refs: best.map(({ ref }) => ref),
+    offMap: false,
+    cut: all.length > WAYFINDING_NEAREST_MAX_ROUTES,
+  };
 }

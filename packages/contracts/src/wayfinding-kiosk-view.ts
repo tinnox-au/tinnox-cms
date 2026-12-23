@@ -140,12 +140,17 @@ const listSchema = z.discriminatedUnion('of', [
       noMatch: z.boolean(),
       /**
        * The way to the nearest place of a kind, one touch each, before the groups; an action of
-       * null when none can be reached. Absent on a map with none, and under "No place matches".
+       * null when none can be reached, or, when `unsure`, none was found and not all were tried.
+       * Absent on a map with none, and under "No place matches".
        */
       nearest: z
         .array(
           z
-            .object({ kind: z.enum(WAYFINDING_NEAREST_KINDS), action: placeSchema.nullable() })
+            .object({
+              kind: z.enum(WAYFINDING_NEAREST_KINDS),
+              action: placeSchema.nullable(),
+              unsure: z.literal(true).optional(),
+            })
             .strict(),
         )
         .readonly()
@@ -279,6 +284,11 @@ const routeViewSchema = z
         on: z.boolean(),
         /** Null when there is no step-free route, which the screen then says; `on` is false. */
         action: avoidStepsSchema.nullable(),
+        /**
+         * The nearest of a kind was asked for, and the nearest without steps is another place:
+         * the control goes to it, or, when `on`, `to` is it.
+         */
+        other: z.literal(true).optional(),
         /** Both times, when avoiding steps takes at least two minutes longer; else null. */
         times: z
           .object({

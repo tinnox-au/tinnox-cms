@@ -20,6 +20,8 @@ export const isWayfindingEmergencyKind = (kind: string): kind is WayfindingEmerg
 
 /** The heading they stand under, first, in every list. */
 export const WAYFINDING_EMERGENCY_HEADING = 'Emergency and first aid';
+/** The same where the whole of it has no room. */
+export const WAYFINDING_EMERGENCY_HEADING_SHORT = 'Emergency';
 
 /** What each is, said beside its name, which may be only "Level 2 lobby". */
 export const WAYFINDING_EMERGENCY_NAMES: Readonly<Record<WayfindingEmergencyKind, string>> = {
@@ -53,16 +55,33 @@ export const WAYFINDING_NEAREST_KINDS = [
 ] as const satisfies readonly WayfindingEmergencyKind[];
 export type WayfindingNearestKind = (typeof WAYFINDING_NEAREST_KINDS)[number];
 
-/** The control's words, and what is said when none can be reached. */
+export interface WayfindingNearestWords {
+  /** The control's words. */
+  readonly ask: string;
+  /** None can be reached. */
+  readonly none: string;
+  /** None was found, and not all of a great many were tried. */
+  readonly unsure: string;
+  /** The nearest is up steps, and avoiding them goes to another place: before, and once it does. */
+  readonly another: string;
+  readonly isAnother: string;
+}
+
 export const WAYFINDING_NEAREST_WORDS: Readonly<
-  Record<WayfindingNearestKind, { readonly ask: string; readonly none: string }>
+  Record<WayfindingNearestKind, WayfindingNearestWords>
 > = {
   aed: {
     ask: 'Nearest defibrillator',
     none: 'There is no route to a defibrillator from here.',
+    unsure: 'No route to a defibrillator was found.',
+    another: 'Avoid steps goes to another defibrillator.',
+    isAnother: 'This is another defibrillator, the nearest without steps.',
   },
   first_aid: {
     ask: 'Nearest first aid',
     none: 'There is no route to first aid from here.',
+    unsure: 'No route to first aid was found.',
+    another: 'Avoid steps goes to another first aid point.',
+    isAnother: 'This is another first aid point, the nearest without steps.',
   },
 };
