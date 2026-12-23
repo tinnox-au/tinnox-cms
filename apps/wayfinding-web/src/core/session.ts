@@ -12,6 +12,7 @@ import {
   describeWayfindingRouteV2,
   findWayfindingRouteV2,
   nearestWayfindingEmergency,
+  type WayfindingNearest,
   WAYFINDING_PLACE_SNAP_M,
   WAYFINDING_V2_ROUTING,
   type CheckedWayfindingMap,
@@ -208,6 +209,8 @@ export interface NearestAsked {
     /** The reference of the place it was found from, or null for the phone's position. */
     readonly from: string | null;
     readonly travel: string;
+    /** None was found, and not all of a great many were tried. */
+    readonly cut: boolean;
   } | null;
 }
 
@@ -671,10 +674,10 @@ function withNearest(state: SessionState): SessionState {
   if (start === null || profile === null) return waiting;
   const find = (from: WayfindingEndV2) =>
     nearestWayfindingEmergency(site.graph, { kind, from, profile, closed: state.closed });
-  const found = (ref: string | null, from: string | null): SessionState => ({
+  const found = ({ ref, cut }: WayfindingNearest, from: string | null): SessionState => ({
     ...state,
     destinationRef: ref,
-    nearest: { kind, answered: { from, travel } },
+    nearest: { kind, answered: { from, travel, cut: cut === true } },
   });
   if (start.kind === 'gps') {
     // Found from the position once, it stays: the next fix, a rough one or none changes nothing.
@@ -683,14 +686,14 @@ function withNearest(state: SessionState): SessionState {
     if (kept && state.destinationRef !== null) return state;
     const fix = state.decidingFix;
     if (fix !== null && !isRoughFix(fix) && !isIndoors(site, fix, start.levelRef)) {
-      const { ref, offMap } = find(positionEnd(fix, start.levelRef));
-      if (!offMap) return found(ref, null);
+      const nearestHere = find(positionEnd(fix, start.levelRef));
+      if (!nearestHere.offMap) return found(nearestHere, null);
     }
   }
   const from = placeOf(site, start.kind === 'place' ? start.ref : state.fallbackRef);
   if (from === null) return waiting;
   if (answered?.from === from.ref && answered.travel === travel) return state;
-  return found(find(placeEnd(from)).ref, from.ref);
+  return found(find(placeEnd(from)), from.ref);
 }
 
 /**
@@ -1215,7 +1218,10 @@ function nearestParts(
       ? ['Some paths are closed for now.']
       : []),
   ];
-  return { status: P(words.none), detail: hints.length === 0 ? null : P(hints.join(' ')) };
+  return {
+    status: P(answered.cut ? words.unsure : words.none),
+    detail: hints.length === 0 ? null : P(hints.join(' ')),
+  };
 }
 
 /** What the status says about a plan that came from the fallback place or the position. */

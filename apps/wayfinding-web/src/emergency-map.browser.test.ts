@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import centreText from '../test-site/shopping-centre.json?raw';
 import { startWhole } from './app.test-support.ts';
-import { INITIAL_SESSION, reduceSession, viewSession, type SessionEvent } from './core/session.ts';
+import { INITIAL_SESSION, reduceSession, viewSession } from './core/session.ts';
 import { checkSite } from './core/site.ts';
 import './styles.css';
 import { createMapView } from './ui/map-view.ts';
@@ -38,7 +38,7 @@ function centre(...more: More[]): CheckedWayfindingMap {
         code: null,
         audience: 'public',
       },
-    } as Document['places']['features'][number]);
+    });
   }
   const checked = checkSite({ kind: 'v2', document });
   if (!checked.ok) throw new Error(checked.faults.join('; '));
@@ -105,27 +105,24 @@ describe('the page as it opens', () => {
 });
 
 describe('their symbols on the phone’s map', () => {
-  /** The map alone in a box, with a view of the session after these events. */
-  async function draw(checked: CheckedWayfindingMap, ...events: SessionEvent[]) {
-    await page.viewport(500, 500);
+  /** The map alone in a box of this size, as it opens. */
+  async function draw(checked: CheckedWayfindingMap, width = 390, height = 400) {
+    await page.viewport(width + 100, height + 100);
     const box = document.createElement('div');
     box.className = 'map';
     box.style.setProperty('position', 'relative');
-    box.style.setProperty('width', '390px');
-    box.style.setProperty('height', '400px');
+    box.style.setProperty('width', `${String(width)}px`);
+    box.style.setProperty('height', `${String(height)}px`);
     document.body.append(box);
     const tapped = vi.fn();
     const map = createMapView(box, checked, tapped);
     if (map === null) throw new Error('no map');
-    const session = ([{ type: 'map_loaded', checked }, ...events] as SessionEvent[]).reduce(
-      reduceSession,
-      INITIAL_SESSION,
-    );
+    const session = reduceSession(INITIAL_SESSION, { type: 'map_loaded', checked });
     map.show(viewSession(session, 0));
     await vi.waitFor(() => expect(signs().length).toBeGreaterThan(0), 10_000);
     // The map's own stylesheet, and its first fit.
     await vi.waitFor(() => expect(getComputedStyle(signs()[0] as Element).display).toBe('flex'));
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 700));
     return { box, tapped };
   }
   const crowd = ['aed', 'first_aid', 'assembly_point'].map((kind, n) => ({
@@ -145,17 +142,26 @@ describe('their symbols on the phone’s map', () => {
   });
 
   it('are above no name and no other symbol: those give way', async () => {
-    await draw(centre(...crowd));
+    // As large as a computer's window, where the shops have their names.
+    await draw(centre(...crowd), 1300, 900);
     const others = [
       ...document.querySelectorAll<HTMLElement>(
         '.map-amenity:not(.is-emergency):not([hidden]), .map-shop:not([hidden])',
       ),
     ];
+    expect(others.length).toBeGreaterThan(5);
     for (const sign of signs()) {
       expect(others.filter((other) => meet(badge(sign), other.getBoundingClientRect()))).toEqual(
         [],
       );
     }
+  });
+
+  it.each([200, 220, 240, 260])('stand clear of the zoom buttons, %i px high', async (height) => {
+    await draw(centre(), 300, height);
+    expect(signs()).toHaveLength(2);
+    const zoom = boxOf('.map-zoom');
+    expect(signs().filter((sign) => meet(badge(sign), zoom))).toEqual([]);
   });
 
   it('are chosen by a tap where they are drawn, moved or not', async () => {
@@ -164,7 +170,7 @@ describe('their symbols on the phone’s map', () => {
     for (const sign of signs()) {
       tapped.mockClear();
       const { left, top, width, height } = badge(sign);
-      const at = { clientX: left + width / 2, clientY: top + height / 2, bubbles: true };
+      const at = { clientX: left + width / 2, clientY: top + height - 4, bubbles: true };
       for (const type of ['mousedown', 'mouseup', 'click'])
         canvas?.dispatchEvent(new MouseEvent(type, at));
       expect(tapped).toHaveBeenCalledTimes(1);

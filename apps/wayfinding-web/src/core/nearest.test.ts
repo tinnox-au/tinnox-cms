@@ -138,6 +138,32 @@ describe('the nearest defibrillator', () => {
     expect(later.destinationRef).toBe('aed-out');
   });
 
+  it.each([
+    ['off the map', fix(135.02, -30.02, 1)],
+    ['too rough to go by', fix(135.0061, -30.00076, 1, 400)],
+    ['indoors', fix(135.0039617, -29.9999, 1)],
+  ])('is not found from a position %s: the start before it stands', (_, unusable) => {
+    // From level 2 the nearest is there; from any of these positions it would be another.
+    const asked = run([site, from('shop-l2-s08'), GPS, TRACK, NEAREST, unusable]);
+    expect(asked.destinationRef).toBe('aed-l2');
+    // With no start before it, the next good one is waited for.
+    const waiting = run([site, GPS, TRACK, NEAREST, unusable]);
+    expect(waiting.destinationRef).toBeNull();
+    expect(destinationAsked(waiting)).toBe(true);
+    expect(run([fix(135.0061, -30.00076, 60_000)], waiting).destinationRef).toBe('aed-out');
+  });
+
+  it('is not said to be out of reach when not all of a great many were tried', () => {
+    const many = Array.from({ length: 130 }, (_, n) => ({
+      ref: `far-${String(n)}`,
+      level: 'l2',
+      name: `AED ${String(n)}`,
+      at: UPSTAIRS.at,
+    }));
+    const shut = run([load(centre(...many)), from('space-494s'), close(...DOORS), NEAREST]);
+    expect(viewSession(shut, 0).status).toBe('No route to a defibrillator was found.');
+  });
+
   it('is looked for again from the next position when none could be reached from the last', () => {
     // The way along the main road is closed, and every door but the west one, which is an exit.
     const cut: SessionEvent = {
