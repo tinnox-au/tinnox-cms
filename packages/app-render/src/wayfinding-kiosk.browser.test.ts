@@ -412,7 +412,8 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
       ],
     });
     const m = await mount([restOf(map), findOf({ map, list: placeList([name, name]) })]);
-    const start = name.slice(0, 20);
+    // What is left of it in the narrowest place it is written.
+    const start = name.slice(0, 6);
     const holders = (): Element[] =>
       [...m.host.querySelectorAll('*')].filter(
         (el) => el.children.length === 0 && el.textContent.includes(start),
@@ -443,6 +444,36 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     const to = { ref: 'up', name: one, level: one, levelRef: 'l1' };
     m.drawing.update(routeOf({ map, to, route: found }));
     check(6);
+  });
+
+  it('cuts a name that is longer than its box with an ellipsis, and keeps our words beside it', async () => {
+    const long = 'Wentworth and Mortimer Homewares Museum of Things';
+    const m = await mount(
+      [
+        restOf(),
+        routeOf({
+          to: { ref: 'up', name: { map: `${long} ${long}` }, level: { map: long }, levelRef: 'l1' },
+          route: foundOf({
+            levels: foundOf().levels.map((l) => ({
+              ...l,
+              shortName: { map: long },
+              name: { map: long },
+            })),
+          }),
+        }),
+      ],
+      { panel: panelOf(15.6, 1920, 'portrait') },
+    );
+    const shown = get(m, 'level-0');
+    expect(shown.textContent).toMatch(/^Went.*… showing$/);
+    expect(get(m, 'to').textContent).toMatch(/^Wentworth.*…$/);
+    expect(get(m, 'about').textContent).toMatch(/^Went.*… · About 4\u00a0min · 260\u00a0m$/);
+    for (const el of [shown, get(m, 'to'), get(m, 'about')]) {
+      expect(el.scrollWidth, el.textContent).toBeLessThanOrEqual(el.clientWidth);
+    }
+    // A name that fits is whole.
+    m.drawing.update(routeOf());
+    expect(get(m, 'to').textContent).toBe('Upper Shop');
   });
 
   it('draws the code of the address it was given, and writes the address nowhere', async () => {
@@ -971,6 +1002,14 @@ describe.each(PANELS)('renderWayfindingKiosk on $name', (panel) => {
           expect(box.el.scrollWidth, where).toBeLessThanOrEqual(box.el.clientWidth + 1);
           expect(box.el.scrollHeight, where).toBeLessThanOrEqual(box.el.clientHeight + 1);
         }
+      }
+
+      // No text is cut without an ellipsis, but the start of a long search.
+      for (const el of get(m, 'controls').querySelectorAll<HTMLElement>('*')) {
+        if (el instanceof SVGElement || el.closest('[data-kiosk="typed"]') !== null) continue;
+        expect(el.scrollWidth, `${name}: ${el.textContent}`).toBeLessThanOrEqual(
+          el.clientWidth + 1,
+        );
       }
 
       // Section 7.6's order, from the top.
