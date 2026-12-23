@@ -7004,7 +7004,9 @@
           "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
           "title": "[B29.4] is on for the map that is alone in its own playlist, not for one beside a playlist of one"
         }
-      ]
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "85db23344d565da7fbabf79a42df562ebf458e62066995bff81560c5d81c0491"
     },
     {
       "id": "kiosk-link-in-page",
