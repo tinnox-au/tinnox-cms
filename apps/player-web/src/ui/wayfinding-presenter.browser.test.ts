@@ -117,7 +117,10 @@ describe('a map in a version 7 manifest', () => {
     const yard = await makeMap();
     const item = makeWayfindingItem(yard.map);
     const drawn: string[] = [];
-    for (const shown of [item, { ...item, touch: { idleSeconds: 60, panelDiagonalMm: null } }]) {
+    for (const shown of [
+      item,
+      { ...item, touch: { idleSeconds: 60, panelDiagonalMm: null, panelLowerEdgeMm: null } },
+    ]) {
       const p = page();
       keep(p.store, yard);
       expect(await p.show(shown, makeManifestV7([shown]))).toEqual({ finished: null });
