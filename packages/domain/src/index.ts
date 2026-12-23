@@ -36,6 +36,11 @@ export * from './wayfinding-rooms.ts';
 export * from './wayfinding-difference.ts';
 export * from './wayfinding-search.ts';
 export {
+  nearestWayfindingEmergency,
+  type WayfindingNearest,
+  wayfindingEmergencyPlaces,
+} from './wayfinding-emergency.ts';
+export {
   prepareWayfindingScreenV2,
   WAYFINDING_SCREEN_DIRECTORY_MAX,
   WAYFINDING_SCREEN_KIND_ORDER,

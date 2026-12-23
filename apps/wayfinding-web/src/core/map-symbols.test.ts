@@ -7,6 +7,8 @@ import {
   amenityRank,
   amenitySymbol,
   declutter,
+  placeSigns,
+  SIGN_GAP_PX,
   detailOnLevel,
   SPARSE_LEVEL_PLACES,
   spotAt,
@@ -181,5 +183,66 @@ describe('markers on a sparse level', () => {
     expect(detailOnLevel('none', SPARSE_LEVEL_PLACES + 1)).toBe('none');
     expect(detailOnLevel('full', 6)).toBe('full');
     expect(detailOnLevel('badge', 60)).toBe('badge');
+  });
+});
+
+describe('emergency symbols', () => {
+  const sign = (id: string, kind: 'aed' | 'first_aid' | 'assembly_point', x: number, y = 0) => ({
+    id,
+    x,
+    y,
+    rank: amenityRank(kind, false),
+  });
+  const apart = (spots: readonly { x: number; y: number }[]) =>
+    spots.every((a, n) =>
+      spots.slice(n + 1).every((b) => Math.hypot(a.x - b.x, a.y - b.y) >= SIGN_GAP_PX - 1e-9),
+    );
+
+  it('come before every other, by the one order of them', () => {
+    expect(AMENITY_PRIORITY.slice(0, 3)).toEqual(['aed', 'first_aid', 'assembly_point']);
+  });
+
+  it('show with their names at every zoom', () => {
+    for (const kind of ['aed', 'first_aid', 'assembly_point'] as const) {
+      const symbol = amenitySymbol(kind);
+      if (symbol === null) throw new Error(kind);
+      for (const zoom of [3, 15, 18, 21]) expect(amenityDetail(symbol, zoom, false)).toBe('full');
+    }
+  });
+
+  it('are parted where they would overlap, the first of them at its own place', () => {
+    const placed = placeSigns([
+      sign('oval', 'assembly_point', 0),
+      sign('room', 'first_aid', 4),
+      sign('lobby', 'aed', 2),
+    ]);
+    expect(placed.map(({ id }) => id)).toEqual(['lobby', 'room', 'oval']);
+    expect(placed[0]).toMatchObject({ x: 2, y: 0 });
+    expect(apart(placed)).toBe(true);
+  });
+
+  it('stay where they are when they are apart, and off the start and the destination', () => {
+    const far = [sign('a', 'aed', 0), sign('b', 'aed', SIGN_GAP_PX)];
+    expect(placeSigns(far)).toEqual(far);
+    const pin = { id: 'pin', x: 0, y: 0, rank: -1 };
+    expect(apart([pin, ...placeSigns([sign('a', 'aed', 0)], [pin])])).toBe(true);
+  });
+
+  it('stand clear of what lies over the map where they can, and show where they cannot', () => {
+    const button = { left: -10, top: -60, right: 60, bottom: 60 };
+    const [moved] = placeSigns([sign('a', 'aed', 0)], [], [button]);
+    expect((moved?.x ?? 0) + SIGN_GAP_PX / 2).toBeLessThanOrEqual(-10);
+    const all = { left: -500, top: -500, right: 500, bottom: 500 };
+    expect(placeSigns([sign('a', 'aed', 0)], [], [all])).toEqual([sign('a', 'aed', 0)]);
+  });
+
+  it('leave out what has no room near by, and hide any other symbol under them', () => {
+    const many = Array.from({ length: 60 }, (_, n) => sign(`a${String(n)}`, 'aed', n / 10));
+    const placed = placeSigns(many);
+    expect(placed.length).toBeGreaterThan(3);
+    expect(placed.length).toBeLessThan(60);
+    expect(apart(placed)).toBe(true);
+    const info = { id: 'info', x: 5, y: 0, rank: amenityRank('information', false) };
+    expect([...declutter([info], undefined, placeSigns([sign('a', 'aed', 0)]))]).toEqual(['info']);
   });
 });

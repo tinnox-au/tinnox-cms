@@ -520,7 +520,7 @@ Gate: on a kiosk, a person who has never seen it finds a room and takes the rout
 | 5.2 | Closures with start and end, acting at once on the phone. A screen or a kiosk holds the map it was pushed, so a closure reaches it at the next push, which the portal offers with the closure; whether a kiosk also fetches the active closures between pushes, so that it never draws a route through a closed path, is decided in this step | Opus | Fable: it changes public output with no publish | M |
 | 5.3 | Version history and rollback (publishing an earlier version again) | Sonnet | Opus | S |
 | 5.4 | Export to IMDF and GeoJSON | Sonnet | Opus | S |
-| 5.5 | AED and emergency places shown first in the directory and on the map (Monash row 19) | Sonnet | Opus | S |
+| 5.5 | AED and emergency places shown first in the directory and on the map (Monash row 19). Built: section 14.45 | Opus | Opus | S |
 | 5.6 | A place list as CSV (building, level, room code, name, use), merged by reference, as the directory feeds of section 3.8 | Opus | Fable: it parses files from outside | M |
 
 ### Phase 6: campuses and integrations
@@ -1107,7 +1107,7 @@ Observations taken: the map tile's icon is decoration, as an app's and a web pag
 
 **Choices the plan left open** (Michael may overrule each):
 
-1. What the directory lists: decided by Michael after the review (22 December 2026, asked because a map with no shop categories would have shown an empty directory: "Every named place (Recommended)"). First the places whose own `category` is among the chosen ones (all categories when the list is empty); the `categories` setting narrows this part only. Then every other named place a visitor looks for, under its kind (`WAYFINDING_SCREEN_KIND_ORDER`): information, toilets, accessible toilets, first aid, defibrillators, entrances, gates, rooms, offices, libraries, food, cafés, shops, kiosks, ATMs, assembly points, accessible parking, parking, docks, weighbridges. Lifts, stairs and escalators are left out (a route goes by them, and the map shows them), and so is the place the screen stands at. A row now carries its `kind`, and its `category` is null under a kind. Left as it is: a shop with no category of its own is listed under Shops. The phone page's rule that such a shop takes the category of the area it stands in lives only in `apps/wayfinding-web/src/core/places.ts`, so it is not copied here; moving it into `packages/domain` would let the screen and the phone agree.
+1. What the directory lists: decided by Michael after the review (22 December 2026, asked because a map with no shop categories would have shown an empty directory: "Every named place (Recommended)"). First the places whose own `category` is among the chosen ones (all categories when the list is empty); the `categories` setting narrows this part only. Then every other named place a visitor looks for, under its kind (`WAYFINDING_SCREEN_KIND_ORDER`; since step 5.5 the emergency places come before all of this, section 14.45): information, toilets, accessible toilets, first aid, defibrillators, entrances, gates, rooms, offices, libraries, food, cafés, shops, kiosks, ATMs, assembly points, accessible parking, parking, docks, weighbridges. Lifts, stairs and escalators are left out (a route goes by them, and the map shows them), and so is the place the screen stands at. A row now carries its `kind`, and its `category` is null under a kind. Left as it is: a shop with no category of its own is listed under Shops. The phone page's rule that such a shop takes the category of the area it stands in lives only in `apps/wayfinding-web/src/core/places.ts`, so it is not copied here; moving it into `packages/domain` would let the screen and the phone agree.
 2. Order: the categories in the format's order, then the kinds in the order above, each by name. At most 120 rows (`WAYFINDING_SCREEN_DIRECTORY_MAX`); the rest are counted ("7 more places on the map on your phone"). On this machine the invented shopping centre (59 rows, 118 searches) takes 12 to 30 ms; the Pi 5 is not measured.
 3. Times are whole minutes, at least one, rounded to the nearest. The step-free time is shown when its minutes differ; "No step-free route" when there is none; "No route" when no walking route exists, with no arrow.
 4. The arrow is the way the walking route sets off: the bearing from its start to the point 10 m along its first leg, relative to the viewer, to the nearest 45 degrees, given as a picture and as words for the preview (`aria-label`). No arrow when the route sets off by a change of level where the screen stands.
@@ -1825,3 +1825,65 @@ A use is one of the format's place kinds by its own name ("accessible toilet"), 
 **Not verified.** The end-to-end case was not run on this machine: its global set-up asks for a media worker with PDF documents on, which other sessions share. No file saved by a real Excel, Numbers or Google Sheets was tried, only text in the forms they write. No screen reader was used.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 65c79c52, by reading, by fuzzing the parser and the match and by planting 32 faults in a copy. No Critical or High; two Mediums (a stray quotation mark that swallowed rows; a reference shortened by a spreadsheet) and four Lows, fixed. Unverified: files saved by a real Excel, Numbers or Google Sheets.
+
+### 14.45 Phase 5, step 5.5: emergency places first (2026-12-23)
+
+Sections 14.41 to 14.44 are kept for the other steps of phase 5. No migration, grant, residual, allow-list entry, `// shortcut:`, dependency, format or manifest change.
+
+**What was so before**, measured on the invented shopping centre, which has one defibrillator and one first aid room, 4 m apart.
+
+| View | In the list | On the map |
+|---|---|---|
+| Screen | At the Main Entrance the first aid room came on page 3 after 22 seconds, under "Health and beauty", and the defibrillator on page 10 after 97. Upright: page 4 after 24, page 16 after 116. A place whose category the app's `categories` setting left out was not listed at all; past 120 rows one could be left out. | The first aid symbol covered half of the defibrillator's, whose name was left out: names of these kinds were the first to go. |
+| Kiosk | Not on the first page of groups. The first aid room was only inside "Health and beauty". | As on the screen. |
+| Phone | Fourth group from the top, below the fold, shut, with the information desk. Assembly points were under "Meeting points". | No symbol until the map was zoomed in, so none when the page opened; then hidden by an information desk or an entrance near by. |
+| Search | "defib" found one by its name only; one called "Lobby" was not found, and "emergency" found nothing. | |
+
+Format 2 has three kinds for emergencies: `aed`, `first_aid` and `assembly_point`. It has **none for an emergency phone** (question 1 below).
+
+**What was built.**
+
+- **One rule.** The closed list, its order and every word a visitor reads are in `packages/contracts/src/wayfinding-emergency.ts`, because `packages/app-render` may import nothing else. What works with them is in `packages/domain/src/wayfinding-emergency.ts`: the order of the places (kind, then name, then reference), the words that find them, and the nearest one.
+- **First in every list.** A screen's directory, the kiosk's groups, and both lists of the phone begin with "Emergency and first aid", whatever category such a place has and whatever the `categories` setting says. On the invented centre both are on page 1 at once, in both directions. With several of a kind a screen's list begins with the nearest of each, so a long list cannot push the first aid room off the first page; the nearest without steps follow where they are others.
+- **On the map.** Their symbols are larger, square for a defibrillator ("AED") and first aid (a cross), white on green with a white edge, and carry their name in bold. Symbols that would overlap are moved apart, on a screen with a line to the place where that is far; none stands under the phone's zoom buttons where there is room beside them. Another symbol or name gives way to them. On the phone they show at every zoom. In a list the words "Defibrillator (AED)", "First aid" or "Assembly point" stand beside a name that does not say it.
+- **Search** finds them by "AED", "first aid", "1st aid", "muster point", "emergency" and the like, by any word that begins "defib" or one of its five usual misspellings, and with words such as "nearest" or "kit" beside those: a closed list. What is typed in full puts them first; the first letters of "defib", "first" or "emergency", from three on, put them after a name that begins with the same; other parts of a word ("ext", "mus", "point") do not find them. English is the only language there is.
+- **The nearest one**, on the phone and the kiosk: "Nearest defibrillator" and "Nearest first aid" give the way by the least walking time, by the route finder and round what is closed. On the phone it waits for a start if there is none, keeps "Avoid steps", turns "Vehicle" to walking, and once found from the phone's position does not change as the person walks. If none can be reached it says so; if none was found among the nearest 120 and there are more, it says only that none was found.
+- **A map with none is unchanged.** Digests of the drawn map, the directory, the kiosk's lists and the phone's lists, taken from the code before this step, are held by `wayfinding-emergency.unchanged.test.ts` and the two browser tests beside it.
+
+**Every new sentence a visitor reads.** None has been read by a lawyer.
+
+| Words | Where |
+|---|---|
+| Emergency and first aid | Heading of the list, everywhere |
+| Emergency | The kiosk's heading where the whole has no room; the phone's heading is for screen readers only on a page under 608 pixels high |
+| In an emergency, call 000. This map may be out of date. | Under that heading |
+| In an emergency, call 000. | With a route to one of them, and under the kiosk's two buttons |
+| Nearest defibrillator; Nearest first aid | The two buttons, and the phone's status |
+| There is no route to a defibrillator from here. There is no route to first aid from here. | When none can be reached |
+| No route to a defibrillator was found. No route to first aid was found. | When none was found and not all were tried |
+| Avoid steps goes to another defibrillator. Avoid steps goes to another first aid point. | On the kiosk's route, when the nearest without steps is another place |
+| This is another defibrillator, the nearest without steps. This is another first aid point, the nearest without steps. | The same, once "Avoid steps" is on |
+| 126 more emergency places on the map on your phone (or: not listed) | On a screen, under the six it lists |
+| Choose Walking to allow steps. Check the height, or choose Walking. Some paths are closed for now. | On the phone, under the line above, when it may be why |
+| Defibrillator (AED); First aid; Assembly point | Beside a name that does not say it; on the kiosk's route before the level |
+| On this map (2) | The phone's list under the buttons |
+
+**What the plan left open, and how it was settled.**
+
+1. An assembly point counts as an emergency place, last of the three; no button finds the nearest one, because in an evacuation the one to go to is the site's to say.
+2. The signs stay as the code draws them: "AED" and a cross. The usual heart with a flash is not drawn.
+3. On the kiosk's groups page the "nearest" rows come first, then the sentence about 000, then the group, which is on page 2 where the list has one column and both rows. This changes the order in section 4.4 of the design note, which says so now.
+4. On the kiosk, "Avoid steps" pressed after "Nearest defibrillator" goes to the nearest without steps, as on the phone. Where that is another place the route says so before and after, and turning it off goes back to the first. A place chosen by its name stays that place. (Until the review the kiosk kept the first place, which could be a dead end.)
+5. A screen lists at most six emergency places, the nearest of each kind in turn, and counts the rest in one row: with 130 of them no shop was listed. Past 100 on one level, a screen leaves the symbols where they are; on the phone, one with no room near by waits for a closer zoom. All three are for a campus, which phase 6 designs.
+6. On the phone the emergency places stand first under "To", above the search field, and the map gives up some of its height while they are offered. The first button is then in sight when the page opens at 390 by 664, 360 by 640 and 375 by 553, with a title of one line. A title of several lines may push it down on the smallest.
+
+**Questions for Michael.**
+
+1. **An emergency phone.** (a) A new kind, with the next change of the format; recommended, since the tender's row 19 names emergency points. (b) Leave it: it is a place of another kind, found by its name only and not first in any list.
+2. **000 is Australia's number.** Fine for the first customers; a site elsewhere needs another, which would be a setting.
+3. **A screen that turns pages** shows them on page 1 only. Keeping them on every page would take room from every other place; not built.
+4. **A `tel:` link on the phone**, so that a press on the sentence about 000 starts the call. Raised by the review; not built.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6d8e7723, by reading, by running tests, by planting 30 faults and by drawing the phone, a screen and the kiosk in a copy. No Critical or High; one Medium (the nearest one up steps with no word of one on the flat) and six Lows, fixed. Unverified: a real phone, panel or screen reader, and the start-up time on a Pi.
+
+**Not verified.** Nothing ran on a phone, a panel or a device, or with a screen reader; the pictures are from Chromium. The phone's page and its MapLibre map are tested in headless Chromium (`emergency-map.browser.test.ts`), with software rendering. On a 15.6 inch kiosk the heading of the open group may still be cut, as every group's is. The full integration and end-to-end suites were left to CI. White on the green is 9.1 to 1, and 5.0 on the phone's dark page.
