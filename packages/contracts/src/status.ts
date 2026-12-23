@@ -32,6 +32,29 @@ export const DELIVERY_SUMMARIES = [
 export const DeliverySummarySchema = z.enum(DELIVERY_SUMMARIES);
 export type DeliverySummary = z.infer<typeof DeliverySummarySchema>;
 
+const PlayerReleaseSchema = z
+  .string()
+  .regex(/^(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}$/, 'must be a release number');
+
+/**
+ * The player software that sent the last report, read from its version string. That string is a
+ * device's own text of up to 40 characters: one of any other form is `unknown`, and the text
+ * itself is never in an answer.
+ */
+export const PlayerSoftwareSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('browser'), version: PlayerReleaseSchema }).strict(),
+  z
+    .object({
+      kind: z.literal('device'),
+      version: PlayerReleaseSchema,
+      /** The sequence of the running release (`r13`), or null when the device did not say. */
+      release: z.number().int().positive().nullable(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('unknown') }).strict(),
+]);
+export type PlayerSoftware = z.infer<typeof PlayerSoftwareSchema>;
+
 /** `GET /api/displays/:id/status` */
 export const DeliveryStatusViewSchema = z
   .object({
@@ -79,6 +102,12 @@ export const DeliveryStatusViewSchema = z
      * drop is announced.
      */
     parkedFrom: UtcTimestampSchema.nullable(),
+    /**
+     * What the last report said it is. Null without a report, and once the report is older than
+     * the heartbeat history is kept (`heartbeatLogRetentionHours`), although `lastHeartbeatAt`
+     * still has its time.
+     */
+    playerSoftware: PlayerSoftwareSchema.nullable(),
     /** Server time the view was computed. */
     asOf: UtcTimestampSchema,
   })

@@ -28,6 +28,7 @@ const VIEW: DeliveryStatusView = {
   summary: 'in_sync',
   parked: false,
   parkedFrom: null,
+  playerSoftware: null,
   asOf: T,
 };
 

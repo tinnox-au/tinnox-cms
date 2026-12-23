@@ -2,6 +2,7 @@ import {
   localWallClock,
   withinWorkingHours,
   type DeliveryStatusView,
+  type PlayerSoftware,
   type DeliverySummary,
   type Heartbeat,
   type PlayerError,
@@ -231,6 +232,26 @@ export interface StatusViewInput {
    */
   readonly parked: boolean;
   readonly parkedFrom: string | null;
+  /** The version string of the active registration's newest kept report, or null for none. */
+  readonly reportedVersion: string | null;
+}
+
+// `player-web/<release>`, and `player-device/<release> r<running>` with an update's result after it
+// (apps/player-web/src/platform/device-platform.ts). Sequences have 1 to 15 digits and no leading
+// zero, so each is a safe integer.
+// Literals, not `new RegExp`: the players bundle this package, and a literal nobody uses drops out.
+const BROWSER_VERSION = /^player-web\/((?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2})$/;
+const DEVICE_VERSION =
+  /^player-device\/((?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2})(?: r([1-9][0-9]{0,14})(?: [fdxien][1-9][0-9]{0,14})?)?$/;
+
+/** The parts of a reported version string; any string of another form is unknown. */
+function playerSoftwareOf(version: string): PlayerSoftware {
+  const browser = BROWSER_VERSION.exec(version)?.[1];
+  if (browser !== undefined) return { kind: 'browser', version: browser };
+  const device = DEVICE_VERSION.exec(version);
+  if (device?.[1] === undefined) return { kind: 'unknown' };
+  const release = device[2] === undefined ? null : Number(device[2]);
+  return { kind: 'device', version: device[1], release };
 }
 
 /**
@@ -286,6 +307,10 @@ export function buildDeliveryStatusView(input: StatusViewInput): DeliveryStatusV
     summary,
     parked: input.parked,
     parkedFrom: input.parkedFrom,
+    playerSoftware:
+      reportIsCurrent && input.reportedVersion !== null
+        ? playerSoftwareOf(input.reportedVersion)
+        : null,
     asOf: input.now.toISOString(),
   };
 }
