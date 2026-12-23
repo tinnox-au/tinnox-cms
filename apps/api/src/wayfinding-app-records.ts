@@ -37,6 +37,41 @@ const NO_LOCK = sql``;
 type Resolved = WayfindingAppRecord['resolved'];
 
 /**
+ * One app judged against what the push read for it, in this order: the published version of its
+ * map (none for a map that is deleted, withdrawn or not the organisation's), its place, and its
+ * link when it names one (none for a revoked one). The first that fails is its problem.
+ */
+function resolve(
+  settings: WayfindingScreenSettings,
+  version: { readonly id: string; readonly bytes: number; readonly sha256: string } | undefined,
+  placeOf: (versionId: string, hereRef: string) => string | null,
+  link: { readonly map_id: string; readonly token: string } | undefined,
+  mapOrigin: string | null,
+): Resolved {
+  if (version === undefined) return { ok: false, problem: 'map_unavailable' };
+  const hereRef = placeOf(version.id, settings.hereRef);
+  if (hereRef === null) return { ok: false, problem: 'place_hidden' };
+  let code: string | null = null;
+  if (settings.linkId !== null) {
+    // A link of another map, a revoked one, or an environment with no map host to name.
+    if (link === undefined || link.map_id !== settings.mapId || mapOrigin === null) {
+      return { ok: false, problem: 'link_unavailable' };
+    }
+    code = wayfindingLinkAddress(mapOrigin, link.token);
+  }
+  return {
+    ok: true,
+    map: { assetId: version.id, bytes: version.bytes, sha256: version.sha256 },
+    hereRef,
+    facingDegrees: settings.facingDegrees,
+    categories: settings.categories,
+    code,
+    // No key at all with touch off: the item is then what it was before the setting existed.
+    ...(settings.touch === null ? {} : { touch: settings.touch }),
+  };
+}
+
+/**
  * The records of the given app rows of the type `wayfinding`, keyed by id. A row whose stored
  * settings no longer parse is left out, so it surfaces as `app_missing`, as any app's does.
  */
@@ -106,41 +141,10 @@ export async function loadWayfindingAppRecords<T extends OrgReadTx>(
   const placeOf = (versionId: string, hereRef: string): string | null =>
     places.get(versionId)?.(hereRef) ?? null;
 
-  const records: WayfindingAppRecord[] = [];
-  for (const { id, settings } of apps) {
+  return apps.map(({ id, settings }) => {
     const versionId = versionOfMap.get(settings.mapId) ?? null;
     const version = versionId === null ? undefined : versionById.get(versionId);
-    if (version === undefined) {
-      records.push(record(id, { ok: false, problem: 'map_unavailable' }));
-      continue;
-    }
-    const hereRef = placeOf(version.id, settings.hereRef);
-    if (hereRef === null) {
-      records.push(record(id, { ok: false, problem: 'place_hidden' }));
-      continue;
-    }
-    let code: string | null = null;
-    if (settings.linkId !== null) {
-      const link = linkById.get(settings.linkId);
-      // A link of another map, a revoked one, or an environment with no map host to name.
-      if (link === undefined || link.map_id !== settings.mapId || mapOrigin === null) {
-        records.push(record(id, { ok: false, problem: 'link_unavailable' }));
-        continue;
-      }
-      code = wayfindingLinkAddress(mapOrigin, link.token);
-    }
-    records.push(
-      record(id, {
-        ok: true,
-        map: { assetId: version.id, bytes: version.bytes, sha256: version.sha256 },
-        hereRef,
-        facingDegrees: settings.facingDegrees,
-        categories: settings.categories,
-        code,
-        // No key at all with touch off: the item is then what it was before the setting existed.
-        ...(settings.touch === null ? {} : { touch: settings.touch }),
-      }),
-    );
-  }
-  return records;
+    const link = settings.linkId === null ? undefined : linkById.get(settings.linkId);
+    return record(id, resolve(settings, version, placeOf, link, mapOrigin));
+  });
 }
