@@ -262,6 +262,22 @@ describe('the draft', () => {
     expect(removeZone(draft, 1)).toBeNull();
   });
 
+  it('leaves a gap when another zone lies over the removed one, so no zone grows into it', () => {
+    // Main zone, zone 2 and zone 3 side by side; zone 3's Left typed to where zone 2 starts.
+    const columns = layoutDraftFromDto(
+      layout(5, {
+        zones: [
+          zone(MAIN, 'Menu', { x: 0, y: 0, width: 5000, height: 10_000 }),
+          zone(BAND, 'Specials ticker', { x: 5000, y: 0, width: 2500, height: 10_000 }),
+          zone(CLOCK, 'Clock', { x: 7500, y: 0, width: 2500, height: 10_000 }),
+        ],
+      }),
+    );
+    const over = withEdge(columns, 2, 'left', '50');
+    expect(removeZone(over, 1)?.zones).toEqual([over.zones[0], over.zones[2]]);
+    expect(removeZone(over, 2)?.zones).toEqual([over.zones[0], over.zones[1]]);
+  });
+
   it('makes a zone the main zone and keeps the others in order', () => {
     expect(mainFirst(custom, 2).zones.map((z) => z.playlistId)).toEqual([CLOCK, MAIN, BAND]);
     const bandFirst = mainFirst(draft, 1);
@@ -514,6 +530,19 @@ describe('errors', () => {
     ]);
     // It never adds a message.
     expect(recheckedGeometry(NO_LAYOUT_ERRORS, overlapping)).toBe(NO_LAYOUT_ERRORS);
+  });
+
+  it('drops the band height message once the band height reads or its field is gone', () => {
+    const sixty = withBand(draft, '60');
+    const result = validateLayoutDraft(sixty);
+    if (result.ok) throw new Error('refusal expected');
+    expect(result.errors.bandPercent).toBe(BAND_PROBLEM);
+    expect(recheckedGeometry(result.errors, sixty)).toBe(result.errors);
+    // A drag of the band's line to 20 %, and an edge typed.
+    expect(recheckedGeometry(result.errors, withBand(sixty, '20'))).toEqual(NO_LAYOUT_ERRORS);
+    expect(recheckedGeometry(result.errors, withEdge(sixty, 1, 'top', '80'))).toEqual(
+      NO_LAYOUT_ERRORS,
+    );
   });
 
   it('names a numbered zone without an article, and rewords a message that is still owed but for another reason', () => {

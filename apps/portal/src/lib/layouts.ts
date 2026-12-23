@@ -10,6 +10,7 @@ import {
   ABSOLUTE,
   LAYOUT_UNITS,
   LayoutInputSchema,
+  rectsOverlap,
   type ApiErrorDetail,
   type DisplayDto,
   type LayoutBox,
@@ -177,6 +178,11 @@ function descriptionToSave(text: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
+/** True while the zones are the preset and the band height typed is not 5 to 50. */
+function bandDoesNotRead(draft: LayoutDraft): boolean {
+  return draft.bandPercent !== null && bandPercentValue(draft.bandPercent) === null;
+}
+
 /**
  * True when the draft holds something other than the saved layout: another name, description,
  * playlist, zone count or box, an edge that does not read, or a band height that is not 5 to 50.
@@ -187,7 +193,7 @@ export function layoutIsDirty(saved: LayoutDto, draft: LayoutDraft): boolean {
   return (
     draft.name.trim() !== saved.name ||
     descriptionToSave(draft.description) !== saved.description ||
-    (draft.bandPercent !== null && bandPercentValue(draft.bandPercent) === null) ||
+    bandDoesNotRead(draft) ||
     draft.zones.length !== saved.zones.length ||
     draft.zones.some((zone, index) => {
       const other = saved.zones[index];
@@ -265,14 +271,21 @@ export function splitZone(
   return withZones(draft, [...zones, { box: halves[1], playlistId: '' }]);
 }
 
-/** Zone `index` removed; its space goes to the zones that exactly cover one of its sides, else it is a gap. Null at two zones. */
+/**
+ * Zone `index` removed; its space goes to the zones that exactly cover one of its sides, else it
+ * is a gap. It is also a gap when another zone lies over it: a zone grown across it would overlap
+ * that one. Null at two zones.
+ */
 export function removeZone(draft: LayoutDraft, index: number): LayoutDraft | null {
   const boxes = allBoxes(draft);
-  if (boxes === null || boxes.length <= 2 || boxes[index] === undefined) return null;
+  const gone = boxes?.[index];
+  if (boxes === null || gone === undefined || boxes.length <= 2) return null;
+  const others = boxes.filter((_box, at) => at !== index);
+  const left = others.some((box) => rectsOverlap(box, gone)) ? others : merged(boxes, index);
   const playlists = draft.zones.flatMap((zone, at) => (at === index ? [] : [zone.playlistId]));
   return withZones(
     draft,
-    merged(boxes, index).map((box, at) => ({ box, playlistId: playlists[at] ?? '' })),
+    left.map((box, at) => ({ box, playlistId: playlists[at] ?? '' })),
   );
 }
 
@@ -431,7 +444,7 @@ export function validateLayoutDraft(draft: LayoutDraft): LayoutDraftResult {
   if (name !== null) top.name = name;
   const description = descriptionProblem(draft.description);
   if (description !== null) top.description = description;
-  if (draft.bandPercent !== null && bandPercentValue(draft.bandPercent) === null) {
+  if (bandDoesNotRead(draft)) {
     top.bandPercent = BAND_PERCENT_PROBLEM;
   }
   const zoneErrors = new Map(geometryErrors(draft));
@@ -508,9 +521,11 @@ export function withoutLayoutError(
 
 /**
  * The errors after a geometry edit: an edge message stays only while that edge still has one,
- * and then says what is wrong now; a message no longer true goes. Never adds one.
+ * and then says what is wrong now; a message no longer true goes, the band height's too. Never
+ * adds one.
  */
-export function recheckedGeometry(errors: LayoutErrors, draft: LayoutDraft): LayoutErrors {
+export function recheckedGeometry(before: LayoutErrors, draft: LayoutDraft): LayoutErrors {
+  const errors = bandDoesNotRead(draft) ? before : withoutLayoutError(before, 'bandPercent');
   const still = geometryErrors(draft);
   let changed = false;
   const zones = new Map<number, LayoutZoneErrors>();
