@@ -183,7 +183,13 @@ export function renderWayfindingKiosk(
   let observer: ResizeObserver | null = null;
   let disposed = false;
   /** The map of a session's screen, kept while it stays the same. */
-  let mapDrawn: { of: unknown[]; at: string; element: HTMLElement } | null = null;
+  let mapDrawn: {
+    of: unknown[];
+    at: string;
+    element: HTMLElement;
+    /** The route's lines, until they are drawn along their way. */
+    still: readonly SVGPolylineElement[];
+  } | null = null;
   let resolveReady!: () => void;
   const ready = new Promise<void>((resolve) => (resolveReady = resolve));
 
@@ -264,7 +270,8 @@ export function renderWayfindingKiosk(
     const row = div({
       display: 'grid',
       flex: 'none',
-      'grid-template-columns': '1fr auto 1fr',
+      // The middle is in the middle where both words leave it there; neither word ever wraps.
+      'grid-template-columns': 'minmax(max-content, 1fr) auto minmax(max-content, 1fr)',
       height: mm(height),
       gap: mm(KIOSK.gap),
       'align-items': 'stretch',
@@ -758,8 +765,7 @@ export function renderWayfindingKiosk(
       },
       to,
     );
-    if (!known && !env.reducedMotion) drawAlong(lines);
-    mapDrawn = { of, at, element: box };
+    mapDrawn = { of, at, element: box, still: known ? [] : lines };
     return box;
   }
 
@@ -846,6 +852,11 @@ export function renderWayfindingKiosk(
         : session.map.here.level;
     const to = session.screen === 'route' ? session.to.ref : null;
     layer.prepend(sessionMap(session.map, showing, lineOf(session), to, mapRect, sizes.font));
+    // Once they are on the page: a line has no length before.
+    if (mapDrawn !== null) {
+      if (!env.reducedMotion) drawAlong(mapDrawn.still);
+      mapDrawn.still = [];
+    }
 
     if (session.warning !== null) drawWarning(session.warning, layout);
   }
