@@ -288,6 +288,24 @@ describe('the draft', () => {
     expect(removeZone(over, 2)?.zones).toEqual([over.zones[0], over.zones[1]]);
   });
 
+  it('gives the space away when the zones that overlap did so before', () => {
+    // The main zone typed to 85.1 % over two bands that start at 85 %.
+    const bands = layoutDraftFromDto(
+      layout(5, {
+        zones: [
+          zone(MAIN, 'Menu', { x: 0, y: 0, width: 10_000, height: 8500 }),
+          zone(BAND, 'Specials ticker', { x: 0, y: 8500, width: 5000, height: 1500 }),
+          zone(CLOCK, 'Clock', { x: 5000, y: 8500, width: 5000, height: 1500 }),
+        ],
+      }),
+    );
+    const over = withEdge(bands, 0, 'bottom', '85.1');
+    expect(removeZone(over, 2)?.zones).toEqual([
+      over.zones[0],
+      { playlistId: BAND, left: '0', top: '85', right: '100', bottom: '100' },
+    ]);
+  });
+
   it('makes a zone the main zone and keeps the others in order', () => {
     expect(mainFirst(custom, 2).zones.map((z) => z.playlistId)).toEqual([CLOCK, MAIN, BAND]);
     const bandFirst = mainFirst(draft, 1);

@@ -257,17 +257,23 @@ export function splitZone(
   return withZones(draft, [...zones, zoneDraftOf(halves[1], '')]);
 }
 
+/** How many pairs of zones overlap. Growing a zone never ends an overlap, so a higher count is a new one. */
+function overlapCount(boxes: readonly LayoutBox[]): number {
+  return boxes.flatMap((box, n) => boxes.slice(0, n).filter((other) => rectsOverlap(other, box)))
+    .length;
+}
+
 /**
  * Zone `index` removed; its space goes to the zones that exactly cover one of its sides, else it
- * is a gap. It is also a gap when another zone lies over it: a zone grown across it would overlap
- * that one. Null at two zones.
+ * is a gap. It is also a gap when a zone grown across it would overlap one it does not overlap yet.
+ * Null at two zones.
  */
 export function removeZone(draft: LayoutDraft, index: number): LayoutDraft | null {
   const boxes = allBoxes(draft);
-  const gone = boxes?.[index];
-  if (boxes === null || gone === undefined || boxes.length <= 2) return null;
+  if (boxes === null || boxes.length <= 2 || boxes[index] === undefined) return null;
   const others = boxes.filter((_box, at) => at !== index);
-  const left = others.some((box) => rectsOverlap(box, gone)) ? others : merged(boxes, index);
+  const grown = merged(boxes, index);
+  const left = overlapCount(grown) > overlapCount(others) ? others : grown;
   const playlists = draft.zones.flatMap((zone, at) => (at === index ? [] : [zone.playlistId]));
   return withZones(
     draft,
