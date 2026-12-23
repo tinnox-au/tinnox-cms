@@ -34,7 +34,7 @@ import {
   type LooseFeature,
   type LooseImport,
 } from './wayfinding.test-support.ts';
-import { workedMs } from './worked-ms.test-support.ts';
+import { WORKED_TEST_TIMEOUT_MS, workedMs } from './worked-ms.test-support.ts';
 
 const codesOf = (input: WayfindingImportInput) =>
   checkWayfindingImport(input).faults.map((fault) => fault.code);
@@ -1711,7 +1711,7 @@ describe('distances are in metres, never in degrees', () => {
   });
 });
 
-describe('the checker at the limits', () => {
+describe('the checker at the limits', { timeout: WORKED_TEST_TIMEOUT_MS }, () => {
   /** 499 roads of 10 vertices in rows 3 m apart, and 10 places: 5,000 coordinates, none a fault. */
   function crowded() {
     const roads = Array.from({ length: 499 }, (_, n) => {

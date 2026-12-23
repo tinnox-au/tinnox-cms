@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   IMDF_IMPORT_LIMITS,
   completeImdfImport,
@@ -16,7 +16,10 @@ import {
   withoutHidden,
 } from './wayfinding-imdf.test-support.ts';
 import { pathV2 } from './wayfinding-v2.test-support.ts';
-import { workedMs } from './worked-ms.test-support.ts';
+import { WORKED_TEST_TIMEOUT_MS, workedMs } from './worked-ms.test-support.ts';
+
+// Every test of this file holds work to a budget.
+vi.setConfig({ testTimeout: WORKED_TEST_TIMEOUT_MS });
 
 // A fuzz of damaged archives: the fixture archive with one to six changes at places drawn at
 // random anywhere in its tree (a member or an entry replaced by any value, removed, nested a
