@@ -21,6 +21,7 @@ import type { PlayerPhase } from './core/machine.ts';
 import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
 import type { PlatformWeb } from './core/web.ts';
 import type { OpenFailure, PlayerPlatform, PlayerStorage } from './platform/platform.ts';
+import { RESET_PRESS_GAP_MS } from './ui/screens.ts';
 
 // The API origin is written into the bundle by the build (vite.config.ts); there is no build here.
 vi.hoisted(() => {
@@ -76,6 +77,7 @@ function fakePlatform(options: {
   readonly assets?: MemoryAssetStore;
   readonly manifestVersion?: ManifestVersion;
   readonly web?: PlatformWeb;
+  readonly device?: boolean;
 }): FakePlatform {
   let opens = 0;
   let wipes = 0;
@@ -110,7 +112,7 @@ function fakePlatform(options: {
     nothingDue: () => nothingDue(),
     version: 'player-test/0',
     manifestVersion: options.manifestVersion ?? 6,
-    device: false,
+    device: options.device ?? false,
     web: options.web ?? {
       window: null,
       features: () => Promise.resolve({ window: false, frame: true, touch: false }),
@@ -158,6 +160,7 @@ function mount(
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
 });
@@ -299,15 +302,56 @@ describe('PlayerApp local reset', () => {
     expect(button).not.toBeNull();
 
     // The first press only asks (docs/wayfinding-kiosk-design.md, K10).
+    vi.useFakeTimers({ toFake: ['performance'] });
     button?.click();
     expect(app.phase).toBe('revoked');
+    vi.advanceTimersByTime(RESET_PRESS_GAP_MS);
     button?.click();
+    vi.useRealTimers();
 
     await vi.waitFor(() => {
       expect(reload).toHaveBeenCalledTimes(1);
     });
     expect(platform.wipes).toBe(1);
     expect(app.phase).toBe('resetting');
+  });
+});
+
+describe('PlayerApp on a device, unregistered (K10)', () => {
+  /** What two presses of the reset button by `pointerType`, a second apart, wipe. */
+  async function wipesAfter(touch: boolean | null, pointerType: string): Promise<number> {
+    const platform = fakePlatform({
+      retryMs: RETRY_MS,
+      opens: [],
+      device: true,
+      web: { window: null, features: () => Promise.resolve({ window: false, frame: true, touch }) },
+    });
+    const { app, screen } = mount(platform);
+    await app.boot();
+    const button = screen.querySelector('[data-testid="reset-player"]');
+    expect(button).not.toBeNull();
+    vi.useFakeTimers({ toFake: ['performance'] });
+    for (let n = 0; n < 2; n += 1) {
+      button?.dispatchEvent(new PointerEvent('click', { pointerType, bubbles: true }));
+      vi.advanceTimersByTime(RESET_PRESS_GAP_MS);
+    }
+    vi.useRealTimers();
+    // The reset goes through a few awaits before it wipes.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return platform.wipes;
+  }
+
+  it.each([true, null])(
+    'takes a mouse only while its image answers %s about touch',
+    async (touch) => {
+      expect(await wipesAfter(touch, 'touch')).toBe(0);
+      document.body.replaceChildren();
+      expect(await wipesAfter(touch, 'mouse')).toBe(1);
+    },
+  );
+
+  it('takes a finger once its image has said it has no touch', async () => {
+    expect(await wipesAfter(false, 'touch')).toBe(1);
   });
 });
 

@@ -34,6 +34,9 @@ function signalSizeElement(testId: string): HTMLElement {
  */
 export type ScreenName = Exclude<keyof Screens, 'hide'>;
 
+/** Two presses of the reset button closer than this are one: a double-click. */
+export const RESET_PRESS_GAP_MS = 1_000;
+
 /** Full-window information screens. Hidden whenever content is playing. */
 // shortcut: pairing and slate screens are not rotated (rotation arrives with a publication).
 export class Screens {
@@ -133,19 +136,24 @@ export class Screens {
    * Pressing Reset still needs a pointer on a monitor. The signal size is read once.
    *
    * What follows a reset is a pairing code, which anyone near can read, so the button asks a
-   * second time, and while `mouseOnly` answers true a finger, a pen or a key does nothing to it
+   * second time (a press within a second of the last one does not answer it, or a double-click
+   * would), and while `mouseOnly` answers true a finger, a pen or a key does nothing to it
    * (docs/wayfinding-kiosk-design.md, K10).
    */
   revoked(displayName: string | null, onReset: () => void, mouseOnly: () => boolean): void {
     const button = el('button', { className: 'danger', text: 'Reset this player' });
     button.type = 'button';
     button.setAttribute('data-testid', 'reset-player');
-    let presses = 0;
+    let pressedAtMs: number | null = null;
+    let reset = false;
     button.addEventListener('click', (event) => {
       if (mouseOnly() && !(event instanceof PointerEvent && event.pointerType === 'mouse')) return;
-      presses += 1;
-      if (presses === 1) button.textContent = 'Press again to reset this player';
-      if (presses === 2) onReset();
+      const sinceMs = pressedAtMs === null ? null : performance.now() - pressedAtMs;
+      pressedAtMs = performance.now();
+      if (sinceMs === null) button.textContent = 'Press again to reset this player';
+      if (sinceMs === null || sinceMs < RESET_PRESS_GAP_MS || reset) return;
+      reset = true;
+      onReset();
     });
     const title = el('h1', { text: 'This player was unregistered' });
     title.setAttribute('data-testid', 'revoked-title');

@@ -24,7 +24,14 @@ function yard(): WayfindingKiosk {
   return result.kiosk;
 }
 
-function rig(over: { kiosk?: WayfindingKiosk; draw?: (view: WayfindingKioskView) => void } = {}) {
+function rig(
+  over: {
+    kiosk?: WayfindingKiosk;
+    draw?: (view: WayfindingKioskView) => void;
+    /** How long each drawing takes. */
+    drawMs?: number;
+  } = {},
+) {
   let nowMs = 5_000;
   const timers = new Set<{ ms: number; run: () => void }>();
   const drawn: WayfindingKioskView[] = [];
@@ -34,6 +41,7 @@ function rig(over: { kiosk?: WayfindingKiosk; draw?: (view: WayfindingKioskView)
     kiosk: over.kiosk ?? yard(),
     draw: (view) => {
       drawn.push(view);
+      nowMs += over.drawMs ?? 0;
       over.draw?.(view);
     },
     clock: {
@@ -134,6 +142,21 @@ describe('the limits (I8)', () => {
     at.after(1, key('F'));
     expect(at.typed).toBe('CF');
     expect(at.wait(3).typed).toBe('CF');
+  });
+
+  it('drops a tap that waited while the page was busy: it was meant for the screen before', () => {
+    const at = rig({ drawMs: 800 }).act(OPEN);
+    at.after(1, key('C'));
+    expect(at.typed).toBe('');
+    at.after(KIOSK_ACTION_GAP_MS, key('C')).after(KIOSK_ACTION_GAP_MS, CAFE);
+    expect(at.screen).toBe('route');
+    at.after(1, { kind: 'back' });
+    expect(at.screen).toBe('route');
+    // A route's own limit counts from its end too.
+    at.after(KIOSK_ROUTE_GAP_MS - 2, { kind: 'avoid_steps', on: true });
+    expect(at.drawn.at(-1)).toMatchObject({ avoidSteps: { on: false } });
+    at.after(1, { kind: 'avoid_steps', on: true });
+    expect(at.drawn.at(-1)).toMatchObject({ avoidSteps: { on: true } });
   });
 
   it('works out at most one route in half a second', () => {

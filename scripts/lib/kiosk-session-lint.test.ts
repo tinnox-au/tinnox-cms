@@ -7,7 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
 import { resolvedConfig } from './lint-config.test-support.ts';
 
-const RULES = ['no-restricted-imports', 'no-restricted-globals', 'no-console'];
+const RULES = [
+  'no-restricted-imports',
+  'no-restricted-globals',
+  'no-restricted-syntax',
+  'no-console',
+];
 const repository = new ESLint({ cwd: repoRoot });
 
 async function rulesBroken(path: string, code: string): Promise<(string | null)[]> {
@@ -48,6 +53,8 @@ describe('the modules of a touch session', () => {
     [DRIVER, "import { ErrorLog, PlayerFault } from './errors.ts';"],
     [DRIVER, "import { STATE_ROUTES } from '@tinnox/player-state/state-routes';"],
     [DRIVER, "import { openDB } from 'idb';"],
+    [DRIVER, "import { sha256Hex } from '@tinnox/domain';"],
+    [DRIVER, "import '@tinnox/contracts';"],
     [ENGINE, "import { PlayerHttpApi } from '../../../apps/player-web/src/platform/api.ts';"],
     [SEARCH, "import { openDB } from 'idb';"],
     [DRAWING, "import { STATE_ROUTES } from '@tinnox/player-state/state-routes';"],
@@ -61,6 +68,55 @@ describe('the modules of a touch session', () => {
 
   it.each([DRIVER, ENGINE, SEARCH])('%s calls no fetch', async (path) => {
     expect(await rulesBroken(path, "void fetch('/x');")).toEqual(['no-restricted-globals']);
+  });
+
+  describe.each([DRIVER, ENGINE, SEARCH, DRAWING, TOUCH])('%s', (path) => {
+    it.each([
+      'indexedDB',
+      'caches',
+      'cookieStore',
+      'localStorage',
+      'BroadcastChannel',
+      'WebSocket',
+      'Worker',
+      'SharedWorker',
+      'Image',
+      'Audio',
+      'reportError',
+      'postMessage',
+      'navigator',
+      'location',
+      'history',
+      'globalThis',
+      'window',
+      'self',
+      'process',
+    ])('does not name %s', async (name) => {
+      expect(await rulesBroken(path, `void ${name};`)).toEqual(['no-restricted-globals']);
+    });
+
+    it.each([
+      "void import('../platform/api.ts');",
+      "document.cookie = 'x';",
+      "document['cookie'] = 'x';",
+      'const { cookie } = document;',
+      "document.title = 'x';",
+      "document.body.dataset['x'] = 'x';",
+      "document.documentElement.className = 'x';",
+    ])('refuses %s', async (code) => {
+      expect(await rulesBroken(path, code)).toContain('no-restricted-syntax');
+    });
+
+    it('keeps the rules every source file has', async () => {
+      expect(await rulesBroken(path, 'void document.x!;')).toContain('no-restricted-syntax');
+    });
+  });
+
+  it('names no document but in the drawing', async () => {
+    const code = "document.createElement('div');";
+    for (const path of [DRIVER, ENGINE, SEARCH])
+      expect(await rulesBroken(path, code)).toEqual(['no-restricted-globals']);
+    expect(await rulesBroken(DRAWING, code)).toEqual([]);
   });
 
   it('may import what they are made of', async () => {

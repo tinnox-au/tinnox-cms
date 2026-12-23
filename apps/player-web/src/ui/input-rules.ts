@@ -1,6 +1,7 @@
 // The input rules I1 to I6 for the whole page (CMS-118; docs/wayfinding-kiosk-design.md, section
 // 8.3): nothing a finger or a mouse does pans, zooms, selects, drags, opens a menu or goes back.
-// They only take gestures away. A device holds them from its first script (index.ts); a browser
+// They only take gestures away. A device holds them from its first script (index.ts), and their
+// styles from its page (`class` on <html>, build/shell-plugin.mjs); a browser
 // tab holds them while a map that takes touches is in the page.
 //
 // The styles are `.input-held` in styles.css. A `mousedown` of the main button is left alone here:

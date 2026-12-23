@@ -2,8 +2,9 @@
 // leaves the page. The whole player runs twice on the same scripted time: once with a visitor who
 // types marker letters and picks a marker place, once with nobody there. Every request, every
 // write to a store and every console line of the two runs must be the same, with the time each
-// was made; only a fault may add one fixed error entry. Once for each way a session ends, on the
-// browser's platform and on the device's, whose store writes are requests to the supervisor.
+// was made, and so must the document and the names of the globals after it; only a fault may add
+// one fixed error entry. Once for each way a session ends, on the browser's platform and on the
+// device's, whose store writes are requests to the supervisor.
 //
 // What it does not see: a channel it does not record, the supervisor's own process, and timing
 // finer than STEP_MS.
@@ -34,7 +35,7 @@ vi.hoisted(() => {
 const { PlayerApp } = await import('./app.ts');
 
 type Kind = 'browser' | 'device';
-type Ending = 'done' | 'idle' | 'emergency' | 'push' | 'fault';
+type Ending = 'done' | 'idle' | 'emergency' | 'push' | 'hidden' | 'storage' | 'fault';
 
 const STEP_MS = 500;
 const START = Date.parse('2026-12-23T01:00:00.000Z');
@@ -112,6 +113,8 @@ function markedMap(): Promise<TestMap> {
 }
 
 async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
+  // The test frame's own body holds blank lines, which only the first run would see.
+  document.body.replaceChildren();
   const said: Said[] = [];
   const said_ = (what: string, body: unknown): void => {
     said.push({ at: Date.now() - START, what, body });
@@ -150,6 +153,14 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   vi.spyOn(navigator, 'sendBeacon').mockImplementation((url) => {
     said_('sendBeacon', String(url));
     return true;
+  });
+  vi.spyOn(IDBFactory.prototype, 'open').mockImplementation((name) => {
+    said_('indexedDB.open', name);
+    return {} as IDBOpenDBRequest;
+  });
+  vi.spyOn(CacheStorage.prototype, 'open').mockImplementation((name) => {
+    said_('caches.open', name);
+    return new Promise(() => undefined);
   });
   for (const name of ['XMLHttpRequest', 'WebSocket', 'EventSource', 'BroadcastChannel']) {
     vi.stubGlobal(
@@ -234,6 +245,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     return new Response(null, { status: 404 });
   });
 
+  let loseStorage = (): void => undefined;
   /** A store of the browser's platform, with each call that is not a read kept. */
   const recorded = <T extends object>(store: T, of: string): T =>
     new Proxy(store, {
@@ -256,15 +268,19 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
           ...browserPlatform,
           start: () => undefined,
           shellStatus: () => 'not used',
-          openStorage: () =>
-            Promise.resolve({
+          openStorage: ({ onLost }) => {
+            loseStorage = () => {
+              onLost('terminated');
+            };
+            return Promise.resolve({
               state: recorded(state, 'state'),
               persisted: true,
               assetsFor: () => recorded(assets, 'assets'),
               purgeMedia: () => Promise.resolve(),
               estimate: () => Promise.resolve(null),
               wipe: () => Promise.resolve(),
-            }),
+            });
+          },
         };
 
   const root = (id: string): HTMLElement => {
@@ -350,6 +366,19 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   if (ending === 'done') await visit(() => control('Done'));
   if (ending === 'emergency') server.emergency = MESSAGE;
   if (ending === 'push') server.desired = pushed;
+  if (ending === 'hidden') {
+    const shown = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    // At once, not at the map's next turn.
+    expect(inSession()).toBe(false);
+    await pass(5);
+    shown.mockRestore();
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  if (ending === 'storage') {
+    loseStorage();
+    expect(inSession()).toBe(false);
+  }
   await pass(ending === 'idle' ? 60 : 20);
   expect(inSession()).toBe(false);
   if (ending === 'emergency') {
@@ -362,11 +391,16 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   dispatchEvent(new Event('pagehide'));
   await pass(20);
 
-  const left = new XMLSerializer().serializeToString(document.querySelector('#stage')!);
+  const left = {
+    page: new XMLSerializer().serializeToString(document.documentElement),
+    globals: Object.getOwnPropertyNames(globalThis).sort(),
+    name: window.name,
+  };
   const kept = JSON.stringify([
     document.cookie,
     location.href,
     history.length,
+    history.state,
     document.title,
     state.errors,
   ]);
@@ -434,7 +468,9 @@ const errorsIn = (said: readonly Said[]): PlayerError[] => {
 };
 
 describe.each(['browser', 'device'] as const)('nothing of a session leaves the %s', (kind) => {
-  it.each(['done', 'idle', 'emergency', 'push', 'fault'] as const)(
+  // Only the browser's storage can be lost; the device's is the supervisor's.
+  const endings: Ending[] = ['done', 'idle', 'emergency', 'push', 'hidden', 'fault'];
+  it.each(kind === 'browser' ? [...endings, 'storage' as const] : endings)(
     'when it ends by: %s',
     async (ending) => {
       await frame.viewport(PANEL.width, PANEL.height);
@@ -467,7 +503,7 @@ describe.each(['browser', 'device'] as const)('nothing of a session leaves the %
         expect(visited.kept).toBe(alone.kept);
       }
       // The page is as if nobody had been there, for the next visitor and the one after.
-      expect(visited.left).toBe(alone.left);
+      expect(visited.left).toEqual(alone.left);
     },
     60_000,
   );
