@@ -6,7 +6,7 @@
  */
 import type { Role, SiteDto, WayfindingMapDto } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -57,7 +57,9 @@ beforeEach(() => {
   api.listWayfindingClosures.mockResolvedValue({ items: [], startRefs: [] });
   api.getWayfindingVersionDocument.mockResolvedValue(inventedHall());
 });
-afterEach(() => {
+afterEach(async () => {
+  // First: a card still on the page reads its list again after a save, from a mock with no answer.
+  await cleanup();
   vi.resetAllMocks();
 });
 
