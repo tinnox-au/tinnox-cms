@@ -6862,7 +6862,9 @@
           "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
           "title": "[B29.1] nothing of a session leaves the %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "73a0f7b4a5977a1b128d83163d74b7bb6264fe7aa3d0ccc77831fba142e43698"
     },
     {
       "id": "kiosk-modules-unlinted",
@@ -6886,7 +6888,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "8b607b824608d8267975736ee9b41299a4cf92db45019497debc36ae6950ed0f"
+      "digest": "c28d850514478724887ba7e7c27762b28b5e3e0cc7e1e2353f35fa2e7534b85c"
     },
     {
       "id": "kiosk-done-keeps-session",
@@ -7470,7 +7472,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "ff328337b10033f39a360dcc375e5b5df2ec05f36a18598edeb9b180f258a0ba"
+      "digest": "db4facf42d9d1aede1ede5d1c11cb82896266bc01c26b961d6ae170891f61d0e"
     }
   ]
 }
