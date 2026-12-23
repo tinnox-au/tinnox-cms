@@ -1005,6 +1005,7 @@ export class DomPresenter implements Presenter {
       driver.end();
     });
     const releaseInput = holdInput();
+    const releaseControls = this.#stage.holdControls();
     const holder = el('div', { className: 'layer pending' }, [view.element]);
     holder.dataset.appType = 'wayfinding';
     const layer = this.#mount(holder, item.map.sha256, 'wayfinding', () => {
@@ -1012,6 +1013,7 @@ export class DomPresenter implements Presenter {
       driver.dispose();
       view.dispose();
       releaseInput();
+      releaseControls();
     });
     driver.refresh();
     return {

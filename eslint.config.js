@@ -2478,6 +2478,22 @@ const fileOpsPatterns = () => [
   },
 ];
 
+// CMS-118 (docs/wayfinding-kiosk-design.md, sections 8.4 and 8.10; seam S7): the modules of a
+// visitor's touch session on a map, which hold what a visitor typed and chose. They have no way
+// out: the driver imports only types of the contracts and the domain; the domain and the renderer
+// import no transport, store or error log in any file (their own facets and globals); and none of
+// them writes to the console. A new module that is given a session's state or its view is added.
+// Not seen: a value handed on through a callback, which the two-run test holds
+// (apps/player-web/src/kiosk-two-runs.browser.test.ts).
+const KIOSK_DRIVER = 'apps/player-web/src/core/kiosk.ts';
+const KIOSK_SESSION_FILES = [
+  KIOSK_DRIVER,
+  'packages/domain/src/wayfinding-*.ts',
+  'packages/app-render/src/wayfinding*.ts',
+];
+const KIOSK_SESSION_MESSAGE =
+  "A visitor's touch session leaves nothing behind (docs/wayfinding-kiosk-design.md, section 8.10): what was typed or chosen reaches no request, store, log or error.";
+
 // Extra patterns for a subset of the files: each facet adds its patterns (or the patterns it
 // gives for the workspace) to the workspace's own, and its `paths`, if any.
 // `only` and `except` name the workspaces a facet can touch, and facets of one `group` match
@@ -2620,6 +2636,17 @@ const IMPORT_FACETS = [
         regex: `^(node:|${anyOf(NODE_ONLY_MODULES)})`,
         message:
           'This file is bundled for the browser, where Node modules do not exist. Call the API through apps/portal/src/api or apps/player-web/src/platform/api.ts, and use web APIs (crypto.subtle, URL, TextEncoder).',
+      },
+    ],
+  },
+  {
+    // The driver of a touch session (KIOSK_SESSION_FILES).
+    only: ['apps/player-web'],
+    files: [KIOSK_DRIVER],
+    patterns: [
+      {
+        regex: '^(?!@tinnox/(contracts|domain)$)',
+        message: `${KIOSK_SESSION_MESSAGE} The driver imports only @tinnox/contracts and @tinnox/domain; the page passes it the clock, the drawing and onFault, which is told nothing.`,
       },
     ],
   },
@@ -3174,6 +3201,11 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   ...importBoundaryBlocks(),
+  {
+    files: KIOSK_SESSION_FILES,
+    ignores: TEST_FILES,
+    rules: { 'no-console': 'error' },
+  },
   {
     // D19: where a workspace takes types only, the import is written `import type { ... }`. The
     // inline form, `import { type X } from '...'`, passes allowTypeImports and still loads the

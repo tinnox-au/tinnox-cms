@@ -438,6 +438,19 @@ describe('the endings from outside', () => {
   });
 });
 
+describe('the stage, which is hidden from assistive technology', () => {
+  it('is not while it holds controls, and is again when they go', async () => {
+    const p = await page();
+    p.root.setAttribute('aria-hidden', 'true');
+    const { item, manifest } = await touchMap(p);
+    await p.show(item, manifest);
+    expect(p.root.hasAttribute('aria-hidden')).toBe(false);
+    const directory = makeDirectoryItem();
+    await p.show(directory, upright([directory]));
+    expect(p.root.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
 describe('the input rules in a browser tab (8.3)', () => {
   it('hold while a map that takes touches is in the page, and no longer', async () => {
     const p = await page();

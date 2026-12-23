@@ -15,6 +15,8 @@ export class DomStage {
   readonly #root: HTMLElement;
   readonly #canvasEl: HTMLDivElement;
   readonly #boxes = new Map<number, HTMLDivElement>();
+  /** How many layers with controls are on the stage (holdControls). */
+  #controls = 0;
   /** The view each showing zone's box was last placed from. */
   readonly #views = new Map<number, Manifest>();
   /** What the canvas follows: zone 0's last view, or a secondary zone's while zone 0 shows nothing. */
@@ -107,6 +109,20 @@ export class DomStage {
       height: px(turned ? at.width : at.height),
       viewHeight: px(turned ? all.width : all.height),
       above: px(above),
+    };
+  }
+
+  /**
+   * The page hides the stage from assistive technology, since signage is pictures (index.html).
+   * It may not while a button is in it: a keyboard reaches one that nothing names. Until the
+   * returned call.
+   */
+  holdControls(): () => void {
+    this.#controls += 1;
+    this.#root.removeAttribute('aria-hidden');
+    return () => {
+      this.#controls -= 1;
+      if (this.#controls === 0) this.#root.setAttribute('aria-hidden', 'true');
     };
   }
 
