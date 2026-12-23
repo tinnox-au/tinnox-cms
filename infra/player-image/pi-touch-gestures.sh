@@ -16,8 +16,10 @@
 #   --code  the code on Route
 #   --done  "Done"
 #
-# With no line it plays all fifteen, in about ten minutes and your answers. The kiosk must be at rest
-# before each line; the script waits for you. It ends with a table, and with 1 if any line was not
+# First it plays plain taps that must work (line 0), and stops if they do not: a panel the image does
+# not hear, or a wrong place, would make every line look safe. Then the lines you name, or all
+# fifteen, in about ten minutes and your answers. The kiosk must be at rest before each line; the
+# script waits for you. It ends with a table, and with 1 if any line was not
 # as it should be.
 #
 # What it shows: that a gesture known to be closed is still closed, after a change of the image or
@@ -196,7 +198,14 @@ def play(p, line, spot):
         p.tap(DONE)
         p.wait(1)
 
-    if line == 1:
+    if line == 0:
+        find()
+        p.tap(KEY)
+        p.wait(3)
+        done()
+        route()
+        done()
+    elif line == 1:
         for place in (MAP, MAP, KEY, ROW):
             p.around(place, (3, 15), 0, 0.6)
             p.around(place, (15, 3), 0, 0.6)
@@ -319,7 +328,7 @@ def play(p, line, spot):
 words = sys.argv[1:]
 spot = dict(zip(("map", "row", "key", "code", "done"), (tuple(map(float, w.split(","))) for w in words[1:6])))
 if words[0] == "check":
-    for line in range(1, 16):
+    for line in range(16):
         panel = Nothing()
         play(panel, line, spot)
         panel.close()
@@ -348,6 +357,8 @@ fi
 # What each line does, and what must be seen (the note's words, shortened).
 describe() {
   case $1 in
+    0) does='Plain taps: the map, a key, "Done"; then the map, a row, its first place, "Done"'
+      safe='Find opens, one letter is written, rest; then Find, a list, a route with its code, rest' ;;
     1) does='Two fingers spread and pinch: at rest, on the map, on the keys, on the list'
       safe='Nothing changes size. A pinch at rest may open Find' ;;
     2) does='A double tap, then a double tap with a drag: on the map, on a key'
@@ -406,19 +417,23 @@ done
 for line in "$@"; do describe "$line" || usage; done
 
 results='' failed=0
-for line in "$@"; do
+for line in 0 "$@"; do
   describe "$line"
-  printf '\nLine %s. %s.\n  Safe: %s.\n' "$line" "$does" "$safe"
+  printf '\nLine %s. %s.\n  Must be seen: %s.\n' "$line" "$does" "$safe"
   read -r -p '  The kiosk is at rest? Enter plays it. ' < /dev/tty
   # shellcheck disable=SC2029 # the words were checked above; they are meant to expand here
   if remote | ssh -o BatchMode=yes -o ConnectTimeout=15 "$destination" \
     "sudo -n python3 -I - $line $map $row $key $code $finish"; then
-    read -r -p '  Was it safe? y, or write what you saw: ' answer < /dev/tty
+    read -r -p '  Was it so? y, or write what you saw: ' answer < /dev/tty
   else
     answer='NOT PLAYED: the device refused it or the connection broke'
   fi
   [ "$answer" = y ] || failed=1
   results="$results$line | $answer"$'\n'
+  if [ "$line" = 0 ] && [ "$failed" = 1 ]; then
+    echo 'pi-touch-gestures: stopped. The plain taps must work first: check the places, and what the image makes of the panel (pi-touch-bench.sh panel).' >&2
+    break
+  fi
 done
-printf '\nLine | Safe, or what was seen\n%s' "$results"
+printf '\nLine | y, or what was seen\n%s' "$results"
 exit "$failed"

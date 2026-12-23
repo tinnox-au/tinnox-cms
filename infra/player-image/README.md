@@ -1652,6 +1652,7 @@ Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md
 
 - **What it needs is in the test image already:** Python and its standard library (17.1 names it for the web window's helpers), the kernel's `uinput` module, and the test user's `sudo`. No package, permission or recipe change. It refuses an image that does not list `touch-1`. No build of the image has the script, and the field image has no SSH.
 - **You give it five places** on the picture, in per cent, read from screenshots: the script knows nothing of the layout, which depends on the panel's size.
+- **Plain taps come first (line 0), and the script stops if they do not work.** A made panel that the image does not hear would otherwise make every line look safe.
 - **The made panel has no key** on its node, so the key rule (14.8) leaves it alone, as it would a real panel with none.
 - **`--check`** plays every line against nothing and fails on what a panel cannot do (a finger down twice, one left down). `ci.sh` runs it.
 
