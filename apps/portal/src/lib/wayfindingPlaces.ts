@@ -24,13 +24,21 @@ import {
 } from '@tinnox/contracts';
 import {
   applyWayfindingPlaceEdits,
+  WAYFINDING_SCREEN_KIND_ORDER,
   wayfindingMapMetres,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingPlaceEditRefusal,
 } from '@tinnox/domain';
 import { formatTimestamp } from './format.ts';
-import { checkForEditing, mapWarnings, type EditingCheck, type MapFinding } from './wayfinding.ts';
+import {
+  checkForEditing,
+  mapWarnings,
+  placeNames,
+  roomsLeftPublic,
+  type EditingCheck,
+  type MapFinding,
+} from './wayfinding.ts';
 import { CATEGORY_LABELS } from './wayfindingApps.ts';
 
 // ------------------------------------------------------------------------------------ words
@@ -132,8 +140,14 @@ export function startingVersions(versions: readonly WayfindingVersionDto[]): {
   return { start, choices: choices.length === 0 && start !== null ? [start] : choices };
 }
 
+const VERSION_CHOICES: { readonly [S in WayfindingVersionDto['status']]: string } = {
+  draft: 'The draft',
+  published: 'What visitors see now',
+  earlier: 'An earlier version',
+};
+
 export const versionLabel = (version: WayfindingVersionDto): string =>
-  `${version.status === 'published' ? 'What visitors see now' : 'The draft'}, imported ${formatTimestamp(version.importedAt)}`;
+  `${VERSION_CHOICES[version.status]}, imported ${formatTimestamp(version.importedAt)}`;
 
 /** Every place of the map, by its level's order and then by name. */
 export function placeRows(map: CheckedWayfindingMap['map']): PlaceRow[] {
@@ -389,6 +403,20 @@ export function checkDraft(
     }
   }
 
+  // Of every place the draft changes, also one the version opened had hidden already (T24).
+  const rooms = roomsLeftPublic(
+    result.checked.map,
+    placeNames(base.checked.map),
+    new Set(pending.map(({ ref }) => wayfindingRefKey(ref))),
+  );
+  for (const { key, message } of rooms) {
+    effects.push({
+      key: `room:${key}`,
+      tone: 'warning',
+      message: `${message} A room cannot be changed here. Change it in the map file, then import the map again.`,
+    });
+  }
+
   /** The place a reference names, when visitors saw it before the edits and no longer do. */
   const hiddenNow = (ref: string): PlaceRow | null => {
     const key = wayfindingRefKey(ref);
@@ -405,6 +433,16 @@ export function checkDraft(
       });
     }
   }
+  for (const app of apps) {
+    const key = wayfindingRefKey(app.hereRef);
+    const [row, old] = [now.get(key), was.get(key)];
+    if (!shown(row) || !shown(old) || stored(row.position) === stored(old.position)) continue;
+    effects.push({
+      key: `moved:${app.id}`,
+      tone: 'warning',
+      message: `The Wayfinding app “${app.name}” stands at ${named(row)}, which you move. After this version is published, its “You are here”, arrows and walking times change at the next push.`,
+    });
+  }
   for (const link of uses.links) {
     const row = link.startRef === null || link.revokedAt !== null ? null : hiddenNow(link.startRef);
     if (row !== null) {
@@ -416,6 +454,23 @@ export function checkDraft(
     }
   }
   // No edit changes a category, so the opened version's say what each place is listed under.
+  for (const { properties } of base.checked.map.places.features) {
+    const key = wayfindingRefKey(properties.ref);
+    const [row, old] = [now.get(key), was.get(key)];
+    if (properties.category !== undefined || !shown(row) || !shown(old)) continue;
+    const inDirectories = ({ kind }: PlaceRow) => WAYFINDING_SCREEN_KIND_ORDER.includes(kind);
+    if (!inDirectories(old) || inDirectories(row)) continue;
+    // An app never lists the place it stands at.
+    const names = apps
+      .filter((app) => wayfindingRefKey(app.hereRef) !== key)
+      .map((app) => `“${app.name}”`);
+    if (names.length === 0) continue;
+    effects.push({
+      key: `kind:${key}`,
+      tone: 'warning',
+      message: `${named(row)} is no longer listed in the directory of ${names.join(', ')}: a directory leaves out lifts, stairs and escalators.`,
+    });
+  }
   const listed = (rows: ReadonlyMap<string, PlaceRow>) =>
     new Set(
       base.checked.map.places.features
@@ -458,19 +513,22 @@ export function checkDraft(
   }
 
   const known = new Set(base.warnings.map(warningKey));
+  const saidRooms = new Set(rooms.map(({ roomRef }) => wayfindingRefKey(roomRef)));
+  /** A place out of reach or a room left public, said above: not said again. */
+  const said = ({ code, feature }: MapFinding): boolean => {
+    if (feature === null) return false;
+    const key = wayfindingRefKey(feature);
+    return (
+      (code === 'place_unreachable' && lost.has(key)) ||
+      (code === 'hidden_place_room_public' && saidRooms.has(key))
+    );
+  };
   return {
     ok: true,
     checked: result.checked,
     effects,
-    // A place said above to be out of reach is not said again.
     warnings: mapWarnings(result.warnings).filter(
-      (warning) =>
-        !known.has(warningKey(warning)) &&
-        !(
-          warning.code === 'place_unreachable' &&
-          warning.feature !== null &&
-          lost.has(wayfindingRefKey(warning.feature))
-        ),
+      (warning) => !known.has(warningKey(warning)) && !said(warning),
     ),
   };
 }

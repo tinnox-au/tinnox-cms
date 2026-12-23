@@ -2,6 +2,7 @@ import type { WayfindingPlaceEdit } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   inventedMap,
+  withRoom,
   wayfindingLink,
   wayfindingVersion,
   WID,
@@ -17,6 +18,7 @@ import {
   placeRows,
   replacedElsewhere,
   startingVersions,
+  versionLabel,
   withEdit,
   type DraftCheck,
 } from './wayfindingPlaces.ts';
@@ -55,6 +57,12 @@ describe('the version an edit starts from', () => {
     wayfindingVersion(2, { status: 'published' }),
     wayfindingVersion(1, { status: 'earlier' }),
   ];
+
+  it('is named by what became of it', () => {
+    expect(
+      [draft, published, earlier].map((version) => versionLabel(version).split(',')[0]),
+    ).toEqual(['The draft', 'What visitors see now', 'An earlier version']);
+  });
 
   it('is a waiting draft, with what visitors see as the other choice', () => {
     expect(startingVersions([draft, published, earlier])).toEqual({
@@ -165,6 +173,83 @@ describe('the checks before a save', () => {
       [
         'warning',
         'The link “Sign” starts at “Visitor kiosk” (Ground), which you hide. This version cannot be published until the link is revoked.',
+      ],
+    ]);
+  });
+
+  it('says that an app’s “You are here” moves with its place, and only for a real move', () => {
+    const uses = {
+      apps: [wayfindingApp(1, { name: 'Foyer map', mapId: WID(101), hereRef: 'kiosk' })],
+      links: [],
+    };
+    const moved = (edits: WayfindingPlaceEdit[]) =>
+      passed(checkDraft(opened, edits, uses)).effects.map(({ message }) => message);
+    expect(moved([{ edit: 'position', ref: 'kiosk', to: [135.00025, -30.00001] }])).toEqual([
+      'The Wayfinding app “Foyer map” stands at “Visitor kiosk” (Ground), which you move. After this version is published, its “You are here”, arrows and walking times change at the next push.',
+    ]);
+    expect(moved([{ edit: 'position', ref: 'front-gate', to: [135.00002, -30.00001] }])).toEqual(
+      [],
+    );
+  });
+
+  it('says that a place that becomes a lift, stairs or an escalator leaves the directories', () => {
+    const apps = [
+      wayfindingApp(1, { name: 'Foyer map', mapId: WID(101), hereRef: 'front-gate' }),
+      wayfindingApp(2, { name: 'Desk map', mapId: WID(101), hereRef: 'kiosk' }),
+    ];
+    const said = (edits: WayfindingPlaceEdit[], from = opened) =>
+      passed(checkDraft(from, edits, { apps, links: [] })).effects.map(({ message }) => message);
+    // The one that stands there never listed it.
+    expect(said([{ edit: 'kind', ref: 'kiosk', to: 'lift' }])).toEqual([
+      '“Visitor kiosk” (Ground) is no longer listed in the directory of “Foyer map”: a directory leaves out lifts, stairs and escalators.',
+    ]);
+    expect(said([{ edit: 'kind', ref: 'kiosk', to: 'office' }])).toEqual([]);
+    // A place with a category is listed under it, whatever its kind.
+    const document = inventedMap() as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of document.places.features) properties['category'] = 'food';
+    expect(
+      said(
+        [{ edit: 'kind', ref: 'kiosk', to: 'lift' }],
+        openVersion(wayfindingVersion(1), 1, document),
+      ),
+    ).toEqual([]);
+  });
+
+  it('T24: says that a hidden or renamed place’s room stays public, and names it, old or new', () => {
+    const yard = openVersion(wayfindingVersion(1), 1, withRoom(inventedMap(), 'Visitor kiosk'));
+    const said = (edits: WayfindingPlaceEdit[], from = yard) => {
+      const { effects, warnings } = passed(checkDraft(from, edits, NO_USES));
+      // Said once: not again as the checker's own warning.
+      expect(warnings.filter(({ code }) => code === 'hidden_place_room_public')).toEqual([]);
+      return effects.map(({ tone, message }) => [tone, message]);
+    };
+    const hide: WayfindingPlaceEdit = { edit: 'audience', ref: 'kiosk', to: 'hidden' };
+    const stays =
+      'The room “Visitor kiosk” stays on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors still see it and its name. A room cannot be changed here. Change it in the map file, then import the map again.';
+    expect(said([hide])).toEqual([['warning', stays]]);
+    expect(said([rename('kiosk', 'Desk')])).toEqual([
+      [
+        'warning',
+        'The room “Visitor kiosk” keeps its name on the visitors’ map (Ground), although its place is now “Desk”. A room cannot be changed here. Change it in the map file, then import the map again.',
+      ],
+    ]);
+    // Nothing new: it was hidden in the version opened too, and is only renamed now.
+    const already = openVersion(
+      wayfindingVersion(2),
+      2,
+      passed(checkDraft(yard, [hide], NO_USES)).checked.map,
+    );
+    expect(said([{ edit: 'hours', ref: 'kiosk', to: 'Mon' }], already)).toEqual([
+      ['warning', stays],
+    ]);
+    expect(
+      said([hide], openVersion(wayfindingVersion(1), 1, withRoom(inventedMap(), null))),
+    ).toEqual([
+      [
+        'warning',
+        'A room with no name stays on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors still see that a room is there. A room cannot be changed here. Change it in the map file, then import the map again.',
       ],
     ]);
   });

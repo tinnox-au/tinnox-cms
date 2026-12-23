@@ -140,6 +140,27 @@ describe('edits that cannot be done', () => {
     ]);
   });
 
+  it('refuses what is no edit at all, one by one, before it uses anything of it', () => {
+    const strangers = [
+      null,
+      'name',
+      {},
+      { edit: 'name', to: 'X' },
+      { edit: 'name', ref: 7, to: 'X' },
+      { edit: 'ref', ref: PLACE_V2.room, to: 'other' },
+      { edit: 'name', ref: PLACE_V2.room, to: 'X', level: 'g' },
+    ] as unknown as WayfindingPlaceEdit[];
+    expect(refusals(strangers).map(({ index, ref, code }) => [index, ref, code])).toEqual([
+      [0, null, 'value_refused'],
+      [1, null, 'value_refused'],
+      [2, null, 'value_refused'],
+      [3, null, 'value_refused'],
+      [4, null, 'value_refused'],
+      [5, PLACE_V2.room, 'value_refused'],
+      [6, PLACE_V2.room, 'value_refused'],
+    ]);
+  });
+
   it('says what is wrong with a value in a sentence', () => {
     const said = (edit: WayfindingPlaceEdit) => refusals([edit])[0]?.message;
     expect(said({ edit: 'name', ref: PLACE_V2.room, to: ' ' })).toBe('Place name is required.');

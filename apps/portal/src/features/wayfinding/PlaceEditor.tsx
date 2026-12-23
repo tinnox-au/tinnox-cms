@@ -10,7 +10,7 @@ import {
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
 import { applyWayfindingPlaceEdits, type CheckedWayfindingMap } from '@tinnox/domain';
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
@@ -32,10 +32,12 @@ import {
   startingVersions,
   versionLabel,
   withEdit,
+  type DraftCheck,
   type OpenedVersion,
   type PlaceRow,
 } from '../../lib/wayfindingPlaces.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
+import { useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { RefreshCw, Undo2 } from '../../ui/icons.ts';
 import {
@@ -67,6 +69,8 @@ const changesMap = (edits: Edits, opened: OpenedVersion): boolean =>
 const LISTED = 100;
 /** Versions left at which the page says how many there are. */
 const FEW_LEFT = 10;
+/** The pause that ends typing: the whole map is checked then, not at each key. */
+const CHECK_AFTER_MS = 300;
 
 const SAVE_WORDS: WriteErrorWords = {
   refused: 'The changes were not saved',
@@ -105,15 +109,28 @@ interface Save {
  * Two members at once: a save names how many versions the page saw. When another came since, it
  * is refused (409 `stale`) and the edits stay; they are by reference, so they can be put on the
  * newest version, where the list says which of them replace something the other member changed.
+ * No other way takes the new number without showing what came: `open` sees to it.
  */
-export function PlaceEditor({ map, initial, versions: read, apps, links }: PlaceEditorProps) {
+export function PlaceEditor({
+  map,
+  initial,
+  versions: read,
+  apps: readApps,
+  links: readLinks,
+}: PlaceEditorProps) {
   const toast = useToast();
   const navigate = useNavigate();
   const baseId = useId();
   const mapPage = `/apps/wayfinding/${encodeURIComponent(map.id)}`;
+  const readOnly = !useCanAtMount('map.write');
 
   const [opened, setOpened] = useState(initial);
+  /** The map's versions, newest first: as many as `opened.versionsSeen`, always. */
   const [versions, setVersions] = useState(read);
+  /** What the edits may touch: read again with every version opened. */
+  const [uses, setUses] = useState({ apps: readApps, links: readLinks });
+  /** The version chosen was not opened: another member's newer one was, for them to see first. */
+  const [anotherAdded, setAnotherAdded] = useState(false);
   /** The places of the version the edits were made on, once they were put on another. */
   const [madeOn, setMadeOn] = useState<readonly PlaceRow[] | null>(null);
   const [opening, setOpening] = useState(false);
@@ -125,7 +142,18 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
 
   const { map: document } = opened.check.checked;
   const rows = useMemo(() => placeRows(document), [document]);
-  const [levelRef, setLevelRef] = useState(rows[0]?.levelRef ?? '');
+  const levels = useMemo(
+    () =>
+      document.levels.features
+        .map(({ properties }) => properties)
+        .sort((a, b) => a.ordinal - b.ordinal),
+    [document],
+  );
+  const [chosenLevel, setChosenLevel] = useState(rows[0]?.levelRef ?? '');
+  // Another version may not have the level chosen on the one before.
+  const levelRef = levels.some(({ ref }) => ref === chosenLevel)
+    ? chosenLevel
+    : (rows[0]?.levelRef ?? levels[0]?.ref ?? '');
 
   /** After a lost answer: when the newest version holds every change, the save went through. */
   const reread = useReread(
@@ -151,6 +179,7 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
     saved: opened,
     draftOf: noEdits,
     isDirty: changesMap,
+    readOnly,
     save: ({ value }: Submitted<OpenedVersion, Edits, Save>) =>
       api.importWayfindingVersion(map.id, value.checked, value.versionsSeen),
     onSaved: () => {
@@ -168,10 +197,24 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
   const shown = useMemo(() => editedRows(rows, edits), [rows, edits]);
   const pending = useMemo(() => pendingEdits(rows, edits), [rows, edits]);
   const lines = useMemo(() => changeLines(document, rows, pending), [document, rows, pending]);
-  const check = useMemo(
-    () => (pending.length === 0 ? null : checkDraft(opened, pending, { apps, links })),
-    [opened, pending, apps, links],
-  );
+  const [checked, setChecked] = useState<{
+    readonly of: Edits;
+    readonly on: OpenedVersion;
+    readonly check: DraftCheck;
+  } | null>(null);
+  useEffect(() => {
+    if (pending.length === 0) return undefined;
+    const timer = window.setTimeout(() => {
+      setChecked({ of: pending, on: opened, check: checkDraft(opened, pending, uses) });
+    }, CHECK_AFTER_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [opened, pending, uses]);
+  // What the last check said stays while the next one waits, but never for another version, and
+  // a save waits for the check of the very edits it sends.
+  const check = pending.length > 0 && checked?.on === opened ? checked.check : null;
+  const checkedNow = checked?.of === pending;
   const replaced = useMemo(
     () => (madeOn === null ? null : replacedElsewhere(madeOn, rows, pending)),
     [madeOn, rows, pending],
@@ -191,7 +234,7 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
   const refusals = check?.ok === false ? check.refusals : [];
   const errors = new Map<WayfindingPlaceEditKind, string>();
   for (const { index, message } of refusals) {
-    const edit = index === null ? undefined : pending[index];
+    const edit = index === null ? undefined : checked?.of[index];
     if (
       edit !== undefined &&
       selected !== null &&
@@ -204,7 +247,7 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
   const { choices } = startingVersions(versions);
   const used = opened.versionsSeen;
   const full = used >= WAYFINDING_VERSIONS_PER_MAP_MAX;
-  const savable = dirty && check?.ok === true && !full && !opening;
+  const savable = dirty && checkedNow && check?.ok === true && !full && !opening;
 
   const edit = (next: WayfindingPlaceEdit) => {
     setMoveRefused(null);
@@ -212,13 +255,16 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
   };
   const undo = (keys: ReadonlySet<string>) => {
     setMoveRefused(null);
-    if (!locked) form.edit(edits.filter((other) => !keys.has(editKey(other))));
+    if (locked) return;
+    form.edit(edits.filter((other) => !keys.has(editKey(other))));
+    // The button pressed goes with its change.
+    draftRef.current?.focus();
   };
   const select = (ref: string) => {
     setMoveRefused(null);
     setSelectedRef(ref);
     const level = rows.find((row) => row.ref === ref)?.levelRef;
-    if (level !== undefined) setLevelRef(level);
+    if (level !== undefined) setChosenLevel(level);
   };
 
   /** A place let go on the picture: taken when the checker takes it, else put back, and why. */
@@ -234,20 +280,44 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
     else setMoveRefused(`Not moved. ${refusal.message}`);
   };
 
-  /** Puts the edits on a version read now: the one named, or the newest one to start from. */
+  const draftRef = useRef<HTMLDivElement>(null);
+  const startRef = useRef<HTMLSelectElement>(null);
+  const focusAfter = useRef<HTMLElement | null>(null);
+  // Opening a version takes away or disables what was pressed, and the focus with it.
+  useEffect(() => {
+    if (opening) return;
+    if (window.document.activeElement === window.document.body) focusAfter.current?.focus();
+    focusAfter.current = null;
+  }, [opening]);
+
+  /**
+   * Puts the edits on a version read now: the one named, or the newest. When another member added
+   * one since the page last read them, the newest opens whatever was chosen, and the page says so:
+   * the save's number of versions says "I have seen these", so it is taken only with theirs open.
+   */
   const open = async (versionId: string | null) => {
     if (locked) return;
+    focusAfter.current = versionId === null ? draftRef.current : startRef.current;
     setOpening(true);
     setOpenError(null);
     try {
-      const list = await api.listWayfindingVersions(map.id);
-      const version = list.find((one) => one.id === versionId) ?? startingVersions(list).start;
-      if (version === null) throw new Error('This map has no version now.');
+      const [list, apps, links] = await Promise.all([
+        api.listWayfindingVersions(map.id),
+        api.listWayfindingApps(),
+        api.listWayfindingLinks(map.id),
+      ]);
+      const [newest] = list;
+      if (newest === undefined) throw new Error('This map has no version now.');
+      const another = newest.id !== versions[0]?.id || list.length !== versions.length;
+      const chosen = another ? undefined : list.find((one) => one.id === versionId);
+      const version = chosen ?? newest;
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
       setMadeOn((held) => (pending.length === 0 ? null : (held ?? rows)));
       setVersions(list);
+      setUses({ apps, links });
       setOpened(fresh);
+      setAnotherAdded(versionId !== null && version.id !== versionId);
       setMoveRefused(null);
       form.dismissFailure();
     } catch (error) {
@@ -321,6 +391,14 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
         {openError !== null && (
           <ErrorNotice error={openError} title="The version could not be opened" />
         )}
+        {anotherAdded && (
+          <Banner tone="warn" live="polite" title="Another version was added meanwhile">
+            <p data-testid="places-another-added">
+              It is open now, not the one you chose, so that you see what changed. Your own changes
+              are kept. To start from another version all the same, choose it again.
+            </p>
+          </Banner>
+        )}
         {full ? (
           <Banner tone="warn" title="This map can take no more versions">
             <p data-testid="places-full">
@@ -356,6 +434,7 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
                   {(control) => (
                     <Select
                       {...control}
+                      ref={startRef}
                       value={opened.version.id}
                       disabled={locked}
                       data-testid="places-start-from"
@@ -428,7 +507,7 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
             <Card as="section" aria-labelledby={`${baseId}-picture`}>
               <CardHeader id={`${baseId}-picture`} title="Picture" size="title" />
               <div className="tx-places__fields">
-                {document.levels.features.length > 1 && (
+                {levels.length > 1 && (
                   <Field label="Level">
                     {(control) => (
                       <Select
@@ -437,17 +516,15 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
                         value={levelRef}
                         data-testid="places-level"
                         onChange={(event) => {
-                          setLevelRef(event.target.value);
+                          setChosenLevel(event.target.value);
                         }}
                       >
-                        {[...document.levels.features]
-                          .sort((a, b) => a.properties.ordinal - b.properties.ordinal)
-                          .map(({ properties }) => (
-                            <option key={properties.ref} value={properties.ref}>
-                              {properties.name}
-                              {properties.audience === 'hidden' ? ' (hidden)' : ''}
-                            </option>
-                          ))}
+                        {levels.map(({ ref, name, audience }) => (
+                          <option key={ref} value={ref}>
+                            {name}
+                            {audience === 'hidden' ? ' (hidden)' : ''}
+                          </option>
+                        ))}
                       </Select>
                     )}
                   </Field>
@@ -516,44 +593,52 @@ export function PlaceEditor({ map, initial, versions: read, apps, links }: Place
                   ) : undefined
                 }
               />
-              {lines.length === 0 ? (
-                <p className="tx-muted" data-testid="places-no-changes">
-                  Nothing is changed yet.
-                </p>
-              ) : (
-                <ul className="tx-places-changes" data-testid="places-changes">
-                  {lines.map((line) => (
-                    <li key={line.key} className="tx-places-changes__row">
-                      <span className="tx-places-changes__text">
-                        <strong>{line.place}</strong>
-                        {line.level !== null && ` (${line.level})`}. {line.what}:{' '}
-                        {line.from !== null && `${line.from} → `}
-                        {line.to}
-                        {replaced?.has(line.key) === true && (
-                          <>
-                            <br />
-                            <span data-testid="places-replaces">
-                              This version has another value here than the one you made the change
-                              on. Saving replaces it: undo your change to keep it.
-                            </span>
-                          </>
-                        )}
-                      </span>
-                      <Button
-                        size="sm"
-                        icon={Undo2}
-                        aria-label={`Undo ${line.what.toLowerCase()} of ${line.place}`}
-                        aria-disabled={locked || undefined}
-                        onClick={() => {
-                          undo(new Set([line.key]));
-                        }}
-                      >
-                        Undo
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <div
+                ref={draftRef}
+                role="group"
+                aria-labelledby={`${baseId}-changes`}
+                tabIndex={-1}
+                data-testid="places-draft"
+              >
+                {lines.length === 0 ? (
+                  <p className="tx-muted" data-testid="places-no-changes">
+                    Nothing is changed yet.
+                  </p>
+                ) : (
+                  <ul className="tx-places-changes" data-testid="places-changes">
+                    {lines.map((line) => (
+                      <li key={line.key} className="tx-places-changes__row">
+                        <span className="tx-places-changes__text">
+                          <strong>{line.place}</strong>
+                          {line.level !== null && ` (${line.level})`}. {line.what}:{' '}
+                          {line.from !== null && `${line.from} → `}
+                          {line.to}
+                          {replaced?.has(line.key) === true && (
+                            <>
+                              <br />
+                              <span data-testid="places-replaces">
+                                This version has another value here than the one you made the change
+                                on. Saving replaces it: undo your change to keep it.
+                              </span>
+                            </>
+                          )}
+                        </span>
+                        <Button
+                          size="sm"
+                          icon={Undo2}
+                          aria-label={`Undo ${line.what.toLowerCase()} of ${line.place}`}
+                          aria-disabled={locked || undefined}
+                          onClick={() => {
+                            undo(new Set([line.key]));
+                          }}
+                        >
+                          Undo
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </Card>
 
             {check !== null && (

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
@@ -31,7 +31,10 @@ const MAPS = { to: '/apps/wayfinding', label: 'Wayfinding' } as const;
  */
 export function WayfindingPlacesPage() {
   const { id = '' } = useParams();
-  const on = useSession().features.wayfinding;
+  // Once, when the page opens: switched off later, the API refuses a save and says why, and the
+  // changes stay here.
+  const { wayfinding } = useSession().features;
+  const [on] = useState(wayfinding);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const [map, versions, links, apps] = await Promise.all([

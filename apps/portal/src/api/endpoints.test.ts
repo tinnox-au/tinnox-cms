@@ -25,12 +25,13 @@ import {
   type ScheduleSummaryDto,
   type TagDto,
 } from '@tinnox/contracts';
-import { permissionsOf } from '@tinnox/domain';
+import { checkWayfindingMapV2, permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
 import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-support.ts';
+import { inventedMap, wayfindingVersion } from '../features/wayfinding/wayfinding.test-support.ts';
 import { app, ID, webPage, wayfindingApp } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
 
@@ -1334,6 +1335,22 @@ describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
     const screens = Array.from({ length: 6 }, (_, n) => ({ id: ID(n + 1), name: `Screen ${n}` }));
     const { api } = await harness({ current: 0, older: 6, olderScreens: screens });
     await expect(api.getWayfindingMapScreens(made.mapId)).rejects.toThrow();
+  });
+});
+
+describe('endpoints: a new version of a wayfinding map (CMS-155)', () => {
+  const made = wayfindingVersion(7);
+  const check = checkWayfindingMapV2(inventedMap());
+  if (!check.ok) throw new Error('the invented map passes the checker');
+
+  it('posts the document alone, and names the versions seen only when a page gives them', async () => {
+    const first = await harness(made);
+    expect(await first.api.importWayfindingVersion(made.mapId, check.checked)).toEqual(made);
+    expect(first.last().method).toBe('POST');
+    expect(first.last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions`);
+    const second = await harness(made);
+    await second.api.importWayfindingVersion(made.mapId, check.checked, 0);
+    expect(second.last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions?versionsSeen=0`);
   });
 });
 

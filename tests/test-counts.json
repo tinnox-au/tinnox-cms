@@ -28,7 +28,7 @@
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
     "26-wayfinding-portal.spec.ts": 3,
-    "27-wayfinding-journey.spec.ts": 6,
+    "27-wayfinding-journey.spec.ts": 7,
     "28-wayfinding-screen.spec.ts": 5,
     "29-wayfinding-kiosk.spec.ts": 4
   },
@@ -37,9 +37,9 @@
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 12055,
+    "unit": 12069,
     "process": 33,
-    "component (chromium)": 1706,
+    "component (chromium)": 1722,
     "integration": 1467,
     "api-integration": 706
   }
