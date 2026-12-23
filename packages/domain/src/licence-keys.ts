@@ -13,7 +13,7 @@ import type { PermissionKey } from '@tinnox/contracts';
  * - `none`: no write needs the key; it only reads, which is never refused.
  * - `active`: every write that needs it is refused while the organisation is not active: its
  *   `active` rows, and its `route` rows, which refuse then too (the pairing claim, upload,
- *   publish, push, and the publish of a wayfinding map; spec 6.2 and 6.3).
+ *   publish and push, spec 6.2 and 6.3; and the publish of a wayfinding map).
  * - `always`: no write that needs it is ever refused for a licence: its rows are `always`
  *   (removals, and clearing an emergency message), or the one `route` row that still lets a
  *   read-only organisation write, sending an emergency message within the licence's limits

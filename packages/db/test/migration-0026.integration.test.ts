@@ -154,7 +154,7 @@ function asApp<R extends pg.QueryResultRow = pg.QueryResultRow>(
 }
 
 /**
- * One statement as the staff tool will send it: as the migrator (the table's owner) inside an
+ * One statement as the staff tool sends it: as the migrator (the table's owner) inside an
  * organisation, in a transaction of its own.
  */
 async function asStaffIn<R extends pg.QueryResultRow = pg.QueryResultRow>(
@@ -191,7 +191,7 @@ interface Licence {
   orgId?: string | null;
 }
 
-/** The grant as the staff tool will write it: the database gives the id and created_at. */
+/** The grant as the staff tool writes it: the database gives the id and created_at. */
 function grant(org: Org, l: Licence = {}): Promise<pg.QueryResult<{ id: string }>> {
   return asStaffIn<{ id: string }>(
     org.orgId,
