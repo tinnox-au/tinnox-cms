@@ -43,6 +43,42 @@ export function e2eUrls(): { app: string; migrator: string } {
   };
 }
 
+/** The cluster superuser's connection string: the one role that sees past row-level security. */
+function superuserUrl(database: string): string {
+  const url = new URL(withDatabase(need('DATABASE_MIGRATOR_URL'), database));
+  url.username = 'postgres';
+  url.password = encodeURIComponent(need('POSTGRES_SUPERUSER_PASSWORD'));
+  return url.toString();
+}
+
+/**
+ * How many rows of the E2E database hold each word, in any column of any table and in any case.
+ * Read as the superuser, so that no policy hides a row; bytes are read as their hex.
+ */
+export async function rowsHolding(words: readonly string[]): Promise<Record<string, number>> {
+  const client = new pg.Client({ connectionString: superuserUrl(E2E_DATABASE) });
+  await client.connect();
+  try {
+    const tables = await client.query<{ name: string }>(
+      "SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')",
+    );
+    const held = Object.fromEntries(words.map((word) => [word, 0]));
+    for (const { name } of tables.rows) {
+      for (const word of words) {
+        const { rows } = await client.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM ${name} t
+           WHERE strpos(lower(t::text), lower($1)) > 0 OR strpos(t::text, encode(convert_to($1, 'UTF8'), 'hex')) > 0`,
+          [word],
+        );
+        held[word] = (held[word] ?? 0) + (rows[0]?.n ?? 0);
+      }
+    }
+    return held;
+  } finally {
+    await client.end();
+  }
+}
+
 /** Media storage of the E2E API (gitignored, under tests/.run). */
 export const e2eMediaRoot = join(runDir, 'media');
 
@@ -52,11 +88,7 @@ export const e2eMediaRoot = join(runDir, 'media');
  * member per role: Owner, Admin, Editor and Viewer).
  */
 export async function prepareE2eDatabase(): Promise<void> {
-  const admin = new URL(need('DATABASE_MIGRATOR_URL'));
-  admin.username = 'postgres';
-  admin.password = encodeURIComponent(need('POSTGRES_SUPERUSER_PASSWORD'));
-  admin.pathname = '/postgres';
-  const client = new pg.Client({ connectionString: admin.toString() });
+  const client = new pg.Client({ connectionString: superuserUrl('postgres') });
   await client.connect();
   try {
     const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [

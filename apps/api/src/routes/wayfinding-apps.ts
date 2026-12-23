@@ -2,7 +2,8 @@
  * A map on a screen (CMS-117; docs/wayfinding-plan.md section 6.5; step 3.1 of its section 9).
  * The Wayfinding app is an app row of the type `wayfinding`: a name, one of the organisation's
  * maps, the place the screen stands at, the direction its viewer faces, the directory's
- * categories and, if the member wishes, the link whose code the screen shows.
+ * categories and, if the member wishes, the link whose code the screen shows and whether visitors
+ * may use the map by touch (CMS-118).
  *
  * - What the app names is judged whenever it is saved: the map is one of the organisation's own,
  *   not deleted, with a published version; the place is one of that version's public part, so
@@ -145,7 +146,16 @@ function settingsOf(
     facingDegrees: patch.facingDegrees ?? stored.facingDegrees,
     categories: patch.categories ?? stored.categories,
     linkId: patch.linkId === undefined ? stored.linkId : patch.linkId,
+    touch: patch.touch === undefined ? stored.touch : patch.touch,
   };
+}
+
+/**
+ * The settings as the row holds them. With touch off the key is left out and not stored as null,
+ * so an API put back to a version before the setting still reads the app.
+ */
+function storedJson(settings: WayfindingScreenSettings): string {
+  return JSON.stringify({ ...settings, touch: settings.touch ?? undefined });
 }
 
 export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -185,6 +195,7 @@ export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContex
       facingDegrees: input.facingDegrees,
       categories: input.categories,
       linkId: input.linkId,
+      touch: input.touch ?? null,
     };
     const dto = await changeAsOperator(ctx, request, async (tx) => {
       // Before anything is looked up: the same answer for any id while the switch is off.
@@ -193,7 +204,7 @@ export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContex
       const inserted = await tx.query<{ id: string }>(
         `INSERT INTO app (org_id, type, name, description, settings)
          VALUES (app_org_id(), $1, $2, $3, $4::jsonb) RETURNING id`,
-        [WAYFINDING_APP_TYPE, input.name, input.description ?? null, JSON.stringify(settings)],
+        [WAYFINDING_APP_TYPE, input.name, input.description ?? null, storedJson(settings)],
       );
       const id = inserted.rows[0]?.id;
       if (id === undefined) throw new Error('Wayfinding app insert returned no row');
@@ -250,7 +261,7 @@ export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContex
           patch.name ?? null,
           patch.description !== undefined,
           patch.description ?? null,
-          JSON.stringify(settings),
+          storedJson(settings),
         ],
       );
       const dto = await loadApp(tx, id);

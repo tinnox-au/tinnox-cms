@@ -921,6 +921,19 @@ kiosk_browser_has() { grep -qxF -- "  $1 \\" "$browser"; }
 policy_has() { # a python expression on p, the kiosk's policy
    python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if eval(sys.argv[2]) else 1)' "$kiosk_policy" "$1"
 }
+# touch-1 (CMS-118, README.md section 21; G4 of docs/wayfinding-kiosk-design.md 13.4): never beside
+# a web feature, and only with the lockdown held. That is, today: checks G1 to G3 of
+# postbuild10-check-variant, which has passed when this runs (a failed hook ends the build); the
+# kiosk browser's allowlist without https; and touch_bench, which only the test build may have,
+# because nobody has yet shown which gestures Chromium keeps for itself. Step 4.6 puts the flags
+# and keys that step 4.5 finds in touch_bench's place here, and in G1 and G2.
+if grep -qxF touch-1 "$features" && grep -qE '^web-' "$features"; then
+   fail "/opt/tinnox/image-features lists touch-1 beside a web feature; a touch image has no web pages"
+fi
+if on tinnox_touch && on tinnox_touch_bench && ! on tinnox_web_window && ! on tinnox_web_frame &&
+   policy_has 'p.get("URLAllowlist") == ["http://127.0.0.1:7421", "data:*"] and "*" in p["URLBlocklist"]'; then
+   has="$has touch-1"
+fi
 # web-frame-1: the kiosk's chain; no sound from the kiosk browser; no capture and no device in
 # its policy; the kiosk lockdown; and a frame's address allowed (https://* on the allowlist, or
 # no "*" on the blocklist, which is a test build's url_allowlist: n).
@@ -944,12 +957,13 @@ fi
 has=${has# }
 listed=$(tr '\n' ' ' < "$features" | sed 's/ $//')
 [[ $listed == "$has" ]] ||
-   fail "/opt/tinnox/image-features lists '${listed:-nothing}', but this image has '${has:-nothing}' (fetcher-1: fetcher.mjs, tinnox-fetcher.service and the supervisor's TINNOX_SUPERVISOR_FETCHER_SOCKET; web-frame-1: web_frame, the firewall with the kiosk's chain, hardening_kiosk_lockdown, --mute-audio, the policy's refusals and https://* allowed; web-window-1: web_window, the firewall with the chain of uid 944 and the kiosk's three timer flags; no image has a reserved name, and no other name is known)"
-# The file is the layer's list as build.sh handed it in, less the web feature whose switch is off.
+   fail "/opt/tinnox/image-features lists '${listed:-nothing}', but this image has '${has:-nothing}' (fetcher-1: fetcher.mjs, tinnox-fetcher.service and the supervisor's TINNOX_SUPERVISOR_FETCHER_SOCKET; touch-1: touch and touch_bench, no web pages and no https on the allowlist; web-frame-1: web_frame, the firewall with the kiosk's chain, hardening_kiosk_lockdown, --mute-audio, the policy's refusals and https://* allowed; web-window-1: web_window, the firewall with the chain of uid 944 and the kiosk's three timer flags; no image has a reserved name, and no other name is known)"
+# The file is the layer's list as build.sh handed it in, less each feature whose switch is off.
 handed=$(cat "$app/image-features")
 on tinnox_web_window || handed=$(grep -vxF 'web-window-1' <<< "$handed" || true)
 on tinnox_web_frame || handed=$(grep -vxF 'web-frame-1' <<< "$handed" || true)
-[[ $(cat "$features") == "$handed" ]] || fail "/opt/tinnox/image-features is not the list build.sh handed in, less the web features that are switched off"
+{ on tinnox_touch && on tinnox_touch_bench; } || handed=$(grep -vxF 'touch-1' <<< "$handed" || true)
+[[ $(cat "$features") == "$handed" ]] || fail "/opt/tinnox/image-features is not the list build.sh handed in, less the features that are switched off"
 echo "tinnox: image features: ${listed:-none}"
 
 smoke_run

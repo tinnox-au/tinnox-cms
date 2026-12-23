@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 155
+next_id: 156
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -73,6 +73,7 @@ None.
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
+| CMS-155 | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | Michael 23 Dec | - | 23 Dec |
 
 ## In review
 
@@ -599,6 +600,7 @@ from: CMS-112
 
 **Notes**
 - 23 Dec: Step 4.1: the touch kiosk's design note is written and open for review in pull request 283; nine open points (K1 to K9) wait for Michael, and K2 is needed before release 0.10.0 is built.
+- 23 Dec: Kiosk software merged (PR 296, holds 289 to 295). Left: the test on a real touch panel (4.5), flags and restart after it (4.6), the pilot (4.8). Five risks must be settled before a customer site: plan 14.38.
 
 ### CMS-119
 
@@ -798,3 +800,6 @@ PR #278 merged to main; schedule save toast now says Nothing changes on a screen
 
 ### CMS-154
 from: CMS-118
+
+### CMS-155
+from: CMS-112

@@ -148,6 +148,8 @@ export async function loadWayfindingAppRecords<T extends OrgReadTx>(
         facingDegrees: settings.facingDegrees,
         categories: settings.categories,
         code,
+        // No key at all with touch off: the item is then what it was before the setting existed.
+        ...(settings.touch === null ? {} : { touch: settings.touch }),
       }),
     );
   }

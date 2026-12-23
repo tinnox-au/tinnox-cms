@@ -132,6 +132,26 @@ export function wayfindingIssue(index: number, problem: WayfindingAppProblem): P
   }
 }
 
+/**
+ * Refuses a map with touch on beside a web page, anywhere in one publication (CMS-118;
+ * docs/wayfinding-kiosk-design.md section 12.3): a web page in its own window would be in front
+ * of the map and take its visitors' touches, and a touch kiosk's image shows none. Every planner
+ * asks it of the draft it is about to accept: a playlist's, and the combined one of a schedule
+ * or a layout. Names nothing of the map or the page.
+ */
+export function touchWithWebIssues(items: readonly ResolvedItem[]): PublishIssue[] {
+  const touch = items.some((item) => item.kind === 'wayfinding' && item.touch !== undefined);
+  if (!touch || !items.some((item) => item.kind === 'web')) return [];
+  return [
+    {
+      index: null,
+      code: 'wayfinding_touch_with_web',
+      message:
+        'A map that visitors can touch cannot be sent to a screen together with a web page. Remove every web page, or switch touch off in the Wayfinding app.',
+    },
+  ];
+}
+
 /** The issue of a web item whose fallback image cannot be published. Never names the address. */
 function webFallbackIssue(index: number, problem: 'missing' | 'not_ready'): PublishIssue {
   const n = index + 1;

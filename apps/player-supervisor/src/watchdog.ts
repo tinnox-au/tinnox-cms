@@ -24,8 +24,15 @@
 // restarts its browser at every silence, for as long as it lasts, and logs each restart; that
 // never becomes a stream of device restarts, because such a page never reports for REARM_MS.
 //
+// A covered page (docs/wayfinding-kiosk-design.md, 8.11). On a touch image each report also says
+// what the browser says of the page. Two reports in a row that say it is not in front restart the
+// browser, counted in the ladder as a silence's restart is, and only once this load of the page has
+// said that it is in front. It is OFF: no signal is known to be true of a healthy kiosk and to change
+// when something covers it, so IN_FRONT_SIGNALS is empty.
+//
 // Only the page's alive reports reach the ladder: no route, header or body the page sends changes
 // it in any other way, and the reports themselves sit behind every refusal of guard.ts.
+import type { AlivePage } from '@tinnox/player-state/alive-route';
 
 /** No alive report for this long is a silence. */
 export const SILENCE_MS = 60_000;
@@ -37,6 +44,21 @@ export const RESTART_WINDOW_MS = 10 * 60_000;
 export const RESTARTS_BEFORE_DEVICE = 3;
 /** Reports with no silence for this long, in one run, arm the ladder again. */
 export const REARM_MS = 60 * 60_000;
+/**
+ * What a page must say of itself to be in front: every signal in this list. EMPTY, so no page is
+ * ever covered and the restart is off. Line 20 of the kiosk's escape list (step 4.5 of
+ * docs/wayfinding-plan.md, on a real panel) decides what goes in: only a signal seen to say "in
+ * front", and to stay so, on a healthy kiosk with nothing over it, and to change when a tab or a
+ * window covers the page. This list is the one place that turns the restart on; what must be true
+ * first is in docs/wayfinding-plan.md, 14.39.
+ */
+export const IN_FRONT_SIGNALS: readonly InFrontSignal[] = [];
+export type InFrontSignal = 'visible' | 'focused';
+/**
+ * The second report that says "not in front" counts this long after the first: the page's 10 s
+ * (ALIVE_INTERVAL_MS), less what a timer and a slow request may take from it.
+ */
+export const COVERED_MS = 9_000;
 /** How often the watchdog looks at the time. */
 export const TICK_MS = 1_000;
 /** How long the watchdog waits for the store or the log before it goes on without them. */
@@ -48,6 +70,9 @@ export interface LadderSettings {
   readonly restartWindowMs: number;
   readonly restartsBeforeDevice: number;
   readonly rearmMs: number;
+  readonly inFrontSignals: readonly InFrontSignal[];
+  /** How long after the watchdog's start a covered page is left alone: a judged run's trial. */
+  readonly coveredHoldMs: number;
 }
 
 export const LADDER_SETTINGS: LadderSettings = {
@@ -56,7 +81,19 @@ export const LADDER_SETTINGS: LadderSettings = {
   restartWindowMs: RESTART_WINDOW_MS,
   restartsBeforeDevice: RESTARTS_BEFORE_DEVICE,
   rearmMs: REARM_MS,
+  inFrontSignals: IN_FRONT_SIGNALS,
+  coveredHoldMs: 0,
 };
+
+/** What this load of the page has said of being in front. */
+interface FrontState {
+  /** It has said "in front" at least once. */
+  readonly seen: boolean;
+  /** The first of the reports in a row that say it is not; null after one that says it is. */
+  readonly coveredSince: number | null;
+  /** No restart is asked for it before this. */
+  readonly notBefore: number;
+}
 
 /** The ladder's memory. Every time is on the monotonic clock of this run, in milliseconds. */
 export interface LadderState {
@@ -72,25 +109,33 @@ export interface LadderState {
   readonly armed: boolean;
   /** A re-arm was asked of the store and has not settled. */
   readonly rearming: boolean;
+  /** Null until this load of the page has said something of itself. */
+  readonly front: FrontState | null;
+  /** The watchdog's start. */
+  readonly openedAt: number;
 }
 
 export type HeldReason = 'not_armed' | 'store_failed';
 
+/** A restart the ladder asks for. */
+interface Restart {
+  readonly restart: 'browser' | 'device';
+  readonly sinceStartMs: number;
+  /** Browser restarts in the window before this one. */
+  readonly restartsInWindow: number;
+  /** Set when a device restart was due and the ladder restarts the browser instead. */
+  readonly held: HeldReason | null;
+}
+
 export type LadderDecision =
   | { readonly kind: 'none' }
   | { readonly kind: 'rearm' }
-  | {
+  | (Restart & {
       readonly kind: 'silence';
-      /** What the ladder asks for. */
-      readonly restart: 'browser' | 'device';
       /** Since the last report, or null when none arrived since the last start. */
       readonly sinceReportMs: number | null;
-      readonly sinceStartMs: number;
-      /** Browser restarts in the window before this silence. */
-      readonly restartsInWindow: number;
-      /** Set when a device restart was due and the ladder restarts the browser instead. */
-      readonly held: HeldReason | null;
-    };
+    })
+  | (Restart & { readonly kind: 'covered' });
 
 export interface LadderStep {
   readonly state: LadderState;
@@ -107,23 +152,83 @@ export function ladderStart(now: number, armed: boolean): LadderState {
     restarts: [],
     armed,
     rearming: false,
+    front: null,
+    openedAt: now,
   };
 }
 
-/** An alive report arrived at `now`. */
+/** An alive report arrived at `now`, with what the page of a touch image says of itself. */
 export function ladderReport(
   state: LadderState,
   now: number,
   settings: LadderSettings,
+  page: AlivePage | null = null,
 ): LadderStep {
   const gap = state.lastReport === null ? Infinity : now - state.lastReport;
   const healthySince =
     state.healthySince === null || gap >= settings.silenceMs ? now : state.healthySince;
-  const next = { ...state, lastReport: now, healthySince };
+  const front = frontAfter(state.front, now, settings, page);
+  const next = { ...state, lastReport: now, healthySince, front };
+  if (
+    front?.seen === true &&
+    front.coveredSince !== null &&
+    now - front.coveredSince >= COVERED_MS &&
+    now >= Math.max(front.notBefore, state.openedAt + settings.coveredHoldMs)
+  ) {
+    const { state: after, ...restart } = ladderRestart(next, now, settings);
+    // Should the restart fail, this load is still covered and still reports: ask again, but not
+    // while the browser may be on its way down.
+    const asked = { ...front, coveredSince: null, notBefore: now + settings.startGraceMs };
+    return { state: { ...after, front: asked }, decision: { kind: 'covered', ...restart } };
+  }
   if (!next.armed && !next.rearming && now - healthySince >= settings.rearmMs) {
     return { state: { ...next, rearming: true }, decision: { kind: 'rearm' } };
   }
   return { state: next, decision: NONE };
+}
+
+/**
+ * A load's first report says nothing of the page (touchImageFacts, apps/player-web), so such a
+ * report starts a new load: it must say "in front" for itself before it can be covered.
+ */
+function frontAfter(
+  front: FrontState | null,
+  now: number,
+  settings: LadderSettings,
+  page: AlivePage | null,
+): FrontState | null {
+  if (page === null) return null;
+  const { seen, coveredSince, notBefore } = front ?? {
+    seen: false,
+    coveredSince: null,
+    notBefore: -Infinity,
+  };
+  return settings.inFrontSignals.every((signal) => page[signal])
+    ? { seen: true, coveredSince: null, notBefore }
+    : { seen, coveredSince: coveredSince ?? now, notBefore };
+}
+
+/** Takes the next rung: the browser, or the device after RESTARTS_BEFORE_DEVICE of them. */
+function ladderRestart(
+  state: LadderState,
+  now: number,
+  settings: LadderSettings,
+): Restart & { readonly state: LadderState } {
+  const restarts = state.restarts.filter((at) => now - at < settings.restartWindowMs);
+  const base = { sinceStartMs: now - state.startedAt, restartsInWindow: restarts.length };
+  const after = { ...state, startedAt: now, healthySince: null };
+  const deviceDue = restarts.length >= settings.restartsBeforeDevice;
+  if (deviceDue && state.armed) {
+    // Disarmed before anything is asked: whatever happens to the action or the store, this run
+    // asks for no second device restart until it has re-armed.
+    return { ...base, restart: 'device', held: null, state: { ...after, restarts, armed: false } };
+  }
+  return {
+    ...base,
+    restart: 'browser',
+    held: deviceDue ? 'not_armed' : null,
+    state: { ...after, restarts: [...restarts, now] },
+  };
 }
 
 /** The store settled a re-arm: armed when it confirmed the write; otherwise try again after REARM_MS. */
@@ -158,32 +263,15 @@ export function ladderTick(state: LadderState, now: number, settings: LadderSett
   );
   if (now < deadline) return { state: current, decision: NONE };
 
-  const restarts = current.restarts.filter((at) => now - at < settings.restartWindowMs);
-  const base = {
-    kind: 'silence' as const,
-    sinceReportMs:
-      current.lastReport === null || current.lastReport < current.startedAt ? null : silentFor,
-    sinceStartMs: now - current.startedAt,
-    restartsInWindow: restarts.length,
-  };
-  const after = { ...current, startedAt: now, healthySince: null };
-  if (restarts.length >= settings.restartsBeforeDevice) {
-    if (current.armed) {
-      // Disarmed before anything is asked: whatever happens to the action or the store, this run
-      // asks for no second device restart until it has re-armed.
-      return {
-        state: { ...after, restarts, armed: false },
-        decision: { ...base, restart: 'device', held: null },
-      };
-    }
-    return {
-      state: { ...after, restarts: [...restarts, now] },
-      decision: { ...base, restart: 'browser', held: 'not_armed' },
-    };
-  }
+  const { state: after, ...restart } = ladderRestart(current, now, settings);
   return {
-    state: { ...after, restarts: [...restarts, now] },
-    decision: { ...base, restart: 'browser', held: null },
+    state: { ...after, front: null },
+    decision: {
+      kind: 'silence',
+      sinceReportMs:
+        current.lastReport === null || current.lastReport < current.startedAt ? null : silentFor,
+      ...restart,
+    },
   };
 }
 
@@ -212,6 +300,7 @@ export type RestartAction = () => Promise<void>;
 export type WatchdogEvent =
   | 'watchdog_started'
   | 'watchdog_silence'
+  | 'watchdog_covered'
   | 'watchdog_browser_restart'
   | 'watchdog_device_restart'
   | 'watchdog_rearmed'
@@ -247,6 +336,8 @@ export interface WatchdogOptions {
   readonly restartBrowser: RestartAction | null;
   readonly restartDevice: RestartAction | null;
   readonly record: WatchdogRecorder;
+  /** Whether the image takes touch: on any other, what a page says of itself is not heard. */
+  readonly touchImage: boolean;
   readonly settings?: LadderSettings;
   readonly timers?: WatchdogTimers;
   readonly waitMs?: number;
@@ -346,14 +437,23 @@ export class Watchdog {
     }, TICK_MS);
   }
 
-  /** An alive report arrived now. */
-  report(): void {
+  /** An alive report arrived now, with what it said of the page. */
+  report(said: AlivePage | null = null): void {
     if (this.#stopped) return;
     const now = this.#options.elapsed();
+    const page = this.#options.touchImage ? said : null;
     void this.#enqueue(async () => {
-      const step = ladderReport(this.#state, now, this.#settings);
-      this.#state = step.state;
-      if (step.decision.kind === 'rearm') await this.#rearm();
+      const { state, decision } = ladderReport(this.#state, now, this.#settings, page);
+      this.#state = state;
+      if (decision.kind === 'rearm') await this.#rearm();
+      if (decision.kind === 'covered') {
+        // Not what the page said: its focus can tell that somebody touched the screen.
+        void this.#record('watchdog_covered', {
+          sinceStartMs: decision.sinceStartMs,
+          restartsInWindow: decision.restartsInWindow,
+        });
+        await this.#restart(decision);
+      }
     });
   }
 
@@ -365,7 +465,14 @@ export class Watchdog {
       this.#tickQueued = false;
       const step = ladderTick(this.#state, this.#options.elapsed(), this.#settings);
       this.#state = step.state;
-      if (step.decision.kind === 'silence') await this.#silence(step.decision);
+      if (step.decision.kind === 'silence') {
+        void this.#record('watchdog_silence', {
+          sinceReportMs: step.decision.sinceReportMs,
+          sinceStartMs: step.decision.sinceStartMs,
+          restartsInWindow: step.decision.restartsInWindow,
+        });
+        await this.#restart(step.decision);
+      }
     });
   }
 
@@ -415,12 +522,7 @@ export class Watchdog {
     else void this.#record('watchdog_rearm_failed', {});
   }
 
-  async #silence(decision: Extract<LadderDecision, { kind: 'silence' }>): Promise<void> {
-    void this.#record('watchdog_silence', {
-      sinceReportMs: decision.sinceReportMs,
-      sinceStartMs: decision.sinceStartMs,
-      restartsInWindow: decision.restartsInWindow,
-    });
+  async #restart(decision: Restart): Promise<void> {
     if (decision.restart === 'device') {
       // The disarm must be on the storage before the device goes down: otherwise the next start
       // could read the old flag and restart the device again.

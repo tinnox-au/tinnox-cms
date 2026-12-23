@@ -16,7 +16,8 @@
 // a media element of the device's own page only: the supervisor takes that path without the
 // header and instead requires the browser's own Sec-Fetch-Site: same-origin and a
 // Sec-Fetch-Dest of MEDIA_ELEMENT_DESTS, which no page can set or forge
-// (apps/player-supervisor/src/guard.ts). It answers as `read` does.
+// (apps/player-supervisor/src/guard.ts). It answers as `read` does, but for a map's document
+// (MAP_FILE_MEDIA_TYPE), which no element plays: 404, as for a file the store does not have.
 //
 // Answers. A JSON route answers 200 with its `response`. `read` answers the bytes: 200 for the
 // whole file, 206 for one range of it, 416 when the range lies outside it. Every other answer is a
@@ -56,7 +57,7 @@ export const MEDIA_PATH_PREFIX = `${LOCAL_PATH_PREFIX}media/`;
 /** The Sec-Fetch-Dest values of the elements that may load a media path: <video> and <img>. */
 export const MEDIA_ELEMENT_DESTS: readonly string[] = ['video', 'image'];
 
-/** The route of a media element's read: GET only, answered as `read`. */
+/** The route of a media element's read: GET only, answered as `read`, but 404 for a map. */
 export const MEDIA_ELEMENT_ROUTE_PATH = `${MEDIA_PATH_PREFIX}:store/:sha256`;
 
 /** A SHA-256 as the manifest gives it: 64 lower-case hex digits. */
