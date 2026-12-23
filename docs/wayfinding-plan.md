@@ -1644,3 +1644,16 @@ What step 4.6 can have ready before a touch panel is on the desk. No decision of
 **Not verified.** Nothing ran on a device or with a panel. No migration, grant, residual, allow-list entry, shortcut, dependency or image package.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 8a026cdc, by reading, by running 329 unit tests and by planting 15 faults in a copy. No Critical or High; Lows only for this part, fixed: the second gap above was not named; four planted faults passed the tests, and each now fails one (what the ladder forgets at a silence, the hour that arms the device restart, and the two lines of `main.ts` that hand the watchdog the page's facts and the image's answer); the script did not say that nobody has run it on a Pi; the comment on the page's facts said that they hold nothing of a visitor; and the run sheet of step 4.5 still said that the script and the restart were to be built. Unverified: everything on a device or a panel.
+
+### 14.40 Phase 4, before the pilot: the installation page and the pilot's sheet (2026-12-23)
+
+Documentation only. No decision of `docs/wayfinding-kiosk-design.md` changes.
+
+- **`docs/wayfinding-kiosk-installation.md`**, for the person who mounts a kiosk. The design note gives it to step 4.7 and wants it before the pilot. This repository has no folder for installation guides; its one other guide, `docs/led-install-runbook.md`, lies in `docs/`, so this one lies beside it, with a row in `README.md`. Every figure is the note's, and what nobody has proven is marked.
+- **`docs/wayfinding-step-4-8-run-sheet.md`**, the pilot. The thresholds marked (p) are proposed, for Michael. Its words on consent and privacy have not been read by a lawyer.
+- **Found while writing: pairing again (K10) is done with a mouse that nobody can see.** The image draws no pointer (`infra/player-image/README.md`, 14.9), and it shuts off a mouse that has keys on the same node (14.8). The way in the page is the button's own background, which lights up under the mouse (`button:hover`, `apps/player-web/src/styles.css`). Line 33 of the escape list should try exactly that, with the mouse a technician would bring. If it is too hard, how a kiosk is paired again is a question for Michael.
+- **One reading of the note:** its "lower edge of the panel" is taken as the lower edge of the picture, not of the frame, because the page starts its controls from there.
+
+**Not verified.** No kiosk exists; nobody has followed either paper.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 5e2b63fc, by reading, by running 329 unit tests and by planting 15 faults in a copy (the tests and the faults are of pull requests 293 and 294, reviewed with this one). No Critical or High; three Mediums and four Lows for these papers, fixed. Mediums: that a kiosk comes back by itself after a power cut is not established; on an upright panel the pairing page, and the mouse with it, lie on their side; and the words read to the people named 15 minutes for everyone and did not say that somebody walks behind them. Lows: a person in a wheelchair could have been sent towards a stair; the typed results that stay were not named; the privacy sentence for the customer had no mark that no lawyer has read it; and `focused` must be settled before the pilot. Unverified: everything on a device or a panel.
