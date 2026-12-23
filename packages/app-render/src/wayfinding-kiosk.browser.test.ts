@@ -361,7 +361,7 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     'warning on route': routeOf({ warning: warningOf() }),
   };
 
-  it.each(Object.entries(screens))('%s: nothing to use but buttons', async (_, view) => {
+  it.each(Object.entries(screens))('[B29.3] %s: nothing to use but buttons', async (_, view) => {
     const m = await mount([restOf(), view]);
     expect(m.faults).not.toHaveBeenCalled();
     expect(controls(m).length).toBeGreaterThan(0);
@@ -395,56 +395,65 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     ['400 characters', 'W'.repeat(400)],
     ['an address', 'javascript:alert(1)'],
     ['a style', 'red;background:url(//example.test/x)'],
-  ])('writes a name that is %s as text, in an element of its own', async (_, name) => {
-    const map = mapOf({ level: name, upper: name });
-    const one = { map: name };
-    const found = foundOf({
-      steps: [[{ own: 'Walk to ' }, one, { own: '.' }]],
-      levels: [
-        { ref: 'g', name: one, shortName: one, showing: true, action: { kind: 'level', ref: 'g' } },
-        {
-          ref: 'l1',
-          name: one,
-          shortName: one,
-          showing: false,
-          action: { kind: 'level', ref: 'l1' },
-        },
-      ],
-    });
-    const m = await mount([restOf(map), findOf({ map, list: placeList([name, name]) })]);
-    // What is left of it in the narrowest place it is written.
-    const start = name.slice(0, 6);
-    const holders = (): Element[] =>
-      [...m.host.querySelectorAll('*')].filter(
-        (el) => el.children.length === 0 && el.textContent.includes(start),
-      );
-    const check = (least: number): void => {
-      expect(m.faults).not.toHaveBeenCalled();
-      const found = holders().filter(
-        (el) => !m.host.firstElementChild?.firstElementChild?.contains(el),
-      );
-      expect(found.length).toBeGreaterThanOrEqual(least);
-      for (const el of found) {
-        // Alone in its element, and isolated from the text beside it.
-        expect(el.textContent.startsWith(start)).toBe(true);
-        expect(getComputedStyle(el).unicodeBidi).toBe('isolate');
-        // Cut: at 80 characters and an ellipsis for a destination, sooner for every other.
-        expect(el.textContent.length).toBeLessThanOrEqual(81);
-      }
-      expect(m.host.querySelector('img, b')).toBeNull();
-      // In text only: no attribute and no style has it.
-      for (const el of m.host.querySelectorAll('*')) {
-        for (const attribute of el.attributes) {
-          expect(attribute.value.includes(start), attribute.name).toBe(false);
+  ])(
+    '[B28.5][B29.3] writes a name that is %s as text, in an element of its own',
+    async (_, name) => {
+      const map = mapOf({ level: name, upper: name });
+      const one = { map: name };
+      const found = foundOf({
+        steps: [[{ own: 'Walk to ' }, one, { own: '.' }]],
+        levels: [
+          {
+            ref: 'g',
+            name: one,
+            shortName: one,
+            showing: true,
+            action: { kind: 'level', ref: 'g' },
+          },
+          {
+            ref: 'l1',
+            name: one,
+            shortName: one,
+            showing: false,
+            action: { kind: 'level', ref: 'l1' },
+          },
+        ],
+      });
+      const m = await mount([restOf(map), findOf({ map, list: placeList([name, name]) })]);
+      // What is left of it in the narrowest place it is written.
+      const start = name.slice(0, 6);
+      const holders = (): Element[] =>
+        [...m.host.querySelectorAll('*')].filter(
+          (el) => el.children.length === 0 && el.textContent.includes(start),
+        );
+      const check = (least: number): void => {
+        expect(m.faults).not.toHaveBeenCalled();
+        const found = holders().filter(
+          (el) => !m.host.firstElementChild?.firstElementChild?.contains(el),
+        );
+        expect(found.length).toBeGreaterThanOrEqual(least);
+        for (const el of found) {
+          // Alone in its element, and isolated from the text beside it.
+          expect(el.textContent.startsWith(start)).toBe(true);
+          expect(getComputedStyle(el).unicodeBidi).toBe('isolate');
+          // Cut: at 80 characters and an ellipsis for a destination, sooner for every other.
+          expect(el.textContent.length).toBeLessThanOrEqual(81);
         }
-      }
-      expect(m.host.scrollWidth).toBeLessThanOrEqual(m.host.clientWidth);
-    };
-    check(3);
-    const to = { ref: 'up', name: one, level: one, levelRef: 'l1' };
-    m.drawing.update(routeOf({ map, to, route: found }));
-    check(6);
-  });
+        expect(m.host.querySelector('img, b')).toBeNull();
+        // In text only: no attribute and no style has it.
+        for (const el of m.host.querySelectorAll('*')) {
+          for (const attribute of el.attributes) {
+            expect(attribute.value.includes(start), attribute.name).toBe(false);
+          }
+        }
+        expect(m.host.scrollWidth).toBeLessThanOrEqual(m.host.clientWidth);
+      };
+      check(3);
+      const to = { ref: 'up', name: one, level: one, levelRef: 'l1' };
+      m.drawing.update(routeOf({ map, to, route: found }));
+      check(6);
+    },
+  );
 
   it('cuts a name that is longer than its box with an ellipsis, and keeps our words beside it', async () => {
     const long = 'Wentworth and Mortimer Homewares Museum of Things';
@@ -499,7 +508,7 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     }
   });
 
-  it('draws the code of the address it was given, and writes the address nowhere', async () => {
+  it('[B29.5] draws the code of the address it was given, and writes the address nowhere', async () => {
     const m = await mount([restOf(), routeOf()]);
     const drawn = [...m.host.querySelectorAll('path')].map((el) => el.getAttribute('d'));
     expect(drawn).toContain(qrPath(ROUTE_LINK).d);
@@ -752,7 +761,7 @@ describe('renderWayfindingKiosk: a touch', () => {
 });
 
 describe('renderWayfindingKiosk: what is left', () => {
-  it('leaves no element, text or attribute of a session behind', async () => {
+  it('[B29.2] leaves no element, text or attribute of a session behind', async () => {
     const m = await mount([restOf()]);
     const before = written(m);
     for (const view of [

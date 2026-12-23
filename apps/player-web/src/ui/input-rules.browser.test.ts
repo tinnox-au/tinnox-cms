@@ -47,7 +47,7 @@ const every = (value: boolean) => ({
 });
 
 describe('holdInput', () => {
-  it('cancels each gesture on every element, and leaves the main button to the page’s own', () => {
+  it('[B29.3] cancels each gesture on every element, and leaves the main button to the page’s own', () => {
     const at = page();
     expect(at.cancelled()).toEqual(every(false));
     release.push(holdInput());

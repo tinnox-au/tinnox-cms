@@ -31,7 +31,7 @@ describe('[CMS-118] touch, as the status answers it', () => {
     });
   });
 
-  it('is false on an image without the name, with a later version of it, or with no list', async () => {
+  it('[B29.4] is false on an image without the name, with a later version of it, or with no list', async () => {
     for (const listed of [['fetcher-1', 'web-frame-1', 'web-window-1'], ['touch-2'], []]) {
       const { status } = await assembled(listed);
       expect(status.features['touch-1'], listed.join(' ')).toBe(false);

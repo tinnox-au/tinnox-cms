@@ -342,7 +342,7 @@ describe('a map with touch on and a web page in one publication', () => {
     };
   };
 
-  it('is refused in a playlist, a schedule and a layout, whichever comes first, in one sentence', () => {
+  it('[B29.6] is refused in a playlist, a schedule and a layout, whichever comes first, in one sentence', () => {
     for (const [first, second] of [
       [mapItem, web],
       [web, mapItem],
@@ -370,7 +370,7 @@ describe('a map with touch on and a web page in one publication', () => {
     }
   });
 
-  it('is refused when it is pushed as a playlist of its own', () => {
+  it('[B29.6] is refused when it is pushed as a playlist of its own', () => {
     const planned = planPublication({
       display: display(),
       items: [mapItem, web],

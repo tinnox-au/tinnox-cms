@@ -145,7 +145,7 @@ function kioskOf({
 }
 
 describe('the kiosk under any run of events', () => {
-  it('never faults, always has a view of its schema, and says only the one form of address', () => {
+  it('[B29.5] never faults, always has a view of its schema, and says only the one form of address', () => {
     const seen = { find: 0, route: 0, code: 0, warning: 0, crossing: 0 };
     fc.assert(
       fc.property(caseArb, ({ events, ...given }) => {

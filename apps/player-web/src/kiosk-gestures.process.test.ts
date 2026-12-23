@@ -353,7 +353,7 @@ describe('gestures', () => {
   }, 15_000);
 
   it.each(['starting', 'pairing', 'map'] as const)(
-    'change nothing on the device’s %s screen',
+    '[B29.3] change nothing on the device’s %s screen',
     async (screen) => {
       const at = await open(screen);
       const before = await at.state();

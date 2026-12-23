@@ -101,7 +101,7 @@ function found(text: string): string[] {
 }
 
 describe('what the page is made of (docs/wayfinding-kiosk-design.md 8.4)', () => {
-  it('no source makes a link, a field, a dialog or a way out, but the framed web page and the reload', () => {
+  it('[B29.3] no source makes a link, a field, a dialog or a way out, but the framed web page and the reload', () => {
     const hits: string[] = [];
     let read = 0;
     for (const [name, root] of Object.entries(ROOTS)) {

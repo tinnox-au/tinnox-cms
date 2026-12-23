@@ -723,7 +723,7 @@ describe('pushing a map to a screen', () => {
     expect(item).not.toHaveProperty('touch');
   });
 
-  it('refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither', async () => {
+  it('[B29.6] refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither', async () => {
     const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     const app = await createWayfindingApp(alice, campus, { name: 'Touch map', touch });
     const page = await createWebPage(alice, { name: 'Bus times' });

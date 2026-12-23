@@ -377,7 +377,7 @@ describe('Route', () => {
     expect(at.act({ kind: 'level', ref: 'gone' }).route.route?.levels[1]?.showing).toBe(true);
   });
 
-  it('avoids steps and back, from the start each time, the code with it', () => {
+  it('[B29.5] avoids steps and back, from the start each time, the code with it', () => {
     const at = goingTo('dentist', 'DENT', kioskOf({ code: LINK }));
     const walk = at.route;
     at.act({ kind: 'level', ref: 'l1' }, { kind: 'avoid_steps', on: true });
@@ -450,7 +450,7 @@ describe('Route', () => {
 });
 
 describe('the idle rule', () => {
-  it('asks at the idle time, counts 20 seconds down, and rests', () => {
+  it('[B29.2] asks at the idle time, counts 20 seconds down, and rests', () => {
     const at = visitor().act(OPEN).type('SHOE').wait(59);
     expect(at.find.warning).toBeNull();
     at.wait(1);
@@ -534,7 +534,7 @@ describe('the idle rule', () => {
   });
 });
 
-describe('every ending', () => {
+describe('[B29.2] every ending', () => {
   const screens = {
     'Find with letters': () => visitor().act(OPEN).type('SHOE'),
     'Find in a group': () => visitor().act(OPEN, category('food')),
@@ -561,7 +561,7 @@ describe('every ending', () => {
 });
 
 describe('a fault inside', () => {
-  it('ends the session and is told with nothing of what it was', () => {
+  it('[B29.7] ends the session and is told with nothing of what it was', () => {
     const kiosk = kioskOf();
     const told: unknown[][] = [];
     const open = kiosk.step(kiosk.rest, { kind: 'act', action: OPEN, atMs: 0 });
@@ -594,7 +594,7 @@ describe('the state', () => {
 });
 
 describe('the code’s address', () => {
-  it('is the link, the start, the destination and at most the step-free choice', () => {
+  it('[B29.5] is the link, the start, the destination and at most the step-free choice', () => {
     expect(wayfindingRouteAddress(LINK, 'info', 'shoes', false)).toBe(`${LINK}&from=info&to=shoes`);
     expect(wayfindingRouteAddress(LINK, 'info', 'shoes', true)).toBe(
       `${LINK}&from=info&to=shoes&step-free=1`,
@@ -609,7 +609,7 @@ describe('the code’s address', () => {
     ['a destination that would add a key', LINK, 'info', 'shoes&x=1'],
     ['a destination that would end the query', LINK, 'info', 'shoes#x'],
     ['an empty destination', LINK, 'info', ''],
-  ])('is null for %s', (_, link, from, to) => {
+  ])('[B29.5] is null for %s', (_, link, from, to) => {
     expect(wayfindingRouteAddress(link, from, to, false)).toBeNull();
   });
 });

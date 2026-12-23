@@ -153,7 +153,7 @@ describe('the unregistered corner (MC-B)', () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
-  it('takes a mouse and nothing else on a touch image, and still asks twice (K10)', () => {
+  it('[B29.3] takes a mouse and nothing else on a touch image, and still asks twice (K10)', () => {
     const { root, screens: shown } = screens();
     const onReset = vi.fn();
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });

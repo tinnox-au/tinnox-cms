@@ -135,7 +135,7 @@ describe('the tick', () => {
 });
 
 describe('the limits (I8)', () => {
-  it('drops an action that comes too soon after the last one, and keeps none for later', () => {
+  it('[B29.7] drops an action that comes too soon after the last one, and keeps none for later', () => {
     const at = rig().act(OPEN).act(key('C'));
     at.after(KIOSK_ACTION_GAP_MS - 1, key('A'));
     expect(at.typed).toBe('C');
@@ -159,7 +159,7 @@ describe('the limits (I8)', () => {
     expect(at.drawn.at(-1)).toMatchObject({ avoidSteps: { on: true } });
   });
 
-  it('works out at most one route in half a second', () => {
+  it('[B29.7] works out at most one route in half a second', () => {
     const at = rig().act(OPEN).act(key('C')).act(CAFE);
     at.after(KIOSK_ACTION_GAP_MS, { kind: 'back' });
     at.after(KIOSK_ACTION_GAP_MS, CAFE);
@@ -212,7 +212,7 @@ describe('a fault', () => {
     throw new Error('Yard café');
   };
 
-  it('in the engine rests, and is told with nothing of what it was', () => {
+  it('[B29.7] in the engine rests, and is told with nothing of what it was', () => {
     const real = yard();
     const at = rig({
       kiosk: {
@@ -242,7 +242,7 @@ describe('a fault', () => {
     expect(at.timers.size).toBe(0);
   });
 
-  it('in the drawing rests, whether it throws or says so', () => {
+  it('[B29.7] in the drawing rests, whether it throws or says so', () => {
     const throwing = rig({ draw: (view) => (view.screen === 'route' ? secret() : undefined) });
     throwing.act(OPEN).act(key('C')).act(CAFE);
     expect(throwing.screen).toBe('rest');

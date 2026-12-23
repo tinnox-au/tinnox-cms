@@ -46,7 +46,7 @@ const SEARCH = 'packages/domain/src/wayfinding-search.ts';
 const DRAWING = 'packages/app-render/src/wayfinding-kiosk.ts';
 const TOUCH = 'packages/app-render/src/wayfinding-kiosk-touch.ts';
 
-describe('the modules of a touch session', () => {
+describe('[B29.1] the modules of a touch session', () => {
   it.each([
     [DRIVER, "import { PlayerHttpApi } from '../platform/api.ts';"],
     [DRIVER, "import type { StateStore } from './types.ts';"],

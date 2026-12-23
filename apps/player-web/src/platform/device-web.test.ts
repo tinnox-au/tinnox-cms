@@ -37,11 +37,11 @@ describe('the device’s answer about touch', () => {
     ['the supervisor is away', undefined],
     ['it refuses', () => new Response('{}', { status: 503 })],
     ['its answer is not a yes or a no', () => status({ ...FULL, 'touch-1': 'true' })],
-  ])('is not known, which is never a yes, when %s', async (_when, answer) => {
+  ])('[B29.4] is not known, which is never a yes, when %s', async (_when, answer) => {
     expect(await device(answer === undefined ? [] : [answer]).touch()).toBeNull();
   });
 
-  it('is a no from a supervisor older than the page, which does not name it', async () => {
+  it('[B29.4] is a no from a supervisor older than the page, which does not name it', async () => {
     const older = () => status({ 'web-window-1': true, 'web-frame-1': true });
     expect(await device([older]).touch()).toBe(false);
   });

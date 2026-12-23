@@ -475,51 +475,58 @@ const errorsIn = (said: readonly Said[]): PlayerError[] => {
   return found;
 };
 
-describe.each(['browser', 'device'] as const)('nothing of a session leaves the %s', (kind) => {
-  // Only the browser's storage can be lost; the device's is the supervisor's.
-  const endings: Ending[] = ['done', 'idle', 'emergency', 'push', 'hidden', 'fault'];
-  it.each(kind === 'browser' ? [...endings, 'storage' as const] : endings)(
-    'when it ends by: %s',
-    async (ending) => {
-      await frame.viewport(PANEL.width, PANEL.height);
-      const map = await markedMap();
-      const alone = await run(kind, ending, false, map);
-      const visited = await run(kind, ending, true, map);
+describe.each(['browser', 'device'] as const)(
+  '[B29.1] nothing of a session leaves the %s',
+  (kind) => {
+    // Only the browser's storage can be lost; the device's is the supervisor's.
+    const endings: Ending[] = ['done', 'idle', 'emergency', 'push', 'hidden', 'fault'];
+    it.each(kind === 'browser' ? [...endings, 'storage' as const] : endings)(
+      'when it ends by: %s',
+      async (ending) => {
+        await frame.viewport(PANEL.width, PANEL.height);
+        const map = await markedMap();
+        const alone = await run(kind, ending, false, map);
+        const visited = await run(kind, ending, true, map);
 
-      // The visitor was there, and the page showed the letters and the place.
-      expect(visited.seen[0]).toContain('QZX');
-      if (ending !== 'fault') expect(visited.seen[1]).toContain('Qzx Zyxwick');
-      expect(alone.said.length).toBeGreaterThan(20);
-      expect(alone.said.some(({ what }) => what.endsWith('/player/plays'))).toBe(true);
+        // The visitor was there, and the page showed the letters and the place.
+        expect(visited.seen[0]).toContain('QZX');
+        if (ending !== 'fault') expect(visited.seen[1]).toContain('Qzx Zyxwick');
+        expect(alone.said.length).toBeGreaterThan(20);
+        expect(alone.said.some(({ what }) => what.endsWith('/player/plays'))).toBe(true);
 
-      if (kind === 'device') {
-        // What the page says of itself is among what is compared (alive-route.ts). A press here is
-        // a made event, which moves no focus: whether a finger on a device does is not seen here.
-        const reports = visited.said.filter(({ what }) => what.endsWith(ALIVE_PATH));
-        expect(JSON.stringify(reports.at(-1)?.body)).toContain('"page":{"visible":true,"focused":');
-      }
+        if (kind === 'device') {
+          // What the page says of itself is among what is compared (alive-route.ts). A press here is
+          // a made event, which moves no focus: whether a finger on a device does is not seen here.
+          const reports = visited.said.filter(({ what }) => what.endsWith(ALIVE_PATH));
+          expect(JSON.stringify(reports.at(-1)?.body)).toContain(
+            '"page":{"visible":true,"focused":',
+          );
+        }
 
-      const all = JSON.stringify([visited.said, visited.kept]).toLowerCase();
-      for (const marker of MARKERS) expect(all).not.toContain(marker);
+        const all = JSON.stringify([visited.said, visited.kept]).toLowerCase();
+        for (const marker of MARKERS) expect(all).not.toContain(marker);
 
-      if (ending === 'fault') {
-        // One entry, the fixed one, kept once in the store and then in each heartbeat.
-        const errors = errorsIn(visited.said);
-        expect(errors.length).toBeGreaterThan(1);
-        for (const error of errors) expect(error).toMatchObject(FAULT);
-        expect(new Set(errors.map(({ at }) => at)).size).toBe(1);
-        expect(errorsIn(alone.said)).toEqual([]);
-        const rest = visited.said
-          .filter(({ what }) => !/putErrors$|PUT .*\/errors$/.test(what))
-          .map((entry) => JSON.stringify(entry).replace(/"errors":\[\{[^\]]*\}\]/, '"errors":[]'));
-        expect(rest).toEqual(alone.said.map((entry) => JSON.stringify(entry)));
-      } else {
-        expect(visited.said).toEqual(alone.said);
-        expect(visited.kept).toBe(alone.kept);
-      }
-      // The page is as if nobody had been there, for the next visitor and the one after.
-      expect(visited.left).toEqual(alone.left);
-    },
-    60_000,
-  );
-});
+        if (ending === 'fault') {
+          // One entry, the fixed one, kept once in the store and then in each heartbeat.
+          const errors = errorsIn(visited.said);
+          expect(errors.length).toBeGreaterThan(1);
+          for (const error of errors) expect(error).toMatchObject(FAULT);
+          expect(new Set(errors.map(({ at }) => at)).size).toBe(1);
+          expect(errorsIn(alone.said)).toEqual([]);
+          const rest = visited.said
+            .filter(({ what }) => !/putErrors$|PUT .*\/errors$/.test(what))
+            .map((entry) =>
+              JSON.stringify(entry).replace(/"errors":\[\{[^\]]*\}\]/, '"errors":[]'),
+            );
+          expect(rest).toEqual(alone.said.map((entry) => JSON.stringify(entry)));
+        } else {
+          expect(visited.said).toEqual(alone.said);
+          expect(visited.kept).toBe(alone.kept);
+        }
+        // The page is as if nobody had been there, for the next visitor and the one after.
+        expect(visited.left).toEqual(alone.left);
+      },
+      60_000,
+    );
+  },
+);

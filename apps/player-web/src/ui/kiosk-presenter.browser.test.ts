@@ -263,7 +263,7 @@ describe('where touch is on (6.3)', () => {
       },
     ],
   ];
-  it.each(off)('a touch does nothing when %s', async (_why, make) => {
+  it.each(off)('[B29.4] a touch does nothing when %s', async (_why, make) => {
     const p = await page();
     const [item, manifest] = await make(p);
     await p.show(item, manifest);
@@ -316,7 +316,7 @@ describe('where touch is on (6.3)', () => {
 });
 
 describe('a device’s image (6.3, condition 3)', () => {
-  it.each([false, null])('that answers %s takes no touch', async (touch) => {
+  it.each([false, null])('[B29.4] that answers %s takes no touch', async (touch) => {
     const p = await page({
       features: () => Promise.resolve({ window: false, frame: false, touch }),
     });
@@ -552,7 +552,7 @@ describe('the turn (6.4)', () => {
 });
 
 describe('the endings from outside', () => {
-  it('drops every session at once, and lets none begin while a message holds them', async () => {
+  it('[B29.2] drops every session at once, and lets none begin while a message holds them', async () => {
     const p = await page();
     const { item, manifest } = await touchMap(p);
     await p.show(item, manifest);
