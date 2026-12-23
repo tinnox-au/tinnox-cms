@@ -81,7 +81,8 @@ export const WebStatusResponseSchema = z
       .object({
         'web-window-1': z.boolean(),
         'web-frame-1': z.boolean(),
-        [TOUCH_IMAGE_FEATURE]: z.boolean(),
+        /** Absent from a supervisor older than the page: no touch, and the web features still count. */
+        [TOUCH_IMAGE_FEATURE]: z.boolean().optional(),
       })
       .strict(),
   })

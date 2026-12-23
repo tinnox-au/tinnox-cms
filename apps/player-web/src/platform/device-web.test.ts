@@ -36,10 +36,14 @@ describe('the device’s answer about touch', () => {
   it.each([
     ['the supervisor is away', undefined],
     ['it refuses', () => new Response('{}', { status: 503 })],
-    ['its answer does not name touch', () => status({ 'web-window-1': true, 'web-frame-1': true })],
     ['its answer is not a yes or a no', () => status({ ...FULL, 'touch-1': 'true' })],
   ])('is not known, which is never a yes, when %s', async (_when, answer) => {
     expect(await device(answer === undefined ? [] : [answer]).touch()).toBeNull();
+  });
+
+  it('is a no from a supervisor older than the page, which does not name it', async () => {
+    const older = () => status({ 'web-window-1': true, 'web-frame-1': true });
+    expect(await device([older]).touch()).toBe(false);
   });
 
   it('is asked again until there is one, and the last one stands while the supervisor is away', async () => {

@@ -68,14 +68,14 @@ describe('the bodies', () => {
         features: { 'web-window-1': true, 'touch-1': false },
       }),
     ).toBe(false);
-    // An answer that does not say whether the image is a touch image is no answer.
+    // A supervisor of an older release says nothing of touch: its web features still count.
     expect(
       valid(WebStatusResponseSchema, {
         state: 'none',
         ticket: null,
         features: { 'web-window-1': true, 'web-frame-1': false },
       }),
-    ).toBe(false);
+    ).toBe(true);
     // No address in any answer.
     expect(
       valid(WebStatusResponseSchema, {
