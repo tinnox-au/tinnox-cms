@@ -19,7 +19,7 @@ import {
 } from '../api/index.ts';
 import { takeAuthError } from '../lib/authError.ts';
 import { consumeUrlMarker, leaveTo } from '../lib/urlMarker.ts';
-import type { AuthenticatedSession } from './AuthenticatedSession.tsx';
+import { RefreshSessionContext, type AuthenticatedSession } from './AuthenticatedSession.tsx';
 
 // The signed-in part lives in AuthenticatedSession.tsx, which imports nothing from api/.
 // Re-exported for the importers this build does not touch (AppShell.tsx and others).
@@ -46,11 +46,6 @@ interface SessionContextValue {
   readonly state: SessionState;
   /** Loads the session again from scratch: shows the session check and unmounts the router. */
   readonly retry: () => void;
-  /**
-   * Reloads the session silently while signed in: the same member's new session (role and
-   * keys) replaces the old one and the router stays mounted. A failure keeps the state.
-   */
-  readonly refresh: () => Promise<void>;
   readonly signOut: () => Promise<void>;
 }
 
@@ -172,19 +167,22 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     }
   }, [retry]);
 
-  const refresh = useCallback((): Promise<void> => {
-    if (stateRef.current.status !== 'authenticated') return Promise.resolve();
+  /**
+   * Reloads the session silently while signed in: the same member's new session (role and
+   * keys) replaces the old one and the router stays mounted. A failure keeps the state.
+   */
+  const refresh = useCallback((): void => {
+    if (stateRef.current.status !== 'authenticated') return;
     const running: Promise<void> = reload().finally(() => {
       if (refreshInFlight.current === running) refreshInFlight.current = null;
     });
     refreshInFlight.current = running;
-    return running;
   }, [reload]);
 
   useEffect(() => {
     /** Joins the refresh in flight, so many refusals at once load the session once. */
     const trigger = () => {
-      if (refreshInFlight.current === null) void refresh();
+      if (refreshInFlight.current === null) refresh();
     };
     // shortcut: focus and visibility refresh at most every 10 s (SESSION_REFRESH_MIN_MS), so a
     // role change made elsewhere shows within that; push role changes to the tab if it must be instant.
@@ -243,11 +241,12 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     setState({ status: 'anonymous', reason: 'signed_out', authError: null });
   }, []);
 
-  const value = useMemo(
-    () => ({ state, retry, refresh, signOut }),
-    [state, retry, refresh, signOut],
+  const value = useMemo(() => ({ state, retry, signOut }), [state, retry, signOut]);
+  return (
+    <SessionContext.Provider value={value}>
+      <RefreshSessionContext.Provider value={refresh}>{children}</RefreshSessionContext.Provider>
+    </SessionContext.Provider>
   );
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
 export function useSessionState(): SessionContextValue {

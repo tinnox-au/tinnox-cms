@@ -8,16 +8,19 @@
  * apps/api/src/auth/licence-keys.test.ts).
  */
 import type { LicenceSummary, Role } from '@tinnox/contracts';
+import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { usePortalDocument } from './a11y.test-support.ts';
+import { ApiRequestError } from './api/client.ts';
 import { api, apiClient } from './api/index.ts';
 import { routes } from './App.tsx';
 import { display, tag } from './dialogScans.test-support.tsx';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from './pageScans.test-support.tsx';
+import { wizardPath } from './lib/screenWizard.ts';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
 import {
@@ -56,10 +59,12 @@ vi.mock('./api/index.ts', () => {
 
 function SignedIn({ at }: { readonly at: string }) {
   const { state } = useSessionState();
+  // One router for as long as the page is open, as App.tsx has: a session read again keeps it.
+  const [router] = useState(() => createMemoryRouter(routes, { initialEntries: [at] }));
   if (state.status !== 'authenticated') return null;
   return (
     <AuthenticatedProvider session={state.session}>
-      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />
+      <RouterProvider router={router} />
     </AuthenticatedProvider>
   );
 }
@@ -438,4 +443,169 @@ describe('a read-only organisation as an Editor', () => {
       'Delete screen',
     ]);
   });
+});
+
+/**
+ * The screens in use come from the session's licence, so a screen that is paired, disconnected or
+ * deleted here must have the session read again: else "Screens parked" stays after the person did
+ * what it asks, until the tab is left and opened again.
+ */
+describe('the licence after a change of the screens in use', () => {
+  const revoked = { revokedRegistrationId: ID(5), cancelledPairingCount: 0 };
+  const lost = new ApiRequestError({
+    status: 0,
+    code: 'network_error',
+    message: 'The server could not be reached.',
+    fromApi: false,
+  });
+
+  /** Opens `at` over the limit; the session's next read answers an organisation within it. */
+  async function openOverLimit(at: string) {
+    const screen = await open(at, OVER_LIMIT_LICENCE);
+    await expect.element(screen.getByRole('heading', { level: 1 })).toBeVisible();
+    vi.mocked(apiClient.loadSession).mockClear();
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', {
+        licence: { ...OVER_LIMIT_LICENCE, screens: { limit: 20, inUse: 20, drop: null } },
+      }),
+    );
+    return screen;
+  }
+
+  async function chooseFor(screen: Screen, name: string, action: string) {
+    await screen.getByRole('button', { name: `Actions for ${name}` }).click();
+    await screen.getByRole('menuitem', { name: action }).click();
+  }
+
+  async function expectWithinLimit(screen: Screen) {
+    await expect
+      .element(screen.getByTestId('screens-licences'))
+      .toHaveTextContent('Screen licences: 20 of 20 in use.');
+    expect(screen.getByTestId('screens-over-limit').query()).toBeNull();
+    expect(apiClient.loadSession).toHaveBeenCalledTimes(1);
+  }
+
+  it('drops the parked notice when a player is revoked on the Screens page', async () => {
+    vi.mocked(api.revokePlayer).mockResolvedValue(revoked);
+    const screen = await openOverLimit('/screens');
+    await expect.element(screen.getByTestId('screens-over-limit')).toBeVisible();
+    await chooseFor(screen, 'Reception', 'Revoke player');
+    await screen.getByRole('dialog').getByRole('button', { name: 'Revoke player' }).click();
+    await expectWithinLimit(screen);
+  });
+
+  it('reads the push plan again too: another screen may be parked no more', async () => {
+    vi.mocked(api.revokePlayer).mockResolvedValue(revoked);
+    const list = await openOverLimit('/screens');
+    vi.mocked(api.getPushPlan).mockClear();
+    await chooseFor(list, 'Reception', 'Revoke player');
+    await list.getByRole('dialog').getByRole('button', { name: 'Revoke player' }).click();
+    await expect.poll(() => vi.mocked(api.getPushPlan).mock.calls.length).toBe(1);
+    await cleanup();
+
+    const detail = await openOverLimit(`/screens/${ID(1)}?tab=pairing`);
+    await expect.element(detail.getByTestId('screen-detail-revoke')).toBeVisible();
+    vi.mocked(api.getPushPlan).mockClear();
+    await detail.getByTestId('screen-detail-revoke').click();
+    await detail.getByRole('dialog').getByRole('button', { name: 'Cancel pairing' }).click();
+    await expect.poll(() => vi.mocked(api.getPushPlan).mock.calls.length).toBe(1);
+  });
+
+  it('reads it again when the answer to a revocation was lost', async () => {
+    vi.mocked(api.revokePlayer).mockRejectedValue(lost);
+    const screen = await openOverLimit('/screens');
+    await chooseFor(screen, 'Reception', 'Revoke player');
+    await screen.getByRole('dialog').getByRole('button', { name: 'Revoke player' }).click();
+    await expectWithinLimit(screen);
+  });
+
+  it('drops the parked notice when a screen is deleted on the Screens page', async () => {
+    vi.mocked(api.deleteDisplay).mockResolvedValue(undefined);
+    const screen = await openOverLimit('/screens');
+    await chooseFor(screen, 'Reception', 'Delete');
+    await screen.getByTestId('screens-delete-dialog-confirm').click();
+    await expectWithinLimit(screen);
+  });
+
+  it('drops it once when several screens are deleted together', async () => {
+    vi.mocked(api.deleteDisplay).mockResolvedValue(undefined);
+    const screen = await openOverLimit('/screens');
+    await screen.getByRole('checkbox', { name: 'Select Reception' }).click();
+    await screen.getByRole('checkbox', { name: 'Select Foyer' }).click();
+    await screen.getByTestId('screens-bulk-delete').click();
+    await screen
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Delete/ })
+      .click();
+    await expectWithinLimit(screen);
+  });
+
+  it('reads it again when the person refreshes the Screens page', async () => {
+    const screen = await openOverLimit('/screens');
+    await screen.getByTestId('screens-refresh').click();
+    await expectWithinLimit(screen);
+  });
+
+  it("reads it again when a player is revoked on the screen's own page", async () => {
+    vi.mocked(api.revokePlayer).mockResolvedValue(revoked);
+    const screen = await openOverLimit(`/screens/${ID(1)}?tab=pairing`);
+    await screen.getByTestId('screen-detail-revoke').click();
+    await screen.getByRole('dialog').getByRole('button', { name: 'Cancel pairing' }).click();
+    await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+  });
+
+  it('reads it again when the screen is deleted on its own page', async () => {
+    vi.mocked(api.deleteDisplay).mockResolvedValue(undefined);
+    const screen = await openOverLimit(`/screens/${ID(1)}`);
+    await screen.getByTestId('screen-detail-menu').click();
+    await screen.getByRole('menuitem', { name: 'Delete screen' }).click();
+    await screen.getByTestId('screens-delete-dialog-confirm').click();
+    await expectWithinLimit(screen);
+  });
+
+  it('reads it again when a player is paired in the add-screen wizard', async () => {
+    vi.mocked(api.claimPairing).mockResolvedValue({
+      displayId: ID(1),
+      pairingId: ID(70),
+      replacedRegistrationId: null,
+    });
+    const screen = await openOverLimit(wizardPath(ID(1), 'pair'));
+    await screen.getByTestId('screen-wizard-code').fill('ABCD-2345');
+    await screen.getByTestId('screen-wizard-pair-submit').click();
+    await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+  });
+
+  it.each([
+    ['the wizard', wizardPath(ID(1), 'pair'), 'screen-wizard-code', 'screen-wizard-pair-submit'],
+    [
+      "the screen's page",
+      `/screens/${ID(1)}?tab=pairing`,
+      'screen-detail-pairing-code',
+      'screen-detail-pair',
+    ],
+  ])(
+    'reads it again when a pairing is answered after the person left %s',
+    async (_page, at, code, pair) => {
+      let answer: () => void = () => undefined;
+      vi.mocked(api.claimPairing).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answer = () => {
+              resolve({ displayId: ID(1), pairingId: ID(70), replacedRegistrationId: null });
+            };
+          }),
+      );
+      const screen = await openOverLimit(at);
+      await screen.getByTestId(code).fill('ABCD-2345');
+      await screen.getByTestId(pair).click();
+      await screen.getByRole('link', { name: 'Playlists', exact: true }).click();
+      await screen.getByRole('button', { name: 'Leave and discard changes' }).click();
+      await expect
+        .element(screen.getByRole('heading', { level: 1, name: 'Playlists' }))
+        .toBeVisible();
+      expect(apiClient.loadSession).not.toHaveBeenCalled();
+      answer();
+      await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+    },
+  );
 });

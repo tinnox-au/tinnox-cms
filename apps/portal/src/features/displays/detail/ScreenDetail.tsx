@@ -14,7 +14,11 @@ import {
   type ScreenDetailOpenTabId,
 } from '../../../lib/screenDetail.ts';
 import { playbackReportPathFor } from '../../../lib/playbackReport.ts';
-import { useCan, useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
+import {
+  useCan,
+  useCanAtMount,
+  useRefreshSession,
+} from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { ChartColumn } from '../../../ui/icons.ts';
 import { ButtonLink, ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
@@ -47,6 +51,7 @@ export interface ScreenDetailProps {
 export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: ScreenDetailProps) {
   const { display, site } = data;
   const push = usePush();
+  const refreshSession = useRefreshSession();
   const toast = useToast();
   const navigate = useNavigate();
   const tags = useTags('display');
@@ -97,6 +102,15 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     onReload();
     setStatusKey((value) => value + 1);
   }, [onReload]);
+  /**
+   * The player is gone, or may be. That may unpark another screen, so the push plan is read again
+   * too, and the session, whose licence counts the screens in use.
+   */
+  const afterPlayerGone = () => {
+    afterPlayerChange();
+    push.refresh();
+    refreshSession();
+  };
   /** The answer of the last pairing claim that went through, for the Pairing tab to show. */
   const [claim, setClaim] = useState<PairingClaimResponse | null>(null);
 
@@ -145,13 +159,13 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
           failure: null,
           result: revokeOutcomeText(result.revokedRegistrationId, result.cancelledPairingCount),
         });
-        afterPlayerChange();
+        afterPlayerGone();
       })
       .catch((error: unknown) => {
         const failure = writeFailureOf(error);
         setRevoke({ origin, confirming: false, busy: false, failure, result: null });
         // The player may or may not have been revoked: the screen says which (SCR-11).
-        if (failure.kind === 'unconfirmed') afterPlayerChange();
+        if (failure.kind === 'unconfirmed') afterPlayerGone();
       });
   };
   const dismissRevoke = () => {
@@ -269,15 +283,13 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
         onDeleted={(screen, alreadyGone) => {
           releaseAll(allDrafts);
           push.refresh();
+          refreshSession();
           void navigate('/screens');
           if (alreadyGone) toast.info(`${screen.name} was already deleted`);
           else toast.success(`${screen.name} deleted`);
         }}
-        onUnsure={() => {
-          // The server may have deleted it: read the screen, its status and the push plan again.
-          afterPlayerChange();
-          push.refresh();
-        }}
+        // The server may have deleted it: everything about it is read again.
+        onUnsure={afterPlayerGone}
         rowFocus="opener"
       />
     </EditorPage>

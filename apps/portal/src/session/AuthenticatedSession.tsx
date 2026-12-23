@@ -64,3 +64,15 @@ export function useCanAtMount(key: PermissionKey, use: KeyUse = 'change'): boole
   const [atMount] = useState(now);
   return atMount;
 }
+
+/** What `useRefreshSession` gives; SessionProvider fills it with its silent refresh. */
+export const RefreshSessionContext = createContext<() => void>(() => undefined);
+
+/**
+ * Reads the session again. A page calls it after a request that changed the screens in use (a
+ * player paired or revoked, a screen deleted): the session's licence counts them, and "Screens
+ * parked" must go once the person did what it asks. A refusal by the licence needs no call.
+ */
+export function useRefreshSession(): () => void {
+  return useContext(RefreshSessionContext);
+}

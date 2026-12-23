@@ -87,7 +87,7 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../../ui/index.ts';
-import { useCan } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
 import { useMediaQuery } from '../../../shell/useMediaQuery.ts';
 import { usePush } from '../../push/PushContext.tsx';
@@ -228,6 +228,7 @@ export function ScreensList() {
     data;
   const tags = useTags('display');
   const { plan, planError, refresh: refreshPush, openDialog: openPushDialog } = usePush();
+  const refreshSession = useRefreshSession();
   const toast = useToast();
   const canSetup = useCan('screen.setup');
   // On a phone Add screen follows the search in the markup, so it shares the search's line
@@ -434,12 +435,19 @@ export function ScreensList() {
     setStatusFilter(new Set());
   };
 
-  const refreshAll = () => {
+  /** Reads all that a revoked player or a deleted screen changes, the licence's count included. */
+  const refreshScreens = () => {
+    // Statuses with the list: a stale status naming the screen would reload the list again.
     reloadDisplays();
     reloadStatuses();
+    refreshPush();
+    refreshSession();
+  };
+
+  const refreshAll = () => {
+    refreshScreens();
     if (sites.status !== 'ready') reloadSites();
     tags.reload();
-    refreshPush();
   };
 
   // ---- Assign content -------------------------------------------------------------------
@@ -514,17 +522,13 @@ export function ScreensList() {
           name: target.name,
           text: revokeOutcomeText(result.revokedRegistrationId, result.cancelledPairingCount),
         });
-        reloadDisplays();
-        reloadStatuses();
+        refreshScreens();
       })
       .catch((error: unknown) => {
         const failure = writeFailureOf(error);
         setRevokeFailure({ name: target.name, failure });
         // The player may or may not have been revoked: the list says which (SCR-11).
-        if (failure.kind === 'unconfirmed') {
-          reloadDisplays();
-          reloadStatuses();
-        }
+        if (failure.kind === 'unconfirmed') refreshScreens();
       })
       .finally(() => {
         setRevoke((state) => ({ ...state, open: false, busy: false }));
@@ -625,19 +629,12 @@ export function ScreensList() {
         setDeleteTarget(null);
       }}
       onDeleted={(display, alreadyGone) => {
-        // Statuses with the list: a stale status naming the screen would reload the list again.
-        reloadDisplays();
-        reloadStatuses();
-        refreshPush();
+        refreshScreens();
         if (alreadyGone) toast.info(`${display.name} was already deleted`);
         else toast.success(`${display.name} deleted`);
       }}
-      onUnsure={() => {
-        // The server may have deleted it: the list shows what is true now.
-        reloadDisplays();
-        reloadStatuses();
-        refreshPush();
-      }}
+      // The server may have deleted it: the list shows what is true now.
+      onUnsure={refreshScreens}
       rowFocus={{
         mode: 'row',
         order: list.rows.map(rowId),
@@ -656,9 +653,7 @@ export function ScreensList() {
       }}
       onDeleted={(ids) => {
         setSelected((current) => setMany(current, ids, false));
-        reloadDisplays();
-        reloadStatuses();
-        refreshPush();
+        refreshScreens();
       }}
       rowFocus={{
         mode: 'bulk',
