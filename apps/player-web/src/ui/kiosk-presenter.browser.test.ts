@@ -345,6 +345,24 @@ describe('a device’s image (6.3, condition 3)', () => {
   });
 });
 
+describe('a device that answers late', () => {
+  it('keeps the session on its last answer, and takes a no when it comes', async () => {
+    const yes: WebFeatures = { window: false, frame: false, touch: true };
+    let answer: () => Promise<WebFeatures> = () => Promise.resolve(yes);
+    const p = await page({ features: () => answer() });
+    const { item, manifest } = await touchMap(p);
+    await p.show(item, manifest);
+    p.open();
+    p.press(p.control('F'));
+    answer = () => new Promise(() => undefined);
+    await p.show(item, manifest);
+    expect(p.part('typed')?.textContent).toBe('F');
+    answer = () => Promise.resolve({ ...yes, touch: false });
+    await p.show(item, manifest);
+    expect(p.inSession).toBe(false);
+  });
+});
+
 describe('the turn (6.4)', () => {
   it('keeps the drawing, the session and its letters when the same map comes round', async () => {
     const p = await page();

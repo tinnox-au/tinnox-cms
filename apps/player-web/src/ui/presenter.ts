@@ -68,7 +68,10 @@ export interface PresenterWeb {
   readonly readyLimitMs?: number;
 }
 
-/** How long a map's turn waits for the device to say whether its image takes touches. */
+/**
+ * How long a map's turn waits for the device to say whether its image takes touches. After it the
+ * last answer stands, so that a slow supervisor ends nobody's session.
+ */
 const TOUCH_ANSWER_LIMIT_MS = 1_000;
 
 /**
@@ -245,6 +248,8 @@ export class DomPresenter implements Presenter {
   readonly #maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> | null;
   /** Null in a test that takes no touch: every map is then the resting view. */
   readonly #kiosk: PresenterKiosk | null;
+  /** The device's last answer about touch; false before the first. */
+  #takesTouch = false;
 
   constructor(
     stage: DomStage,
@@ -915,7 +920,8 @@ export class DomPresenter implements Presenter {
   /**
    * The item's touch settings when a visitor may use it by touch here, as far as can be told
    * before it is laid out; else null (section 6.3, conditions 1 to 3). On a device the image must
-   * say so, and until it has the answer is no: the next turn asks again.
+   * say so, and until it has the answer is no: the next turn asks again. An image does not change
+   * while it runs, so an answer that is late leaves the last one standing.
    */
   async #touchOf(
     item: ManifestWayfindingItem,
@@ -927,12 +933,11 @@ export class DomPresenter implements Presenter {
       ({ from, count }) => count === 1 && manifest.assets[from] === item,
     );
     if (!alone) return null;
-    let takesTouch = false;
     const asked = this.#web.platform.features(signal).then(({ touch }) => {
-      takesTouch = touch === true;
+      this.#takesTouch = touch === true;
     });
     await within(asked, TOUCH_ANSWER_LIMIT_MS, signal);
-    return takesTouch ? item.touch : null;
+    return this.#takesTouch ? item.touch : null;
   }
 
   async #kioskOf(

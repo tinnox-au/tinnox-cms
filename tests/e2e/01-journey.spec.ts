@@ -726,8 +726,10 @@ test('[B6][F6] revoking the player stops its access; it shows the unregistered s
   // A reload stays unregistered; only the reset leaves this screen.
   await player.reload();
   await expect(player.getByTestId('revoked-title')).toBeVisible({ timeout: 30_000 });
-  // The button asks a second time (docs/wayfinding-kiosk-design.md, K10).
+  // The button asks a second time (docs/wayfinding-kiosk-design.md, K10), and a press within a
+  // second of the first is a double-click.
   await player.getByTestId('reset-player').click();
+  await player.waitForTimeout(1_100);
   await player.getByTestId('reset-player').click();
   const newCode = await pairingCode(player);
   expect(newCode).toHaveLength(8);

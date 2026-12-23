@@ -96,7 +96,7 @@ interface Opened {
   }>;
 }
 
-type Screen = 'plain' | 'starting' | 'pairing' | 'map';
+type Screen = 'plain' | 'unscripted' | 'starting' | 'pairing' | 'map';
 
 async function open(screen: Screen): Promise<Opened> {
   context = await browser.newContext({ viewport: PANEL, screen: PANEL, hasTouch: true });
@@ -169,6 +169,8 @@ async function open(screen: Screen): Promise<Opened> {
       return json({});
     }
     const path = url.pathname === '/' ? '/index.html' : url.pathname;
+    // Before the first script: it has not come yet.
+    if (screen === 'unscripted' && path.endsWith('.js')) return;
     const file = bundle.get(path);
     return file === undefined
       ? route.fulfill({ status: 404 })
@@ -192,7 +194,10 @@ async function open(screen: Screen): Promise<Opened> {
   });
   // An entry to go back to: a swipe or a mouse's back button that worked would land on it.
   await page.goto(`${ORIGIN}/before`);
-  await page.goto(`${ORIGIN}${screen === 'plain' ? '/plain' : '/'}`);
+  await page.goto(`${ORIGIN}${screen === 'plain' ? '/plain' : '/'}`, {
+    waitUntil: screen === 'unscripted' ? 'commit' : 'load',
+  });
+  if (screen === 'unscripted') await page.locator('#stage').waitFor({ state: 'attached' });
   if (screen === 'starting') await page.getByText('Starting').waitFor();
   if (screen === 'pairing') await page.getByTestId('pairing-code').waitFor();
   if (screen === 'map') await page.getByText('You are here').waitFor();
@@ -215,25 +220,64 @@ async function open(screen: Screen): Promise<Opened> {
 
 const CENTRE = { x: 540, y: 900 };
 
+type Point = readonly [x: number, y: number];
+
+/**
+ * Fingers that go down together, move and come up, each from one point to another. As touch
+ * points: Chromium on Linux does nothing for `Input.synthesizePinchGesture`.
+ */
+async function fingers(
+  { page, cdp }: Pick<Opened, 'page' | 'cdp'>,
+  ...paths: readonly (readonly [from: Point, to: Point])[]
+): Promise<void> {
+  const steps = 12;
+  for (let step = 0; step <= steps; step += 1) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: step === 0 ? 'touchStart' : 'touchMove',
+      touchPoints: paths.map(([from, to], id) => ({
+        x: from[0] + ((to[0] - from[0]) * step) / steps,
+        y: from[1] + ((to[1] - from[1]) * step) / steps,
+        id,
+      })),
+    });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(100);
+}
+
+const pinch = (at: Pick<Opened, 'page' | 'cdp'>): Promise<void> =>
+  fingers(
+    at,
+    [
+      [540, 800],
+      [540, 500],
+    ],
+    [
+      [540, 1000],
+      [540, 1300],
+    ],
+  );
+
 /** Every gesture of S6, one after the other. */
 async function gestures({ page, cdp }: Opened): Promise<void> {
   // A finger in from each edge.
-  for (const [x, y, xDistance, yDistance] of [
-    [2, 900, 700, 0],
-    [1078, 900, -700, 0],
-    [540, 2, 0, 900],
-    [540, 1918, 0, -900],
-  ] as const) {
-    await cdp.send('Input.synthesizeScrollGesture', {
-      x,
-      y,
-      xDistance,
-      yDistance,
-      speed: 4_000,
-      gestureSourceType: 'touch',
-      preventFling: true,
-    });
-  }
+  await fingers({ page, cdp }, [
+    [2, 900],
+    [702, 900],
+  ]);
+  await fingers({ page, cdp }, [
+    [1078, 900],
+    [378, 900],
+  ]);
+  await fingers({ page, cdp }, [
+    [540, 2],
+    [540, 902],
+  ]);
+  await fingers({ page, cdp }, [
+    [540, 1918],
+    [540, 1018],
+  ]);
   // A long press.
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [CENTRE] });
   await page.waitForTimeout(900);
@@ -250,13 +294,7 @@ async function gestures({ page, cdp }: Opened): Promise<void> {
   await page.mouse.wheel(0, -300);
   await page.keyboard.up('Control');
   // A pinch, last: where it works, every place on the page is another one after it.
-  await cdp.send('Input.synthesizePinchGesture', {
-    ...CENTRE,
-    scaleFactor: 2.5,
-    relativeSpeed: 2_000,
-    gestureSourceType: 'touch',
-  });
-  await page.waitForTimeout(100);
+  await pinch({ page, cdp });
 }
 
 describe('the escape fixture (section 9 of the note, lines 19, 20 and 39)', () => {
@@ -299,6 +337,12 @@ describe('the escape fixture (section 9 of the note, lines 19, 20 and 39)', () =
 describe('gestures', () => {
   it('do what they do on a page without the rules', async () => {
     const at = await open('plain');
+    // By finger alone, before the wheel has its turn.
+    await fingers(at, [
+      [540, 1500],
+      [540, 700],
+    ]);
+    expect((await at.state()).scrolled).toBeGreaterThan(0);
     await gestures(at);
     const after = await at.state();
     expect(after.scale).toBeGreaterThan(1.5);
@@ -324,6 +368,12 @@ describe('gestures', () => {
     },
     15_000,
   );
+
+  it('a pinch before the device’s first script changes nothing', async () => {
+    const at = await open('unscripted');
+    await pinch(at);
+    expect((await at.state()).scale).toBe(1);
+  }, 15_000);
 
   it('leave the kiosk to a finger: a touch opens the search, and a place its route', async () => {
     const { page } = await open('map');

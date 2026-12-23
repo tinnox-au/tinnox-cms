@@ -2482,7 +2482,10 @@ const fileOpsPatterns = () => [
 // visitor's touch session on a map, which hold what a visitor typed and chose. They have no way
 // out: the driver imports only types of the contracts and the domain; the domain and the renderer
 // import no transport, store or error log in any file (their own facets and globals); and none of
-// them writes to the console. A new module that is given a session's state or its view is added.
+// them writes to the console, loads a module with import(), or names a store, a transport or the
+// global object (KIOSK_GLOBALS, NO_KIOSK_WAY_OUT). Only the drawing names the document, and of it
+// neither the cookie nor what outlives the drawing. A new module that is given a session's state
+// or its view is added.
 // Not seen: a value handed on through a callback, which the two-run test holds
 // (apps/player-web/src/kiosk-two-runs.browser.test.ts).
 const KIOSK_DRIVER = 'apps/player-web/src/core/kiosk.ts';
@@ -2493,6 +2496,22 @@ const KIOSK_SESSION_FILES = [
 ];
 const KIOSK_SESSION_MESSAGE =
   "A visitor's touch session leaves nothing behind (docs/wayfinding-kiosk-design.md, section 8.10): what was typed or chosen reaches no request, store, log or error.";
+const KIOSK_GLOBALS = [
+  ...noRawTransport().globals,
+  ...[
+    ...['indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker'],
+    ...['Image', 'Audio', 'reportError', 'postMessage', 'navigator', 'location', 'history'],
+    ...['globalThis', 'window', 'self', 'process'],
+  ].map((name) => ({ name, message: KIOSK_SESSION_MESSAGE })),
+];
+const NO_KIOSK_WAY_OUT = [
+  { selector: 'ImportExpression', message: KIOSK_SESSION_MESSAGE },
+  {
+    selector:
+      "MemberExpression[object.name='document']:matches([property.name=/^(cookie|title|body|head|documentElement|defaultView)$/], [property.value=/^(cookie|title|body|head|documentElement|defaultView)$/]), VariableDeclarator[init.name='document'] > ObjectPattern",
+    message: KIOSK_SESSION_MESSAGE,
+  },
+];
 
 // Extra patterns for a subset of the files: each facet adds its patterns (or the patterns it
 // gives for the workspace) to the workspace's own, and its `paths`, if any.
@@ -2647,6 +2666,11 @@ const IMPORT_FACETS = [
       {
         regex: '^(?!@tinnox/(contracts|domain)$)',
         message: `${KIOSK_SESSION_MESSAGE} The driver imports only @tinnox/contracts and @tinnox/domain; the page passes it the clock, the drawing and onFault, which is told nothing.`,
+      },
+      {
+        regex: '^@tinnox/(contracts|domain)$',
+        allowTypeImports: true,
+        message: `${KIOSK_SESSION_MESSAGE} The driver takes only types: write \`import type { ... }\`.`,
       },
     ],
   },
@@ -3531,6 +3555,32 @@ export default tseslint.config(
       'no-restricted-syntax': ['error', ...PRODUCT_SYNTAX, ...NO_MAPLIBRE_SINKS],
     },
   },
+  // CMS-118: a visitor's session (KIOSK_SESSION_FILES). Each file keeps its own list; the driver
+  // and the engine also name no document.
+  ...[
+    { files: [KIOSK_DRIVER], syntax: PLAYER_SYNTAX, globals: ['document'] },
+    {
+      files: ['packages/domain/src/wayfinding-*.ts'],
+      syntax: PRODUCT_SYNTAX,
+      globals: ['document'],
+    },
+    { files: ['packages/app-render/src/wayfinding*.ts'], syntax: PRODUCT_SYNTAX, globals: [] },
+  ].map(({ files, syntax, globals: names }) => ({
+    files,
+    ignores: TEST_FILES,
+    rules: {
+      'no-restricted-syntax': ['error', ...syntax, ...NO_KIOSK_WAY_OUT],
+      'no-restricted-globals': [
+        'error',
+        {
+          globals: [
+            ...KIOSK_GLOBALS,
+            ...names.map((name) => ({ name, message: KIOSK_SESSION_MESSAGE })),
+          ],
+        },
+      ],
+    },
+  })),
   {
     // EAX-07, D24: patchOf makes the ChangedFields here. The rest of the portal list is unchanged
     // for it.

@@ -56,9 +56,14 @@ export class KioskDriver {
       const routes = action.kind === 'place' || action.kind === 'avoid_steps';
       if (atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;
       if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;
-      this.#actedAtMs = atMs;
-      if (routes) this.#routedAtMs = atMs;
-      this.#step({ kind: 'act', action, atMs });
+      try {
+        this.#step({ kind: 'act', action, atMs });
+      } finally {
+        // Counted from the end of the work: a tap that waited behind a route was meant for the
+        // screen before it.
+        this.#actedAtMs = this.#deps.clock.now();
+        if (routes) this.#routedAtMs = this.#actedAtMs;
+      }
     });
   }
 

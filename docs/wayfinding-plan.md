@@ -1359,9 +1359,9 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 
 - **S1, S2** (`wayfinding-kiosk.test.ts`, `.property.test.ts`): every transition, the idle rule and the cap; any sequence of actions, foreign ones included, returns to rest, never throws, and gives a code only at the pushed link's own address.
 - **S3** (`core/kiosk.test.ts`): the driver on a made clock: late ticks, a device that slept, faults in the engine, the drawing and the report.
-- **S4** (`kiosk-two-runs.browser.test.ts`): the whole player, with and without a visitor, for five endings on both builds. Every request with its body and time, every store write and every console line are the same, but for the one fixed entry after a fault. Four planted leaks each fail it.
-- **S6** (`kiosk-gestures.process.test.ts`): the built device player, on its first screen, the pairing screen and the map. A pinch, a swipe from each edge, a long press, a mouse's other buttons and Ctrl with the wheel change nothing. The same gestures on a page without the rules zoom, scroll and select, and without the first-script rules the test fails.
-- **S7** (`page-surface.test.ts`, `scripts/lib/kiosk-session-lint.test.ts`): no source of the player or the renderer makes an element or a call of section 8.4, but the framed web page and the one reload; the session's modules import no transport, store or log and write no console line. The scan reads the sources of both packages, so the renderer's own build check needed no second list.
+- **S4** (`kiosk-two-runs.browser.test.ts`): the whole player, with and without a visitor, for every ending on both builds (the storage lost on the browser's only). Every request with its body and time, every store write and every console line are the same, but for the one fixed entry after a fault; so are the whole document and the names of the globals afterwards.
+- **S6** (`kiosk-gestures.process.test.ts`): the built device player, on its first screen, the pairing screen and the map. A pinch, a swipe from each edge, a long press, a mouse's other buttons and Ctrl with the wheel change nothing. The same gestures on a page without the rules zoom, scroll and select, and without the first-script rules the test fails. A pinch before the first script changes nothing either.
+- **S7** (`page-surface.test.ts`, `scripts/lib/kiosk-session-lint.test.ts`): no source of the player or the renderer makes an element or a call of section 8.4, but the framed web page and the one reload; the session's modules import no transport, store or log, load no module with `import()`, name no store, transport or global object, and write no console line. The scan reads the sources of both packages, so the renderer's own build check needed no second list.
 - **The escape fixture** for step 4.5: `tests/fixtures/web-pages/pages/escape.html`.
 
 **What the note left open, and what was done.**
@@ -1371,13 +1371,26 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 - **Under the warning** only "Done" and "I am still here" do what they say; any other touch closes the warning. At the cap those two are all that close it.
 - **A device that slept** through the warning (20 seconds late or more) goes to rest without showing it.
 - **Two walking times** show only where their minutes differ by two or more.
-- **`touch-1`** is asked at every turn, for one second at most; without a yes the map rests until the next turn. A yes is `true` and nothing else.
+- **`touch-1`** is asked at every turn, for one second at most; before the first answer the map rests. An answer that is late leaves the last one standing. A yes is `true` and nothing else.
 - **The same map pushed again** with the same settings keeps the session. Any change of the map, its settings, its place on the panel or `touch` ends it.
 - **A fault's report** waits for the next ordinary heartbeat, since one sent at once would tell the time of a visit.
-- **"Reset this player" asks twice on every build**, not only on a touch image, so there is one behaviour to test.
+- **"Reset this player" asks twice on every build**, not only on a touch image, so there is one behaviour to test. Presses less than a second apart are one press.
+- **The limits of I8 count from the end of the work**, so a tap that waited behind a route does nothing to the screen that follows.
 - **The stage is hidden from assistive technology** except while it holds a kiosk's controls. That names the buttons for a keyboard or a reader; it does not make the kiosk usable without sight (K11).
 
 **Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. The S4 run of the device build is given manifest version 7 by the test, since a device takes it only from release 0.11.0. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+**Security review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6038baa9, by reading, by running the unit and component tests and by planting faults in a copy. No Critical or High; one Medium (the checks passed planted leaks) and five Lows, fixed. Held: the ways out, the endings, the code's address, floods and faults. Unverified: anything on a device or a panel.
+
+The five leaks, each planted again in the driver, which sent the typed letters:
+
+| Planted | Lint | S4 |
+|---|---|---|
+| `indexedDB.open` | caught | caught |
+| `document.body.dataset` | caught | caught |
+| `caches.open`, then `put` | caught | caught |
+| `Object.assign(globalThis, …)` | caught | caught, in the first run only: the name stays |
+| `import('../platform/api.ts')` | caught | not seen while nothing is sent; a request it made would be |
 
 **Not verified.** Nothing ran on a device, on the image's Chromium and compositor, or under a finger: steps 4.5 and 4.8.
 
