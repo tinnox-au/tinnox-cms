@@ -33,9 +33,13 @@ export const SCREENS_KEEP_NOTE =
 export const APP_MAP_GONE =
   'This app’s map was withdrawn or deleted, so the app cannot be changed, its name and description too, until it names a published map. Choose one below.';
 
-/** The sentence of a screen with no map published yet: nothing to choose from. */
+/**
+ * The sentence of a form with no map published yet: nothing to choose from. The form is for
+ * `content.write` and publishing for an Admin or Owner (W4), so it says who publishes and gives
+ * no instruction.
+ */
 export const NO_PUBLISHED_MAPS =
-  'None of your maps is published yet. Import and publish a map first, then come back.';
+  'None of your maps is published yet. A Wayfinding app shows a published map: once a map is imported, an Admin or Owner publishes it on the map’s page.';
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${String(n)} ${n === 1 ? one : many}`;

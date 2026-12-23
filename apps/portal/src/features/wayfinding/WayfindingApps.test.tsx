@@ -770,6 +770,16 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
     expect(words.query()?.textContent).not.toContain('Choose a place');
   });
 
+  it('tells an Editor with no published map who publishes one, not to publish it', async () => {
+    api.listWayfindingMaps.mockResolvedValue([WITHDRAWN]);
+    const { dialog } = await openAdd('editor');
+    const field = dialog.getByTestId('wayfinding-app-map-field');
+    await shows(field, 'None of your maps is published yet.');
+    // Publishing is for an Admin or Owner (W4): an Editor is told the fact, no instruction.
+    await shows(field, 'an Admin or Owner publishes it on the map’s page.');
+    expect(field.query()?.textContent).not.toContain('publish a map first');
+  });
+
   it('reads places that could not be read again from the dialog, and keeps what was typed', async () => {
     const { dialog } = await openAdd();
     await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
