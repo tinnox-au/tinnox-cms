@@ -259,6 +259,43 @@ async function gestures({ page, cdp }: Opened): Promise<void> {
   await page.waitForTimeout(100);
 }
 
+describe('the escape fixture (section 9 of the note, lines 19, 20 and 39)', () => {
+  it('is one small file with one of each of the eight things, each of which does something', async () => {
+    const file = join(APP_DIR, '../../tests/fixtures/web-pages/pages/escape.html');
+    const html = await readFile(file, 'utf8');
+    expect(html.length).toBeLessThan(64 * 1024);
+    context = await browser.newContext({ viewport: PANEL, hasTouch: true });
+    const page = await context.newPage();
+    const seen: string[] = [];
+    context.on('page', (opened) => {
+      seen.push('page');
+      void opened.close();
+    });
+    page.on('dialog', (dialog) => {
+      seen.push('dialog');
+      void dialog.dismiss();
+    });
+    page.on('download', () => seen.push('download'));
+    page.on('filechooser', () => seen.push('file'));
+    page.on('request', (request) => {
+      if (!/^(about|data):/.test(request.url())) seen.push(request.url());
+    });
+    await page.setContent(html);
+    await page.evaluate(() => {
+      globalThis.print = () => document.body.setAttribute('data-printed', '');
+    });
+    const things = page.locator('[data-thing]');
+    expect(await things.count()).toBe(8);
+    for (let at = 0; at < 8; at += 1) {
+      await things.nth(at).tap();
+      await page.waitForTimeout(100);
+    }
+    expect(seen.sort()).toEqual(['dialog', 'download', 'file', 'page', 'page']);
+    expect(await page.locator('body').getAttribute('data-printed')).toBe('');
+    await page.getByText('permission: refused').waitFor();
+  }, 15_000);
+});
+
 describe('gestures', () => {
   it('do what they do on a page without the rules', async () => {
     const at = await open('plain');
