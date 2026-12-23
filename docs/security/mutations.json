@@ -7206,8 +7206,8 @@
       "edits": [
         {
           "file": "packages/domain/src/wayfinding-kiosk.ts",
-          "find": "                  route.avoidSteps,\n                ),",
-          "replace": "                  false,\n                ),"
+          "find": "to.ref, route.avoidSteps),",
+          "replace": "to.ref, false),"
         }
       ],
       "tests": [
@@ -7217,7 +7217,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "0d5319b3fd4855424ddbd028cb84de33ef161da3c5b27dc6f0e0d4b6b05beb1f"
+      "digest": "d01645571a052776eb5f9fcfe990d245369503b2dd03722d7b1b106e28e29a47"
     },
     {
       "id": "kiosk-code-address-written",

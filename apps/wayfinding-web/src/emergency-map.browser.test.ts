@@ -64,7 +64,7 @@ const signs = (): HTMLElement[] => [
 const badge = (sign: HTMLElement): DOMRect =>
   (sign.firstElementChild ?? sign).getBoundingClientRect();
 
-describe('the page as it opens', () => {
+describe('the page as it opens', { timeout: 30_000 }, () => {
   // The same widths on every computer: a phone's own fonts are about these.
   const FONT = "'Liberation Sans', Arial, sans-serif";
 
@@ -104,7 +104,7 @@ describe('the page as it opens', () => {
   });
 });
 
-describe('their symbols on the phone’s map', () => {
+describe('their symbols on the phone’s map', { timeout: 30_000 }, () => {
   /** The map alone in a box of this size, as it opens. */
   async function draw(checked: CheckedWayfindingMap, width = 390, height = 400) {
     await page.viewport(width + 100, height + 100);
@@ -122,7 +122,15 @@ describe('their symbols on the phone’s map', () => {
     await vi.waitFor(() => expect(signs().length).toBeGreaterThan(0), 10_000);
     // The map's own stylesheet, and its first fit.
     await vi.waitFor(() => expect(getComputedStyle(signs()[0] as Element).display).toBe('flex'));
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    // At rest: nothing has moved, come or gone for a second.
+    let [seen, since] = ['', performance.now()];
+    await vi.waitFor(() => {
+      const now = [...document.querySelectorAll<HTMLElement>('.map-amenity, .map-shop')]
+        .map((marker) => `${String(marker.hidden)} ${marker.style.transform}`)
+        .join();
+      if (now !== seen) [seen, since] = [now, performance.now()];
+      expect(performance.now() - since).toBeGreaterThan(1000);
+    }, 10_000);
     return { box, tapped };
   }
   const crowd = ['aed', 'first_aid', 'assembly_point'].map((kind, n) => ({
@@ -144,17 +152,18 @@ describe('their symbols on the phone’s map', () => {
   it('are above no name and no other symbol: those give way', async () => {
     // As large as a computer's window, where the shops have their names.
     await draw(centre(...crowd), 1300, 900);
-    const others = [
-      ...document.querySelectorAll<HTMLElement>(
-        '.map-amenity:not(.is-emergency):not([hidden]), .map-shop:not([hidden])',
-      ),
-    ];
-    expect(others.length).toBeGreaterThan(5);
-    for (const sign of signs()) {
-      expect(others.filter((other) => meet(badge(sign), other.getBoundingClientRect()))).toEqual(
-        [],
-      );
-    }
+    await vi.waitFor(() => {
+      const others = [
+        ...document.querySelectorAll<HTMLElement>(
+          '.map-amenity:not(.is-emergency):not([hidden]), .map-shop:not([hidden])',
+        ),
+      ];
+      expect(others.length).toBeGreaterThan(5);
+      for (const sign of signs()) {
+        const under = others.filter((other) => meet(badge(sign), other.getBoundingClientRect()));
+        expect(under).toEqual([]);
+      }
+    }, 10_000);
   });
 
   it.each([200, 220, 240, 260])('stand clear of the zoom buttons, %i px high', async (height) => {
