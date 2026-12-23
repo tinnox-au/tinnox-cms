@@ -28,6 +28,7 @@ import {
 import { sql, type OrgReadTx } from '@tinnox/db';
 import type { WayfindingAppRecord } from '@tinnox/domain';
 import type { LockOn } from './publishing.ts';
+import { publicPlaces } from './wayfinding-places.ts';
 import { wayfindingSwitchedOn } from './wayfinding-switch.ts';
 
 const FOR_SHARE = sql`FOR SHARE`;
@@ -91,31 +92,19 @@ export async function loadWayfindingAppRecords<T extends OrgReadTx>(
   const linkById = new Map(links.map((link) => [link.id, link]));
 
   // The places the apps stand at, one read per version: the public document is parsed in the
-  // database once, however many apps stand on that map. References are ASCII, so `lower` is
-  // `wayfindingRefKey`; the answer is the reference as the document spells it.
-  const wanted = new Map<string, Set<string>>();
+  // database once, however many apps stand on that map.
+  const wanted = new Map<string, string[]>();
   for (const { settings } of apps) {
     const versionId = versionOfMap.get(settings.mapId) ?? null;
     if (versionId === null || !versionById.has(versionId)) continue;
-    const keys = wanted.get(versionId) ?? new Set<string>();
-    keys.add(settings.hereRef.toLowerCase());
-    wanted.set(versionId, keys);
+    wanted.set(versionId, [...(wanted.get(versionId) ?? []), settings.hereRef]);
   }
-  const places = new Map<string, string>();
-  for (const [versionId, keys] of wanted) {
-    const found = await tx.query<{ ref: string }>(
-      `SELECT f -> 'properties' ->> 'ref' AS ref
-       FROM wayfinding_map_version v
-       CROSS JOIN LATERAL jsonb_array_elements(
-         convert_from(v.public_document, 'UTF8')::jsonb -> 'places' -> 'features') f
-       WHERE v.id = $1 AND v.org_id = app_org_id()
-         AND lower(f -> 'properties' ->> 'ref') = ANY($2::text[])`,
-      [versionId, [...keys]],
-    );
-    for (const { ref } of found.rows) places.set(`${versionId} ${ref.toLowerCase()}`, ref);
+  const places = new Map<string, (ref: string) => string | null>();
+  for (const [versionId, refs] of wanted) {
+    places.set(versionId, await publicPlaces(tx, versionId, refs));
   }
   const placeOf = (versionId: string, hereRef: string): string | null =>
-    places.get(`${versionId} ${hereRef.toLowerCase()}`) ?? null;
+    places.get(versionId)?.(hereRef) ?? null;
 
   const records: WayfindingAppRecord[] = [];
   for (const { id, settings } of apps) {

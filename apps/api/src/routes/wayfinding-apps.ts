@@ -49,6 +49,7 @@ import {
   wayfindingAppSettingsOf,
   type WayfindingAppRow,
 } from '../wayfinding-app-rows.ts';
+import { publicPlaces } from '../wayfinding-places.ts';
 import { requireSwitchedOn } from '../wayfinding-switch.ts';
 
 const APP = 'The Wayfinding app';
@@ -90,19 +91,8 @@ async function requireFit(
     // No such map here, a deleted one, or one with nothing published: one answer for all.
     throw refused({ path: 'mapId', message: 'Choose one of your maps that is published.' });
   }
-  // References are ASCII, so `lower` is `wayfindingRefKey` (as a link's starting place is read).
-  const place = await tx.query<{ ref: string }>(
-    `SELECT f -> 'properties' ->> 'ref' AS ref
-     FROM wayfinding_map_version v
-     CROSS JOIN LATERAL jsonb_array_elements(
-       convert_from(v.public_document, 'UTF8')::jsonb -> 'places' -> 'features') f
-     WHERE v.id = $1 AND v.org_id = app_org_id()
-       AND lower(f -> 'properties' ->> 'ref') = lower($2)
-     LIMIT 1`,
-    [versionId, settings.hereRef],
-  );
-  const hereRef = place.rows[0]?.ref;
-  if (hereRef === undefined) {
+  const hereRef = (await publicPlaces(tx, versionId, [settings.hereRef]))(settings.hereRef);
+  if (hereRef === null) {
     throw refused({
       path: 'hereRef',
       message: 'Choose a place visitors can see on the published map.',
