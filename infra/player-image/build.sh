@@ -12,6 +12,9 @@
 # TINNOX_HOSTNAME sets the host name (default tinnox-player).
 # TINNOX_WIFI_SAE=on (test build only) leaves the Wi-Fi driver its default, WPA3 included, as on the
 #        field build, for the bench run of the Wi-Fi recovery (README.md 15.3); default off.
+# TINNOX_TOUCH=on makes a touch kiosk's image (README.md 21): no web pages in a window or a frame;
+#        TINNOX_TOUCH=bench (test build only) also makes the page take touches, for the bench test of
+#        a touch panel; default off. Either goes to out/<variant>-touch/ as tinnox-player-<variant>-touch.
 # Both builds carry the launcher, the trust files and the factory release (README.md section 19):
 # the release tool (scripts/player-release) builds the factory release for tinnox.api_origin in
 # recipe/config/tinnox-common.yaml and TINNOX_FILE_HOST (required: the https base its supervisor
@@ -21,7 +24,7 @@
 # done at the repository root. The image's own Node, the official arm64 build pinned in
 # recipe/layer/tinnox-supervisor.d/node.pin, is downloaded from nodejs.org into out/.downloads.
 #
-# The image and what describes it go to out/<variant>/ here, which git ignores. rpi-image-gen's
+# The image and what describes it go to out/<variant>/ here (or out/<variant>-touch/), which git ignores. rpi-image-gen's
 # host tools stay in the Docker volume tinnox-player-image-work (`docker volume rm` frees it).
 # Runs on macOS's own bash 3.2 and needs Docker, and Node with the repository's node_modules for
 # the release tool; it never asks for sudo.
@@ -49,10 +52,33 @@ fi
 # The repository commit the recipe came from, marked -dirty when the working tree differs.
 version=$(git -C "$here" describe --always --dirty --abbrev=12 2>/dev/null || date -u +%Y%m%d%H%M%S)
 
-out="$here/out/$variant"
+# A touch kiosk's image (README.md 21): its switches, and a name and a directory of its own, so
+# that it is never taken for the ordinary image of its variant.
+touch=${TINNOX_TOUCH:-off}
+name=$variant
+touch_overrides=''
+case $variant:$touch in
+  test:off | field:off) ;;
+  test:on | field:on | test:bench)
+    name=$variant-touch
+    touch_overrides=" IGconf_image_name=tinnox-player-$name IGconf_tinnox_touch=y IGconf_tinnox_web_window=n IGconf_tinnox_web_frame=n"
+    if [ "$touch" = bench ]; then
+      touch_overrides="$touch_overrides IGconf_tinnox_touch_bench=y"
+      echo "build.sh: TINNOX_TOUCH=bench: a touch image for the bench only; the page takes touches"
+    else
+      echo "build.sh: TINNOX_TOUCH=on: a touch image; it does not list touch-1, so the page takes no touch yet"
+    fi
+    ;;
+  *)
+    echo "build.sh: TINNOX_TOUCH must be off, on or bench, and bench only for the test build" >&2
+    exit 64
+    ;;
+esac
+
+out="$here/out/$name"
 # The build writes here and is moved to $out only when it succeeded, so a failed build keeps
 # the last good image.
-staging="$here/out/.$variant.new"
+staging="$here/out/.$name.new"
 container="tinnox-player-image-$variant-$$"
 mkdir -p "$here/out"
 # What the container reads from the Mac: the public key and the Wi-Fi file, copied here so
@@ -79,7 +105,7 @@ trap cleanup EXIT
 trap 'echo "build.sh: interrupted" >&2; exit 130' INT
 trap 'exit 143' TERM
 
-overrides="IGconf_artefact_version=$version IGconf_device_hostname=$hostname"
+overrides="IGconf_artefact_version=$version IGconf_device_hostname=$hostname$touch_overrides"
 if [ "$variant" = test ]; then
   key=${TINNOX_SSH_PUBKEY:-}
   if [ -z "$key" ] || [ ! -f "$key" ]; then
@@ -222,7 +248,7 @@ docker build --quiet --tag "$builder" - < "$here/Dockerfile" > /dev/null
 
 rm -rf "$staging"
 mkdir -p "$staging"
-echo "build.sh: building the $variant image $version"
+echo "build.sh: building the $name image $version"
 # In the background with `wait`, so that Ctrl+C runs the cleanup at once: bash runs a trap
 # only after its foreground command ends, and the container ignores the interrupt.
 ran=yes

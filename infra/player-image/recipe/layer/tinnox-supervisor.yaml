@@ -83,6 +83,27 @@
 # X-Env-Var-web_frame-Required: n
 # X-Env-Var-web_frame-Valid: bool
 # X-Env-Var-web_frame-Set: y
+#
+# X-Env-Var-touch: n
+# X-Env-Var-touch-Desc: A touch kiosk's image (CMS-118, README.md section
+#  21): no web pages in a window or a frame, so the kiosk browser opens
+#  nothing but the player. Needs web_window n, web_frame n, url_allowlist y
+#  and kiosk_keys n; build.sh sets the first two with it (TINNOX_TOUCH).
+#  By itself it does not make the page take touches: the image lists touch-1
+#  only when its lockdown for touch is known and held (step 4.6), and until
+#  then only with touch_bench.
+# X-Env-Var-touch-Required: n
+# X-Env-Var-touch-Valid: bool
+# X-Env-Var-touch-Set: y
+#
+# X-Env-Var-touch_bench: n
+# X-Env-Var-touch_bench-Desc: For the bench test of a touch panel (step 4.5,
+#  README.md section 21): the image lists touch-1, so the page takes
+#  touches, although nobody has yet shown which gestures Chromium keeps for
+#  itself. Test build only, with touch y; the field build refuses it.
+# X-Env-Var-touch_bench-Required: n
+# X-Env-Var-touch_bench-Valid: bool
+# X-Env-Var-touch_bench-Set: y
 # METAEND
 ---
 mmdebstrap:
