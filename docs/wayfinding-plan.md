@@ -1388,4 +1388,4 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 
 **Not verified.** Nothing here ran on a device.
 
-**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and is checked by the directing session.
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and was checked by the directing session, by reading, at 79bbc35b: no finding.
