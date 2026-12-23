@@ -1664,6 +1664,255 @@ function freeze(draft: Draft): WayfindingStepV2 {
 }
 
 /**
+ * Names a stretch of leg `legIndex` never walks to and a turn is never "at": the start's own (it
+ * is where the route set off) and the connectors either side (taken just now, or named as the
+ * target).
+ */
+function namesToAvoid(route: WayfindingRouteV2, legIndex: number): Set<string> {
+  const avoid = new Set<string>();
+  if (route.start.place !== null) avoid.add(heard(route.start.place.name));
+  for (const near of [route.changes[legIndex - 1], route.changes[legIndex]]) {
+    if (near?.name !== null && near?.name !== undefined) avoid.add(heard(near.name));
+  }
+  return avoid;
+}
+
+/** What a leg's last stretch goes to: the connector it leaves by, or the destination. */
+function legTarget(
+  route: WayfindingRouteV2,
+  change: WayfindingRouteChangeV2 | undefined,
+  avoid: ReadonlySet<string>,
+): Target {
+  if (change !== undefined) {
+    const startName = route.start.place === null ? null : heard(route.start.place.name);
+    return change.name !== null && heard(change.name) === startName
+      ? null
+      : { kind: 'connector', change };
+  }
+  const endPlace = route.end.place;
+  return endPlace === null || avoid.has(heard(endPlace.name))
+    ? null
+    : { kind: 'place', ref: endPlace.ref, name: endPlace.name };
+}
+
+/**
+ * The stretches between a leg's start, its turns and its end; the pieces of each found by
+ * walking the pieces once.
+ */
+function stretchesOf(
+  leg: WayfindingRouteLegV2,
+  { line, turns, raw }: LegShape,
+  spans: ReadLeg['spans'],
+  landmarks: readonly (Landmark | null)[],
+  target: Target,
+): Stretch[] {
+  const marks = [0, ...turns.map((turn) => turn.vertex), line.xy.length - 1];
+  const stretches: Stretch[] = [];
+  let piece = 0;
+  for (let k = 0; k + 1 < marks.length; k += 1) {
+    const from = item(marks, k);
+    const to = item(marks, k + 1);
+    const isLast = k + 2 === marks.length;
+    const landmark = isLast ? null : (landmarks[k] ?? null);
+    // The last stretch takes the leg's own length less the rest, so the lengths add up.
+    const distance = (isLast ? leg.lengthM : item(line.along, to)) - item(line.along, from);
+    while (piece < spans.length && item(item(spans, piece), 1) <= from) piece += 1;
+    let name: string | null | undefined;
+    let ref: string | null = null;
+    for (let q = piece; q < spans.length && item(item(spans, q), 0) < to; q += 1) {
+      const current = item(leg.pieces, q);
+      if (name === undefined) {
+        name = current.name;
+        ref = current.ref;
+      } else if (current.name !== name) {
+        name = null;
+      }
+    }
+    let straight = true;
+    for (let n = from + 1; n < to; n += 1) {
+      if (Math.abs(item(raw, n)) >= WAYFINDING_V2_DIRECTIONS.straightBelowDeg) straight = false;
+    }
+    stretches.push({
+      distanceM: Math.max(0, distance),
+      line: line.coordinates.slice(from, to + 1).map((point) => [point[0], point[1]]),
+      path: name === undefined || name === null ? null : { ref, name },
+      target: isLast ? target : landmark === null ? null : { kind: 'landmark', landmark },
+      then: isLast ? null : (turns[k] ?? null),
+      straight,
+    });
+  }
+  return stretches;
+}
+
+/**
+ * Which way to turn on reaching the path, for a start at least `minStretchM` off it: from the
+ * way the start comes to it, and the way the route sets off (up to its first turn or bend). Null
+ * for a start on the path, and for a first leg of no length.
+ */
+function onReachingOf(
+  ctx: Context,
+  { line, turns, raw }: LegShape,
+): { turn: WayfindingTurnV2 | null } | null {
+  const d = WAYFINDING_V2_DIRECTIONS;
+  const { start } = ctx.route;
+  if (!(start.offPathM >= d.minStretchM && line.length > 0)) return null;
+  let firstMark = line.length;
+  for (let n = 1; n < line.xy.length - 1; n += 1) {
+    if (Math.abs(item(raw, n)) >= d.straightBelowDeg) {
+      firstMark = item(line.along, n);
+      break;
+    }
+  }
+  const head = turns[0];
+  if (head !== undefined) firstMark = Math.min(firstMark, item(line.along, head.vertex));
+  const setOff = bearing(item(line.xy, 0), pointAt(line, Math.min(d.lookM, firstMark)));
+  const approach = bearing(toMetres(ctx.frame, start.asked[0], start.asked[1]), item(line.xy, 0));
+  return { turn: sideOnReaching(turnBetween(approach, setOff)) };
+}
+
+/** What every step of one leg starts from. */
+type LegDraft = typeof draftDefaults & Pick<Draft, 'level' | 'leg'>;
+
+/** The first stretch on a level reached by a change of level or a door. */
+function continueStep(ctx: Context, base: LegDraft, first: Stretch, known: boolean): Draft {
+  const s = new Sentence();
+  const said = sayStretch(ctx, s, first, true);
+  s.say('.');
+  return {
+    ...base,
+    kind: 'continue',
+    sentence: s,
+    distanceM: first.distanceM,
+    saidM: said,
+    point: item(first.line, 0),
+    line: first.line,
+    needsMap: !known,
+  };
+}
+
+/** A turn, the landmark beside it, and the stretch after it. */
+function turnStep(
+  ctx: Context,
+  base: LegDraft,
+  turn: LegTurn,
+  landmark: Landmark | null,
+  stretch: Stretch,
+): Draft {
+  const s = new Sentence().say(turnWords(turn, ctx.pathWord));
+  // "Take the third left, counting from straight ahead, and walk …": the clause is closed.
+  if (turn.among !== null && turn.among >= 3 && (landmark !== null || saysStretch(stretch))) {
+    s.say(',');
+  }
+  if (landmark !== null) {
+    s.say(landmark.at ? ' at ' : ' near ').name('landmark', landmark.ref, landmark.name);
+  }
+  if (saysStretch(stretch)) s.say(' and ');
+  const said = sayStretch(ctx, s, stretch, false);
+  s.say('.');
+  return {
+    ...base,
+    kind: 'turn',
+    sentence: s,
+    distanceM: stretch.distanceM,
+    saidM: said,
+    point: item(stretch.line, 0),
+    line: stretch.line,
+    turn: turn.turn,
+    exit: turn.exit,
+    among: turn.among,
+  };
+}
+
+/** A change of level or a door, at the end of leg `index`. */
+function changeStep(
+  ctx: Context,
+  base: LegDraft,
+  change: WayfindingRouteChangeV2,
+  index: number,
+): Draft {
+  const s = new Sentence();
+  sayChange(ctx, s, change);
+  return {
+    ...base,
+    kind: change.kind === 'entrance' ? 'door' : 'change_level',
+    sentence: s,
+    distanceM: change.lengthM,
+    level: change.from,
+    toLevel: change.to,
+    change: index,
+    point: [change.fromPoint[0], change.fromPoint[1]],
+    line: [
+      [change.fromPoint[0], change.fromPoint[1]],
+      [change.toPoint[0], change.toPoint[1]],
+    ],
+  };
+}
+
+/**
+ * The side the destination is on, against the way the route comes in: measured back from the
+ * end over `lookM`, but never further back than the last turn or the last vertex where the line
+ * bends by `straightBelowDeg` or more, so a turn just before the end is not cut across. Null
+ * after a change of level straight to the end (there is no direction to say it from), and for a
+ * destination on the path itself.
+ */
+function arrivalSide(ctx: Context, { line, turns, raw }: LegShape): WayfindingSideV2 | null {
+  const d = WAYFINDING_V2_DIRECTIONS;
+  const { route } = ctx;
+  if (!(line.length > 0)) return null;
+  let lastMark = 0;
+  for (let n = line.xy.length - 2; n >= 1; n -= 1) {
+    if (Math.abs(item(raw, n)) >= d.straightBelowDeg) {
+      lastMark = item(line.along, n);
+      break;
+    }
+  }
+  const tail = turns[turns.length - 1];
+  if (tail !== undefined) lastMark = Math.max(lastMark, item(line.along, tail.vertex));
+  const end = item(line.xy, line.xy.length - 1);
+  const arrivalBearing = bearing(pointAt(line, Math.max(line.length - d.lookM, lastMark)), end);
+  if (!(route.end.offPathM >= d.atPlaceM)) return null;
+  const asked = toMetres(ctx.frame, route.end.asked[0], route.end.asked[1]);
+  const angle = turnBetween(arrivalBearing, bearing(end, asked));
+  const size = Math.abs(angle);
+  return size <= d.aheadDeg
+    ? 'ahead'
+    : size >= 180 - d.aheadDeg
+      ? 'behind'
+      : angle > 0
+        ? 'left'
+        : 'right';
+}
+
+/** The last step: where the destination is, and a landmark beside it. */
+function arriveStep(ctx: Context, side: WayfindingSideV2 | null): Draft {
+  const { end } = ctx.route;
+  const s = new Sentence();
+  const offPathM = sayArrival(ctx, s, side, 'here');
+  const landmark = landmarkNear(
+    ctx,
+    end.level.index,
+    toMetres(ctx.frame, end.point[0], end.point[1]),
+    null,
+    [],
+    new Set(),
+  );
+  if (landmark !== null) s.say(', near ').name('landmark', landmark.ref, landmark.name);
+  s.say('.');
+  return {
+    ...draftDefaults,
+    kind: 'arrive',
+    sentence: s,
+    distanceM: 0,
+    level: end.level,
+    leg: ctx.route.legs.length - 1,
+    point: [end.point[0], end.point[1]],
+    line: [[end.point[0], end.point[1]]],
+    side,
+    offPathM,
+  };
+}
+
+/**
  * The directions for a route of `findWayfindingRouteV2`, given the graph it was found on (for
  * junctions and landmarks): an ordered, frozen list of steps. The route's audience decides what
  * may be named. Throws a TypeError for anything that is not a graph or not shaped as a route,
@@ -1698,9 +1947,6 @@ export function describeWayfindingRouteV2(
     junctionGrids: new Map(),
   };
   checkRoute(ctx);
-  const d = WAYFINDING_V2_DIRECTIONS;
-  const metres = (point: Readonly<WayfindingCoordinate>) => toMetres(ctx.frame, point[0], point[1]);
-  const endPlace = route.end.place;
 
   if (route.changes.length === 0 && route.legs.every((leg) => leg.pieces.length === 0)) {
     return Object.freeze([freeze(aloneStep(ctx))]);
@@ -1710,17 +1956,11 @@ export function describeWayfindingRouteV2(
   let lastLeg: LegShape | null = null;
   route.legs.forEach((leg, legIndex) => {
     const { line, joints, spans } = readLeg(ctx, leg);
-    const { turns, raw } = turnsOf(ctx, line, joints);
-    lastLeg = { line, turns, raw };
+    const shape: LegShape = { line, ...turnsOf(ctx, line, joints) };
+    lastLeg = shape;
+    const { turns } = shape;
     const change = route.changes[legIndex];
-    // Names a stretch never walks to and a turn is never "at": the start's own (it is where the
-    // route set off) and the connectors either side (taken just now, or named as the target).
-    const avoid = new Set<string>();
-    const startName = route.start.place === null ? null : heard(route.start.place.name);
-    if (startName !== null) avoid.add(startName);
-    for (const near of [route.changes[legIndex - 1], change]) {
-      if (near?.name !== null && near?.name !== undefined) avoid.add(heard(near.name));
-    }
+    const avoid = namesToAvoid(route, legIndex);
     const landmarks = turns.map((turn) =>
       landmarkNear(
         ctx,
@@ -1731,57 +1971,8 @@ export function describeWayfindingRouteV2(
         avoid,
       ),
     );
-    const legTarget: Target =
-      change !== undefined
-        ? change.name !== null && heard(change.name) === startName
-          ? null
-          : { kind: 'connector', change }
-        : endPlace === null || avoid.has(heard(endPlace.name))
-          ? null
-          : { kind: 'place', ref: endPlace.ref, name: endPlace.name };
-
-    // The stretches between the leg's start, its turns and its end; the pieces of each found by
-    // walking the pieces once.
-    const marks = [0, ...turns.map((turn) => turn.vertex), line.xy.length - 1];
-    const stretches: Stretch[] = [];
-    let piece = 0;
-    for (let k = 0; k + 1 < marks.length; k += 1) {
-      const from = item(marks, k);
-      const to = item(marks, k + 1);
-      const isLast = k + 2 === marks.length;
-      const landmark = isLast ? null : (landmarks[k] ?? null);
-      const target: Target = isLast
-        ? legTarget
-        : landmark === null
-          ? null
-          : { kind: 'landmark', landmark };
-      // The last stretch takes the leg's own length less the rest, so the lengths add up.
-      const distance = (isLast ? leg.lengthM : item(line.along, to)) - item(line.along, from);
-      while (piece < spans.length && item(item(spans, piece), 1) <= from) piece += 1;
-      let name: string | null | undefined;
-      let ref: string | null = null;
-      for (let q = piece; q < spans.length && item(item(spans, q), 0) < to; q += 1) {
-        const current = item(leg.pieces, q);
-        if (name === undefined) {
-          name = current.name;
-          ref = current.ref;
-        } else if (current.name !== name) {
-          name = null;
-        }
-      }
-      let straight = true;
-      for (let n = from + 1; n < to; n += 1) {
-        if (Math.abs(item(raw, n)) >= d.straightBelowDeg) straight = false;
-      }
-      stretches.push({
-        distanceM: Math.max(0, distance),
-        line: line.coordinates.slice(from, to + 1).map((point) => [point[0], point[1]]),
-        path: name === undefined || name === null ? null : { ref, name },
-        target,
-        then: isLast ? null : (turns[k] ?? null),
-        straight,
-      });
-    }
+    const target = legTarget(route, change, avoid);
+    const stretches = stretchesOf(leg, shape, spans, landmarks, target);
     const first = item(stretches, 0);
     const base = { ...draftDefaults, level: leg.level, leg: legIndex };
     // The way to set off is known from a dead end (one way out), or when the first stretch heads
@@ -1789,25 +1980,8 @@ export function describeWayfindingRouteV2(
     const known = deadEndAt(ctx, leg) || (first.target !== null && first.straight);
 
     if (legIndex === 0) {
-      // Which way to turn on reaching the path: from the way the start comes to it, and the way
-      // the route sets off (up to its first turn or bend).
-      let onReaching: { turn: WayfindingTurnV2 | null } | null = null;
-      if (route.start.offPathM >= d.minStretchM && line.length > 0) {
-        let firstMark = line.length;
-        for (let n = 1; n < line.xy.length - 1; n += 1) {
-          if (Math.abs(item(raw, n)) >= d.straightBelowDeg) {
-            firstMark = item(line.along, n);
-            break;
-          }
-        }
-        const head = turns[0];
-        if (head !== undefined) firstMark = Math.min(firstMark, item(line.along, head.vertex));
-        const setOff = bearing(item(line.xy, 0), pointAt(line, Math.min(d.lookM, firstMark)));
-        const approach = bearing(metres(route.start.asked), item(line.xy, 0));
-        onReaching = { turn: sideOnReaching(turnBetween(approach, setOff)) };
-      }
       drafts.push(
-        startStep(ctx, first, onReaching, known, {
+        startStep(ctx, first, onReachingOf(ctx, shape), known, {
           ...base,
           distanceM: first.distanceM,
           point: [route.start.point[0], route.start.point[1]],
@@ -1816,19 +1990,7 @@ export function describeWayfindingRouteV2(
       );
     } else if (leg.pieces.length > 0) {
       if (saysStretch(first)) {
-        const s = new Sentence();
-        const said = sayStretch(ctx, s, first, true);
-        s.say('.');
-        drafts.push({
-          ...base,
-          kind: 'continue',
-          sentence: s,
-          distanceM: first.distanceM,
-          saidM: said,
-          point: item(first.line, 0),
-          line: first.line,
-          needsMap: !known,
-        });
+        drafts.push(continueStep(ctx, base, first, known));
       } else {
         // Too short to say: the change of level before it carries it.
         const previous = item(drafts, drafts.length - 1);
@@ -1837,107 +1999,11 @@ export function describeWayfindingRouteV2(
       }
     }
     turns.forEach((turn, k) => {
-      const stretch = item(stretches, k + 1);
-      const s = new Sentence().say(turnWords(turn, ctx.pathWord));
-      const landmark = landmarks[k] ?? null;
-      // "Take the third left, counting from straight ahead, and walk …": the clause is closed.
-      if (turn.among !== null && turn.among >= 3 && (landmark !== null || saysStretch(stretch))) {
-        s.say(',');
-      }
-      if (landmark !== null) {
-        s.say(landmark.at ? ' at ' : ' near ').name('landmark', landmark.ref, landmark.name);
-      }
-      if (saysStretch(stretch)) s.say(' and ');
-      const said = sayStretch(ctx, s, stretch, false);
-      s.say('.');
-      drafts.push({
-        ...base,
-        kind: 'turn',
-        sentence: s,
-        distanceM: stretch.distanceM,
-        saidM: said,
-        point: item(stretch.line, 0),
-        line: stretch.line,
-        turn: turn.turn,
-        exit: turn.exit,
-        among: turn.among,
-      });
+      drafts.push(turnStep(ctx, base, turn, landmarks[k] ?? null, item(stretches, k + 1)));
     });
-    if (change !== undefined) {
-      const s = new Sentence();
-      sayChange(ctx, s, change);
-      drafts.push({
-        ...base,
-        kind: change.kind === 'entrance' ? 'door' : 'change_level',
-        sentence: s,
-        distanceM: change.lengthM,
-        level: change.from,
-        toLevel: change.to,
-        change: legIndex,
-        point: [change.fromPoint[0], change.fromPoint[1]],
-        line: [
-          [change.fromPoint[0], change.fromPoint[1]],
-          [change.toPoint[0], change.toPoint[1]],
-        ],
-      });
-    }
+    if (change !== undefined) drafts.push(changeStep(ctx, base, change, legIndex));
   });
-
-  // The arrival. Its side is taken against the way the route comes in: measured back from the
-  // end over `lookM`, but never further back than the last turn or the last vertex where the
-  // line bends by `straightBelowDeg` or more, so a turn just before the end is not cut across.
-  // After a change of level straight to the end, there is no direction to say it from.
   const final = lastLeg as LegShape | null;
-  let side: WayfindingSideV2 | null = null;
-  if (final !== null && final.line.length > 0) {
-    const { line, turns, raw } = final;
-    let lastMark = 0;
-    for (let n = line.xy.length - 2; n >= 1; n -= 1) {
-      if (Math.abs(item(raw, n)) >= d.straightBelowDeg) {
-        lastMark = item(line.along, n);
-        break;
-      }
-    }
-    const tail = turns[turns.length - 1];
-    if (tail !== undefined) lastMark = Math.max(lastMark, item(line.along, tail.vertex));
-    const end = item(line.xy, line.xy.length - 1);
-    const arrivalBearing = bearing(pointAt(line, Math.max(line.length - d.lookM, lastMark)), end);
-    if (route.end.offPathM >= d.atPlaceM) {
-      const angle = turnBetween(arrivalBearing, bearing(end, metres(route.end.asked)));
-      const size = Math.abs(angle);
-      side =
-        size <= d.aheadDeg
-          ? 'ahead'
-          : size >= 180 - d.aheadDeg
-            ? 'behind'
-            : angle > 0
-              ? 'left'
-              : 'right';
-    }
-  }
-  const s = new Sentence();
-  const offPathM = sayArrival(ctx, s, side, 'here');
-  const landmark = landmarkNear(
-    ctx,
-    route.end.level.index,
-    metres(route.end.point),
-    null,
-    [],
-    new Set(),
-  );
-  if (landmark !== null) s.say(', near ').name('landmark', landmark.ref, landmark.name);
-  s.say('.');
-  drafts.push({
-    ...draftDefaults,
-    kind: 'arrive',
-    sentence: s,
-    distanceM: 0,
-    level: route.end.level,
-    leg: route.legs.length - 1,
-    point: [route.end.point[0], route.end.point[1]],
-    line: [[route.end.point[0], route.end.point[1]]],
-    side,
-    offPathM,
-  });
+  drafts.push(arriveStep(ctx, final === null ? null : arrivalSide(ctx, final)));
   return Object.freeze(drafts.map(freeze));
 }
