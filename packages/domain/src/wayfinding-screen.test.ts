@@ -133,7 +133,7 @@ describe('a draft with a map', () => {
     ['facingDegrees', { facingDegrees: 270 }],
     ['categories', { categories: ['food'] }],
     ['categories', { categories: ['services', 'food'] }],
-    ['touch', { touch: { idleSeconds: 60, panelDiagonalMm: null } }],
+    ['touch', { touch: { idleSeconds: 60, panelDiagonalMm: null, panelLowerEdgeMm: null } }],
     ['code', { code: null }],
     ['code', { code: `https://map.example.com/#t=${'B'.repeat(43)}` }],
   ])('offers a push when its %s changed', (field, change) => {
@@ -148,7 +148,7 @@ describe('a draft with a map', () => {
   });
 
   it('carries the touch object into the manifest, and writes no key for a map without one', () => {
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     const written = buildManifest(draftWith([image], { ...MAP, touch }), identity).assets[1];
     expect(written).toEqual({ ...MAP, touch });
     const without = buildManifest(draftWith([image]), identity).assets[1] ?? {};
@@ -165,8 +165,8 @@ describe('a draft with a map', () => {
     ]);
   });
 
-  it('offers a push when touch was switched off, or one of its two facts changed', () => {
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+  it('offers a push when touch was switched off, or one of its three facts changed', () => {
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     const pushed = buildManifest(draftWith([image], { ...MAP, touch }), identity);
     const difference = (map: ResolvedWayfindingItem) =>
       firstDraftManifestDifference(draftWith([image], map), pushed);
@@ -175,6 +175,8 @@ describe('a draft with a map', () => {
     expect(difference(MAP)).toEqual(changed);
     expect(difference({ ...MAP, touch: { ...touch, idleSeconds: 90 } })).toEqual(changed);
     expect(difference({ ...MAP, touch: { ...touch, panelDiagonalMm: null } })).toEqual(changed);
+    expect(difference({ ...MAP, touch: { ...touch, panelLowerEdgeMm: 850 } })).toEqual(changed);
+    expect(difference({ ...MAP, touch: { ...touch, panelLowerEdgeMm: null } })).toEqual(changed);
   });
 
   it('offers a push when a map took the place of another kind of item, and the other way', () => {
@@ -249,7 +251,7 @@ describe('a Wayfinding app in a playlist', () => {
   });
 
   it('is pushed with the touch object its row resolved to', () => {
-    const touch = { idleSeconds: 45, panelDiagonalMm: null };
+    const touch = { idleSeconds: 45, panelDiagonalMm: null, panelLowerEdgeMm: 850 };
     const planned = planWith([mapItem], withApp(mapApp({ ok: true, ...RESOLVED, touch })));
     if (!planned.ok) throw new Error(planned.issues.map((issue) => issue.message).join('; '));
     expect(planned.draft.items[0]).toEqual({ ...MAP, appId: APP_ID, touch });
@@ -306,7 +308,7 @@ describe('a Wayfinding app in a playlist', () => {
 });
 
 describe('a map with touch on and a web page in one publication', () => {
-  const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+  const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
   const on = withApp(mapApp({ ok: true, ...RESOLVED, touch }));
   const off = withApp(mapApp());
   const playlist = (...items: DraftItem[]): FixturePlaylist => ({ name: 'Foyer', items });

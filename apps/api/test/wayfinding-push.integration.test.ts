@@ -645,7 +645,7 @@ describe('pushing a map to a screen', () => {
     const off = await pushedItem();
     expect(off).not.toHaveProperty('touch');
 
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     await setTouch(touch);
     expect(await pushedItem()).toEqual({ ...(off as object), touch });
     await setTouch({ ...touch, idleSeconds: 90 });
@@ -659,7 +659,7 @@ describe('pushing a map to a screen', () => {
   });
 
   it('refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither', async () => {
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     const app = await createWayfindingApp(alice, campus, { name: 'Touch map', touch });
     const page = await createWebPage(alice, { name: 'Bus times' });
     const map = await createPlaylist(alice, 'Only the map', [appItem(app.id, 60)]);

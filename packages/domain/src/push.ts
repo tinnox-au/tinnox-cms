@@ -314,7 +314,8 @@ export function firstDraftManifestDifference(
       if (item.code !== entry.code) return { kind: 'item', index, field: 'code' };
       if (
         item.touch?.idleSeconds !== entry.touch?.idleSeconds ||
-        item.touch?.panelDiagonalMm !== entry.touch?.panelDiagonalMm
+        item.touch?.panelDiagonalMm !== entry.touch?.panelDiagonalMm ||
+        item.touch?.panelLowerEdgeMm !== entry.touch?.panelLowerEdgeMm
       ) {
         return { kind: 'item', index, field: 'touch' };
       }

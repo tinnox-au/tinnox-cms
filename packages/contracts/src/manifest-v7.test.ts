@@ -191,13 +191,14 @@ describe('manifest v7: the wayfinding item', () => {
     }
   });
 
-  it('may say that the map takes touch: both facts, whole numbers within their bounds, and no other', () => {
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+  it('may say that the map takes touch: all three facts, whole numbers within their bounds, and no other', () => {
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     for (const ok of [
       touch,
-      { idleSeconds: 30, panelDiagonalMm: 250 },
-      { idleSeconds: 180, panelDiagonalMm: 3000 },
+      { idleSeconds: 30, panelDiagonalMm: 250, panelLowerEdgeMm: 0 },
+      { idleSeconds: 180, panelDiagonalMm: 3000, panelLowerEdgeMm: 2000 },
       { ...touch, panelDiagonalMm: null },
+      { ...touch, panelLowerEdgeMm: null },
     ]) {
       expect(itemIssues(wayfinding({ touch: ok })), JSON.stringify(ok)).toEqual([]);
     }
@@ -210,8 +211,12 @@ describe('manifest v7: the wayfinding item', () => {
       { ...touch, panelDiagonalMm: 249 },
       { ...touch, panelDiagonalMm: 3001 },
       { ...touch, panelDiagonalMm: 1092.2 },
-      { idleSeconds: 60 },
-      { panelDiagonalMm: 1092 },
+      { ...touch, panelLowerEdgeMm: -1 },
+      { ...touch, panelLowerEdgeMm: 2001 },
+      { ...touch, panelLowerEdgeMm: 800.5 },
+      { panelDiagonalMm: 1092, panelLowerEdgeMm: 800 },
+      { idleSeconds: 60, panelLowerEdgeMm: 800 },
+      { idleSeconds: 60, panelDiagonalMm: 1092 },
       { ...touch, warnSeconds: 20 },
       {},
       null,
@@ -222,7 +227,10 @@ describe('manifest v7: the wayfinding item', () => {
   });
 
   it('is given back as it came, with the touch object and without it', () => {
-    const items = [wayfinding(), wayfinding({ touch: { idleSeconds: 60, panelDiagonalMm: null } })];
+    const items = [
+      wayfinding(),
+      wayfinding({ touch: { idleSeconds: 60, panelDiagonalMm: null, panelLowerEdgeMm: null } }),
+    ];
     // As text: an absent object is not written as `undefined` or null.
     const text = JSON.stringify(v7({ assets: items }));
     expect(JSON.stringify(ManifestV7Schema.parse(JSON.parse(text)).assets)).toBe(
@@ -352,7 +360,7 @@ describe('the touch setting of a Wayfinding app', () => {
     linkId: null,
   };
   const create = { name: 'Kiosk', ...settings };
-  const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+  const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
 
   it('is off for an app stored before it existed, and for one created without it', () => {
     expect(WayfindingScreenSettingsSchema.parse(settings).touch).toBeNull();
@@ -363,8 +371,9 @@ describe('the touch setting of a Wayfinding app', () => {
     for (const ok of [
       null,
       touch,
-      { idleSeconds: 30, panelDiagonalMm: 250 },
-      { idleSeconds: 180, panelDiagonalMm: 3000 },
+      { idleSeconds: 30, panelDiagonalMm: 250, panelLowerEdgeMm: 0 },
+      { idleSeconds: 180, panelDiagonalMm: 3000, panelLowerEdgeMm: 2000 },
+      { ...touch, panelLowerEdgeMm: null },
     ]) {
       expect(WayfindingScreenSettingsSchema.safeParse({ ...settings, touch: ok }).success).toBe(
         true,
@@ -378,9 +387,11 @@ describe('the touch setting of a Wayfinding app', () => {
       { ...touch, panelDiagonalMm: 249 },
       { ...touch, panelDiagonalMm: 3001 },
       { ...touch, panelDiagonalMm: 396.2 },
+      { ...touch, panelLowerEdgeMm: 2001 },
       { ...touch, idleSeconds: 29 },
       { ...touch, idleSeconds: 181 },
-      { panelDiagonalMm: 1092 },
+      { panelDiagonalMm: 1092, panelLowerEdgeMm: 800 },
+      { idleSeconds: 60, panelDiagonalMm: 1092 },
       { ...touch, speech: true },
       true,
       {},

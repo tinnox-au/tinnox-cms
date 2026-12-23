@@ -157,7 +157,12 @@ describe('the touch setting in the form', () => {
   const on: WayfindingAppDraft = { ...filled, touch: true, panelText: '43' };
 
   it('starts off, with the idle time a minute and no size, and a create then says nothing of it', () => {
-    expect(EMPTY_APP_DRAFT).toMatchObject({ touch: false, idleText: '60', panelText: '' });
+    expect(EMPTY_APP_DRAFT).toMatchObject({
+      touch: false,
+      idleText: '60',
+      panelText: '',
+      lowerEdgeText: '',
+    });
     const made = newAppBody({ ...filled, idleText: 'x', panelText: 'y' });
     expect(made.ok && 'touch' in made.value).toBe(false);
   });
@@ -173,12 +178,12 @@ describe('the touch setting in the form', () => {
       const made = newAppBody({ ...on, panelText: inches, idleText: '90' });
       expect(made, inches).toMatchObject({
         ok: true,
-        value: { touch: { idleSeconds: 90, panelDiagonalMm: mm } },
+        value: { touch: { idleSeconds: 90, panelDiagonalMm: mm, panelLowerEdgeMm: null } },
       });
     }
   });
 
-  it('needs the size and an idle time, each said at its field', () => {
+  it('needs the size and an idle time, and takes a height or none, each said at its field', () => {
     const size = 'Enter the panel’s size in inches, from 10 to 118, with at most one decimal.';
     const idle = 'Enter a whole number of seconds from 30 to 180.';
     const errorsOf = (change: Partial<WayfindingAppDraft>) => {
@@ -188,6 +193,21 @@ describe('the touch setting in the form', () => {
     for (const text of ['', '9', '119', '43,5', '43.25', '43"', 'big', '-43']) {
       expect(errorsOf({ panelText: text }), text).toEqual({ 'touch.panelDiagonalMm': size });
     }
+    for (const text of ['2001', '-1', '80 cm', '800.5']) {
+      expect(errorsOf({ lowerEdgeText: text }), text).toEqual({
+        'touch.panelLowerEdgeMm': 'Enter whole millimetres from 0 to 2000, or leave this empty.',
+      });
+    }
+    for (const [text, mm] of [
+      [' 850 ', 850],
+      ['0', 0],
+      [' ', null],
+    ] as const) {
+      expect(newAppBody({ ...on, lowerEdgeText: text }), text).toMatchObject({
+        ok: true,
+        value: { touch: { panelLowerEdgeMm: mm } },
+      });
+    }
     for (const text of ['', '29', '181', '60.5', 'a minute']) {
       expect(errorsOf({ idleText: text }), text).toEqual({ 'touch.idleSeconds': idle });
     }
@@ -196,7 +216,9 @@ describe('the touch setting in the form', () => {
   it('is a change only when it differs from what is stored, whatever millimetre is stored', () => {
     // 1000 mm is 39.4 inches, which is 1001 mm: opening the dialog must not be a change.
     for (const mm of [1092, 396, 1000, 2540]) {
-      const stored = wayfindingApp(3, { touch: { idleSeconds: 60, panelDiagonalMm: mm } });
+      const stored = wayfindingApp(3, {
+        touch: { idleSeconds: 60, panelDiagonalMm: mm, panelLowerEdgeMm: 800 },
+      });
       const draft = appDraftFromDto(stored);
       expect(appPatchOf(draft, stored), String(mm)).toEqual({ ok: true, value: null });
       expect(appPatchOf({ ...draft, touch: false }, stored)).toEqual({
@@ -207,7 +229,7 @@ describe('the touch setting in the form', () => {
     const off = wayfindingApp(3);
     expect(appPatchOf({ ...appDraftFromDto(off), panelText: '55', touch: true }, off)).toEqual({
       ok: true,
-      value: { touch: { idleSeconds: 60, panelDiagonalMm: 1397 } },
+      value: { touch: { idleSeconds: 60, panelDiagonalMm: 1397, panelLowerEdgeMm: null } },
     });
   });
 

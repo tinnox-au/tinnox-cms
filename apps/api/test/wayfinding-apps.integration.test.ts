@@ -317,7 +317,7 @@ describe('the Wayfinding app', () => {
   });
 
   it('has touch off until it is switched on with the panel’s size, and an edit that does not name it leaves it', async () => {
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
     const created = await create(alice);
     expect(created.touch).toBeNull();
     const patch = (json: Readonly<Record<string, unknown>>) =>
@@ -333,7 +333,9 @@ describe('the Wayfinding app', () => {
     // The API judges it, whatever a form did: no size, a size or a time out of bounds, a fact
     // nobody knows. Each is refused at its field and changes nothing.
     for (const [bad, path] of [
-      [{ idleSeconds: 60 }, 'touch.panelDiagonalMm'],
+      [{ idleSeconds: 60, panelLowerEdgeMm: null }, 'touch.panelDiagonalMm'],
+      [{ idleSeconds: 60, panelDiagonalMm: 1092 }, 'touch.panelLowerEdgeMm'],
+      [{ ...touch, panelLowerEdgeMm: 2001 }, 'touch.panelLowerEdgeMm'],
       [{ ...touch, panelDiagonalMm: null }, 'touch.panelDiagonalMm'],
       [{ ...touch, panelDiagonalMm: 100 }, 'touch.panelDiagonalMm'],
       [{ ...touch, idleSeconds: 29 }, 'touch.idleSeconds'],
@@ -354,8 +356,8 @@ describe('the Wayfinding app', () => {
 
     expect((await patch({ touch: null })).status).toBe(200);
     expect(await stored()).toBeNull();
-    const kiosk = await create(alice, { touch });
-    expect(kiosk.touch).toEqual(touch);
+    const kiosk = await create(alice, { touch: { ...touch, panelLowerEdgeMm: null } });
+    expect(kiosk.touch).toEqual({ ...touch, panelLowerEdgeMm: null });
 
     // The audit rows name the field and no value.
     const events = (await auditEvents(alice, '&category=app')).filter(

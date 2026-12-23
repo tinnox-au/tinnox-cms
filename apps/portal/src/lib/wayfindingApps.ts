@@ -155,6 +155,8 @@ export interface WayfindingAppDraft {
   readonly idleText: string;
   /** The panel's diagonal in inches, as typed; the same. */
   readonly panelText: string;
+  /** The height of the panel's lower edge above the floor in millimetres, as typed; may be empty. */
+  readonly lowerEdgeText: string;
 }
 
 export const EMPTY_APP_DRAFT: WayfindingAppDraft = {
@@ -168,6 +170,7 @@ export const EMPTY_APP_DRAFT: WayfindingAppDraft = {
   touch: false,
   idleText: '60',
   panelText: '',
+  lowerEdgeText: '',
 };
 
 export function appDraftFromDto(app: WayfindingAppDto): WayfindingAppDraft {
@@ -212,6 +215,7 @@ export const APP_FIELDS_IN_ORDER = [
   'linkId',
   'touch',
   'touch.panelDiagonalMm',
+  'touch.panelLowerEdgeMm',
   'touch.idleSeconds',
   'description',
   'form',
@@ -241,6 +245,7 @@ function facingOf(text: string): number | null {
 }
 
 const PANEL_PROBLEM = 'Enter the panel’s size in inches, from 10 to 118, with at most one decimal.';
+const LOWER_EDGE_PROBLEM = 'Enter whole millimetres from 0 to 2000, or leave this empty.';
 const IDLE_PROBLEM = 'Enter a whole number of seconds from 30 to 180.';
 const MM_PER_INCH = 25.4;
 
@@ -259,14 +264,24 @@ function idleOf(text: string): number | null {
   return WayfindingAppTouchSchema.shape.idleSeconds.safeParse(seconds).success ? seconds : null;
 }
 
-type TouchDraft = Pick<WayfindingAppDraft, 'touch' | 'idleText' | 'panelText'>;
+/** Null when nothing is typed, since the height is optional; undefined when it is no height. */
+function lowerEdgeOf(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  if (!/^\d{1,4}$/.test(trimmed)) return undefined;
+  const mm = Number(trimmed);
+  return WayfindingAppTouchSchema.shape.panelLowerEdgeMm.safeParse(mm).success ? mm : undefined;
+}
+
+type TouchDraft = Pick<WayfindingAppDraft, 'touch' | 'idleText' | 'panelText' | 'lowerEdgeText'>;
 
 function touchDraft(touch: WayfindingAppTouch | null): TouchDraft {
-  if (touch === null) return { touch: false, idleText: '60', panelText: '' };
+  if (touch === null) return { touch: false, idleText: '60', panelText: '', lowerEdgeText: '' };
   return {
     touch: true,
     idleText: String(touch.idleSeconds),
     panelText: String(Math.round((touch.panelDiagonalMm / MM_PER_INCH) * 10) / 10),
+    lowerEdgeText: touch.panelLowerEdgeMm === null ? '' : String(touch.panelLowerEdgeMm),
   };
 }
 
@@ -274,8 +289,10 @@ function touchDraft(touch: WayfindingAppTouch | null): TouchDraft {
 function touchOf(draft: TouchDraft): WayfindingAppTouch | null {
   const idleSeconds = idleOf(draft.idleText);
   const panelDiagonalMm = panelMmOf(draft.panelText);
+  const panelLowerEdgeMm = lowerEdgeOf(draft.lowerEdgeText);
   if (!draft.touch || idleSeconds === null || panelDiagonalMm === null) return null;
-  return { idleSeconds, panelDiagonalMm };
+  if (panelLowerEdgeMm === undefined) return null;
+  return { idleSeconds, panelDiagonalMm, panelLowerEdgeMm };
 }
 
 function draftErrors(draft: WayfindingAppDraft): AppErrors {
@@ -287,6 +304,8 @@ function draftErrors(draft: WayfindingAppDraft): AppErrors {
   if (facingOf(draft.facingText) === null) errors.facingDegrees = FACING_PROBLEM;
   if (draft.touch) {
     if (panelMmOf(draft.panelText) === null) errors['touch.panelDiagonalMm'] = PANEL_PROBLEM;
+    if (lowerEdgeOf(draft.lowerEdgeText) === undefined)
+      errors['touch.panelLowerEdgeMm'] = LOWER_EDGE_PROBLEM;
     if (idleOf(draft.idleText) === null) errors['touch.idleSeconds'] = IDLE_PROBLEM;
   }
   const description = descriptionProblem(draft.description);
@@ -375,6 +394,7 @@ const DRAFT_FIELD: Readonly<Record<Exclude<AppErrorField, 'form'>, keyof Wayfind
   linkId: 'linkId',
   touch: 'touch',
   'touch.panelDiagonalMm': 'panelText',
+  'touch.panelLowerEdgeMm': 'lowerEdgeText',
   'touch.idleSeconds': 'idleText',
 };
 
@@ -419,6 +439,17 @@ export const TOUCH_LIMITS: readonly string[] = [
   'This version does not speak, so a visitor who cannot see the screen cannot use it.',
   'The preview below shows the screen as it waits for a visitor. A visit cannot be tried here.',
 ];
+
+/** What to measure, beside the size (points K3 and section 7.1). */
+export const PANEL_HINT =
+  'Measure the picture from corner to corner, without the frame. An upright (portrait) screen needs 15.6 inches or more, a landscape one 21.5 inches or more.';
+
+/** The mounting rule of section 7.3. */
+export const LOWER_EDGE_HINT =
+  'From the floor to the bottom of the picture. Mount the panel at 800 mm, or at 850 mm when it is less than 350 mm tall, so that a person in a wheelchair can reach every control.';
+
+export const IDLE_HINT =
+  '30 to 180 seconds without a touch. The screen then asks whether anyone is there, and starts again 20 seconds later.';
 
 /** With touch on and no link chosen: the kiosk then shows no code (section 12.1). */
 export const TOUCH_WITHOUT_LINK = 'Visitors cannot take the route with them: choose a link.';
