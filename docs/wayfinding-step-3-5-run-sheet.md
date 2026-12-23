@@ -84,7 +84,7 @@ _Write down:_ the commit that was deployed, and the date.
 
 **Choose two numbers first**, and write them in the record:
 
-- `<n1>`, the first release's sequence. It must be above every sequence already on the test file host and above the one the Pi runs. Releases 2 to 6 at least have been used there. To be sure, list the bucket (step 6 names it) and read the `sequence` that step 1 prints. The test key signs 1 to 999999.
+- `<n1>`, the first release's sequence. It must be above every sequence already on the test file host and above the one the Pi runs. Releases 2 to 7 have been used there (7 is 0.9.0, built from b91a7699a2e4: it reads 1 and 2 and writes 2). **8 is this first release:** 0.10.0, built from `main` at e8889990cb5f and signed on 23 December 2026 with `--min-sequence 7`; its manifest says that it reads 1, 2 and 3 and writes 2, and its SHA-256 is `01b5e8fe05bb171285c52237bd0e8baea1d9386e5f420b84dad9ef3e4a23d044`. When this was written it was not yet uploaded, recorded or offered. To be sure, list the bucket (step 6 names it) and read the `sequence` that step 1 prints. The test key signs 1 to 999999.
 - `<m1>`, the oldest release a device may still go back to. **Proposed:** the sequence the Pi runs now, if that release came from the file host; if the Pi still runs its image's built-in release, `<n1>` itself. (0 is allowed, but leaves every older signed release installable.)
 
 **Steps, on the Mac:**

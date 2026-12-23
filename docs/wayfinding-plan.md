@@ -1297,7 +1297,7 @@ The options put to Michael: a) leave it as web pages have it; b) a notice in the
 
 ### 14.27 Phase 3, step 3.5, third part: release 0.11.0, the second device release (2026-12-23)
 
-**This change must not reach `main` before release 0.10.0 has been built from `main`** (design 7.3; the run sheet's P5 and P7). The proof is the built release's `release.json`: its `state` says that it writes 2. If this change were merged first, no release that reads level 3 and writes 2 could be cut, and no device could take 0.11.0 or go back from it.
+**This change must not reach `main` before release 0.10.0 has been built from `main`** (design 7.3; the run sheet's P5 and P7). The proof is the built release's `release.json`: its `state` says that it writes 2. If this change were merged first, no release that reads level 3 and writes 2 could be cut, and no device could take 0.11.0 or go back from it. **Met on 23 December 2026:** 0.10.0 was built from `main` at e8889990 and signed as sequence 8, not below 7; the manifest in its signed `release.json` says writes 2, reads 1 to 3 (SHA-256 `01b5e8fe05bb171285c52237bd0e8baea1d9386e5f420b84dad9ef3e4a23d044`).
 
 **Built** (Opus 5.6, to the directing session's brief): the nine points of section 14.22, "The second device release changes exactly this", and nothing beyond them. No migration, grant, residual, allow-list entry, `// shortcut:` or dependency. No release was built, signed, uploaded or offered.
 
@@ -1321,6 +1321,70 @@ The options put to Michael: a) leave it as web pages have it; b) a notice in the
 - The element route is seen to close each file it refuses.
 - The release number and the stored version are held together (`device-platform.test.ts`): a release below 0.11.0 may not store version 7. So a 0.10.x cut from `main` after this change fails its tests.
 - The run sheet (1.4, step 1) says where a corrected 0.10.x can still be cut from.
+
+### 14.28 Phase 4, step 4.1: the design note for the touch kiosk (2026-12-23)
+
+**Written:** `docs/wayfinding-kiosk-design.md`, one note for steps 4.2 to 4.8, from section 6.9. Written by Fable 5.2 (chapters 0 to 19). Finished by Opus 5.6 when the Fable usage limit stopped that session (Michael, 22 December 2026: "switch to opus 5.6 if Fable 5.2 reach limit in the middle"): one reading for contradictions between the chapters, this record and the pull request. Documentation only: no code, migration, test, grant, residual, allow-list entry or dependency. Section 14.27 is in pull request 282, open when this was written.
+
+**Confirmed by Michael**, 23 December 2026, in chat with the directing session, before the note was written. Asked: "The kiosk reading for 4.1. Is the session's reading right, with its five assumptions: small sites in English first; TINNOX's Linux player with a touch display; no pan or pinch in the first version; a map-only screen as the normal case; security means a visitor at the panel, not someone opening the enclosure." His words: "Accept both, proceed with the implementation without introducing bugs" ("both": this and the release numbers 0.10.0 and 0.11.0).
+
+**What the note holds.** The session as three screens and one warning, with every transition; a keyboard the page draws and the search behind it; the idle rule; which playlists take touch; sizes in millimetres and the reach rules; threat T31 path by path, each with its control, the step that builds it, its check and what stays; the list of escapes for step 4.5 (5 first checks and 41 lines); privacy, with a paragraph proposed for the privacy draft; four modules, their interfaces and eight test seams, the fourth of which runs the player with and without a session and requires the same bytes; the portal's settings; the device image; what depends on measurements; what is left out; and what each step takes from it.
+
+**Decided by Michael**, 23 December 2026, in chat with the directing session, on nine points put to him with their recommendations (section 16 of the note has each point's options and costs). Asked: "Do you accept all nine recommendations, or which would you change?" His words: "For Q2, is there any automated approach? Would that be better? How does normal touch screen software do? For other questions, all accept". His Q2 is K3; the other eight are decided as recommended.
+
+- K1: touch only where the map plays alone or alone in its zone.
+- K2: the touch setting, the idle time and the panel's size reach the player in an optional object, `touch`, on the wayfinding item of manifest version 7, added before release 0.10.0 is built. The session of step 3.5 builds it in a pull request of its own; nothing writes it until step 4.4.
+- K4: one image source, with the image work as its own track and an early test image. So the image's half of step 4.6 leaves this phase's card.
+- K5: a touch kiosk opens no other web sites, and so shows no web pages. RES-129 is not widened.
+- K6: 60 seconds, then a 20 second warning; adjustable from 30 to 180 seconds.
+- K7: controls always within 400 mm of the panel's bottom edge, in one layout.
+- K8: no session in the portal's preview in the first version.
+- K9: with a player too old for touch the map shows without it, and a push gives no warning. The refusal named in step 4.4 is not built.
+
+**The last two, the same day.** Asked: "Do you accept both, or would you change either?", put as: "1. Panel size: staff type it in first. Automatic reading comes after the touch panel test, if panels report their size truthfully. 2. Re-pairing a kiosk removed from the portal: the button works only with a mouse plugged in, so a visitor can't use it to take over the screen." His words: "Yes, we can accept both, and please plan the model routing and use the you can use Opus 5.6 for all tasks. You can turn on the Ultra code and open subsessions with remote control. We want to speed it up."
+
+- K3: staff type the panel's size, required when touch is on. The device's own reading, with a typed size overriding it, follows step 4.5 if real panels report their size truthfully.
+- K10: on a touch image, "Reset this player" takes a mouse only, never a touch, and asks a second time.
+
+The residuals of the note's section 8.14 are not accepted by these decisions; they wait for step 4.7.
+
+**K11 and the mounting height, the same day.** Asked three things with a recommendation each, he answered "Yes for all three".
+
+- K11: "Leave speech out of the first version? ... Leave it out and tell buyers (my recommendation): this suits small private sites. A transport or government buyer may refuse the kiosk, so we'd plan speech before bidding for one. Please have a lawyer check this, as none has." So a person who cannot see the screen is not served by the first version, and buyers are told. The lawyer's check is still owed.
+- "Add the mounting height to the touch settings? I recommend yes." So the `touch` object gains `panelLowerEdgeMm`, the height of the panel's lower edge above the floor, 0 to 2,000 or null. The first version does not use it; it lets a floor-standing kiosk be supported later without a new format.
+- The build sessions of steps 4.2, 4.3 and 4.4 and of the image track have started from the note.
+
+No point of the note is open.
+
+**The figures were checked**, 23 December 2026, by a research agent against published sources; the directing session sent the results. No Australian Standard was itself read (secondary sources only), and EN 301 549 in excerpts. What it moved in the note: the font size for a given capital height (0.72 was wrong for Liberation Sans, whose figure is 0.688); the text of a session, from capitals of 5 mm to 7.5 mm, in one size with no smaller one; the gap between controls, from 3 to 3.2 mm; keys of 19 mm where there is room, 15 mm where there is not; the panel's lower edge at 800 mm, or 850 mm for a panel under 350 mm tall, with one of each kind of control between 900 and 1,100 mm. By calculation both screens still fit every supported panel, so no supported size changed. To put the controls at those heights their order changed (section 7.6).
+
+**Who builds the rest of phase 4.** On the same words of Michael's, Opus 5.6 builds and reviews steps 4.2 to 4.8. This replaces the builders and reviewers named in the phase 4 table of section 9, and the rule there that a review never runs on the model that built the step. What stays is that the reviewer is always a fresh one that did not build the work.
+
+**The object of K2** was merged with pull request 286 (record 14.30). Checked against the note's section 12.2 on 23 December: at 9695ff98 the same idle time and diagonal, bounds and null, strict, and the planning code copies and compares them; at cb5cc143 `panelLowerEdgeMm`, decided after that, with the note's bounds and null.
+
+**Where the note differs from this plan.**
+
+1. Step 4.6 says the flags and policy keys ship "as a signed release". They are in the image and reach a device only by a reflash. The restart's two halves, in the page and the supervisor, do ship in a release.
+2. T31's row in section 7.2 counts on the managed policy blocking "every address but the device's own page and the API". Since web pages in frames, the kiosk browser's allowlist holds `https://*` (RES-129, accepted for supervised pilot devices). A touch image will not have that entry (K5).
+3. Step 4.4 and section 6.5 have the push judge the build a screen reports (15 December). Michael has since decided that a push does not: for directories on 21 December (Q8 b, `docs/portal-v2/directory-app-plan.md`) for maps on 23 December (record 14.26), and for touch the same day (K9). No code does.
+4. Section 8 has a control that brings everything lower for a seated visitor. Decided otherwise: one layout that is always low (K7).
+
+**Read for it.** Sections 1 to 4 and 6 to 12 here in the parts the note's section 19 lists, and records 14.18 to 14.24; record 14.25 and the run sheet; the deep-link contract, the privacy draft and the protocol; the image's README and recipe, the player's input, storage and network code, and the tender packs, partly through gathering agents that read and reported only. **Not read:** any standard; the tender files, except by an agent; the playback loop's body and the supervisor's watchdog line by line.
+
+**Not verified.** Nothing was tried on a panel, a device or in a browser. No tender on file gives a figure for a kiosk. The figures were first written from memory and then checked (next paragraph); two of the 15, about Chromium, wait for step 4.5. What Chromium and the compositor do with a touch, and whether the image's policy is in force on a device, stay unknown until step 4.5.
+
+**Changed in the last reading** (Opus 5.6): the refusal of an older player, which the note had taken as settled, is now K9; option (b) of K2 costs one device release more than (a), not two; without the device's page-in-front restart, a covering tab stays until the browser next restarts, not for a minute; a long press acts once, when it lifts, in every chapter; and smaller disagreements about where the route's code sits, "Done" during the warning, the 80 seconds and three wrong section numbers.
+
+**Checked.** `check:docs`. Prettier does not format Markdown here (`.prettierignore`).
+
+**Review.** Opus, 23 December 2026, by reading at 78bf56bf; nothing was run. One High, ten Mediums and thirteen Lows, each fixed or answered here. Unverified: everything a panel, Chromium or the compositor does with touch, focus and visibility on the device; the figures of section 17; all timing on the Pi 5.
+
+- **High, fixed.** A panel whose size was not set was taken as 15.6 inches, with which no 16:9 landscape panel would ever have taken touch and portrait controls would have spread far above the band. A session now needs a size, with none to fall back on, and the smallest panels are stated: 15.6 inches in portrait, 21.5 in landscape.
+- **Mediums, fixed.** (1) False touches could close the warning for ever: past the 10 minute cap only "I am still here" or "Done" closes it. (2) One stuck touch made every real finger the second: it is let go after 5 seconds. (3) A map's zone high on the panel takes no touch. (4) The restart waits for a signal that step 4.5 has proved and for a page that has once been in front, so a healthy kiosk cannot restart in a loop. (5) The pairing code of an unregistered kiosk can be claimed by another organisation: K10. (6) The plain state "This map cannot be shown." is not kept across turns. (7) The object K2 adds is given field by field, with who adds it and when. (8) K9 rests on the decision for maps of 23 December. (9) The two-run test is a component test, run for each ending. (10) The rules that close gestures hold on every device build from the first script; only taking a touch waits for the image's answer.
+- **Answered in part.** For (9), the review expected changes to the player so that the test can hold its time, random numbers and requests. The player's component test (`apps/player-web/src/app.browser.test.ts`) already replaces `fetch`, the platform and the clocks, and the rest are the browser's own functions, which a test can replace. The note therefore names the rig, and a change to `PlayerEnvironment` only if one of them cannot be held that way.
+- **Lows and observations, all taken**, among them: a push ends a turn at once, not at its end; a kiosk with no link shows a route that cannot be taken away; a blind person is not served by the kiosk without the link; 44 pixels are about 8 mm on a 32 inch 4K panel, so the installer measures a key on the glass.
+- **Made after the review, for the next reviewer to read** (Opus 5.6, with the checked figures; the directing session let them stand): a panel under 350 mm tall is mounted at 850 mm, not 800 (7.3); the order of the controls, with "Done" at the top right, Route's steps under their controls, and a start 45 mm above the lower edge on taller panels (7.3, 7.6); and a map's zone in a layout of at least 190 by 340 mm or 380 by 230 mm, low on the panel (6.3, 7.6). The directing session read what changed after the review, by reading, on 23 December 2026: no finding.
+- **No owner yet:** the installation guide's page on mounting a kiosk, before the pilot. (The other, checking the figures, was done the same day: above.)
 
 ### 14.29 Phase 3, step 3.5: the screen's Overview tab says which player it runs (2026-12-23)
 
