@@ -29,7 +29,7 @@ export interface StageLayout {
   readonly placement: StagePlacement;
   /** The CSS transform, with origin 0 0, that turns the laid-out canvas onto the window; '' at 0. */
   readonly prefix: string;
-  /** The canvas in the turned frame, in whole px: where it lands and its size. */
+  /** The canvas in the turned frame, in px: where it lands (whole px) and its size. */
   readonly canvas: FloatRect;
   /** `data-canvas`: the frame's canvas as `{width}x{height}`. */
   readonly label: string;
@@ -76,11 +76,11 @@ function sameCanvas(view: Manifest, frame: Manifest, rotation: Rotation): boolea
  *
  * Edges are rounded (`snap`), not sizes, all in window pixels: an edge two zones share in canvas
  * pixels is one edge on screen, and rounding is monotone, so a box inside the canvas stays inside
- * it, and a fitted canvas inside the window. The canvas itself is rounded outwards to whole
- * pixels: turned by CSS at a fraction of a pixel, it would be blurred, with a dark line where two
- * zones touch. What that adds is black, as the window around it is. At scale 1 only the content
- * rectangle is inside the window for sure; the rest of the canvas is black and may run past its
- * edges.
+ * it, and a fitted canvas inside the window. The canvas starts on the whole pixel before its own
+ * left and top: turned by CSS from a fraction of a pixel, it would be blurred, with a dark line
+ * where two zones touch. What that adds is black, as the window around it is. At scale 1 only the
+ * content rectangle is inside the window for sure; the rest of the canvas is black and may run
+ * past its edges.
  */
 export function layoutBoxes(
   frame: Manifest,
@@ -128,8 +128,8 @@ export function layoutBoxes(
     canvas: {
       x: left,
       y: top,
-      width: Math.ceil(snap(offsetX + frame.canvas.width * scale)) - left,
-      height: Math.ceil(snap(offsetY + frame.canvas.height * scale)) - top,
+      width: snap(offsetX + frame.canvas.width * scale) - left,
+      height: snap(offsetY + frame.canvas.height * scale) - top,
     },
     label: `${frame.canvas.width}x${frame.canvas.height}`,
     boxes,

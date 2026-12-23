@@ -195,7 +195,7 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
       placement: { kind: 'fitted' },
       prefix: '',
       // 437.5 to 842.5, rounded outwards.
-      canvas: { x: 437, y: 0, width: 406, height: 720 },
+      canvas: { x: 437, y: 0, width: 405.5, height: 720 },
       label: '1080x1920',
       boxes: new Map([[0, { x: 0.5, y: 0, width: 405, height: 612 }]]),
     });
@@ -332,8 +332,12 @@ describe('layoutBoxes: properties (LYX-01)', () => {
         expect(canvas.y).toBeGreaterThanOrEqual(0);
         expect(canvas.x + canvas.width).toBeLessThanOrEqual(viewport.width);
         expect(canvas.y + canvas.height).toBeLessThanOrEqual(viewport.height);
-        // On whole pixels, so that a turned canvas is not blurred over the edges of its zones.
-        expect(Object.values(canvas).filter((value) => !Number.isInteger(value))).toEqual([]);
+        // It starts on a whole pixel, so that a turned canvas is not blurred over the edges of its
+        // zones, and is less than a pixel larger than the exact fit for it.
+        expect([canvas.x, canvas.y].filter((value) => !Number.isInteger(value))).toEqual([]);
+        const { scale } = canvasToViewport(frame.canvas, viewport);
+        expect(canvas.width - frame.canvas.width * scale).toBeLessThan(1 + TOLERANCE);
+        expect(canvas.height - frame.canvas.height * scale).toBeLessThan(1 + TOLERANCE);
         for (const [zone, box] of layout.boxes) {
           const view = views.get(zone);
           expect(view, `zone ${zone} has a box but shows nothing`).toBeDefined();
