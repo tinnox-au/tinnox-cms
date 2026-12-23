@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { qrPath } from './qr.ts';
 import { renderWayfindingKiosk, type WayfindingKioskDrawing } from './wayfinding-kiosk.ts';
+import centre from './wayfinding-kiosk.shopping-centre.json';
 
 const LINK = 'https://map.example.test/#t=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const ROUTE_LINK = `${LINK}&from=info&to=upper-shop-1&step-free=1`;
@@ -1315,6 +1316,95 @@ describe('renderWayfindingKiosk: the route', () => {
       expect(said, String(near)).toContain('You are here');
     }
   });
+
+  // The repository's invented shopping centre, and the engine's routes from its Information Desk.
+  it.each([
+    ['24 in landscape', panelOf(24, 1920, 'landscape')],
+    ['32 in portrait', panelOf(32, 1920, 'portrait')],
+    ['15.6 in portrait', panelOf(15.6, 1920, 'portrait')],
+  ])(
+    'keeps "You are here" off the way to all 119 places, and off the safety signs, on %s',
+    async (_, panel) => {
+      const pointsOf = (text: string) =>
+        text.split(' ').map((pair) => {
+          const [x, y] = pair.split(',').map(Number);
+          return [x ?? NaN, y ?? NaN] as const;
+        });
+      const at = (text: string) => pointsOf(text)[0] ?? ([NaN, NaN] as const);
+      const levels = centre.levels.map((level) => ({
+        ...level,
+        outline: level.outline.map(pointsOf),
+        areas: [],
+        paths: [],
+        places: level.places.map((place) => {
+          const [ref = '', kind = '', where = '', name = ''] = place.split('|');
+          return { ref, name, kind: kind as 'shop', category: null, at: at(where) };
+        }),
+      }));
+      const signs = (levels.find((level) => level.ref === 'g')?.places ?? []).flatMap((place, n) =>
+        ['aed', 'first_aid'].includes(place.kind) ? [n] : [],
+      );
+      expect(signs).toHaveLength(2);
+      const routes = Object.entries(centre.routes);
+      expect(routes).toHaveLength(119);
+      for (const facingDegrees of [0, 180]) {
+        const map = {
+          ...MAP,
+          facingDegrees,
+          here: { ...centre.here, at: at(centre.here.at) },
+          levels,
+        };
+        const m = await mount([restOf(map)], { panel });
+        const wrong: string[] = [];
+        for (const [ref, route] of routes) {
+          const legs = route.split(' | ').map((leg) => {
+            const space = leg.indexOf(' ');
+            return { level: leg.slice(0, space), points: pointsOf(leg.slice(space + 1)) };
+          });
+          const to = { ref, name: { map: ref }, level: { map: 'Ground' }, levelRef: 'g' };
+          m.drawing.update(routeOf({ map, to, route: foundOf({ line: { legs } }) }));
+          const plan = get(m, 'controls').parentElement?.querySelector<SVGSVGElement>(
+            '[data-wayfinding="map"]',
+          );
+          const words = [...(plan?.querySelectorAll('text') ?? [])].find(
+            (el) => el.textContent === 'You are here',
+          );
+          if (plan === null || plan === undefined || words === undefined) throw new Error(ref);
+          // Where the line runs, at every half of its width.
+          const way: DOMRect[] = [];
+          for (const line of plan.querySelectorAll<SVGPolylineElement>(
+            '[data-wayfinding="route"]',
+          )) {
+            const wide = Number(line.getAttribute('stroke-width'));
+            for (let far = 0; far <= line.getTotalLength(); far += wide / 2) {
+              const { x, y } = line.getPointAtLength(far);
+              way.push(new DOMRect(x - wide / 2, y - wide / 2, wide, wide));
+            }
+          }
+          // `getBBox` gives an SVGRect, which has no `left` or `right`, whatever its type says.
+          const boxOf = (el: SVGGraphicsElement): DOMRect => DOMRect.fromRect(el.getBBox());
+          const boxesOf = (what: string): DOMRect[] =>
+            [...plan.querySelectorAll<SVGGraphicsElement>(what)].map(boxOf);
+          const places = boxesOf('[data-wayfinding="place"]');
+          const safety = signs.map((n) => places[n] ?? new DOMRect(NaN));
+          const over = (one: DOMRect, others: DOMRect[]): boolean =>
+            others.some(
+              (other) =>
+                one.left < other.right &&
+                other.left < one.right &&
+                one.top < other.bottom &&
+                other.top < one.bottom,
+            );
+          const box = boxOf(words);
+          const name = `${ref} at ${String(facingDegrees)}`;
+          if (over(box, way)) wrong.push(`${name}: the line`);
+          if (over(box, safety)) wrong.push(`${name}: a sign`);
+        }
+        expect(wrong).toEqual([]);
+        m.drawing.dispose();
+      }
+    },
+  );
 
   it('says that there is no route, and offers "Back" and "Done"', async () => {
     const m = await mount([restOf(), routeOf({ route: null, avoidSteps: null, code: null })]);
