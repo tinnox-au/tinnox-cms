@@ -6971,6 +6971,25 @@
       "digest": "410d6f47107f7759ebb405730e638a4c01b8db6166aeba4c8eb744e340216d0e"
     },
     {
+      "id": "kiosk-session-kept-in-hidden-box",
+      "change": "The drawing leaves a session's screen in the page when the session ends while its box has no size",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "      if (view.screen === 'rest') {\n        mapDrawn = null;\n        clear();\n      }\n      return;\n",
+          "replace": "      return;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.2] leaves nothing of a session in a box that has no size when it ends"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "28d1fadbc3cc57d2beb7171dea6cc4049190d167d41c2c8f736ef82cee304c6f"
+    },
+    {
       "id": "kiosk-link-in-page",
       "change": "The kiosk's drawing puts a link beside the route's code",
       "edits": [
@@ -7299,7 +7318,7 @@
       "edits": [
         {
           "file": "apps/player-web/src/core/kiosk.ts",
-          "find": "      if (atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
+          "find": "      if (action.kind !== 'done' && atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
           "replace": ""
         }
       ],
@@ -7313,8 +7332,8 @@
           "title": "[B29.7] works out at most one route in half a second"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "4eab439bdd58d7ed015ca47e2732a54d8e272a65ee2ec086ddcb0bc811a31cf3"
+      "failedOn": "2026-12-24",
+      "digest": "aeede9de0ff88a7d5084e3b28726d55e807f07c9d7ab0bf388fa7959bf28e471"
     },
     {
       "id": "kiosk-fault-told-with-error",
