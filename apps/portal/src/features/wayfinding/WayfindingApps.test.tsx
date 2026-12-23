@@ -1137,11 +1137,45 @@ describe('the list, as it is without a map or without a switch', () => {
     );
     const screen = await openList('editor', false);
     await expect.element(screen.getByText('The maps could not be loaded')).toBeVisible();
+    // What the page showed before of this state stays: why nothing can be added, and the apps
+    // stored, which can still be deleted.
+    await expect.element(screen.getByTestId('wayfinding-off')).toBeVisible();
+    await expect.element(appRow(screen, FOYER)).toBeVisible();
+    await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+    await expect.element(screen.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+    await screen.getByRole('menuitem', { name: 'Delete' }).click();
+    await screen
+      .getByTestId('wayfinding-app-delete-dialog')
+      .getByRole('button', { name: 'Cancel' })
+      .click();
     // The maps stored may still be there: the switch being off is not all there is to say.
     api.listWayfindingMaps.mockResolvedValue([MAP, WITHDRAWN]);
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.element(screen.getByRole('link', { name: 'Campus yard' })).toBeVisible();
     await expect.element(screen.getByTestId('wayfinding-off')).toBeVisible();
+  });
+
+  it('keeps an open Add dialog and what was typed when the maps then fail to load, and reads them again from it', async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    api.listWayfindingMaps.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const screen = await openList('editor');
+    await screen.getByTestId('wayfinding-apps-add').click();
+    const dialog = screen.getByTestId('wayfinding-app-add-dialog');
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    fail(new Error('down'));
+    const field = dialog.getByTestId('wayfinding-app-map-field');
+    await shows(field, 'The maps could not be loaded.');
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
+    api.listWayfindingMaps.mockResolvedValue([MAP, WITHDRAWN]);
+    await field.getByRole('button', { name: 'Try again' }).click();
+    const map = dialog.getByTestId('wayfinding-app-map');
+    await expect.element(map).not.toBeDisabled();
+    await expect.element(map).toHaveFocus();
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
   });
 
   it('says that an app’s map was deleted when no map of that id is left', async () => {
