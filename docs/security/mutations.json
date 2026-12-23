@@ -3096,7 +3096,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "d75b4f637776df46555184e7d0145a1c1853ea848a75f731c9c3cf89f482a13a"
+      "digest": "e7d259ec89a98f87d6b4ea107c9e07dd074297c22758f0182b85866389387062"
     },
     {
       "id": "file-host-gets-authorization",
@@ -4776,7 +4776,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "b4525c7c729802e17af8ae142e0053a6480947d9e7e9e0800af6299e77fbba52"
+      "digest": "a9049c7f7bda3aa42d737e203f4992809f99e29decaea258fa757235158c1a46"
     },
     {
       "id": "staging-map-unchecked",

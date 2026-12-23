@@ -494,6 +494,19 @@ export function describeStateStoreContract(
         expect(await store.getStaging()).toEqual(staging);
       });
 
+      it('keeps a manifest of version 7, with maps that take touch and one that does not, active and staged, across a restart', async () => {
+        // Every store keeps it: the browser's, and since release 0.11.0 the device's (0.10.0's
+        // supervisor read such a record and refused to write one, design 7.3).
+        const manifest = contractTouchManifest(1);
+        const staging = contractStaging(contractTouchManifest(2));
+        await store.replaceRegistration(contractRegistration());
+        expect(await store.activate(REGISTRATION_A, manifest, AT)).toBe(true);
+        await store.putStaging(staging);
+        await restart();
+        expect(await store.getActive()).toEqual({ manifest, activatedAt: AT });
+        expect(await store.getStaging()).toEqual(staging);
+      });
+
       it('is refused with no registration, and stores nothing', async () => {
         expect(await store.activate(REGISTRATION_A, contractManifest(1), AT)).toBe(false);
         expect(await store.getActive()).toBeNull();

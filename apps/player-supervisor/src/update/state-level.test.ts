@@ -794,6 +794,24 @@ describe('[B19.5] the stored-state level', () => {
     }
   });
 
+  it('stores under level 3 exactly the formats that the release before it, 0.10.0, reads', async () => {
+    // A device goes back from this release to 0.10.0, which must read all that was stored. So a
+    // format that changes here, an optional field too, needs a new level and not this folder
+    // written again: 0.10.0 would refuse the record and the device would lose its content.
+    const first = levelsOf(2, [1, 2, 3]);
+    const second = levelsOf(3, [1, 2, 3]);
+    expect(await pinFiles(first)).not.toEqual([]);
+    expect(await pinFiles(second)).toEqual(await pinFiles(first));
+    for (const name of await pinFiles(first)) {
+      const [before, now] = await Promise.all(
+        [first, second].map((levels) => readFile(join(PINS_DIR, levels, name), 'utf8')),
+      );
+      expect(now === before, `${second}/${name} differs from ${first}/${name}: ${RAISE}`).toBe(
+        true,
+      );
+    }
+  });
+
   it('reads a stored manifest of versions 1 to 6 exactly as release 0.9.0 does', async () => {
     // 0.9.0's own pins, which no change here may touch: its schema for each version, and what it
     // answers for each record. Version 7 came after it.

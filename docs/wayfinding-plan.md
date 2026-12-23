@@ -1311,6 +1311,17 @@ The options put to Michael: a) leave it as web pages have it; b) a notice in the
 
 **Not verified.** Nothing ran on a device: the update from 0.10.0 to 0.11.0, the way back, and a map drawn from the device's own store are the run sheet's sections 1.4 and 3.
 
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 4da1e328, by reading and by running 3,823 unit tests, the type check and the document checks in a copy. No Critical, High or Medium; three Lows and three observations, fixed or recorded. Sound: the nine points and nothing beyond them; the way to 0.10.0 and back with a map current or half downloaded; the download path; the local routes; the pins. Unverified: two signed releases on a Pi, a map drawn from the device's store, Node 24.
+
+**What the review changed.** No behaviour; each new check was seen to fail with its cause broken.
+
+- The comments of `packages/player-state/src/asset-routes.ts` name the element route's exception for a map.
+- A version 7 manifest with `touch` is a case of the shared store contract, beside version 6's, so it goes through the page's store, the state routes, the file and a real supervisor process, each with a restart. The two single tests that section 14.30 names are gone in its favour.
+- `state-level.test.ts` holds the pins of `writes-3-reads-1-2-3/` equal to those of `writes-2-reads-1-2-3/`. With an optional field added to version 7 and level 3's pins written again, it is the only test of that file that fails.
+- The element route is seen to close each file it refuses.
+- The release number and the stored version are held together (`device-platform.test.ts`): a release below 0.11.0 may not store version 7. So a 0.10.x cut from `main` after this change fails its tests.
+- The run sheet (1.4, step 1) says where a corrected 0.10.x can still be cut from.
+
 ### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
 
 **Why now.** The touch kiosk needs two facts from the manifest: how long a visitor may be idle, and the size of the panel. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. After 0.10.0 the same two facts would need manifest version 8, a new stored-state level and one more device release.

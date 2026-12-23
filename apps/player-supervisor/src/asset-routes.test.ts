@@ -28,7 +28,7 @@ import {
   describeAssetStoreContract,
   type ContractAsset,
 } from '@tinnox/player-state/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assetRequest,
   errorCodeOf,
@@ -355,6 +355,28 @@ describe('the asset routes', () => {
       });
       expect(stored.status).toBe(200);
       const missing = await load(element(), { sha256: 'ab'.repeat(32) });
+      // Every file the refusals open is closed again: a device answers for months.
+      let open = 0;
+      let opened = 0;
+      const storeOf = media.store.bind(media);
+      const watched = vi.spyOn(media, 'store').mockImplementation((name) => {
+        const store = storeOf(name);
+        const openRead = store.openRead.bind(store);
+        vi.spyOn(store, 'openRead').mockImplementation(async (hash) => {
+          const file = await openRead(hash);
+          if (file === null) return null;
+          opened += 1;
+          open += 1;
+          return {
+            ...file,
+            close: async () => {
+              await file.close();
+              open -= 1;
+            },
+          };
+        });
+        return store;
+      });
       for (const headers of [
         element(),
         element('image'),
@@ -367,6 +389,8 @@ describe('the asset routes', () => {
           missing.bytes.toString('utf8'),
         ]);
       }
+      watched.mockRestore();
+      expect([opened, open]).toEqual([4, 0]);
       const read = await assetRequest(port, {
         target: assetRoutePath('read', { store: STORE, sha256 }),
       });

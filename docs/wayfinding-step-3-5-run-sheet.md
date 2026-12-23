@@ -194,7 +194,7 @@ Do not push a map to the Pi during this soak. The first release refuses it: the 
 
 ### 1.4 The second release: cut and offer
 
-1. Merge the second release's change only now, after P5's build. Its list is in `docs/wayfinding-plan.md` section 14.22.
+1. Merge the second release's change only now, after P5's build. Its list is in `docs/wayfinding-plan.md` section 14.22. Once it is merged, `main` can no longer give a first release: a corrected 0.10.x can then only be cut from a branch that starts at the commit 0.10.0 was built from.
 2. **Decide about the way back first.** Once the second release has run on a device, that device can go back to the first release and to nothing older. The bench Pi's image was flashed on 20 December 2026, before maps, so its built-in release cannot read the new storage: if both releases on the card were ever lost, the Pi would show a holding page while it fetches one again. If you would rather have a built-in release that still plays, flash an image built from the first release's commit before this step (section 1.7, gap 6).
 3. Repeat section 1.3, steps 2 to 12, with `<n2>` above `<n1>`. **Proposed for `--min-sequence`: `<n1>`**, because nothing older can read what the second release writes. In step 3 its `state` must say it reads 1, 2 and 3 and writes **3**.
 4. _Expect_ in the morning, from step 12's first command: `"release":{"sequence":<n2>,…}` and `confirmed`.
