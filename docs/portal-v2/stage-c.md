@@ -1312,7 +1312,7 @@ One rule for controls: a control the role lacks is **hidden**, not disabled. "Di
 
 `lib/pushDialog.ts`: `PushFailureKind` gains `'role'`; `classifyPushFailure` (`:214-219`) returns it for a 403 `forbidden` (today any 403 is `refused`, "Nothing was pushed"). `PushDialog.tsx` `AttemptError` (`:452-469`) titles it "Your role changed during the push" with "Screens pushed before the change keep their new version. The others were not pushed." It never says "Nothing was pushed" for this kind, and offers no retry (`lib/pushDialog.ts:360` retries `unknown` only).
 
-Every control below is in a WP5 file. "Hidden" also means: a row menu left with only "Open" or "Edit" becomes no menu (`rowActions`/`actions` `undefined`; the name cell is the link), and selection checkboxes go when no bulk action is left (`selection={undefined}`, no `SelectionBar`).
+Every control below is in a WP5 file. "Hidden" also means: a row menu left with only "Open" or "Edit" becomes no menu (`rowActions`/`actions` `undefined`; the name cell is the link); in try-out or locked, where Delete stays, the menus of schedules, layouts and apps say "Open" in the place of "Edit", and selection checkboxes go when no bulk action is left (`selection={undefined}`, no `SelectionBar`).
 
 The texts below that say who acts ("An editor adds screens.") show in an active organisation only. In try-out or locked nobody can, so each says that instead, to every role: "This organisation is read-only, so no screen can be added." (Michael, 2026-12-24: the short hints; `whileReadOnly` in `lib/guidance.ts` has every sentence). The folders text keeps its fact alone, and the dashboard's "Nothing to push yet" stands without a second line. The Wayfinding pages follow later.
 

@@ -15,15 +15,7 @@ import {
 } from '../../lib/schedules.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import {
-  CalendarDays,
-  Ellipsis,
-  Plus,
-  RefreshCw,
-  SearchX,
-  SquarePen,
-  Trash,
-} from '../../ui/icons.ts';
+import { CalendarDays, Ellipsis, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -40,7 +32,7 @@ import {
   Truncate,
   useToast,
 } from '../../ui/index.ts';
-import { elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
+import { EditMenuItem, elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { CreateScheduleDialog } from './CreateScheduleDialog.tsx';
 import { DeleteScheduleDialog } from './DeleteScheduleDialog.tsx';
 import './schedules.css';
@@ -174,9 +166,7 @@ export function SchedulesPage() {
         />
       )}
     >
-      <MenuItem icon={SquarePen} to={`/schedules/${schedule.id}`}>
-        Edit
-      </MenuItem>
+      <EditMenuItem to={`/schedules/${schedule.id}`} />
       <MenuSeparator />
       <MenuItem
         icon={Trash}

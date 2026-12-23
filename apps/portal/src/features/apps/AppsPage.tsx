@@ -16,7 +16,7 @@ import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { modifiedLabel } from '../../lib/playlistsList.ts';
 import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import { Blocks, Ellipsis, Plus, RefreshCw, SearchX, SquarePen, Trash } from '../../ui/icons.ts';
+import { Blocks, Ellipsis, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -33,7 +33,7 @@ import {
   useToast,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
+import { EditMenuItem, elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { WayfindingWayIn } from '../wayfinding/WayfindingWayIn.tsx';
 import { APP_TYPE_ICONS } from './appIcons.ts';
 import { CreateAppDialog } from './CreateAppDialog.tsx';
@@ -150,9 +150,7 @@ export function AppsPage() {
         />
       )}
     >
-      <MenuItem icon={SquarePen} to={`/apps/${app.id}`}>
-        Edit
-      </MenuItem>
+      <EditMenuItem to={`/apps/${app.id}`} />
       <MenuSeparator />
       <MenuItem
         icon={Trash}

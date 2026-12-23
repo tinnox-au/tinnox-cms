@@ -28,6 +28,8 @@ import {
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
   sessionFor,
+  TRIAL_ENDED_LICENCE,
+  TRIAL_LICENCE,
   TRYOUT_LICENCE,
 } from './session/session.test-support.tsx';
 import './styles/index.css';
@@ -113,6 +115,13 @@ const READ_ONLY = [
   ['locked', LOCKED_LICENCE],
 ] as const;
 
+/** The lists whose row menu offers "Edit" while the editor it opens can be changed. */
+const EDITED_LISTS = [
+  ['a schedule', '/schedules', 'Schedule 1'],
+  ['a layout', '/layouts', 'Layout 1'],
+  ['an app', '/apps', 'Clock 1'],
+] as const;
+
 describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, licence) => {
   it('hides upload in the media library, and keeps deleting a file', async () => {
     const screen = await open('/media', licence);
@@ -141,6 +150,15 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     await schedules.getByRole('button', { name: 'Actions for Schedule 1' }).click();
     expect(await menuItems(schedules)).toContain('Delete');
   });
+
+  it.each(EDITED_LISTS)(
+    'opens %s from its row menu, and offers no Edit',
+    async (_list, at, name) => {
+      const screen = await open(at, licence);
+      await screen.getByRole('button', { name: `Actions for ${name}` }).click();
+      expect(await menuItems(screen)).toEqual(['Open', 'Delete']);
+    },
+  );
 
   it('keeps the Settings rows of the alert addresses and the licence, with its state', async () => {
     const screen = await open('/settings', licence);
@@ -369,6 +387,29 @@ describe('an active organisation as its Owner', () => {
     const wizard = await open('/screens/new', ACTIVE_LICENCE);
     await expect.element(wizard.getByRole('textbox').first()).toBeVisible();
     expect(wizard.getByTestId('screen-wizard-read-only').query()).toBeNull();
+  });
+
+  it.each(EDITED_LISTS)('edits %s from its row menu', async (_list, at, name) => {
+    const screen = await open(at, ACTIVE_LICENCE);
+    await screen.getByRole('button', { name: `Actions for ${name}` }).click();
+    expect(await menuItems(screen)).toEqual(['Edit', 'Delete']);
+  });
+
+  it.each([
+    ['Active', ACTIVE_LICENCE],
+    ['Trial', TRIAL_LICENCE],
+    ['Trial ended', TRIAL_ENDED_LICENCE],
+  ] as const)('reads "%s" on Settings as on the Licence page', async (label, licence) => {
+    for (const [at, part] of [
+      ['/settings', 'settings-row-licence'],
+      ['/licence', 'licence-state'],
+    ] as const) {
+      const screen = await open(at, licence);
+      await expect
+        .element(screen.getByTestId(part).getByText(label, { exact: true }))
+        .toBeVisible();
+      await cleanup();
+    }
   });
 
   it('writes the screens and the licences the same way, grouped, in the Screens page title', async () => {

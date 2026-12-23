@@ -642,6 +642,14 @@ import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx'; // by its file path, 
 
 One info `Banner`, first in the body of an editor (or a section of the screen page) that opens read-only (`docs/portal-v2/stage-c.md` section 7.3). One line: what the person can do here and who makes changes, never an instruction to act. That line is for an active organisation, where the role is the reason. In try-out or locked the note shows `READ_ONLY_ORGANISATION_NOTE` of `src/lib/licence.ts` in its place, for every role: "This organisation is read-only, so nothing here can be edited." It reads the licence state from the session, so a test that renders it needs a signed-in session (`WithSession`).
 
+## EditMenuItem
+
+```tsx
+<EditMenuItem to={`/schedules/${schedule.id}`} />
+```
+
+The first item of a list's row menu for a schedule, a layout or an app: the link to its editor, "Edit", or "Open" in try-out or locked, where the editor opens read-only. It reads the licence state itself. A list whose menu says "Open" in every state (Playlists, Media) does not need it.
+
 ## Guidance
 
 ```tsx

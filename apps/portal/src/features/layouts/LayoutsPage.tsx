@@ -15,15 +15,7 @@ import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import {
-  Ellipsis,
-  LayoutTemplate,
-  Plus,
-  RefreshCw,
-  SearchX,
-  SquarePen,
-  Trash,
-} from '../../ui/icons.ts';
+import { Ellipsis, LayoutTemplate, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -40,7 +32,7 @@ import {
   Truncate,
   useToast,
 } from '../../ui/index.ts';
-import { elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
+import { EditMenuItem, elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import './layouts.css';
@@ -164,9 +156,7 @@ export function LayoutsPage() {
         />
       )}
     >
-      <MenuItem icon={SquarePen} to={`/layouts/${layout.id}`}>
-        Edit
-      </MenuItem>
+      <EditMenuItem to={`/layouts/${layout.id}`} />
       <MenuSeparator />
       <MenuItem
         icon={Trash}
