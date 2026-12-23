@@ -5,6 +5,7 @@ import {
   WAYFINDING_KIOSK_WARNING_SECONDS,
   WAYFINDING_V2_CATEGORIES,
   WayfindingCodeAddressSchema,
+  WayfindingKioskActionSchema,
   wayfindingRefKey,
   WayfindingRefSchema,
   type WayfindingKioskAction,
@@ -200,8 +201,6 @@ const keysOf = (full: boolean): WayfindingKioskFindView['keys'] =>
   );
 const KEYS = keysOf(false);
 const KEYS_FULL = keysOf(true);
-/** The 37 characters a key adds: `typed` holds no other, whatever an action says (section 4.2). */
-const KEY_CHARACTERS: ReadonlySet<unknown> = new Set(WAYFINDING_KIOSK_KEY_ROWS.flat());
 
 const sameGroup = (a: WayfindingKioskGroup, b: WayfindingKioskGroup): boolean =>
   a.by === 'category'
@@ -380,7 +379,7 @@ function kioskOf(
       const found = (next: Finding) => ({ find: next, route: null });
       switch (action.kind) {
         case 'key':
-          return typed.length < WAYFINDING_KIOSK_MAX_TYPED && KEY_CHARACTERS.has(action.key)
+          return typed.length < WAYFINDING_KIOSK_MAX_TYPED
             ? found(finding(typed + action.key))
             : null;
         case 'delete':
@@ -475,6 +474,15 @@ function kioskOf(
   const next = (state: WayfindingKioskState, event: WayfindingKioskEvent): WayfindingKioskState => {
     if (event.kind === 'end') return REST;
     const { atMs } = event;
+    // A time that is no time ends the session: the idle rule can be measured against none.
+    if (!Number.isFinite(atMs)) return REST;
+    // An action that is none of the closed list is one no screen offers: a key that is not one of
+    // the 37, a choice that is no yes or no. It changes nothing (section 11.2): time goes on, and
+    // "Done" clears in whatever shape it comes.
+    if (event.kind === 'act' && !WayfindingKioskActionSchema.safeParse(event.action).success) {
+      if ((event.action as { kind?: unknown } | null)?.kind === 'done') return REST;
+      return state.screen === 'rest' ? state : passed(state, atMs);
+    }
     if (state.screen === 'rest') {
       if (event.kind !== 'act' || event.action.kind !== 'open') return state;
       return {
