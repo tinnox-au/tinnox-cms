@@ -68,6 +68,8 @@ const TENANT_TABLES = [
   'emergency_delivery',
   'play_batch',
   'play_record',
+  'play_quarter',
+  'play_day',
   'licence_grant',
   'wayfinding_map',
   'wayfinding_map_version',
@@ -81,9 +83,10 @@ const TENANT_TABLES = [
  * layout has two zones, invites are requests nobody has made yet, alert episodes and
  * addresses come from the alert check and an Admin, TINNOX staff assign a display to an
  * update channel, emergency messages are sent by an Admin and acknowledged by a player,
- * play batches and their records come from a player, TINNOX staff grant a licence, and an
- * organisation has no wayfinding map, version, link, closure or count of opens until it
- * makes one, and so no map on a screen (publication_map_asset).
+ * play batches and their records come from a player, and a trigger adds the records up,
+ * TINNOX staff grant a licence, and an organisation has no wayfinding map, version, link,
+ * closure or count of opens until it makes one, and so no map on a screen
+ * (publication_map_asset).
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   player_registration: 0,
@@ -100,6 +103,8 @@ const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   emergency_delivery: 0,
   play_batch: 0,
   play_record: 0,
+  play_quarter: 0,
+  play_day: 0,
   licence_grant: 0,
   wayfinding_map: 0,
   wayfinding_map_version: 0,

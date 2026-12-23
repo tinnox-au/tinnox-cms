@@ -543,6 +543,33 @@ export async function playRecordPurge(
   return { batches: r.batches, records: r.records };
 }
 
+export interface PlayTotalPurgeResult {
+  /** Rows of play_quarter removed. */
+  readonly quarters: number;
+  /** Rows of play_day removed. */
+  readonly days: number;
+}
+
+/**
+ * Removes the oldest play totals whose block started more than `olderThanSeconds` ago (at least
+ * nine days), in every organisation: at most `maxRows` (1 to 100 000) of each table a call.
+ * Nothing that old is left when both counts are below what it asked for. Called as
+ * `playRecordPurge` is, each call on a handle that commits it by itself.
+ */
+export async function playTotalPurge(
+  db: AnyScope,
+  olderThanSeconds: number,
+  maxRows: number,
+): Promise<PlayTotalPurgeResult> {
+  const { rows } = await statementsOf(db).query<{ quarters: number; days: number }>(
+    'SELECT quarters, days FROM sec.play_total_purge($1, $2)',
+    [olderThanSeconds, maxRows],
+  );
+  const r = only(rows);
+  if (r === null) throw new Error('sec.play_total_purge returned no row');
+  return { quarters: r.quarters, days: r.days };
+}
+
 export interface DeviceLookup {
   readonly registrationId: string;
   readonly orgId: OrgId;

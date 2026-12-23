@@ -403,7 +403,8 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
                 width="full"
                 maxLength={EMERGENCY_HEADING_MAX_LENGTH}
                 autoComplete="off"
-                data-autofocus
+                // On a touch screen the keyboard would cover the rest of the form (ui/Dialog.tsx).
+                data-autofocus="fine-pointer"
                 onChange={(event) => {
                   edit({ heading: event.target.value });
                 }}

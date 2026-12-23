@@ -8,7 +8,7 @@ Sources: `docs/tinnox-mvp-spec.md:154-157` (section 6.11), `:285` (times in UTC,
 
 **Model in six sentences.** A play record is at most 300 seconds of one item in one zone, written by the player when the item leaves the screen or the 300 seconds are up. Records wait in a queue in the player's memory and go to the server in batches on a new route, `POST /player/plays`; the heartbeat is not touched and no heartbeat version is used. A batch has an id the player makes up, so a batch sent twice is stored once. The server stores each record as one row, works out the media or app from the publication itself, and stamps its own receive time beside the player's play time. Rows are kept for 93 days and then removed by the hourly housekeeping. The operator side only reads: nothing in this feature changes a screen, and nothing writes an audit row.
 
-**Not in this build** (named, with the seam each one keeps): records that survive a restart of the device (section 3.5, decision E); rows for Huidu cards, which are "sampled" and come with backlog item M3 (the `evidence_type` column is there from the start); report files made on a timetable and an archive of them (gap analysis `:425-426`); retention per plan (N3, decision C); daily totals kept longer than the records (section 5.4); reports per advertiser, share of voice and invoicing (spec `:244`, deferred R6); the report in a public API (J1); play records for the emergency message itself, whose delivery is already recorded (`emergency_delivery`, DEC-40).
+**Not in this build** (named, with the seam each one keeps): records that survive a restart of the device (section 3.5, decision E); rows for Huidu cards, which are "sampled" and come with backlog item M3 (the `evidence_type` column is there from the start); report files made on a timetable and an archive of them (gap analysis `:425-426`); retention per plan (N3, decision C); totals kept longer than the records (sections 5.4 and 5.7); reports per advertiser, share of voice and invoicing (spec `:244`, deferred R6); the report in a public API (J1); play records for the emergency message itself, whose delivery is already recorded (`emergency_delivery`, DEC-40).
 
 ---
 
@@ -248,6 +248,8 @@ Storage price: RDS gp3 Single-AZ at US$0.138 per GB-month, twice that for Multi-
 
 ### 5.4 Partitioning and roll-up: not in the first build
 
+The roll-up is built since, in another form than the one proposed here (blocks of UTC, not local days): section 5.7. Partitioning is not.
+
 - **Why not partition now.** `tinnox_app` owns nothing and cannot create a partition, and `tinnox_migrator` runs only from a controlled host (AGENTS.md, section 1). Every partition is a table to the catalogue test: forced row-level security, the policy and the grants, each pinned. Partitions would have to be made years ahead by migrations and dropped by an offline tool. At 100 screens the purge deletes about 18 000 rows an hour, which an ordinary `DELETE` with autovacuum handles.
 - **Why not roll up now.** A daily total per screen and item makes the summary fast at any size, but it is a second table to keep exactly in step with the first. At pilot size the summary can be computed from the records (decision B).
 - **The gate.** Step 4 measures the summary and the purge on a seeded table of 40 million rows, at the largest request 7.3 allows (100 screens, 31 days) and against the pool's 15-second statement timeout (`packages/db/src/pool.ts:70`). If that summary takes more than 5 seconds, or when the table passes 100 million rows, the next step is `play_day` (display, day in the site's zone, item, plays, milliseconds), written in the same transaction as the batch. That table is also the seam for retention per plan: daily totals for 13 or 25 months, records for 93 days.
@@ -261,19 +263,19 @@ Storage price: RDS gp3 Single-AZ at US$0.138 per GB-month, twice that for Multi-
 | Summary, 1 screen, 93 days | 1.3 s | | 0.12 s (reviewer); here 1.1 s (3.8 s the first time) |
 | Summary, 1 screen, 31 days | 0.3 to 0.6 s | | here 0.29 s |
 
-Even with the stored flag and the covering index, the largest request takes more than 5 s, so **daily totals (`play_day`, step 9) are needed before a fleet of that size**. A request the database cannot finish within the statement timeout is answered `422 report_too_large`, asking for fewer screens or a shorter period, before any byte is sent; it is never a 500. Each member may have at most 2 report requests in flight per route (a third gets `429` with a short `Retry-After`), so one member holds at most 2 of the pool's 15 connections per route at any moment. That limit is per API process. A rate of 30 requests a minute per member and route is a backstop. Limits of this build, recorded rather than fixed:
+Even with the stored flag and the covering index, the largest request takes more than 5 s, so **daily totals (`play_day`, step 9) are needed before a fleet of that size**. They are built (CMS-78): section 5.7. A request the database cannot finish within the statement timeout is answered `422 report_too_large`, asking for fewer screens or a shorter period, before any byte is sent; it is never a 500. Each member may have at most 2 report requests in flight per route (a third gets `429` with a short `Retry-After`), so one member holds at most 2 of the pool's 15 connections per route at any moment. That limit is per API process. A rate of 30 requests a minute per member and route is a backstop. Limits of this build, recorded rather than fixed:
 
 - SQLSTATE 57014 also follows an administrator's cancel of a statement, and such a cancel is then answered as "too large".
 - The two-connection bound covers the report's own statements, not the short session and permission lookups that run before a slot is taken.
 - A site zone given as an abbreviation (`AEST`) or in POSIX form (`UTC+10`) is not a zone name PostgreSQL lists, so that screen's days are counted in UTC and the report says so.
 - The summary file reads its screens one after another, so it is not one point in time: a record stored while it streams may count for a screen read later. Record ids are given at insert, not at commit, so no bound by id would make it one. The detail file keeps the highest id of its bounded count, which only this organisation's rows decide, as a bound for its pages.
-- The first screen of the summary file is read before any byte is sent, so a summary too large to make is refused with the 422. `play_day` has a question of its own for step 9: a stored local day cannot follow a site's later change of zone, which section 7.5 promises (past records shown in the new zone). Step 9 settles it: rebuild the day totals when a site's zone changes, keep them in UTC hours and add the hours up per zone when the report is read, or narrow that promise.
+- The first screen of the summary file is read before any byte is sent, so a summary too large to make is refused with the 422. `play_day` has a question of its own for step 9: a stored local day cannot follow a site's later change of zone, which section 7.5 promises (past records shown in the new zone). Step 9 settles it: rebuild the day totals when a site's zone changes, keep them in UTC hours and add the hours up per zone when the report is read, or narrow that promise. Settled by CMS-78: totals in quarter hours of UTC, and the promise stands (section 5.7).
 
 ### 5.5 Retention (decision C)
 
 Two sources disagree. Y4 records what Yodeck does: "data kept for up to 3 months". The spec's plan table says 31 days, 13 months and 25 months by plan (`docs/tinnox-mvp-spec.md:442`), and G6 says "retention per plan (N3)". Plans and entitlements are not built (N3).
 
-Decided (DEC-42), as recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first.
+Decided (DEC-42), as recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first (built since: 5.7).
 
 Batch rows are purged with their records. A replay of a batch older than that is refused by the 8-day rule of 3.2, so the unique key does not need to outlive the rows.
 
@@ -294,6 +296,36 @@ Batch rows are purged with their records. A replay of a batch older than that is
 - **Log lines**: one at `info` when a batch dropped records (ids, counts and the count per reason), one at `warn` for overlaps, one at `error` when a stored manifest could not be read. A batch stored whole logs nothing.
 - **The daily sum is not read from the index alone.** `play_batch_display_received_idx` carries `records`, but the tenant policy filters on `org_id`, which it does not carry, so each batch row of the day is read from the table. Measured on a laptop: under 1 ms for a display's ordinary day (1 440 batches), about 15 ms for the most a credential can send in a day (43 200). Adding `org_id` to the index's `INCLUDE` would make it index-only; that is a new migration and not needed at these figures.
 - **The `404` of 3.2 is confirmed unreadable from a browser.** An unknown path under `/player` is answered by the API's general not-found handler, outside the scope that adds the CORS headers: the preflight is allowed (`204`), and the `404` itself carries no `Access-Control-Allow-Origin`. A browser player against an API without the route therefore sees a network error and retries on its ordinary backoff, never the hourly `404` rule. Read at integration against this API with a path it does not serve; step 5 should not rely on the `404` rule, and the release order of section 11 stays a rule. The replies of the route itself (`200`, `400`, `401`, `413`, `429`) all carry the header (held by test).
+
+### 5.7 Running totals (CMS-78, step 9)
+
+`db/migrations/0032_play_totals.sql`, `apps/api/src/playback-sql.ts`. The summary and its file are added up from two tables of totals; the detail file still reads the records.
+
+**What is stored.** `play_quarter` has one row per screen, item and quarter of an hour of UTC; `play_day` one per screen, item and **day of UTC**, which is not a screen's local day. Both hold the summary's figures: plays, time on screen, the three obscured times apart, first and last, and the uncertain count.
+
+**Why quarters.** Decided: totals are kept in 15-minute blocks of UTC, not in local days. Every zone's midnight falls on a quarter hour of UTC (a test asks PostgreSQL for all of its zones), so the blocks add up to any zone's day exactly, and a site whose zone is changed shows its past in the new zone at once, as 7.5 promises. Nothing is rebuilt.
+
+**Why days as well.** The speed test said so. A playlist longer than 15 minutes plays each item at most once a block, so it has as many blocks as records and blocks alone save nothing. So a figure over a whole range reads the whole UTC days inside it from `play_day` and only the part-days at its two ends from `play_quarter`. A figure per local day (the summary file, `groupBy=day`) is added up from `play_quarter`.
+
+**Measured** on 23 December 2026: 40.2 million records, 100 screens in four zones, 93 days, 12 hours a day, 10 s items, half the screens on a 10-item playlist and half on one of 120 items (20 minutes); PostgreSQL 17 in Docker at its default memory settings on a 4-core cloud machine. Through the API, on the same data; every answer was byte for byte the same before and after.
+
+| Request | Before | After |
+|---|---|---|
+| Summary, 100 screens, 31 days, by screen and item | 10.0 s on a quiet machine; `422` at the 15 s timeout, three times of three, on a busy one | 0.7 to 1.1 s |
+| The same, by item | 8.2 to 14.5 s | 0.8 to 1.3 s |
+| Summary, 100 screens, 7 days | 2.1 to 2.6 s | 0.8 to 0.9 s |
+| Summary, 1 screen, 93 days | 0.4 to 0.5 s | under 0.1 s |
+| Summary file, 100 screens, 31 days (46 MB) | 18.7 to 21.5 s | 12.1 to 13.2 s |
+| Summary file, 1 screen, 93 days | 0.6 to 0.8 s | 0.6 to 0.8 s |
+| `groupBy=day`, 100 screens, 31 days | 9.2 to 10.6 s | 7.2 to 8.0 s on a quiet machine, 9.4 to 15.1 s on a busy one |
+
+**The gate of 5.4 is met for the page and both files.** `groupBy=day` over many screens is only about a quarter faster and can still be refused as too large; the page does not ask for it (it groups by screen and item, or by item).
+
+**What it costs.** Storing a batch of 6 records took 0.9 ms longer (0.9 to 1.8 ms, four clients adding to the same totals as fast as they could); 100 typical screens send about 1.7 batches a second. On disk, `play_day` is 0.2 GB for these 100 screens. `play_quarter` with its indexes is 6.9 GB: about 1.4 GB for 100 screens on the 10-item playlist, and about 12 GB on the 120-item one, as much again as the records themselves (about US$1.70 a month at 5.3's price). The migration's backfill took 195 s on the 40 million records, in which players' batches wait; on a database of pilot size it is seconds.
+
+**Kept in step by the database.** A trigger on `play_record` (`sec.play_totals_add`) adds what a statement stored to the totals in that same statement, so a record and its totals commit together, whatever code stored it, and a repeated batch adds nothing. `tinnox_app` can read the totals and cannot write them. Two batches of one screen in flight together wait for each other where they meet the same total, in one order, so they cannot deadlock.
+
+**Retention.** The same 93 days, by the block's own time and with one day more, because a UTC day starts before the records in it (`sec.play_total_purge`, run hourly after the records' purge). Two edges, both for days more than 93 days ago, which the report does not promise: a record that arrived late leaves the summary up to 8 days before it leaves the detail file, and a total can outlive its records by a day. A day's row leaves `play_day` up to a day before its last quarters leave `play_quarter`, so for that one day `groupBy=day` can show what the other groupings no longer do. Keeping totals for 13 or 25 months (5.5) needs only a longer figure here, and a decision; it is not made by this card. Totals cannot be rebuilt once their records are gone, and a false record found later (RES-123) can be told apart by its registration only while the record is kept.
 
 ## 6. Trust
 
@@ -394,7 +426,7 @@ One difference from Y4 to note: Yodeck's "Media Duration" is the media's length.
 - **A date range means days on each screen's own clock.** "1 to 30 November" for a screen in Perth and one in Sydney covers each sign's own November. The summary's days are local days too.
 - The CSV carries both the UTC and the local time, and the zone's name, so nothing depends on the reader's spreadsheet.
 - A day with a daylight-saving change is 23 or 25 hours long; totals for that day are what they are.
-- If a site's zone is changed, past records are shown in the new zone. The UTC columns do not move.
+- If a site's zone is changed, past records are shown in the new zone (the totals are kept in UTC, 5.7). The UTC columns do not move.
 
 ## 8. The portal
 
@@ -442,7 +474,7 @@ Status is a word, never colour alone; the page and its dialog join the route man
 | Rows written | About 10 a second for 100 typical screens during their working hours, in about 1.7 transactions a second | 5.3 |
 | Storage | 108 MB per typical screen at 93 days; US$1.50 a month per 100 screens | 5.3 |
 | Summary, one screen, 31 days | About 134 000 rows from one index range; expected well under a second | Not measured |
-| Summary, 100 screens, 31 days (the largest allowed) | About 13 million rows; expected seconds, possibly more than 5, and it must stay under the 15 s timeout | Not measured; this is the gate of 5.4 |
+| Summary, 100 screens, 31 days (the largest allowed) | About 13 million rows; expected seconds, possibly more than 5, and it must stay under the 15 s timeout | Not measured; this is the gate of 5.4. Measured since: about 1 s from the totals (5.7) |
 | Detail CSV, one typical screen, 31 days | About 134 000 rows, about 50 MB | About 370 bytes a row |
 | Player memory | 3 to 6 MB for a full queue; nothing on disk | 3.4 |
 
@@ -462,7 +494,7 @@ Models: Sonnet for routine, Opus for ordinary, Fable for hard or security-critic
 | 6 | Portal: the page, filters, downloads, states of 8.2, navigation, the route manifest, a11y scans | 1; 4 to integrate | No | No | Opus / Opus (frontend round), Sonnet for wording and fixtures |
 | 7 | End to end: MON-06 on the simulator (counts within 1 %, upload after an outage), E2E-03 (a month's CSV with per-item counts), zones, an emergency overlay, an old player, the adversarial cases; the measured latency; the points marked unverified pending runtime (the `404` and CORS, the last batch on `pagehide`, timers on a hidden page); the acceptance-test rows, with MON-06 reworded (2.1) | 3 to 6 | Runs it | Yes (it is the proof) | Opus / Fable |
 | 8 | A durable queue on the device | The Linux team's answer to question 2 | **Yes**, and their files | No | With that team |
-| 9 | `play_day` and longer retention | The gate of 5.4, or N3 | No | Yes (migration) | Later card |
+| 9 | Running totals (`play_quarter`, `play_day`): built as CMS-78, section 5.7. Longer retention waits for N3 | The gate of 5.4, or N3 | No | Yes (migration) | CMS-78 |
 
 In parallel: after 1, steps 2 and 5 start together; after 2, steps 3 and 4 run side by side (different route files) with 6 against mocked contracts; 7 is last. Steps 5 and 8 are the only ones that touch a player; step 5 reaches Linux devices in their next signed release, with no work by that team.
 
