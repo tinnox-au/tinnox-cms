@@ -4,7 +4,7 @@
  * another map, what a screen's map file costs the database, and what the count of opens does
  * when it cannot know whether its write was stored.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   ROUTES,
   WAYFINDING_LINKS_PER_ORG_MAX,
@@ -139,6 +139,65 @@ describe('a version’s document', () => {
 });
 
 describe('a screen’s map file', () => {
+  /** A screen of a new organisation that was pushed one map: its file's address and SHA-256. */
+  async function pushedMapFile(
+    name: string,
+    document?: unknown,
+  ): Promise<{ address: string; sha256: string }> {
+    const { org, owner } = await organisation(name);
+    const map = await publishedWayfindingMap(owner);
+    if (document !== undefined) {
+      const versionId = await importWayfindingVersion(owner, map.mapId, document);
+      const published = await owner.fetch(`/api/wayfinding/maps/${map.mapId}/publish`, {
+        method: 'POST',
+        json: { versionId, replacesVersionId: map.versionId, confirmation: 'public_and_safe_1' },
+      });
+      expect(published.status).toBe(200);
+    }
+    const app = await createWayfindingApp(owner, map);
+    const display = await createDisplay(owner, org, 'Lobby');
+    await assignPlaylist(owner, display.id, await createPlaylist(owner, 'Loop', [appItem(app.id)]));
+    expect((await push(owner, [display.id])).status).toBe(200);
+    const player = await pairPlayer(t, owner, display.id);
+    const { manifest } = (await (
+      await fetch(`${t.url}${ROUTES.playerManifest}`, { headers: player.headers })
+    ).json()) as {
+      manifest: {
+        publicationId: string;
+        assets: { kind?: string; map?: { assetId: string; sha256: string } }[];
+      };
+    };
+    const pinned = manifest.assets.find((asset) => asset.kind === 'wayfinding')?.map;
+    if (pinned === undefined) throw new Error('the manifest holds no map');
+    return {
+      address: signedMediaUrl(t, {
+        registrationId: player.registrationId,
+        publicationId: manifest.publicationId,
+        assetId: pinned.assetId,
+      }),
+      sha256: pinned.sha256,
+    };
+  }
+
+  it('[B28.3] gives each screen the bytes of its own map version, kept in memory or not: two maps of two organisations, each fetched twice', async () => {
+    const renamed = wayfindingTestMap() as unknown as {
+      places: { features: { properties: { ref: string; name: string } }[] };
+    };
+    for (const { properties } of renamed.places.features) {
+      if (properties.ref === 'entry') properties.name = 'North entry';
+    }
+    const first = await pushedMapFile('Wayfinding map file, first');
+    const second = await pushedMapFile('Wayfinding map file, second', renamed);
+    expect(second.sha256).not.toBe(first.sha256);
+    // The second round is answered from memory: each must still be its own version's bytes.
+    for (const file of [first, second, first, second]) {
+      const download = await fetch(file.address);
+      expect(download.status).toBe(200);
+      const bytes = Buffer.from(await download.arrayBuffer());
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(file.sha256);
+    }
+  });
+
   it('reads the public document from the database once, however often the file is fetched, and still checks the address every time', async () => {
     const { org, owner } = await organisation('Wayfinding map file cost');
     const map = await publishedWayfindingMap(owner);

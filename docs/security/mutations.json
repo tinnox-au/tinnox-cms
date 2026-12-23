@@ -6646,6 +6646,28 @@
       "digest": "542bc890cdef72f3342bc9b5546decdf2878d4e336f0ff26c7f09bf169fd72e8"
     },
     {
+      "id": "player-map-file-kept-under-one-key",
+      "change": "The player's file route keeps and takes every map's public document under one key, so a screen whose file is answered from memory gets the bytes of whichever map was fetched first, another organisation's included",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "mapDocuments.get(claims.assetId)",
+          "replace": "mapDocuments.get('one')"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "mapDocuments.put(claims.assetId, document)",
+          "replace": "mapDocuments.put('one', document)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-bounds.integration.test.ts",
+          "title": "[B28.3] gives each screen the bytes of its own map version, kept in memory or not: two maps of two organisations, each fetched twice"
+        }
+      ]
+    },
+    {
       "id": "stored-map-hash-unchecked",
       "change": "The player reads a stored map back without checking its SHA-256 again, so a map changed in the store is drawn",
       "edits": [
