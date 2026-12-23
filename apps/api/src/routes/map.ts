@@ -50,7 +50,7 @@ import { mapOriginNotAllowed } from '../auth/map-refusals.ts';
 import type { AppContext } from '../context.ts';
 import { HttpError, parseInput } from '../errors.ts';
 import { mapOpenDay } from '../map-day.ts';
-import { PublicDocumentCache } from '../map-documents.ts';
+import { publicDocumentsOf, type PublicDocumentCache } from '../map-documents.ts';
 import { clientFingerprint } from '../security.ts';
 
 const LINK_WINDOW_MS = 60 * 1000;
@@ -237,7 +237,7 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
   const ceiling = new LinkOpenCeiling(config.limits.wayfindingLinkOpensPerMinute, clock);
   // The public documents of the versions being opened, so a busy link costs one small read.
-  const documents = new PublicDocumentCache({ now: clock });
+  const documents = publicDocumentsOf(ctx);
 
   async function auditRejected(
     request: FastifyRequest,
