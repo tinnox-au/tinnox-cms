@@ -1246,7 +1246,7 @@ describe('the wording where a map is withdrawn or deleted', () => {
     // A push of a map with nothing published is refused (`wayfinding_map_unavailable`).
     await shows(
       dialog.getByTestId('wayfinding-withdraw-screens'),
-      'goes on showing it, and a push to it is refused, until a version is published again or the screen is given other content.',
+      'goes on showing it, and a push to it is refused, until a version is published again, its Wayfinding app names another published map, or the screen is given other content.',
     );
   });
 

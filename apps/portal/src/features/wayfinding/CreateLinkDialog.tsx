@@ -83,11 +83,16 @@ export function CreateLinkDialog({
     reread: onReread,
   });
   const { label, error } = form.draft;
-  // The place chosen, while the published version offers it: what the picker shows is what is
-  // sent, also when another version was published under the open dialog.
-  const offered = places?.some((place) => place.ref === form.draft.startRef) === true;
-  const startRef = offered ? form.draft.startRef : '';
-  const startGone = places !== null && form.draft.startRef !== '' && !offered;
+  // What the picker shows is what is sent, also when the page reads the published version again
+  // under the open dialog. A place the version published now lacks is gone, and said to be. While
+  // the places are not known (read again, not read, or the map withdrawn) a place chosen from
+  // the ones offered before is kept as chosen: the server judges it.
+  const [lastPlaces, setLastPlaces] = useState(places);
+  if (places !== null && places !== lastPlaces) setLastPlaces(places);
+  const chosen = (places ?? lastPlaces)?.find((place) => place.ref === form.draft.startRef);
+  const kept = places === null ? chosen : undefined;
+  const startRef = chosen?.ref ?? '';
+  const startGone = places !== null && form.draft.startRef !== '' && chosen === undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -156,13 +161,15 @@ export function CreateLinkDialog({
         <Field
           label="Starting place"
           hint={
-            places === null
-              ? (shown?.publishedVersionId ?? null) === null
-                ? 'Once a version is published, a link can start at one of its places.'
-                : 'The published version’s places are not here yet: they are loading or could not be read. Reload the page to try again, or make the link with no starting place.'
-              : startGone
-                ? 'The place you chose is not on the version published now. Choose the starting place again, or make the link with none.'
-                : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
+            kept !== undefined
+              ? 'The published version’s places are not known now: they are being read again, could not be read, or the map was withdrawn. The place you chose is kept: the link is refused if the published version does not have it.'
+              : places === null
+                ? (shown?.publishedVersionId ?? null) === null
+                  ? 'Once a version is published, a link can start at one of its places.'
+                  : 'The published version’s places are not here yet: they are loading or could not be read. Reload the page to try again, or make the link with no starting place.'
+                : startGone
+                  ? 'The place you chose is not on the version published now. Choose the starting place again, or make the link with none.'
+                  : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
           }
           optional
         >
@@ -177,7 +184,7 @@ export function CreateLinkDialog({
               }}
             >
               <option value="">None: visitors choose where they are</option>
-              {(places ?? []).map((place) => (
+              {(places ?? (kept === undefined ? [] : [kept])).map((place) => (
                 <option key={place.ref} value={place.ref}>
                   {placeLabel(place)}
                 </option>
