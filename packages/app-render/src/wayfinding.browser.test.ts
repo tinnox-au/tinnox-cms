@@ -292,6 +292,83 @@ describe('renderWayfinding: the map', () => {
     expect(lines[0]?.getAttribute('points')?.trim().split(/\s+/)).toHaveLength(3);
   });
 
+  /** From the middle of the ground north and east to East Shop's level change, then west on level 1. */
+  const TWO_LEVELS = {
+    legs: [
+      {
+        level: 'g',
+        points: [
+          [0, 0],
+          [0, 20],
+          [30, 20],
+        ] as const,
+      },
+      {
+        level: 'l1',
+        points: [
+          [10, 10],
+          [-30, 10],
+        ] as const,
+      },
+    ],
+  };
+  const has = (host: HTMLElement, what: string): boolean =>
+    host.querySelector(`[data-wayfinding="${what}"]`) !== null;
+
+  it('marks where a route leaves a level and where it comes in, with the other level by name', async () => {
+    const ground = await draw(ok(view()), undefined, { route: TWO_LEVELS });
+    expect(has(ground, 'leave')).toBe(true);
+    expect(has(ground, 'arrive')).toBe(false);
+    expect(has(ground, 'end')).toBe(false);
+    expect(labelsOf(ground)).toContain('Up to L1');
+    const upper = await draw(ok(view()), undefined, { route: TWO_LEVELS, level: 'l1' });
+    expect(has(upper, 'arrive')).toBe(true);
+    expect(has(upper, 'leave')).toBe(false);
+    expect(has(upper, 'end')).toBe(true);
+    expect(labelsOf(upper)).toContain('From G');
+    const down = { legs: [...TWO_LEVELS.legs].reverse() };
+    const back = await draw(ok(view()), undefined, { route: down, level: 'l1' });
+    expect(labelsOf(back)).toContain('Down to G');
+  });
+
+  it('says "To", with no arrow up or down, for a change between two levels of one height', async () => {
+    const [ground, upper] = view().levels;
+    if (ground === undefined || upper === undefined) throw new Error('fixture');
+    const outside = { ...upper, name: 'Outside', shortName: 'Out', ordinal: ground.ordinal };
+    const door = ok(view({ levels: [ground, outside] }));
+    const sign = (host: HTMLElement, mark: string): string => {
+      const drawn = host.querySelector(`[data-wayfinding="${mark}"]`)?.nextElementSibling;
+      return drawn?.getAttribute('d') ?? '';
+    };
+    const inside = await draw(door, undefined, { route: TWO_LEVELS });
+    const out = await draw(door, undefined, { route: TWO_LEVELS, level: 'l1' });
+    expect(labelsOf(inside)).toContain('To Out');
+    expect(labelsOf(out)).toContain('From G');
+    // Not the arrow that a lift's mark has, whichever way up.
+    const lift = await draw(ok(view()), undefined, { route: TWO_LEVELS });
+    expect(sign(lift, 'leave')).not.toBe('');
+    for (const other of [sign(inside, 'leave'), sign(out, 'arrive')]) {
+      expect(other).not.toBe('');
+      expect(other).not.toBe(sign(lift, 'leave'));
+    }
+  });
+
+  it('puts the end of a route where its last line ends, and none of its marks without a route', async () => {
+    const host = await draw(ok(view()), undefined, {
+      route: { legs: [TWO_LEVELS.legs[0] ?? { level: 'g', points: [] }] },
+    });
+    const pin = host.querySelector('[data-wayfinding="end"]')?.getBoundingClientRect();
+    const here = hereCentre(host);
+    const east = textCentre(host, 'East Shop');
+    if (pin === undefined) throw new Error('no end');
+    // 30 m east and 20 m north of "You are here": the pin's point is its lowest part.
+    expect(pin.x + pin.width / 2).toBeLessThan(east.x);
+    expect(pin.x).toBeGreaterThan(here.x);
+    expect(pin.bottom).toBeLessThan(here.y);
+    const plain = await draw(ok(view()));
+    for (const what of ['route', 'leave', 'arrive', 'end']) expect(has(plain, what)).toBe(false);
+  });
+
   it('draws one symbol for each place and its name beside it', async () => {
     const host = await draw(ok(view()));
     const symbols = host.querySelectorAll('[data-wayfinding="place"]');

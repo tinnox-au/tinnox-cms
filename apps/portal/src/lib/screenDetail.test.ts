@@ -348,6 +348,7 @@ describe('assigned content', () => {
       facingDegrees: 0,
       categories: [],
       linkId: null,
+      touch: null,
       usageCount: 1,
       createdAt: CLOCK.createdAt,
       updatedAt: CLOCK.updatedAt,

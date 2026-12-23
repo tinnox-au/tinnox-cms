@@ -23,6 +23,7 @@ import { DEVICE_STORED_MANIFEST_VERSION } from '@tinnox/player-state';
 import {
   ALIVE_INTERVAL_MS,
   ALIVE_PATH,
+  type AlivePage,
   type AliveRequest,
   type AliveState,
 } from '@tinnox/player-state/alive-route';
@@ -49,6 +50,7 @@ import type {
   PlayerPlatform,
   PlayerStorage,
 } from './platform.ts';
+import type { PlatformWeb } from '../core/web.ts';
 
 /**
  * Reported in every heartbeat: tells the device build apart in heartbeat_log (plan section 2.5).
@@ -225,6 +227,33 @@ class DeviceStorage implements PlayerStorage {
   }
 }
 
+/**
+ * What the page says of itself in its reports, on a touch image only (AlivePageSchema): null until
+ * the image has said that it takes touch, and always on one that does not. Read when a report is
+ * sent, so that no touch, and no change a touch makes, sends anything or moves a report.
+ * A load's first report never has it: the supervisor's watchdog knows a new load by that.
+ */
+export function touchImageFacts(web: PlatformWeb): () => AlivePage | null {
+  let touch: boolean | null = null;
+  return () => {
+    if (touch === null) {
+      // Not waited for: the report goes on time, and the next one asks again.
+      web.features().then(
+        (features) => {
+          touch = features.touch;
+        },
+        () => undefined,
+      );
+    }
+    if (touch !== true) return null;
+    return {
+      visible: document.visibilityState === 'visible',
+      focused: document.hasFocus(),
+      touchPoints: navigator.maxTouchPoints,
+    };
+  };
+}
+
 /** The body of one report: the phase, the page's release, and why an `idle` page shows nothing. */
 export function aliveReportOf(
   phase: PlayerPhase,
@@ -248,25 +277,33 @@ export function aliveReportOf(
  *
  * A 409 says the supervisor runs another release: this page is left over from before a switch.
  * It reports nothing more, so it is not counted alive, and waits for the browser restart.
+ *
+ * A 400 to a report that says something of the page comes from a supervisor older than the page,
+ * which refuses a field it does not know. The same report goes again without it, at once, and it
+ * stays out: a refused report is not counted, and the watchdog would restart the browser.
  */
 export function startAliveReports(
   transport: LocalTransport,
   page: PageContext,
   timers: PageTimers = PAGE_TIMERS,
   sequence: number | null = pageRelease(),
+  facts: () => AlivePage | null = () => null,
 ): void {
+  let factsRefused = false;
   let sending = false;
   let retired = false;
   const send = async (): Promise<void> => {
     const now = page.phase();
     if (now === null) return;
-    const answer = await transport.json(
-      'alive report',
-      'POST',
-      ALIVE_PATH,
-      aliveReportOf(now, sequence, page.nothingDue()),
-      { timeoutMs: ALIVE_TIMEOUT_MS },
-    );
+    const body = aliveReportOf(now, sequence, page.nothingDue());
+    const post = (report: AliveRequest) =>
+      transport.json('alive report', 'POST', ALIVE_PATH, report, { timeoutMs: ALIVE_TIMEOUT_MS });
+    const said = factsRefused ? null : facts();
+    let answer = await post(said === null ? body : { ...body, page: said });
+    if (answer.status === 400 && said !== null) {
+      factsRefused = true;
+      answer = await post(body);
+    }
     if (answer.status === 409 && !retired) {
       retired = true;
       console.warn(
@@ -358,6 +395,7 @@ export function createDevicePlatform(
   document: PageDocument | undefined = globalThis.document,
 ): PlayerPlatform {
   const release = pageRelease(document);
+  const web = createDeviceWeb(transport);
   let version = DEVICE_PLAYER_VERSION;
   return {
     get version() {
@@ -368,9 +406,10 @@ export function createDevicePlatform(
     // refused here as unsupported for one release, while its supervisor reads it and does not
     // yet write it.
     manifestVersion: DEVICE_STORED_MANIFEST_VERSION,
-    web: createDeviceWeb(transport),
+    web,
+    device: true,
     start: (page) => {
-      startAliveReports(transport, page, timers, release);
+      startAliveReports(transport, page, timers, release, touchImageFacts(web));
       startStatusReads(
         transport,
         release,

@@ -38,7 +38,7 @@ export interface WayfindingShow {
 }
 
 /** The colours: dark text on a light map, white text on a dark directory, all 7:1 or more. */
-const COLOURS = {
+export const COLOURS = {
   ground: '#e6e8e3',
   floor: '#fbfbf8',
   floorEdge: '#7d8086',
@@ -74,7 +74,7 @@ const AREA_FILLS: Readonly<Record<string, string>> = {
  * (apps/wayfinding-web/src/core/categories.ts), so that a shop is the same colour on the screen
  * and on the phone. A category is always named beside its fill in the directory.
  */
-const CATEGORY_FILLS: Readonly<Record<WayfindingCategoryV2, string>> = {
+export const CATEGORY_FILLS: Readonly<Record<WayfindingCategoryV2, string>> = {
   fashion: '#cdbff0',
   food: '#f7c58a',
   health: '#a8dcd3',
@@ -87,7 +87,7 @@ const CATEGORY_FILLS: Readonly<Record<WayfindingCategoryV2, string>> = {
 };
 
 /** The phone page's words for each category, in English. */
-const CATEGORY_NAMES: Readonly<Record<WayfindingCategoryV2, string>> = {
+export const CATEGORY_NAMES: Readonly<Record<WayfindingCategoryV2, string>> = {
   fashion: 'Fashion',
   food: 'Food and drink',
   health: 'Health and beauty',
@@ -139,7 +139,7 @@ const SYMBOLS: Readonly<Record<WayfindingPlaceKindV2, SymbolLook>> = {
 const PLAIN_SYMBOL: SymbolLook = { glyph: '', shape: 'circle', fill: DARK };
 
 /** The words for each kind of place, as a heading of the directory. */
-const KIND_NAMES: Readonly<Record<WayfindingPlaceKindV2, string>> = {
+export const KIND_NAMES: Readonly<Record<WayfindingPlaceKindV2, string>> = {
   room: 'Rooms',
   shop: 'Shops',
   food: 'Food',
@@ -166,15 +166,15 @@ const KIND_NAMES: Readonly<Record<WayfindingPlaceKindV2, string>> = {
 };
 
 /** A name or a fill for a kind or a category the tables do not have. */
-const OTHER_NAME = 'Other places';
-const OTHER_FILL = '#d6d6d6';
+export const OTHER_NAME = 'Other places';
+export const OTHER_FILL = '#d6d6d6';
 
 /**
  * `table[key]` when the table has that key of its own, else `fallback`. The view's kinds and
  * categories are closed lists by type only: a key such as "constructor" must not reach what
  * every object inherits.
  */
-function lookup<T>(table: Readonly<Record<string, T>>, key: string, fallback: T): T {
+export function lookup<T>(table: Readonly<Record<string, T>>, key: string, fallback: T): T {
   return Object.hasOwn(table, key) ? (table[key] ?? fallback) : fallback;
 }
 
@@ -197,7 +197,7 @@ const ARROW_WORDS = [
  * name in the directory or the level's name. What still does not fit its box is clipped there.
  */
 const LABEL_MAX = 24;
-const NAME_MAX = 40;
+export const NAME_MAX = 40;
 /** A page of the directory stays up this long, and this much more for each row it shows. */
 const PAGE_BASE_MS = 3000;
 const PAGE_PER_ROW_MS = 1200;
@@ -206,24 +206,24 @@ const FADE_MS = 400;
 const CANNOT_SHOW = 'This map cannot be shown.';
 
 /** An element holding map text: its own direction, isolated from what is beside it. */
-function isolated<E extends HTMLElement>(el: E, text: string): E {
+export function isolated<E extends HTMLElement>(el: E, text: string): E {
   el.textContent = text;
   el.setAttribute('dir', 'auto');
   el.style.setProperty('unicode-bidi', 'isolate');
   return el;
 }
 
-const num = (n: number): string => String(Math.round(n * 10) / 10);
-const same = (a: string, b: string): boolean => wayfindingRefKey(a) === wayfindingRefKey(b);
+export const num = (n: number): string => String(Math.round(n * 10) / 10);
+export const same = (a: string, b: string): boolean => wayfindingRefKey(a) === wayfindingRefKey(b);
 
 /** At most `max` characters (code points), with an ellipsis when cut. */
-function cut(text: string, max: number): string {
+export function cut(text: string, max: number): string {
   const chars = Array.from(text);
   return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`;
 }
 
 /** The plain state for a map that cannot be shown. */
-function cannotShow(root: HTMLElement): void {
+export function cannotShow(root: HTMLElement): void {
   setStyles(root, { display: 'flex', 'align-items': 'center', 'justify-content': 'center' });
   root.append(div({ 'font-size': '5vmin', 'font-weight': '700', padding: '1em' }, CANNOT_SHOW));
 }
@@ -238,31 +238,82 @@ interface Rect {
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** Whether a line `thick` wide from `a` to `b` comes over `rect` (its corners taken as square). */
+function crosses(
+  rect: Rect,
+  a: readonly [number, number],
+  b: readonly [number, number],
+  thick: number,
+): boolean {
+  // The part of the way, from 0 to 1, that is over the box across and also down.
+  let [from, to] = [0, 1];
+  for (const [start, end, low, size] of [
+    [a[0], b[0], rect.x - thick / 2, rect.w + thick],
+    [a[1], b[1], rect.y - thick / 2, rect.h + thick],
+  ] as const) {
+    if (start === end) {
+      if (start <= low || start >= low + size) return false;
+      continue;
+    }
+    const ends = [(low - start) / (end - start), (low + size - start) / (end - start)];
+    from = Math.max(from, Math.min(...ends));
+    to = Math.min(to, Math.max(...ends));
+  }
+  return from < to;
+}
+
 /** Which places are labelled first when labels would overlap: shops, then destinations. */
 function labelRank(place: WayfindingScreenLevel['places'][number]): number {
   if (place.category !== null) return 0;
   return symbolOf(place.kind).glyph === '' || place.kind === 'information' ? 1 : 2;
 }
 
-/** Draws `level` into `map`, sized `width` by `height`, `u` being 1% of the screen's short side. */
-function drawMap(
+/** The route's line, in hundredths of the box's shorter side. */
+const ROUTE_WIDTH = 1.4;
+
+const HERE_LABEL = 'You are here';
+
+/** A doorway, in the same square: a change between two levels of one height goes neither way. */
+const DOORWAY = 'M-6 7V-7H6V7H3.2V-4.2H-3.2V7Z';
+
+/** An arrow up, in a square of 20 by 20 about 0, 0; turned over, it is an arrow down. */
+const ARROW_UP = 'M0 -7L6 0H2.2V7H-2.2V0H-6Z';
+
+/** Turned by the viewer's direction, y down: the bearing `facingDegrees` points to the top. */
+export function turnFor(
+  view: WayfindingScreenView,
+): (point: WayfindingScreenPoint) => [number, number] {
+  const angle = (view.facingDegrees * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return ([x, y]) => [x * cos - y * sin, -(x * sin + y * cos)];
+}
+
+/**
+ * Draws `level` into `map`, sized `width` by `height`, `u` being 1% of the screen's short side,
+ * and the part of `route` that is on it: its line from end to end, a mark where it leaves for
+ * another level or comes from one, with that level's short name, and a pin where it ends, on the
+ * place `destination` when the level has it. Returns the route's lines in the order travelled.
+ *
+ * With `widthOf`, which measures a text of a size, the labels keep inside the box and the bold ones
+ * clear of one another. The resting view has none: its labels' widths are reckoned.
+ */
+export function drawMap(
   map: SVGSVGElement,
   view: WayfindingScreenView,
   level: WayfindingScreenLevel,
   route: WayfindingScreenRoute | null,
   box: { width: number; height: number; top: number; u: number },
-): void {
+  destination: string | null = null,
+  widthOf: ((text: string, size: number, bold: boolean) => number) | null = null,
+): SVGPolylineElement[] {
   const { width, height, top, u } = box;
   map.setAttribute('viewBox', `0 0 ${num(width)} ${num(height)}`);
-  const angle = (view.facingDegrees * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-  // Turned by the viewer's direction, y down: the bearing `facingDegrees` points to the top.
-  const turn = ([x, y]: WayfindingScreenPoint): [number, number] => [
-    x * cos - y * sin,
-    -(x * sin + y * cos),
-  ];
+  const turn = turnFor(view);
   const hereOnLevel = same(view.here.level, level.ref);
-  const legs = (route?.legs ?? []).filter((leg) => same(leg.level, level.ref));
+  const allLegs = route?.legs ?? [];
+  const legs = allLegs
+    .map((leg, index) => ({ ...leg, before: allLegs[index - 1], after: allLegs[index + 1] }))
+    .filter((leg) => same(leg.level, level.ref));
   const all: WayfindingScreenPoint[] = [
     ...level.outline.flat(),
     ...level.areas.flatMap((area) => area.rings.flat()),
@@ -331,18 +382,19 @@ function drawMap(
       }),
     );
   }
-  for (const leg of legs) {
-    const drawn = svg('polyline', {
-      points: line(leg.points),
+  const stroke = (points: string, colour: string, thick: number): SVGPolylineElement =>
+    svg('polyline', {
+      points,
       fill: 'none',
-      stroke: COLOURS.route,
-      'stroke-width': num(1.4 * u),
+      stroke: colour,
+      'stroke-width': num(thick * u),
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
     });
-    drawn.dataset['wayfinding'] = 'route';
-    map.append(drawn);
-  }
+  // A white edge under the whole route first, so that the line stands out from any fill.
+  const lines = legs.map((leg) => stroke(line(leg.points), COLOURS.route, ROUTE_WIDTH));
+  for (const drawn of lines) drawn.dataset['wayfinding'] = 'route';
+  map.append(...legs.map((leg) => stroke(line(leg.points), COLOURS.halo, 2.6)), ...lines);
 
   // Labels avoid every symbol and every label placed before them.
   const placed: Rect[] = [];
@@ -382,16 +434,97 @@ function drawMap(
     }
   }
 
+  // The route's marks: over the symbols, under the labels, which keep clear of them.
+  const marks: { at: [number, number]; words: string; name: string; gap: number }[] = [];
+  /** What no bold label may cover: these marks, "You are here", and the bold labels before it. */
+  const firm: Rect[] = [];
+  const target =
+    destination === null ? undefined : level.places.find((p) => same(p.ref, destination));
+  for (const leg of legs) {
+    const [first, last] = [leg.points[0], leg.points.at(-1)];
+    if (first === undefined || last === undefined) continue;
+    const [start, end] = [at(first), at(last)];
+    const moved = Math.hypot(end[0] - start[0], end[1] - start[1]) > 4 * u;
+    for (const [other, point, leaves] of [
+      [leg.before, start, false],
+      [leg.after, end, true],
+    ] as const) {
+      const to = other && view.levels.find((l) => same(l.ref, other.level));
+      // A change straight after another has one mark, the way on.
+      if (to === undefined || (!leaves && leg.after !== undefined && !moved)) continue;
+      const [x, y] = point;
+      const r = 2.2 * u;
+      // Above zero for the way up, as it is walked; zero through a door.
+      const rise = (to.ordinal - level.ordinal) * (leaves ? 1 : -1);
+      const mark = svg('rect', {
+        x: num(x - r),
+        y: num(y - r),
+        width: num(2 * r),
+        height: num(2 * r),
+        rx: num(0.4 * u),
+        fill: leaves ? COLOURS.route : COLOURS.halo,
+        stroke: leaves ? COLOURS.halo : COLOURS.route,
+        'stroke-width': num(0.5 * u),
+      });
+      mark.dataset['wayfinding'] = leaves ? 'leave' : 'arrive';
+      const arrow = svg('path', {
+        d: rise === 0 ? DOORWAY : ARROW_UP,
+        fill: leaves ? COLOURS.halo : COLOURS.route,
+        transform: `translate(${num(x)} ${num(y)}) scale(${String(r / 10)} ${String((rise < 0 ? -r : r) / 10)})`,
+      });
+      map.append(mark, arrow);
+      firm.push({ x: x - r, y: y - r, w: 2 * r, h: 2 * r });
+      placed.push(...firm.slice(-1));
+      const words = !leaves ? 'From ' : rise === 0 ? 'To ' : rise > 0 ? 'Up to ' : 'Down to ';
+      marks.push({ at: point, words, name: to.shortName, gap: r + 0.6 * u });
+    }
+    if (leg.after === undefined) {
+      const [x, y] = target === undefined ? end : at(target.at);
+      const r = 2.4 * u;
+      const pin = svg('path', {
+        // A drop whose point is on the place: a shape no other mark has.
+        d: `M${num(x)} ${num(y)}L${num(x - 0.86 * r)} ${num(y - 1.6 * r)}A${num(r)} ${num(r)} 0 1 1 ${num(x + 0.86 * r)} ${num(y - 1.6 * r)}Z`,
+        fill: COLOURS.route,
+        stroke: COLOURS.halo,
+        'stroke-width': num(0.5 * u),
+      });
+      pin.dataset['wayfinding'] = 'end';
+      map.append(
+        pin,
+        svg('circle', { cx: num(x), cy: num(y - 2.1 * r), r: num(0.4 * r), fill: COLOURS.halo }),
+      );
+      firm.push({ x: x - r, y: y - 3.1 * r, w: 2 * r, h: 3.1 * r });
+      placed.push(...firm.slice(-1));
+    }
+  }
+
+  const way = legs.flatMap(({ points }) =>
+    points.slice(1).map((point, n) => [at(points[n] ?? point), at(point)] as const),
+  );
+
   // Labels: one each, beside its symbol (right, left, below, above); skipped when it would cover
   // another or a symbol, and its symbol still shows. "You are here" is always drawn. Widths are
-  // estimated, not measured, so no label costs a layout.
+  // estimated, not measured, so no label costs a layout. Where they are measured, a bold label
+  // keeps off the marks, the other bold labels and the route's line, on the side that hides the
+  // fewest symbols; with no such side it may cover a symbol or the line.
   const label = (
     text: string,
     [x, y]: [number, number],
-    style: { size: number; bold: boolean; gap: number; always: boolean },
+    style: {
+      size: number;
+      bold: boolean;
+      gap: number;
+      above?: number;
+      always: boolean;
+      name?: string;
+    },
   ): void => {
-    const { size, gap } = style;
-    const w = Array.from(text).length * size * 0.58;
+    const { size, gap, above = gap } = style;
+    const name = style.name ?? '';
+    const w =
+      widthOf === null
+        ? Array.from(text + name).length * size * 0.58
+        : widthOf(text + name, size, style.bold) + 0.45 * u;
     const h = size * 1.2;
     const sides = [
       { anchor: 'start', tx: x + gap, ty: y, rect: { x: x + gap, y: y - h / 2, w, h } },
@@ -400,21 +533,37 @@ function drawMap(
       {
         anchor: 'middle',
         tx: x,
-        ty: y - gap - h / 2,
-        rect: { x: x - w / 2, y: y - gap - h, w, h },
+        ty: y - above - h / 2,
+        rect: { x: x - w / 2, y: y - above - h, w, h },
       },
     ];
-    const free = sides.find(
-      ({ rect }) =>
-        rect.x >= 0 &&
-        rect.x + w <= width &&
-        rect.y >= 0 &&
-        rect.y + h <= height &&
-        !placed.some((other) => overlaps(rect, other)),
+    if (widthOf !== null && style.always) {
+      for (const side of sides) {
+        const by = Math.max(0, Math.min(side.rect.x, width - w)) - side.rect.x;
+        side.tx += by;
+        side.rect.x += by;
+      }
+    }
+    const inside = sides.filter(
+      ({ rect }) => rect.x >= 0 && rect.x + w <= width && rect.y >= 0 && rect.y + h <= height,
     );
-    const side = free ?? (style.always ? sides[2] : undefined);
+    const covered = (rect: Rect, others: readonly Rect[]): number =>
+      others.filter((other) => overlaps(rect, other)).length;
+    const clearOf = (others: readonly Rect[]) =>
+      inside.find(({ rect }) => covered(rect, others) === 0);
+    const offTheLine = (): (typeof sides)[number] | undefined =>
+      inside
+        .filter(({ rect }) => covered(rect, firm) === 0)
+        .filter(({ rect }) => !way.some(([a, b]) => crosses(rect, a, b, ROUTE_WIDTH * u)))
+        .sort((one, two) => covered(one.rect, placed) - covered(two.rect, placed))[0];
+    const side =
+      (style.always && widthOf !== null ? offTheLine() : undefined) ??
+      clearOf(placed) ??
+      (style.always && widthOf !== null ? clearOf(firm) : undefined) ??
+      (style.always && (widthOf === null || text === HERE_LABEL) ? sides[2] : undefined);
     if (side === undefined) return;
     placed.push(side.rect);
+    if (style.always) firm.push(side.rect);
     const el = svg('text', {
       x: num(side.tx),
       y: num(side.ty),
@@ -429,6 +578,13 @@ function drawMap(
       'dominant-baseline': 'central',
     });
     el.textContent = text;
+    if (name !== '') {
+      // A level's name after words of ours, isolated so that it cannot reorder them.
+      const part = svg('tspan', {});
+      part.style.setProperty('unicode-bidi', 'isolate');
+      part.textContent = name;
+      el.append(part);
+    }
     map.append(el);
   };
   if (hereOnLevel) {
@@ -453,11 +609,30 @@ function drawMap(
     });
     mark.dataset['wayfinding'] = 'here';
     map.append(mark);
-    placed.push({ x: x - ring, y: y - ring - 3 * u, w: 2 * ring, h: 2 * ring + 3 * u });
-    label('You are here', [x, y], { size: 3.4 * u, bold: true, gap: ring + u, always: true });
+    firm.push({ x: x - ring, y: y - ring - 3 * u, w: 2 * ring, h: 2 * ring + 3 * u });
+    placed.push(...firm.slice(-1));
+    label(HERE_LABEL, [x, y], {
+      size: 3.4 * u,
+      bold: true,
+      gap: ring + u,
+      // In a session over the wedge too, which leaves the words one side more.
+      above: ring + (widthOf === null ? 1 : 3.4) * u,
+      always: true,
+    });
+  }
+  if (target !== undefined) {
+    label(cut(target.name, LABEL_MAX), at(target.at), {
+      size: 3.4 * u,
+      bold: true,
+      gap: 2.6 * u,
+      always: true,
+    });
+  }
+  for (const { at: point, words, name, gap } of marks) {
+    label(words, point, { size: 3.4 * u, bold: true, gap, always: true, name });
   }
   const ranked = [...level.places]
-    .filter((place) => !(hereOnLevel && same(place.ref, view.here.ref)))
+    .filter((place) => !(hereOnLevel && same(place.ref, view.here.ref)) && place !== target)
     .sort((a, b) => labelRank(a) - labelRank(b));
   for (const place of ranked) {
     const r = symbolOf(place.kind).glyph === '' ? 1 * u : 1.7 * u;
@@ -468,6 +643,27 @@ function drawMap(
       always: false,
     });
   }
+  return lines;
+}
+
+/**
+ * `content` as a QR code and nothing else, and how many modules it has a side. Black on white with
+ * a 4-module quiet zone, as the QR app draws it: inverted codes do not scan.
+ */
+export function codePicture(content: string): { picture: SVGSVGElement; modules: number } {
+  const { size, d } = qrPath(content);
+  const outer = String(size + 8);
+  const picture = svg('svg', {
+    viewBox: `-4 -4 ${outer} ${outer}`,
+    'shape-rendering': 'crispEdges',
+    'aria-hidden': 'true',
+  });
+  picture.dataset['wayfinding'] = 'code';
+  picture.append(
+    svg('rect', { x: '-4', y: '-4', width: outer, height: outer, fill: '#ffffff' }),
+    svg('path', { d, fill: '#000000' }),
+  );
+  return { picture, modules: size };
 }
 
 /** One row of the directory. */
@@ -536,7 +732,7 @@ function directoryRow(
 }
 
 /** A small symbol of a kind of place, as the map draws it, for a heading of the directory. */
-function symbolMark(kind: string, side: number): SVGSVGElement {
+export function symbolMark(kind: string, side: number): SVGSVGElement {
   const look = symbolOf(kind);
   const mark = svg('svg', {
     viewBox: '-10 -10 20 20',
@@ -744,19 +940,7 @@ function drawScreen(
   }
   let code: SVGSVGElement | null = null;
   if (view.code !== null) {
-    const { size, d } = qrPath(view.code);
-    const outer = String(size + 8);
-    // Black on white with a 4-module quiet zone, as the QR app draws it: inverted codes do not scan.
-    code = svg('svg', {
-      viewBox: `-4 -4 ${outer} ${outer}`,
-      'shape-rendering': 'crispEdges',
-      'aria-hidden': 'true',
-    });
-    code.dataset['wayfinding'] = 'code';
-    code.append(
-      svg('rect', { x: '-4', y: '-4', width: outer, height: outer, fill: '#ffffff' }),
-      svg('path', { d, fill: '#000000' }),
-    );
+    code = codePicture(view.code).picture;
     setStyles(code, { flex: 'none', display: 'block' });
     foot.append(code, div({ 'font-weight': '700' }, 'Scan for the way on your phone'));
     panel.append(foot);

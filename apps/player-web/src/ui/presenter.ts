@@ -1,6 +1,8 @@
 import {
   renderApp,
   renderWayfinding,
+  renderWayfindingKiosk,
+  wayfindingKioskFits,
   type AppView,
   type WayfindingAppView,
 } from '@tinnox/app-render';
@@ -8,6 +10,7 @@ import {
   isAppItem,
   isMediaItem,
   isWebItem,
+  manifestPlaylists,
   manifestV2Facts,
   type FitMode,
   type ManifestAppItem,
@@ -17,9 +20,13 @@ import {
   type ManifestWayfindingItem,
   type ManifestWebItem,
   type Transition,
+  type WayfindingKioskEnv,
   type WayfindingScreen,
+  type WayfindingTouch,
 } from '@tinnox/contracts';
+import type { Size, WayfindingKiosk, WayfindingKioskResult } from '@tinnox/domain';
 import { AbortedError, PlayerFault, throwIfAborted } from '../core/errors.ts';
+import { KioskDriver, type KioskClock, type KioskSessions } from '../core/kiosk.ts';
 import type { MapScreens } from '../core/maps.ts';
 import type { Presenter, ShownItem } from '../core/playback.ts';
 import type { AssetUrl } from '../core/types.ts';
@@ -37,6 +44,7 @@ import {
 import { displayRectOf, inLayout } from '../core/zones.ts';
 import { releaseVideo } from '../platform/media.ts';
 import { el } from './dom.ts';
+import { holdInput } from './input-rules.ts';
 import type { DomStage } from './stage.ts';
 import { createWebFrame, type WebFrame } from './web-frame.ts';
 
@@ -58,6 +66,26 @@ export interface PresenterWeb {
   readonly createFrame?: (url: string, pageWidthPx: number) => WebFrame;
   /** The ready rule's limit; WEB_READY_LIMIT_MS unless a test gives its own. */
   readonly readyLimitMs?: number;
+}
+
+/**
+ * How long a map's turn waits for the device to say whether its image takes touches. After it the
+ * last answer stands, so that a slow supervisor ends nobody's session.
+ */
+const TOUCH_ANSWER_LIMIT_MS = 1_000;
+
+/**
+ * What a presenter needs to let visitors use a map by touch (CMS-118;
+ * docs/wayfinding-kiosk-design.md, sections 6.3 and 6.4). One for the session, shared by every
+ * zone's presenter; `PresenterWeb.platform` says whether the device's image takes touches.
+ */
+export interface PresenterKiosk {
+  readonly clock: KioskClock;
+  readonly sessions: KioskSessions;
+  /** A fault ended a visitor's session. Told nothing of it. */
+  readonly onFault: () => void;
+  /** The panel's size in CSS px. */
+  readonly panel: () => Size;
 }
 
 /** The file an image layer shows: a media item, or a web item's fallback image. */
@@ -137,6 +165,11 @@ interface Layer {
   readonly holder: HTMLElement;
   /** True for a web item shown in the device's window: this layer is what lies under it. */
   readonly window?: boolean;
+  /**
+   * For a map that takes touches: when `key` names what it shows and it was drawn, it goes on as
+   * it is, a visitor's session with it, and the answer is true.
+   */
+  readonly keep?: (key: string) => boolean;
   dispose(): void;
 }
 
@@ -159,6 +192,18 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
     );
   });
 }
+
+function mapReady(ready: Promise<void>): Promise<void> {
+  return withTimeout(ready, READY_TIMEOUT_MS, () => new Error('map took too long to draw')).catch(
+    (cause: unknown) => {
+      throw new PlayerFault('playback_error', 'map could not be drawn', { cause });
+    },
+  );
+}
+
+/** The resting view of a map made ready for touch: what `MapScreens.screenFor` gives. */
+const restingOf = (kiosk: WayfindingKioskResult): WayfindingScreen =>
+  kiosk.ok ? { ok: true, view: kiosk.kiosk.screen } : kiosk;
 
 /**
  * Draws one zone: its items appear only inside the zone's box on the stage (for zone 0 of a
@@ -200,7 +245,11 @@ export class DomPresenter implements Presenter {
   /** Names the `prepare` whose answer is still awaited; a later call or a `show` replaces it. */
   #preparing: object | null = null;
   /** What each map shows, shared by the session's zones; null draws every map's plain state. */
-  readonly #maps: Pick<MapScreens, 'screenFor'> | null;
+  readonly #maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> | null;
+  /** Null in a test that takes no touch: every map is then the resting view. */
+  readonly #kiosk: PresenterKiosk | null;
+  /** The device's last answer about touch; false before the first. */
+  #takesTouch = false;
 
   constructor(
     stage: DomStage,
@@ -208,7 +257,8 @@ export class DomPresenter implements Presenter {
     openUrl: (sha256: string) => Promise<AssetUrl | null>,
     now: () => number,
     web: PresenterWeb | null = null,
-    maps: Pick<MapScreens, 'screenFor'> | null = null,
+    maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> | null = null,
+    kiosk: PresenterKiosk | null = null,
   ) {
     this.#stage = stage;
     this.#zone = zone;
@@ -216,6 +266,7 @@ export class DomPresenter implements Presenter {
     this.#now = now;
     this.#web = web;
     this.#maps = maps;
+    this.#kiosk = kiosk;
     this.#contentEl = stage.box(zone);
   }
 
@@ -289,10 +340,32 @@ export class DomPresenter implements Presenter {
         // A map (manifest version 7): worked out while the item before it is still on screen,
         // then laid out and drawn as an app is.
         this.#pendingSha = asset.map.sha256;
-        const screen = await this.#screenOf(asset);
+        const touch = await this.#touchOf(asset, manifest, signal);
+        const kiosk = touch === null ? null : await this.#kioskOf(asset, touch);
+        const screen = kiosk === null ? await this.#screenOf(asset) : restingOf(kiosk);
         throwIfAborted(signal);
         this.#applyGeometry(manifest);
-        const map = this.#map(asset, screen);
+        const env = touch === null ? null : this.#kioskEnv(touch);
+        let map: {
+          layer: NewLayer;
+          ready: Promise<void>;
+          finished: null;
+          view: { drawn: boolean };
+        };
+        if (kiosk?.ok === true && env !== null) {
+          // The same map again, on the same place of the panel: its drawing goes on, and so does
+          // whoever is using it. The turn, its time and its play record are as they always are.
+          const { hereRef, facingDegrees, categories, code } = asset;
+          const key = JSON.stringify([
+            [asset.map.sha256, hereRef, facingDegrees, categories, code],
+            touch,
+            env,
+          ]);
+          if (this.#current?.keep?.(key) === true) return { finished: null };
+          map = this.#touchMap(asset, kiosk.kiosk, env, key);
+        } else {
+          map = this.#map(asset, screen);
+        }
         built = map;
         // The plain state stands in for the map: the turn runs, and no play record is written.
         substitute = () => !map.view.drawn;
@@ -844,6 +917,125 @@ export class DomPresenter implements Presenter {
     ).catch(() => unreadable);
   }
 
+  /**
+   * The item's touch settings when a visitor may use it by touch here, as far as can be told
+   * before it is laid out; else null (section 6.3, conditions 1 to 3). On a device the image must
+   * say so, and until it has the answer is no: the next turn asks again. An image does not change
+   * while it runs, so an answer that is late leaves the last one standing.
+   */
+  async #touchOf(
+    item: ManifestWayfindingItem,
+    manifest: Manifest,
+    signal: AbortSignal,
+  ): Promise<WayfindingTouch | null> {
+    if (item.touch === undefined || this.#kiosk === null || this.#web === null) return null;
+    const alone = manifestPlaylists(manifest).some(
+      ({ from, count }) => count === 1 && manifest.assets[from] === item,
+    );
+    if (!alone) return null;
+    const asked = this.#web.platform.features(signal).then(({ touch }) => {
+      this.#takesTouch = touch === true;
+    });
+    await within(asked, TOUCH_ANSWER_LIMIT_MS, signal);
+    return this.#takesTouch ? item.touch : null;
+  }
+
+  async #kioskOf(
+    item: ManifestWayfindingItem,
+    touch: WayfindingTouch,
+  ): Promise<WayfindingKioskResult> {
+    const unreadable: WayfindingKioskResult = { ok: false, reason: 'failed' };
+    if (this.#maps === null) return unreadable;
+    return withTimeout(
+      this.#maps.kioskFor(item, touch.idleSeconds),
+      READY_TIMEOUT_MS,
+      () => new Error('the map took too long to read'),
+    ).catch(() => unreadable);
+  }
+
+  /**
+   * What the kiosk's drawing is told of the panel, or null when this box takes no session: the
+   * panel's size is not known, or the controls would be too small or out of reach (section 6.3,
+   * conditions 4 and 5). Asked once the zone is laid out.
+   */
+  #kioskEnv(touch: WayfindingTouch): WayfindingKioskEnv | null {
+    const box = this.#stage.boxInView(this.#zone);
+    if (box === null || this.#kiosk === null || touch.panelDiagonalMm === null) return null;
+    const { width, height } = this.#kiosk.panel();
+    const pxPerMm = Math.hypot(width, height) / touch.panelDiagonalMm;
+    const place = {
+      pxPerMm,
+      panelHeightMm: box.viewHeight / pxPerMm,
+      boxAboveEdgeMm: box.above / pxPerMm,
+    };
+    if (!wayfindingKioskFits(box, place)) return null;
+    return {
+      ...place,
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      touchPanel: navigator.maxTouchPoints > 0,
+    };
+  }
+
+  /** A map that visitors use by touch: the kiosk's drawing, and the driver of its sessions. */
+  #touchMap(
+    item: ManifestWayfindingItem,
+    kiosk: WayfindingKiosk,
+    env: WayfindingKioskEnv,
+    key: string,
+  ): { layer: NewLayer; ready: Promise<void>; finished: null; view: { drawn: boolean } } {
+    const shared = this.#kiosk;
+    if (shared === null) throw new PlayerFault('playback_error', 'this player takes no touch');
+    const view = renderWayfindingKiosk(
+      env,
+      (action) => {
+        driver.act(action);
+      },
+      () => {
+        driver.touch();
+      },
+      () => {
+        driver.fault();
+      },
+    );
+    const driver = new KioskDriver({
+      kiosk,
+      draw: (next) => {
+        view.update(next);
+      },
+      clock: shared.clock,
+      onFault: shared.onFault,
+      held: () => shared.sessions.held,
+    });
+    const leave = shared.sessions.add(() => {
+      driver.end();
+    });
+    const releaseInput = holdInput();
+    const releaseControls = this.#stage.holdControls();
+    const holder = el('div', { className: 'layer pending' }, [view.element]);
+    holder.dataset.appType = 'wayfinding';
+    const layer = this.#mount(holder, item.map.sha256, 'wayfinding', () => {
+      leave();
+      driver.dispose();
+      view.dispose();
+      releaseInput();
+      releaseControls();
+    });
+    driver.refresh();
+    return {
+      layer: {
+        ...layer,
+        keep: (other) => {
+          if (other !== key || !view.drawn) return false;
+          driver.refresh();
+          return true;
+        },
+      },
+      ready: mapReady(view.ready),
+      finished: null,
+      view,
+    };
+  }
+
   /** A map drawn by the renderer (packages/app-render/src/wayfinding.ts), as an app layer. */
   #map(
     item: ManifestWayfindingItem,
@@ -857,14 +1049,7 @@ export class DomPresenter implements Presenter {
     const layer = this.#mount(holder, item.map.sha256, 'wayfinding', () => {
       view.dispose();
     });
-    const ready = withTimeout(
-      view.ready,
-      READY_TIMEOUT_MS,
-      () => new Error('map took too long to draw'),
-    ).catch((cause: unknown) => {
-      throw new PlayerFault('playback_error', 'map could not be drawn', { cause });
-    });
-    return { layer, ready, finished: null, view };
+    return { layer, ready: mapReady(view.ready), finished: null, view };
   }
 
   #app(

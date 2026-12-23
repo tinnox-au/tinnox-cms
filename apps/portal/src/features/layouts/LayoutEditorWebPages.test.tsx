@@ -76,13 +76,14 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-/** Playlist 1 and 2 hold a web page, playlist 3 does not. */
-const PLAYLISTS = [
+/** Playlists 1 and 2 hold a web page, 4 to 6 a map, and 6 a map with touch on; 3 holds neither. */
+const PLAYLISTS: PortalPlaylistSummary[] = [
   summary(1, true),
   summary(2, true),
   summary(3, false),
   summary(4, false, true),
   summary(5, false, true),
+  { ...summary(6, false, true), holdsTouchMap: true },
 ];
 
 async function renderEditor(initial: LayoutDto, role: Role = 'viewer') {
@@ -159,5 +160,28 @@ describe('LayoutEditor: maps in zones (CMS-117, step 3.4)', () => {
       .toHaveTextContent(MAPS_IN_TWO_ZONES);
     await screen.getByTestId('layout-zone-1-playlist').selectOptions('Playlist 3');
     await expect.element(screen.getByTestId('layout-map-zones')).not.toBeInTheDocument();
+  });
+});
+
+describe('LayoutEditor: a map with touch on beside a web page (CMS-118)', () => {
+  it('tells every role, and says nothing for a map with touch off or a touch map alone', async () => {
+    for (const role of ['viewer', 'editor'] as const) {
+      const both = await renderEditor(layout(6, 1), role);
+      await expect
+        .element(both.getByTestId('layout-touch-web'))
+        .toHaveTextContent(
+          'This layout holds a map with touch on and a web page. A push is refused while it holds both.',
+        );
+      await both.unmount();
+    }
+    for (const [main, band] of [
+      [4, 1],
+      [6, 3],
+    ] as const) {
+      const quiet = await renderEditor(layout(main, band));
+      await expect.element(quiet.getByTestId('layout-zone-0')).toBeVisible();
+      expect(quiet.getByTestId('layout-touch-web').query()).toBeNull();
+      await quiet.unmount();
+    }
   });
 });

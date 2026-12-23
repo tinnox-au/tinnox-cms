@@ -30,4 +30,11 @@ export {
 export * from './wayfinding-check-v2.ts';
 export * from './wayfinding-place-edits.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
-export * from './wayfinding-screen-v2.ts';
+export * from './wayfinding-search.ts';
+export {
+  prepareWayfindingScreenV2,
+  WAYFINDING_SCREEN_DIRECTORY_MAX,
+  WAYFINDING_SCREEN_KIND_ORDER,
+  type WayfindingScreenSettingsV2,
+} from './wayfinding-screen-v2.ts';
+export * from './wayfinding-kiosk.ts';
