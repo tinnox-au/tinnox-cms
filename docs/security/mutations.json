@@ -6029,8 +6029,8 @@
           "title": "[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "b09e2e273849ad3adfa47166c7c0e04c65b935239b4a1ff91efc89407e657140"
+      "failedOn": "2026-12-23",
+      "digest": "36061792662d51043ffd73ec254f44fd5c8f4702d3a44f0b4aabfac221438dbe"
     },
     {
       "id": "map-open-malformed-token-told-apart",
@@ -7533,7 +7533,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "ed79295fd418bc93c3cda481c4d838dea83c044b47ec731f3e61f02d9d80a5ee"
+      "digest": "91b5af475384aaec14534986db1752efb0b83236564968e4a74e639973121cf3"
     },
     {
       "id": "wayfinding-closure-judged-on-old-version",
@@ -7596,7 +7596,9 @@
           "file": "apps/api/test/races.integration.test.ts",
           "title": "[B27.9] a closure that is committing: a publish without its path waits, and is refused"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "741651fbaf17f7c23c78b9de9d16c92d46af4af5e729a3ca6f026e8eb1fde28d"
     }
   ]
 }
