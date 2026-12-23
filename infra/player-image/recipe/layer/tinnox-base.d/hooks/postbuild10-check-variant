@@ -150,8 +150,10 @@ if [[ $(grep -c '^TINNOX_PLAYER_URL=' "$fs/data/tinnox/player.conf" || true) != 
    fail "/data/tinnox/player.conf does not hold one valid TINNOX_PLAYER_URL"
 fi
 # Chromium's managed and recommended policies (H1 and M1 of the step 3 review). Chromium
-# ignores a file that is not valid JSON, so every file is parsed; tinnox-kiosk.json must set
-# each key below to exactly its value, and no other file may set any of them. With step 11's
+# ignores a file that is not valid JSON, so the file is parsed; tinnox-kiosk.json holds exactly
+# the keys below at exactly their values, and there is no other policy file (G2 of
+# docs/wayfinding-kiosk-design.md 13.4): a key dropped, changed or added is an edit of this list
+# too, which a reviewer sees. With step 11's
 # address allowlist (README.md 17.5) the blocklist ends with "*" and the allowlist is exactly the
 # supervisor's origin and data: (the "not set up" page); without it there is no allowlist.
 # Since CMS-18 (README.md 20.7): with the switch web_frame the allowlist also holds https://*, for
@@ -187,6 +189,19 @@ want = {
     "TaskManagerEndProcessEnabled": False,
     "AllowDinosaurEasterEgg": False,
     "ExternalProtocolDialogShowAlwaysOpenCheckbox": False,
+    # No bar, bubble or stored data of the browser's own.
+    "TranslateEnabled": False,
+    "PasswordManagerEnabled": False,
+    "AutofillAddressEnabled": False,
+    "AutofillCreditCardEnabled": False,
+    "BrowserSignin": 0,
+    "SyncDisabled": True,
+    "MetricsReportingEnabled": False,
+    "DefaultBrowserSettingEnabled": False,
+    "PromotionalTabsEnabled": False,
+    "SpellcheckEnabled": False,
+    "DefaultNotificationsSetting": 2,
+    "DefaultGeolocationSetting": 2,
     # No traffic of Chromium's own in the background (step 4, README.md section 16.5).
     "ComponentUpdatesEnabled": False,
     "SafeBrowsingProtectionLevel": 0,
@@ -213,47 +228,73 @@ want = {
 if api:
     want["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"] + (["https://*"] if frame else [])
 ours = os.path.join(root, "managed", "tinnox-kiosk.json")
-# Without the allowlist no file may set one (it would only open more, with nothing blocked).
-never = set() if api else {"URLAllowlist"}
 bad = []
-for kind in ("managed", "recommended"):
-    folder = os.path.join(root, kind)
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+for folder, _, names in os.walk(root):
+    for name in sorted(names):
         path = os.path.join(folder, name)
-        try:
-            with open(path) as f:
-                policy = json.load(f)
-            if not isinstance(policy, dict):
-                raise ValueError("not an object")
-        except ValueError as e:
-            bad.append(f"/etc/chromium/policies/{kind}/{name} is not a valid policy file: {e}")
-            continue
-        if path == ours:
-            for key, value in want.items():
-                if key not in policy:
-                    bad.append(f"{name} lacks {key}")
-                elif policy[key] != value or type(policy[key]) is not type(value):
-                    bad.append(f"{name} sets {key} to {policy[key]!r}, not {value!r}")
-            for key in sorted(set(policy) & never):
-                bad.append(f"{name} sets {key}")
-        else:
-            for key in sorted(set(policy) & (set(want) | never | {"URLAllowlist"})):
-                bad.append(f"/etc/chromium/policies/{kind}/{name} also sets {key}")
-if not os.path.isfile(ours):
-    bad.append("no /etc/chromium/policies/managed/tinnox-kiosk.json")
+        if path != ours:
+            bad.append(f"/etc/chromium/policies{path[len(root):]} is another policy file")
+try:
+    with open(ours) as f:
+        policy = json.load(f)
+    if not isinstance(policy, dict):
+        raise ValueError("not an object")
+except (OSError, ValueError) as e:
+    bad.append(f"tinnox-kiosk.json is not a valid policy file: {e}")
+else:
+    for key, value in want.items():
+        if key not in policy:
+            bad.append(f"tinnox-kiosk.json lacks {key}")
+        elif policy[key] != value or type(policy[key]) is not type(value):
+            bad.append(f"tinnox-kiosk.json sets {key} to {policy[key]!r}, not {value!r}")
+    for key in sorted(set(policy) - set(want)):
+        bad.append(f"tinnox-kiosk.json sets {key}, which is not on the reviewed list")
 for line in bad:
     print("tinnox: " + line, file=sys.stderr)
 sys.exit(1 if bad else 0)
 EOF
 # Chromium is started directly, not through Debian's /usr/bin/chromium, which sources
 # /etc/chromium.d (remote extensions on Raspberry Pi's build).
-grep -q '^exec /usr/lib/chromium/chromium ' "$fs/usr/libexec/tinnox/kiosk-browser" ||
-   fail "kiosk-browser does not start /usr/lib/chromium/chromium directly"
-# Since CMS-18 (README.md 20.7, 20.8): no sound, and a covered page keeps its timers.
-for flag in --disable-background-networking --disable-component-update --mute-audio \
-   --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows; do
-   grep -qxF -- "  $flag \\" "$fs/usr/libexec/tinnox/kiosk-browser" || fail "kiosk-browser does not give Chromium $flag"
-done
+# Its command line is exactly this one, flag by flag (G1 of docs/wayfinding-kiosk-design.md 13.4):
+# the lockdown (--kiosk, --noerrdialogs, --disable-extensions, no first-run page, no default
+# browser question, no restore bubble), no traffic of its own (README.md 16.5), no sound and a
+# covered page's timers kept (20.7, 20.8). A flag dropped, changed or added is an edit here too.
+# $shm is nothing or its one flag; $profile, $cache and $url are one argument each. Not seen:
+# whether Chromium still knows a flag (one it does not know does nothing and says nothing).
+browser_script=$fs/usr/libexec/tinnox/kiosk-browser
+# shellcheck disable=SC2016 # kiosk-browser's lines, unexpanded
+expected='exec /usr/lib/chromium/chromium \
+  --ozone-platform=wayland \
+  --use-angle=gles \
+  --enable-gpu-rasterization \
+  --disable-pings \
+  --media-router=0 \
+  --disable-extensions \
+  --disable-background-networking \
+  --disable-component-update \
+  $shm \
+  --kiosk \
+  --noerrdialogs \
+  --no-first-run \
+  --no-default-browser-check \
+  --password-store=basic \
+  --disable-session-crashed-bubble \
+  --hide-crash-restore-bubble \
+  --check-for-update-interval=31536000 \
+  --mute-audio \
+  --disable-background-timer-throttling \
+  --disable-renderer-backgrounding \
+  --disable-backgrounding-occluded-windows \
+  --user-data-dir="$profile" \
+  ${cache:+"--disk-cache-dir=$cache" --disk-cache-size=33554432} \
+  "$url"'
+command_line=$(sed -n '/^exec /,$p' "$browser_script")
+[[ $command_line == "$expected" ]] ||
+   fail "kiosk-browser's command line is not the reviewed one: $(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$command_line") | tr '\n' ' ')"
+[[ $(grep -E '(^|[^A-Za-z_])shm=' "$browser_script" | sed 's/^ *//') == $'shm=\'\'\nshm=--disable-dev-shm-usage' ]] ||
+   fail "kiosk-browser gives Chromium something else than --disable-dev-shm-usage through \$shm"
+[[ $(grep -vE '^[[:space:]]*#' "$browser_script" | grep -cE '/chromium/chromium|/bin/chromium') == 1 ]] ||
+   fail "kiosk-browser starts Chromium in more than one place"
 # Where a flag could be given to Chromium: its own flag files and wrapper, the units and
 # scripts that start it, the kiosk's configuration, and the kiosk's home and configuration on
 # /data.
@@ -371,6 +412,13 @@ for d in /etc/systemd/system.control /run/systemd/system.control /run/systemd/tr
    [[ ! -L $fs$d ]] || fail "$d is a link, which the OOMPolicy check of the kiosk's units does not follow"
    [[ ! -d $fs$d ]] || oom_dirs+=("$fs$d")
 done
+# And what each of the two units starts (G1 and G3 of docs/wayfinding-kiosk-design.md 13.4): the
+# browser's kiosk-browser, the compositor's labwc with TINNOX's directory as its only
+# configuration; once in the unit's file, with no drop-in that sets a command, or puts another
+# file system or directory over the ones the checks here read (the policy, labwc's files).
+declare -A starts=([tinnox-browser]=/usr/libexec/tinnox/kiosk-browser
+   [tinnox-compositor]='/usr/bin/labwc --config-dir /usr/share/tinnox/labwc')
+remount='Root(Directory|Image)|Bind(ReadOnly)?Paths|TemporaryFileSystem|MountImages|ExtensionImages|ExtensionDirectories'
 for unit_policy in tinnox-browser:stop tinnox-compositor:continue; do
    unit=${unit_policy%%:*} policy=${unit_policy#*:}
    case $policy in
@@ -394,6 +442,11 @@ for unit_policy in tinnox-browser:stop tinnox-compositor:continue; do
    [[ -z $linked ]] || fail "a file systemd reads for $unit.service is a link or not a plain file, which the OOMPolicy check does not follow: ${linked//$fs/}"
    oom_again=$(find "${oom_dirs[@]}" "${read_by_systemd[@]}" -type f ! -name "$unit.service" -exec grep -lsE '^[[:space:]]*OOMPolicy[[:space:]]*=' {} + || true)
    [[ -z $oom_again ]] || fail "a drop-in sets OOMPolicy= for $unit.service again: ${oom_again//$fs/}"
+   [[ $(grep -E '^[[:space:]]*ExecStart[[:space:]]*=' "$file") == "ExecStart=${starts[$unit]}" ]] ||
+      fail "$unit.service does not start ${starts[$unit]}, once"
+   ! grep -qE "^[[:space:]]*($remount)[[:space:]]*=" "$file" || fail "$unit.service puts something over the file system it reads"
+   start_again=$(find "${oom_dirs[@]}" "${read_by_systemd[@]}" -type f ! -name "$unit.service" -exec grep -lsE "^[[:space:]]*(ExecStart|$remount)[[:space:]]*=" {} + || true)
+   [[ -z $start_again ]] || fail "a drop-in changes what $unit.service starts or reads: ${start_again//$fs/}"
 done
 
 # Both builds: no pointer is drawn unless kiosk_pointer is y (README.md section 14.9). With n,
@@ -431,6 +484,44 @@ else
       grep -vxF "$no_pointer" || true)
    [[ -z $cursor_undo ]] || fail "another drop-in of the kiosk units sets XCURSOR_: ${cursor_undo//$fs/}"
 fi
+
+# Both builds: labwc's configuration is exactly this (G3 of docs/wayfinding-kiosk-design.md 13.4):
+# its directory holds the two files alone (no autostart, no menu); rc.xml has these elements and
+# no other, comments and white space aside: the two bindings that do nothing, without which labwc
+# loads its own (a root menu with Exit), the window rules, and no touch, gesture or libinput
+# element; and the environment has these lines. That the unit starts labwc with this directory is
+# checked with the units above.
+labwc=$fs/usr/share/tinnox/labwc
+[[ $(cd "$labwc" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './environment ./rc.xml ' && ! -L $labwc/rc.xml && ! -L $labwc/environment ]] ||
+   fail "labwc's configuration directory holds other files than environment and rc.xml"
+web_rule=''
+if igconf isy tinnox_web_window 2> /dev/null; then
+   web_rule='<windowRule sandboxEngine="tinnox-web" serverDecoration="no" ignoreFocusRequest="yes"><action name="Iconify"/></windowRule>'
+fi
+python3 - "$labwc/rc.xml" "$web_rule" << 'EOF' || fail "labwc's rc.xml is not the reviewed configuration (above)"
+import sys
+from xml.etree.ElementTree import ParseError, canonicalize
+want = """<labwc_config>
+<core><gap>0</gap></core>
+<keyboard><keybind key="XF86_Sleep"><action name="None"/></keybind></keyboard>
+<mouse><context name="Root"><mousebind button="Right" action="Press"><action name="None"/></mousebind></context></mouse>
+<windowRules>
+<windowRule identifier="*" serverDecoration="no"/>
+<windowRule identifier="*"><action name="HideCursor"/></windowRule>
+""" + sys.argv[2] + "</windowRules></labwc_config>"
+try:
+    got = canonicalize(from_file=sys.argv[1], strip_text=True)
+except (OSError, ParseError) as e:
+    sys.exit(f"tinnox: rc.xml cannot be read: {e}")
+if got != canonicalize(want, strip_text=True):
+    sys.exit("tinnox: rc.xml holds: " + got)
+EOF
+expected='XKB_DEFAULT_OPTIONS=srvrkeys:none'
+if ! igconf isy tinnox_kiosk_pointer; then
+   expected+=$'\nXCURSOR_PATH=/usr/share/tinnox/cursors\nXCURSOR_THEME=tinnox-none'
+fi
+[[ $(grep -Ev '^[[:space:]]*(#|$)' "$labwc_env") == "$expected" ]] ||
+   fail "labwc's environment file is not the reviewed lines"
 
 # Both builds: every network profile keeps trying for ever (README.md section 15): NetworkManager's
 # drop-in sets the defaults, and nm-known-profiles runs before NetworkManager starts.
