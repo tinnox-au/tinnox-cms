@@ -98,10 +98,11 @@ const OTHER_USE_WORDS: readonly (readonly [string, WayfindingPlaceKindV2])[] = [
   ['accessible car park', 'accessible_parking'],
   ['loading dock', 'dock'],
 ];
-/** What the writer says for a kind, and the first word the reader knows it by. */
-const useWord = (kind: WayfindingPlaceKindV2): string => kind.replaceAll('_', ' ');
+/** The word of a list for a kind: what the writer says, and what the reader knows first. */
+export const wayfindingPlaceListUse = (kind: WayfindingPlaceKindV2): string =>
+  kind.replaceAll('_', ' ');
 const KIND_OF_USE: ReadonlyMap<string, WayfindingPlaceKindV2> = new Map([
-  ...WAYFINDING_V2_PLACE_KINDS.map((kind) => [useWord(kind), kind] as const),
+  ...WAYFINDING_V2_PLACE_KINDS.map((kind) => [wayfindingPlaceListUse(kind), kind] as const),
   ...OTHER_USE_WORDS,
 ]);
 
@@ -467,7 +468,7 @@ export function writeWayfindingPlaceList(map: Map2): string {
       level?.name ?? place.level,
       place.code ?? '',
       place.name,
-      useWord(place.kind),
+      wayfindingPlaceListUse(place.kind),
     ];
   });
   const header = WAYFINDING_PLACE_LIST_COLUMNS.map((column) => HEADINGS[column]);

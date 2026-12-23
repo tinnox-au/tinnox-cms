@@ -310,3 +310,24 @@
   margin: var(--s-1) 0;
   padding-inline-start: var(--s-5);
 }
+
+/* ---------- Places as a spreadsheet: what each row of a list changes ---------- */
+
+.tx-wf-list__help p {
+  margin: 0;
+}
+
+.tx-wf-list__help p + p {
+  margin-block-start: var(--s-2);
+}
+
+.tx-wf-list__file {
+  overflow-wrap: anywhere;
+}
+
+/* A name or a sentence of a row, over as many lines as it needs. */
+.tx-wf-list__cell {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}

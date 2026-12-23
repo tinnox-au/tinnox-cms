@@ -1,0 +1,153 @@
+/**
+ * Apps › Wayfinding, the places of a map as a spreadsheet (docs/wayfinding-plan.md step 5.6): the
+ * portal's part around the reader and the match of packages/domain. Pure but for `readPlaceFile`,
+ * which reads a file the member chose, in their own browser. The file itself is never sent: only
+ * the map made from it is, and the server checks that as it checks any import.
+ *
+ * Nothing here logs: a list may hold the names of hidden places.
+ */
+import type { WayfindingPlaceEdit, WayfindingVersionDto } from '@tinnox/contracts';
+import {
+  checkWayfindingMapV2,
+  matchWayfindingPlaceList,
+  readWayfindingPlaceList,
+  WAYFINDING_PLACE_LIST_LIMITS,
+  type CheckedWayfindingMap,
+  type WayfindingPlaceListMatch,
+} from '@tinnox/domain';
+
+export const PLACE_LIST_ACCEPT = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain';
+/** The same for every map: no text of a map or a file goes into a file's name. */
+export const PLACE_LIST_FILE_NAME = 'map-places.csv';
+
+export const PLACE_LIST_TOO_LARGE = `The file is larger than ${String(WAYFINDING_PLACE_LIST_LIMITS.maxBytes / 1024 / 1024)} MiB. Save only the columns a list needs, or split it into smaller lists.`;
+export const PLACE_LIST_NOT_UTF8 =
+  'The file is not a CSV file in UTF-8. In Excel, choose File, Save As, then “CSV UTF-8 (Comma delimited)”, and choose the new file here.';
+export const PLACE_LIST_UNREADABLE =
+  'The browser could not read the file. Check it is still where you chose it from, then choose it again.';
+
+export type PlaceFileRead =
+  | {
+      readonly ok: true;
+      readonly matches: readonly WayfindingPlaceListMatch[];
+      /** The headings of the columns nothing is read from. */
+      readonly unread: readonly string[];
+    }
+  | { readonly ok: false; readonly message: string };
+
+const refused = (message: string): PlaceFileRead => ({ ok: false, message });
+
+/** What the rows of a chosen file would do to `base`, or why the file cannot be used. */
+export async function readPlaceFile(
+  file: File,
+  base: CheckedWayfindingMap,
+): Promise<PlaceFileRead> {
+  if (file.size > WAYFINDING_PLACE_LIST_LIMITS.maxBytes) return refused(PLACE_LIST_TOO_LARGE);
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    return refused(PLACE_LIST_UNREADABLE);
+  }
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return refused(PLACE_LIST_NOT_UTF8);
+  }
+  // A workbook, or text in UTF-16 with no mark, can pass as UTF-8: no spreadsheet writes a NUL.
+  if (text.includes('\0')) return refused(PLACE_LIST_NOT_UTF8);
+  const list = readWayfindingPlaceList(text);
+  if (!list.ok) {
+    return refused(list.row === null ? list.message : `Row ${String(list.row)}: ${list.message}`);
+  }
+  return {
+    ok: true,
+    matches: matchWayfindingPlaceList(base.map, list.rows),
+    unread: list.unread,
+  };
+}
+
+/** The three lists a member looks through: what changes, what is left out, what says nothing new. */
+export const PLACE_LIST_VIEWS = ['change', 'left', 'same'] as const;
+export type PlaceListView = (typeof PLACE_LIST_VIEWS)[number];
+
+export const viewOf = ({ outcome }: WayfindingPlaceListMatch): PlaceListView =>
+  outcome === 'change' ? 'change' : outcome === 'unchanged' ? 'same' : 'left';
+
+/** A row by its number, which no two rows share. */
+export const placeRowId = (match: WayfindingPlaceListMatch): string => String(match.row);
+
+/** The edits the kept rows ask for: a name, a kind, or both, of each place. */
+export function editsOf(
+  matches: readonly WayfindingPlaceListMatch[],
+  kept: ReadonlySet<string>,
+): WayfindingPlaceEdit[] {
+  return matches.flatMap((match): WayfindingPlaceEdit[] => {
+    if (match.outcome !== 'change' || !kept.has(placeRowId(match))) return [];
+    const { place, change } = match;
+    return [
+      ...(change.name === undefined
+        ? []
+        : [{ edit: 'name' as const, ref: place.ref, to: change.name }]),
+      ...(change.kind === undefined
+        ? []
+        : [{ edit: 'kind' as const, ref: place.ref, to: change.kind }]),
+    ];
+  });
+}
+
+const count = (n: number, one: string, many: string): string =>
+  `${n.toLocaleString('en-AU')} ${n === 1 ? one : many}`;
+
+/** What a list does, counted: one sentence for each thing that is so. */
+export function placeListSummary(
+  matches: readonly WayfindingPlaceListMatch[],
+  kept: ReadonlySet<string>,
+): string[] {
+  const of = (outcome: WayfindingPlaceListMatch['outcome']) =>
+    matches.filter((match) => match.outcome === outcome).length;
+  const [changes, unmatched, refusals, same] = [
+    of('change'),
+    of('unmatched'),
+    of('refused'),
+    of('unchanged'),
+  ];
+  const notes = matches.filter((match) => 'notes' in match && match.notes.length > 0).length;
+  return [
+    changes === 0
+      ? 'No row changes a place.'
+      : kept.size === changes
+        ? `${count(changes, 'place changes', 'places change')}.`
+        : `${kept.size.toLocaleString('en-AU')} of ${count(changes, 'change', 'changes')} chosen.`,
+    ...(unmatched === 0 ? [] : [`${count(unmatched, 'row fits', 'rows fit')} no one place.`]),
+    ...(refusals === 0 ? [] : [`${count(refusals, 'row is', 'rows are')} refused.`]),
+    ...(same === 0 ? [] : [`${count(same, 'row says', 'rows say')} nothing new.`]),
+    ...(notes === 0
+      ? []
+      : [`${count(notes, 'row holds', 'rows hold')} something a list does not change.`]),
+  ];
+}
+
+/**
+ * The version a change starts from: the newest draft when it is newer than what visitors see, else
+ * the published version, else the newest there is. Null for a map with no version.
+ */
+export function versionToChange(
+  versions: readonly WayfindingVersionDto[],
+): WayfindingVersionDto | null {
+  const published = versions.find((version) => version.status === 'published') ?? null;
+  const draft = versions.find((version) => version.status === 'draft') ?? null;
+  if (draft !== null && (published === null || draft.importedAt > published.importedAt)) {
+    return draft;
+  }
+  return published ?? versions[0] ?? null;
+}
+
+/** A stored version's document as a checked map. The server stored only what its checker passed. */
+export function storedMap(value: unknown): CheckedWayfindingMap {
+  const result = checkWayfindingMapV2(value);
+  if (!result.ok)
+    throw new Error('This version no longer passes the map checker. Import the map again.');
+  return result.checked;
+}

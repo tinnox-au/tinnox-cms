@@ -17,6 +17,7 @@ import {
   MAP_NO_VERSIONS,
 } from '../../lib/guidance.ts';
 import { mediaLoadProblem } from '../../lib/mediaDetailState.ts';
+import { versionToChange } from '../../lib/placeList.ts';
 import {
   opensLabel,
   VERSION_STATUS_LABELS,
@@ -63,6 +64,7 @@ import { ImportMapDialog } from './ImportMapDialog.tsx';
 import { LinkCodeDialog } from './LinkCodeDialog.tsx';
 import { MapScreensNotice } from './MapScreensNotice.tsx';
 import { MapDetailsDialog } from './MapDetailsDialog.tsx';
+import { PlaceListCard } from './PlaceListCard.tsx';
 import { PublishMapDialog, type PublishTarget } from './PublishMapDialog.tsx';
 import { RevokeLinkDialog } from './RevokeLinkDialog.tsx';
 import { useCheckedVersion } from './useCheckedVersion.ts';
@@ -223,6 +225,13 @@ export function WayfindingMapPage() {
   }
 
   const { map, versions, links } = view;
+  const versionForList = versionToChange(versions);
+  const keepChecked = (version: WayfindingVersionDto, checked: CheckedHere) => {
+    const next = new Map(checkedHere);
+    next.set(version.id, checked);
+    setCheckedHere(next);
+    reload();
+  };
   const published = versions.find((version) => version.status === 'published') ?? null;
   const newestDraft = versions.find((version) => version.status === 'draft') ?? null;
   const draftWaiting =
@@ -522,6 +531,15 @@ export function WayfindingMapPage() {
           )}
         </Card>
 
+        {canWrite && versionForList !== null && (
+          <PlaceListCard
+            map={map}
+            version={versionForList}
+            onSaved={keepChecked}
+            onReread={reload}
+          />
+        )}
+
         <Card as="section" flush aria-labelledby="wayfinding-links-title">
           <CardHeader
             id="wayfinding-links-title"
@@ -581,12 +599,7 @@ export function WayfindingMapPage() {
         onClose={() => {
           setImporting(null);
         }}
-        onImported={(version, checked) => {
-          const next = new Map(checkedHere);
-          next.set(version.id, checked);
-          setCheckedHere(next);
-          reload();
-        }}
+        onImported={keepChecked}
         onReread={reload}
       />
       <PublishMapDialog
