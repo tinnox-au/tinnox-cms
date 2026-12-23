@@ -65,11 +65,14 @@ export class DomStage {
   }
 
   /**
-   * The zone shows nothing; the canvas is hidden when no zone shows anything. When the zone the
-   * canvas followed lets go, the canvas follows another zone still showing (`canvasZone`).
+   * The zone shows nothing, so its opaque box is hidden until it is placed again: left where it
+   * was, it would cover a later layout. The canvas is hidden when no zone shows anything. When the
+   * zone the canvas followed lets go, the canvas follows another zone still showing (`canvasZone`).
    */
   release(zone: number): void {
     this.#views.delete(zone);
+    const box = this.#boxes.get(zone);
+    if (box !== undefined) box.hidden = true;
     const next = canvasZone(this.#frame?.zone ?? null, this.#views.keys());
     if (next === null) {
       this.#canvasEl.hidden = true;

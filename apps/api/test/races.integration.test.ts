@@ -37,6 +37,7 @@
  *  5. Two saves of one playlist, schedule or layout from the same version (D24, step 41c): the
  *     second waits for the first one's row lock and answers 409 stale, in both orders; one
  *     person's two saves in a row go through; the version is compared at millisecond precision.
+ *     And a save of a layout against its deletion, in both orders.
  *  6. A push of a Wayfinding app, and an edit of one, against each change to what they read: a
  *     publish of its map (one that keeps the screen's place and one that hides it), a withdrawal
  *     and a deletion of the map, and a revocation of its link, in both orders
@@ -2140,6 +2141,63 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
         status: 200,
       });
     });
+  });
+});
+
+describe('a save of a layout against its deletion', () => {
+  /** A layout of two zones, a save that gives it three, and its deletion. */
+  async function savedAndDeleted() {
+    const main = await createPlaylist(owner, 'Main of a layout saved and deleted');
+    const band = await createPlaylist(owner, 'Band of a layout saved and deleted');
+    const layout = await createLayout(owner, 'Two zones, then three', layoutZones(main, band));
+    const path = `/api/layouts/${layout.id}`;
+    const zones = [0, 1, 2].map((n) => ({
+      playlistId: n === 0 ? main : band,
+      x: n * 3000,
+      y: 0,
+      width: 3000,
+      height: 10_000,
+    }));
+    return {
+      id: layout.id,
+      save: () =>
+        send(owner, 'PUT', path, {
+          name: 'Three zones',
+          zones,
+          expectedUpdatedAt: layout.updatedAt,
+        }),
+      remove: () => send(owner, 'DELETE', path),
+    };
+  }
+
+  it('the save first: the deletion waits, and records the three zones it deleted, not the two it would have found', async () => {
+    const layout = await savedAndDeleted();
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(layout.save, layout.remove);
+    expect([won.status, lost.status]).toEqual([200, 204]);
+    const rows = await administrator<{ action: string; zones: number }>(
+      `SELECT action, (detail->>'zoneCount')::int AS zones
+         FROM public.audit_event WHERE id > $1::bigint ORDER BY id`,
+      [mark],
+    );
+    expect(rows).toEqual([
+      { action: 'layout.update', zones: 3 },
+      { action: 'layout.delete', zones: 3 },
+    ]);
+    expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(0);
+  });
+
+  it('the deletion first: the save waits, then answers 404 and writes nothing', async () => {
+    const layout = await savedAndDeleted();
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(layout.remove, layout.save);
+    expect(won.status).toBe(204);
+    expect(await answered(lost)).toEqual({
+      error: 'not_found',
+      message: 'The layout was not found.',
+    });
+    expect(await auditRowsAfter(mark)).toEqual(['layout.delete:success']);
+    expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(0);
   });
 });
 
