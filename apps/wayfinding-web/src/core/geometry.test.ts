@@ -66,6 +66,20 @@ describe('boundsOf and mapBounds', () => {
     expect(recentreBounds(null, at(100_000, 0), null)).toEqual(boundsOf([at(100_000, 0)]));
   });
 
+  it('keeps a dot that is on the site, however short the route', () => {
+    // A campus 2 km across, a route of 40 m between two chosen places, the visitor 660 m away
+    // on the same campus: Recentre still brings the dot into view.
+    const site = boundsOf([at(0, 0), at(2_000, 2_000)]);
+    const route = [at(1_000, 1_000), at(1_040, 1_000)];
+    const dot = at(1_700, 1_000);
+    expect(recentreBounds(route, dot, site, site)).toEqual(boundsOf([...route, dot]));
+    // The same when what is fitted without a route is one level's outline, smaller than the site.
+    const level = boundsOf([at(900, 900), at(1_100, 1_100)]);
+    expect(recentreBounds(route, dot, level, site)).toEqual(boundsOf([...route, dot]));
+    // Off the site, the limit holds as before.
+    expect(recentreBounds(route, at(1_000, 2_700), level, site)).toEqual(boundsOf(route));
+  });
+
   it('holds every path and place of the development map', () => {
     const map = devChecked().map;
     const bounds = mapBounds(map);

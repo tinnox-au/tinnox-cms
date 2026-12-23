@@ -80,20 +80,28 @@ const DOT_FIT_FLOOR_M = 50;
 
 const diagonalM = (box: Bounds): number => distanceBetweenM(box[0], box[1]);
 
+const inBox = ([lon, lat]: Readonly<WayfindingCoordinate>, [low, high]: Bounds): boolean =>
+  lon >= low[0] && lon <= high[0] && lat >= low[1] && lat <= high[1];
+
 /**
- * What Recentre fits: the route, or the whole map when there is none, and the position dot with
- * either, so that the dot comes into view off the map too. A dot so far off that the fit would
- * grow past DOT_FIT_GROWTH times its size is left out: a visitor who opens the link in another
- * suburb would shrink the site to a speck on an empty map. Null when there is nothing to fit.
+ * What Recentre fits: the route, or `whole` when there is none (the level on screen, or the
+ * map), and the position dot with either, so that the dot comes into view off the map too. A dot
+ * so far off that the fit would grow past DOT_FIT_GROWTH times its size is left out: a visitor
+ * who opens the link in another suburb would shrink the site to a speck on an empty map. A dot
+ * on the site itself (inside `site`, the box of the whole map) is always fitted, however short
+ * the route: on a campus the visitor may be a long way from a route between two other places.
+ * Null when there is nothing to fit.
  */
 export function recentreBounds(
   route: readonly Readonly<WayfindingCoordinate>[] | null,
   dot: Readonly<WayfindingCoordinate> | null,
   whole: Bounds | null,
+  site: Bounds | null = null,
 ): Bounds | null {
   const base = route === null ? whole : (boundsOf(route) ?? whole);
   const withDot = boundsOf([...(base ?? []), ...(dot === null ? [] : [dot])]);
-  if (base === null || withDot === null) return withDot;
+  if (base === null || withDot === null || dot === null) return withDot;
+  if (site !== null && inBox(dot, site)) return withDot;
   const most = DOT_FIT_GROWTH * Math.max(diagonalM(base), DOT_FIT_FLOOR_M);
   return diagonalM(withDot) > most ? base : withDot;
 }
