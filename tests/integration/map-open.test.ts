@@ -161,6 +161,35 @@ afterAll(async () => {
 });
 
 describe('POST /map/v1/open: a link that answers', () => {
+  it('sends the closures of the link’s own map, never those of another map of the organisation', async () => {
+    const org = await createOrg('Map open: two maps');
+    await switchWayfinding(org, true);
+    const north = await address(t, org, { marker: 'North campus' });
+    const south = await address(t, org, { marker: 'South campus' });
+    await asMigratorIn(org.orgId, async (client) => {
+      for (const [mapId, path] of [
+        [north.mapId, 'north-path'],
+        [south.mapId, 'south-path'],
+      ]) {
+        await client.query(
+          `INSERT INTO wayfinding_closure
+             (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+           VALUES ($1, $2, $3, '{}', 'works', now() - interval '1 hour', now() + interval '1 hour', $4)`,
+          [org.orgId, mapId, [path], org.membershipId],
+        );
+      }
+    });
+    for (const [link, path] of [
+      [north, 'north-path'],
+      [south, 'south-path'],
+    ] as const) {
+      const response = await open(t, link.token);
+      expect(response.status).toBe(200);
+      const { closures } = (await response.json()) as { closures: { pathRefs: string[] }[] };
+      expect(closures.map((closure) => closure.pathRefs)).toEqual([[path]]);
+    }
+  });
+
   it('answers with the public title, the starting place, the closures in force and the public document, and nothing else', async () => {
     const org = await createOrg('Map open: answers');
     await switchWayfinding(org, true);
