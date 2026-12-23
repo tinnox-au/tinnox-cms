@@ -865,7 +865,8 @@
                 },
                 "touch": {
                   "idleSeconds": 60,
-                  "panelDiagonalMm": 1092
+                  "panelDiagonalMm": 1092,
+                  "panelLowerEdgeMm": 800
                 }
               },
               {
@@ -886,7 +887,8 @@
                 },
                 "touch": {
                   "idleSeconds": 180,
-                  "panelDiagonalMm": null
+                  "panelDiagonalMm": null,
+                  "panelLowerEdgeMm": null
                 }
               }
             ],
@@ -2413,7 +2415,8 @@
                 },
                 "touch": {
                   "idleSeconds": 60,
-                  "panelDiagonalMm": 1092
+                  "panelDiagonalMm": 1092,
+                  "panelLowerEdgeMm": 800
                 }
               },
               {
@@ -2434,7 +2437,8 @@
                 },
                 "touch": {
                   "idleSeconds": 180,
-                  "panelDiagonalMm": null
+                  "panelDiagonalMm": null,
+                  "panelLowerEdgeMm": null
                 }
               }
             ],

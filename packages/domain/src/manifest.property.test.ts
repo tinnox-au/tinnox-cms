@@ -469,7 +469,7 @@ const MUTATIONS: Readonly<
   })),
   touch: eachMap((a) =>
     a.touch === undefined
-      ? { ...a, touch: { idleSeconds: 60, panelDiagonalMm: null } }
+      ? { ...a, touch: { idleSeconds: 60, panelDiagonalMm: null, panelLowerEdgeMm: null } }
       : { ...a, touch: { ...a.touch, idleSeconds: a.touch.idleSeconds === 60 ? 90 : 60 } },
   ),
   code: eachMap((a) => ({

@@ -4347,11 +4347,24 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "panelLowerEdgeMm": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 2000,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "idleSeconds",
-                              "panelDiagonalMm"
+                              "panelDiagonalMm",
+                              "panelLowerEdgeMm"
                             ],
                             "type": "object"
                           }
@@ -9307,11 +9320,24 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "panelLowerEdgeMm": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 2000,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "idleSeconds",
-                              "panelDiagonalMm"
+                              "panelDiagonalMm",
+                              "panelLowerEdgeMm"
                             ],
                             "type": "object"
                           }
