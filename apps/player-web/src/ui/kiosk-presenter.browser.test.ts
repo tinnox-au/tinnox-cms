@@ -484,7 +484,7 @@ describe('the turn (6.4)', () => {
 
   it('ends the session when a push changes only the map’s place on the panel', async () => {
     const p = await page({ zones: 2 });
-    const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1400 } });
+    const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1000 } });
     const at = (y: number) => {
       const zone = { count: 1, transition: 'cut' as const, shuffle: false };
       const rect = (top: number, height: number) => ({ x: 0, y: top, width: 1080, height });
@@ -502,8 +502,11 @@ describe('the turn (6.4)', () => {
     expect(p.inSession).toBe(true);
     await p.show(item, at(1_020), 1);
     expect(p.inSession).toBe(true);
-    await p.show(item, at(960), 1);
+    await p.show(item, at(1_000), 1);
     expect(p.inSession).toBe(false);
+    // Not because its new place takes no touch.
+    p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+    expect(p.inSession).toBe(true);
   });
 
   it('does not keep a map that could not be drawn: the next turn draws it again', async () => {
