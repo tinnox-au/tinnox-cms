@@ -75,14 +75,9 @@
   min-inline-size: 0;
 }
 
-/* The error summary: each line is a link that moves focus to its control. */
-.tx-layout-editor-summary:focus-visible {
-  outline: none;
-}
-
-.tx-layout-editor-summary .tx-banner:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+/* The error summary takes focus, with the house ring: each line links to its control. */
+.tx-layout-editor-summary {
+  border-radius: var(--r-md);
 }
 
 .tx-layout-editor-summary ul {
@@ -159,6 +154,16 @@
     minmax(min(100%, max(10.5rem, calc((100% - var(--s-4)) / 2))), 1fr)
   );
   gap: var(--s-4);
+  min-inline-size: 0;
+}
+
+/* A long number that does not read ("33.333333333333336") scrolls inside its field, not over the next one. */
+.tx-layout-stepper {
+  max-inline-size: 100%;
+}
+
+.tx-layout-stepper .tx-stepper__value,
+.tx-layout-stepper .tx-stepper__input {
   min-inline-size: 0;
 }
 

@@ -106,4 +106,14 @@ describe('LayoutsPage', () => {
     await expect.element(actions).toHaveFocus();
     expect(deleteLayout).not.toHaveBeenCalled();
   });
+
+  it('puts focus in the search field when Clear search brings the list back', async () => {
+    const screen = await renderPage([ONE, TWO]);
+    const search = screen.getByTestId('layouts-search');
+    await search.fill('zzzz');
+    await screen.getByText('Clear search').click();
+    await expect.element(screen.getByTestId(`layouts-row-${ONE.id}`)).toBeVisible();
+    await expect.element(search).toHaveValue('');
+    await expect.element(search).toHaveFocus();
+  });
 });

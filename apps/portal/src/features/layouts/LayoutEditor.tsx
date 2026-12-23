@@ -98,17 +98,18 @@ import {
   Menu,
   MenuItem,
   MenuSeparator,
-  Stepper,
   Textarea,
   TextInput,
   useToast,
 } from '../../ui/index.ts';
 import { usePush } from '../push/PushContext.tsx';
+import { elementByTestId } from '../shared/index.ts';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
-import { useZoneDrag } from './useZoneDrag.ts';
+import { StepperField } from './StepperField.tsx';
+import { sameBox, useZoneDrag } from './useZoneDrag.ts';
 import './layouts.css';
 
 export const LAYOUTS_BACK = { to: '/layouts', label: 'Layouts' } as const;
@@ -140,8 +141,9 @@ const loadDisplays = (signal: AbortSignal) => api.listDisplays(signal);
 const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
   errors.zones.size === 0 ? errors : { ...errors, zones: new Map() };
 
-const sameBox = (a: LayoutBox, b: LayoutBox | undefined): boolean =>
-  b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+/** After a geometry edit only the messages it makes untrue go; the band height is then gone or one that reads. */
+const recheckedEdges = (errors: LayoutErrors, next: LayoutDraft): LayoutErrors =>
+  recheckedGeometry(withoutLayoutError(errors, 'bandPercent'), next);
 
 /**
  * The draft with the boxes a drag gives, from the draft at its press: a zone the drag left alone
@@ -331,9 +333,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   };
 
   /**
-   * Every change of the draft goes through here. Refused while the save is on its way, and for
-   * a role that may not change the layout. A `step` is recorded for Undo; `clear` says which
-   * messages the change makes stale.
+   * Every typed change and zone action goes through here. Refused while the save is on its way,
+   * while a drag is on (it writes the zones from its press) and for a role that may not change
+   * the layout. A `step` is recorded for Undo; `clear` says which messages the change makes
+   * stale. A drag, Undo, Redo and leaving a field write the draft themselves: they record their
+   * step in another way.
    */
   const edit = (
     next: LayoutDraft,
@@ -341,7 +345,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     clear: (held: LayoutErrors, next: LayoutDraft) => LayoutErrors,
   ): boolean => {
     if (next === draft) return true;
-    if (!form.edit(next)) return false;
+    if (drag.active() || !form.edit(next)) return false;
     if (step !== null) keepHistory(recorded(steps, zoneEditOf(draft), step.label, step.group));
     setErrors(clear(errors, next));
     return true;
@@ -351,7 +355,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     edit(next, null, (held) => withoutLayoutError(held, slot));
   };
 
-  /** `settled`: focus is not in the Stepper (Safari does not focus its buttons), so no blur ends the visit. */
+  /** `settled`: no blur will end the visit (`StepperField`), so the change is a step of its own. */
   const changeEdge = (index: number, side: Side, text: string, settled: boolean) => {
     const next = withEdge(draft, index, side, text);
     edit(
@@ -360,7 +364,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         label: `${labels[index] ?? ''} ${side} edge changed`,
         group: settled ? null : `edge:${String(index)}:${side}`,
       },
-      recheckedGeometry,
+      recheckedEdges,
     );
   };
 
@@ -373,9 +377,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     }
   };
 
-  const changeBand = (text: string) => {
-    edit(withBand(draft, text), { label: 'band height changed', group: 'band' }, (held, next) =>
-      recheckedGeometry(withoutLayoutError(held, 'bandPercent'), next),
+  const changeBand = (text: string, settled: boolean) => {
+    edit(
+      withBand(draft, text),
+      { label: 'band height changed', group: settled ? null : 'band' },
+      recheckedEdges,
     );
   };
 
@@ -437,7 +443,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     const next = fillZone(draft, index, axis);
     // A geometry edit, not a structural one: only messages it makes untrue go (plan 4.17).
     const label = `${labels[index] ?? ''} ${axis === 'x' ? 'width' : 'height'} filled`;
-    if (next === null || !edit(next, { label, group: null }, recheckedGeometry)) return;
+    if (next === null || !edit(next, { label, group: null }, recheckedEdges)) return;
     setSelected(index);
     const box = allBoxes(next)?.[index];
     if (box !== undefined) {
@@ -448,23 +454,17 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const drag = useZoneDrag({
     draft,
+    version: saved.updatedAt,
     boxes: allBoxes(draft),
     min: least.min,
     onSelect: setSelected,
     onDrag: (start, moved) => {
-      // Held at a target, the border or a least size, the boxes stay: no edit, so no render.
-      const now = allBoxes(draft);
-      if (now !== null && moved.every((box, index) => sameBox(box, now[index]))) return;
       form.edit(withDraggedBoxes(start, moved));
     },
-    // One step for the whole drag, from the draft at its press, and only when a box changed.
+    // One step for the whole drag, from the draft at its press.
     onCommit: (start, index, handle, moved) => {
       const next = withDraggedBoxes(start, moved);
-      if (next === start) {
-        if (draft !== start) form.edit(start);
-        return;
-      }
-      if (next !== draft && !form.edit(next)) return;
+      if (!form.edit(next)) return;
       const label = zoneLabel(index, start.bandPercent !== null);
       keepHistory(
         recorded(
@@ -474,14 +474,15 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           null,
         ),
       );
-      setErrors(recheckedGeometry(errors, next));
+      setErrors(recheckedEdges(errors, next));
       const box = moved[index];
       if (box !== undefined) {
         announce(zoneAnnouncement(zoneLabel(index, next.bandPercent !== null), box));
       }
     },
     onRestore: (start) => {
-      if (draft !== start) form.edit(start);
+      // The press may have come before the blur of a field, which finds the preset again.
+      form.edit(withPresetDerived(start));
     },
   });
 
@@ -495,9 +496,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   };
 
   const save = () => {
-    if (readOnly || saving || !dirty) return;
+    if (readOnly || saving || !dirty || drag.active()) return;
     const result = validateLayoutDraft(draft);
     if (!result.ok) {
+      // Save goes on with this draft, as a save that is sent does: a reload on its way is called off.
+      form.edit(draft);
       setErrors(result.errors);
       form.dismissFailure();
       focusSummary();
@@ -509,7 +512,6 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (readOnly || saving) return;
     save();
   };
 
@@ -715,8 +717,16 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         <WriteErrorNotice
           failure={form.failure}
           {...documentWords('The changes were not saved', 'layout')}
-          onReload={form.reloadCurrent}
-          onDismiss={form.dismissFailure}
+          onReload={() => {
+            // The steps lead back to the draft that is given up, also when the version read is
+            // one the page already holds.
+            if (form.reloadCurrent()) keepHistory(EMPTY_HISTORY);
+          }}
+          onDismiss={() => {
+            form.dismissFailure();
+            // The notice goes with the button that had the focus.
+            elementByTestId('layout-save')()?.focus();
+          }}
         />
         {entries.length > 0 && (
           <div
@@ -925,34 +935,19 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
               </div>
               {/* Under the zones: it comes and goes with the preset, and nothing a press may land on moves. */}
               {draft.bandPercent !== null && (
-                // A visit ends when focus leaves the whole Stepper, its buttons included.
-                <div
-                  onBlur={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) leaveField();
-                  }}
-                >
-                  <Field
-                    label="Band height (%)"
-                    error={errors.bandPercent}
-                    hint="Part of the height of each screen’s content area. The main zone fills the rest."
-                    required
-                  >
-                    {(control) => (
-                      <Stepper
-                        {...control}
-                        value={draft.bandPercent ?? ''}
-                        min={BAND_PERCENT.min}
-                        max={BAND_PERCENT.max}
-                        step={1}
-                        unit="%"
-                        stepLabel="band height"
-                        disabled={locked}
-                        data-testid="layout-band-percent"
-                        onChange={changeBand}
-                      />
-                    )}
-                  </Field>
-                </div>
+                <StepperField
+                  label="Band height (%)"
+                  error={errors.bandPercent}
+                  hint="Part of the height of each screen’s content area. The main zone fills the rest."
+                  value={draft.bandPercent}
+                  min={BAND_PERCENT.min}
+                  max={BAND_PERCENT.max}
+                  stepLabel="band height"
+                  disabled={locked}
+                  testId="layout-band-percent"
+                  onChange={changeBand}
+                  onLeave={leaveField}
+                />
               )}
               {/* Last, under the band height: the warnings come and go with the edges, and move no control above them. */}
               {option !== undefined && small.length > 0 && (
