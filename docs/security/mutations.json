@@ -830,7 +830,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "c391f5a0247b5c93403a3dd794f6bd15b82cfed4763ca387b2e91c4b5844a0dc"
+      "digest": "c5dc0968e4e995805a3151a7f1950ffcc5dd3b56116d38f6dfe59fc9acd28017"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "ee3bc9ea12b496323f5f935b7d7552239b3335813e7cca8229835d2c868bd6c2"
+      "failedOn": "2026-12-23",
+      "digest": "344517f66f14d26227ad8e931a87268b1e00bf7dbf62656c18e55ac529e8e41f"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "122661ea48d285ef97341bedeed4b4f556286362b9ab80f9341d63433e94b3cb"
+      "failedOn": "2026-12-23",
+      "digest": "21bb618c97de0b79748a1c2a89064b18547c9fac8dba81b524409b56d608f202"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "56af356cbe158a647a6dd89ce127865a0de783a6bb4bb050ef524b182fbe3483"
+      "failedOn": "2026-12-23",
+      "digest": "4a965ba099dcc92bae844a4e34df8a59e342232d581760f2589ae7baf0392143"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "e3f3d5764183c207e117d2fca2f799bde61fb81c64b844ab8984456b58df97ec"
+      "failedOn": "2026-12-23",
+      "digest": "3a35b75284fc4b41b1804ccc6af0d6dd98b40754eb7e6ff99dfa6f06fae05431"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "da2ffec741265668a5fe23bc5f42014901de47df30c9537371bac4fe1b060fd7"
+      "failedOn": "2026-12-23",
+      "digest": "07088fc798ceec16f5279b295c78e313520c26086d0da10752c101b7b841e039"
     },
     {
       "id": "editor-triggers-emergency",
@@ -5277,8 +5277,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "d1cecf55b96bcabc48798013b06fc707fc8085199345ad5cb01bc23224df538a"
+      "failedOn": "2026-12-23",
+      "digest": "2daa0f085438389e7669a96d29de03af4fad5eff468d162465e1866d5ef5a14f"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -6265,7 +6265,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "256fe3f2c573e45b184c866966a17b57f703489c90d48ceec5e9e29826c984a1"
+      "digest": "7be9d8b5c55a4c23cfc8b9f076076e6e78124eb10c7617559bbd3337dd8a65d9"
     },
     {
       "id": "push-map-unlocked",
@@ -7493,7 +7493,9 @@
           "file": "apps/api/test/wayfinding-closures.integration.test.ts",
           "title": "[B27.9] takes only what the published public map holds, a hidden path like one that never was"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1517da9e25c8c2d0d8f04d682c28d8dc215d8b718ec5e4eae4d865a990d29d84"
     },
     {
       "id": "wayfinding-closure-cuts-off-unasked",
@@ -7510,7 +7512,9 @@
           "file": "apps/api/test/wayfinding-closures.integration.test.ts",
           "title": "[B27.9] refuses what cuts places off until it is confirmed, and says so in the audit row"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ed79295fd418bc93c3cda481c4d838dea83c044b47ec731f3e61f02d9d80a5ee"
     },
     {
       "id": "wayfinding-closure-judged-on-old-version",
@@ -7527,7 +7531,9 @@
           "file": "apps/api/test/races.integration.test.ts",
           "title": "[B27.9] a publish that is committing: the closure waits, and is refused as stale"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ca106d48a3ece6ed2db0174428270d6ec557829c6e5a6fab14886841a07068d7"
     },
     {
       "id": "wayfinding-closure-end-needs-the-switch",
@@ -7544,7 +7550,9 @@
           "file": "apps/api/test/wayfinding-closures.integration.test.ts",
           "title": "[B27.9] is any Editor’s to do, also while wayfinding is switched off; adding one is not"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4650bbc0954b73a29ad8e7b07a053e01429446889095635d2bf00aa6202e0a89"
     }
   ]
 }

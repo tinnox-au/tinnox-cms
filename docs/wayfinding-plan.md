@@ -1710,7 +1710,7 @@ Documentation only. No decision of `docs/wayfinding-kiosk-design.md` changes.
 - **The portal**, on the map's page: a card with what is closed, to come and ended, and "End now" or "Call off". The dialog chooses by name ("Lift A (lift, Car park, Ground, Level 1 and Level 2)", "Path between Lift A and Bay B1-11 (Car park)") in a list or on a picture of the level, takes the reason, and the times in the zone of the map's site (this browser's for a map with no site). The first press, "Check what it does", says what is cut off; the second, "Close it", saves. A change in between asks for the check again.
 - **The phone** needed no change. It says "Some paths are closed for now (a lift out of service). Routes go around them.", and where no way is left "There is no step-free way between Main Gate and Alder Outfitters. Choose Walking to allow steps. Some paths are closed for now." A closure whose end comes while the page is open is dropped within a second.
 
-**Limits, proposed here** (`packages/contracts/src/wayfinding-closure.ts`): 1 to 200 references in a closure; 50 closures in force or to come per map, the number the open sends at most; 20 added a minute per account; at most 180 days long; a start at most 15 minutes ago and at most 180 days ahead.
+**Limits, proposed here** (`packages/contracts/src/wayfinding-closure.ts`): 1 to 200 references in a closure; 50 closures in force or to come per map, the number the open sends at most; 20 added a minute per client address; at most 180 days long; a start at most 15 minutes ago and at most 180 days ahead.
 
 **Security.**
 
