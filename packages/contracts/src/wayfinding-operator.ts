@@ -71,6 +71,24 @@ export const WAYFINDING_IMPORTS_PER_MINUTE = 10;
  */
 export const WAYFINDING_LINKS_PER_MINUTE = 30;
 /**
+ * The query of an import. `versionsSeen` is sent with a map edited in the portal (step 5.1): how
+ * many versions the editor's page saw the map have. A version is never changed or removed, so
+ * another number means that somebody added one since, and the import answers 409 `stale` and
+ * stores nothing: two people who edit at once never bury each other's work unseen. A count and
+ * not an id, so the request names nothing of another organisation's. A file import leaves it out.
+ */
+export const WayfindingImportQuerySchema = z
+  .object({
+    versionsSeen: z
+      .string()
+      .regex(/^(0|[1-9]\d?)$/, 'versionsSeen must be a whole number of versions')
+      .transform(Number)
+      .pipe(z.number().max(WAYFINDING_VERSIONS_PER_MAP_MAX))
+      .optional(),
+  })
+  .strict();
+export type WayfindingImportQuery = z.infer<typeof WayfindingImportQuerySchema>;
+/**
  * How deep the import's JSON text may nest: arrays and objects together. A format 2 document
  * nests eight deep (map, layer, features, feature, geometry, coordinates, a polygon's ring, a
  * point), so twice that leaves room for a format that grows; anything deeper is refused before

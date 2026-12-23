@@ -36,6 +36,7 @@ import {
   IdParamSchema,
   ROUTES,
   WAYFINDING_IMPORTS_PER_MINUTE,
+  WayfindingImportQuerySchema,
   WAYFINDING_LINKS_PER_MINUTE,
   WAYFINDING_LINKS_PER_ORG_MAX,
   WAYFINDING_MAP_FIELDS,
@@ -278,7 +279,8 @@ async function requireSite(tx: OrgTx, siteId: string | null | undefined): Promis
 const full = (message: string): HttpError => new HttpError('conflict', message);
 
 /** Why an import was refused, as its denied audit row says (packages/contracts/src/audit.ts). */
-type ImportRefusal = 'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked';
+type ImportRefusal =
+  'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'stale' | 'not_checked';
 
 /** Why a publish was refused, as its denied audit row says (packages/contracts/src/audit.ts). */
 type PublishRefusal =
@@ -583,6 +585,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       async (request, reply): Promise<WayfindingVersionDto> => {
         const session = operatorOf(request);
         const { id } = parseInput(IdParamSchema, request.params, 'address');
+        const { versionsSeen } = parseInput(WayfindingImportQuerySchema, request.query, 'query');
         const text = importText(request);
         // Decided before the attempt, and written by no row: an unknown map (404), the switch
         // and the read-only rule (409s), as for a publish's 404.
@@ -651,6 +654,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
               await lockLiveMap(tx, id, 'share');
               // The map's own ceiling is read under the same lock as the organisation's; a full
               // map counts as a full organisation, so both refuse through whenFull.
+              let inMap = 0;
               let mapFull = false;
               return withCountedLimit<Change<Decision<WayfindingVersionDto>>>(
                 tx,
@@ -663,7 +667,8 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
                        FROM wayfinding_map_version WHERE org_id = app_org_id()`,
                       [id],
                     );
-                    mapFull = (rows[0]?.in_map ?? 0) >= WAYFINDING_VERSIONS_PER_MAP_MAX;
+                    inMap = rows[0]?.in_map ?? 0;
+                    mapFull = inMap >= WAYFINDING_VERSIONS_PER_MAP_MAX;
                     return mapFull ? WAYFINDING_VERSIONS_PER_ORG_MAX : (rows[0]?.in_org ?? 0);
                   },
                   max: WAYFINDING_VERSIONS_PER_ORG_MAX,
@@ -678,6 +683,17 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
                     ),
                 },
                 async () => {
+                  // Under the lock every import takes, so of two editors the second always sees
+                  // the first one's version here.
+                  if (versionsSeen !== undefined && versionsSeen !== inMap) {
+                    return importDenied(
+                      'stale',
+                      new HttpError(
+                        'stale',
+                        'Another version of this map was added after you opened it. Nothing was saved.',
+                      ),
+                    );
+                  }
                   const inserted = await tx.query<VersionRow>(
                     `WITH v AS (
                        INSERT INTO wayfinding_map_version

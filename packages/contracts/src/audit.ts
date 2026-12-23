@@ -785,7 +785,8 @@ export interface AuditEventShapes {
    *   many findings the answer listed (at most WAYFINDING_IMPORT_MAX_FAULTS). Never a finding's
    *   text, a path or a name from the document. `not_json`, `too_deep`, `faults` and
    *   `too_large` (the checked text over the limit) are the document's; `full` a ceiling of
-   *   versions; `not_checked` an import that could not be checked then (another import of the map
+   *   versions; `stale` an edited map whose map got another version since the editor read the list
+   *   (WayfindingImportQuerySchema); `not_checked` an import that could not be checked then (another import of the map
    *   in flight, every check slot taken, or the time budget spent). Committed as the value of a
    *   change of its own (the route's), as a refused publish is.
    * Not in the class, and written by no row: an unknown map (404), the switch and the read-only
@@ -806,7 +807,7 @@ export interface AuditEventShapes {
       | {
           readonly mapId: string;
           readonly reason:
-            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked';
+            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'stale' | 'not_checked';
           readonly faults?: number;
         };
   };
