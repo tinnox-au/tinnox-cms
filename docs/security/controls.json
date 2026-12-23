@@ -522,7 +522,7 @@
     },
     {
       "id": "B27.9",
-      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; and any holder of map.write ends it in one action, also while wayfinding is switched off",
+      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; a publish of a version that lacks what a closure in force or to come names is refused until the request names that closure; and any holder of map.write ends it in one action, also while wayfinding is switched off",
       "threats": [
         "T29",
         "T24"
@@ -2015,7 +2015,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1900",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1941",
       "controls": [
         "B2.2"
       ],
@@ -2478,7 +2478,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/draftSaves.test-support.tsx:213",
+      "source": "apps/portal/src/draftSaves.test-support.tsx:219",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2764,7 +2764,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:530",
+      "source": "apps/portal/src/pageScans.test-support.tsx:539",
       "reviewBy": "2027-02-19"
     },
     {
@@ -3394,7 +3394,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
       "acceptedOn": "2026-12-20",
-      "source": "apps/api/src/routes/wayfinding.ts:1019",
+      "source": "apps/api/src/routes/wayfinding.ts:1145",
       "controls": [
         "B27.2"
       ],

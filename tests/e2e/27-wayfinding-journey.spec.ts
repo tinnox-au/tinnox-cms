@@ -304,7 +304,7 @@ test('an Editor closes a lift: a phone is routed by the other one, and back afte
   // Said before it is saved, and nothing to confirm: Lift B still goes everywhere.
   // It is on screen, not below the fold: the button that asked now saves.
   await expect(
-    dialog.getByText('Step-free: all 120 places can still be reached.'),
+    dialog.getByText('Step-free: all 120 places can still be reached and left.'),
   ).toBeInViewport();
   await dialog.getByTestId('wayfinding-closure-submit').click();
   await expect(dialog).toBeHidden();

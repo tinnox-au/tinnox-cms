@@ -45,23 +45,50 @@ describe('closures in force', () => {
 });
 
 describe('the closure note', () => {
+  /** A map that has p1 and lift-a, by any capitals, as the route finder finds them. */
+  const map = {
+    edgeIndex: (ref: string) => (ref.toLowerCase() === 'p1' ? 0 : undefined),
+    connectorIndex: (ref: string) => (ref.toLowerCase() === 'lift-a' ? 0 : undefined),
+  };
+  const known = (overrides: Partial<ClosureWindow> = {}) =>
+    closure({ pathRefs: ['P1'], ...overrides });
+
   it('is null with nothing in force', () => {
-    expect(closureNote([], 0)).toBeNull();
-    expect(closureNote([closure()], 1_000)).toBeNull();
+    expect(closureNote([], 0, map)).toBeNull();
+    expect(closureNote([known()], 1_000, map)).toBeNull();
   });
 
   it('names the reasons from the closed list, in a fixed order, once each', () => {
     const note = closureNote(
       [
-        closure({ reason: 'lift_out_of_service' }),
-        closure({ reason: 'works' }),
-        closure({ reason: 'lift_out_of_service' }),
-        closure({ reason: 'hazard', endsAtMs: 10 }),
+        known({ reason: 'lift_out_of_service' }),
+        known({ reason: 'works' }),
+        known({ reason: 'lift_out_of_service' }),
+        known({ reason: 'hazard', endsAtMs: 10 }),
       ],
       500,
+      map,
     );
     expect(note).toBe(
       'Some paths are closed for now (works, a lift out of service). Routes go around them.',
+    );
+  });
+
+  it('never says that a route goes round what the map does not have', () => {
+    const gone = closure({ pathRefs: ['gone'], connectorRefs: [], reason: 'hazard' });
+    expect(closureNote([gone], 0, map)).toBe(
+      'Something here is closed for now (a hazard), but it could not be placed on this map, so a route may still lead that way. Follow the signs.',
+    );
+    const both =
+      'Some paths are closed for now (works, a hazard). Routes go around those on this map. Something else that is closed could not be placed on it, so a route may still lead that way. Follow the signs.';
+    expect(closureNote([known(), gone], 0, map)).toBe(both);
+    // One closure of which the map has a part.
+    expect(closureNote([closure({ pathRefs: ['p1', 'p2'] })], 0, map)).toBe(
+      both.replace('works, a hazard', 'works'),
+    );
+    // A path's reference names no lift.
+    expect(closureNote([closure({ pathRefs: [], connectorRefs: ['p1'] })], 0, map)).toMatch(
+      /could not be placed/,
     );
   });
 });

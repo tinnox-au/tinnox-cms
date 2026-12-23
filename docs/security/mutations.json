@@ -7572,6 +7572,31 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "4650bbc0954b73a29ad8e7b07a053e01429446889095635d2bf00aa6202e0a89"
+    },
+    {
+      "id": "wayfinding-publish-opens-a-closure-unasked",
+      "change": "A publish no longer refuses a version that lacks what a closure names, so a path that was renamed or split is open to visitors again and nobody said so",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "        if (unseen.length > 0) {\n",
+          "replace": "        if (unseen.length > 9_999) {\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is refused until the request names every such closure, and the refusal is audited"
+        },
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is refused again for a closure added after the member read the list"
+        },
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B27.9] a closure that is committing: a publish without its path waits, and is refused"
+        }
+      ]
     }
   ]
 }

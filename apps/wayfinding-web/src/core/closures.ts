@@ -63,10 +63,35 @@ const REASON_ORDER: readonly WayfindingClosureReason[] = [
   'lift_out_of_service',
 ];
 
-/** The line the page shows while any closure is in force; null when none is. */
-export function closureNote(windows: readonly ClosureWindow[], nowMs: number): string | null {
+/** What the note asks of the map: whether it has a path or a connector of this reference. */
+export interface MapRefs {
+  readonly edgeIndex: (ref: string) => number | undefined;
+  readonly connectorIndex: (ref: string) => number | undefined;
+}
+
+/**
+ * The line the page shows while any closure is in force; null when none is. A route goes round only
+ * what the map has: a closure may name a path that was renamed or taken out since (plan 14.42).
+ */
+export function closureNote(
+  windows: readonly ClosureWindow[],
+  nowMs: number,
+  map: MapRefs,
+): string | null {
   const live = inForce(windows, nowMs);
   if (live.length === 0) return null;
-  const reasons = REASON_ORDER.filter((reason) => live.some((window) => window.reason === reason));
-  return `Some paths are closed for now (${reasons.map((reason) => REASON_WORDS[reason]).join(', ')}). Routes go around them.`;
+  const reasons = REASON_ORDER.filter((reason) => live.some((window) => window.reason === reason))
+    .map((reason) => REASON_WORDS[reason])
+    .join(', ');
+  const placed = live.flatMap(({ pathRefs, connectorRefs }) => [
+    ...pathRefs.map((ref) => map.edgeIndex(ref) !== undefined),
+    ...connectorRefs.map((ref) => map.connectorIndex(ref) !== undefined),
+  ]);
+  if (placed.every(Boolean)) {
+    return `Some paths are closed for now (${reasons}). Routes go around them.`;
+  }
+  if (!placed.some(Boolean)) {
+    return `Something here is closed for now (${reasons}), but it could not be placed on this map, so a route may still lead that way. Follow the signs.`;
+  }
+  return `Some paths are closed for now (${reasons}). Routes go around those on this map. Something else that is closed could not be placed on it, so a route may still lead that way. Follow the signs.`;
 }
