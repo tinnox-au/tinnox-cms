@@ -735,11 +735,12 @@ A wayfinding item draws a map of the Wayfinding app (CMS-117; `docs/wayfinding-p
 sections 6.5 and 14.22), and a Directory app is a built-in app that only version 7 carries
 (CMS-142).
 
-**Which build shows them.** The Chrome-tab player reads version 7 from the release built with
-step 3.3 (`PLAYER_MANIFEST_VERSION`). The device player still takes version 6: its supervisor
+**Which build shows them.** The Chrome-tab player reads version 7 since 0.10.0
+(`PLAYER_MANIFEST_VERSION`). The device player of 0.10.0 still takes version 6: its supervisor
 reads stored-state level 3 and writes level 2 in this first of the two releases, so
 `DEVICE_STORED_MANIFEST_VERSION` stays 6 and version 7 is reported as
-`manifest_unsupported_version`. The second release raises both numbers.
+`manifest_unsupported_version`. The second release, 0.11.0, raises both numbers. A device
+takes 0.11.0 only after it has run 0.10.0.
 
 **The map is a file of the publication** (`manifestItemDownloads` of `@tinnox/contracts`: a
 media item's file, a web item's fallback image and a wayfinding item's map, typed
