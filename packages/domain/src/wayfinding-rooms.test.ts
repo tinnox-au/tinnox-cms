@@ -132,6 +132,19 @@ describe('places and rooms of one name', () => {
     expect(pairs(map)).toEqual([['p-0', 'room-0']]);
   });
 
+  it('names a room that only the name gives by the hidden place, before a renamed one', () => {
+    // Nobody stands in the room. The first place had its name; the second has it and is hidden.
+    const map = row(1, () => []);
+    map.places.features.push(
+      placeV2('renamed', 'l1', 'shop', 'Shop', [0, 0]),
+      placeV2('hidden', 'l1', 'shop', 'Vacant', [0, 0], { audience: 'hidden' }),
+    );
+    const found = wayfindingRoomsLeftPublic(map, new Map([['renamed', 'Vacant']]));
+    expect(found.map(({ why, place }) => [why, place.properties.ref])).toEqual([
+      ['hidden', 'hidden'],
+    ]);
+  });
+
   it('gives each of several renamed places the room it stands in', () => {
     const map = row(3, (n) => [placeV2(`p-${n}`, 'l1', 'shop', `Shop ${n}`, [0, 0])]);
     const old = new Map([0, 1, 2].map((n) => [`p-${n}`, 'Vacant']));

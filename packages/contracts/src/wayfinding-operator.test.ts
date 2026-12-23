@@ -103,6 +103,8 @@ describe('the publish and the withdrawal', () => {
       [{}, false],
       [{ publishedAt: null }, false],
       [{ publishedAt: 'yesterday' }, false],
+      // Nothing else: a member the server does not know is not passed over in silence.
+      [{ publishedAt: '2026-12-19T00:00:00.000Z', by: 'me' }, false],
     ] as const) {
       expect(WayfindingPublishRequestSchema.safeParse({ ...body, again }).success).toBe(taken);
     }

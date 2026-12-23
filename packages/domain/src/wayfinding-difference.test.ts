@@ -42,6 +42,20 @@ describe('compareWayfindingMaps', () => {
     });
   });
 
+  it('finds no difference when the members of a feature come in another order', () => {
+    const difference = compareWayfindingMaps(
+      ...pair((map) => {
+        for (const layer of [map.places, map.paths, map.levels]) {
+          for (const feature of layer.features) {
+            const members = Object.entries(feature.properties).reverse();
+            feature.properties = Object.fromEntries(members) as never;
+          }
+        }
+      }),
+    );
+    expect([difference.places, difference.paths, difference.levels]).toEqual([NONE, NONE, NONE]);
+  });
+
   it('counts places added, removed, renamed, now hidden and now public, by their reference', () => {
     const { places } = compareWayfindingMaps(
       ...pair((map) => {
