@@ -194,7 +194,7 @@ If parked screens did not count, the organisation would be back under its limit 
   ```
 
   So the order lives in API code, with its own tests and mutations. The database function answers only "which of my screens use a licence". The e-mail phase's notice job reads parked screens through `parkedScreens` too.
-- **`sec.screens_in_use` is not changed.** A merged migration is never edited, and the pairing claim's proof (B26.2 and its mutations) stays as it is. Instead, a test checks that the two functions agree in every state the integration tests build:
+- **`sec.screens_in_use` is not changed.** A merged migration is never edited, and the pairing claim's proof (B26.2 and its mutations) stays as it is (2026-12-24: one mutation changed. The claim now asks whether the screen itself uses a licence, where it compared two counts, so `claim-counts-the-claimed-screen` takes out that question too; the test it proves is unchanged). Instead, a test checks that the two functions agree in every state the integration tests build:
   - `sec.screens_in_use(NULL)` equals the number of rows `sec.displays_in_use()` returns;
   - leaving out one display lowers the count only when that display is among those rows.
 - **Cost.**
