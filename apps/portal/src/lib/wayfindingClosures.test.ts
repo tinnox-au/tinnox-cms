@@ -9,6 +9,7 @@ import {
   closureLines,
   closureMapOf,
   closuresAtPublish,
+  opensAtPublish,
   closureTimes,
   closureZone,
   effectLines,
@@ -306,39 +307,42 @@ describe('what a publish does to the closures', () => {
   const now = closureMapOf(inventedHall());
   const west = wayfindingClosure(1, { connectorRefs: [], pathRefs: ['WEST', 'east'] });
 
-  it('finds those that close something the version lacks, and names only what it lacks', () => {
+  const LONG_HALL = 'Long hall, between Main entrance and Cafe (Ground)';
+  const ENTRY = 'Path near Main entrance (Ground)';
+
+  it('finds what the version lacks of each, and what stays closed', () => {
     const next = changedHall((path) => {
       if (path['ref'] === 'west') path['ref'] = 'west-a';
     });
     const ended = wayfindingClosure(2, { state: 'ended', pathRefs: ['west'] });
-    const lift = wayfindingClosure(3);
-    expect(closuresAtPublish([west, ended, lift], next, now)).toEqual({
-      reopened: [{ closure: west, lines: ['Path near Main entrance (Ground)'] }],
-      moved: [],
-    });
+    const lift = wayfindingClosure(3, { state: 'coming' });
+    const effects = closuresAtPublish([west, ended, lift], next, now);
+    expect(effects).toEqual([
+      { closure: west, lacks: [ENTRY], differs: [], stays: [LONG_HALL] },
+      { closure: lift, lacks: [], differs: [], stays: [expect.stringContaining('ift')] },
+    ]);
+    expect(effects.map(opensAtPublish)).toEqual([true, false]);
     // A hidden path is one visitors do not have.
     const hidden = changedHall((path) => {
       if (path['ref'] === 'east') path['audience'] = 'hidden';
     });
-    expect(closuresAtPublish([west], hidden, now).reopened.map(({ lines }) => lines)).toEqual([
-      ['Long hall, between Main entrance and Cafe (Ground)'],
-    ]);
-    expect(closuresAtPublish([west, lift], now, now)).toEqual({ reopened: [], moved: [] });
+    expect(closuresAtPublish([west], hidden, now)).toMatchObject([{ lacks: [LONG_HALL] }]);
+    expect(closuresAtPublish([west, lift], now, now).some(opensAtPublish)).toBe(false);
   });
 
-  it('warns of a reference that names another path, level or lift now, and not of a trembling digit', () => {
+  it('finds what keeps its reference and is drawn differently, and passes a trembling digit', () => {
     const elsewhere = changedHall((path, line) => {
       if (path['ref'] === 'west') line.splice(1, 0, [135.0001, -30.0001]);
     });
-    expect(closuresAtPublish([west], elsewhere, now).moved).toEqual([
-      'Path near Main entrance (Ground)',
-    ]);
+    const [effect] = closuresAtPublish([west], elsewhere, now);
+    expect(effect).toMatchObject({ lacks: [], differs: [ENTRY], stays: [LONG_HALL] });
+    expect(effect !== undefined && opensAtPublish(effect)).toBe(true);
     const swapped = changedHall((path) => {
       if (path['ref'] === 'east') path['ref'] = 'other';
       else if (path['ref'] === 'upper') path['ref'] = 'east';
     });
-    expect(closuresAtPublish([west], swapped, now).moved).toEqual([
-      'Long hall, between Main entrance and Cafe (Ground), now Path near Library (Level 1)',
+    expect(closuresAtPublish([west], swapped, now)).toMatchObject([
+      { differs: [`${LONG_HALL}, now Path near Library (Level 1)`] },
     ]);
     // The same way, drawn from its other end.
     const bent = (lat: number, back = false) =>
@@ -347,17 +351,15 @@ describe('what a publish does to the closures', () => {
         line.splice(1, 0, [135.0001, lat]);
         if (back) line.reverse();
       });
-    expect(closuresAtPublish([west], bent(-30.0001000001, true), bent(-30.0001)).moved).toEqual([]);
+    expect(
+      closuresAtPublish([west], bent(-30.0001000001, true), bent(-30.0001)).some(opensAtPublish),
+    ).toBe(false);
   });
 
-  it('with nothing to compare against, asks for a look at every one the version has', () => {
-    expect(closuresAtPublish([west], now, null)).toEqual({
-      reopened: [],
-      moved: [
-        'Long hall, between Main entrance and Cafe (Ground)',
-        'Path near Main entrance (Ground)',
-      ],
-    });
+  it('with nothing to compare against, counts every one as drawn differently', () => {
+    expect(closuresAtPublish([west], now, null)).toEqual([
+      { closure: west, lacks: [], differs: [ENTRY, LONG_HALL], stays: [] },
+    ]);
   });
 });
 

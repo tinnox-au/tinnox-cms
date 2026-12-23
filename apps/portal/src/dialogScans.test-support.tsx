@@ -1727,11 +1727,14 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           });
           vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
           vi.mocked(api.listWayfindingClosures).mockResolvedValue({
-            items: [wayfindingClosure(1, { connectorRefs: [], pathRefs: ['west', 'east'] })],
+            items: [
+              wayfindingClosure(1, { connectorRefs: [], pathRefs: ['west', 'east'] }),
+              wayfindingClosure(2),
+            ],
             startRefs: [],
           });
         },
-        ready: (screen) => screen.getByTestId('wayfinding-publish-moved'),
+        ready: (screen) => screen.getByTestId('wayfinding-publish-kept'),
         element: () => (
           <Host>
             <PublishMapDialog

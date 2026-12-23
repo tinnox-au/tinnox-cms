@@ -453,7 +453,7 @@ describe('adding a closure', () => {
   });
 });
 
-describe('publishing a version that lacks what is closed', () => {
+describe('publishing a version while something is closed', () => {
   /** The hall with its corridor drawn anew: `West` is gone, two other paths lead the same way. */
   const redrawn = (change: (feature: Feature) => Feature[]): unknown => {
     const map = hall() as Record<'paths' | 'connectors', { features: Feature[] }>;
@@ -495,16 +495,16 @@ describe('publishing a version that lacks what is closed', () => {
         ...more,
       },
     });
-  const lost = async (answer: Response) => {
+  const named = (path: string, words: RegExp) => async (answer: Response) => {
     const error = await expectError(answer, 'conflict');
-    expect(error.message).toBe(
-      'Some closures close something this version does not show, so visitors would be sent that way again. Check them and confirm each one, or go back.',
-    );
+    expect(error.message).toMatch(words);
     return (error.details ?? []).map((detail) => {
-      expect(detail.path).toBe('reopensClosures');
+      expect(detail.path).toBe(path);
       return /[0-9a-f-]{36}/.exec(detail.message)?.[0];
     });
   };
+  const lost = named('reopensClosures', /lacks or draws differently.* Check them and confirm each/);
+  const unseen = named('closuresSeen', /^This map has closures you were not shown/);
   const publishRows = async () =>
     (await auditEvents(await signIn(t, org), '&category=wayfinding')).filter(
       (row) => row.action === 'wayfinding.publish' && row.objectId === h.mapId,
@@ -514,9 +514,10 @@ describe('publishing a version that lacks what is closed', () => {
   it('[B27.9] is refused until the request names every such closure, and the refusal is audited', async () => {
     const now = await added(h, corridor);
     const coming = await added(h, { ...corridor, startsAt: inMs(2 * HOUR), endsAt: inMs(DAY) });
-    // Not of these: what it closes is on the new version too.
-    await added(h, { connectorRefs: ['lift'] });
-    const { versionId, answer } = await next(split());
+    // Not of these: what it closes is on the new version too, unchanged.
+    const lift = await added(h, { connectorRefs: ['lift'] });
+    const shown = { closuresSeen: [now.id, coming.id, lift.id] };
+    const { versionId, answer } = await next(split(), shown);
     expect((await lost(answer)).sort()).toEqual([now.id, coming.id].sort());
     expect((await publishRows())[0]).toMatchObject({
       result: 'denied',
@@ -525,9 +526,9 @@ describe('publishing a version that lacks what is closed', () => {
     expect((await open(h)).body.closures).toHaveLength(2);
 
     // One of the two is not enough, and an id that is nobody's changes nothing.
-    const some = { reopensClosures: [now.id, '00000000-0000-4000-8000-000000000000'] };
+    const some = { ...shown, reopensClosures: [now.id, '00000000-0000-4000-8000-000000000000'] };
     expect(await lost(await send(versionId, h.versionId, some))).toEqual([coming.id]);
-    const both = { reopensClosures: [now.id.toUpperCase(), coming.id] };
+    const both = { ...shown, reopensClosures: [now.id.toUpperCase(), coming.id] };
     expect((await send(versionId, h.versionId, both)).status).toBe(200);
     expect((await publishRows())[0]).toMatchObject({
       result: 'success',
@@ -535,13 +536,35 @@ describe('publishing a version that lacks what is closed', () => {
     });
   });
 
-  it('[B27.9] is refused again for a closure added after the member read the list', async () => {
-    const read = await added(h, corridor);
-    const { versionId, answer } = await next(split());
-    expect(await lost(answer)).toEqual([read.id]);
-    const since = await added(h, { ...corridor, reason: 'works' });
-    const seen = { reopensClosures: [read.id] };
-    expect(await lost(await send(versionId, h.versionId, seen))).toEqual([since.id]);
+  it('[B27.9] is refused for a closure added after the member opened the publish, whatever it closes', async () => {
+    const read = await added(h, { connectorRefs: ['lift'] });
+    // The same map again: it opens nothing.
+    const { versionId, answer } = await next(hall());
+    expect(await unseen(answer)).toEqual([read.id]);
+    const since = await added(h, corridor);
+    const stale = { closuresSeen: [read.id] };
+    expect(await unseen(await send(versionId, h.versionId, stale))).toEqual([since.id]);
+    expect((await publishRows())[0]).toMatchObject({
+      result: 'denied',
+      detail: { versionId, reason: 'closure_unseen' },
+    });
+    const shown = { closuresSeen: [read.id, since.id] };
+    expect((await send(versionId, h.versionId, shown)).status).toBe(200);
+    expect((await publishRows())[0]).toMatchObject({ detail: { closuresReopened: 0 } });
+  });
+
+  it('[B27.9] asks for a closed path that keeps its reference and only part of its line', async () => {
+    // West goes half the way it went, and West-1 the rest: the closure leaves West-1 open.
+    const document = JSON.parse(JSON.stringify(split()).replace('"West-0"', '"West"')) as unknown;
+    const lift = await added(h, { connectorRefs: ['lift'] });
+    // Closed by a colleague after the member opened the dialog.
+    const west = await added(h, corridor);
+    const { versionId, answer } = await next(document, { closuresSeen: [lift.id] });
+    expect(await unseen(answer)).toEqual([west.id]);
+    const shown = { closuresSeen: [west.id, lift.id] };
+    expect(await lost(await send(versionId, h.versionId, shown))).toEqual([west.id]);
+    const ticked = { ...shown, reopensClosures: [west.id] };
+    expect((await send(versionId, h.versionId, ticked)).status).toBe(200);
   });
 
   it('counts a path that is hidden now, and a lift that is gone, as not shown', async () => {
@@ -568,6 +591,7 @@ describe('publishing a version that lacks what is closed', () => {
             )
           : [one];
       }),
+      { closuresSeen: [west.id, lift.id] },
     );
     expect((await lost(answer)).sort()).toEqual([west.id, lift.id].sort());
   });
@@ -584,7 +608,7 @@ describe('publishing a version that lacks what is closed', () => {
       items: { id: string; publishedAt: string | null }[];
     };
     const publishedAt = versions.items.find((one) => one.id === h.versionId)?.publishedAt;
-    const again = { again: { publishedAt } };
+    const again = { again: { publishedAt }, closuresSeen: [after.id] };
     expect(await lost(await send(h.versionId, versionId, again))).toEqual([after.id]);
     const withdrawn = await editor.fetch(ROUTES.wayfindingMapWithdraw(h.mapId), {
       method: 'POST',

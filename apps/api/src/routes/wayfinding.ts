@@ -81,7 +81,7 @@ import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { createInFlightLimit } from '../in-flight.ts';
 import { randomToken } from '../security.ts';
 import { checkImportInWorker, derivePublicInWorker } from '../wayfinding-check.ts';
-import { closuresNotShown, lockLiveMap, preCheck } from '../wayfinding-map-rows.ts';
+import { IS_OPEN_CLOSURE, lockLiveMap, openClosures, preCheck } from '../wayfinding-map-rows.ts';
 import type {
   WayfindingDocumentRefusal,
   WayfindingImportResult,
@@ -296,6 +296,7 @@ type PublishRefusal =
   | 'already_published'
   | 'check_failed'
   | 'link_start_hidden'
+  | 'closure_unseen'
   | 'closure_reopened'
   | 'licence_required'
   | 'switched_off'
@@ -755,9 +756,10 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
    * refusal is an attempt at publishing and commits its denied row (D3): the read-only rule
    * (`licence_required`; ROUTE_PERMISSIONS gives this route the `route` rule, so it decides it
    * here, after the lookup, as the playlist publish does), the switch (`switched_off`), and then
-   * `already_published`, `stale`, `not_checked`, `check_failed`, `link_start_hidden` and
-   * `closure_reopened` (step 5.2: a closure in force or to come names something this version does
-   * not show, and the request does not say the member saw that; T29). A
+   * `already_published`, `stale`, `not_checked`, `check_failed`, `link_start_hidden`,
+   * `closure_unseen` and `closure_reopened` (step 5.2: a closure in force or to come was not shown
+   * to the member, or closes something this version lacks or draws differently and the member did
+   * not accept that; T29). A
    * version published before goes through the same checks when the request says `again`, and is
    * `already_published` when it does not or when it is the one published now; `stale` when it was
    * published since the member saw it, also if that publish has been withdrawn.
@@ -799,12 +801,26 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       const document = found(rows[0], VERSION).document;
       if (document === null) return null;
       const { state } = await readLicenceState(tx, ctx.now());
-      return state === 'active' && (await wayfindingSwitchedOn(tx)) ? document : null;
+      if (state !== 'active' || !(await wayfindingSwitchedOn(tx))) return null;
+      // What visitors have now is compared only when a closure depends on it, and only when it is
+      // what the request replaces: the write refuses any other, or finds no closure unchanged.
+      const published = await tx.query<{ document: Buffer }>(
+        `SELECT v.public_document AS document FROM wayfinding_map_version v
+         WHERE v.id = $1 AND v.id = $2 AND v.map_id = $3 AND v.org_id = app_org_id()
+           AND EXISTS (SELECT FROM wayfinding_closure c
+                       WHERE c.map_id = $3 AND c.org_id = app_org_id() AND ${IS_OPEN_CLOSURE})`,
+        [current, body.replacesVersionId, id],
+      );
+      return { document, published: published.rows[0]?.document.toString('utf8') ?? null };
     });
     let derived: WayfindingPublishResult | null = null;
     if (stored !== null) {
       try {
-        derived = await derivePublicInWorker(session.orgId, stored.toString('utf8'));
+        derived = await derivePublicInWorker(
+          session.orgId,
+          stored.document.toString('utf8'),
+          stored.published,
+        );
       } catch (error) {
         // Every slot taken, or the time budget spent: a failed attempt, with its row.
         if (!(error instanceof HttpError) || error.code !== 'service_unavailable') throw error;
@@ -936,26 +952,40 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
             ),
           );
         }
-        // A path renamed, split or hidden takes its closure with it: visitors would be sent
-        // that way again without anybody having said so (T29).
+        // Every closure in force or to come was on the member's screen, so none added since is
+        // passed over. One whose path was renamed, split, hidden or drawn anew no longer closes
+        // all it did, so visitors may be sent that way again: the member accepted that (T29).
         const accepted = new Set(body.reopensClosures);
-        const reopened = await closuresNotShown(
-          tx,
-          id,
-          new Set(derived.publicPathKeys),
-          new Set(derived.publicConnectorKeys),
-        );
-        const unseen = reopened.filter((closure) => !accepted.has(closure));
+        const seen = new Set([...(body.closuresSeen ?? []), ...accepted]);
+        const closures = await openClosures(tx, id, derived.sameWays);
+        const unseen = closures.filter((closure) => !seen.has(closure.id));
         if (unseen.length > 0) {
+          return denied(
+            'closure_unseen',
+            new HttpError(
+              'conflict',
+              'This map has closures you were not shown: they were added after you opened the publish. Look at them, then publish again.',
+              {
+                details: unseen.map((closure) => ({
+                  path: 'closuresSeen',
+                  message: `The closure ${closure.id} is not among those you were shown.`,
+                })),
+              },
+            ),
+          );
+        }
+        const reopened = closures.filter((closure) => closure.reopened);
+        const unconfirmed = reopened.filter((closure) => !accepted.has(closure.id));
+        if (unconfirmed.length > 0) {
           return denied(
             'closure_reopened',
             new HttpError(
               'conflict',
-              'Some closures close something this version does not show, so visitors would be sent that way again. Check them and confirm each one, or go back.',
+              'Some closures close something this version lacks or draws differently, so visitors may be sent that way again. Check them and confirm each one, or go back.',
               {
-                details: unseen.map((closure) => ({
+                details: unconfirmed.map((closure) => ({
                   path: 'reopensClosures',
-                  message: `The closure ${closure} closes something this version does not show.`,
+                  message: `The closure ${closure.id} closes something this version lacks or draws differently.`,
                 })),
               },
             ),

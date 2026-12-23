@@ -88,7 +88,7 @@ export function closureNote(
     ...connectorRefs.map((ref) => map.connectorIndex(ref) !== undefined),
   ]);
   if (placed.every(Boolean)) {
-    return `Some paths are closed for now (${reasons}). Routes go around them.`;
+    return `Some paths are closed for now (${reasons}). Routes go around them. Follow the signs.`;
   }
   if (!placed.some(Boolean)) {
     return `Something here is closed for now (${reasons}), but it could not be placed on this map, so a route may still lead that way. Follow the signs.`;

@@ -16,6 +16,7 @@ import {
   checkWayfindingMapV2,
   deriveWayfindingPublicMap,
   wayfindingClosureEffect,
+  wayfindingSameWays,
   type CheckedWayfindingMap,
   type WayfindingClosureEffect,
   type WayfindingGraphV2,
@@ -247,92 +248,65 @@ export function stillClosed(
   });
 }
 
-/** Up to this far (degrees, a tenth of a metre) two points are one: a file written anew trembles. */
-const SAME_POINT = 1e-6;
-
-/** Whether a path or a connector stands where it stood, on the levels it had. */
-function sameWay(a: DrawnItem, b: DrawnItem): boolean {
-  if (a.levels.join('\n') !== b.levels.join('\n') || a.at.length !== b.at.length) return false;
-  const along = (other: readonly Point[]) =>
-    a.at.every((point, n) => {
-      const to = other[n];
-      return (
-        to !== undefined &&
-        Math.abs(point[0] - to[0]) <= SAME_POINT &&
-        Math.abs(point[1] - to[1]) <= SAME_POINT
-      );
-    });
-  // Drawn from its other end a path is the same way.
-  return along(b.at) || along([...b.at].reverse());
-}
-
-interface DrawnItem {
-  readonly levels: readonly string[];
-  readonly at: readonly Point[];
-}
-
-function drawnItems({ map }: ClosureMap): ReadonlyMap<string, DrawnItem> {
-  return new Map([
-    ...map.connectors.features.map(({ geometry, properties }): [string, DrawnItem] => [
-      itemKey('connector', properties.ref),
-      { levels: properties.levels, at: geometry.coordinates },
-    ]),
-    ...map.paths.features.flatMap(({ geometry, properties }): [string, DrawnItem][] =>
-      properties.ref === null
-        ? []
-        : [
-            [
-              itemKey('path', properties.ref),
-              { levels: [properties.level], at: geometry.coordinates },
-            ],
-          ],
-    ),
-  ]);
-}
-
-/** A closure that names something a version lacks: visitors would be sent that way again. */
-export interface ReopenedClosure {
+/** What a publish does to one closure in force or to come. */
+export interface ClosureAtPublish {
   readonly closure: WayfindingClosureDto;
-  /** What it closed that the version lacks. */
-  readonly lines: readonly string[];
+  /** What it closes that the version lacks: visitors would be sent that way again. */
+  readonly lacks: readonly string[];
+  /** What the version draws differently, or what cannot be compared: a part of it may open. */
+  readonly differs: readonly string[];
+  /** What stays closed as it is. */
+  readonly stays: readonly string[];
 }
 
 /**
- * What publishing `next` does to the closures in force and to come, against what visitors see
- * `now` (null while nothing is published, or while that is not known). `reopened` is what the
- * server refuses until the member accepts each; `moved` names what keeps its reference but not
- * its place, or cannot be compared: there the closure may close another way than was meant.
+ * What publishing `next` does to each closure in force and to come, against what visitors see
+ * `now` (null while nothing is published, or while that is not known: nothing can be compared).
+ * The server decides by the same comparison (`wayfindingSameWays`), and refuses the publish until
+ * the member accepts each closure that lacks or differs in anything.
  */
 export function closuresAtPublish(
   closures: readonly WayfindingClosureDto[],
   next: ClosureMap,
   now: ClosureMap | null,
-): { readonly reopened: readonly ReopenedClosure[]; readonly moved: readonly string[] } {
-  const open = closures.filter(({ state }) => state !== 'ended');
-  const nextItems = drawnItems(next);
-  const lacks = (layer: Layer) => (ref: string) => !nextItems.has(itemKey(layer, ref));
-  const reopened = open.flatMap((closure): ReopenedClosure[] => {
-    const refs = {
-      pathRefs: closure.pathRefs.filter(lacks('path')),
-      connectorRefs: closure.connectorRefs.filter(lacks('connector')),
-    };
-    return refs.pathRefs.length + refs.connectorRefs.length === 0
-      ? []
-      : [{ closure, lines: closureLines(refs, now) }];
-  });
-  const nowItems = now === null ? null : drawnItems(now);
-  const named = new Set(open.flatMap(closureKeys));
+): ClosureAtPublish[] {
+  const same = wayfindingSameWays(next.map, now?.map ?? null);
+  const unchanged = new Set([
+    ...same.paths.map((ref) => itemKey('path', ref)),
+    ...same.connectors.map((ref) => itemKey('connector', ref)),
+  ]);
   const nextNames = new Map(next.items.map((item) => [item.key, item.name]));
-  const moved = (now ?? next).items.flatMap(({ key, name }) => {
-    const there = nextItems.get(key);
-    const here = nowItems?.get(key);
-    if (!named.has(key) || there === undefined) return [];
-    if (here !== undefined && sameWay(here, there)) return [];
-    const nextName = nextNames.get(key) ?? name;
-    return [nextName === name ? name : `${name}, now ${nextName}`];
-  });
-  return { reopened, moved };
+  const nowNames = new Map(now?.items.map((item) => [item.key, item.name]));
+  return closures
+    .filter(({ state }) => state !== 'ended')
+    .map((closure) => {
+      const refsOf = (kept: (key: string) => boolean): ClosedRefs => ({
+        pathRefs: closure.pathRefs.filter((ref) => kept(itemKey('path', ref))),
+        connectorRefs: closure.connectorRefs.filter((ref) => kept(itemKey('connector', ref))),
+      });
+      return {
+        closure,
+        lacks: closureLines(
+          refsOf((key) => !nextNames.has(key)),
+          now,
+        ),
+        differs: closureKeys(closure).flatMap((key) => {
+          const name = nextNames.get(key);
+          if (name === undefined || unchanged.has(key)) return [];
+          const before = nowNames.get(key) ?? name;
+          return [before === name ? name : `${before}, now ${name}`];
+        }),
+        stays: closureLines(
+          refsOf((key) => unchanged.has(key)),
+          next,
+        ),
+      };
+    });
 }
+
+/** Whether the member must accept it: visitors may be sent a way it closed. */
+export const opensAtPublish = ({ lacks, differs }: ClosureAtPublish): boolean =>
+  lacks.length + differs.length > 0;
 
 // ------------------------------------------------------------------------------------- times
 

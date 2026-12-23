@@ -1,7 +1,7 @@
 /**
  * What the publish dialog says of closures (step 5.2 of docs/wayfinding-plan.md, threat T29): the
- * ones that would stop working are named and confirmed one by one, and the server's refusal for one
- * the member never saw reads the list again. What counts as one is in lib/wayfindingClosures.test.ts.
+ * ones that may open, whole or in part, are named and confirmed one by one, the others are listed,
+ * every one shown is named to the server, and its refusal for another reads the list again. What counts as one is in lib/wayfindingClosures.test.ts.
  */
 import type { WayfindingMapDto } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,14 +80,49 @@ afterEach(async () => {
 });
 
 describe('closures a publish would open again', () => {
-  it('says nothing when the version has everything that is closed', async () => {
-    api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
+  it('lists those that stay closed, asks nothing of them, and names each to the server', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1), wayfindingClosure(2, { state: 'ended' })],
+      startRefs: [],
+    });
     const screen = await show();
     await screen.getByTestId('wayfinding-publish-confirm').click();
-    expect(screen.getByTestId('wayfinding-publish-closures').query()).toBeNull();
+    await expect
+      .element(screen.getByTestId('wayfinding-publish-kept'))
+      .toMatchTextContent('North lift (lift, Ground and Level 1). Closed now, until 20 Dec 2099');
     await submit(screen).click();
     await expect.poll(() => api.publishWayfindingMap.mock.calls.length).toBe(1);
-    expect(api.publishWayfindingMap.mock.calls[0]?.[1]).not.toHaveProperty('reopensClosures');
+    expect(api.publishWayfindingMap.mock.calls[0]?.[1]).toMatchObject({
+      closuresSeen: [WID(401)],
+      reopensClosures: [],
+    });
+  });
+
+  it('waits for the closures: nothing is published before they are read', async () => {
+    let answer: (list: { items: unknown[]; startRefs: string[] }) => void = () => undefined;
+    api.listWayfindingClosures.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const screen = await show();
+    const confirm = screen.getByTestId('wayfinding-publish-confirm');
+    // Everything else has been read by now.
+    await expect
+      .element(screen.getByText('No place becomes public that visitors do not see now'))
+      .toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-publish-effects')).toBeVisible();
+    await expect
+      .element(screen.getByText(/^Reading which Wayfinding apps/))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByText(/^Reading what is closed on this map/)).toBeVisible();
+    expect(confirm.element()).toBeDisabled();
+    expect(submit(screen).element()).toHaveAttribute('aria-disabled', 'true');
+    await submit(screen).click({ force: true });
+    expect(api.publishWayfindingMap).not.toHaveBeenCalled();
+    answer({ items: [], startRefs: [] });
+    await confirm.click();
+    await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
   });
 
   it('names each with what it closed and until when, and publishes only when each is confirmed', async () => {
@@ -99,7 +134,7 @@ describe('closures a publish would open again', () => {
     const section = screen.getByTestId('wayfinding-publish-closures');
     await expect
       .element(section)
-      .toMatchTextContent('2 closures would stop working: visitors would be sent that way again');
+      .toMatchTextContent('2 closures to confirm: visitors may be sent a closed way again');
     await expect.element(section).toMatchTextContent('Path near Main entrance (Ground)');
     await expect.element(section).toMatchTextContent('Closed now, until 10 Jan 2099');
     await expect.element(section).toMatchTextContent('To be closed from 9 Jan 2099');
@@ -124,12 +159,10 @@ describe('closures a publish would open again', () => {
       new ApiRequestError({
         status: 409,
         code: 'conflict',
-        message: 'Some closures close something this version does not show.',
+        message: 'This map has closures you were not shown.',
         requestId: 'req_1',
         fromApi: true,
-        details: [
-          { path: 'reopensClosures', message: `The closure ${WID(402)} closes something.` },
-        ],
+        details: [{ path: 'closuresSeen', message: `The closure ${WID(402)} was not shown.` }],
       }),
     );
     const screen = await show();
@@ -138,7 +171,7 @@ describe('closures a publish would open again', () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [west(1), west(2)], startRefs: [] });
     await submit(screen).click();
     await expect
-      .element(screen.getByText('A closure you have not confirmed would stop working'))
+      .element(screen.getByText('The closures of this map changed after you opened this'))
       .toBeInViewport();
     await expect.element(accept(screen, 1)).toBeChecked();
     await expect.element(accept(screen, 2)).not.toBeChecked();
@@ -146,11 +179,12 @@ describe('closures a publish would open again', () => {
     await submit(screen).click();
     await expect.poll(() => api.publishWayfindingMap.mock.calls.length).toBe(2);
     expect(api.publishWayfindingMap.mock.calls[1]?.[1]).toMatchObject({
+      closuresSeen: [WID(401), WID(402)],
       reopensClosures: [WID(401), WID(402)],
     });
   });
 
-  it('warns of a closed path that the version draws elsewhere, and asks no confirmation of it', async () => {
+  it('takes a tick for a closed path that keeps its reference and is drawn differently', async () => {
     api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) => {
       const document = inventedHall();
       if (version !== NOW) {
@@ -164,10 +198,16 @@ describe('closures a publish would open again', () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [west(1)], startRefs: [] });
     const screen = await show();
     await expect
-      .element(screen.getByTestId('wayfinding-publish-moved'))
-      .toMatchTextContent('Path near Main entrance (Ground)');
+      .element(screen.getByTestId('wayfinding-publish-closures'))
+      .toMatchTextContent('Part of this may open: Path near Main entrance (Ground).');
     await screen.getByTestId('wayfinding-publish-confirm').click();
-    await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
+    await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
+    await accept(screen, 1).click();
+    await submit(screen).click();
+    await expect.poll(() => api.publishWayfindingMap.mock.calls.length).toBe(1);
+    expect(api.publishWayfindingMap.mock.calls[0]?.[1]).toMatchObject({
+      reopensClosures: [WID(401)],
+    });
   });
 
   it('says when the closures could not be read, and leaves the refusal to the server', async () => {

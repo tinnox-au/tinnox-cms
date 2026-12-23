@@ -136,10 +136,11 @@ export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
  * member chose a version published before (step 5.3), and carries when they saw it published last
  * (`publishedAt` of the versions list). Without it such a version is refused, and with another
  * time than its last publish now, 409 `stale`: so a repeated request, or a page loaded before a
- * publish or a withdrawal, never brings a map back. `reopensClosures` names the closures in force
- * or to come that close something this version does not show, each as the member saw and accepted
- * it (step 5.2): visitors would be sent that way again, so a publish that leaves one out is
- * refused. An id that is none of these changes nothing.
+ * publish or a withdrawal, never brings a map back. `closuresSeen` names every closure in force or
+ * to come that the member was shown, and `reopensClosures` those of them that close something this
+ * version lacks or draws differently, each as the member accepted it (step 5.2): visitors may be
+ * sent that way again, so a publish that leaves out one of either is refused. An id that is none
+ * of these changes nothing.
  */
 export const WayfindingPublishRequestSchema = z
   .object({
@@ -147,6 +148,7 @@ export const WayfindingPublishRequestSchema = z
     replacesVersionId: BodyIdSchema.nullable(),
     confirmation: WayfindingPublishConfirmationSchema,
     again: z.object({ publishedAt: UtcTimestampSchema }).strict().optional(),
+    closuresSeen: z.array(BodyIdSchema).max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX).optional(),
     reopensClosures: z.array(BodyIdSchema).max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX).optional(),
   })
   .strict();

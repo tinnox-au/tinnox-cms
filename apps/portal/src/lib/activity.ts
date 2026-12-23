@@ -679,9 +679,9 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
             ? 'Wayfinding map published, confirmed as public and safe to follow'
             : 'Wayfinding map published in place of the version before, confirmed as public and safe to follow';
       }
-      // Step 5.2: closures of what the version does not show, which the member was told and accepted.
+      // Step 5.2: closures of what the version lacks or draws differently, which the member was told and accepted.
       if ((countOf(detailValue(event, 'closuresReopened')) ?? 0) > 0) {
-        done += '; it opens again what was closed for a time';
+        done += '; it may open again what was closed for a time';
       }
       break;
     case 'wayfinding.closure_add': {

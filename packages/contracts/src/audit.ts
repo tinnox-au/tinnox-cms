@@ -819,8 +819,9 @@ export interface AuditEventShapes {
    * and the request does not say `again`), because the stored document no longer passes the
    * checker or today's rules would show visitors something else than the public part stored when
    * it was published before (`check_failed`) or because its
-   * public part lacks the starting place of an active link (`link_start_hidden`) or something a
-   * closure in force or to come closes, not named in the request (`closure_reopened`), commits its row
+   * public part lacks the starting place of an active link (`link_start_hidden`), because a closure
+   * in force or to come is not among those the member was shown (`closure_unseen`) or closes
+   * something the public part lacks or draws differently and was not accepted (`closure_reopened`), commits its row
    * as the value of its change, as a refused playlist publish does; so does one refused by the
    * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or
    * while the organisation's wayfinding is switched off (`switched_off`), each after the map and
@@ -828,7 +829,7 @@ export interface AuditEventShapes {
    * slot taken, or the time budget spent). A role refusal stays `security.permission_denied`; an unknown map or
    * version answers 404 and writes none.
    * - success: the version, the one it replaced (null for none), the sentence confirmed (W4) and
-   *   the size of the public document, and how many closures the member accepted it opens again.
+   *   the size of the public document, and how many closures the member accepted it may open again.
    */
   'wayfinding.publish': {
     readonly actorType: 'operator';
@@ -848,6 +849,7 @@ export interface AuditEventShapes {
             | 'already_published'
             | 'check_failed'
             | 'link_start_hidden'
+            | 'closure_unseen'
             | 'closure_reopened'
             | 'licence_required'
             | 'switched_off'

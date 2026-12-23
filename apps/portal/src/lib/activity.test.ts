@@ -167,7 +167,7 @@ describe('describeActivity', () => {
           closuresReopened: 2,
         },
       }).text,
-    ).toMatch(/; it opens again what was closed for a time$/);
+    ).toMatch(/; it may open again what was closed for a time$/);
     const stale = text({
       action: 'wayfinding.publish',
       result: 'denied',

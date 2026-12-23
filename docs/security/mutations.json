@@ -7575,7 +7575,30 @@
     },
     {
       "id": "wayfinding-publish-opens-a-closure-unasked",
-      "change": "A publish no longer refuses a version that lacks what a closure names, so a path that was renamed or split is open to visitors again and nobody said so",
+      "change": "A publish no longer refuses a version that lacks or draws differently what a closure names, so a path that was renamed or split is open to visitors again and nobody said so",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "        if (unconfirmed.length > 0) {\n",
+          "replace": "        if (unconfirmed.length > 9_999) {\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is refused until the request names every such closure, and the refusal is audited"
+        },
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "3dfa870e28232d9dbd66e2f7835cd9099507d6a24ee0f1c2676e5bbc96c0800f"
+    },
+    {
+      "id": "wayfinding-publish-passes-an-unseen-closure",
+      "change": "A publish no longer refuses while a closure is open that the member was not shown, so one added while the dialog was open is passed over",
       "edits": [
         {
           "file": "apps/api/src/routes/wayfinding.ts",
@@ -7586,15 +7609,30 @@
       "tests": [
         {
           "file": "apps/api/test/wayfinding-closures.integration.test.ts",
-          "title": "[B27.9] is refused until the request names every such closure, and the refusal is audited"
-        },
-        {
-          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
-          "title": "[B27.9] is refused again for a closure added after the member read the list"
+          "title": "[B27.9] is refused for a closure added after the member opened the publish, whatever it closes"
         },
         {
           "file": "apps/api/test/races.integration.test.ts",
-          "title": "[B27.9] a closure that is committing: a publish without its path waits, and is refused"
+          "title": "[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "3dfa870e28232d9dbd66e2f7835cd9099507d6a24ee0f1c2676e5bbc96c0800f"
+    },
+    {
+      "id": "wayfinding-publish-compares-references-only",
+      "change": "A path that keeps its reference counts as unchanged whatever its line, so one split under its old reference opens in part and nobody said so",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-same-ways.ts",
+          "find": "near(line, before) || near([...line].reverse(), before) ? [key] : []",
+          "replace": "line.length + before.length > 0 ? [key] : []"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
         }
       ],
       "failedOn": "2026-12-23",

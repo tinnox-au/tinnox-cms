@@ -25,7 +25,7 @@ describe('the wayfinding check slots', () => {
       headers: { 'retry-after': '5' },
     });
     // A publish of the same organisation waits its turn too.
-    await expect(derivePublicInWorker('org-a', text)).rejects.toMatchObject({
+    await expect(derivePublicInWorker('org-a', text, null)).rejects.toMatchObject({
       code: 'service_unavailable',
     });
     // Another organisation is checked beside it.

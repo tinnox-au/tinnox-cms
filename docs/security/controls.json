@@ -522,7 +522,7 @@
     },
     {
       "id": "B27.9",
-      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; a publish of a version that lacks what a closure in force or to come names is refused until the request names that closure; and any holder of map.write ends it in one action, also while wayfinding is switched off",
+      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; a publish is refused while a closure in force or to come was not shown to the member, and while its version lacks or draws differently what such a closure names, until the member accepts that closure; and any holder of map.write ends it in one action, also while wayfinding is switched off",
       "threats": [
         "T29",
         "T24"
@@ -3394,7 +3394,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
       "acceptedOn": "2026-12-20",
-      "source": "apps/api/src/routes/wayfinding.ts:1145",
+      "source": "apps/api/src/routes/wayfinding.ts:1175",
       "controls": [
         "B27.2"
       ],

@@ -20,6 +20,7 @@ export * from './wayfinding-graph-v2.ts';
 export * from './wayfinding-imdf.ts';
 export * from './wayfinding-route-v2.ts';
 export * from './wayfinding-closure-effect.ts';
+export * from './wayfinding-same-ways.ts';
 export * from './wayfinding-directions-v2.ts';
 export {
   assertCheckedWayfindingMap,

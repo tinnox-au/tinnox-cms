@@ -315,7 +315,7 @@ test('an Editor closes a lift: a phone is routed by the other one, and back afte
   expect(during.steps).toContain('Lift B');
   expect(during.steps).not.toContain('Lift A');
   expect(during.note).toBe(
-    'Some paths are closed for now (a lift out of service). Routes go around them.',
+    'Some paths are closed for now (a lift out of service). Routes go around them. Follow the signs.',
   );
 
   await row.getByTestId('wayfinding-closure-end').click();

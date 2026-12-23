@@ -2423,11 +2423,16 @@ describe('a closure of a wayfinding map against another change (step 5.2)', () =
       ROUTES.wayfindingMapClosures(map.mapId),
       wayfindingClosureBody(map.versionId, changes),
     );
-  const publishNext = (map: PublishedWayfindingMap, versionId: string): Promise<Response> =>
+  const publishNext = (
+    map: PublishedWayfindingMap,
+    versionId: string,
+    more: object = {},
+  ): Promise<Response> =>
     send(owner, 'POST', ROUTES.wayfindingMapPublish(map.mapId), {
       versionId,
       replacesVersionId: map.versionId,
       confirmation: 'public_and_safe_1',
+      ...more,
     });
   const closuresOf = async (map: PublishedWayfindingMap): Promise<number> =>
     (
@@ -2449,30 +2454,20 @@ describe('a closure of a wayfinding map against another change (step 5.2)', () =
     expect(await closuresOf(map)).toBe(0);
   });
 
-  it('a closure that is committing: the publish waits, and both stand', async () => {
+  it('[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused', async () => {
     const map = await publishedWayfindingMap(owner, 'Published while closed');
+    // What it closes is on this version too: only the member who publishes does not know of it.
     const next = await importWayfindingVersion(owner, map.mapId);
     const { won, lost } = await race(
       () => add(map),
-      () => publishNext(map, next),
-    );
-    expect([won.status, lost.status]).toEqual([201, 200]);
-  });
-
-  it('[B27.9] a closure that is committing: a publish without its path waits, and is refused', async () => {
-    const map = await publishedWayfindingMap(owner, 'Reopened while closed');
-    const without: unknown = JSON.parse(
-      JSON.stringify(wayfindingTestMap()).replaceAll('"corridor"', '"hall"'),
-    );
-    const next = await importWayfindingVersion(owner, map.mapId, without);
-    const { won, lost } = await race(
-      () => add(map),
-      () => publishNext(map, next),
+      () => publishNext(map, next, { closuresSeen: [] }),
     );
     expect(won.status).toBe(201);
-    expect((await expectError(lost, 'conflict')).details).toMatchObject([
-      { path: 'reopensClosures' },
-    ]);
+    const closure = (await won.json()) as { id: string };
+    expect((await expectError(lost, 'conflict')).details).toMatchObject([{ path: 'closuresSeen' }]);
+    // Shown it, the member publishes: the way stays closed, so there is nothing to accept.
+    const again = await publishNext(map, next, { closuresSeen: [closure.id] });
+    expect(again.status).toBe(200);
   });
 
   it('a deletion of the map that is committing: the closure waits, and answers 404', async () => {

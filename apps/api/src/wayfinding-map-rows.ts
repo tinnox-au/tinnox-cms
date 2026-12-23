@@ -1,10 +1,11 @@
 /**
  * What the routes that write to a wayfinding map share (routes/wayfinding.ts and
- * routes/wayfinding-closures.ts): the lock of a map that is not deleted, the closures a version
- * does not show, and the read before a check in a worker. Outside routes/, since no route file imports another (decision D6).
+ * routes/wayfinding-closures.ts): the lock of a map that is not deleted, its closures and
+ * whether a version opens them, and the read before a check in a worker. Outside routes/, since no route file imports another (decision D6).
  */
 import { wayfindingRefKey } from '@tinnox/contracts';
 import type { OrgReadTx, OrgTx } from '@tinnox/db';
+import type { WayfindingSameWays } from '@tinnox/domain';
 import { assertLicenceAllows } from './auth/permissions.ts';
 import type { AppContext } from './context.ts';
 import { found, notFound } from './errors.ts';
@@ -37,28 +38,29 @@ export async function lockLiveMap(
 export const IS_OPEN_CLOSURE = 'c.cleared_at IS NULL AND c.ends_at > now()';
 
 /**
- * The map's closures in force or to come that close something its next public part does not show,
- * given the keys (`wayfindingRefKey`) of that part's paths and connectors: published, they would
- * close nothing there, or not all they did. Decided by a publish under the map's update lock, which
- * excludes every add.
+ * The map's closures in force or to come, and whether each closes something that does not stand
+ * unchanged on its next public part (`same`): published, the closure would close nothing there, or
+ * not all it did. Decided by a publish under the map's update lock, which excludes every add.
  */
-export async function closuresNotShown(
+export async function openClosures(
   tx: OrgReadTx,
   mapId: string,
-  paths: ReadonlySet<string>,
-  connectors: ReadonlySet<string>,
-): Promise<string[]> {
+  same: WayfindingSameWays,
+): Promise<{ readonly id: string; readonly reopened: boolean }[]> {
   const { rows } = await tx.query<{ id: string; path_refs: string[]; connector_refs: string[] }>(
     `SELECT c.id, c.path_refs, c.connector_refs FROM wayfinding_closure c
      WHERE c.map_id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN_CLOSURE}
      ORDER BY c.starts_at, c.id`,
     [mapId],
   );
-  const lacks = (refs: readonly string[], shown: ReadonlySet<string>) =>
-    refs.some((ref) => !shown.has(wayfindingRefKey(ref)));
-  return rows
-    .filter((row) => lacks(row.path_refs, paths) || lacks(row.connector_refs, connectors))
-    .map((row) => row.id);
+  const changed = (refs: readonly string[], keys: readonly string[]) => {
+    const kept = new Set(keys);
+    return refs.some((ref) => !kept.has(wayfindingRefKey(ref)));
+  };
+  return rows.map((row) => ({
+    id: row.id,
+    reopened: changed(row.path_refs, same.paths) || changed(row.connector_refs, same.connectors),
+  }));
 }
 
 /**

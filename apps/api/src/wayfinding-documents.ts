@@ -28,8 +28,10 @@ import {
   deriveWayfindingPublicMap,
   WAYFINDING_V2_CHECKER_VERSION,
   wayfindingClosureEffect,
+  wayfindingSameWays,
   type WayfindingClosureEffect,
   type WayfindingFaultV2,
+  type WayfindingSameWays,
 } from '@tinnox/domain';
 
 /** One finding that refused a document, as an error detail can carry it. */
@@ -70,9 +72,8 @@ export type WayfindingPublishResult =
        * link may name as its starting place, since the open sends it to visitors as stored.
        */
       readonly publicPlaceKeys: readonly string[];
-      /** The same of its paths that have a reference and of its connectors: what a closure names. */
-      readonly publicPathKeys: readonly string[];
-      readonly publicConnectorKeys: readonly string[];
+      /** What a closure goes on closing whole: unchanged from the public part it was compared with. */
+      readonly sameWays: WayfindingSameWays;
     }
   | WayfindingDocumentRefusal;
 
@@ -159,11 +160,20 @@ export function checkImportText(text: string): WayfindingImportResult {
   return { ok: true, document, checkerVersion: WAYFINDING_V2_CHECKER_VERSION, warningCodes };
 }
 
+function publishedMap(text: string | null) {
+  const parsed = text === null ? null : parseText(text);
+  if (parsed === null || !parsed.ok) return null;
+  const result = checkWayfindingMapV2(parsed.value);
+  return result.ok ? result.checked.map : null;
+}
+
 /**
  * Checks a stored document again and derives its public part. A document the checker of today no
  * longer passes (its rules became stricter since the import) is refused with its faults.
+ * `published` is the stored public part visitors have now, to say which paths and connectors stay
+ * as they are; null, or one that no longer passes, compares with nothing, so none do.
  */
-export function derivePublicText(text: string): WayfindingPublishResult {
+export function derivePublicText(text: string, published: string | null): WayfindingPublishResult {
   const parsed = parseText(text);
   if (!parsed.ok) return parsed;
   const result = checkWayfindingMapV2(parsed.value);
@@ -173,16 +183,13 @@ export function derivePublicText(text: string): WayfindingPublishResult {
   if (byteLength(publicDocument) > WAYFINDING_V2_LIMITS.maxDocumentBytes) {
     return { ok: false, reason: 'too_large' };
   }
-  const keysOf = (
-    features: readonly { readonly properties: { readonly ref: string | null } }[],
-  ): string[] =>
-    features.flatMap(({ properties: { ref } }) => (ref === null ? [] : [wayfindingRefKey(ref)]));
   return {
     ok: true,
     publicDocument,
-    publicPlaceKeys: keysOf(publicMap.places.features),
-    publicPathKeys: keysOf(publicMap.paths.features),
-    publicConnectorKeys: keysOf(publicMap.connectors.features),
+    publicPlaceKeys: publicMap.places.features.map(({ properties }) =>
+      wayfindingRefKey(properties.ref),
+    ),
+    sameWays: wayfindingSameWays(publicMap, publishedMap(published)),
   };
 }
 

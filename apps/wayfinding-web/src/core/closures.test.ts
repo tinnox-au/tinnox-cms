@@ -70,7 +70,7 @@ describe('the closure note', () => {
       map,
     );
     expect(note).toBe(
-      'Some paths are closed for now (works, a lift out of service). Routes go around them.',
+      'Some paths are closed for now (works, a lift out of service). Routes go around them. Follow the signs.',
     );
   });
 

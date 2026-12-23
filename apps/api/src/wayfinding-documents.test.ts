@@ -58,20 +58,37 @@ describe('derivePublicText', () => {
   it('[B27.1] leaves the hidden features out', () => {
     const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
     if (!imported.ok) throw new Error('the test map is a checked map');
-    const result = derivePublicText(imported.document);
+    const result = derivePublicText(imported.document, null);
     if (!result.ok) throw new Error(JSON.stringify(result));
     expect(imported.document).toContain('"store"');
     expect(result.publicDocument).not.toContain('"store"');
     expect(result.publicDocument).not.toContain('"hidden"');
     expect(result.publicDocument).toContain('"desk"');
     expect(result.publicPlaceKeys).toEqual(['entry', 'desk']);
-    // What a closure may name: a hidden path is not among them, nor one with no reference.
-    expect(result.publicPathKeys).toEqual(['corridor']);
-    expect(result.publicConnectorKeys).toEqual([]);
+  });
+
+  it('says which public paths stand as visitors have them now, and none it cannot compare', () => {
+    const publish = (map: unknown, published: string | null) => {
+      const imported = checkImportText(JSON.stringify(map));
+      if (!imported.ok) throw new Error('the test map is a checked map');
+      const result = derivePublicText(imported.document, published);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      return result;
+    };
+    const map = wayfindingTestMap();
+    const { publicDocument } = publish(map, null);
+    // A hidden path is not among them, nor one with no reference.
+    expect(publish(map, publicDocument).sameWays).toEqual({ paths: ['corridor'], connectors: [] });
+    const none = { paths: [], connectors: [] };
+    for (const published of [null, '{"format":2}', '{']) {
+      expect(publish(map, published).sameWays).toEqual(none);
+    }
+    const renamed: unknown = JSON.parse(JSON.stringify(map).replaceAll('"corridor"', '"hall"'));
+    expect(publish(renamed, publicDocument).sameWays).toEqual(none);
   });
 
   it('refuses a stored document the checker no longer passes', () => {
-    expect(derivePublicText('{"format":2}').ok).toBe(false);
+    expect(derivePublicText('{"format":2}', null).ok).toBe(false);
   });
 });
 
@@ -79,7 +96,7 @@ describe('checkClosureText', () => {
   const published = (): string => {
     const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
     if (!imported.ok) throw new Error('the test map is a checked map');
-    const derived = derivePublicText(imported.document);
+    const derived = derivePublicText(imported.document, null);
     if (!derived.ok) throw new Error('the test map has a public part');
     return derived.publicDocument;
   };

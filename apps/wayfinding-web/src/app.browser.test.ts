@@ -100,7 +100,7 @@ describe('a page opened through a link', () => {
     const note = () => document.getElementById('closure-note');
     await vi.waitFor(() => {
       expect(note()?.textContent).toBe(
-        'Some paths are closed for now (works). Routes go around them.',
+        'Some paths are closed for now (works). Routes go around them. Follow the signs.',
       );
     });
     // The closure ends at its end time, not after it; the page looks each second.
