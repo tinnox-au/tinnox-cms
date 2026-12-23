@@ -11,11 +11,14 @@
  * 3. The Editor makes a link and sees its address and code, drawn in the browser with no request
  *    to the map host; the public route opens the published map with the link's token. The link
  *    is revoked from the portal, and the same token answers 404 from then on.
+ * 4. The Editor downloads the map's places as a CSV file, changes a name in it and updates the map
+ *    from it (step 5.6): a new draft holds the new name, and what was hidden is still hidden.
  *
  * The map is INVENTED (around longitude 135, latitude -30, made-up names): no real map enters the
  * repository.
  */
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import { cspViolations, watchCspViolations } from './support/portal.ts';
@@ -178,5 +181,50 @@ test('an Editor makes a link, sees its address and code, and revokes it; the pub
       .getByText('Revoked'),
   ).toBeVisible();
   expect((await openLink(token)).status).toBe(404);
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test('an Editor downloads the places as a CSV file and updates the map from it', async () => {
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  const download = page.waitForEvent('download');
+  await page.getByTestId('wayfinding-place-list-download').click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('map-places.csv');
+  const list = await readFile(await file.path(), 'utf8');
+  expect(list).toContain('"plant","","Ground","","Plant room","room"');
+
+  await page.getByTestId('wayfinding-place-list-open').click();
+  const dialog = page.getByTestId('wayfinding-place-list-dialog');
+  await dialog.getByTestId('wayfinding-place-list-file').setInputFiles({
+    name: 'rooms.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      list.replace('"Visitor kiosk"', '"Welcome desk"').replace('"Plant room"', '"Pump room"'),
+      'utf8',
+    ),
+  });
+  await expect(dialog.getByTestId('wayfinding-place-list-summary')).toHaveText(
+    '2 places change. 1 row says nothing new.',
+  );
+  await expect(dialog.getByText('New name: Welcome desk')).toBeVisible();
+  await dialog.getByTestId('wayfinding-place-list-submit').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+
+  const { items } = (await (
+    await editor.api.get(`/api/wayfinding/maps/${mapId}/versions`)
+  ).json()) as { items: { id: string; status: string }[] };
+  expect(items.map((version) => version.status)).toEqual(['draft', 'published']);
+  const stored = (await (
+    await editor.api.get(`/api/wayfinding/maps/${mapId}/versions/${items[0]?.id ?? ''}/document`)
+  ).json()) as { places: { features: { properties: Record<string, unknown> }[] } };
+  expect(
+    stored.places.features.map(({ properties }) => [properties['name'], properties['audience']]),
+  ).toEqual([
+    ['Front gate', 'public'],
+    ['Welcome desk', 'public'],
+    ['Pump room', 'hidden'],
+  ]);
   expect(await cspViolations(page)).toEqual([]);
 });

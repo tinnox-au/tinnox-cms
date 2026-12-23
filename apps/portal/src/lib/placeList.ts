@@ -1,8 +1,8 @@
 /**
  * Apps › Wayfinding, the places of a map as a spreadsheet (docs/wayfinding-plan.md step 5.6): the
  * portal's part around the reader and the match of packages/domain. Pure but for `readPlaceFile`,
- * which reads a file the member chose, in their own browser. The file itself is never sent: only
- * the map made from it is, and the server checks that as it checks any import.
+ * which reads a file the member chose, in their own browser. The list itself, chosen or pasted, is
+ * never sent: only the map made from it is, and the server checks that as it checks any import.
  *
  * Nothing here logs: a list may hold the names of hidden places.
  */
@@ -20,13 +20,13 @@ export const PLACE_LIST_ACCEPT = '.csv,.tsv,.txt,text/csv,text/tab-separated-val
 /** The same for every map: no text of a map or a file goes into a file's name. */
 export const PLACE_LIST_FILE_NAME = 'map-places.csv';
 
-export const PLACE_LIST_TOO_LARGE = `The file is larger than ${String(WAYFINDING_PLACE_LIST_LIMITS.maxBytes / 1024 / 1024)} MiB. Save only the columns a list needs, or split it into smaller lists.`;
+export const PLACE_LIST_TOO_LARGE = `The list is larger than ${String(WAYFINDING_PLACE_LIST_LIMITS.maxBytes / 1024 / 1024)} MiB. Save only the columns a list needs, or split it into smaller lists.`;
 export const PLACE_LIST_NOT_UTF8 =
   'The file is not a CSV file in UTF-8. In Excel, choose File, Save As, then “CSV UTF-8 (Comma delimited)”, and choose the new file here.';
 export const PLACE_LIST_UNREADABLE =
   'The browser could not read the file. Check it is still where you chose it from, then choose it again.';
 
-export type PlaceFileRead =
+export type PlaceListRead =
   | {
       readonly ok: true;
       readonly matches: readonly WayfindingPlaceListMatch[];
@@ -35,13 +35,13 @@ export type PlaceFileRead =
     }
   | { readonly ok: false; readonly message: string };
 
-const refused = (message: string): PlaceFileRead => ({ ok: false, message });
+const refused = (message: string): PlaceListRead => ({ ok: false, message });
 
-/** What the rows of a chosen file would do to `base`, or why the file cannot be used. */
+/** What the rows of a chosen file would do to `base`, or why it cannot be used. */
 export async function readPlaceFile(
   file: File,
   base: CheckedWayfindingMap,
-): Promise<PlaceFileRead> {
+): Promise<PlaceListRead> {
   if (file.size > WAYFINDING_PLACE_LIST_LIMITS.maxBytes) return refused(PLACE_LIST_TOO_LARGE);
   let bytes: ArrayBuffer;
   try {
@@ -57,6 +57,14 @@ export async function readPlaceFile(
   }
   // A workbook, or text in UTF-16 with no mark, can pass as UTF-8: no spreadsheet writes a NUL.
   if (text.includes('\0')) return refused(PLACE_LIST_NOT_UTF8);
+  return readPlaceText(text, base);
+}
+
+/** The same of a list as text: what a file held, or the cells a member pasted. */
+export function readPlaceText(text: string, base: CheckedWayfindingMap): PlaceListRead {
+  if (new Blob([text]).size > WAYFINDING_PLACE_LIST_LIMITS.maxBytes) {
+    return refused(PLACE_LIST_TOO_LARGE);
+  }
   const list = readWayfindingPlaceList(text);
   if (!list.ok) {
     return refused(list.row === null ? list.message : `Row ${String(list.row)}: ${list.message}`);

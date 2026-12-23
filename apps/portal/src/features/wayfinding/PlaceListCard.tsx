@@ -1,20 +1,20 @@
 import type { WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
-import { writeWayfindingPlaceList, type CheckedWayfindingMap } from '@tinnox/domain';
+import { writeWayfindingPlaceList } from '@tinnox/domain';
 import { useEffect, useRef, useState } from 'react';
 import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import { PLACE_LIST_FILE_NAME, storedMap } from '../../lib/placeList.ts';
+import { PLACE_LIST_FILE_NAME, storedMap, versionToChange } from '../../lib/placeList.ts';
 import type { CheckedHere } from '../../lib/wayfinding.ts';
 import { Button, Card, CardHeader, ErrorNotice } from '../../ui/index.ts';
 import { CloudUpload, Download } from '../../ui/icons.ts';
 import { saveCsv } from '../reports/saveCsv.ts';
-import { PlaceListDialog } from './PlaceListDialog.tsx';
+import { PlaceListDialog, type PlaceListBase } from './PlaceListDialog.tsx';
 import './wayfinding.css';
 
 export interface PlaceListCardProps {
   readonly map: WayfindingMapDto;
-  /** The version a change starts from. */
-  readonly version: WayfindingVersionDto;
+  /** Every version of the map; nothing is shown for a map with none. A change starts from `versionToChange` of them. */
+  readonly versions: readonly WayfindingVersionDto[];
   readonly onSaved: (version: WayfindingVersionDto, checked: CheckedHere) => void;
   readonly onReread: () => void;
 }
@@ -24,10 +24,11 @@ export interface PlaceListCardProps {
  * uses there, and take the list in again. The version's document is read only when a button is
  * pressed: it can be large, and it holds hidden places, which is why only `map.write` reads it.
  */
-export function PlaceListCard({ map, version, onSaved, onReread }: PlaceListCardProps) {
+export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCardProps) {
+  const version = versionToChange(versions);
   const [busy, setBusy] = useState<'update' | 'download' | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
-  const [base, setBase] = useState<CheckedWayfindingMap | null>(null);
+  const [base, setBase] = useState<PlaceListBase | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
@@ -37,7 +38,7 @@ export function PlaceListCard({ map, version, onSaved, onReread }: PlaceListCard
   );
 
   const read = async (what: 'update' | 'download') => {
-    if (busy !== null) return;
+    if (busy !== null || version === null) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(what);
@@ -47,7 +48,7 @@ export function PlaceListCard({ map, version, onSaved, onReread }: PlaceListCard
         await api.getWayfindingVersionDocument(map.id, version.id, controller.signal),
       );
       if (controller.signal.aborted) return;
-      if (what === 'update') setBase(checked);
+      if (what === 'update') setBase({ checked, versionsSeen: versions.length });
       else {
         await saveCsv(PLACE_LIST_FILE_NAME, new Blob([writeWayfindingPlaceList(checked.map)]));
       }
@@ -57,6 +58,7 @@ export function PlaceListCard({ map, version, onSaved, onReread }: PlaceListCard
     setBusy(null);
   };
 
+  if (version === null) return null;
   return (
     <Card as="section" aria-labelledby="wayfinding-place-list-title">
       <CardHeader

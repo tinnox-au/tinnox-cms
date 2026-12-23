@@ -17,7 +17,6 @@ import {
   MAP_NO_VERSIONS,
 } from '../../lib/guidance.ts';
 import { mediaLoadProblem } from '../../lib/mediaDetailState.ts';
-import { versionToChange } from '../../lib/placeList.ts';
 import {
   opensLabel,
   VERSION_STATUS_LABELS,
@@ -225,7 +224,6 @@ export function WayfindingMapPage() {
   }
 
   const { map, versions, links } = view;
-  const versionForList = versionToChange(versions);
   const keepChecked = (version: WayfindingVersionDto, checked: CheckedHere) => {
     const next = new Map(checkedHere);
     next.set(version.id, checked);
@@ -531,13 +529,8 @@ export function WayfindingMapPage() {
           )}
         </Card>
 
-        {canWrite && versionForList !== null && (
-          <PlaceListCard
-            map={map}
-            version={versionForList}
-            onSaved={keepChecked}
-            onReread={reload}
-          />
+        {canWrite && (
+          <PlaceListCard map={map} versions={versions} onSaved={keepChecked} onReread={reload} />
         )}
 
         <Card as="section" flush aria-labelledby="wayfinding-links-title">

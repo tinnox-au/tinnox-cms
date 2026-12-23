@@ -269,11 +269,13 @@ export interface Endpoints {
   /**
    * Imports a map the browser's checker passed as a draft (`map.write`): only a checked map can be
    * sent. The body is its normalised document; the server checks it again and answers 400 with
-   * the checker's findings as details.
+   * the checker's findings as details. `versionsSeen`, for a map edited here, is how many versions
+   * the page saw the map have: 409 `stale`, and nothing stored, when another was added since.
    */
   importWayfindingVersion(
     mapId: string,
     checked: CheckedWayfindingMap,
+    versionsSeen?: number,
   ): Promise<WayfindingVersionDto>;
   /**
    * Publishes a draft (`map.publish`, W4). 409 `stale` when another publish or a withdrawal came
@@ -618,9 +620,14 @@ export function createEndpoints(client: ApiClient): Endpoints {
         z.record(z.string(), z.unknown()),
       );
     },
-    importWayfindingVersion(mapId, checked) {
+    importWayfindingVersion(mapId, checked, versionsSeen) {
+      const path = ROUTES.wayfindingMapVersions(mapId);
       return client.request(
-        { method: 'POST', path: ROUTES.wayfindingMapVersions(mapId), body: checked.map },
+        {
+          method: 'POST',
+          path: versionsSeen === undefined ? path : `${path}?versionsSeen=${String(versionsSeen)}`,
+          body: checked.map,
+        },
         WayfindingVersionDtoSchema,
       );
     },

@@ -17,8 +17,9 @@ import {
   placeListSummary,
   placeRowId,
   readPlaceFile,
+  readPlaceText,
   viewOf,
-  type PlaceFileRead,
+  type PlaceListRead,
   type PlaceListView,
 } from '../../lib/placeList.ts';
 import {
@@ -27,7 +28,7 @@ import {
   type CheckedHere,
   type MapFinding,
 } from '../../lib/wayfinding.ts';
-import type { WriteErrorWords } from '../../lib/writeFailure.ts';
+import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
   Button,
@@ -36,6 +37,7 @@ import {
   Field,
   Pagination,
   Segmented,
+  Textarea,
   useToast,
   WriteErrorNotice,
   type DataTableColumn,
@@ -43,19 +45,29 @@ import {
 import { MapFindings } from './MapFindings.tsx';
 import './wayfinding.css';
 
+/** What a list is held against. */
+export interface PlaceListBase {
+  readonly checked: CheckedWayfindingMap;
+  /** How many versions the page saw the map have when it chose this one (409 `stale`). */
+  readonly versionsSeen: number;
+}
+
 export interface PlaceListDialogProps {
   readonly map: WayfindingMapDto;
-  /** The version whose places the list is held against, checked; null keeps the dialog closed. */
-  readonly base: CheckedWayfindingMap | null;
+  /** The version whose places the list changes; null keeps the dialog closed. */
+  readonly base: PlaceListBase | null;
   readonly onClose: () => void;
   /** After the server stored the new draft; the dialog has closed. */
   readonly onSaved: (version: WayfindingVersionDto, checked: CheckedHere) => void;
-  /** Reads the versions again, after a save whose answer was lost (SCR-11). */
+  /** Reads the versions again: a save's answer was lost (SCR-11), or another version came first. */
   readonly onReread: () => void;
 }
 
 interface ListDraft {
-  readonly picked: { readonly name: string; readonly read: PlaceFileRead } | null;
+  /** The list as read; `name` is the file's, null for a pasted list. */
+  readonly picked: { readonly name: string | null; readonly read: PlaceListRead } | null;
+  /** The text in the paste field; empty once a file was chosen. */
+  readonly pasted: string;
   /** The rows to save, by `placeRowId`: every change, until the member takes one out. */
   readonly kept: ReadonlySet<string>;
   /** Why the map the rows make was refused, here or by the server. */
@@ -65,10 +77,11 @@ interface ListDraft {
 /** What one press of Save sends, and what the page keeps of it once stored. */
 interface ListValue {
   readonly checked: CheckedWayfindingMap;
+  readonly versionsSeen: number;
   readonly here: CheckedHere;
 }
 
-const START: ListDraft = { picked: null, kept: new Set(), faults: [] };
+const START: ListDraft = { picked: null, pasted: '', kept: new Set(), faults: [] };
 const startDraft = (): ListDraft => START;
 const changed = (draft: ListDraft) => draft.picked !== null;
 
@@ -79,6 +92,11 @@ const SAVE_WORDS: WriteErrorWords = {
   refused: 'The list was not saved',
   unconfirmed: 'The save could not be confirmed',
   reread: 'The versions are read again: look for a new draft there before you save the list again.',
+  stale: {
+    title: 'This map has a newer version',
+    detail:
+      'Another version was added after you opened this list, so nothing was saved. Close this window and press Update from a list again: the list is then compared with the newest version.',
+  },
 };
 
 const NOTHING_HERE: { readonly [V in PlaceListView]: string } = {
@@ -160,7 +178,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     guard: 'pending',
     subject,
     save: ({ value }: Submitted<null, ListDraft, ListValue>) =>
-      api.importWayfindingVersion(map.id, value.checked),
+      api.importWayfindingVersion(map.id, value.checked, value.versionsSeen),
     onSaved: (version, { value }) => {
       onClose();
       onSaved(version, value.here);
@@ -169,6 +187,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
       });
     },
     onFailed: (reason, { draft }) => {
+      if (isStale(reason)) onReread();
       if (!isApiRequestError(reason) || reason.code !== 'validation_failed') return;
       if (reason.details.length === 0) return;
       form.dismissFailure();
@@ -176,37 +195,48 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     },
     reread: onReread,
   });
-  const { picked, kept, faults } = form.draft;
+  const { picked, pasted, kept, faults } = form.draft;
   const read = picked?.read ?? null;
   const matches = read?.ok === true ? read.matches : NO_MATCHES;
   const ready = kept.size > 0 && faults.length === 0 && !reading;
+
+  const show = (name: string | null, text: string, next: PlaceListRead) => {
+    const found = next.ok ? next.matches : NO_MATCHES;
+    const changes = found.filter((match) => match.outcome === 'change');
+    form.edit({
+      picked: { name, read: next },
+      pasted: text,
+      kept: new Set(changes.map(placeRowId)),
+      faults: [],
+    });
+    const views = found.map(viewOf);
+    setView(views.includes('change') ? 'change' : views.includes('left') ? 'left' : 'same');
+    setPage(1);
+  };
 
   const pick = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.target;
     const file = input.files?.[0];
     if (form.locked || file === undefined || base === null) return;
     setReading(true);
-    const next = await readPlaceFile(file, base);
+    const next = await readPlaceFile(file, base.checked);
     setReading(false);
-    const found = next.ok ? next.matches : NO_MATCHES;
-    const changes = found.filter((match) => match.outcome === 'change');
-    form.edit({
-      picked: { name: file.name, read: next },
-      kept: new Set(changes.map(placeRowId)),
-      faults: [],
-    });
-    const first = found.map(viewOf);
-    setView(first.includes('change') ? 'change' : first.includes('left') ? 'left' : 'same');
-    setPage(1);
+    show(file.name, '', next);
     // The same file, once changed, can be chosen again (a browser sends no change event for a
     // file it still holds). Its name is shown below.
     input.value = '';
   };
 
+  const paste = (text: string) => {
+    if (form.locked || reading || base === null) return;
+    if (text.trim() === '') form.edit({ ...START, pasted: text });
+    else show(null, text, readPlaceText(text, base.checked));
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (form.locked || base === null || !ready) return;
-    const result = applyWayfindingPlaceEdits(base, editsOf(matches, kept));
+    const result = applyWayfindingPlaceEdits(base.checked, editsOf(matches, kept));
     if (!result.ok) {
       form.edit({
         ...form.draft,
@@ -220,7 +250,11 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
       });
       return;
     }
-    form.submit({ checked: result.checked, here: checkStoredDocument(result.checked.map) });
+    form.submit({
+      checked: result.checked,
+      versionsSeen: base.versionsSeen,
+      here: checkStoredDocument(result.checked.map),
+    });
   };
 
   const inView = matches.filter((match) => viewOf(match) === view);
@@ -276,7 +310,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
               {...control}
               // The emptied picker says "No file chosen": the line below says which it took.
               aria-describedby={
-                picked === null || reading
+                picked === null || picked.name === null || reading
                   ? control['aria-describedby']
                   : `${control['aria-describedby'] ?? ''} ${formId}-file`.trim()
               }
@@ -291,9 +325,27 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
             />
           )}
         </Field>
+        <Field
+          label="Or paste the list"
+          hint="Copy the cells in the spreadsheet, with the row that names the columns."
+        >
+          {(control) => (
+            <Textarea
+              {...control}
+              value={pasted}
+              readOnly={form.locked || reading}
+              spellCheck={false}
+              autoComplete="off"
+              data-testid="wayfinding-place-list-paste"
+              onChange={(event) => {
+                paste(event.target.value);
+              }}
+            />
+          )}
+        </Field>
         <div aria-live="polite" className="tx-stack" data-testid="wayfinding-place-list-result">
           {reading && <p className="tx-muted">Reading the list…</p>}
-          {!reading && picked !== null && (
+          {!reading && picked !== null && picked.name !== null && (
             <p className="tx-muted tx-wf-list__file" id={`${formId}-file`}>
               Last chosen: {picked.name}
             </p>
@@ -316,7 +368,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
           )}
           {faults.length > 0 && (
             <Banner tone="danger" title="These changes cannot be saved">
-              <p>Take out the rows named below, or correct the list and choose it again.</p>
+              <p>Take out the rows named below, or correct the list and add it again.</p>
             </Banner>
           )}
         </div>
@@ -331,6 +383,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
             <Segmented
               label="Rows to show"
               value={view}
+              disabled={form.locked}
               onChange={(next) => {
                 setView(next);
                 setPage(1);
@@ -355,8 +408,9 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
                   view === 'change'
                     ? {
                         selected: kept,
+                        disabled: form.locked,
                         onChange: (next) => {
-                          if (!form.locked) form.edit({ ...form.draft, kept: next, faults: [] });
+                          form.edit({ ...form.draft, kept: next, faults: [] });
                         },
                         rowLabel: (match) =>
                           `row ${placeRowId(match)}, ${'place' in match ? match.place.name : ''}`,

@@ -49,6 +49,7 @@ import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingApp
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { LinkCodeDialog } from './features/wayfinding/LinkCodeDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { PlaceListDialog } from './features/wayfinding/PlaceListDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
 import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
@@ -105,6 +106,7 @@ import type { AuditNames } from './lib/auditView.ts';
 import { NO_APP_ERRORS } from './lib/apps.ts';
 import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
 import { app, ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
+import { storedMap } from './lib/placeList.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
@@ -1521,6 +1523,51 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           );
         },
         ready: (screen) => screen.getByText(/Fix these faults in the map/),
+      },
+    ],
+  },
+  'features/wayfinding/PlaceListDialog.tsx': {
+    scans: [
+      {
+        dialog: 'PlaceListDialog',
+        name: 'wayfinding place list dialog',
+        element: () => (
+          <Host>
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={{ checked: storedMap(inventedMap()), versionsSeen: 1 }}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'PlaceListDialog',
+        name: 'wayfinding place list dialog, rows listed',
+        element: () => (
+          <Host>
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={{ checked: storedMap(inventedMap()), versionsSeen: 1 }}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        act: async () => {
+          const input = document.querySelector('[data-testid="wayfinding-place-list-file"]');
+          if (!(input instanceof HTMLInputElement)) throw new Error('no file input');
+          await userEvent.upload(
+            input,
+            new File(['Reference,Name,Phone\nkiosk,Welcome desk,\nnowhere,Lost room,\n'], 'a.csv', {
+              type: 'text/csv',
+            }),
+          );
+        },
+        ready: (screen) => screen.getByText('New name: Welcome desk'),
       },
     ],
   },

@@ -27,7 +27,7 @@
     "23-web-pages-portal.spec.ts": 3,
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
-    "26-wayfinding-portal.spec.ts": 3,
+    "26-wayfinding-portal.spec.ts": 4,
     "27-wayfinding-journey.spec.ts": 5,
     "28-wayfinding-screen.spec.ts": 4
   },

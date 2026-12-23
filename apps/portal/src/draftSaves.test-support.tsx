@@ -52,6 +52,7 @@ import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
 import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { PlaceListDialog } from './features/wayfinding/PlaceListDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import {
   inventedMap,
@@ -86,6 +87,7 @@ import { RoleDialog } from './features/users/RoleDialog.tsx';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
 import { APP_TYPE_LABELS } from './lib/apps.ts';
 import { ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
+import { storedMap } from './lib/placeList.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
 
@@ -2611,6 +2613,64 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       leave: leaveByRouter,
       settled: async (screen) => {
         await expect.element(screen.getByTestId('wayfinding-import-file')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/PlaceListDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Update a map’s places from a list',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={open ? { checked: storedMap(inventedMap()), versionsSeen: 1 } : null}
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-place-list-file'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-place-list-dialog'),
+      // A list picked and read in the browser: Save is offered once a row changes a place.
+      change: async (screen) => {
+        await userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\nkiosk,Welcome desk\n'], 'a.csv', { type: 'text/csv' }),
+        );
+        await expect.element(screen.getByTestId('wayfinding-place-list-summary')).toBeVisible();
+      },
+      changeAgain: (screen) =>
+        userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\n'], 'other.csv', { type: 'text/csv' }),
+        ),
+      read: (screen) =>
+        screen.getByTestId('wayfinding-place-list-result').query()?.textContent ?? '',
+      saveButton: (screen) => screen.getByTestId('wayfinding-place-list-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('wayfinding-place-list-summary').query() !== null,
+      failureTitle: 'The list was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-place-list-file'))
+          .not.toBeInTheDocument();
       },
     },
   ],

@@ -334,6 +334,17 @@ const WRITES: readonly Write[] = [
     }, click('Import draft')),
   },
   {
+    scan: 'wayfinding place list dialog',
+    endpoint: 'importWayfindingVersion',
+    send: inOrder(async (screen) => {
+      await userEvent.upload(
+        screen.getByTestId('wayfinding-place-list-file'),
+        new File(['Reference,Name\nkiosk,Welcome desk\n'], 'a.csv', { type: 'text/csv' }),
+      );
+      await expect.element(screen.getByText('New name: Welcome desk')).toBeVisible();
+    }, click('Save as draft')),
+  },
+  {
     scan: 'wayfinding publish dialog',
     endpoint: 'publishWayfindingMap',
     send: inOrder(async (screen) => {
@@ -518,6 +529,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'The details dialog for a reader who may not change the public title: the same write, scanned in its states as "wayfinding map details dialog".',
   'wayfinding import dialog, faults listed':
     'The browser’s faults, before any write: the import is scanned in its states as "wayfinding import dialog".',
+  'wayfinding place list dialog, rows listed':
+    'The rows of a list, before any write: the save is scanned in its states as "wayfinding place list dialog".',
   'wayfinding publish dialog, preview read from the server':
     'The same publish, its preview read from the server: scanned in its states as "wayfinding publish dialog".',
   'add wayfinding app dialog, with the preview drawn':
