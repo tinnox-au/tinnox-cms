@@ -29,7 +29,7 @@ A device starts a new release only in its update window (02:00 to 05:00 local ti
 
 - _First release:_ **0.10.0**, the device release that can read a stored map but does not keep one. It shows no map.
 - _Second release:_ **0.11.0**, the device release that keeps and shows maps. A device takes it only after it has run the first.
-- _Sequence:_ a release's number in the update system, a whole number that only goes up. **The portal does not show which release a screen runs**; the Pi says it itself (1.3, step 12).
+- _Sequence:_ a release's number in the update system, a whole number that only goes up. The screen's Overview tab shows the one its player last reported, as `release r<number>`; the Pi says it itself, with the update's result (1.3, step 12).
 - _The invented map:_ `apps/wayfinding-web/dev-map-v2/shopping-centre.json`, a made-up shopping centre. Every expected value in this sheet comes from it. Your own map is your choice, and the sheet works without one.
 - `<…>`: a value to fill in. `<device>` is the Pi's address on the network, for example `tinnox-<serial>.local`.
 
@@ -168,7 +168,7 @@ _Write down:_ the commit that was deployed, and the date.
 
 11. Wait for the night. The Pi asks about every hour, downloads in the background, and switches inside its window. The switch itself should show black for a few seconds only; the last one measured took about 2.1 s.
 
-12. In the morning, ask the Pi what it runs. The portal does not show it.
+12. In the morning, ask the Pi what it runs. The screen's Overview tab shows the release too, but not the update's result.
 
     ```bash
     ssh tinnox@<device> 'wget -qO- --header "X-Tinnox-Local: 1" http://127.0.0.1:7421/local/update/status; echo'
@@ -260,7 +260,7 @@ Found while writing this sheet. None stops the sitting if you know it.
 7. **The staff tool does not check the order of the two releases.** It moves a channel to the second even when a screen never ran the first, and the refusal shows only in the device's own log.
 8. **The staff tool does not compare the hash with the file host.** A wrong hash makes every device refuse the release, and the only cure is the next number.
 9. **A push does not check a screen's player.** The portal lets you push a map to a screen that cannot show it: a browser player below 0.10.0, or a device below 0.11.0. This is the rule web pages have too (`docs/wayfinding-plan.md` section 14.26). The screen keeps its old content, and its Overview tab shows `manifest_unsupported_version`.
-10. **The portal does not show which release a screen runs.** The player reports it in every heartbeat, and no page shows it. This sheet reads it on the Pi (1.3, step 12).
+10. **Closed:** the portal shows which release a screen runs, on its Overview tab, since pull request 284 (`docs/wayfinding-plan.md` section 14.29). It keeps it for a limited time after the screen's last report. The proof stays the Pi's own answer (1.3, step 12).
 
 ## 2. An early look, with no device release
 
