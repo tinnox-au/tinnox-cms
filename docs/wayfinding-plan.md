@@ -1566,7 +1566,7 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 - **The limits of I8 count from the end of the work**, so a tap that waited behind a route does nothing to the screen that follows.
 - **The stage is hidden from assistive technology** except while it holds a kiosk's controls. That names the buttons for a keyboard or a reader; it does not make the kiosk usable without sight (K11).
 
-**Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. The S4 run of the device build is given manifest version 7 by the test, since a device takes it only from release 0.11.0. No migration, grant, residual, allow-list entry, shortcut or dependency.
+**Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. No migration, grant, residual, allow-list entry, shortcut or dependency.
 
 **Security review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6038baa9, by reading, by running the unit and component tests and by planting faults in a copy. No Critical or High; one Medium (the checks passed planted leaks) and five Lows, fixed. Held: the ways out, the endings, the code's address, floods and faults. Unverified: anything on a device or a panel.
 

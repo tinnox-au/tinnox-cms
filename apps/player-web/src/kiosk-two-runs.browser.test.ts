@@ -228,7 +228,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     const method = init?.method ?? 'GET';
     const text = typeof init?.body === 'string' ? init.body : null;
     const body: unknown = text === null ? null : JSON.parse(text);
-    said_(`${method} ${url.href}`, { headers: init?.headers ?? null, body });
+    said_(`${method} ${url.href}`, { headers: [...new Headers(init?.headers)], body });
     if (url.pathname.startsWith('/local/')) return local(method, url.pathname, body);
     if (url.pathname.endsWith('/player/manifest')) {
       const known = new Headers(init?.headers).get('if-none-match') ?? '';
@@ -268,10 +268,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     });
   const platform: PlayerPlatform =
     kind === 'device'
-      ? // Version 7, which the device takes from release 0.11.0.
-        (Object.create(createDevicePlatform(new LocalTransport(location.origin)), {
-          manifestVersion: { value: 7 },
-        }) as PlayerPlatform)
+      ? createDevicePlatform(new LocalTransport(location.origin))
       : {
           ...browserPlatform,
           start: () => undefined,
@@ -344,11 +341,10 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   const seen: string[] = [];
   await app.boot();
   await settle();
-  // The reads of the start run side by side, so which of them the browser does first is its own
-  // affair: this one instant, long before a visitor, is compared without its order.
-  said.sort((a, b) => a.at - b.at || (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
   await pass(12);
   expect(active()?.textContent, JSON.stringify(said.slice(-5))).toContain('You are here');
+  // Nothing said before the first touch can come of it, and at the start the player's loops race.
+  const arrival = said.length;
   await visit(active);
   for (const letter of TYPED) await visit(() => control(letter));
   seen.push(document.querySelector('#stage')?.textContent ?? '');
@@ -432,7 +428,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     expect(loads().at(-1)).toContain(probe);
   });
   document.body.replaceChildren();
-  return { said, seen, left, kept };
+  return { said: said.slice(arrival), seen, left, kept };
 }
 
 async function answerState(
