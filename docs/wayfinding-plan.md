@@ -75,7 +75,7 @@ Built on 28 November 2026 in the worktree `.claude/worktrees/wayfinding-mapping-
 
 - A **map format** for one outdoor site: three GeoJSON collections in EPSG:4326, roads (`name`, `oneway`, `max_height_m`), places (`name`, `kind` from gate, dock, parking, kiosk, weighbridge, office) and areas (packages/contracts/src/wayfinding.ts, 229 lines). Limits: 500 features a file, 5,000 coordinates in all, a site up to 20 km across.
 - A **checker** (packages/domain/src/wayfinding-import.ts, 1,467 lines, with 1,575 lines of tests) that measures in metres, never in degrees: road ends that look joined but are not, roads that cross without a junction, places far from a road, duplicate names that differ only in case, spaces or invisible characters, and text-direction characters.
-- A **graph and route finder** (wayfinding-graph.ts, wayfinding-route.ts, with unit and property tests): one-way roads, nearest point on a road, no route answered as "no route", never a guess.
+- A **graph and route finder** (wayfinding-graph.ts, wayfinding-route.ts, with unit and property tests): one-way roads, nearest point on a road, no route answered as "no route", never a guess. (Removed on 24 December 2026, when nothing had used them since format 2: record 14.47.)
 - A **phone page**, `apps/wayfinding-web` (Vite, MapLibre GL JS 6.20.0): destination buttons, the route and its length, the GPS dot with its accuracy circle, honest states for a weak, stale or too rough fix, screen wake lock, and a list that works without WebGL. Its policy is `default-src 'none'` with `connect-src 'self'`; it stores nothing and calls nothing but its own files; the build fails on an inline script, a missing policy or a map file in the output.
 - **A development HTTPS edge** for a phone on the same Wi-Fi (infra/dev/Caddyfile.wayfinding), with steps to trust and then remove its certificate.
 - **Not verified:** the page on a real phone, MapLibre under the policy on iOS, and GPS accuracy between buildings (its README says so). The walk itself has not happened.
@@ -1732,5 +1732,26 @@ Not faults, recorded: `nearer` of the route finder treats distances within a mic
 | 31 planted faults, one line each, in a copy | The engine's tests caught 29. One is no fault (the two hidden-level checks of `rideAdmits` each make the other redundant); the other is the third finding. The judge catches 26 of the 27 it was run against; the one it misses is the third finding. |
 | Unused exports and import cycles | No cycle. The format 1 route engine has no user. |
 | Time at the format's limits (20,000 features, 100,000 coordinates), CPU time | Graph 217 ms and 36 MB; a route 21 to 54 ms. A phone and a Pi are not measured here. |
+
+**What is simpler** (the second pull request; each change its own commit, no test edited, and the engine's answers compared before and after):
+
+| Change | Before | After |
+|---|---|---|
+| The format 1 route engine removed (`wayfinding-graph.ts`, `wayfinding-route.ts` and their three test files). It was the graph and route finder of stage 1A; since phase 1 everything routes on format 2, and a format 1 file is converted on import, which stays. Named by no other file on `main`, in 297 or in 301; every workspace type-checks without it | 1,453 lines, 15 exports, 87 tests | gone |
+| The directions' turn finder, `turnsOf`, in four named parts (the junctions grouped, the neighbours of every vertex, the bends, the junctions judged) | one function of 179 lines | 23 lines, its longest part 74 |
+| `describeWayfindingRouteV2` in named parts (the stretches of a leg, which way a start off the path turns, one function for each kind of step, the arrival's side) | 268 lines, 174 of them one callback | 85 lines |
+| The AVL tree of the crossings sweep behind four operations (`sweepOrder`) | `findSegmentContacts` 228 lines | 110 lines, the tree 120 |
+
+The directions file is longer for it, 1,891 lines to 2,009, and the crossings file 375 to 395: the parts have signatures and a comment each. What is shorter is every function a reader has to hold at once; the longest left in the directions is `checkRoute` (119 lines), a guard this change does not touch.
+
+What held: for 39,609 requests on 4,500 random maps (12,412 routes with their steps) the answers before and after are the same in every word and number; the crossings finder gives the same list for 60,000 random drawings (455,033 contacts) in the same time; 715 wayfinding tests of the domain package and the whole unit project (12,799 tests) pass unedited.
+
+Left alone, and why:
+
+- The route finder (`findWayfindingRouteV2`, 199 lines): pull request 301 changes its file, so it waits for that to merge. Planned: the seven ways a node is "reached" become one record that holds the move, so the way back is one loop.
+- The two functions that find a point along a line (`pointAt`, `pointAlongEdge`): joining them changes a last digit.
+- The 250 lines that check a route against its graph: they could be replaced by marking the routes the finder made, as the graph and the checked map are marked. Shorter and stronger, but it drops guards and changes what a hand-made route gets: a decision for Michael.
+- `buildWayfindingGraphV2` (174 lines): one pass whose steps share five lookups; split, they would pass them around.
+- The line in `junctionTurn` that coverage shows is never taken: it is what tells the type checker a turn is not null.
 
 **Not verified.** Nothing was run on a phone, a kiosk or a Pi. Wording was judged by rules a program can check, not by a person walking a site.
