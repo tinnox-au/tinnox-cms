@@ -955,17 +955,73 @@ function turnsOf(
   line: Line,
   joints: ReadonlyMap<number, Joint>,
 ): { turns: LegTurn[]; raw: number[] } {
-  const d = WAYFINDING_V2_DIRECTIONS;
   const count = line.xy.length;
-  const s = (n: number) => item(line.along, n);
-  const xy = (n: number) => item(line.xy, n);
   const raw: number[] = new Array<number>(count).fill(0);
   for (let n = 1; n < count - 1; n += 1) {
-    raw[n] = turnBetween(bearing(xy(n - 1), xy(n)), bearing(xy(n), xy(n + 1)));
+    raw[n] = turnBetween(
+      bearing(item(line.xy, n - 1), item(line.xy, n)),
+      bearing(item(line.xy, n), item(line.xy, n + 1)),
+    );
   }
+  const { ways, groups } = junctionGroups(ctx, line, joints, raw);
+  const inJunction = new Set<number>();
+  for (const group of groups) {
+    for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) inJunction.add(n);
+  }
+  const bends = bendsOf(line, raw, inJunction);
+  const turns = [...bends, ...junctionTurns(line, raw, joints, ways, groups, bends)];
+  turns.sort((a, b) => a.vertex - b.vertex);
+  return { turns, raw };
+}
+
+/** The direction a line comes into its vertex `n` by, looking back to `back` metres along it at most. */
+function wayIn(line: Line, n: number, back: number): number {
+  const reach = Math.max(item(line.along, n) - WAYFINDING_V2_DIRECTIONS.lookM, back);
+  return bearing(pointAt(line, reach), item(line.xy, n));
+}
+
+/** The direction a line leaves its vertex `n` by, looking on to `ahead` metres along it at most. */
+function wayOut(line: Line, n: number, ahead: number): number {
+  const reach = Math.min(item(line.along, n) + WAYFINDING_V2_DIRECTIONS.lookM, ahead);
+  return bearing(item(line.xy, n), pointAt(line, reach));
+}
+
+/**
+ * For every vertex of a line, how far along the line the last vertex before it that `marks`
+ * (0 with none), and the first after it (the line's length with none).
+ */
+function marksEitherSide(
+  line: Line,
+  marks: (vertex: number) => boolean,
+): { previous: number[]; next: number[] } {
+  const count = line.xy.length;
+  const previous: number[] = new Array<number>(count).fill(0);
+  const next: number[] = new Array<number>(count).fill(line.length);
+  for (let n = 1, last = 0; n < count; n += 1) {
+    previous[n] = last;
+    if (marks(n)) last = item(line.along, n);
+  }
+  for (let n = count - 2, first = line.length; n >= 0; n -= 1) {
+    next[n] = first;
+    if (marks(n)) first = item(line.along, n);
+  }
+  return { previous, next };
+}
+
+/**
+ * The junctions of a leg: for each vertex where another way leaves, those ways' directions
+ * (`ways`), and the vertices in groups that are each judged as one junction (`groups`).
+ */
+function junctionGroups(
+  ctx: Context,
+  line: Line,
+  joints: ReadonlyMap<number, Joint>,
+  raw: readonly number[],
+): { ways: Map<number, number[]>; groups: number[][] } {
+  const s = (n: number) => item(line.along, n);
   const ways = new Map<number, number[]>();
   for (const [vertex, joint] of joints) {
-    const others = otherWays(ctx, joint, xy(vertex));
+    const others = otherWays(ctx, joint, item(line.xy, vertex));
     if (others.length > 0) ways.set(vertex, others);
   }
   // Junctions nearer each other than the checker's smallest snap distance are one. A checked map
@@ -996,37 +1052,17 @@ function turnsOf(
       groups.splice(k, 1, ...group.map((vertex) => [vertex]));
     }
   }
-  const inJunction = new Set<number>();
-  for (const group of groups) {
-    for (let n = item(group, 0); n <= item(group, group.length - 1); n += 1) inJunction.add(n);
-  }
-  // For every vertex, where the previous and the next junction, and sharp vertex, are.
-  const previousJunction: number[] = new Array<number>(count).fill(0);
-  const nextJunction: number[] = new Array<number>(count).fill(line.length);
-  const previousSharp: number[] = new Array<number>(count).fill(0);
-  const nextSharp: number[] = new Array<number>(count).fill(line.length);
-  const sharp = (n: number) => Math.abs(item(raw, n)) >= d.straightBelowDeg;
-  for (let n = 1, junction = 0, corner = 0; n < count; n += 1) {
-    previousJunction[n] = junction;
-    previousSharp[n] = corner;
-    if (inJunction.has(n)) junction = s(n);
-    if (sharp(n)) corner = s(n);
-  }
-  for (let n = count - 2, junction = line.length, corner = line.length; n >= 0; n -= 1) {
-    nextJunction[n] = junction;
-    nextSharp[n] = corner;
-    if (inJunction.has(n)) junction = s(n);
-    if (sharp(n)) corner = s(n);
-  }
-  const at = (list: readonly number[], n: number) => item(list, n);
-  const wayIn = (n: number, back: number) =>
-    bearing(pointAt(line, Math.max(s(n) - d.lookM, back)), xy(n));
-  const wayOut = (n: number, ahead: number) =>
-    bearing(xy(n), pointAt(line, Math.min(s(n) + d.lookM, ahead)));
+  return { ways, groups };
+}
 
-  // Bends, between junctions.
+/** The bends of a leg, between its junctions (the vertices of `inJunction`): see `turnsOf`. */
+function bendsOf(line: Line, raw: readonly number[], inJunction: ReadonlySet<number>): LegTurn[] {
+  const d = WAYFINDING_V2_DIRECTIONS;
+  const count = line.xy.length;
+  const s = (n: number) => item(line.along, n);
+  const xy = (n: number) => item(line.xy, n);
+  const junction = marksEitherSide(line, (n) => inJunction.has(n));
   const bends: LegTurn[] = [];
-  const angle: number[] = new Array<number>(count).fill(0);
   const bend = (vertex: number, turn: WayfindingTurnV2, inBearing: number): LegTurn => ({
     vertex,
     turn,
@@ -1038,7 +1074,7 @@ function turnsOf(
   const say = (chain: readonly number[]) => {
     const first = item(chain, 0);
     const last = item(chain, chain.length - 1);
-    const inBearing = wayIn(first, at(previousJunction, first));
+    const inBearing = wayIn(line, first, item(junction.previous, first));
     // The chain's turn is its corners' own angles added up: every vertex from its first to its
     // last, so nothing between is left out and nothing wraps past 180 degrees.
     let sum = 0;
@@ -1072,11 +1108,14 @@ function turnsOf(
       chain = [];
       continue;
     }
-    angle[n] = turnBetween(wayIn(n, at(previousJunction, n)), wayOut(n, at(nextJunction, n)));
+    const angle = turnBetween(
+      wayIn(line, n, item(junction.previous, n)),
+      wayOut(line, n, item(junction.next, n)),
+    );
     // A member of a chain: a vertex whose angle over `lookM` is not straight on, or a real
     // corner of its own (`slightBelowDeg`), which a look across its neighbours may hide.
     const member =
-      Math.abs(item(angle, n)) >= d.straightBelowDeg || Math.abs(item(raw, n)) >= d.slightBelowDeg;
+      Math.abs(angle) >= d.straightBelowDeg || Math.abs(item(raw, n)) >= d.slightBelowDeg;
     if (!member) continue;
     const previous = chain[chain.length - 1];
     if (
@@ -1089,14 +1128,29 @@ function turnsOf(
     chain.push(n);
   }
   if (chain.length > 0) say(chain);
+  return bends;
+}
 
-  // Junctions, each alone, measured up to the junctions, said bends and sharp vertices either
-  // side, but over no less than `lookFloorM`.
+/**
+ * The turns said at a leg's junctions, each alone, measured up to the junctions, said bends and
+ * sharp vertices either side, but over no less than `lookFloorM`: see `turnsOf`.
+ */
+function junctionTurns(
+  line: Line,
+  raw: readonly number[],
+  joints: ReadonlyMap<number, Joint>,
+  ways: ReadonlyMap<number, readonly number[]>,
+  groups: readonly (readonly number[])[],
+  bends: readonly LegTurn[],
+): LegTurn[] {
+  const d = WAYFINDING_V2_DIRECTIONS;
+  const s = (n: number) => item(line.along, n);
+  const sharp = marksEitherSide(line, (n) => Math.abs(item(raw, n)) >= d.straightBelowDeg);
   const marks = [
     ...bends.map((b) => [b.vertex, b.vertex] as const),
     ...groups.map((group) => [item(group, 0), item(group, group.length - 1)] as const),
   ].sort((a, b) => a[0] - b[0]);
-  const turns: LegTurn[] = [...bends];
+  const turns: LegTurn[] = [];
   marks.forEach(([first, last], k) => {
     const group = groups.find((g) => item(g, 0) === first);
     if (group === undefined) return;
@@ -1106,16 +1160,16 @@ function turnsOf(
     // turns by `straightBelowDeg` or more, but over at least `lookFloorM` past such a vertex.
     const back = Math.max(
       before === undefined ? 0 : s(before[1]),
-      Math.min(at(previousSharp, first), s(first) - d.lookFloorM),
+      Math.min(item(sharp.previous, first), s(first) - d.lookFloorM),
     );
     const ahead = Math.min(
       after === undefined ? line.length : s(after[0]),
-      Math.max(at(nextSharp, last), s(last) + d.lookFloorM),
+      Math.max(item(sharp.next, last), s(last) + d.lookFloorM),
     );
-    const inBearing = wayIn(first, back);
+    const inBearing = wayIn(line, first, back);
     const others = group.flatMap((vertex) => ways.get(vertex) ?? []);
     const said = junctionTurn(
-      turnBetween(inBearing, wayOut(last, ahead)),
+      turnBetween(inBearing, wayOut(line, last, ahead)),
       others.map((other) => turnBetween(inBearing, other)),
       group.length > 1,
     );
@@ -1126,8 +1180,7 @@ function turnsOf(
     });
     turns.push({ vertex: first, ...said, inBearing, nodes });
   });
-  turns.sort((a, b) => a.vertex - b.vertex);
-  return { turns, raw };
+  return turns;
 }
 
 /** The grid of a level's places worth naming, or of its junctions, made once per level. */
