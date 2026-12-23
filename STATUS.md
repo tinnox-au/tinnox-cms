@@ -783,3 +783,6 @@ from: CMS-161
 
 ### CMS-166
 from: CMS-162
+
+**Notes**
+- 24 Dec: Fixed on local branch claude/alert-confirm-second-link-clock-back, not pushed; waits for Michael's word. The page half conflicts with CMS-134's open pull request, which keeps both page faults: redo it on that version. The clock half is independent.
