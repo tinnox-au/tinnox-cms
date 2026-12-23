@@ -65,7 +65,7 @@ let player: Page;
 let displayId = '';
 /** The link's own address, which the push wrote for the screen. */
 let linkAddress = '';
-/** Every request of the player's page: its method, its address and its body. */
+/** Every request of the player, its workers' too: its method, its address and its body. */
 const requests: { method: string; url: string; body: string }[] = [];
 let rowsBefore: Record<string, number> = {};
 
@@ -81,7 +81,7 @@ test.beforeAll(async ({ browser }) => {
   await watchCspViolations(editor.page);
 
   const mapId = await created(admin.api, '/api/wayfinding/maps', {
-    name: APP_NAME,
+    name: `ZZ kiosk centre ${runId}`,
     publicTitle: `Centre ${runId}`,
     siteId: null,
   });
@@ -120,7 +120,7 @@ test.beforeAll(async ({ browser }) => {
   playerContext = await browser.newContext({ viewport: PANEL, screen: PANEL, hasTouch: true });
   player = await playerContext.newPage();
   await watchCspViolations(player);
-  player.on('request', (request) => {
+  playerContext.on('request', (request) => {
     requests.push({
       method: request.method(),
       url: request.url(),
@@ -148,7 +148,8 @@ const controls = (): Locator => layer().locator('[data-kiosk="controls"]');
 
 /** The dark modules of the code on the glass, read from its pixels, as `qrPath` writes them. */
 async function codeOnScreen(): Promise<string> {
-  const code = layer().locator('[data-wayfinding="code"]');
+  // The map at rest stays in the page, hidden, during a visitor's turn: only what is seen counts.
+  const code = layer().locator('[data-wayfinding="code"]').filter({ visible: true });
   await expect(code).toHaveCount(1);
   const box = await code.boundingBox();
   const wide = Number((await code.getAttribute('viewBox'))?.split(' ')[2]);
@@ -165,12 +166,18 @@ async function codeOnScreen(): Promise<string> {
   return d;
 }
 
+/** One touch at a person's pace: the kiosk drops more than ten a second, and two routes (I8). */
+async function touch(target: Locator): Promise<void> {
+  await target.tap();
+  await player.waitForTimeout(600);
+}
+
 async function findTheWay(): Promise<void> {
-  await layer().tap();
+  await touch(layer());
   await expect(controls()).toBeVisible();
-  for (const key of TYPED) await button(key).tap();
+  for (const key of TYPED) await touch(button(key));
   await expect(layer().locator('[data-kiosk="typed"]')).toContainText(TYPED);
-  await button(new RegExp(DESTINATION.name)).tap();
+  await touch(button(new RegExp(DESTINATION.name)));
   await expect(layer().locator('[data-kiosk="to"]')).toHaveText(DESTINATION.name);
 }
 
@@ -214,7 +221,7 @@ test('a visitor finds a place, and the code opens the same route on a phone; Don
   await findTheWay();
   const walking = `${linkAddress}&from=${KIOSK_PLACE.ref}&to=${DESTINATION.ref}`;
   expect(await codeOnScreen()).toBe(qrPath(walking).d);
-  await button('Avoid steps: off').tap();
+  await touch(button('Avoid steps: off'));
   await expect(button('Avoid steps: on')).toBeVisible();
   const address = `${walking}&step-free=1`;
   expect(await codeOnScreen()).toBe(qrPath(address).d);
@@ -234,7 +241,7 @@ test('a visitor finds a place, and the code opens the same route on a phone; Don
   expect(await cspViolations(visitor)).toEqual([]);
   await visitor.close();
 
-  await button('Done').tap();
+  await touch(button('Done'));
   await expectRest();
 });
 
@@ -249,8 +256,9 @@ test('a visitor walks away: the screen asks, and clears by itself', async () => 
 });
 
 test('what a visitor did is in no request, no row of the database and nowhere in the portal', async () => {
-  // Leaving the page sends its last play records (21-playback-report-journey.spec.ts).
-  await player.goto('about:blank');
+  // The page's last play records, sent as if it left: Playwright does not report the request of a
+  // page that really goes (21-playback-report-journey.spec.ts), and its body is read below.
+  await player.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   await expect
     .poll(async () => (await storedTotals(FIRST_ORG_ID, displayId)).records, { timeout: 30_000 })
     .toBeGreaterThan(0);

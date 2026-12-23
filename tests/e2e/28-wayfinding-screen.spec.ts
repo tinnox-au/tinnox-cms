@@ -13,8 +13,8 @@
  * 4. The map is published again: its page says the screen has been given an older version and
  *    offers the push of exactly that screen; the push is made and the notice goes.
  * 5. The Editor switches touch on in the app with the panel's size (CMS-118, step 4.4) and pushes:
- *    the item the player adopts carries it, and a player without the visitor's session draws the
- *    map as before.
+ *    the item the player adopts carries it, and the map is drawn. What a visitor does with it is
+ *    29-wayfinding-kiosk.spec.ts.
  *
  * The map is INVENTED (support/wayfinding.ts: made-up names around longitude 135, latitude -30):
  * no real map enters the repository. The map is made and published through the API, as the

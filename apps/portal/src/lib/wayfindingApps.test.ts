@@ -1,3 +1,4 @@
+import { wayfindingKioskFits } from '@tinnox/app-render';
 import type { WayfindingMapDto } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { wayfindingApp } from './mediaLibrary.test-support.ts';
@@ -281,6 +282,38 @@ describe('the touch setting in the form', () => {
     }
     for (const quiet of ['21.5', '43', '55.9', '', '4', 'x'])
       expect(touchSizeNote(quiet)).toBeNull();
+  });
+
+  it('says of every size what the player’s own rule does with it', () => {
+    const takesTouch = (inches: number, long: number, short: number): boolean[] =>
+      [
+        { width: short, height: long },
+        { width: long, height: short },
+      ].map((panel) => {
+        const pxPerMm = Math.hypot(panel.width, panel.height) / Math.round(inches * 25.4);
+        return wayfindingKioskFits(panel, {
+          pxPerMm,
+          panelHeightMm: panel.height / pxPerMm,
+          boxAboveEdgeMm: 0,
+        });
+      });
+    for (let tenths = 156; tenths <= 1180; tenths += 1) {
+      const inches = tenths / 10;
+      const note = touchSizeNote(String(inches));
+      const said = String(inches);
+      const [uprightHd, landscapeHd] = takesTouch(inches, 1920, 1080);
+      const [upright4k, landscape4k] = takesTouch(inches, 3840, 2160);
+      if (note === null) {
+        expect([uprightHd, landscapeHd, upright4k, landscape4k], said).toEqual(Array(4).fill(true));
+      } else if (note.includes('upright (portrait) only')) {
+        expect([uprightHd, upright4k], said).toEqual([true, true]);
+      } else if (note.includes('only on a 3840 × 2160 screen')) {
+        expect([uprightHd, landscapeHd], said).toEqual([false, false]);
+        expect([upright4k, landscape4k], said).toEqual([true, true]);
+      } else {
+        expect([upright4k, landscape4k], said).toEqual([false, false]);
+      }
+    }
   });
 
   it('puts the API’s refusals at the fields, which leave when the field is typed in again', () => {
