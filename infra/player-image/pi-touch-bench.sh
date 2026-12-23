@@ -5,6 +5,7 @@
 #
 #   infra/player-image/pi-touch-bench.sh find <ssh destination> <flag or key>...
 #   infra/player-image/pi-touch-bench.sh flags <ssh destination> [<flag>...]
+#   infra/player-image/pi-touch-bench.sh open <ssh destination> <HTML file | http(s) address>
 #   infra/player-image/pi-touch-bench.sh panel <ssh destination>
 #   infra/player-image/pi-touch-bench.sh flags tinnox@tinnox-player.local --disable-pinch
 #
@@ -15,13 +16,16 @@
 # flags  Restarts the browser with the image's own command line and these flags after it, and prints
 #        the ones the running browser has. With no flag: the image's own command line again. Each
 #        call starts from the image's own, so flags of an earlier call are gone.
+# open   Opens a test page (one file of at most 64 KiB, which needs nothing else) or an address over
+#        the player, in the browser that runs, as a mistake in the page could: the policy still
+#        decides what loads. `flags` closes it again.
 # panel  The size the panel reports to the compositor, and each input device with what the image
 #        makes of it (a touch screen, a device with keys, shut off).
 #
-# What it changes: `flags` writes one file, /usr/libexec/tinnox/kiosk-browser, in the RAM layer over
-# the read-only root, so a restart of the device brings the image's own back; and it restarts the
-# browser, so a session on the screen ends. Nothing is written to the card. It is no part of any
-# image: the field image has no SSH to run it over.
+# What it changes: `flags` writes one file, /usr/libexec/tinnox/kiosk-browser, in the RAM layer
+# over the read-only root, so a restart of the device brings the image's own back; and it restarts
+# the browser, so a session on the screen ends. `open` covers the player. Nothing is written to the
+# card. It is no part of any image: the field image has no SSH to run it over.
 #
 #   infra/player-image/pi-touch-bench.sh --print-remote    prints the part that runs on the device
 #
@@ -33,7 +37,7 @@ usage() {
   exit 64
 }
 
-# What runs on the device, as root, in one SSH session: the action, then its names or flags.
+# What runs on the device, as root, in one SSH session: the action, then its names, flags or page.
 remote() {
   cat << 'REMOTE'
 set -uo pipefail
@@ -104,6 +108,19 @@ case $action in
     echo "pi-touch-bench: until the next call of flags, or a restart of the device"
     [ "$missing" = 0 ]
     ;;
+  open)
+    kiosk=$(id -u kiosk) || die "no user kiosk"
+    session=/run/user/$kiosk
+    # The browser's own profile, so that the Chromium that runs opens it. With none running this
+    # would start a second one outside its unit.
+    [ "$(readlink "/proc/$(systemctl show -p MainPID --value tinnox-browser.service)/exe" 2> /dev/null)" = "$binary" ] &&
+      [ -d "$session/chromium" ] || die "the kiosk browser is not running with its profile in $session"
+    timeout 20 setpriv --reuid="$kiosk" --regid="$(id -g kiosk)" --clear-groups env -i HOME=/data/kiosk \
+      XDG_RUNTIME_DIR="$session" WAYLAND_DISPLAY=wayland-0 XDG_CONFIG_HOME="$session/config" \
+      "$binary" --ozone-platform=wayland --user-data-dir="$session/chromium" "$1" ||
+      die "Chromium did not take the page"
+    echo "handed to the browser; look at the screen"
+    ;;
   panel)
     kiosk=$(id -u kiosk) || die "no user kiosk"
     echo "== what the display says of itself (compare the physical size with a tape measure)"
@@ -132,17 +149,27 @@ fi
 destination=$2
 shift 2
 case $destination in -* | '') usage ;; esac
-# Each name or flag goes to the device's shell as one plain word: letters, digits and a few signs.
+# What each action takes: plain words of letters, digits and a few signs.
 case $action in
   find) form='^(--)?[A-Za-z][A-Za-z0-9-]*(=[A-Za-z0-9,._-]*)?$' ;;
   flags) form='^--[a-z][a-z0-9-]*(=[A-Za-z0-9,._-]+)?$' ;;
+  open)
+    [ $# -eq 1 ] || usage
+    if [ -f "$1" ]; then
+      [ "$(wc -c < "$1")" -le 65536 ] || { echo "pi-touch-bench.sh: $1 is over 64 KiB" >&2; exit 64; }
+      set -- "data:text/html;charset=utf-8;base64,$(base64 < "$1" | tr -d '\n')"
+      form='^data:text/html;charset=utf-8;base64,[A-Za-z0-9+/=]+$'
+    else
+      form='^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%/-]*)?$'
+    fi
+    ;;
   panel) form='' ;;
   *) usage ;;
 esac
 [ "$action" != find ] || [ $# -gt 0 ] || usage
 [ "$action" != panel ] || [ $# -eq 0 ] || usage
 for word in "$@"; do
-  if ! printf '%s\n' "$word" | grep -Eqx -- "$form"; then
+  if ! [[ $word =~ $form ]]; then
     echo "pi-touch-bench.sh: '$word' is not a flag or a name this takes" >&2
     exit 64
   fi
@@ -153,5 +180,8 @@ for word in "$@"; do
       ;;
   esac
 done
+# None of the forms allows a single quote, so each word goes to the device's shell inside a pair.
+words=''
+for word in "$@"; do words="$words '$word'"; done
 # shellcheck disable=SC2029 # the words were checked above; they are meant to expand here
-remote | ssh -o BatchMode=yes -o ConnectTimeout=15 "$destination" "sudo -n bash -s -- $action $*"
+remote | ssh -o BatchMode=yes -o ConnectTimeout=15 "$destination" "sudo -n bash -s -- $action$words"

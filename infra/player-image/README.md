@@ -32,6 +32,7 @@ infra/player-image/build.sh field
 | `TINNOX_TRUST_DIR` | both, optional | The directory of the trust files, `roots.json` and `keyset.json`; default `trust/` here. Never made by the build; a field build refuses a development root unless the next setting is `y` (section 19.4) |
 | `TINNOX_FACTORY_SEQUENCE` | both, optional | The factory release's sequence, default 1; `ci.sh release` requires it (section 19.1) |
 | `TINNOX_HOSTNAME` | both, optional | The image's host name, default `tinnox-player`. Since step 14 a device uses it only when its `tinnox-setup.txt` names none and the board has no serial number: each device takes `tinnox-<serial>` or the installer's name (section 18), and the test build answers at `<that name>.local` |
+| `TINNOX_TOUCH` | both, optional | `on`: a touch kiosk's image, without web pages. `bench`, test build only: the same, and the page takes touches (section 21). Default `off`. Either goes to `out/<variant>-touch/` |
 
 The API the device player talks to is not a setting of `build.sh` but one line of the recipe, `tinnox.api_origin` in `recipe/config/tinnox-common.yaml` (the test environment's, section 17.2).
 
@@ -139,6 +140,7 @@ The account has no password on either build, so it cannot log in at the console.
 | `test-guards.sh` | The tests of the build's own checks, run by hand: what `build.sh` and `ci.sh` must refuse, and a planted fault for every check of the build guards (section 19.7) |
 | `pi-checks.sh` | The checks of section 19.9 that a script can run, over SSH against the test image on a Pi |
 | `pi-card-writes.sh` | What a playing Pi writes to its card and who writes it, over SSH against the test image (sections 17.9 check 8, 17.10 and 19.9; CMS-77) |
+| `pi-touch-bench.sh`, `touch-probe.html` | Flags to try and what a touch panel says of itself, over SSH against the touch test image; the test page it opens (section 21) |
 | `make-throwaway-trust.sh` | Trust files whose private keys are deleted at once, for an image that must never take an update: `ci.sh`'s builds, a test on the Mac (section 19.4) |
 | `trust/` | The trust files of images built from this repository, and how to make them (`trust/README.md`, section 19.4) |
 | `wifi.env.example` | The form of the Wi-Fi file |
@@ -1217,7 +1219,7 @@ Built on 11 December 2026 to section 17 of `docs/linux-player-update-design.md` 
 | | |
 |---|---|
 | The file | `/opt/tinnox/image-features`, root's 0644 on the read-only root, beside `trust/`, where the supervisor looks (the directory of `TINNOX_UPDATE_TRUST_DIR`). One feature name a line, each ended by a line feed, sorted by byte value, none twice, at most 16 (design 17.4) |
-| Where it comes from | The layer's committed list, `recipe/layer/tinnox-supervisor.d/image-features`, which `build.sh` copies into the app directory beside `trust/` and `customize10-supervisor` installs. Until CMS-18 it held `fetcher-1` alone; since then also `web-frame-1` and `web-window-1`, each left out by its switch (20.8). Where this section says `fetcher-1` alone, read the three |
+| Where it comes from | The layer's committed list, `recipe/layer/tinnox-supervisor.d/image-features`, which `build.sh` copies into the app directory beside `trust/` and `customize10-supervisor` installs. Until CMS-18 it held `fetcher-1` alone; since then also `web-frame-1` and `web-window-1`, each left out by its switch (20.8), and `touch-1`, left out of every image but the bench's touch image (section 21). Where this section says `fetcher-1` alone, read the three |
 | A new feature | The image batch that brings it adds its name to that list and, in the build guard, the test that says the image has it. `display-mode-1` (CMS-89) and `chromium-unthrottled-1` (CMS-81) are reserved: no image lists them yet |
 
 **Checks.**
@@ -1597,3 +1599,45 @@ Nothing of window mode runs until a supervisor asks for a window, so a fault in 
 - Not run: `shellcheck` (not installed on the Mac).
 
 **To be seen on the Pi** (check 14 of 20.11, in four parts): (a) a renderer killed by the kernel's OOM killer ends the browser's unit with `oom-kill` and `NRestarts` one more, the compositor untouched, no `watchdog_browser_restart` for it, how long the screen takes from the kill to the player playing again, and whether repeated kills bring `watchdog_silence`; (b) Chromium's own process killed so: the same, the result expected `oom-kill` (or `signal`, above); (c) labwc killed so restarts the compositor 2 s later with the browser, the result `signal`; (d) a framed page's renderer killed so restarts the whole browser (and `kill -9` of it, for comparison, leaves a dead frame until the item changes). And check 4's `systemctl show`: `OOMPolicy=stop` for the browser, `continue` for the compositor, `stop` for the supervisor, and which control group holds labwc, with the session scope's `OOMPolicy`.
+
+## 21. The touch kiosk's image (CMS-118, 23 December 2026)
+
+Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md`), which says why: the page's own rules reach only what Chromium hands to the page, so a map that takes touches needs an image that says it is ready for them. **Nothing of it has run on a Raspberry Pi, and no TINNOX device has ever had a touch panel.** The test on one is step 4.5 of `docs/wayfinding-plan.md`; its run sheet is `docs/wayfinding-step-4-5-run-sheet.md`.
+
+### 21.1 One recipe, three values
+
+`TINNOX_TOUCH` of `build.sh` sets the switches `touch` and `touch_bench` of the layer `tinnox-supervisor` (both `n` in `recipe/config/tinnox-common.yaml`):
+
+| `TINNOX_TOUCH` | Build | The image |
+|---|---|---|
+| `off` (default) | both | The ordinary image |
+| `on` | both | No web pages, in a window or in a frame (K5 of the note): `web_window` and `web_frame` are `n`, so there is no `https://*` on the allowlist and nothing of window mode. **It does not list `touch-1`**, so its page takes no touch |
+| `bench` | test only | As `on`, and it lists `touch-1`: the page takes touches, with only today's lockdown under it. For a bench of TINNOX's own, never a site |
+
+**Why `on` does not list `touch-1` yet.** The name says that the image has every control a touch kiosk needs. The flags and policy keys for pinch, swipe to go back, pull to refresh and touch drag are not known before step 4.5, and none is in any image. Step 4.6 puts what the test found into the recipe and into G1 and G2, and then the guard takes those in the place of `touch_bench`.
+
+**What an ordinary image gains from this change:** in its root, nothing. The recipe's list of features holds one more name, which `customize10-supervisor` leaves out. Its factory release is of the new commit, as in every build: the supervisor's answer to the page about the image's features has one more field, `touch-1`, which is false there.
+
+### 21.2 How the page learns it
+
+`GET` of the supervisor's web status (`WebStatusResponseSchema`, `packages/player-state/src/web-routes.ts`) says for each feature the page asks about whether the image has it, and `touch-1` is one of them (`TOUCH_IMAGE_FEATURE`). The supervisor reads `/opt/tinnox/image-features`, as for the web features (19.12, 20.8). The release tool knows the name as one only an image lists (`imageOnly`): a release that said it needs `touch-1` would be skipped by every ordinary device, so the tool refuses it.
+
+### 21.3 The checks
+
+| | What the build refuses | Where |
+|---|---|---|
+| Switches | `touch_bench` on a field build, or without `touch`; `touch` with `web_window`, `web_frame` or `kiosk_keys` on, or without the address allowlist | `postbuild10-check-variant`, first, and `build.sh` for the setting |
+| G4 | `touch-1` beside a web feature; `touch-1` in any image but the bench's touch image, whose allowlist must be the supervisor's address and `data:*` alone; the bench's image without it | `postbuild20-check-supervisor` |
+| G1 to G3 | As on every image (14.6). They run before G4, so an image that lists `touch-1` has passed them | `postbuild10-check-variant` |
+
+`test-guards.sh` plants a fault for each (`G4: ...`), and a field touch image that lists no `touch-1` must pass. `ci.sh check` builds the bench's image as a third build and reads its inspection. Its packaging never sees a touch image: `ci.sh release` does not build one.
+
+### 21.4 Trying flags at the bench
+
+`pi-touch-bench.sh` runs on the Mac and is no part of any image. `find` looks a flag or a policy key up in the image's own Chromium. `flags` restarts the browser with flags to try: it copies the image's own `kiosk-browser` from the read-only root, adds the flags and writes the copy into the RAM layer (16.1), so a restart of the device undoes it. `open` puts a test page over the player. `panel` prints the size the panel reports and what the image makes of each input device. It refuses `--remote-*` and `--no-sandbox`.
+
+### 21.5 What was run, and what was not
+
+- **Run, in the builder container, on the root of an older field image brought up to this recipe:** `postbuild10-check-variant` whole, and the features part of `postbuild20-check-supervisor` alone, against every planted fault of G1 to G4, the features' own, and the passes. All were caught, each by its own check. The device part of `pi-touch-bench.sh`: `find` against that image's Chromium, `flags` against a stand-in for systemd. `open` with a stand-in for `ssh`, and the probe page in Chromium on the Mac.
+- **Not run:** `test-guards.sh` as a whole; `pi-touch-bench.sh` on a Pi; everything about a touch panel.
+- **Left out, for after step 4.5:** the touch flags and keys and their checks; the gestures played by a made touch device (G5); the restart of a page that something covers.
