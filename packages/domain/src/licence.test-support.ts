@@ -9,7 +9,8 @@ import type { LicenceGrant } from './licence.ts';
 
 /** A fixed moment; every drawn instant is a whole number of steps from it. */
 export const ORIGIN = Date.parse('2027-03-01T00:00:00.000Z');
-const STEP = 3_600_000;
+/** The grid every drawn instant is on. */
+export const STEP = 3_600_000;
 // Short, so drawn instants collide: at 8 steps `now` falls on a start or an end in about 31 % of
 // draws, and a licence starts exactly where the cover ends in about 8 %.
 const SPAN = 8;
