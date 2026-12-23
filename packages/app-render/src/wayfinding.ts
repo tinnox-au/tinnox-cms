@@ -247,6 +247,15 @@ function labelRank(place: WayfindingScreenLevel['places'][number]): number {
 /** An arrow up, in a square of 20 by 20 about 0, 0; turned over, it is an arrow down. */
 const ARROW_UP = 'M0 -7L6 0H2.2V7H-2.2V0H-6Z';
 
+/** Turned by the viewer's direction, y down: the bearing `facingDegrees` points to the top. */
+export function turnFor(
+  view: WayfindingScreenView,
+): (point: WayfindingScreenPoint) => [number, number] {
+  const angle = (view.facingDegrees * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return ([x, y]) => [x * cos - y * sin, -(x * sin + y * cos)];
+}
+
 /**
  * Draws `level` into `map`, sized `width` by `height`, `u` being 1% of the screen's short side,
  * and the part of `route` that is on it: its line from end to end, a mark where it leaves for
@@ -263,13 +272,7 @@ export function drawMap(
 ): SVGPolylineElement[] {
   const { width, height, top, u } = box;
   map.setAttribute('viewBox', `0 0 ${num(width)} ${num(height)}`);
-  const angle = (view.facingDegrees * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-  // Turned by the viewer's direction, y down: the bearing `facingDegrees` points to the top.
-  const turn = ([x, y]: WayfindingScreenPoint): [number, number] => [
-    x * cos - y * sin,
-    -(x * sin + y * cos),
-  ];
+  const turn = turnFor(view);
   const hereOnLevel = same(view.here.level, level.ref);
   const allLegs = route?.legs ?? [];
   const legs = allLegs

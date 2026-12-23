@@ -1239,6 +1239,41 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 **Review.** Fable 5.2, 23 December 2026, by reading the pull request; it ran nothing. No Critical, High, Medium or Low. Read: the control's row and its six parts in the register; the threat model's section 25 and the changed rows; every new mutation's change, the file it edits and the tests it names (28, each aimed at one promise: the guard trigger, the row's write, each lock, each judgement of a save and of a push, each header of the player's file route, each of the player's checks, text as text, the read of a map's screens); the frame of the race tests and their table of changes; the cross-organisation test's real push in place of the planted rows; and the player's fix (`WayfindingAppView.drawn`, asked after the item is ready). Found sound: no residual, allow-list entry, migration or grant was added; the one behaviour the race tests describe that is not a lock (a save reads the link without locking it) cannot put a revoked link's code on a screen, because the push locks and judges the link itself, and is written into the control's limits; it goes to Michael as a described limit, not as a residual. Not read line by line: each of the 20 race cases' bodies and the changed player tests. Unverified: the mutation runs themselves (recorded by the session), the whole integration suite and the end-to-end suite, which CI runs.
 
 <<<<<<< HEAD
+### 14.35 Phase 4, step 4.3: what a touch kiosk draws (2026-12-23)
+
+`packages/app-render` draws a visitor's session: Find, Route, the warning and the resting screen's invitation, from the plain views of step 4.2. The specification is `docs/wayfinding-kiosk-design.md` (pull request 283), sections 3, 7, 8.3, 8.4, 8.6 and 11.2. Nothing mounts it here: the player's part is step 4.2's.
+
+| File in `packages/app-render/src/` | What it holds |
+|---|---|
+| `wayfinding.ts` | The map's drawing, now shared, with a route's line, its end and its changes of level. The resting view is the same: 36 views gave the same elements and attributes before and after, and its present tests pass unchanged |
+| `wayfinding-kiosk-layout.ts` | Every figure of section 7 as a named constant, and the arithmetic; `wayfindingKioskFits` for conditions 4 and 5 of section 6.3 |
+| `wayfinding-kiosk-touch.ts` | Rules I1 to I7 on the drawing's own element |
+| `wayfinding-kiosk.ts` | `renderWayfindingKiosk`, with the interface of section 11.2 |
+
+**The sizes, drawn against calculated.** The layout holds at every panel of section 7.1, in portrait and landscape, with the widths of both device fonts.
+
+| | The note | As drawn |
+|---|---|---|
+| Controls with 19 mm keys | 246 mm, never over 255 | 246 mm; 260.5 mm on 43 in at 1920 px, where 44 px is 21.8 mm and is the larger rule |
+| The lift on a panel of 350 mm or more | 45 mm | 45 mm; 40 mm on that same panel, so that "Done" still ends 300 mm up |
+| Steps in the smallest box | Five lines | Five lines, one fewer in DejaVu Sans when "Done clears this route from the screen." takes two |
+| The code | About 70 mm | 73 to 79 mm with its white edge, because each module is a whole number of pixels |
+| 65 in at 1920 px | Not named | Refused: 44 px controls put "Done" over 300 mm |
+
+**What the note left open, and what was done.**
+
+- **The code never covers the map.** The map is drawn beside it or above it, whichever draws that building larger. On 15.6 inches in portrait that leaves the map about 110 mm wide on Route. On a large landscape panel the code goes above the controls.
+- **The link's code on Find** shows only where the map beside it is at least 75% of its size without.
+- **"That is as long as a name gets here.", "No place matches. Pick a group below." and "Keep typing to see fewer places."** each take the place of one row, since the note's heights have no line for them. A full box with no match says only the second.
+- **Level buttons** carry full names where all fit in one row, else short names; with more than two rows of short names, those nearest the level that is showing.
+- **On 15.6 inches a group's name in the box can be cut** beside "All groups" and "Done".
+
+**Tests.** Seam S5 (`wayfinding-kiosk.browser.test.ts`, 63 tests in Chromium): what the page is made of, hostile names, one own action for each finished touch and none for the rest, nothing left after a session, a change of size, faults, the sizes at 12 panels in two fonts, contrast. 14 faults were planted in the code one at a time, and each fails it. The layout has 27 unit tests. On the smallest panel the pictures showed a destination's name running off the map in DejaVu Sans; a session now moves such a name back in. S5 found two faults that the pictures had not shown: the route's line had no length when its movement was set, so it never moved; and in DejaVu Sans "Previous steps" wrapped over the steps.
+
+**Limits.** S5 names the device's fonts and falls back to Arial and Verdana, of about the same widths, on a computer without them. The map's own names are placed by an estimate of their width; in DejaVu Sans a few touch each other, and on the resting view, which is unchanged, one can run past the map's edge. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+**Not verified.** Nothing ran on a real panel: a finger, glare, the angle of view and a phone reading the code are steps 4.5 and 4.8.
+
 ### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
 
 **Why now.** The touch kiosk needs two facts from the manifest: how long a visitor may be idle, and the size of the panel. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. After 0.10.0 the same two facts would need manifest version 8, a new stored-state level and one more device release.

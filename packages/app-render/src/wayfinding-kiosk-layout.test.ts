@@ -150,11 +150,27 @@ describe('wayfindingKioskFits: where a session can be', () => {
 describe('placeCode: the code in a corner of the map', () => {
   // The words take one line of 175 mm (section 7.5's sentence in Liberation Sans).
   const lines = (width: number): number => Math.ceil(175 / width);
+  // How large a map of a shape is drawn in a room.
+  const asSquare = ({ w, h }: KioskRect): number => Math.min(w, h);
+  const asWide = ({ w, h }: KioskRect): number => Math.min(w / 3, h);
+  it('leaves the map the shape of room it needs', () => {
+    // 24 inches in portrait: 299 mm wide, about 285 mm over the controls.
+    const box = panel(24, 1920, true);
+    const layout = laid(box);
+    // A wide building keeps the whole width, with the code under it.
+    const wide = placeCode(layout, 45, box.pxPerMm, lines, asWide);
+    expect(wide.map.w).toBe(layout.map.w);
+    // A square one is drawn 215 mm or more beside the code, and 200 mm at most over it.
+    const even = placeCode(layout, 45, box.pxPerMm, lines, asSquare);
+    expect(even.map.w).toBeGreaterThan(210);
+    expect(even.map.w).toBeLessThan(layout.map.w);
+  });
+
   it('is at least 60 mm of pattern with modules of at least 1 mm, in whole pixels', () => {
     // 45 modules are the route's address as a rule, 61 at the most (section 7.5).
     for (const modules of [37, 45, 61]) {
       for (const [name, box] of SUPPORTED) {
-        const { square } = placeCode(laid(box), modules, box.pxPerMm, lines);
+        const { square } = placeCode(laid(box), modules, box.pxPerMm, lines, asSquare);
         const module = square.w / (modules + 8);
         expect(module, name).toBeGreaterThanOrEqual(1);
         expect(module * modules, name).toBeGreaterThanOrEqual(60 - 1e-9);
@@ -166,7 +182,7 @@ describe('placeCode: the code in a corner of the map', () => {
   it('never covers the map or a control, and stays in the box', () => {
     for (const [name, box] of SUPPORTED) {
       const layout = laid(box);
-      const { square, words, map } = placeCode(layout, 61, box.pxPerMm, lines);
+      const { square, words, map } = placeCode(layout, 61, box.pxPerMm, lines, asSquare);
       const inside = (r: { x: number; y: number; w: number; h: number }) =>
         r.x >= 0 && r.y >= 0 && r.x + r.w <= box.widthMm + 1e-6 && r.y + r.h <= box.heightMm + 1e-6;
       const all = [square, words, map, layout.controls];

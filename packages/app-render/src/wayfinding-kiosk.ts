@@ -27,6 +27,7 @@ import {
   renderWayfinding,
   same,
   symbolMark,
+  turnFor,
   type WayfindingAppView,
 } from './wayfinding.ts';
 import {
@@ -64,8 +65,8 @@ export interface WayfindingKioskDrawing {
 
 /** The route's line is drawn along its way once, in this time. */
 const DRAW_MS = 1500;
-/** On Find the link's code shows where it leaves the map this much of its room. */
-const FIND_CODE_ROOM = 0.6;
+/** On Find the link's code shows where the map beside it is this much of its size without. */
+const FIND_CODE_ROOM = 0.75;
 /** The most of a destination's name: about two lines. */
 const TITLE_MAX = 80;
 
@@ -120,6 +121,34 @@ const lineOf = (view: WayfindingKioskView): WayfindingScreenRoute | null =>
 
 const secondsText = (seconds: number): string =>
   `This screen clears in ${String(seconds)}${NBSP}${seconds === 1 ? 'second' : 'seconds'}`;
+
+/** Moves a name that runs over a side of the map back in: it was placed by a reckoned width. */
+function keepNamesIn(box: HTMLElement, width: number): void {
+  for (const name of box.querySelectorAll('text')) {
+    // The white edge of its letters is under a quarter of their height.
+    const { x, width: wide, height } = name.getBBox();
+    const [low, high] = [x - height / 4, x + wide + height / 4];
+    const by = low < 0 ? -low : Math.min(0, Math.max(-low, width - high));
+    if (by !== 0) name.setAttribute('x', String(Number(name.getAttribute('x')) + by));
+  }
+}
+
+/** What the level's name takes above the map, in millimetres. */
+const titleRoom = (font: number): number => KIOSK.edge + 1 + font * KIOSK_LINE;
+
+/** The width and height of the map as it is turned, over all its levels: the code stays put. */
+function extent(map: WayfindingScreenView): [number, number] {
+  const points = map.levels.flatMap((level) => level.outline.flat()).map(turnFor(map));
+  const span = (axis: 0 | 1): number => {
+    let [low, high] = [Infinity, -Infinity];
+    for (const point of points) {
+      low = Math.min(low, point[axis]);
+      high = Math.max(high, point[axis]);
+    }
+    return Math.max(1, high - low);
+  };
+  return [span(0), span(1)];
+}
 
 /** Draws each line of a route from its start to its end, one after the other, once. */
 function drawAlong(lines: readonly SVGPolylineElement[]): void {
@@ -760,7 +789,7 @@ export function renderWayfindingKiosk(
       {
         width: rect.w * env.pxPerMm,
         height: rect.h * env.pxPerMm,
-        top: (KIOSK.edge + 1 + font * KIOSK_LINE) * env.pxPerMm,
+        top: titleRoom(font) * env.pxPerMm,
         u: Math.min(size.width, size.height) / 100,
       },
       to,
@@ -818,12 +847,15 @@ export function renderWayfindingKiosk(
       words.dataset['kiosk'] = 'code-words';
       setStyles(words, { position: 'absolute' });
       layer.append(words);
-      const placed = placeCode(layout, modules, env.pxPerMm, (w) => {
+      const linesIn = (w: number): number => {
         words.style.setProperty('width', mm(w));
         return Math.round(words.offsetHeight / (sizes.font * KIOSK_LINE * env.pxPerMm));
-      });
-      const room = ({ w, h }: KioskRect): number => w * h;
-      if (session.screen === 'route' || room(placed.map) >= FIND_CODE_ROOM * room(layout.map)) {
+      };
+      const [wide, high] = extent(session.map);
+      const sizeIn = ({ w, h }: KioskRect): number =>
+        Math.min(w / wide, (h - titleRoom(sizes.font)) / high);
+      const placed = placeCode(layout, modules, env.pxPerMm, linesIn, sizeIn);
+      if (session.screen === 'route' || sizeIn(placed.map) >= FIND_CODE_ROOM * sizeIn(layout.map)) {
         mapRect = placed.map;
         place(picture, placed.square);
         // Whole pixels, so that the edges of its modules are sharp.
@@ -852,8 +884,9 @@ export function renderWayfindingKiosk(
         : session.map.here.level;
     const to = session.screen === 'route' ? session.to.ref : null;
     layer.prepend(sessionMap(session.map, showing, lineOf(session), to, mapRect, sizes.font));
-    // Once they are on the page: a line has no length before.
+    // Once they are on the page: a line has no length before, and a name no width.
     if (mapDrawn !== null) {
+      keepNamesIn(mapDrawn.element, mapRect.w * env.pxPerMm);
       if (!env.reducedMotion) drawAlong(mapDrawn.still);
       mapDrawn.still = [];
     }
