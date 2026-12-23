@@ -39,3 +39,4 @@ export * from './wayfinding-closure.ts';
 export * from './wayfinding-operator.ts';
 export * from './wayfinding-screen.ts';
 export * from './wayfinding-screen-view.ts';
+export * from './wayfinding-kiosk-view.ts';

@@ -91,6 +91,10 @@ tinnox:
   # web-frame-1. n keeps the guarantee that the kiosk browser opens nothing but the player
   # (RES-129): the device then shows web pages in window mode only.
   web_frame: y
+  # A touch kiosk's image (CMS-118, README.md section 21): n here, always. build.sh sets these two,
+  # and the two web switches above with them, for TINNOX_TOUCH=on or bench.
+  touch: n
+  touch_bench: n
 
 layer:
   base: tinnox-base

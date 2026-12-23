@@ -12,6 +12,9 @@
  *    the directory and the code, with no Content-Security-Policy violation.
  * 4. The map is published again: its page says the screen has been given an older version and
  *    offers the push of exactly that screen; the push is made and the notice goes.
+ * 5. The Editor switches touch on in the app with the panel's size (CMS-118, step 4.4) and pushes:
+ *    the item the player adopts carries it, and the map is drawn. What a visitor does with it is
+ *    29-wayfinding-kiosk.spec.ts.
  *
  * The map is INVENTED (support/wayfinding.ts: made-up names around longitude 135, latitude -30):
  * no real map enters the repository. The map is made and published through the API, as the
@@ -54,7 +57,12 @@ interface StoredManifest {
   readonly manifest: {
     readonly publicationId: string;
     readonly schemaVersion: number;
-    readonly assets: readonly { kind: string; appId?: string; hereRef?: string }[];
+    readonly assets: readonly {
+      kind: string;
+      appId?: string;
+      hereRef?: string;
+      touch?: object;
+    }[];
   };
 }
 
@@ -206,5 +214,31 @@ test('a map published again is offered for a push from its page, and the notice 
   });
   await page.getByTestId('push-done').click();
   await expect(notice).toBeHidden();
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test('touch switched on in the app is a change to push, and the player’s manifest carries it', async () => {
+  const touchOnScreen = async () =>
+    (await readRecord<StoredManifest>(player, 'activeVersion'))?.manifest.assets[0]?.touch;
+  expect(await touchOnScreen(), 'no touch before it is switched on').toBeUndefined();
+
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding`);
+  await page.getByRole('button', { name: `Actions for ${APP_NAME}` }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const dialog = page.getByTestId('wayfinding-app-edit-dialog');
+  await dialog.getByTestId('wayfinding-app-touch').check();
+  await dialog.getByTestId('wayfinding-app-panel').fill('43');
+  await dialog.getByTestId('wayfinding-app-edit-submit').click();
+  await expect(dialog).toBeHidden();
+  expect(await pushFromHeader(page, [displayId])).toMatch(/Pushed to 1 screen/);
+
+  await expect
+    .poll(touchOnScreen, { timeout: 90_000 })
+    .toEqual({ idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: null });
+  await expectPhase(player, 'playing');
+  await expect(player.getByTestId('active-layer').locator('[data-wayfinding="map"]')).toBeVisible({
+    timeout: 60_000,
+  });
   expect(await cspViolations(page)).toEqual([]);
 });

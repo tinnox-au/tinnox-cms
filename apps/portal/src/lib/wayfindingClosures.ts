@@ -39,7 +39,7 @@ export const CLOSURE_REASON_LABELS: { readonly [R in WayfindingClosureReason]: s
 export const CLOSURE_PHONES_NOTE =
   'A phone that opens the map is routed around what is closed. A phone that already has the map open learns of it when the map is opened again.';
 export const CLOSURE_SCREENS_NOTE =
-  'Screens and kiosks do not know about closures: they go on showing the map as it was last pushed. Put a sign where the way is closed.';
+  'Screens and kiosks do not know about closures: they go on showing the map as it was last pushed, and a touch kiosk can still send people this way. Put a sign where the way is closed.';
 
 /** Under the picker, for paths the map file gave no reference: only a new import can name them. */
 export const pathsNotOffered = (count: number): string =>

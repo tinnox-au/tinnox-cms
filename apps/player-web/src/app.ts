@@ -18,6 +18,7 @@ import {
   toPlayerError,
 } from './core/errors.ts';
 import { MisfitReporter } from './core/led-fit.ts';
+import { atMostHourly, KioskSessions } from './core/kiosk.ts';
 import { MapScreens } from './core/maps.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './core/retry-after.ts';
 import { HeartbeatLoop, type HeartbeatSnapshot } from './core/heartbeat.ts';
@@ -59,7 +60,7 @@ import type {
 import { selectedPlatform } from './platform/selected.ts';
 import { Diagnostics, type DiagnosticsModel } from './ui/diagnostics.ts';
 import { EmergencyLayer } from './ui/emergency-layer.ts';
-import { DomPresenter, FADE_MS, type PresenterWeb } from './ui/presenter.ts';
+import { DomPresenter, FADE_MS, type PresenterKiosk, type PresenterWeb } from './ui/presenter.ts';
 import { Screens } from './ui/screens.ts';
 import { DomStage } from './ui/stage.ts';
 
@@ -76,6 +77,9 @@ const STORAGE_LOST_RELOAD_MS = 2_000;
 const WAITING_TEXT = 'Waiting for content';
 const FAULT_TEXT =
   'The published content cannot be played in this browser. The problem has been reported.';
+
+/** All that is ever said of a fault in a visitor's session (docs/wayfinding-kiosk-design.md 8.8). */
+const KIOSK_FAULT_TEXT = 'a touch session on a map ended with a fault; the map shows again';
 
 /** What PlayerApp takes from the page. The defaults are the real ones; tests pass their own. */
 export interface PlayerEnvironment {
@@ -111,6 +115,8 @@ interface Session {
    * page, starts without one (stage-c-emergency.md section 4, rule 5).
    */
   readonly emergency: EmergencyState;
+  /** Visitors' touch sessions (CMS-118), in memory only, for what ends them all at once. */
+  readonly kiosks: KioskSessions;
   /**
    * Play records (CMS-16, stage-c-playback-report.md): the recorder of every zone, the queue in
    * memory (decision E) and the sender. Dropped with the session: a revoke, a reset or a new
@@ -184,6 +190,8 @@ export class PlayerApp {
    * reports stop meanwhile, so that its watchdog restarts the browser (PlayerPlatform.start).
    */
   #stuck = false;
+  /** Whether the device's image takes touches (WebFeatures.touch), as last asked for a reset. */
+  #imageTouch: boolean | null = null;
 
   constructor(
     stage: HTMLElement,
@@ -286,7 +294,10 @@ export class PlayerApp {
     });
     document.addEventListener('visibilitychange', () => {
       this.#updateObscured();
-      if (document.visibilityState === 'hidden') this.#saveClock(true);
+      if (document.visibilityState === 'hidden') {
+        this.#session?.kiosks.endAll();
+        this.#saveClock(true);
+      }
       if (document.visibilityState === 'visible') {
         this.#session?.emergency.check();
         this.#session?.sync.wake();
@@ -305,7 +316,7 @@ export class PlayerApp {
       await this.#purgeMedia(null);
       this.#revokedDisplayName = registration.display.name;
       this.#machine.dispatch({ type: 'REVOKED_REGISTRATION_LOADED' });
-      this.#screens.revoked(registration.display.name, () => void this.reset());
+      this.#showRevoked(registration.display.name);
       return;
     }
     await this.#purgeMedia(registration);
@@ -380,6 +391,7 @@ export class PlayerApp {
     this.#session = null;
     session?.abort.abort();
     session?.emergency.dispose();
+    session?.kiosks.endAll();
     this.#storage = null;
     this.#store = null;
     this.#screens.starting('Player storage was closed by the browser. Restarting…');
@@ -398,9 +410,14 @@ export class PlayerApp {
     void this.#clock.save((record) => store.putClock(record), force);
   }
 
-  #report(error: PlayerError): void {
+  /** Keeps `error` for the next heartbeat, whenever that is. */
+  #record(error: PlayerError): void {
     this.#errors.add(error);
     void this.#store?.putErrors(this.#errors.list()).catch(() => undefined);
+  }
+
+  #report(error: PlayerError): void {
+    this.#record(error);
     this.#session?.heartbeat.notifyChange();
   }
 
@@ -634,6 +651,34 @@ export class PlayerApp {
       gate: webGate,
       timers: { sleep, now: () => this.#environment.monotonicClock.now() },
     };
+    const kiosks = new KioskSessions();
+    const { monotonicClock: steady } = this.#environment;
+    const kiosk: PresenterKiosk = {
+      clock: {
+        now: () => steady.now(),
+        every: (ms, run) => {
+          const timer = setInterval(run, ms);
+          return () => {
+            clearInterval(timer);
+          };
+        },
+      },
+      sessions: kiosks,
+      // The one thing a session may leave behind (section 8.8): a fixed sentence, which waits for
+      // the next ordinary heartbeat so that nothing is sent at the time of a touch.
+      onFault: atMostHourly(
+        () => steady.now(),
+        () => {
+          this.#record(
+            toPlayerError(new PlayerFault('internal_error', KIOSK_FAULT_TEXT), {
+              at: new Date(this.#clock.now()).toISOString(),
+              publicationId: null,
+            }),
+          );
+        },
+      ),
+      panel: () => ({ width: screen.width, height: screen.height }),
+    };
     const emergency = new EmergencyState({
       clock: this.#environment.monotonicClock,
       setTimer: (run, ms) => {
@@ -643,6 +688,10 @@ export class PlayerApp {
         };
       },
       onChange: (shown) => {
+        // A visitor's session ends the moment a message comes, whether or not it can be drawn
+        // (docs/wayfinding-kiosk-design.md 8.7), and none begins until it is gone.
+        if (shown !== null) kiosks.hold();
+        else kiosks.release();
         // A message stops every web item first (CMS-18, section 3.3): the device's web window
         // is told to hide, then every frame leaves the page, and none is prepared or shown
         // until the message is gone. Whether the message can be drawn changes nothing of that.
@@ -702,8 +751,9 @@ export class PlayerApp {
     const maps = new MapScreens(assets);
     const playback: PlaybackSession = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
-      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web, maps),
-      createPresenter: (zone) => new DomPresenter(stage, zone, openUrl, clock.now, web, maps),
+      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web, maps, kiosk),
+      createPresenter: (zone) =>
+        new DomPresenter(stage, zone, openUrl, clock.now, web, maps, kiosk),
       clock,
       sleep,
       random: Math.random,
@@ -843,6 +893,7 @@ export class PlayerApp {
       playback,
       stage,
       emergency,
+      kiosks,
       plays: { recorder: playRecorder, queue: playQueue, sender: playSender },
       release: () => deviceApi.releaseRegistration(RELEASE_TIMEOUT_MS),
       staging: null,
@@ -1003,13 +1054,29 @@ export class PlayerApp {
     session.playback.clear();
     session.stage.dispose();
     this.#revokedDisplayName = session.registration.display.name;
-    this.#screens.revoked(this.#revokedDisplayName, () => void this.reset());
+    this.#showRevoked(this.#revokedDisplayName);
     try {
       await this.#store?.markRevoked(new Date().toISOString());
     } catch (err) {
       console.error('player: could not record revocation', sanitiseMessage(describeError(err)));
     }
     await this.#purgeMedia(null);
+  }
+
+  /**
+   * The unregistered screen. Its button takes no touch on a touch image (K10), and on a device
+   * that has not said what its image is.
+   */
+  #showRevoked(displayName: string | null): void {
+    this.#screens.revoked(
+      displayName,
+      () => void this.reset(),
+      () => this.#platform.device && this.#imageTouch !== false,
+    );
+    if (!this.#platform.device) return;
+    void this.#platform.web.features().then(({ touch }) => {
+      this.#imageTouch = touch;
+    });
   }
 
   /**

@@ -85,8 +85,12 @@ export const MIXED_KEY_REMOVALS: {
   // AlertsPage (remove an address): the page's guard is a look, and its Remove needs no more.
   'alerts.manage': ['DELETE /api/alert-recipients/:id'],
   // The wayfinding pages of step 2.4 (CMS-116): delete a map, withdraw its published version,
-  // revoke a link.
-  'map.write': ['DELETE /api/wayfinding/maps/:id', 'POST /api/wayfinding/maps/:id/withdraw'],
+  // revoke a link. The closures of step 5.2 (MapClosures): end one.
+  'map.write': [
+    'DELETE /api/wayfinding/maps/:id',
+    'POST /api/wayfinding/maps/:id/withdraw',
+    'POST /api/wayfinding/closures/:id/clear',
+  ],
   'map.link': ['POST /api/wayfinding/links/:id/revoke'],
 });
 
