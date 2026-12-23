@@ -1238,68 +1238,6 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 
 **Review.** Fable 5.2, 23 December 2026, by reading the pull request; it ran nothing. No Critical, High, Medium or Low. Read: the control's row and its six parts in the register; the threat model's section 25 and the changed rows; every new mutation's change, the file it edits and the tests it names (28, each aimed at one promise: the guard trigger, the row's write, each lock, each judgement of a save and of a push, each header of the player's file route, each of the player's checks, text as text, the read of a map's screens); the frame of the race tests and their table of changes; the cross-organisation test's real push in place of the planted rows; and the player's fix (`WayfindingAppView.drawn`, asked after the item is ready). Found sound: no residual, allow-list entry, migration or grant was added; the one behaviour the race tests describe that is not a lock (a save reads the link without locking it) cannot put a revoked link's code on a screen, because the push locks and judges the link itself, and is written into the control's limits; it goes to Michael as a described limit, not as a residual. Not read line by line: each of the 20 race cases' bodies and the changed player tests. Unverified: the mutation runs themselves (recorded by the session), the whole integration suite and the end-to-end suite, which CI runs.
 
-<<<<<<< HEAD
-### 14.35 Phase 4, step 4.3: what a touch kiosk draws (2026-12-23)
-
-`packages/app-render` draws a visitor's session: Find, Route, the warning and the resting screen's invitation, from the plain views of step 4.2. The specification is `docs/wayfinding-kiosk-design.md` (pull request 283), sections 3, 7, 8.3, 8.4, 8.6 and 11.2. Nothing mounts it here: the player's part is step 4.2's.
-
-| File in `packages/app-render/src/` | What it holds |
-|---|---|
-| `wayfinding.ts` | The map's drawing, now shared, with a route's line, its end and its changes of level. The resting view is the same: 36 views gave the same elements and attributes before and after, and its present tests pass unchanged |
-| `wayfinding-kiosk-layout.ts` | Every figure of section 7 as a named constant, and the arithmetic; `wayfindingKioskFits` for conditions 4 and 5 of section 6.3 |
-| `wayfinding-kiosk-touch.ts` | Rules I1 to I7 on the drawing's own element |
-| `wayfinding-kiosk.ts` | `renderWayfindingKiosk`, with the interface of section 11.2 |
-
-**The sizes, drawn against calculated.** The layout holds at every panel of section 7.1, in portrait and landscape, with the widths of both device fonts.
-
-| | The note | As drawn |
-|---|---|---|
-| Controls with 19 mm keys | 246 mm, never over 255 | 246 mm; 260.5 mm on 43 in at 1920 px, where 44 px is 21.8 mm and is the larger rule |
-| The lift on a panel of 350 mm or more | 45 mm | 45 mm; 40 mm on that same panel, so that "Done" still ends 300 mm up |
-| Steps in the smallest box | Five lines | Five lines, one fewer in DejaVu Sans when "Done clears this route from the screen." takes two |
-| The code | About 70 mm | 73 to 79 mm with its white edge, because each module is a whole number of pixels |
-| 65 in at 1920 px | Not named | Refused: 44 px controls put "Done" over 300 mm |
-
-**What the note left open, and what was done.**
-
-- **The code never covers the map.** The map is drawn beside it or above it, whichever draws that building larger. On 15.6 inches in portrait that leaves the map about 110 mm wide on Route. On a large landscape panel the code goes above the controls.
-- **The link's code on Find** shows only where the map beside it is at least 75% of its size without.
-- **"That is as long as a name gets here.", "No place matches. Pick a group below." and "Keep typing to see fewer places."** each take the place of one row, since the note's heights have no line for them. A full box with no match says only the second.
-- **Level buttons** carry full names where all fit in one row, else short names; with more than two rows of short names, those nearest the level that is showing.
-- **On 15.6 inches a group's name in the box can be cut** beside "All groups" and "Done".
-
-**Tests.** Seam S5 (`wayfinding-kiosk.browser.test.ts`, 63 tests in Chromium): what the page is made of, hostile names, one own action for each finished touch and none for the rest, nothing left after a session, a change of size, faults, the sizes at 12 panels in two fonts, contrast. 14 faults were planted in the code one at a time, and each fails it. The layout has 27 unit tests. On the smallest panel the pictures showed a destination's name running off the map in DejaVu Sans; a session now moves such a name back in. S5 found two faults that the pictures had not shown: the route's line had no length when its movement was set, so it never moved; and in DejaVu Sans "Previous steps" wrapped over the steps.
-
-**Limits.** S5 names the device's fonts and falls back to Arial and Verdana, of about the same widths, on a computer without them. The map's own names are placed by an estimate of their width; in DejaVu Sans a few touch each other, and on the resting view, which is unchanged, one can run past the map's edge. No migration, grant, residual, allow-list entry, shortcut or dependency.
-
-**Not verified.** Nothing ran on a real panel: a finger, glare, the angle of view and a phone reading the code are steps 4.5 and 4.8.
-
-### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
-
-**Why now.** The touch kiosk needs two facts from the manifest: how long a visitor may be idle, and the size of the panel. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. After 0.10.0 the same two facts would need manifest version 8, a new stored-state level and one more device release.
-
-**The order this sets.** This change first, then the run sheet (279), then release 0.10.0 (281); Michael builds and signs 0.10.0; then 0.11.0 (282). 0.10.0 must not be built before this is on `main`.
-
-**The change.** `ManifestWayfindingItemSchema` takes an optional strict object `touch`: `idleSeconds`, 30 to 180, and `panelDiagonalMm`, 250 to 3000 or null, whole numbers, both required when the object is there. Absent means that touch is off. Nothing writes it: the app's settings, the routes, the push, the portal and the visitor's session are steps 4.2 to 4.4. The player reads it and ignores it.
-
-**What copies or compares the item field by field.** Three places in `packages/domain` do, and each would have lost the object with no error, since an optional field that is missing is no type error. So all three know it now:
-
-| Place | Without the change | Now |
-|---|---|---|
-| The planner (`playlist.ts`), from the app's row to the draft | A setting written by step 4.4 would not reach the draft | Copied when the row resolved to one; no row does today |
-| `buildManifest` (`manifest.ts`), from the draft to the manifest | It would not reach the manifest | Copied when it is there; no key is written when it is not, so an item without it has the same keys in the same order as before |
-| `firstDraftManifestDifference` (`push.ts`) | Switching touch on or off, or changing the idle time, would show no changes waiting | A field of its own, `touch`, in the comparison |
-
-The player's `MapScreens` names the settings that decide what is drawn and leaves `touch` out on purpose: the screen is the same.
-
-**The pins.** `writes-2-reads-1-2-3/` holds this schema, so it was written again, on purpose. It belongs to no release that shipped (0.9.0's folder is `writes-2-reads-1-2/`, unchanged). Compared as data with the folder on `main`: `records.txt` is equal once the property `touch` is taken out of the version 7 item in the active and in the staging record; `recordProbes.txt` is equal once the one new record, `v7touch`, is taken out of each; the other eight files did not change. The level stays 3 and its meaning is that of the first release that ships it.
-
-**Who could already hold version 7.** Production is not deployed. The released device players store versions 1 to 6. The test site's browser player was deployed after pull request 270 and reads version 7: what it stored has no `touch` and stays right, and a tab left open there would refuse a manifest that has one until it is reloaded. Nothing writes one.
-
-**Tests.** The object's bounds and near misses, and an item given back byte for byte with it and without it (`manifest-v7.test.ts`); the three places above (`wayfinding-screen.test.ts`); the device's and the browser's stores keep it over a restart (`file-state-store.test.ts`, `idb-store.contract.test.ts`); the same screen with it and without it, worked out once (`maps.test.ts`) and drawn in Chromium (`wayfinding-presenter.browser.test.ts`); and a stored manifest of versions 1 to 6 is read exactly as release 0.9.0 reads it, held against 0.9.0's own pins (`state-level.test.ts`). No migration, grant, residual, allow-list entry or dependency.
-
-**Not verified.** Nothing here ran on a device. The review of record is Fable's, with 0.11.0's (pull request 282), because this is the stored format.
-=======
 ### 14.29 Phase 3, step 3.5: the screen's Overview tab says which player it runs (2026-12-23)
 
 **Why.** Michael decided on 23 December 2026 that a push gives no notice and no refusal for a player too old for a map, and that the Overview tab is corrected instead ("Follow your recommendations"; the question and the reasons are in section 14.26, which comes with release 0.10.0). A pull request of its own, from `main`, so that it does not wait for a release.
@@ -1337,4 +1275,64 @@ When the last report is stale the row adds that it comes from that report and th
 **Review.** Sonnet, 23 December 2026, by reading at 5a55be0f; it ran no test. No Critical, High or Medium; four Lows (the device's advice, the time zone, two missing tests), fixed. Sound: the version is read under row-level security with the organisation named, in one statement; the device's text is matched by a strict bounded pattern and never echoed; no migration, grant, allow-list entry or residual. Unverified: anything on a device.
 
 **On the two tests, after the review.** The first gap was real: no case held the registration's condition in the query, and the new one fails with it taken out. The second was held already: the text match in this Vitest version takes the whole text, not a part, so four cases failed with the condition on `stale` taken out; a check that says it in words was added.
->>>>>>> origin/main
+
+### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
+
+**Why now.** The touch kiosk needs two facts from the manifest: how long a visitor may be idle, and the size of the panel. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. After 0.10.0 the same two facts would need manifest version 8, a new stored-state level and one more device release.
+
+**The order this sets.** This change first, then the run sheet (279), then release 0.10.0 (281); Michael builds and signs 0.10.0; then 0.11.0 (282). 0.10.0 must not be built before this is on `main`.
+
+**The change.** `ManifestWayfindingItemSchema` takes an optional strict object `touch`: `idleSeconds`, 30 to 180, and `panelDiagonalMm`, 250 to 3000 or null, whole numbers, both required when the object is there. Absent means that touch is off. Nothing writes it: the app's settings, the routes, the push, the portal and the visitor's session are steps 4.2 to 4.4. The player reads it and ignores it.
+
+**What copies or compares the item field by field.** Three places in `packages/domain` do, and each would have lost the object with no error, since an optional field that is missing is no type error. So all three know it now:
+
+| Place | Without the change | Now |
+|---|---|---|
+| The planner (`playlist.ts`), from the app's row to the draft | A setting written by step 4.4 would not reach the draft | Copied when the row resolved to one; no row does today |
+| `buildManifest` (`manifest.ts`), from the draft to the manifest | It would not reach the manifest | Copied when it is there; no key is written when it is not, so an item without it has the same keys in the same order as before |
+| `firstDraftManifestDifference` (`push.ts`) | Switching touch on or off, or changing the idle time, would show no changes waiting | A field of its own, `touch`, in the comparison |
+
+The player's `MapScreens` names the settings that decide what is drawn and leaves `touch` out on purpose: the screen is the same.
+
+**The pins.** `writes-2-reads-1-2-3/` holds this schema, so it was written again, on purpose. It belongs to no release that shipped (0.9.0's folder is `writes-2-reads-1-2/`, unchanged). Compared as data with the folder on `main`: `records.txt` is equal once the property `touch` is taken out of the version 7 item in the active and in the staging record; `recordProbes.txt` is equal once the one new record, `v7touch`, is taken out of each; the other eight files did not change. The level stays 3 and its meaning is that of the first release that ships it.
+
+**Who could already hold version 7.** Production is not deployed. The released device players store versions 1 to 6. The test site's browser player was deployed after pull request 270 and reads version 7: what it stored has no `touch` and stays right, and a tab left open there would refuse a manifest that has one until it is reloaded. Nothing writes one.
+
+**Tests.** The object's bounds and near misses, and an item given back byte for byte with it and without it (`manifest-v7.test.ts`); the three places above (`wayfinding-screen.test.ts`); the device's and the browser's stores keep it over a restart (`file-state-store.test.ts`, `idb-store.contract.test.ts`); the same screen with it and without it, worked out once (`maps.test.ts`) and drawn in Chromium (`wayfinding-presenter.browser.test.ts`); and a stored manifest of versions 1 to 6 is read exactly as release 0.9.0 reads it, held against 0.9.0's own pins (`state-level.test.ts`). No migration, grant, residual, allow-list entry or dependency.
+
+**Not verified.** Nothing here ran on a device. The review of record is Fable's, with 0.11.0's (pull request 282), because this is the stored format.
+
+### 14.35 Phase 4, step 4.3: what a touch kiosk draws (2026-12-23)
+
+`packages/app-render` draws a visitor's session: Find, Route, the warning and the resting screen's invitation, from the plain views of step 4.2. The specification is `docs/wayfinding-kiosk-design.md` (pull request 283), sections 3, 7, 8.3, 8.4, 8.6 and 11.2. Nothing mounts it here: the player's part is step 4.2's.
+
+| File in `packages/app-render/src/` | What it holds |
+|---|---|
+| `wayfinding.ts` | The map's drawing, now shared, with a route's line, its end and its changes of level. The resting view is the same: 36 views gave the same elements and attributes before and after, and its present tests pass unchanged |
+| `wayfinding-kiosk-layout.ts` | Every figure of section 7 as a named constant, and the arithmetic; `wayfindingKioskFits` for conditions 4 and 5 of section 6.3 |
+| `wayfinding-kiosk-touch.ts` | Rules I1 to I7 on the drawing's own element |
+| `wayfinding-kiosk.ts` | `renderWayfindingKiosk`, with the interface of section 11.2 |
+
+**The sizes, drawn against calculated.** The layout holds at every panel of section 7.1, in portrait and landscape, with the widths of both device fonts.
+
+| | The note | As drawn |
+|---|---|---|
+| Controls with 19 mm keys | 246 mm, never over 255 | 246 mm; 260.5 mm on 43 in at 1920 px, where 44 px is 21.8 mm and is the larger rule |
+| The lift on a panel of 350 mm or more | 45 mm | 45 mm; 40 mm on that same panel, so that "Done" still ends 300 mm up |
+| Steps in the smallest box | Five lines | Five lines, one fewer in DejaVu Sans when "Done clears this route from the screen." takes two |
+| The code | About 70 mm | 73 to 79 mm with its white edge, because each module is a whole number of pixels |
+| 65 in at 1920 px | Not named | Refused: 44 px controls put "Done" over 300 mm |
+
+**What the note left open, and what was done.**
+
+- **The code never covers the map.** The map is drawn beside it or above it, whichever draws that building larger. On 15.6 inches in portrait that leaves the map about 110 mm wide on Route. On a large landscape panel the code goes above the controls.
+- **The link's code on Find** shows only where the map beside it is at least 75% of its size without.
+- **"That is as long as a name gets here.", "No place matches. Pick a group below." and "Keep typing to see fewer places."** each take the place of one row, since the note's heights have no line for them. A full box with no match says only the second.
+- **Level buttons** carry full names where all fit in one row, else short names; with more than two rows of short names, those nearest the level that is showing.
+- **On 15.6 inches a group's name in the box can be cut** beside "All groups" and "Done".
+
+**Tests.** Seam S5 (`wayfinding-kiosk.browser.test.ts`, 63 tests in Chromium): what the page is made of, hostile names, one own action for each finished touch and none for the rest, nothing left after a session, a change of size, faults, the sizes at 12 panels in two fonts, contrast. 14 faults were planted in the code one at a time, and each fails it. The layout has 27 unit tests. On the smallest panel the pictures showed a destination's name running off the map in DejaVu Sans; a session now moves such a name back in. S5 found two faults that the pictures had not shown: the route's line had no length when its movement was set, so it never moved; and in DejaVu Sans "Previous steps" wrapped over the steps.
+
+**Limits.** S5 names the device's fonts and falls back to Arial and Verdana, of about the same widths, on a computer without them. The map's own names are placed by an estimate of their width; in DejaVu Sans a few touch each other, and on the resting view, which is unchanged, one can run past the map's edge. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+**Not verified.** Nothing ran on a real panel: a finger, glare, the angle of view and a phone reading the code are steps 4.5 and 4.8.
