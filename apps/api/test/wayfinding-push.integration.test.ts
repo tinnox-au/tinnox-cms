@@ -326,6 +326,52 @@ describe('pushing a map to a screen', () => {
     expect(await mapRows(body.publicationId)).toEqual([]);
   });
 
+  // As built, and as for web pages (stage-c-web-pages.md section 3.6): a push never asks which
+  // build a screen runs. A player too old for a map reports `manifest_unsupported_version` and
+  // keeps its content. Michael decided on 23 December 2026 that it stays so (section 14.26 of
+  // the plan).
+  it('plans and pushes a map alike to a screen with an old build, a current build and none reported', async () => {
+    const builds = [
+      null,
+      'player-web/0.9.0',
+      'player-web/0.10.0',
+      'player-device/0.10.0 r1',
+      'player-device/0.11.0 r2',
+    ];
+    for (const [index, version] of builds.entries()) {
+      const label = version ?? 'none reported';
+      const screen = await screenWithMap(`Build ${index}`, campus);
+      if (version !== null) {
+        const player = await pairPlayer(t, alice, screen.displayId);
+        const beat = await fetch(`${t.url}${ROUTES.playerHeartbeat}`, {
+          method: 'POST',
+          headers: { ...player.headers, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            schemaVersion: 1,
+            seq: 1,
+            sentAt: new Date().toISOString(),
+            displayId: screen.displayId,
+            downloadedPublicationId: null,
+            activePublicationId: null,
+            activeItemIndex: null,
+            playerState: 'idle',
+            staging: null,
+            errors: [],
+            player: { version, storagePersisted: null, online: true },
+          }),
+        });
+        expect(beat.status, label).toBe(200);
+      }
+      expect(await planOf(screen.displayId), label).toMatchObject({
+        state: 'never_pushed',
+        issues: [],
+      });
+      const pushed = PushResponseSchema.parse(await (await push(alice, [screen.displayId])).json());
+      expect(pushed.results, label).toMatchObject([{ outcome: 'published' }]);
+      expect(await planOf(screen.displayId), label).toMatchObject({ state: 'up_to_date' });
+    }
+  });
+
   it('[B28.2] refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on', async () => {
     const screen = await screenWithMap('Gated', campus);
     await switchWayfinding(org, false);

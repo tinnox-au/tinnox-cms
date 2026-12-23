@@ -443,7 +443,7 @@ CMS-142 (the Directory plan, section 11, decided by Michael on 2026-12-22). A di
 
 **Before a switch-on**, every line, in this order:
 
-1. Every screen of the environment that is to show a directory runs a player release that reads manifest version 7. Until wayfinding step 3.3 ships, no release does, so the switch stays off on every server.
+1. Every screen of the environment that is to show a directory runs a player release that reads manifest version 7. That is 0.10.0 for a Chrome-tab player and 0.11.0 for a Linux device; until its screens run them, an environment's switch stays off.
 2. Set `DIRECTORY_APPS_ENABLED=true` among the environment's API parameters and release. The release log says "directories are switched on for this environment".
 3. Check that the portal's Create app dialog offers Directory (the session reports `features.directory`).
 
