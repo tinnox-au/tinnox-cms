@@ -360,6 +360,17 @@ const WRITES: readonly Write[] = [
     endpoint: 'revokeWayfindingLink',
     send: click('Revoke link'),
   },
+  // ---- closures of a wayfinding map (step 5.2) ----
+  {
+    scan: 'close part of a wayfinding map dialog, what it cuts off',
+    endpoint: 'createWayfindingClosure',
+    send: click('Close it'),
+  },
+  {
+    scan: 'end wayfinding closure dialog',
+    endpoint: 'clearWayfindingClosure',
+    send: click('End now'),
+  },
   // ---- Wayfinding apps (CMS-117) ----
   {
     scan: 'add wayfinding app dialog',
@@ -516,6 +527,8 @@ export const DIALOG_STATE_SCAN_NAMES: readonly string[] = DIALOG_STATE_SCANS.fla
 export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'wayfinding map details dialog, public title read-only':
     'The details dialog for a reader who may not change the public title: the same write, scanned in its states as "wayfinding map details dialog".',
+  'close part of a wayfinding map dialog':
+    'The form before anything is chosen: the write is scanned in its states as "close part of a wayfinding map dialog, what it cuts off".',
   'wayfinding import dialog, faults listed':
     'The browser’s faults, before any write: the import is scanned in its states as "wayfinding import dialog".',
   'wayfinding publish dialog, preview read from the server':

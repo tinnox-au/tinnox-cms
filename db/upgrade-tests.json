@@ -138,6 +138,11 @@
       "file": "0031_directory_app.sql",
       "test": "packages/db/test/migration-0031.integration.test.ts",
       "reason": "It changes no existing row and no grant: it replaces app_type_known with a list that keeps every earlier app type and adds directory, replaces app_settings_shape with one that keeps the object test for every row and the 4,096 bytes for every type but directory, and adds app_directory_settings_size, which holds a directory to 32,768 bytes. The test upgrades a database at 0030 seeded by every level, with an app of each earlier type added whose settings are exactly 4,096 bytes, checks that no app changed and that the three checks are validated, then judges as the runtime role what each type's settings may weigh, on insert and on edit, and that the largest directory the contract takes (DIRECTORY_SETTINGS_MAX_BYTES of JSON text, in the form jsonb stores least well) fits the database's limit."
+    },
+    {
+      "file": "0032_wayfinding_closures.sql",
+      "test": "packages/db/test/migration-0032.integration.test.ts",
+      "reason": "It changes no existing row, column, constraint, index or function: it grants tinnox_app INSERT on eight columns of wayfinding_closure and UPDATE on the clearing pair. The test upgrades a database at 0031 seeded by every level (a closure in force and a cleared one among them), shows that the level refuses both writes, checks that no closure changed and that the grants are exactly those ten, and then judges as the runtime role what it can write and still cannot: a closure born cleared, any other column of one that exists, a cleared one again, another organisation's, and a deletion."
     }
   ]
 }

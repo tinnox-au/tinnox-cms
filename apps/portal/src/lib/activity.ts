@@ -285,6 +285,17 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Revoking a wayfinding map link',
     icon: 'other',
   },
+  // Step 5.2: what is closed and what that cuts off, as counts; never which path or place.
+  'wayfinding.closure_add': {
+    done: 'Part of a wayfinding map closed',
+    attempt: 'Closing part of a wayfinding map',
+    icon: 'other',
+  },
+  'wayfinding.closure_clear': {
+    done: 'Wayfinding map closure ended',
+    attempt: 'Ending a wayfinding map closure',
+    icon: 'other',
+  },
   // CMS-18: TINNOX's staff tool switches a feature (web pages) on or off for the organisation.
   'org.feature_set': {
     done: 'TINNOX switched a feature on or off for the organisation',
@@ -466,6 +477,19 @@ function fallbackText(event: AuditEventDto): string {
   if (event.result === 'failure') return `${text} (failed)`;
   if (event.result === 'denied') return `${text} (refused)`;
   return text;
+}
+
+/** What a closure closes, in counts: "2 paths and 1 lift, stairs or door"; null when it says neither. */
+function closedParts(event: AuditEventDto): string | null {
+  const count = (key: string, one: string, many: string): string[] => {
+    const n = countOf(detailValue(event, key));
+    return n === null || n === 0 ? [] : [`${String(n)} ${n === 1 ? one : many}`];
+  };
+  const words = [
+    ...count('connectors', 'lift, stairs or door', 'lifts, stairs or doors'),
+    ...count('paths', 'path', 'paths'),
+  ];
+  return words.length === 0 ? null : words.join(' and ');
 }
 
 /** The screen an event is about when the event's own object is something else. */
@@ -656,6 +680,22 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
             : 'Wayfinding map published in place of the version before, confirmed as public and safe to follow';
       }
       break;
+    case 'wayfinding.closure_add': {
+      const parts = closedParts(event);
+      if (parts !== null) done = `Part of a wayfinding map closed: ${parts}`;
+      // The member was told that places can no longer be reached, and closed anyway (T29).
+      if (detailValue(event, 'confirmed') === true) done += ', confirmed as cutting places off';
+      break;
+    }
+    case 'wayfinding.closure_clear': {
+      const parts = closedParts(event);
+      done =
+        detailValue(event, 'inForce') === false
+          ? 'Wayfinding map closure called off before it began'
+          : 'Wayfinding map closure ended early';
+      if (parts !== null) done += `: ${parts}`;
+      break;
+    }
     case 'wayfinding.link_create':
       if (detailValue(event, 'hasStart') === true) done += ' with a starting place';
       break;

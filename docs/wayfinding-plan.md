@@ -271,7 +271,7 @@ All tables have `org_id`, forced row-level security, the tenant policy and compo
 | `wayfinding_map` | Name, public title (shown to visitors), optional site, the published version shown now | Members (`map.write`), the publish route |
 | `wayfinding_map_version` | The document, kept as the exact bytes of its JSON text and not as JSONB, so that the database works out its SHA-256 and size itself and they are of the bytes a phone or a player gets, the checker's version, warning codes (no names), who imported it and when; set once on publish: the public document, its SHA-256, who published it, when, and their confirmation | Insert-only; a trigger allows the publish columns to be set once and nothing else to change |
 | `wayfinding_link` | Label (for example "Gate 3 screen"), optional starting place by reference, the token's SHA-256 (for the lookup), the token itself (section 7.3, item 4), who made it, revoked at and by | Members (`map.link`) |
-| `wayfinding_closure` | Path and connector references (an area has no column: phase 5 turns an area into the paths inside it, or adds the column); a reason from a closed list (works, cleaning, event, hazard, lift out of service), never free text; start and end; who | Members (`map.write`), from phase 5; until then the API only reads it |
+| `wayfinding_closure` | Path and connector references (an area has no column, and none was added: a member closes the paths themselves, section 14.42); a reason from a closed list (works, cleaning, event, hazard, lift out of service), never free text; start and end; who | Members (`map.write`), since migration 0032: a row is added, and only its clearing pair is ever changed |
 | `wayfinding_link_day` (W8, b) | Opens per link per day | A job, from the counts the public route keeps in memory (section 6.3) |
 
 - The switch of W16 is `organization.wayfinding_enabled`, false until TINNOX staff set it. Switching it off also stops the organisation's public links at once, because the lookup of section 6.3 finds no link of an organisation that is switched off; switching it on again brings them back. (A web page on a screen differs: a screen keeps its page until the next push.)
@@ -285,7 +285,7 @@ All tables have `org_id`, forced row-level security, the tenant policy and compo
 - **Import:** pick files (format 1 or 2 GeoJSON, or an IMDF ZIP); the browser runs the checker and lists faults with file, feature, point and what to do (stage 1A's list); with none, the draft is sent.
 - **Publish** (`map.publish`, W4): shows the public part (what visitors will see), the reachability report and the warnings, then asks the member to confirm "This map shows only what visitors should see, and its routes are safe to follow." The confirmation is a field of the audit row. The publish names the version it replaces and answers 409 `stale` when another publish came first, as the playlist, schedule and layout saves do (D24). A publish never changes a screen by itself (DEC-33): the portal shows how many screens show an older version and offers the push.
 - **Links** (`map.link`): create with a label and an optional starting place; show the address, the QR code and a printable sheet (with the short host written under the code); revoke; replace. A screen keeps the code it was pushed with, so revoking a link that screens still show first says how many, and "replace" makes the new link, offers the push of those screens, and revokes the old link once they are pushed; a revocation for a leak can still be done at once, leaving those screens with a dead code until the push.
-- **Places and closures** (phase 5): edit a place's name, kind, code, opening hours and audience; move it; add a closure with a start and end; all as drafts that publish like a version, except closures, which act at once. Because they bypass the publish confirmation, closures carry no text of their own, only a reason from a closed list.
+- **Places and closures** (phase 5): edit a place's name, kind, code, opening hours and audience; move it; add a closure with a start and end; all as drafts that publish like a version, except closures, which act at once. Because they bypass the publish confirmation, closures carry no text of their own, only a reason from a closed list. As built (section 14.42), the portal says what a closure cuts off before it is saved, and one that cuts places off is confirmed.
 - **Export** (phase 5) holds hidden features too, so it needs `map.write`, not the reading key.
 - **New keys** (`packages/contracts/src/session.ts:21`): `map.write` (Editor and up), `map.publish` (Admin and up, W4), `map.link` (Editor and up). Reading maps needs `org.read`, which every member has. Every new route is in `ROUTE_PERMISSIONS` and the roles matrix.
 
@@ -517,7 +517,7 @@ Gate: on a kiosk, a person who has never seen it finds a room and takes the rout
 | Step | What | Build | Review | Size |
 |---|---|---|---|---|
 | 5.1 | Place editing (name, kind, code, hours, audience, position) as drafts | Opus | Opus | L |
-| 5.2 | Closures with start and end, acting at once on the phone. A screen or a kiosk holds the map it was pushed, so a closure reaches it at the next push, which the portal offers with the closure; whether a kiosk also fetches the active closures between pushes, so that it never draws a route through a closed path, is decided in this step | Opus | Fable: it changes public output with no publish | M |
+| 5.2 | Closures with start and end, acting at once on the phone. A screen or a kiosk holds the map it was pushed, and a push carries no closure either, so a screen knows none (corrected 2026-12-23: this row said the next push brings it); whether a push carries them or a kiosk fetches them, so that it never draws a route through a closed path, is put to Michael in section 14.42 | Opus | Fable: it changes public output with no publish | M |
 | 5.3 | Version history and rollback (publishing an earlier version again) | Sonnet | Opus | S |
 | 5.4 | Export to IMDF and GeoJSON | Sonnet | Opus | S |
 | 5.5 | AED and emergency places shown first in the directory and on the map (Monash row 19) | Sonnet | Opus | S |
@@ -1453,3 +1453,45 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 **Not verified.** Nothing here ran on a device.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and was checked by the directing session, by reading, at 79bbc35b: no finding.
+
+### 14.42 Phase 5, step 5.2: closures (2026-12-23)
+
+**Built** (Opus 5.6, to the directing session's brief). A member with `map.write` closes paths, lifts, stairs or doors of the published map for a time. A phone that opens the map from then on is routed round them, with no publish, and by them again once the closure ends or is ended. No new table, `sec.*` function, check, residual, allow-list entry, `// shortcut:` or dependency.
+
+- **Migration 0032** gives `tinnox_app` two grants on `wayfinding_closure` and nothing else: `INSERT` of the organisation, the map, the two lists of references, the reason, the start, the end and who made it; `UPDATE` of `cleared_at` and `cleared_by`. So the id and the creation time stay the database's, a new row cannot arrive already cleared, and nothing of a closure but its clearing ever changes. No `DELETE`.
+- **The routes** (`apps/api/src/routes/wayfinding-closures.ts`): list (`org.read`), add and end (`map.write`). The list gives what is in force, what is to come and what ended in the last 7 days (at most 50), and the places the organisation's screens stand at and its active links start at. An add names the version it was made from.
+- **What it cuts off** (`packages/domain/src/wayfinding-closure-effect.ts`): which public places could be reached before and cannot be with this closure and every other of the same time, on foot, step-free and by vehicle, from the entrances and gates, from the places of the screens and from those of the links. The API works it out itself, in the worker that checks imports, and refuses what cuts places off (409) until the request confirms it; the same when it cannot be worked out: no entrance on the map, or too much work.
+- **The portal**, on the map's page: a card with what is closed, to come and ended, and "End now" or "Call off". The dialog chooses by name ("Lift A (lift, Car park, Ground, Level 1 and Level 2)", "Path between Lift A and Bay B1-11 (Car park)") in a list or on a picture of the level, takes the reason, and the times in the zone of the map's site (this browser's for a map with no site). The first press, "Check what it does", says what is cut off; the second, "Close it", saves. A change in between asks for the check again.
+- **The phone** needed no change. It says "Some paths are closed for now (a lift out of service). Routes go around them.", and where no way is left "There is no step-free way between Main Gate and Alder Outfitters. Choose Walking to allow steps. Some paths are closed for now." A closure whose end comes while the page is open is dropped within a second.
+
+**Limits, proposed here** (`packages/contracts/src/wayfinding-closure.ts`): 1 to 200 references in a closure; 50 closures in force or to come per map, the number the open sends at most; 20 added a minute per account; at most 180 days long; a start at most 15 minutes ago and at most 180 days ahead.
+
+**Security.**
+
+- *Text on a public page:* a reference is looked up in the published public document and stored as that document writes it, so what is sent holds only references the visitor has already; a hidden path is refused like one that never was. The reason is a code. Nothing a member typed is stored.
+- *One account closing everything* (T29): the confirmation, an audit row with the actor and the counts of places cut off, and one action to undo, which any Editor has, also while the organisation is read-only or wayfinding is switched off.
+- *Races:* the write decides again under the map's lock. A version published since, or another closure of the same time added since, answers 409 `stale`; a deleted map 404; the 51st of a map 409; two that end one closure end it once, with one audit row. A closure ended since only means that less is cut off than was confirmed.
+- *Times* are instants, judged by the database's clock. The portal turns wall-clock times into instants in the named zone, and refuses a time that summer time skips.
+- *Size of the public answer:* 50 closures of 200 references of the usual length add about 670 KB before compression; a test holds it under 1 MiB.
+- Control B27.9, with four recorded mutations.
+
+**Choices the plan left open** (Michael may overrule each): vehicles are counted too, and the starting places of links count as places visitors set out from; an area cannot be closed as one, its paths can; the picture is a second way to choose and not the only one, and is hidden from a screen reader, which has the lists.
+
+**Limits to know.**
+
+- *Paths without a reference.* A map converted from format 1 or IMDF has none on its paths, so only its lifts, stairs, escalators and doors can be closed. The dialog says so and what to do.
+- *A page that is already open.* A closure added, or ended early, after a phone opened the map is unknown to that page until it is opened again; the same for one that was still to come. The portal says so.
+- *The confirmation is a yes, not a list.* When another member adds a closure between the check and the save, the request that already confirmed is judged with both and may cut off more than was read. The audit row has the true counts.
+- Closures are kept for good, as versions are (6.1), and no index serves the ended ones.
+
+**For Michael: screens and kiosks.** A screen holds the map it was pushed and knows no closure. Today's screens draw no route, but the directory gives a walking and a step-free time for each place, which a closure can make wrong; the code on the screen opens the phone's map, which knows it. The touch kiosk (steps 4.2 and 4.3) will draw routes, so there a closed path would be drawn as the way.
+
+| Option | Manifest and devices | Offline | Safety |
+|---|---|---|---|
+| (a) The portal says plainly that screens and kiosks do not know the closure, and to put up a sign. **Built in this step** | None | Nothing changes | A kiosk sends people to the closed place; only the sign stops them |
+| (b) A push carries the closures in force and to come in the manifest, and the player applies them by its own clock | A new field, so a new manifest version once 0.10.0 is out, and with it a new stored-state level: two device releases | Works, and an end that was known at the push is kept | Every closure and every early end needs a push of each screen (DEC-33). A forgotten push after the add leaves the closed path in use; after "End now" it sends people a long way round, which is the harmless side |
+| (c) The player fetches the closures of the map it shows, about once a minute | No new manifest version. A new device route under the device credential, closed to other organisations' maps, and one device release | Keeps the last answer and lets each closure end by its own time; a closure added while it is offline is unknown | Acts within a minute with no push. It changes what a screen shows without a push, which DEC-33 does not foresee, so it needs Michael's word |
+
+**Recommended:** (a) now, and (c) with the touch kiosk, before a kiosk that draws routes goes to a site; not (b), which costs more releases and still depends on somebody remembering to push.
+
+**Tests.** The effect and its bounds (`wayfinding-closure-effect.test.ts`) and the reach it rests on, held to the route finder's own answers by a property test; the contracts; the migration, with what each grant does not allow; the routes (12) and six races against a real database; the registers of roles, licence, audit failure and cross-organisation ids; the portal's card and dialogs, the held-save table and the accessibility scans; the phone's sentence; and end to end, an Editor closes Lift A, a phone is routed by Lift B, and by Lift A again after "End now" (`tests/e2e/27-wayfinding-journey.spec.ts`).

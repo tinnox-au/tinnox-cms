@@ -462,6 +462,13 @@ export const MAP_NO_LINKS: Guided = {
   otherwise: 'An editor makes links and prints their codes.',
 };
 
+/** A map with no closure in force, to come or lately ended (step 5.2). */
+export const MAP_NO_CLOSURES: Guided = {
+  fact: 'Nothing is closed on this map.',
+  action: 'While a path, a lift or a door cannot be used, close it here.',
+  otherwise: 'An editor closes a path, a lift or a door that cannot be used.',
+};
+
 /** Under a link's address, in the code dialog: who may stop the link (`map.link`, remove). */
 export const LINK_ADDRESS_KEY: Guided = {
   fact: 'Share the address only where the code may be seen.',

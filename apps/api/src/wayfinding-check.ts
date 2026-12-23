@@ -1,6 +1,6 @@
 /**
  * Runs the wayfinding checker off the API's event loop (CMS-116; docs/wayfinding-plan.md section
- * 7.3, item 6): each import and each publish checks its document in a worker thread of its own,
+ * 7.3, item 6): each import, publish and closure checks its document in a worker thread of its own,
  * with a time budget and a memory ceiling, before any transaction opens. The checker counts its
  * own work and stops at the format's limits (packages/domain/src/wayfinding-check-v2.ts, about
  * 0.6 s on a laptop at the worst), so the budget is a second fence, not the first.
@@ -14,12 +14,18 @@
 import { Worker } from 'node:worker_threads';
 import { HttpError } from './errors.ts';
 import { createInFlightLimit } from './in-flight.ts';
-import type { WayfindingImportResult, WayfindingPublishResult } from './wayfinding-documents.ts';
+import type {
+  WayfindingClosureCheck,
+  WayfindingClosureResult,
+  WayfindingImportResult,
+  WayfindingPublishResult,
+} from './wayfinding-documents.ts';
 
 /** One job of the worker: the text it reads and what it does with it. */
 export type WayfindingCheckJob =
   | { readonly kind: 'import'; readonly text: string }
-  | { readonly kind: 'publish'; readonly text: string };
+  | { readonly kind: 'publish'; readonly text: string }
+  | { readonly kind: 'closure'; readonly text: string; readonly check: WayfindingClosureCheck };
 
 /** How long one check may take before its worker is ended. */
 export const CHECK_TIME_BUDGET_MS = 20_000;
@@ -108,4 +114,17 @@ export async function derivePublicInWorker(
   text: string,
 ): Promise<WayfindingPublishResult> {
   return (await check(orgId, { kind: 'publish', text })) as WayfindingPublishResult;
+}
+
+/** Finds what a closure names in a public document, and what it cuts off, in a worker. */
+export async function checkClosureInWorker(
+  orgId: string,
+  text: string,
+  closure: WayfindingClosureCheck,
+): Promise<WayfindingClosureResult> {
+  return (await check(orgId, {
+    kind: 'closure',
+    text,
+    check: closure,
+  })) as WayfindingClosureResult;
 }

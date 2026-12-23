@@ -31,6 +31,7 @@ import { z } from 'zod';
 import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
 import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-support.ts';
+import { wayfindingClosure } from '../features/wayfinding/wayfinding.test-support.ts';
 import { app, ID, webPage, wayfindingApp } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
 
@@ -1277,6 +1278,40 @@ describe('endpoints: emergency messages (CMS-14, the routes of build step 3)', (
     const { api } = await harness({ ...good, message: { ...good.message, showingCount: 3 } });
     const error = await rejection(api.getEmergencyMessage(MESSAGE_ID));
     expect(error.code).toBe('invalid_response');
+  });
+});
+
+describe('endpoints: closures of a wayfinding map (step 5.2)', () => {
+  const closure = wayfindingClosure(1);
+  const { mapId } = closure;
+
+  it('lists with GET, adds with POST under the map, ends with POST under the closure', async () => {
+    const answer = { items: [closure], startRefs: ['kiosk'] };
+    const listed = await harness(answer);
+    expect(await listed.api.listWayfindingClosures(mapId)).toEqual(answer);
+    expect(listed.last().method).toBe('GET');
+    expect(listed.last().path).toBe(`/api/wayfinding/maps/${mapId}/closures`);
+
+    const body = {
+      versionId: ID(4),
+      pathRefs: ['west'],
+      connectorRefs: [],
+      reason: 'works' as const,
+      startsAt: null,
+      endsAt: closure.endsAt,
+      confirmsCutOff: false,
+    };
+    const added = await harness(closure, 201);
+    expect(await added.api.createWayfindingClosure(mapId, body)).toEqual(closure);
+    expect(added.last().method).toBe('POST');
+    expect(added.last().path).toBe(`/api/wayfinding/maps/${mapId}/closures`);
+    expect(added.last().body).toEqual(body);
+    expect(added.last().headers[HEADERS.csrf]).toBe(CSRF);
+
+    const ended = await harness(closure);
+    await ended.api.clearWayfindingClosure(closure.id);
+    expect(ended.last().method).toBe('POST');
+    expect(ended.last().path).toBe(`/api/wayfinding/closures/${closure.id}/clear`);
   });
 });
 

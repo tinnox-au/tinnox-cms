@@ -41,6 +41,7 @@ import {
   switchWayfinding,
   switchWebPages,
   versionOf,
+  wayfindingClosureBody,
   wayfindingTestMap,
   type AnsweredErrorCode,
   type Operator,
@@ -88,6 +89,8 @@ describe('organisation isolation through the API', () => {
     wayfindingMapId: string;
     wayfindingVersionId: string;
     wayfindingLinkId: string;
+    /** A closure in force on that map (step 5.2). */
+    wayfindingClosureId: string;
     /** A Wayfinding app (CMS-117) on that map, standing at its public place `entry`. */
     wayfindingAppId: string;
     player: PairedPlayer;
@@ -240,6 +243,12 @@ describe('organisation isolation through the API', () => {
         json: { label: 'Isolation link', startRef: null },
       }),
     );
+    const wayfindingClosureId = await created(
+      await operator.fetch(`/api/wayfinding/maps/${wayfindingMapId}/closures`, {
+        method: 'POST',
+        json: wayfindingClosureBody(wayfindingVersionId),
+      }),
+    );
     const wayfindingAppId = await created(
       await operator.fetch('/api/wayfinding/apps', {
         method: 'POST',
@@ -274,6 +283,7 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId,
       wayfindingVersionId,
       wayfindingLinkId,
+      wayfindingClosureId,
       wayfindingAppId,
       player,
     };
@@ -1088,6 +1098,7 @@ describe('organisation isolation through the API', () => {
       readonly wayfindingMapId: string;
       readonly wayfindingVersionId: string;
       readonly wayfindingLinkId: string;
+      readonly wayfindingClosureId: string;
       readonly wayfindingAppId: string;
     }
     // A 400 says only that something in the body was refused: the details it must carry prove the
@@ -1142,6 +1153,7 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId: a.wayfindingMapId,
       wayfindingVersionId: a.wayfindingVersionId,
       wayfindingLinkId: a.wayfindingLinkId,
+      wayfindingClosureId: a.wayfindingClosureId,
       wayfindingAppId: a.wayfindingAppId,
     };
     const unknown = Object.fromEntries(
@@ -1522,6 +1534,42 @@ describe('organisation isolation through the API', () => {
         notFound(
           (x) => as('POST', `/api/wayfinding/links/${x.wayfindingLinkId}/revoke`),
           NOT_FOUND('The link'),
+        ),
+      ),
+      'GET /api/wayfinding/maps/:id/closures': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/closures`),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'POST /api/wayfinding/maps/:id/closures': probes(
+        notFound(
+          (x) =>
+            as(
+              'POST',
+              `/api/wayfinding/maps/${x.wayfindingMapId}/closures`,
+              wayfindingClosureBody(x.wayfindingVersionId),
+            ),
+          NOT_FOUND('The map'),
+        ),
+        // On B's own map, a version of A's is compared with the published one and never looked
+        // up, so it is stale exactly as a version never issued is.
+        [
+          'stale',
+          (x) =>
+            as(
+              'POST',
+              `/api/wayfinding/maps/${b.wayfindingMapId}/closures`,
+              wayfindingClosureBody(x.wayfindingVersionId),
+            ),
+          undefined,
+          'The map or its closures changed after this page was loaded. Load the map again and check what is closed.',
+        ],
+      ),
+      'POST /api/wayfinding/closures/:id/clear': probes(
+        notFound(
+          (x) => as('POST', `/api/wayfinding/closures/${x.wayfindingClosureId}/clear`),
+          NOT_FOUND('The closure'),
         ),
       ),
 
@@ -2206,6 +2254,12 @@ describe('organisation isolation through the API', () => {
       await alice.fetch(`/api/wayfinding/maps/${a.wayfindingMapId}/links`)
     ).json()) as { items: { revokedAt: string | null }[] };
     expect(aLinks.items.map((link) => link.revokedAt)).toEqual([null]);
+    const aClosures = (await (
+      await alice.fetch(`/api/wayfinding/maps/${a.wayfindingMapId}/closures`)
+    ).json()) as { items: { id: string; state: string }[] };
+    expect(aClosures.items.map(({ id, state }) => [id, state])).toEqual([
+      [a.wayfindingClosureId, 'current'],
+    ]);
     // B's clear of A's message cleared nothing, and none of B's triggers reached A.
     expect(await (await alice.fetch('/api/emergency-messages')).json()).toMatchObject({
       active: [{ id: a.emergencyId, status: 'active' }],
@@ -2289,20 +2343,14 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
-    // No route writes a closure yet, and tinnox_app may not write one at all (0027); a day of
-    // opens is written by the public open, which map-open.test.ts drives. One of each on each
-    // organisation's own map and link, written as the migrator inside the organisation.
+    // A day of opens is written by the public open, which map-open.test.ts drives: one on each
+    // organisation's own link, written as the migrator inside the organisation. Its closure is
+    // the one its world made through the route.
     for (const [org, world] of [
       [orgA, a],
       [orgB, b],
     ] as const) {
       await asMigratorIn(org.orgId, async (migrator) => {
-        await migrator.query(
-          `INSERT INTO wayfinding_closure
-             (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
-           VALUES ($1, $2, '{p-1}', '{}', 'works', now(), now() + interval '1 day', $3)`,
-          [org.orgId, world.wayfindingMapId, org.membershipId],
-        );
         await migrator.query(
           `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
            VALUES ($1, current_date, $2, 1)`,

@@ -6,7 +6,12 @@
 import { WAYFINDING_IMPORT_MAX_DEPTH } from '@tinnox/contracts';
 import { WAYFINDING_V2_CHECKER_VERSION } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
-import { checkImportText, derivePublicText, jsonDepth } from './wayfinding-documents.ts';
+import {
+  checkClosureText,
+  checkImportText,
+  derivePublicText,
+  jsonDepth,
+} from './wayfinding-documents.ts';
 import { wayfindingTestMap } from '../test/support.ts';
 
 describe('jsonDepth', () => {
@@ -64,5 +69,46 @@ describe('derivePublicText', () => {
 
   it('refuses a stored document the checker no longer passes', () => {
     expect(derivePublicText('{"format":2}').ok).toBe(false);
+  });
+});
+
+describe('checkClosureText', () => {
+  const published = (): string => {
+    const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
+    if (!imported.ok) throw new Error('the test map is a checked map');
+    const derived = derivePublicText(imported.document);
+    if (!derived.ok) throw new Error('the test map has a public part');
+    return derived.publicDocument;
+  };
+  const closure = { startRefs: [], alsoClosed: { paths: [], connectors: [] } };
+
+  it('gives the references as the public document writes them, and what they cut off', () => {
+    const result = checkClosureText(published(), {
+      ...closure,
+      pathRefs: ['CORRIDOR'],
+      connectorRefs: [],
+    });
+    expect(result).toMatchObject({ ok: true, pathRefs: ['corridor'], connectorRefs: [] });
+    if (!result.ok || result.effect === null) throw new Error('the test map has an entrance');
+    expect(result.effect.losses[0]).toMatchObject({ profile: 'walk', cutOff: ['desk'] });
+  });
+
+  it('[B27.9] refuses a hidden path like one that never was, by its place in the request', () => {
+    expect(
+      checkClosureText(published(), {
+        ...closure,
+        pathRefs: ['corridor', 'store-way', 'never-drawn'],
+        connectorRefs: ['no-lift'],
+      }),
+    ).toEqual({ ok: false, reason: 'not_on_map', paths: [1, 2], connectors: [0] });
+  });
+
+  it('refuses a stored document the checker no longer passes', () => {
+    const refused = checkClosureText('{"format":2}', {
+      ...closure,
+      pathRefs: ['corridor'],
+      connectorRefs: [],
+    });
+    expect(refused).toMatchObject({ ok: false, reason: 'faults' });
   });
 });

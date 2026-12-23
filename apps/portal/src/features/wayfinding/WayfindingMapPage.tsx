@@ -61,6 +61,7 @@ import { CreateLinkDialog } from './CreateLinkDialog.tsx';
 import { DeleteMapDialog } from './DeleteMapDialog.tsx';
 import { ImportMapDialog } from './ImportMapDialog.tsx';
 import { LinkCodeDialog } from './LinkCodeDialog.tsx';
+import { MapClosures } from './MapClosures.tsx';
 import { MapScreensNotice } from './MapScreensNotice.tsx';
 import { MapDetailsDialog } from './MapDetailsDialog.tsx';
 import { PublishMapDialog, type PublishTarget } from './PublishMapDialog.tsx';
@@ -562,6 +563,8 @@ export function WayfindingMapPage() {
             </p>
           )}
         </Card>
+
+        <MapClosures map={map} sites={sites.state} onReread={reload} />
       </div>
 
       <MapDetailsDialog

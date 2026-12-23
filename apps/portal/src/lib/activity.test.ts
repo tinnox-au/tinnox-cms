@@ -177,6 +177,27 @@ describe('describeActivity', () => {
     expect(link({ action: 'wayfinding.link_revoke', detail: { mapId: MAP } })).toBe(
       'Wayfinding map link revoked',
     );
+    const closure = (change: Partial<AuditEventDto>) =>
+      describeActivity(event({ objectType: 'wayfinding_closure', objectId: ID(6), ...change }))
+        .text;
+    const counts = { mapId: MAP, paths: 2, connectors: 1 };
+    expect(
+      closure({ action: 'wayfinding.closure_add', detail: { ...counts, confirmed: true } }),
+    ).toBe(
+      'Part of a wayfinding map closed: 1 lift, stairs or door and 2 paths, confirmed as cutting places off',
+    );
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, connectors: 0, confirmed: false },
+      }),
+    ).toBe('Part of a wayfinding map closed: 2 paths');
+    expect(
+      closure({ action: 'wayfinding.closure_clear', detail: { ...counts, inForce: true } }),
+    ).toBe('Wayfinding map closure ended early: 1 lift, stairs or door and 2 paths');
+    expect(
+      closure({ action: 'wayfinding.closure_clear', detail: { ...counts, inForce: false } }),
+    ).toBe('Wayfinding map closure called off before it began: 1 lift, stairs or door and 2 paths');
     // No map has a name or a page in the activity: the rows hold ids only.
     expect(text({ action: 'wayfinding.map_create', detail: { siteId: null } }).subject).toBeNull();
   });

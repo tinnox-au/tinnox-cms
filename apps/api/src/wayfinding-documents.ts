@@ -9,6 +9,8 @@
  *   codes of the warnings (never their text, which names places).
  * - The publish: the stored document is checked again (a checked map is made only by the
  *   checker) and its public part derived from it, as JSON text. Never at an open.
+ * - The closure (step 5.2): what a member closes is looked up in the stored public document, and
+ *   the route finder says what it cuts off.
  *
  * Nothing here logs, and no result carries the text it was given.
  */
@@ -21,9 +23,12 @@ import {
   wayfindingRefKey,
 } from '@tinnox/contracts';
 import {
+  buildWayfindingGraphV2,
   checkWayfindingMapV2,
   deriveWayfindingPublicMap,
   WAYFINDING_V2_CHECKER_VERSION,
+  wayfindingClosureEffect,
+  type WayfindingClosureEffect,
   type WayfindingFaultV2,
 } from '@tinnox/domain';
 
@@ -169,4 +174,84 @@ export function derivePublicText(text: string): WayfindingPublishResult {
     wayfindingRefKey(place.properties.ref),
   );
   return { ok: true, publicDocument, publicPlaceKeys };
+}
+
+/** What a closure's check is asked, besides the published public document. */
+export interface WayfindingClosureCheck {
+  readonly pathRefs: readonly string[];
+  readonly connectorRefs: readonly string[];
+  /** The places besides the entrances that visitors set out from. */
+  readonly startRefs: readonly string[];
+  /** Everything else closed at any time of the new closure. */
+  readonly alsoClosed: {
+    readonly paths: readonly string[];
+    readonly connectors: readonly string[];
+  };
+}
+
+export type WayfindingClosureResult =
+  | {
+      readonly ok: true;
+      /** The references as the document writes them: what the row keeps and visitors get. */
+      readonly pathRefs: readonly string[];
+      readonly connectorRefs: readonly string[];
+      readonly effect: WayfindingClosureEffect | null;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: 'not_on_map';
+      /** Positions in the lists asked about of what the public document lacks. */
+      readonly paths: readonly number[];
+      readonly connectors: readonly number[];
+    }
+  | WayfindingDocumentRefusal;
+
+/**
+ * Finds what a closure names in the public document `text`, compared by key, and works out what
+ * it cuts off with everything else closed meanwhile. A reference the public document lacks is
+ * refused, a hidden one like one that never was: a closure is sent to visitors as it is stored,
+ * so it may hold nothing but references they already have.
+ */
+export function checkClosureText(
+  text: string,
+  closure: WayfindingClosureCheck,
+): WayfindingClosureResult {
+  const parsed = parseText(text);
+  if (!parsed.ok) return parsed;
+  const result = checkWayfindingMapV2(parsed.value);
+  if (!result.ok) return { ok: false, reason: 'faults', faults: faultsOf(result.faults) };
+  const { paths, connectors } = result.checked.map;
+  const find = (
+    asked: readonly string[],
+    features: readonly { readonly properties: { readonly ref: string | null } }[],
+  ) => {
+    const byKey = new Map<string, string>();
+    for (const { properties } of features) {
+      if (properties.ref !== null) byKey.set(wayfindingRefKey(properties.ref), properties.ref);
+    }
+    const refs = asked.map((ref) => byKey.get(wayfindingRefKey(ref)));
+    return {
+      refs: refs.filter((ref) => ref !== undefined),
+      missing: refs.flatMap((ref, index) => (ref === undefined ? [index] : [])),
+    };
+  };
+  const path = find(closure.pathRefs, paths.features);
+  const connector = find(closure.connectorRefs, connectors.features);
+  if (path.missing.length + connector.missing.length > 0) {
+    return {
+      ok: false,
+      reason: 'not_on_map',
+      paths: path.missing,
+      connectors: connector.missing,
+    };
+  }
+  return {
+    ok: true,
+    pathRefs: path.refs,
+    connectorRefs: connector.refs,
+    effect: wayfindingClosureEffect(buildWayfindingGraphV2(result.checked), closure.startRefs, {
+      paths: [...path.refs, ...closure.alsoClosed.paths],
+      connectors: [...connector.refs, ...closure.alsoClosed.connectors],
+    }),
+  };
 }

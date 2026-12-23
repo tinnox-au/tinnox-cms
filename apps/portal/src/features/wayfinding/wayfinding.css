@@ -310,3 +310,104 @@
   margin: var(--s-1) 0;
   padding-inline-start: var(--s-5);
 }
+
+/* ---------- Closures (step 5.2): the list, the choice of what to close and its picture ---------- */
+
+.tx-wf-closure-names {
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+.tx-wf-closure-group {
+  display: grid;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tx-wf-closure-group legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+/* A long list scrolls by itself, so the picture and the times stay near. */
+.tx-wf-closure-list {
+  display: grid;
+  /* A name on two lines keeps its height: a checkbox alone would let its row shrink to 24px. */
+  grid-auto-rows: max-content;
+  gap: var(--s-1);
+  /* Ends within a row, which shows that there are more. */
+  max-block-size: 236px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.tx-wf-closure-picture {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 360px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.tx-wf-closure-picture__floor {
+  fill: var(--surface-2);
+  stroke: var(--line-strong);
+}
+
+.tx-wf-closure-picture__room {
+  fill: var(--surface);
+  stroke: var(--line);
+}
+
+.tx-wf-closure-picture__path {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+  cursor: pointer;
+}
+
+.tx-wf-closure-picture__path--fixed {
+  stroke-width: 1.5;
+  cursor: default;
+}
+
+/* What is chosen differs by its dashes and its width too, not by colour alone. */
+.tx-wf-closure-picture__path--chosen {
+  stroke: var(--danger);
+  stroke-dasharray: 8 7;
+  stroke-width: 6;
+}
+
+/* A wide invisible stroke over each line, so a finger or a mouse can hit it. */
+.tx-wf-closure-picture__reach {
+  stroke: transparent;
+  stroke-dasharray: none;
+  stroke-width: 18;
+}
+
+.tx-wf-closure-picture__connector {
+  fill: var(--surface);
+  stroke: var(--ink-2);
+  stroke-width: 2;
+  cursor: pointer;
+}
+
+.tx-wf-closure-picture__connector--chosen {
+  fill: var(--danger);
+  stroke: var(--danger);
+  stroke-width: 5;
+}
+
+.tx-wf-closure-picture__place {
+  fill: var(--ink);
+  font-size: 11px;
+  pointer-events: none;
+}

@@ -8,7 +8,7 @@ import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
 import type { TagScope } from './tag.ts';
 import type { WayfindingMapField } from './wayfinding-operator.ts';
-import type { WayfindingPublishConfirmation } from './wayfinding-map.ts';
+import type { WayfindingClosureReason, WayfindingPublishConfirmation } from './wayfinding-map.ts';
 import type { WayfindingAppType } from './wayfinding-screen.ts';
 import type { WebAppType, WebPageField } from './web-page.ts';
 
@@ -84,6 +84,8 @@ export const AUDIT_ACTIONS = [
   'wayfinding.withdraw',
   'wayfinding.link_create',
   'wayfinding.link_revoke',
+  'wayfinding.closure_add',
+  'wayfinding.closure_clear',
   'org.feature_set',
   'org.licence_grant',
   'org.licence_end',
@@ -867,6 +869,43 @@ export interface AuditEventShapes {
     readonly actorType: 'operator';
     readonly objectType: 'wayfinding_link';
     readonly detail: { readonly mapId: string };
+  };
+  /**
+   * A closure of paths and connectors of the published map (step 5.2, threat T29): how many it
+   * names, never which; why, from the closed list; when; and what the route finder said it cuts
+   * off, with every other closure of that time: the public places reached from no entrance,
+   * screen or link start any more, for each way of travelling (null when it could not say).
+   * `confirmed`: the member was told and closed anyway. Its refusals write no row.
+   */
+  'wayfinding.closure_add': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_closure';
+    readonly detail: {
+      readonly mapId: string;
+      readonly versionId: string;
+      readonly paths: number;
+      readonly connectors: number;
+      readonly reason: WayfindingClosureReason;
+      readonly startsAt: string;
+      readonly endsAt: string;
+      readonly cutOff: {
+        readonly walk: number;
+        readonly stepFree: number;
+        readonly vehicle: number;
+      } | null;
+      readonly confirmed: boolean;
+    };
+  };
+  /** A closure ended before its time; `inForce` false: before it had begun. */
+  'wayfinding.closure_clear': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_closure';
+    readonly detail: {
+      readonly mapId: string;
+      readonly paths: number;
+      readonly connectors: number;
+      readonly inForce: boolean;
+    };
   };
   /**
    * The per-organisation switch (CMS-18 section 4.2). Written by the offline tool alone

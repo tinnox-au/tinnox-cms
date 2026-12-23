@@ -6804,6 +6804,78 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "077b012973038884f2e81ff27466551a845207b0e32b10abf40b1b2081ab4ff3"
+    },
+    {
+      "id": "wayfinding-closure-names-anything",
+      "change": "A closure keeps the references as the member sent them, whatever the published public map holds, so a hidden path's reference, or any text shaped like one, is sent to visitors",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-documents.ts",
+          "find": "    const refs = asked.map((ref) => byKey.get(wayfindingRefKey(ref)));",
+          "replace": "    const refs = asked.map((ref) => byKey.get(wayfindingRefKey(ref)) ?? ref);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/wayfinding-documents.test.ts",
+          "title": "[B27.9] refuses a hidden path like one that never was, by its place in the request"
+        },
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] takes only what the published public map holds, a hidden path like one that never was"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-closure-cuts-off-unasked",
+      "change": "A closure that takes places away is written without the member's confirmation, so one request quietly closes the way to them",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "      if (mustConfirm && !input.confirmsCutOff) throw notConfirmed(effect);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] refuses what cuts places off until it is confirmed, and says so in the audit row"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-closure-judged-on-old-version",
+      "change": "The write no longer looks at the published version again under the map's lock, so a closure judged on one version is written on the version published meanwhile",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "        if (map.published_version_id !== input.versionId) throw stale();\n",
+          "replace": "        void map;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B27.9] a publish that is committing: the closure waits, and is refused as stale"
+        }
+      ]
+    },
+    {
+      "id": "wayfinding-closure-end-needs-the-switch",
+      "change": "Ending a closure asks for the organisation's wayfinding switch, as adding one does, so a closure made before a switch-off cannot be undone",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "    return changeAsOperator(ctx, request, async (tx) => {\n      const { rows } = await tx.query<ClosureRow>(\n        `UPDATE",
+          "replace": "    return changeAsOperator(ctx, request, async (tx) => {\n      await requireSwitchedOn(tx);\n      const { rows } = await tx.query<ClosureRow>(\n        `UPDATE"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is any Editor’s to do, also while wayfinding is switched off; adding one is not"
+        }
+      ]
     }
   ]
 }

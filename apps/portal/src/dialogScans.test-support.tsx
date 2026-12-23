@@ -50,11 +50,15 @@ import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { LinkCodeDialog } from './features/wayfinding/LinkCodeDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
+import { AddClosureDialog } from './features/wayfinding/AddClosureDialog.tsx';
+import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
 import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
 import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
 import {
   inventedMap,
   inventedPreview,
+  inventedHall,
+  wayfindingClosure,
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
@@ -105,6 +109,7 @@ import type { AuditNames } from './lib/auditView.ts';
 import { NO_APP_ERRORS } from './lib/apps.ts';
 import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
 import { app, ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
+import { closureMapOf } from './lib/wayfindingClosures.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
@@ -189,6 +194,29 @@ const WAYFINDING_APP_MAPS = {
   fetchedAt: 0,
 } as const;
 /** What the app dialogs read of the chosen map: its document and its links. */
+function serveClosures(): void {
+  vi.mocked(api.listWayfindingClosures).mockResolvedValue({ items: [], startRefs: [] });
+}
+
+const closureDialog = () => (
+  <Host>
+    <AddClosureDialog
+      map={wayfindingMap(1, { publishedVersionId: WID(201) })}
+      choices={{
+        status: 'ready',
+        data: closureMapOf(inventedHall()),
+        refreshError: null,
+        fetchedAt: 0,
+      }}
+      zone="Australia/Sydney"
+      zoneOfSite
+      onClose={noop}
+      onAdded={noop}
+      onReread={noop}
+    />
+  </Host>
+);
+
 function serveWayfindingApp(): void {
   vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
   vi.mocked(api.listWayfindingLinks).mockResolvedValue([
@@ -1660,6 +1688,51 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               link={wayfindingLink(1)}
               onClose={noop}
               onRevoked={noop}
+              returnFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- closures of a wayfinding map (step 5.2) ----
+  'features/wayfinding/AddClosureDialog.tsx': {
+    scans: [
+      {
+        dialog: 'AddClosureDialog',
+        name: 'close part of a wayfinding map dialog',
+        element: closureDialog,
+        ready: (screen) => screen.getByTestId('wayfinding-closure-picture'),
+      },
+      {
+        dialog: 'AddClosureDialog',
+        name: 'close part of a wayfinding map dialog, what it cuts off',
+        serve: serveClosures,
+        element: closureDialog,
+        act: async (screen) => {
+          await screen.getByTestId('wayfinding-closure-item-connector:lift').click();
+          await screen.getByTestId('wayfinding-closure-reason').selectOptions('works');
+          await screen.getByTestId('wayfinding-closure-until').fill('2099-01-10T09:00');
+          await screen.getByTestId('wayfinding-closure-submit').click();
+          await screen.getByTestId('wayfinding-closure-confirm').click();
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-closure-effect'),
+      },
+    ],
+  },
+  'features/wayfinding/EndClosureDialog.tsx': {
+    scans: [
+      {
+        dialog: 'EndClosureDialog',
+        name: 'end wayfinding closure dialog',
+        element: () => (
+          <Host>
+            <EndClosureDialog
+              closure={wayfindingClosure(1)}
+              map={closureMapOf(inventedHall())}
+              onClose={noop}
+              onEnded={noop}
               returnFocus="opener"
             />
           </Host>

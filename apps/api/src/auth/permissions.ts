@@ -381,6 +381,19 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     'always',
     'wayfinding.link_revoke',
   ),
+  // Closures (step 5.2): an Editor closes a path or a lift for a time, at once and with no
+  // publish (threat T29). Ending one is a removal, as revoking a link.
+  [`GET ${ROUTES.wayfindingMapClosuresPattern}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMapClosuresPattern}`]: write(
+    all('map.write'),
+    'active',
+    'wayfinding.closure_add',
+  ),
+  [`POST ${ROUTES.wayfindingClosureClearPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.closure_clear',
+  ),
 } satisfies Record<string, RouteRule>);
 
 /** `${METHOD} ${pattern}`, with HEAD read as GET (Fastify registers a HEAD twin of every GET). */

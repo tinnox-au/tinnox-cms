@@ -50,6 +50,7 @@ const api = vi.hoisted(() => ({
   revokeWayfindingLink: vi.fn(),
   listWayfindingApps: vi.fn(),
   getWayfindingMapScreens: vi.fn(),
+  listWayfindingClosures: vi.fn(),
 }));
 const openPush = vi.hoisted(() => vi.fn<PushContextValue['openPush']>());
 vi.mock('../../api/index.ts', () => ({ api }));
@@ -105,6 +106,7 @@ function serve(
   api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
   api.listWayfindingVersions.mockResolvedValue(versions);
   api.listWayfindingLinks.mockResolvedValue(links);
+  api.listWayfindingClosures.mockResolvedValue({ items: [], startRefs: [] });
 }
 
 const PUSH: PushContextValue = {

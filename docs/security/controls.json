@@ -521,6 +521,15 @@
       "proof": "test"
     },
     {
+      "id": "B27.9",
+      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; and any holder of map.write ends it in one action, also while wayfinding is switched off",
+      "threats": [
+        "T29",
+        "T24"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B28.1",
       "title": "Maps on screens, the pinned version: a push writes into the manifest the published version of a map of the caller's own organisation, with the size and SHA-256 of its stored public document, and one row for each map item, which the database refuses when the manifest names another version, size or hash; a publish, a withdrawal, a deletion or a revocation waits for a push that is committing, and a push for it",
       "threats": [
