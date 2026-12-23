@@ -1720,4 +1720,11 @@ Fable 5.2, with fresh eyes, on the wayfinding server: the map, link and Wayfindi
 
 **What held.** Tenant isolation in every statement, read and planted; DEC-35's one answer on every route; the lock order (the map's row, then the version or the count lock; no path takes them the other way); the audit rows of every attempt; the open's one answer and its limits.
 
-No migration, grant, `sec.*` function, residual, allow-list entry, shortcut or dependency. One mutation record proved again (`map-open-read-miss-told-apart`, whose test gained two cases).
+**Simplified**, behaviour unchanged and proved by the present tests, which no refactoring commit edits. In the files pull requests 297 and 301 do not touch:
+
+- The statement that finds a place in a published version's public document was written out three times. It is one function, `publicPlaces` (`apps/api/src/wayfinding-places.ts`, 33 lines), which the Wayfinding app's save and the push call; `routes/wayfinding-apps.ts` went from 336 to 326 lines. The link's create keeps its own copy until 297 and 301 have merged.
+- `loadWayfindingAppRecords` (`apps/api/src/wayfinding-app-records.ts`) read and judged in one loop: 107 lines at complexity 25. The judgement of one app is now `resolve`, 27 lines; the loader is 67 lines at complexity 14, and the file 150 lines from 157. One export more (`publicPlaces`).
+
+Left alone, and why: the audit row written out in each route (ten times in `routes/wayfinding.ts`) is how all 65 audit rows of the API are written, and a reviewer searches for that form; the three blocks of `routes/playlists.ts` that refuse a web page, a map or a directory while its switch is off, and the two statements of the player's file route, are in files other reviews share, where this step fixes and does not refactor. **Waiting for 297 and 301:** `routes/wayfinding.ts` itself (one function of 666 lines), the test helpers that repeat each other, and the text of `docs/security`.
+
+No migration, grant, `sec.*` function, residual, allow-list entry, shortcut or dependency. Four mutation records proved again: `map-open-read-miss-told-apart`, whose test gained two cases, and three whose code moved into `publicPlaces`.
