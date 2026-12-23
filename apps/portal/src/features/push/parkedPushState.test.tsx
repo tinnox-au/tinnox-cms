@@ -1,9 +1,10 @@
 /**
  * A parked screen's push state at the places outside the push dialog that show the push plan
  * (docs/licence-parked-screens-design.md section 3.9): the screen page's content card, the
- * playlist editor's push card and the result of assigning a playlist. Each reads "Parked", never
- * "Blocked": nothing is wrong with the content. Each case fails if its place goes back. And its
- * colour, in the push dialog and on the dashboard too.
+ * content step of the add-screen wizard, the playlist editor's push card and the result of
+ * assigning a playlist. Each reads "Parked", never "Blocked": nothing is wrong with the content.
+ * Each case fails if its place goes back. And its colour, in the push dialog and on the dashboard
+ * too.
  */
 import type {
   DisplayDto,
@@ -22,6 +23,8 @@ import { WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { ContentCard } from '../displays/detail/ContentCard.tsx';
 import { WithScreenDrafts } from '../displays/detail/screenDrafts.test-support.tsx';
+import { ContentStep } from '../displays/wizard/ContentStep.tsx';
+import { useWizardDrafts } from '../displays/wizard/useWizardDrafts.ts';
 import { PushCard, usePushCardAssign } from '../playlists/editor/PushCard.tsx';
 import { AssignToScreens } from '../playlists/list/AssignToScreens.tsx';
 import { PushCard as DashboardPushCard } from '../dashboard/PushCard.tsx';
@@ -149,6 +152,30 @@ function PushCardHost() {
   return <PushCard playlist={PLAYLIST} dirty={false} assign={assign} />;
 }
 
+const nothing = () => undefined;
+
+function ContentStepHost() {
+  const drafts = useWizardDrafts({
+    displayId: LOBBY.id,
+    display: LOBBY,
+    onlySiteId: null,
+    onCreated: nothing,
+    onSaved: nothing,
+    onAssigned: nothing,
+    onClaimed: nothing,
+    onReread: nothing,
+  });
+  return (
+    <ContentStep
+      display={LOBBY}
+      form={drafts.content}
+      focusHeading={false}
+      onBack={nothing}
+      onFinish={nothing}
+    />
+  );
+}
+
 describe('a parked screen outside the push dialog (parked screens, section 3.9)', () => {
   it('reads Parked on the screen page, with a sentence about the push', async () => {
     const screen = await render(
@@ -169,6 +196,19 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
     await expect.element(pill).toHaveTextContent('Parked');
     await expect.element(pill).toHaveAttribute('data-parked', 'true');
     await expect.element(screen.getByText(PARKED_PUSH_PRESENTATION.detail)).toBeVisible();
+    expect(screen.getByText('Blocked').query()).toBeNull();
+  });
+
+  it('reads Parked in the content step of the add-screen wizard', async () => {
+    vi.mocked(api.listPlaylists).mockResolvedValue([SUMMARY]);
+    const screen = await render(
+      <Frame>
+        <ContentStepHost />
+      </Frame>,
+    );
+    const pill = screen.getByTestId('screen-wizard-push-state');
+    await expect.element(pill).toHaveTextContent('Parked');
+    await expect.element(pill).toHaveAttribute('data-parked', 'true');
     expect(screen.getByText('Blocked').query()).toBeNull();
   });
 

@@ -14,6 +14,7 @@ import {
   contentStepPlaylistMeta,
   contentStepPlaylists,
 } from '../../../lib/screenWizard.ts';
+import { isParkedPlanRow } from '../../../lib/screenStatusPush.ts';
 import { useCan, useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
 import { ArrowLeft, Check, ListVideo, SearchX, Send } from '../../../ui/icons.ts';
 import {
@@ -141,7 +142,11 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
               <span data-testid="screen-wizard-assigned-note">{pushBlock ?? ASSIGNED_NOTE}</span>
               {pushRow !== null && (
                 <span>
-                  <PushStatePill state={pushRow.state} testId="screen-wizard-push-state" />
+                  <PushStatePill
+                    state={pushRow.state}
+                    parked={isParkedPlanRow(pushRow)}
+                    testId="screen-wizard-push-state"
+                  />
                 </span>
               )}
             </span>
