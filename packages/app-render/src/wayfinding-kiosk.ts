@@ -687,7 +687,7 @@ export function renderWayfindingKiosk(
     buttons(false, 0, found.levels.length);
     if (rows() > 1) buttons(true, 0, found.levels.length);
     // More than two rows of short names: the ones about the level that is showing.
-    for (let about = found.levels.length - 1; rows() > 2 && about > 0; about -= 1) {
+    for (let about = found.levels.length - 1; rows() > 2 && about >= 0; about -= 1) {
       buttons(true, Math.max(0, showing - about), showing + about + 1);
     }
 
@@ -1043,14 +1043,24 @@ export function renderWayfindingKiosk(
   }
 
   function draw(): void {
-    if (view === null || size.width === 0 || size.height === 0) return;
+    if (view === null) return;
+    if (size.width === 0 || size.height === 0) {
+      // A box with no size shows nothing, and nothing of a session waits in it for one.
+      if (view.screen === 'rest') {
+        mapDrawn = null;
+        clear();
+      }
+      return;
+    }
     const focused = document.activeElement;
     const focus =
       focused instanceof HTMLElement && root.contains(focused)
         ? focused.dataset['kiosk']
         : undefined;
     clear();
-    restBox.style.setProperty('visibility', view.screen === 'rest' ? 'visible' : 'hidden');
+    // Never `visible`: that would show through a layer the player still holds hidden.
+    if (view.screen === 'rest') restBox.style.removeProperty('visibility');
+    else restBox.style.setProperty('visibility', 'hidden');
     if (view.screen === 'rest') {
       mapDrawn = null;
       drawRest(view.open);
@@ -1072,7 +1082,7 @@ export function renderWayfindingKiosk(
     key = '';
     mapDrawn = null;
     clear();
-    restBox.style.setProperty('visibility', 'visible');
+    restBox.style.removeProperty('visibility');
     if (disposed || telling) return;
     telling = true;
     try {

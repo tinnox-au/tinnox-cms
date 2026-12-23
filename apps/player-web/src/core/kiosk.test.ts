@@ -159,6 +159,16 @@ describe('the limits (I8)', () => {
     expect(at.drawn.at(-1)).toMatchObject({ avoidSteps: { on: true } });
   });
 
+  it('never drops "Done": it means the same on every screen, and works nothing out', () => {
+    const at = rig({ drawMs: 800 }).act(OPEN).act(key('C'));
+    at.after(KIOSK_ACTION_GAP_MS, CAFE);
+    expect(at.screen).toBe('route');
+    // Pressed while the route was being worked out, so it arrives right behind it.
+    at.after(1, { kind: 'done' });
+    expect(at.screen).toBe('rest');
+    expect(at.timers.size).toBe(0);
+  });
+
   it('[B29.7] works out at most one route in half a second', () => {
     const at = rig().act(OPEN).act(key('C')).act(CAFE);
     at.after(KIOSK_ACTION_GAP_MS, { kind: 'back' });

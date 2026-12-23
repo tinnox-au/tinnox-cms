@@ -1711,3 +1711,86 @@ describe('renderWayfindingKiosk: contrast', () => {
     }
   });
 });
+
+describe('renderWayfindingKiosk: at the edges of what the player does with it', () => {
+  /** A finger's event with the time the browser gives it, `ms` after now. */
+  function fingerAt(type: string, [x, y]: Point, ms: number): void {
+    const event = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: x,
+      clientY: y,
+    });
+    Object.defineProperty(event, 'timeStamp', { value: performance.now() + ms });
+    (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(event);
+  }
+
+  it('takes no press of more than five seconds when its own timer is late', async () => {
+    const m = await mount([restOf(), findOf()]);
+    // A page that was busy: the lift is handed over before the timer that was due.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const q = middle(get(m, 'key-Q'));
+    fingerAt('pointerdown', q, 0);
+    fingerAt('pointerup', q, 7100);
+    expect(m.sent).toEqual([]);
+    // The finger is forgotten all the same: the next one is the first.
+    tap(middle(get(m, 'key-W')), 2);
+    expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
+  });
+
+  it('[B29.2] leaves nothing of a session in a box that has no size when it ends', async () => {
+    const m = await mount([restOf()]);
+    const before = written(m);
+    m.drawing.update(routeOf({ to: { ...routeOf().to, name: { map: 'Marker Shop' } } }));
+    expect(written(m)).toMatch(/Marker Shop/);
+    // The stage hides a zone's box (`hidden`), and the session ends while it is hidden.
+    m.host.style.setProperty('display', 'none');
+    m.drawing.update(restOf());
+    expect(written(m)).not.toMatch(/marker/i);
+    expect(controls(m)).toEqual([]);
+    // Shown again, it is the resting screen as it was before anyone came.
+    m.host.style.removeProperty('display');
+    await vi.waitFor(() => {
+      expect(written(m)).toBe(before);
+    });
+    expect(m.faults).not.toHaveBeenCalled();
+  });
+
+  it('stays hidden while the layer it is in is hidden: at rest, after a session and after a fault', async () => {
+    const m = await mount([restOf()]);
+    // As the player holds a layer that is being prepared (`.layer.pending`).
+    m.host.style.setProperty('visibility', 'hidden');
+    const shown = (): Element[] =>
+      [m.host, ...m.host.querySelectorAll('*')].filter(
+        (el) => getComputedStyle(el).visibility !== 'hidden',
+      );
+    m.drawing.update(restOf(mapOf({ level: 'Ground floor' })));
+    expect(shown()).toEqual([]);
+    m.drawing.update(findOf());
+    m.drawing.update(restOf());
+    expect(shown()).toEqual([]);
+    m.drawing.update({ ...findOf(), keys: null } as unknown as WayfindingKioskView);
+    expect(m.faults).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual([]);
+  });
+
+  it('shows the level it is on alone when three short names take three rows', async () => {
+    const levels = ['WWWWWWWW', 'MMMMMMMM', 'WMWMWMWM'].map((short, n) => ({
+      ref: `l${String(n)}`,
+      name: { map: `Level ${short} of the building` },
+      shortName: { map: short },
+      showing: n === 1,
+      action: { kind: 'level', ref: `l${String(n)}` } as const,
+    }));
+    const m = await mount([restOf(), routeOf({ route: foundOf({ levels }) })], {
+      panel: panelOf(15.6, 1920, 'portrait'),
+    });
+    const drawn = [...m.host.querySelectorAll<HTMLElement>('[data-kiosk^="level-"]')];
+    expect(new Set(drawn.map((el) => el.offsetTop)).size).toBeLessThanOrEqual(2);
+    expect(drawn.some((el) => el.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(m.faults).not.toHaveBeenCalled();
+  });
+});
