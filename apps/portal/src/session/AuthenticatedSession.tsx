@@ -31,9 +31,9 @@ export function useSession(): AuthenticatedSession {
  * organisation's licence lets it be used as `use` now. While the organisation is in try-out or
  * locked it is read-only, "look and remove" (docs/licence-phase-1-build-spec.md sections 6.1 and
  * 7): a key whose every write the API then refuses allows nothing, and a key that covers both an
- * add and a removal (screen.setup, screen.pair, member.manage, alerts.manage; KEY_LICENCE in
- * @tinnox/domain) allows its removals only, so a control that sends one of the removals
- * MIXED_KEY_REMOVALS lists for its key says `'remove'`, and names that entry. A page guard says
+ * add and a removal (the `mixed` keys of KEY_LICENCE in @tinnox/domain) allows its removals
+ * only, so a control that sends one of the removals MIXED_KEY_REMOVALS lists for its key says
+ * `'remove'`, and names that entry. A page guard says
  * `'look'`: reading is never refused.
  */
 export function canUse(
