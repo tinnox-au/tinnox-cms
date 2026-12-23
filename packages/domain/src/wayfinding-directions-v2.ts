@@ -1132,7 +1132,6 @@ function turnsOf(
 
 /** The grid of a level's places worth naming, or of its junctions, made once per level. */
 function gridOf(
-  ctx: Context,
   grids: Map<number, MetreGrid>,
   level: number,
   fill: (grid: MetreGrid) => void,
@@ -1147,7 +1146,7 @@ function gridOf(
 }
 
 function landmarkGrid(ctx: Context, level: number): MetreGrid {
-  return gridOf(ctx, ctx.landmarkGrids, level, (grid) => {
+  return gridOf(ctx.landmarkGrids, level, (grid) => {
     ctx.graph.places.forEach((place, index) => {
       if (place.level !== level || !LANDMARK_KINDS.has(place.kind)) return;
       if (ctx.publicOnly && place.audience === 'hidden') return;
@@ -1157,7 +1156,7 @@ function landmarkGrid(ctx: Context, level: number): MetreGrid {
 }
 
 function junctionGrid(ctx: Context, level: number): MetreGrid {
-  return gridOf(ctx, ctx.junctionGrids, level, (grid) => {
+  return gridOf(ctx.junctionGrids, level, (grid) => {
     ctx.graph.nodes.forEach((node, index) => {
       if (node.level !== level) return;
       if (pathsSeenAt(ctx, index) >= 3) grid.addPoint(node.xy, index);
