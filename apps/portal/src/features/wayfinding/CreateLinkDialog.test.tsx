@@ -63,3 +63,31 @@ describe('a starting place that the published version no longer has', () => {
     });
   });
 });
+
+describe('a starting place chosen before the published places stopped being known', () => {
+  it('is kept in the picker and sent, and the dialog says why the places are not offered', async () => {
+    api.createWayfindingLink.mockResolvedValue(wayfindingLink(1));
+    const screen = await render(dialogWith([GATE, KIOSK]));
+    const dialog = screen.getByTestId('wayfinding-link-dialog');
+    await dialog.getByTestId('wayfinding-link-label').fill('Gate 3 screen');
+    const start = dialog.getByTestId('wayfinding-link-start');
+    await start.selectOptions('kiosk');
+
+    // The page reads the published version again, cannot read it, or the map was withdrawn.
+    await screen.rerender(dialogWith(null));
+    await expect.element(start).toBeDisabled();
+    await expect.element(start).toHaveValue('kiosk');
+    await expect
+      .element(start)
+      .toHaveAccessibleDescription(
+        /being read again, could not be read, or the map was withdrawn\. The place you chose is kept/,
+      );
+
+    await dialog.getByTestId('wayfinding-link-submit').click();
+    await expect.poll(() => api.createWayfindingLink.mock.calls.length).toBe(1);
+    expect(api.createWayfindingLink).toHaveBeenCalledWith(MAP.id, {
+      label: 'Gate 3 screen',
+      startRef: 'kiosk',
+    });
+  });
+});

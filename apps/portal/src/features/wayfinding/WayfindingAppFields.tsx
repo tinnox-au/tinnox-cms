@@ -5,7 +5,7 @@ import {
   type WayfindingLinkDto,
   type WayfindingMapDto,
 } from '@tinnox/contracts';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { placeLabel } from '../../lib/wayfinding.ts';
@@ -81,12 +81,59 @@ export function focusFirstInvalid(form: HTMLElement | null): void {
   });
 }
 
-/** Under a field whose choices could not be read: reads them again, and the draft is kept. */
-function ReadAgain({ onClick }: { readonly onClick: () => void }) {
+/** A read with no good answer to its last try: the first one failed, or a later one did. */
+const readFailed = (state: LoadState<unknown>): boolean =>
+  state.status === 'error' || (state.status === 'ready' && state.refreshError !== null);
+
+interface ReadAgainProps {
+  /** The read of the choices of the field this stands under. */
+  readonly state: LoadState<unknown>;
+  /** Reads them again; the draft is kept. */
+  readonly onClick: () => void;
+}
+
+/**
+ * Under a field whose choices could not be read: "Try again", busy from its press until that
+ * read has answered. A second failure is said. Once the read succeeds the button goes, and focus
+ * goes to the field it stood under, not to the page. It stays mounted under its field and draws
+ * nothing while the read is good.
+ */
+function ReadAgain({ state, onClick }: ReadAgainProps) {
+  const box = useRef<HTMLDivElement>(null);
+  // The state as it was at the press: the read is on its way until the state is another.
+  const [pressed, setPressed] = useState<LoadState<unknown> | null>(null);
+  const failed = readFailed(state);
+  const answered = pressed !== null && pressed !== state;
+  useEffect(() => {
+    if (!answered || failed) return;
+    setPressed(null);
+    // The button had focus and is gone; focus the member moved elsewhere meanwhile is left.
+    const dialog = box.current?.closest('dialog');
+    if (document.activeElement === document.body || document.activeElement === dialog) {
+      box.current?.parentElement?.querySelector<HTMLElement>('select')?.focus();
+    }
+  }, [answered, failed]);
   return (
-    <Button size="sm" icon={RefreshCw} onClick={onClick}>
-      Try again
-    </Button>
+    <div ref={box}>
+      {failed && (
+        <>
+          <Button
+            size="sm"
+            icon={RefreshCw}
+            busy={pressed === state}
+            onClick={() => {
+              setPressed(state);
+              onClick();
+            }}
+          >
+            Try again
+          </Button>
+          <p className="tx-field__hint" role="status">
+            {answered ? 'That did not work either. Check the connection, then try again.' : ''}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -172,9 +219,11 @@ export function WayfindingAppFields({
           hint={
             maps.status === 'error'
               ? 'The maps could not be loaded. Try again below: what you typed is kept.'
-              : maps.status === 'ready' && choices.length === 0 && !unavailable
-                ? NO_PUBLISHED_MAPS
-                : 'One of your published maps. The screen shows the version published now, pinned when the playlist is pushed.'
+              : maps.status === 'ready' && maps.refreshError !== null
+                ? 'The maps could not be read again, so these are the maps read before. Try again below.'
+                : maps.status === 'ready' && choices.length === 0 && !unavailable
+                  ? NO_PUBLISHED_MAPS
+                  : 'One of your published maps. The screen shows the version published now, pinned when the playlist is pushed.'
           }
           required
         >
@@ -205,12 +254,12 @@ export function WayfindingAppFields({
             </Select>
           )}
         </Field>
-        {maps.status === 'error' && <ReadAgain onClick={onReadAgain} />}
+        <ReadAgain state={maps} onClick={onReadAgain} />
       </div>
 
       {chosen !== null && chosen.publishedVersionId !== null && (
         <ChosenMap
-          key={`${chosen.id}:${chosen.publishedVersionId}`}
+          key={chosen.id}
           map={chosen}
           versionId={chosen.publishedVersionId}
           readSeq={readSeq}
@@ -238,9 +287,10 @@ interface ChosenMapProps {
 
 /**
  * Everything that depends on the chosen map: its public places and links, read when the map is
- * chosen (mounted under a key of the map and its published version, so another map starts from
- * loading) and again when `readSeq` changes, the place, the direction, the categories, the link,
- * touch, and the preview with its words.
+ * chosen (mounted under a key of the map, so another map starts from loading), and read again
+ * in place when the map's published version or `readSeq` changes: what was read stays until the
+ * answer, so the fields keep their focus, and a re-read that fails is said beside what it left.
+ * Then the place, the direction, the categories, the link, touch, and the preview with its words.
  */
 function ChosenMap({
   map,
@@ -301,9 +351,11 @@ function ChosenMap({
           hint={
             part.status === 'error'
               ? 'The places could not be read. Try again below: what you typed is kept.'
-              : placeGone
-                ? 'The place this screen stands at is no longer on the published map. Choose another.'
-                : 'The place the screen stands at, by name and level. Only places visitors see are offered.'
+              : part.status === 'ready' && part.refreshError !== null
+                ? 'The places could not be read again, so these are the places read before. Try again below.'
+                : placeGone
+                  ? 'The place this screen stands at is no longer on the published map. Choose another.'
+                  : 'The place the screen stands at, by name and level. Only places visitors see are offered.'
           }
           required
         >
@@ -337,7 +389,7 @@ function ChosenMap({
             </Select>
           )}
         </Field>
-        {part.status === 'error' && <ReadAgain onClick={onReadAgain} />}
+        <ReadAgain state={part} onClick={onReadAgain} />
       </div>
 
       <div className="tx-wf-app-facing" data-testid="wayfinding-app-facing-field">
@@ -427,7 +479,9 @@ function ChosenMap({
           hint={
             links.status === 'error'
               ? 'The links could not be read. Try again below: until they are read the code cannot be changed.'
-              : `A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`
+              : links.status === 'ready' && links.refreshError !== null
+                ? 'The links could not be read again, so these are the links read before. Try again below.'
+                : `A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`
           }
         >
           {(control) => (
@@ -460,7 +514,7 @@ function ChosenMap({
             </Select>
           )}
         </Field>
-        {links.status === 'error' && <ReadAgain onClick={onReadAgain} />}
+        <ReadAgain state={links} onClick={onReadAgain} />
       </div>
 
       <TouchFields draft={draft} errors={errors} locked={locked} onChange={onChange} />

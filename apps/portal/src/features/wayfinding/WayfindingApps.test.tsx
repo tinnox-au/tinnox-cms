@@ -716,6 +716,74 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
       .toHaveAttribute('data-orientation', 'portrait');
   });
 
+  it('keeps focus on the refused place when the re-read brings a newly published version', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      refusalOf({
+        path: 'hereRef',
+        message: 'Choose a place visitors can see on the published map.',
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    // Another version was published since: that is why the place was refused.
+    const NEXT = WID(299);
+    // Both answers come after focus has gone to the refused field.
+    const later = <T,>(value: T) =>
+      new Promise<T>((resolve) => {
+        setTimeout(() => {
+          resolve(value);
+        }, 100);
+      });
+    api.listWayfindingMaps.mockImplementation(() =>
+      later([{ ...MAP, publishedVersionId: NEXT }, WITHDRAWN]),
+    );
+    api.getWayfindingVersionDocument.mockImplementation(() => later(inventedMap()));
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect
+      .poll(() =>
+        api.getWayfindingVersionDocument.mock.calls.some(([, version]) => version === NEXT),
+      )
+      .toBe(true);
+    const place = dialog.getByTestId('wayfinding-app-place');
+    await expect.element(place).not.toBeDisabled();
+    await expect.element(place).toHaveFocus();
+  });
+
+  it('says that the places and links could not be read again after a refusal, keeps the ones read before, and tries again', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      refusalOf({
+        path: 'hereRef',
+        message: 'Choose a place visitors can see on the published map.',
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    api.listWayfindingLinks.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    const placeField = dialog.getByTestId('wayfinding-app-place-field');
+    const linkField = dialog.getByTestId('wayfinding-app-link-field');
+    await shows(placeField, 'The places could not be read again');
+    await shows(linkField, 'The links could not be read again');
+    // What was read before is still offered, and the refused field keeps focus.
+    const place = dialog.getByTestId('wayfinding-app-place');
+    await expect.element(place).not.toBeDisabled();
+    await expect.element(place).toHaveFocus();
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    api.listWayfindingLinks.mockResolvedValue([SIGN, OLD_SIGN]);
+    await placeField.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .poll(() => placeField.query()?.textContent ?? '')
+      .not.toContain('could not be read');
+    await expect
+      .poll(() => linkField.query()?.textContent ?? '')
+      .not.toContain('could not be read');
+  });
+
   it('chooses the place the map spells, whatever case the app stored it in', async () => {
     const dialog = await openEdit({ ...FOYER, hereRef: 'KIOSK' });
     await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
@@ -797,6 +865,42 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
     await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
     await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
     await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
+  });
+
+  it('holds "Try again" while the places are read, says a second failure, and then gives focus to the field', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    const field = dialog.getByTestId('wayfinding-app-place-field');
+    const again = field.getByRole('button', { name: 'Try again' });
+    await expect.element(again).toBeVisible();
+
+    // The retry is on its way: the button says so, and a second press reads nothing more.
+    let fail: (reason: Error) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const reads = api.getWayfindingVersionDocument.mock.calls.length;
+    await again.click();
+    await expect.element(again).toHaveAttribute('aria-busy', 'true');
+    await again.click({ force: true });
+    expect(api.getWayfindingVersionDocument.mock.calls.length).toBe(reads + 1);
+
+    // It fails again: that is said, where a screen reader hears it.
+    fail(new Error('still down'));
+    await shows(field.getByRole('status'), 'That did not work either.');
+    await expect.element(again).not.toHaveAttribute('aria-busy');
+
+    // It succeeds: the button goes, and focus goes to the field, not to the page.
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    await again.click();
+    const place = dialog.getByTestId('wayfinding-app-place');
+    await expect.element(place).not.toBeDisabled();
+    await expect.element(place).toHaveFocus();
+    expect(field.getByRole('button', { name: 'Try again' }).query()).toBeNull();
   });
 
   it('reads links that could not be read again from the dialog', async () => {
@@ -987,6 +1091,53 @@ describe('one press behind a confirmation: a lost answer, and an answer that it 
     await expect.poll(() => dialog.query()?.hasAttribute('open') ?? false).toBe(false);
   });
 
+  it('opens Delete map, Withdraw and Revoke again without the refusal of the time before', async () => {
+    const refused = () =>
+      new ApiRequestError({
+        status: 409,
+        code: 'conflict',
+        message: 'Refused for a reason of that moment.',
+        fromApi: true,
+      });
+    api.deleteWayfindingMap.mockRejectedValue(refused());
+    api.withdrawWayfindingMap.mockRejectedValue(refused());
+    api.revokeWayfindingLink.mockRejectedValue(refused());
+    const screen = await openMap('owner');
+    const cases = [
+      {
+        open: () => screen.getByTestId('wayfinding-delete').click(),
+        dialog: 'wayfinding-delete-dialog',
+        confirm: 'Delete map for good',
+      },
+      {
+        open: () => screen.getByTestId('wayfinding-version-withdraw').click(),
+        dialog: 'wayfinding-withdraw-dialog',
+        confirm: 'Withdraw map',
+      },
+      {
+        open: async () => {
+          await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+          await screen.getByRole('menuitem', { name: 'Revoke' }).click();
+        },
+        dialog: 'wayfinding-revoke-dialog',
+        confirm: 'Revoke link',
+      },
+    ];
+    for (const { open, dialog: id, confirm } of cases) {
+      await open();
+      const dialog = screen.getByTestId(id);
+      await dialog.getByRole('button', { name: confirm }).click();
+      await shows(dialog, 'Refused for a reason of that moment.');
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect.poll(() => dialog.query()?.hasAttribute('open') ?? false).toBe(false);
+      await open();
+      await expect.element(dialog.getByRole('button', { name: confirm })).toBeVisible();
+      expect(dialog.query()?.textContent, id).not.toContain('Refused for a reason of that moment.');
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect.poll(() => dialog.query()?.hasAttribute('open') ?? false).toBe(false);
+    }
+  });
+
   it('holds Save of an app until something was changed', async () => {
     const screen = await openList('editor');
     await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
@@ -1033,11 +1184,45 @@ describe('the list, as it is without a map or without a switch', () => {
     );
     const screen = await openList('editor', false);
     await expect.element(screen.getByText('The maps could not be loaded')).toBeVisible();
+    // What the page showed before of this state stays: why nothing can be added, and the apps
+    // stored, which can still be deleted.
+    await expect.element(screen.getByTestId('wayfinding-off')).toBeVisible();
+    await expect.element(appRow(screen, FOYER)).toBeVisible();
+    await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+    await expect.element(screen.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+    await screen.getByRole('menuitem', { name: 'Delete' }).click();
+    await screen
+      .getByTestId('wayfinding-app-delete-dialog')
+      .getByRole('button', { name: 'Cancel' })
+      .click();
     // The maps stored may still be there: the switch being off is not all there is to say.
     api.listWayfindingMaps.mockResolvedValue([MAP, WITHDRAWN]);
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.element(screen.getByRole('link', { name: 'Campus yard' })).toBeVisible();
     await expect.element(screen.getByTestId('wayfinding-off')).toBeVisible();
+  });
+
+  it('keeps an open Add dialog and what was typed when the maps then fail to load, and reads them again from it', async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    api.listWayfindingMaps.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const screen = await openList('editor');
+    await screen.getByTestId('wayfinding-apps-add').click();
+    const dialog = screen.getByTestId('wayfinding-app-add-dialog');
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    fail(new Error('down'));
+    const field = dialog.getByTestId('wayfinding-app-map-field');
+    await shows(field, 'The maps could not be loaded.');
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
+    api.listWayfindingMaps.mockResolvedValue([MAP, WITHDRAWN]);
+    await field.getByRole('button', { name: 'Try again' }).click();
+    const map = dialog.getByTestId('wayfinding-app-map');
+    await expect.element(map).not.toBeDisabled();
+    await expect.element(map).toHaveFocus();
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
   });
 
   it('says that an app’s map was deleted when no map of that id is left', async () => {
@@ -1061,7 +1246,7 @@ describe('the wording where a map is withdrawn or deleted', () => {
     // A push of a map with nothing published is refused (`wayfinding_map_unavailable`).
     await shows(
       dialog.getByTestId('wayfinding-withdraw-screens'),
-      'goes on showing it, and a push to it is refused, until a version is published again or the screen is given other content.',
+      'goes on showing it, and a push to it is refused, until a version is published again, its Wayfinding app names another published map, or the screen is given other content.',
     );
   });
 
