@@ -33,7 +33,7 @@ import {
 } from '@tinnox/db/testing';
 import { endOfSydneyDay, startOfSydneyDay } from '@tinnox/domain';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IdpAccount, IdpDirectory } from '../../scripts/lib/idp.ts';
 import {
   LicenceDiffersError,
@@ -338,6 +338,20 @@ describe('provision-member fulfil', () => {
       }),
     ]);
     expect(result.lines.join('\n')).not.toMatch(/example\.com/i);
+
+    // The invite is used up, and an id that was never issued is refused.
+    const again = (inviteId: string) =>
+      refusal(() =>
+        fulfil(pool, directory({ robin }), {
+          inviteId,
+          username: 'robin',
+          confirmedWith: 'TICKET-1',
+          executedBy: STAFF,
+        }),
+      );
+    expect(await again(id)).toMatch(/not pending \(fulfilled\)/);
+    expect(await again(randomUUID())).toMatch(/no invite has this id/);
+    expect(await members(org.orgId)).toHaveLength(2);
 
     // The new Editor signs in.
     const robinSession = await signIn(t, {
@@ -858,6 +872,17 @@ describe('provision-member set-name and mfa-reset', () => {
       /reauth/,
     );
 
+    // An Admin can confirm an Owner's reset too.
+    const withAdmin = await createOrg('Provision mfa, one Admin');
+    await addMember(withAdmin, 'admin');
+    const oneOwner = directory({ sole: account('sole@example.com', withAdmin.oidcSub) });
+    expect(
+      await refusal(() =>
+        mfaReset(pool, oneOwner, { ...args, username: 'sole', confirmedWith: null }),
+      ),
+    ).toMatch(/--confirmed-with/);
+    expect((await member(withAdmin.orgId, withAdmin.membershipId)).cut_off).toBeNull();
+
     // Nobody else in the organisation to ask: no confirmation.
     expect(
       await mfaReset(pool, idp, {
@@ -1018,6 +1043,24 @@ describe('provision-member restore-owner', () => {
         ...APPROVAL,
       }),
     ]);
+
+    // Again, now that they are an Owner, and a member who was removed: refused, nothing changed.
+    const removed = await addMember(org, 'editor', 'Remy Removed');
+    await signIn(t, removed);
+    await removeMember(org, removed);
+    const before = await members(org.orgId);
+    expect(await refusal(promote)).toMatch(/already an Owner/);
+    expect(
+      await refusal(() =>
+        restoreOwner(pool, directory(), {
+          ...APPROVAL,
+          mode: 'promote',
+          membershipId: removed.membershipId,
+        }),
+      ),
+    ).toMatch(/was removed/);
+    expect(await members(org.orgId)).toEqual(before);
+    expect(await audits(org.orgId, 'membership.role_change')).toHaveLength(1);
   });
 
   it('--successor leaves exactly one active Owner, the successor', async () => {
@@ -1033,7 +1076,26 @@ describe('provision-member restore-owner', () => {
     });
     const quinn = account('quinn@example.com');
     const rowan = account('rowan@example.com');
-    const idp = directory({ quinn, rowan });
+    const idp = directory({
+      quinn,
+      rowan,
+      disabled: { ...account('disabled@example.com'), enabled: false },
+    });
+
+    // An account that cannot sign in would leave the organisation with no Owner who can.
+    expect(
+      await refusal(() =>
+        restoreOwner(pool, idp, {
+          ...APPROVAL,
+          mode: 'successor',
+          successor: { username: 'disabled', name: 'Dale Disabled' },
+          replaces: org.membershipId,
+        }),
+      ),
+    ).toMatch(/account is disabled/);
+    expect((await members(org.orgId)).filter((m) => !m.removed)).toMatchObject([
+      { id: org.membershipId, role: 'owner' },
+    ]);
 
     const result = await restoreOwner(pool, idp, {
       ...APPROVAL,
@@ -1112,8 +1174,14 @@ type ReadOnlyCommand = (typeof READ_ONLY_PROVISION_COMMANDS)[number];
 const isReadOnly = (command: string): boolean =>
   (READ_ONLY_PROVISION_COMMANDS as readonly string[]).includes(command);
 
-/** The Sydney calendar day `days` days from now, as staff type it. */
-const sydneyDay = (days: number): string => sydneyDateOf(Date.now() + days * 86_400_000);
+/**
+ * The Sydney calendar day `days` days after today, as staff type it and the tool counts it. Not
+ * `days` times 24 hours: across a change of Sydney's clocks that is another day for one hour.
+ */
+const sydneyDay = (days: number, now = Date.now()): string =>
+  new Date(Date.parse(`${sydneyDateOf(now)}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
 /** One read as the database administrator, who sees every organisation's rows. */
 async function administrator<R extends pg.QueryResultRow>(
@@ -1627,6 +1695,13 @@ describe('provision-member licences', () => {
     const name = `${label} ${randomUUID().slice(0, 8)}`;
     return { org: await createOrg(name, { tryOut: true }), name };
   }
+
+  it("counts these cases' days as calendar days across a change of Sydney's clocks", () => {
+    const justAfterMidnight = Date.parse('2027-03-05T13:30:00.000Z'); // 6 March, 00:30 in Sydney
+    expect(sydneyDay(30, justAfterMidnight)).toBe('2027-04-05');
+    const beforeMidnight = Date.parse('2027-09-03T13:30:00.000Z'); // 3 September, 23:30
+    expect(sydneyDay(30, beforeMidnight)).toBe('2027-10-03');
+  });
 
   it('org-create with the licence options writes the organisation, its Owner, its first licence and both audit rows', async () => {
     const quinn = account('quinn@example.com');
@@ -2348,13 +2423,27 @@ describe('provision-member licences', () => {
     const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TY1'));
     // Test only: the trial as if it had been granted two days ago (as the migrator would see it).
     await administrator(
-      `UPDATE licence_grant SET starts_at = starts_at - interval '2 days', ends_at = $2::timestamptz
+      `UPDATE licence_grant
+       SET starts_at = (starts_at AT TIME ZONE 'Australia/Sydney' - interval '2 days')
+             AT TIME ZONE 'Australia/Sydney',
+           ends_at = $2::timestamptz
        WHERE licence_number = $1`,
       [trial.licenceNumber, new Date(endOfSydneyDay(sydneyDay(5))).toISOString()],
     );
     const before = await everywhere();
     const again = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TY1'));
     expect(again).toMatchObject({ licenceNumber: trial.licenceNumber, written: false });
+    // The reference with another length, or with a licence, is not that trial.
+    const differs = async (args: LicenceGrantArgs): Promise<boolean> => {
+      const error = await licenceGrant(pool, directory(), args).then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(LicenceDiffersError);
+      return (error as LicenceDiffersError).endOnly;
+    };
+    expect(await differs({ ...trialOf(org, name, 'REQ-TY1'), trial: 30 })).toBe(true);
+    expect(await differs({ ...licenceArgs(org, name), requestRef: 'REQ-TY1' })).toBe(false);
     expect(await everywhere()).toEqual(before);
   });
 
@@ -2469,12 +2558,28 @@ describe('provision-member licences', () => {
 
   it('licence-end --now ends a current licence at the database clock; --void makes one never count', async () => {
     const { org, name } = await newOrg('Licence now');
-    const current = await licenceGrant(pool, directory(), licenceArgs(org, name));
+    /** Runs a command on a staff computer whose clock is two days slow. */
+    const slowly = async <T>(run: () => Promise<T>): Promise<T> => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 2 * 86_400_000 });
+      try {
+        return await run();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const byNumber = async (number: string) =>
+      (await licences(org.orgId)).find((l) => l.licence_number === number);
+    // Granted first and starts last: the list below is in the order of the starts.
     const upcoming = await licenceGrant(pool, directory(), {
       ...licenceArgs(org, name),
       from: sydneyDay(5),
       requestRef: 'REQ-L2',
     });
+    const args = licenceArgs(org, name);
+    const grantedAt = Date.now();
+    const current = await slowly(() => licenceGrant(pool, directory(), args));
+    const granted = await byNumber(current.licenceNumber);
+    expect(Math.abs((granted?.starts_at.getTime() ?? 0) - grantedAt)).toBeLessThan(60_000);
     const end = (licenceNumber: string, how: 'now' | 'void', requestRef: string) =>
       licenceEnd(pool, directory(), {
         orgId: org.orgId,
@@ -2493,10 +2598,8 @@ describe('provision-member licences', () => {
     expect(await everywhere()).toEqual(before);
 
     const startedAt = Date.now();
-    const ended = await end(current.licenceNumber, 'now', 'REQ-L51');
+    const ended = await slowly(() => end(current.licenceNumber, 'now', 'REQ-L51'));
     expect(ended.written).toBe(true);
-    const byNumber = async (number: string) =>
-      (await licences(org.orgId)).find((l) => l.licence_number === number);
     const now = await byNumber(current.licenceNumber);
     expect(Math.abs((now?.ends_at.getTime() ?? 0) - startedAt)).toBeLessThan(60_000);
     expect(
@@ -2504,6 +2607,12 @@ describe('provision-member licences', () => {
         line.includes(`${current.licenceNumber}  professional  3 screens  ended`),
       ),
     ).toBe(true);
+    // Every licence is listed, in the order of its start, whichever row changed last.
+    expect(ended.lines[1]).toBe(`Organisation ${JSON.stringify(name)} (${org.orgId}): 2 licences.`);
+    expect(ended.lines.slice(2, 4).map((line) => line.trim().split('  ').slice(0, 4))).toEqual([
+      [current.licenceNumber, 'professional', '3 screens', 'ended'],
+      [upcoming.licenceNumber, 'professional', '3 screens', 'upcoming'],
+    ]);
 
     const voided = await end(upcoming.licenceNumber, 'void', 'REQ-L52');
     expect(voided.written).toBe(true);
