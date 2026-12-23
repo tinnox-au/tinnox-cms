@@ -163,13 +163,15 @@ export interface KioskCode {
  * The place of a code of `modules` a side and its words, which take `lines(width)` lines in a
  * width (section 7.5): over the controls when they are beside the map and leave room there, else
  * in the lower right corner of the map. The map is fitted beside them, so that the code covers
- * nothing of the route; of the ways to do that, the one that leaves the map the most room.
+ * nothing of the route; of the ways to do that, the one in which the map is drawn the largest:
+ * `sizeIn` says how large it is in a room.
  */
 export function placeCode(
   layout: KioskLayout,
   modules: number,
   pxPerMm: number,
   lines: (widthMm: number) => number,
+  sizeIn: (room: KioskRect) => number,
 ): KioskCode {
   const { map, over, sizes } = layout;
   const space = KIOSK.edge;
@@ -209,9 +211,9 @@ export function placeCode(
       map: { ...map, w: map.w - side - 2 * space, h: map.h - strip - 2 * space },
     },
   ];
-  const room = ({ square, map: rest }: KioskCode): number =>
-    square.y < map.y ? -1 : Math.max(0, rest.w) * Math.max(0, rest.h);
-  return ways.reduce((best, way) => (room(way) > room(best) ? way : best));
+  const drawn = ({ square, map: rest }: KioskCode): number =>
+    square.y < map.y || rest.w <= 0 || rest.h <= 0 ? -1 : sizeIn(rest);
+  return ways.reduce((best, way) => (drawn(way) > drawn(best) ? way : best));
 }
 
 /** A part of a step on a page: which step, its first line shown and how many. */

@@ -243,6 +243,11 @@ function panelOf(inches: number, long: number, way: 'portrait' | 'landscape'): P
   };
 }
 const PANEL = panelOf(24, 1920, 'portrait');
+const FONTS = {
+  // The device's two, and beside each a face of about the same widths for a computer without it.
+  Liberation: "'Liberation Sans', Arial, sans-serif",
+  DejaVu: "'DejaVu Sans', Verdana, sans-serif",
+};
 
 interface Mounted {
   readonly drawing: WayfindingKioskDrawing;
@@ -841,6 +846,31 @@ describe('renderWayfindingKiosk: the route', () => {
     }
   });
 
+  it('keeps every name on the map whole, at its edges too, in a font wider than was reckoned', async () => {
+    const panel = panelOf(15.6, 1920, 'portrait');
+    for (const x of [-48, -30, -20, 0, 20, 30, 48]) {
+      const upper = MAP.levels[1];
+      if (upper === undefined) throw new Error('no level');
+      const places = upper.places.map((p) =>
+        p.ref === 'up' ? { ...p, name: 'Greenway Market Hall', at: [x, 25] as const } : p,
+      );
+      const map = { ...MAP, levels: [MAP.levels[0] ?? upper, { ...upper, places }] };
+      const levels = foundOf().levels.map((l) => ({ ...l, showing: l.ref === 'l1' }));
+      const view = routeOf({ map, route: foundOf({ levels }) });
+      const m = await mount([restOf(map), view], { panel, font: FONTS.DejaVu });
+      const plan = get(m, 'controls').parentElement?.querySelector('[data-wayfinding="map"]');
+      if (plan === null || plan === undefined) throw new Error('no map');
+      const edge = plan.getBoundingClientRect();
+      const names = [...plan.querySelectorAll('text')];
+      expect(names.map((el) => el.textContent)).toContain('Greenway Market Hall');
+      for (const el of names) {
+        const box = el.getBoundingClientRect();
+        expect(box.left, `${el.textContent} at ${String(x)}`).toBeGreaterThanOrEqual(edge.left);
+        expect(box.right, `${el.textContent} at ${String(x)}`).toBeLessThanOrEqual(edge.right);
+      }
+    }
+  });
+
   it('says that there is no route, and offers "Back" and "Done"', async () => {
     const m = await mount([restOf(), routeOf({ route: null, avoidSteps: null, code: null })]);
     expect(get(m, 'says').textContent).toBe('There is no route to this place from here.');
@@ -851,11 +881,6 @@ describe('renderWayfindingKiosk: the route', () => {
 
 // ---- Section 7: sizes, reach, words and contrast ----
 
-const FONTS = {
-  // The device's two, and beside each a face of about the same widths for a computer without it.
-  Liberation: "'Liberation Sans', Arial, sans-serif",
-  DejaVu: "'DejaVu Sans', Verdana, sans-serif",
-};
 const PANELS = [
   ...[15.6, 21.5, 24, 27, 32, 43].map((inches) => panelOf(inches, 1920, 'portrait')),
   panelOf(55, 3840, 'portrait'),
