@@ -2,7 +2,8 @@
  * A parked screen's push state at the places outside the push dialog that show the push plan
  * (docs/licence-parked-screens-design.md section 3.9): the screen page's content card, the
  * playlist editor's push card and the result of assigning a playlist. Each reads "Parked", never
- * "Blocked": nothing is wrong with the content. Each case fails if its place goes back.
+ * "Blocked": nothing is wrong with the content. Each case fails if its place goes back. And its
+ * colour, in the push dialog and on the dashboard too.
  */
 import type {
   DisplayDto,
@@ -23,7 +24,11 @@ import { ContentCard } from '../displays/detail/ContentCard.tsx';
 import { WithScreenDrafts } from '../displays/detail/screenDrafts.test-support.tsx';
 import { PushCard, usePushCardAssign } from '../playlists/editor/PushCard.tsx';
 import { AssignToScreens } from '../playlists/list/AssignToScreens.tsx';
+import { PushCard as DashboardPushCard } from '../dashboard/PushCard.tsx';
 import { PushContext, type PushContextValue } from './PushContext.tsx';
+import { PushDialog } from './PushDialog.tsx';
+import '../../styles/index.css';
+import '../dashboard/dashboard.css';
 
 // Every endpoint is a mock; each test answers the ones it reads.
 vi.mock('../../api/index.ts', () => {
@@ -203,5 +208,65 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
     await expect
       .element(row.getByTestId('shared-push-state'))
       .toHaveAttribute('data-parked', 'true');
+  });
+});
+
+describe('the colours of a parked screen (parked screens, section 3.9)', () => {
+  /** What a token of the design system computes to here. */
+  function token(name: string): string {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${name})`;
+    document.body.append(probe);
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  }
+  const one = (selector: string): Element => {
+    const found = document.querySelector(selector);
+    if (found === null) throw new Error(`nothing matches ${selector}`);
+    return found;
+  };
+
+  it('are the warning tone of its badge in the push dialog, never the danger of Blocked', async () => {
+    const screen = await render(
+      <Frame>
+        <PushDialog
+          open
+          onClose={() => undefined}
+          plan={PLAN}
+          planLoadedAt={Date.parse(T)}
+          planError={null}
+          reload={() => Promise.resolve()}
+        />
+      </Frame>,
+    );
+    await expect.element(screen.getByTestId('push-row-issues')).toBeVisible();
+    expect(getComputedStyle(one('.tx-push-row__lead')).color).toBe(token('--warn'));
+    const reason = getComputedStyle(one('.tx-push-row__issues'));
+    expect(reason.color).toBe(token('--warn'));
+    expect(reason.backgroundColor).toBe(token('--warn-bg'));
+  });
+
+  it('are the same in the playlist editor and on the dashboard', async () => {
+    const editor = await render(
+      <Frame>
+        <PushCardHost />
+      </Frame>,
+    );
+    await expect.element(editor.getByTestId('shared-push-state')).toBeVisible();
+    const reason = getComputedStyle(one('.tx-playlist-editor-push__issues'));
+    expect(reason.color).toBe(token('--warn'));
+    expect(reason.backgroundColor).toBe(token('--warn-bg'));
+    await editor.unmount();
+
+    const dashboard = await render(
+      <Frame>
+        <DashboardPushCard />
+      </Frame>,
+    );
+    await expect.element(dashboard.getByTestId('dashboard-push-parked')).toBeVisible();
+    expect(getComputedStyle(one('[data-testid="dashboard-push-parked"] > svg')).color).toBe(
+      token('--warn'),
+    );
   });
 });

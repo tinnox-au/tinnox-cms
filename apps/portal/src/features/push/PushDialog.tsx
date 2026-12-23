@@ -647,6 +647,7 @@ function PushRow({
       className="tx-push-row"
       data-testid={`push-row-${row.display.id}`}
       data-state={row.state}
+      data-parked={group.id === 'parked' || undefined}
       data-outcome={result?.outcome}
     >
       {group.id === 'waiting' ? (

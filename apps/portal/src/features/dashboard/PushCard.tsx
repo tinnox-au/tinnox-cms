@@ -130,7 +130,10 @@ function PushSummary({ summary }: { readonly summary: PushOverview }) {
         </p>
       )}
       {summary.parkedText !== null && (
-        <p className="tx-dashboard-push__blocked tx-small" data-testid="dashboard-push-parked">
+        <p
+          className="tx-dashboard-push__blocked tx-dashboard-push__blocked--parked tx-small"
+          data-testid="dashboard-push-parked"
+        >
           <Icon icon={CircleParking} size={16} />
           {summary.parkedText}
         </p>
