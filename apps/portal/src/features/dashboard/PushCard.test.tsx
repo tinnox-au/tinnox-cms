@@ -60,7 +60,7 @@ describe('PushCard: parked screens', () => {
     const plan = { items: [row(1, [PARKED]), row(2, [PARKED]), row(3, [EMPTY])], pendingCount: 0 };
     const screen = await render(
       <Frame plan={plan}>
-        <PushCard />
+        <PushCard statuses={null} />
       </Frame>,
     );
     await expect
@@ -77,7 +77,7 @@ describe('PushCard: parked screens', () => {
     const plan = { items: [row(1, [PARKED])], pendingCount: 0 };
     const screen = await render(
       <Frame plan={plan}>
-        <PushCard />
+        <PushCard statuses={null} />
       </Frame>,
     );
     await expect

@@ -7,7 +7,7 @@
  * (apps/api/src/auth/permissions.ts, and the pin of KEY_LICENCE in
  * apps/api/src/auth/licence-keys.test.ts).
  */
-import type { LicenceSummary, Role } from '@tinnox/contracts';
+import type { DeliveryStatusView, LicenceSummary, Role } from '@tinnox/contracts';
 import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -426,6 +426,48 @@ describe('over the screen limit, the words by role (parked screens, section 3.9)
     expect(viewer.getByTestId('screens-over-limit').element().textContent).toBe(
       `Screens parked${PARKED_FACT}`,
     );
+  });
+
+  it('counts every parked screen on the dashboard, one with nothing assigned too', async () => {
+    // Reception and Foyer are parked. Foyer has nothing assigned, so the push plan does not say it.
+    const plan = await api.getPushPlan();
+    vi.mocked(api.getPushPlan).mockResolvedValue({
+      ...plan,
+      items: plan.items.map((row) =>
+        row.display.id === ID(2)
+          ? {
+              ...row,
+              state: 'blocked',
+              issues: [{ path: 'playlist', code: 'screen_parked', message: 'Parked.' }],
+            }
+          : row,
+      ),
+    });
+    const statuses = await api.listDisplayStatuses();
+    let answer: (views: DeliveryStatusView[]) => void = () => undefined;
+    vi.mocked(api.listDisplayStatuses).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const screen = await open('/dashboard', OVER_LIMIT_LICENCE);
+    const sentence = screen.getByTestId('dashboard-push-parked');
+    // The plan's count, until the screens' statuses are read.
+    await expect
+      .element(sentence)
+      .toHaveTextContent(
+        '1 screen is parked: more screens are connected than licensed, so nothing new can be pushed to it.',
+      );
+    answer(
+      statuses.map((view) =>
+        view.displayId === ID(1) ? view : { ...view, paired: true, parked: true },
+      ),
+    );
+    await expect
+      .element(sentence)
+      .toHaveTextContent(
+        '2 screens are parked: more screens are connected than licensed, so nothing new can be pushed to them.',
+      );
   });
 });
 

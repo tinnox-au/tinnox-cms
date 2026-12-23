@@ -1,4 +1,4 @@
-import type { PushPlanRow } from '@tinnox/contracts';
+import type { DeliveryStatusView, PushPlanRow } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
 import { planRowContent } from '../../lib/assignedContent.ts';
 import { formatCount, pushOverview, type PushOverview } from '../../lib/dashboard.ts';
@@ -12,12 +12,17 @@ import { CardSkeleton } from './parts.tsx';
 /**
  * "Changes waiting": how many screens would be given something new by a push, from the
  * push plan of `PushContext`, and the button that opens the push dialog. Nothing changes on
- * a screen until the operator pushes.
+ * a screen until the operator pushes. `statuses`, null until they are read, count the parked
+ * screens.
  */
-export function PushCard() {
+export function PushCard({
+  statuses,
+}: {
+  readonly statuses: readonly DeliveryStatusView[] | null;
+}) {
   const { plan, planError, refresh, openDialog } = usePush();
   const canPush = useCan('push.publish');
-  const summary = plan === null ? null : pushOverview(plan, 3, canPush);
+  const summary = plan === null ? null : pushOverview(plan, 3, canPush, statuses);
 
   return (
     <Card

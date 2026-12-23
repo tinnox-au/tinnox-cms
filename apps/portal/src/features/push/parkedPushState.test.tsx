@@ -301,7 +301,7 @@ describe('the colours of a parked screen (parked screens, section 3.9)', () => {
 
     const dashboard = await render(
       <Frame>
-        <DashboardPushCard />
+        <DashboardPushCard statuses={null} />
       </Frame>,
     );
     await expect.element(dashboard.getByTestId('dashboard-push-parked')).toBeVisible();

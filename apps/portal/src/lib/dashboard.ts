@@ -362,7 +362,10 @@ export function isEmptyOrganisation(overview: OverviewResponse): boolean {
 export type PushOverviewState =
   /** One or more screens have changes waiting. */
   | 'changes'
-  /** Nothing is waiting, and nothing is blocked or parked. */
+  /**
+   * Nothing is waiting, and no screen with content is blocked or parked. A parked screen with
+   * nothing assigned leaves this state as it is; `parkedText` counts it.
+   */
   | 'up_to_date'
   /** Nothing can be pushed, and at least one screen is blocked or parked. */
   | 'blocked_only'
@@ -377,8 +380,8 @@ export interface PushOverview {
   /** Screens whose assigned content cannot be pushed as it is. */
   readonly blocked: number;
   /**
-   * Screens with content that are parked: more screens are in use than licensed, and these were
-   * added last (docs/licence-parked-screens-design.md section 3.9). Not counted in `blocked`.
+   * Parked screens, with content or without: more screens are in use than licensed, and these
+   * were added last (docs/licence-parked-screens-design.md section 3.9). Not counted in `blocked`.
    */
   readonly parked: number;
   /** The first screens with changes waiting, in the plan's order. */
@@ -395,12 +398,19 @@ export interface PushOverview {
 
 /**
  * The "Changes waiting" card, from the push plan. `canPush` false (no `push.publish`) words
- * the texts for someone who waits for an editor to push.
+ * the texts for someone who waits for an editor to push. `statuses` counts the parked screens:
+ * the plan calls a screen parked only when it has content. Null, not read yet, counts the plan's.
  */
-export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true): PushOverview {
+export function pushOverview(
+  plan: PushPlanResponse,
+  limit = 3,
+  canPush = true,
+  statuses: readonly DeliveryStatusView[] | null = null,
+): PushOverview {
   const pendingRows = plan.items.filter((row) => isPushPending(row.state));
   const pending = pendingRows.length;
-  const parked = plan.items.filter(isParkedPlanRow).length;
+  const parkedInPlan = plan.items.filter(isParkedPlanRow).length;
+  const parked = statuses?.filter((view) => view.parked).length ?? parkedInPlan;
   const blocked = plan.items.filter(
     (row) => row.state === 'blocked' && !isParkedPlanRow(row),
   ).length;
@@ -414,7 +424,7 @@ export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true):
     state = 'changes';
     headline = pending === 1 ? 'screen has changes waiting' : 'screens have changes waiting';
     text = guidanceLine(PUSH_CARD.changes, canPush);
-  } else if (blocked > 0 || parked > 0) {
+  } else if (blocked > 0 || parkedInPlan > 0) {
     state = 'blocked_only';
     headline = 'No changes can be pushed';
     text = 'No screen has changes that are ready to push.';
