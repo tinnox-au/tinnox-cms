@@ -84,9 +84,9 @@ const INVALID: LocalResponse = { status: 400, json: { error: STATE_INVALID_REQUE
  * device. It matters in the first of the two releases a new stored format takes, which reads
  * the new version and must not write it (0.8.0, for version 6): the device player asks for no
  * such write, and this is the second line. Since release 0.9.0 the supervisor writes level 2 and
- * the number is 6. The schema reads version 7 (level 3, maps and directories) from the release
- * that first reads that level, which still writes level 2: this refuses a version 7 write there
- * until the second release raises the number (state-routes.test.ts holds both).
+ * the number is 6. The schema reads version 7 (level 3, maps and directories) from release
+ * 0.10.0, which still writes level 2: this refuses a version 7 write there until 0.11.0 raises
+ * the number (state-routes.test.ts holds both).
  */
 function aboveWrittenLevel(name: StateRouteName, body: unknown, storedVersion: number): boolean {
   let manifest: { readonly schemaVersion: number } | null = null;
