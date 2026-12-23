@@ -228,8 +228,10 @@ test('a visitor finds a place, and the code opens the same route on a phone; Don
 
   const visitor = await phone.newPage();
   await watchCspViolations(visitor);
+  const asked: string[] = [];
   const sent: (string | null)[] = [];
   visitor.on('request', (request) => {
+    asked.push(`${request.url().split('#')[0] ?? ''} ${request.postData() ?? ''}`);
     if (request.method() === 'POST') sent.push(request.postData());
   });
   await visitor.goto(address);
@@ -238,6 +240,8 @@ test('a visitor finds a place, and the code opens the same route on a phone; Don
   await expect(visitor.locator('#summary-detail')).toContainText('no steps');
   // The phone tells the server which link it opened, and nothing of the route.
   expect(sent).toEqual([JSON.stringify({ token: linkAddress.split('#t=')[1] })]);
+  for (const ref of [KIOSK_PLACE.ref, DESTINATION.ref])
+    expect(asked.filter((request) => request.includes(ref))).toEqual([]);
   expect(await cspViolations(visitor)).toEqual([]);
   await visitor.close();
 

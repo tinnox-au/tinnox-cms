@@ -369,7 +369,7 @@ describe('gestures', () => {
     15_000,
   );
 
-  it('a pinch before the device’s first script changes nothing', async () => {
+  it('[B29.3] a pinch before the device’s first script changes nothing', async () => {
     const at = await open('unscripted');
     await pinch(at);
     expect((await at.state()).scale).toBe(1);

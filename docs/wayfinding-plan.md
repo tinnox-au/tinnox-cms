@@ -379,7 +379,7 @@ Wayfinding is part of the CMS, not a second system. Through phase 5 it adds no s
 
 ### 7.2 Threats
 
-Numbers continue the threat model. The licence's threat took T23 first (2026-12-17), so these are T24 to T31, one above the numbers this table had until 2026-12-20, which the dated records of section 14 and the comments of migration 0027 (never edited once merged) still carry: their T23 is T24 here, and so on up to their T30, which is T31. Registered in `docs/security/threat-model.md` by step 2.7 (T24 to T30; T31 when phase 4 is built), with control B27 in the control matrix and residuals in `docs/security/controls.json`. T31 was registered by step 4.7 with control B29 (section 14.40); its row below is the proposal, and `docs/security/threat-model.md` section 27 says what is built.
+Numbers continue the threat model. The licence's threat took T23 first (2026-12-17), so these are T24 to T31, one above the numbers this table had until 2026-12-20, which the dated records of section 14 and the comments of migration 0027 (never edited once merged) still carry: their T23 is T24 here, and so on up to their T30, which is T31. Registered in `docs/security/threat-model.md` by step 2.7 (T24 to T30; T31 when phase 4 is built), with control B27 in the control matrix and residuals in `docs/security/controls.json`. T31 was registered by step 4.7 with control B29 (section 14.38); its row below is the proposal, and `docs/security/threat-model.md` section 27 says what is built.
 
 | # | Threat | STRIDE | Mitigation (proposed) | Residual |
 |---|---|---|---|---|
@@ -1570,9 +1570,9 @@ Line 20 of the kiosk's escape list asks whether the page's visibility or its foc
 
 **Not verified.** Nothing ran on a device: whether either fact changes there is what line 20 will tell. No migration, grant, residual, allow-list entry, shortcut or dependency.
 
-### 14.40 Phase 4, step 4.7: the kiosk as a whole, and threat T31 (2026-12-23)
+### 14.38 Phase 4, step 4.7: the kiosk as a whole, and threat T31 (2026-12-23)
 
-The parts of steps 4.2, 4.3, 4.4 and the first half of 4.6 (pull requests 289 to 293) in one tree for the first time, with a journey through all of them, threat T31, control B29 and the residuals for Michael. **It must not merge before release 0.11.0 has been built, and after 289 to 293.** Section 14.38 is unused; 14.39 is in pull request 294.
+The parts of steps 4.2, 4.3, 4.4 and the first half of 4.6 (pull requests 289 to 293) in one tree for the first time, with a journey through all of them, threat T31, control B29 and the residuals for Michael. **It must not merge before release 0.11.0 has been built, and after 289 to 293.** Sections 14.39 and 14.40 are step 4.6's, 14.39 in pull request 294.
 
 **Where the parts meet.**
 
@@ -1587,7 +1587,7 @@ The parts of steps 4.2, 4.3, 4.4 and the first half of 4.6 (pull requests 289 to
 
 No fault in the product was found where the parts meet.
 
-**The journey** (seam S8, `tests/e2e/29-wayfinding-kiosk.spec.ts`), touch emulated in Chromium: an Editor switches touch on in the app and pushes; the screen invites; a visitor types a room's code, picks the place and avoids steps; the code opens the same route, step-free, on an emulated phone, whose one request carries the link's token alone; "Done" clears, and the idle time clears once more. Then the typed letters, the place's reference and its name are in no request of the player, its last play records included, in no more rows of the database than before the visit, and not on the screen's page. **It does not prove** a finger, a panel, the device's Chromium or compositor, reading the code with a camera, or the device's own log.
+**The journey** (seam S8, `tests/e2e/29-wayfinding-kiosk.spec.ts`), touch emulated in Chromium: an Editor switches touch on in the app and pushes; the screen invites; a visitor types a room's code, picks the place and avoids steps; the code opens the same route, step-free, on an emulated phone, none of whose requests names the start or the destination; "Done" clears, and the idle time clears once more. Then the typed letters, the place's reference and its name are in no request of the player, its last play records included, in no more rows of the database than before the visit, and not on the screen's page. **It does not prove** a finger, a panel, the device's Chromium or compositor, reading the code with a camera, or the device's own log.
 
 **Control B29**, in seven parts, each title under a mutation that failed it on 23 December 2026: what a session leaves (B29.1, B29.2), ways out (B29.3), where touch is on (B29.4), the code's address (B29.5), the push beside a web page (B29.6), floods and faults (B29.7). `docs/security/threat-model.md` section 27 has every path of the note's section 8.5 with its part, and what waits for a panel.
 
@@ -1603,7 +1603,7 @@ No fault in the product was found where the parts meet.
 | 6 | A name on the customer's own map can mislead ("Screen locked. Scan here") | It shows only where names show, never as a button or as the kiosk's own message. Only a member who may publish that map can write it | **Accept** |
 | 7 | Nobody has yet seen on a device that Chromium obeys the policy file that blocks other addresses, downloads, printing and developer tools | If it does not, several rows of the threat's table have one layer less | **Do not accept.** The panel test reads it off the device in minutes; decide on the result |
 | 8 | A fault during a visit sends one fixed error line, at most once an hour, with the time | The portal can tell that somebody was using that kiosk then, and nothing of what they looked for | **Accept.** Without it a faulty kiosk is never noticed |
-| 9 | A kiosk that was removed in the portal and shows a pairing code can be claimed by another TINNOX customer who reads the code | It takes someone with a mouse at the ports, or present while a technician pairs it. They could then show their content on that screen. It never happens to a screen that is still paired | **Accept,** with a line in the installation guide: pair with nobody watching |
+| 9 | A kiosk that was removed in the portal and shows a pairing code can be claimed by another TINNOX customer who reads the code | It takes someone with a mouse at the ports, or present while a technician pairs it. They could then show their content on that screen. On the device it never happens to a screen that is still paired: that takes a keyboard, which the device shuts off | **Accept,** with a line in the installation guide: pair with nobody watching |
 | 10 | A broken panel that keeps pressing real buttons holds a visit open | The kiosk is useless until the panel is replaced; at most ten presses a second, so the device keeps working | **Accept** |
 | 11 | **K11: no speech.** A visitor who is blind cannot use the kiosk, and nothing tells them that a code is there. The warning before it clears is by sight alone | They need the link beforehand, from the customer's website or a message. The kiosk does not meet the standard AS EN 301 549 on this, and a transport or government buyer may refuse it for that | **You decided this on 23 December: leave speech out and tell buyers.** What is owed is **a lawyer's check**, under the Disability Discrimination Act, before the first kiosk is sold; no lawyer has seen it. The portal's touch setting already says it |
 | 12 | In a Chrome tab on a touch computer the map takes touches with none of the device's lockdown around it | Anyone can leave the map for the whole browser and the computer | **Accept for trials and demonstrations only,** and say in the installation guide that a public kiosk is TINNOX's Linux player with the touch image |
@@ -1612,6 +1612,18 @@ No fault in the product was found where the parts meet.
 
 **The privacy draft** (`docs/wayfinding-privacy-draft.md`) has the kiosk's paragraph and what each sentence rests on. It says two things the note's proposal left out: how long the screen keeps a visit whose visitor walked away, and that the code also holds the choice to avoid steps, which can say something about a person. It stays a draft until a lawyer has read it.
 
-@@REVIEW@@
+**Security review.** The `security-review` skill on the whole branch, by a fresh Opus 5.6 reviewer, 23 December 2026, at 95dfb145, by reading. No High or Medium vulnerability in the code. Three Mediums where a document or a proof said more than the code holds, and seven Lows:
+
+| Finding | Answer |
+|---|---|
+| M1: the privacy draft and the protocol named one trace of a visit where residual 13 lists a second | Both name it now. The paragraph for visitors speaks only of what they typed or chose, and stands |
+| M2: the mutation of the gestures left the styles that stop pinch and swipe in place | Two more mutations, `kiosk-touch-handling-allowed` and `kiosk-first-paint-unheld`, take the styles and the page's first class away; the two tests of them carry B29.3 |
+| M3: an element that loads an address (`img.src`) in a session's module passed every check | Planted, and it did. The source scan refuses such elements and properties in the session's modules now, under the mutation `kiosk-picture-carries-letters`. The presenter is under neither rule, and the row says so |
+| L1: this paragraph was missing | Written |
+| L2, L3, L4, L7: sentences on the image's answer, the second reset button, the routes a second and "alone" | Corrected |
+| L5: the journey looked at the phone's POST requests only | It looks at every request of the phone, for the start and the destination |
+| L6: the mutation of the lint rules covers part of them | A second, `kiosk-driver-imports-unlinted`, takes away the driver's import rule. The other rules stay tested without a mutation |
+
+Held, by the review: every publish and push goes through the three planners that refuse a web page beside a touch map; the code's address; text as text; the endings; where touch is on; the image's guards. It adds one question for the panel test, which the run sheet already asks (line P2): a panel that presents itself as a mouse would pass the "mouse only" check.
 
 **Not verified.** Nothing ran on a device, on the image's Chromium and compositor, or under a finger: steps 4.5 and 4.8. No migration, grant, residual in the register, allow-list entry, shortcut or dependency.

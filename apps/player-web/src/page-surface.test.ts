@@ -100,6 +100,16 @@ function found(text: string): string[] {
   return hits;
 }
 
+/**
+ * What fetches an address by being made or set, on the page or off it. A lint rule on globals
+ * does not see it, and neither does the two-run test, which records calls and not loads.
+ */
+const LOADS =
+  /(?<!role: )(['"`])(img|image|feimage|picture|source|video|audio|track|script|link|src|srcset|poster)\1|\.(src|srcset|poster)\b|url\(|\bnew Image\b/gi;
+/** The modules of a visitor's session that can make an element (KIOSK_SESSION_FILES of eslint.config.js). */
+const SESSION =
+  /^(apps\/player-web\/src\/core\/kiosk|packages\/app-render\/src\/wayfinding[a-z-]*)\.ts$/;
+
 describe('what the page is made of (docs/wayfinding-kiosk-design.md 8.4)', () => {
   it('[B29.3] no source makes a link, a field, a dialog or a way out, but the framed web page and the reload', () => {
     const hits: string[] = [];
@@ -120,6 +130,28 @@ describe('what the page is made of (docs/wayfinding-kiosk-design.md 8.4)', () =>
       'apps/player-web/src/app.ts location.reload()',
       'apps/player-web/src/ui/web-frame.ts <iframe>',
     ]);
+  });
+
+  it('[B29.1] no module of a visitor’s session makes an element that loads an address', () => {
+    const read: string[] = [];
+    const hits: string[] = [];
+    for (const [name, root] of Object.entries(ROOTS)) {
+      for (const file of readdirSync(fileURLToPath(root), { recursive: true, encoding: 'utf8' })) {
+        const path = `${name}/src/${file}`;
+        if (!SESSION.test(path)) continue;
+        read.push(path);
+        for (const [what] of readFileSync(new URL(file, root), 'utf8').matchAll(LOADS))
+          hits.push(`${path} ${what}`);
+      }
+    }
+    expect(read.sort()).toEqual([
+      'apps/player-web/src/core/kiosk.ts',
+      'packages/app-render/src/wayfinding-kiosk-layout.ts',
+      'packages/app-render/src/wayfinding-kiosk-touch.ts',
+      'packages/app-render/src/wayfinding-kiosk.ts',
+      'packages/app-render/src/wayfinding.ts',
+    ]);
+    expect(hits).toEqual([]);
   });
 
   it.each([

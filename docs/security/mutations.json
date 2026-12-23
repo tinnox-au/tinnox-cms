@@ -6976,7 +6976,7 @@
     },
     {
       "id": "kiosk-gestures-allowed",
-      "change": "The player's page cancels no gesture and keeps the browser's own handling of a touch",
+      "change": "The player's page cancels no menu, selection, drag, wheel or other button of a mouse. The styles that stop pinch and swipe are left",
       "edits": [
         {
           "file": "apps/player-web/src/ui/input-rules.ts",
@@ -6993,9 +6993,7 @@
           "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
           "title": "[B29.3] change nothing on the device’s %s screen"
         }
-      ],
-      "failedOn": "2026-12-23",
-      "digest": "a12f5d9d4a6d3f23b8bcbf649e37e78b53db5818e9fa0c361040102835912e9c"
+      ]
     },
     {
       "id": "player-reset-by-touch",
@@ -7347,6 +7345,82 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "29dff13a860e032364a98ad1f28c80da69eb2074a7394bf69752fc1d3f53f813"
+    },
+    {
+      "id": "kiosk-touch-handling-allowed",
+      "change": "The player's page leaves pinch, swipe and overscroll to the browser. The cancelled events are left",
+      "edits": [
+        {
+          "file": "apps/player-web/src/styles.css",
+          "find": "  touch-action: none;\n  overscroll-behavior: none;\n  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* The output frame",
+          "replace": "  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* The output frame"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/input-rules.browser.test.ts",
+          "title": "[B29.3] takes touch handling, selection and overscroll from every element, its style or not"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] change nothing on the device’s %s screen"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] a pinch before the device’s first script changes nothing"
+        }
+      ]
+    },
+    {
+      "id": "kiosk-first-paint-unheld",
+      "change": "The device's page holds the browser's gestures only once its script runs, and not from its first paint",
+      "edits": [
+        {
+          "file": "apps/player-web/build/shell-plugin.mjs",
+          "find": "<html lang=\"en-AU\" class=\"input-held\">",
+          "replace": "<html lang=\"en-AU\">"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] a pinch before the device’s first script changes nothing"
+        }
+      ]
+    },
+    {
+      "id": "kiosk-picture-carries-letters",
+      "change": "The kiosk's drawing asks for a picture whose address holds the letters a visitor typed, by an element that never joins the page",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "    box.dataset['kiosk'] = 'typed';",
+          "replace": "    box.dataset['kiosk'] = 'typed';\n    document.createElement('img').src = `/x?${find.typed}`;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/page-surface.test.ts",
+          "title": "[B29.1] no module of a visitor’s session makes an element that loads an address"
+        }
+      ]
+    },
+    {
+      "id": "kiosk-driver-imports-unlinted",
+      "change": "Lint lets the driver of a visitor's session import the player's transports, stores and error log",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "    only: ['apps/player-web'],\n    files: [KIOSK_DRIVER],\n    patterns: [\n",
+          "replace": "    only: ['apps/player-web'],\n    files: ['apps/player-web/src/core/none.ts'],\n    patterns: [\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/kiosk-session-lint.test.ts",
+          "title": "[B29.1] the modules of a touch session"
+        }
+      ]
     }
   ]
 }

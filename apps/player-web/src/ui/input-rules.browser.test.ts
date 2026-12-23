@@ -55,7 +55,7 @@ describe('holdInput', () => {
     expect(at.left()).toBe(false);
   });
 
-  it('takes touch handling, selection and overscroll from every element, its style or not', () => {
+  it('[B29.3] takes touch handling, selection and overscroll from every element, its style or not', () => {
     const at = page();
     release.push(holdInput());
     for (const element of [document.documentElement, document.body, at.box]) {

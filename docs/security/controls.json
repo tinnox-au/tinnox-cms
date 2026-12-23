@@ -579,7 +579,7 @@
     },
     {
       "id": "B29.1",
-      "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines, none of which holds what was typed or chosen, and lint keeps the modules of a session from every transport, store and log",
+      "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines, none of which holds what was typed or chosen, lint keeps the modules of a session from the transports, stores and logs it can name, and a source scan keeps them from an element that would load an address",
       "threats": [
         "T31"
       ],
@@ -603,7 +603,7 @@
     },
     {
       "id": "B29.4",
-      "title": "Touch kiosk, on only where it may be: the map plays alone, its controls fit within reach, and the device's image lists touch-1; no answer, an unclear one or an older supervisor is never a yes",
+      "title": "Touch kiosk, on only where it may be: the map plays alone, its controls fit within reach, and the device's image lists touch-1; until the image has said yes, no answer, an unclear one or an older supervisor is never one",
       "threats": [
         "T31"
       ],
