@@ -1301,3 +1301,41 @@ No point of the note is open.
 - **Lows and observations, all taken**, among them: a push ends a turn at once, not at its end; a kiosk with no link shows a route that cannot be taken away; a blind person is not served by the kiosk without the link; 44 pixels are about 8 mm on a 32 inch 4K panel, so the installer measures a key on the glass.
 - **Made after the review, for the next reviewer to read** (Opus 5.6, with the checked figures; the directing session let them stand): a panel under 350 mm tall is mounted at 850 mm, not 800 (7.3); the order of the controls, with "Done" at the top right, Route's steps under their controls, and a start 45 mm above the lower edge on taller panels (7.3, 7.6); and a map's zone in a layout of at least 190 by 340 mm or 380 by 230 mm, low on the panel (6.3, 7.6).
 - **No owner yet:** the installation guide's page on mounting a kiosk, before the pilot. (The other, checking the figures, was done the same day: above.)
+
+### 14.29 Phase 3, step 3.5: the screen's Overview tab says which player it runs (2026-12-23)
+
+**Why.** Michael decided on 23 December 2026 that a push gives no notice and no refusal for a player too old for a map, and that the Overview tab is corrected instead ("Follow your recommendations"; the question and the reasons are in section 14.26, which comes with release 0.10.0). A pull request of its own, from `main`, so that it does not wait for a release.
+
+**What the tab says now.** A row **Player version**, for every role:
+
+| The last report | The row |
+|---|---|
+| `player-web/0.9.0` | Browser player 0.9.0 |
+| `player-device/0.10.0 r13`, with or without an update's result after it | Linux device, player 0.10.0, release r13 |
+| `player-device/0.10.0` | Linux device, player 0.10.0, release number not reported |
+| Any other text | Reported in a form TINNOX CMS does not recognise |
+| None from the player paired now | No player version reported |
+| One older than the history is kept | Not known. TINNOX CMS keeps the version for a limited time after a report. |
+
+When the last report is stale the row adds that it comes from that report and that the screen may run another version now.
+
+**The advice under `manifest_unsupported_version`.** "Reload the player page" stays for a browser player. For a Linux device: it normally updates by itself in its update window (02:00 to 05:00 in the device's time zone, unless another window was set), once TINNOX offers it a release that can show this content, and that may take more than one update. "Normally" and "once" are there because the update design makes them true (sections 5.3 and 14.1): a display that staff have not assigned to a channel is offered nothing, and a release can fail its trial or be skipped. More than one update, because a new stored format takes a device two releases (7.3): one on 0.9.0 that is sent a map still reports the error after 0.10.0, and shows the map from 0.11.0. The device's time zone, because the image is set to Australia/Sydney unless `TINNOX_TIMEZONE` says otherwise, so the window of a screen in Perth set up without it runs on Sydney's clock. With no known kind the tab says only that the content appears once the player is updated.
+
+**The API.** The status answer (`GET /api/displays/:id/status` and the list) had no version. It gains one field, `playerSoftware`: the kind, the release and the running release number, read under row-level security from the newest `heartbeat_log` row of the active registration, the read the update alert already does. The device's text is parsed by a strict pattern in `packages/domain/src/delivery-state.ts`; what does not match is `unknown`, and the text itself is never in an answer. An update's result (`f14`) stays with TINNOX staff (update design 14.4). No migration, grant, residual, allow-list entry or dependency.
+
+**Two limits.**
+
+- The version is kept only in the heartbeat history, 24 hours by default (`LIMIT_HEARTBEAT_LOG_RETENTION_HOURS`), so a screen that has been silent for longer shows "Not known". Keeping it for good needs a column on `display_delivery`, which is a migration; it was not made.
+- The answer's schema is strict, so a portal tab that was open before the release cannot read the new status until it is reloaded, as with the parked fields (shared decision 13 of `docs/licence-parked-screens-design.md`: such releases are grouped, with one reload note).
+
+**With the run sheet.** Section 14.25's sheet reads the running release on the Pi and stays as it is. Once this is released, the Overview tab can be used for the same reading.
+
+**Also corrected.** Checks 9 and 10 of `infra/player-image/README.md`, which said that the portal shows the heartbeat's version.
+
+**Tests.** The parser and the view (`delivery-state.test.ts`), the closed form of the answer (`portal-v2.test.ts`), the API with its own, another organisation's and an unknown screen, a Viewer, unreadable text, a new pairing and a purged history (`dashboard.integration.test.ts`), and the tab for each row and each advice (`OverviewTab.test.tsx`). The cross-organisation test already compares the two 404 answers of this route. Nothing here ran against a real device.
+
+**Observation, not changed here.** The layout editor (`LayoutEditor.tsx`, line 843) and the schedule editor (`ScheduleEditor.tsx`, line 469) still tell everyone to reload the player page on each screen, which is wrong for a Linux device in the same way.
+
+**Review.** Sonnet, 23 December 2026, by reading at 5a55be0f; it ran no test. No Critical, High or Medium; four Lows (the device's advice, the time zone, two missing tests), fixed. Sound: the version is read under row-level security with the organisation named, in one statement; the device's text is matched by a strict bounded pattern and never echoed; no migration, grant, allow-list entry or residual. Unverified: anything on a device.
+
+**On the two tests, after the review.** The first gap was real: no case held the registration's condition in the query, and the new one fails with it taken out. The second was held already: the text match in this Vitest version takes the whole text, not a part, so four cases failed with the condition on `stale` taken out; a check that says it in words was added.

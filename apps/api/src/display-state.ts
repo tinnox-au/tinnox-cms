@@ -100,13 +100,18 @@ export function reportedStateOf(row: DeliveryRow | undefined): ReportedState {
 
 export type { DeliveryRow };
 
-type StatusRow = DeliveryRow & { display_id: string; registration_id: string | null };
+type StatusRow = DeliveryRow & {
+  display_id: string;
+  registration_id: string | null;
+  reported_version: string | null;
+};
 
 /**
  * The delivery status view of one display (`displayId`) or of every display of
  * the organisation (null), in the order of the display list. One query either
  * way; a display that never had a publication or a report simply has no
- * delivery columns. At most `ABSOLUTE.maxListItems` displays are returned.
+ * delivery columns. The player's version is only in the heartbeat history, so it is null once the
+ * last report is older than that history is kept. At most `ABSOLUTE.maxListItems` displays are returned.
  * Each view also says whether the display is parked, and from when a coming drop of the
  * organisation's limit will park it (readParking; docs/licence-parked-screens-design.md sections
  * 3.7 and 3.10).
@@ -120,11 +125,17 @@ export async function loadStatusViews(
     `SELECT d.id AS display_id, pr.id AS registration_id,
             dd.desired_publication_id, dd.desired_at, dd.reporting_registration_id, dd.last_seq,
             dd.downloaded_publication_id, dd.active_publication_id, dd.active_item_index,
-            dd.player_state, dd.staging, dd.last_errors, dd.last_heartbeat_at
+            dd.player_state, dd.staging, dd.last_errors, dd.last_heartbeat_at,
+            h.version AS reported_version
      FROM display d
      LEFT JOIN player_registration pr
        ON pr.display_id = d.id AND pr.org_id = d.org_id AND pr.revoked_at IS NULL
      LEFT JOIN display_delivery dd ON dd.display_id = d.id AND dd.org_id = d.org_id
+     LEFT JOIN LATERAL (
+       SELECT hl.payload->'player'->>'version' AS version FROM heartbeat_log hl
+       WHERE hl.display_id = d.id AND hl.org_id = d.org_id AND hl.registration_id = pr.id
+       ORDER BY hl.received_at DESC, hl.id DESC LIMIT 1
+     ) h ON true
      WHERE d.org_id = app_org_id() AND d.deleted_at IS NULL
        AND ($1::uuid IS NULL OR d.id = $1::uuid)
      ORDER BY d.created_at, d.id
@@ -146,6 +157,7 @@ export async function loadStatusViews(
       staleAfterSeconds: ctx.config.limits.heartbeatStaleAfterSeconds,
       parked: parking.parked.has(row.display_id),
       parkedFrom: parkedFromOf(parking, row.display_id),
+      reportedVersion: row.reported_version,
     }),
   );
 }

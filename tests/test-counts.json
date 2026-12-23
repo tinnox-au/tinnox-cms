@@ -36,10 +36,10 @@
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 11623,
+    "unit": 11640,
     "process": 26,
-    "component (chromium)": 1497,
-    "integration": 1458,
-    "api-integration": 697
+    "component (chromium)": 1507,
+    "integration": 1459,
+    "api-integration": 698
   }
 }

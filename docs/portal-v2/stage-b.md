@@ -203,7 +203,7 @@ Media, playlist and playlist_item already have table-wide grants.
 - CanvasTab holds `rotation` state from `display.rotation`; `Select` "Rotation": "None", "90° clockwise", "Upside down (180°)", "90° counter-clockwise". Hint "For a screen mounted on its side or upside down. The canvas keeps its size; the player turns the picture."
 - `toCanvasPatch(value, rotation)` adds `rotation`; `canvasFormDirty` also compares rotation with `display.rotation`. displayForm, `SHAPE_FIELDS`, `CANVAS_FIELD_LABELS` and the wizard do not change.
 
-**Overview tab**: under a reported error with code `manifest_unsupported_version`, add "This player is older than these settings. Reload the player page on the screen to update it."
+**Overview tab**: under a reported error with code `manifest_unsupported_version`, add "This player is older than these settings. Reload the player page on the screen to update it." Since 23 December 2026 the second sentence is for a browser player only; a Linux device and a player whose kind is not known have their own (`updateAdvice` in `apps/portal/src/lib/status.ts`).
 
 **Status**: `standing_by` shows as "Standing by", neutral tone, group in_sync, description "Has the latest push; nothing in it is due to show right now." screensList in_sync hint becomes "The player recently reported that it plays what was pushed, or is standing by."
 
