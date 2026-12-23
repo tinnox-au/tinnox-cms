@@ -57,7 +57,7 @@ export interface PlayerPlatform {
    * `manifest_unsupported_version` and the last content stays. The browser player reads every
    * version it knows. The device reads what its supervisor may store
    * (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state): the same versions since release
-   * 0.9.0, and one fewer in the first of the two releases a new stored format takes.
+   * 0.11.0, and one fewer in the first of the two releases a new stored format takes.
    */
   readonly manifestVersion: ManifestVersion;
   /** Web pages (CMS-18): the device's second browser, and whether frames may be shown here. */

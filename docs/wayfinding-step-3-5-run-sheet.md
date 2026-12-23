@@ -84,7 +84,7 @@ _Write down:_ the commit that was deployed, and the date.
 
 **Choose two numbers first**, and write them in the record:
 
-- `<n1>`, the first release's sequence. It must be above every sequence already on the test file host and above the one the Pi runs. Releases 2 to 6 at least have been used there. To be sure, list the bucket (step 6 names it) and read the `sequence` that step 1 prints. The test key signs 1 to 999999.
+- `<n1>`, the first release's sequence. It must be above every sequence already on the test file host and above the one the Pi runs. Releases 2 to 7 have been used there (7 is 0.9.0, built from b91a7699a2e4: it reads 1 and 2 and writes 2). **8 is this first release:** 0.10.0, built from `main` at e8889990cb5f and signed on 23 December 2026 with `--min-sequence 7`; its manifest says that it reads 1, 2 and 3 and writes 2, and its SHA-256 is `01b5e8fe05bb171285c52237bd0e8baea1d9386e5f420b84dad9ef3e4a23d044`. When this was written it was not yet uploaded, recorded or offered. To be sure, list the bucket (step 6 names it) and read the `sequence` that step 1 prints. The test key signs 1 to 999999.
 - `<m1>`, the oldest release a device may still go back to. **Proposed:** the sequence the Pi runs now, if that release came from the file host; if the Pi still runs its image's built-in release, `<n1>` itself. (0 is allowed, but leaves every older signed release installable.)
 
 **Steps, on the Mac:**
@@ -194,7 +194,7 @@ Do not push a map to the Pi during this soak. The first release refuses it: the 
 
 ### 1.4 The second release: cut and offer
 
-1. Merge the second release's change only now, after P5's build. Its list is in `docs/wayfinding-plan.md` section 14.22.
+1. Merge the second release's change only now, after P5's build. Its list is in `docs/wayfinding-plan.md` section 14.22. Once it is merged, `main` can no longer give a first release: a corrected 0.10.x can then only be cut from a branch that starts at the commit 0.10.0 was built from.
 2. **Decide about the way back first.** Once the second release has run on a device, that device can go back to the first release and to nothing older. The bench Pi's image was flashed on 20 December 2026, before maps, so its built-in release cannot read the new storage: if both releases on the card were ever lost, the Pi would show a holding page while it fetches one again. If you would rather have a built-in release that still plays, flash an image built from the first release's commit before this step (section 1.7, gap 6).
 3. Repeat section 1.3, steps 2 to 12, with `<n2>` above `<n1>`. **Proposed for `--min-sequence`: `<n1>`**, because nothing older can read what the second release writes. In step 3 its `state` must say it reads 1, 2 and 3 and writes **3**.
 4. _Expect_ in the morning, from step 12's first command: `"release":{"sequence":<n2>,…}` and `confirmed`.

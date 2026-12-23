@@ -143,8 +143,7 @@ describe('manifest v7: version 6 with the wayfinding item', () => {
 
   it('is a stored format of level 3: a stored record reads it (step 3.3)', () => {
     // What a device writes is held by the level its supervisor writes
-    // (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state, still 6 in the first of the two
-    // releases); this is what a record may hold.
+    // (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state); this is what a record may hold.
     expect(StoredManifestSchema.safeParse(v7()).success).toBe(true);
     expect(StoredManifestSchema.safeParse({ ...v7(), schemaVersion: 8 }).success).toBe(false);
     expect(
