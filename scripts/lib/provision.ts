@@ -846,6 +846,8 @@ export interface RunningTrial {
   readonly licenceNumber: string;
   readonly screens: number;
   readonly endsAt: number;
+  /** The organisation's other licences. */
+  readonly others: readonly LicenceGrant[];
 }
 
 /**
@@ -1188,9 +1190,9 @@ const shellWord = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`
  * What licence-grant says of a licence written while the trial `running` counts
  * (docs/licence-trials-design.md section 3.6): that it starts when the trial ends, with its first
  * day, or, when it starts earlier, that the two add up until the earlier of their last days, with
- * the command that ends the trial now, and, when the licence starts after `now`, that ending the
- * trial now leaves the organisation locked until then. Nothing when no trial counts or the licence
- * starts later.
+ * the command that ends the trial now, and, when the other licences do not cover the time from
+ * `now` until the licence starts, that ending the trial now leaves the organisation locked until
+ * then. Nothing when no trial counts or the licence starts later.
  */
 export function trialNotes(
   licence: Pick<NewLicence, 'startsAt' | 'endsAt' | 'screens'>,
@@ -1209,8 +1211,9 @@ export function trialNotes(
     licence.endsAt < running.endsAt
       ? `the licence's last day, ${lastSydneyDayOf(licence.endsAt)}`
       : `the trial's last day, ${last}`;
+  const covered = licenceStateOf(running.others, now).activeUntil ?? now;
   const gap =
-    licence.startsAt > now
+    covered < licence.startsAt
       ? [
           `Ending the trial now leaves the organisation locked until the licence's first day, ${sydneyDateOf(licence.startsAt)} (Sydney).`,
         ]
@@ -1546,6 +1549,9 @@ export async function grantLicence(
           licenceNumber: trial.licence_number,
           screens: trial.screens,
           endsAt: trial.ends_at.getTime(),
+          others: (await licenceRows(tx))
+            .filter((row) => row.licence_number !== trial.licence_number)
+            .map(grantOf),
         };
       }
       const licence = newLicence(args, now, running, args);

@@ -2261,6 +2261,25 @@ describe('provision-member licences', () => {
     );
   });
 
+  it('warns that ending the trial locks the organisation until the licence starts, unless another licence counts until then', async () => {
+    const { org, name } = await newOrg('Trial then two licences');
+    await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TG1'));
+    const gap = async (day: number, requestRef: string) =>
+      (
+        await licenceGrant(pool, directory(), {
+          ...licenceArgs(org, name),
+          from: sydneyDay(day),
+          requestRef,
+        })
+      ).lines.filter((line) => line.startsWith('Ending the trial now'));
+    expect(await gap(5, 'REQ-TG2')).toEqual([
+      `Ending the trial now leaves the organisation locked until the licence's first day, ${sydneyDay(5)} (Sydney).`,
+    ]);
+    expect(await gap(0, 'REQ-TG3')).toEqual([]);
+    // The licence from today counts now: ending the trial locks nothing.
+    expect(await gap(4, 'REQ-TG4')).toEqual([]);
+  });
+
   it('two runs at once of one trial under one request reference: one writes it, the other answers already written', async () => {
     const { org, name } = await newOrg('Trial race same reference');
     // As the race above: two connections, each held at its insert until both are there, so the

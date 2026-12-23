@@ -942,6 +942,7 @@ describe('a licence granted while a trial counts (docs/licence-trials-design.md 
     licenceNumber: 'TNX-TR1A-0001',
     screens: 3,
     endsAt: trialPeriod(7, NOW).endsAt,
+    others: [],
   };
   const org = { id: '0b7e1a2c-aaaa-4bbb-8ccc-dddddddddddd', name: "Sam's Cafe" };
 
@@ -974,6 +975,27 @@ describe('a licence granted while a trial counts (docs/licence-trials-design.md 
       `  npm run provision -- licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --now --request-ref <ref> --executed-by <staff>`,
       "Ending the trial now leaves the organisation locked until the licence's first day, 2027-01-18 (Sydney).",
     ]);
+  });
+
+  it('says nothing of a lock when other licences count from now until this one starts, and only then', () => {
+    const topUp = licencePeriod({ from: '2027-01-20', until: '2028-01-14' }, NOW + HOUR, running);
+    const locks = (startsAt: number, endsAt: number): boolean =>
+      trialNotes(
+        { ...topUp, screens: 5 },
+        { ...running, others: [{ screens: 2, startsAt, endsAt, trial: false }] },
+        org,
+        NOW + HOUR,
+      ).some((line) => line.includes('locked until'));
+    const yearEnd = endOfSydneyDay('2027-12-31');
+    expect(locks(startOfSydneyDay('2027-01-15'), yearEnd)).toBe(false);
+    expect(locks(startOfSydneyDay('2027-01-15'), topUp.startsAt)).toBe(false);
+    // One that starts later than now, or ends before this one starts, leaves days with no licence.
+    expect(locks(startOfSydneyDay('2027-01-18'), yearEnd)).toBe(true);
+    expect(locks(startOfSydneyDay('2027-01-15'), endOfSydneyDay('2027-01-16'))).toBe(true);
+    // One that starts with this licence, has ended or is void covers no moment before it.
+    expect(locks(topUp.startsAt, yearEnd)).toBe(true);
+    expect(locks(NOW - HOUR, NOW)).toBe(true);
+    expect(locks(startOfSydneyDay('2027-01-18'), startOfSydneyDay('2027-01-18'))).toBe(true);
   });
 
   it("judges the moved start by the licence's own refusals", () => {
