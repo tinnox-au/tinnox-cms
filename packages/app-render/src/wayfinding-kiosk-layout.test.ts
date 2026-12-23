@@ -71,6 +71,14 @@ describe('kioskLayout: the panels of the note', () => {
     expect(keys).toEqual([15, 19, 19, 19, 19, 21.8, 19, 19, 19, 19, 19, 21.8, 19]);
   });
 
+  it.each(SUPPORTED)('%s: a capital is 7.5 mm in whole pixels, and not a pixel more', (_, box) => {
+    // Linux draws a letter's height in whole pixels: 7.5 mm are 20.3 on 32 inches at 1920 pixels,
+    // and 20 of them only 7.38 mm. Liberation Sans's capitals are 1409 of the font's 2048 units.
+    const pixels = (laid(box).sizes.font * box.pxPerMm * 1409) / 2048;
+    expect(Math.round(pixels) / box.pxPerMm).toBeGreaterThanOrEqual(7.5);
+    expect((pixels - 1) / box.pxPerMm).toBeLessThan(7.5);
+  });
+
   it('puts the map above the controls in portrait and beside them in landscape', () => {
     for (const [name, box] of SUPPORTED) {
       const { controls, map } = laid(box);
