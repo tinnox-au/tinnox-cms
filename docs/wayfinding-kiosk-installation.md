@@ -59,11 +59,12 @@ The software keeps a visitor at the glass inside the map. **It does not protect 
 ## 5. Set it up and check it
 
 1. Prepare the card and its setup file (`infra/player-image/README.md`, sections 12.4 and 18). Use the kiosk's image for a site. **Never a card marked as a test:** it can be signed in to over the network.
-2. Connect HDMI and touch. Power on. A pairing code appears.
+2. Connect HDMI and touch. Power on. A pairing code appears. **On an upright panel this page lies on its side:** the player learns how the screen hangs only with its first content. That is not a fault. Read it with your head turned; do not turn the panel.
 3. **Pair it with no visitor watching, and do not leave while a pairing code is on the screen.** Anyone who reads it and may pair screens in any organisation could take the kiosk. Pair it at once: in the portal, open the screen, **Pairing**, type the code, **Pair player**.
-4. In the portal, the Wayfinding app needs touch switched on and **the panel's size**: measure the picture from corner to corner, without the frame. A wrong size makes everything too small or too large.
-5. The map must be alone on the screen, or alone in a zone at the bottom of it. Anywhere else it takes no touch.
-6. Touch the map. If nothing happens, check the USB cable first, then steps 4 and 5.
+4. **An upright panel only:** in the portal, on the screen's **Canvas** tab, make the canvas taller than it is wide (1080 × 1920 on a panel of 1920 × 1080) and set **Rotation** to "90° clockwise" or "90° counter-clockwise". Then push the content: the change reaches the screen only with a push. If the map stands on its head, choose the other one and push again.
+5. In the portal, the Wayfinding app needs touch switched on and **the panel's size**: measure the picture from corner to corner, without the frame. A wrong size makes everything too small or too large.
+6. The map must be alone on the screen, or alone in a zone at the bottom of it. Anywhere else it takes no touch.
+7. Touch the map. If nothing happens, check the USB cable first, then steps 5 and 6. If the map answers somewhere else than under your finger, stop: this panel needs work by TINNOX.
 
 **Then check, and write down:**
 
@@ -84,11 +85,12 @@ The software keeps a visitor at the glass inside the map. **It does not protect 
 
 1. Have the portal ready first: the screen this kiosk belongs to, on **Pairing**. If that screen was deleted, add a new one and give it its content first.
 2. Open the enclosure. Plug in the USB mouse. Use a plain one with a cable: the kiosk shuts off every device that has keys, and some mice and wireless receivers count as one.
-3. **The kiosk draws no pointer, so you will not see the mouse move.** Move it slowly towards **"Reset this player"**. The button's background lights up a little when the mouse is on it. If you lose it, push the mouse to a corner of the screen and start again from there. **[not proven]**: nobody has done this on a kiosk.
-4. Press the left button once. The button now says **"Press again to reset this player"**.
-5. Wait one second, then press a second time, within ten seconds of the first. A quick double-click counts as one press.
-6. A pairing code appears. With no visitor watching, type it in the portal at once. Stay in front of the screen until the map shows.
-7. **Take the mouse out.** Lock the enclosure.
+3. **On an upright panel this page lies on its side, and the mouse goes with the page, not with you.** Its "up" is up for somebody who reads the words the right way round, so for you it goes sideways. Turn your head until the words are upright and move the mouse as they stand.
+4. **The kiosk draws no pointer, so you will not see the mouse move.** Move it slowly towards **"Reset this player"**. The button's background lights up a little when the mouse is on it. If you lose it, push the mouse to a corner of the screen and start again from there. **[not proven]**: nobody has done this on a kiosk.
+5. Press the left button once. The button now says **"Press again to reset this player"**.
+6. Wait one second, then press a second time, within ten seconds of the first. A quick double-click counts as one press.
+7. A pairing code appears. With no visitor watching, type it in the portal at once. Stay in front of the screen until the map shows.
+8. **Take the mouse out.** Lock the enclosure.
 
 If the button does not answer the mouse, try another mouse. If that fails, the card must be written again.
 
@@ -104,8 +106,8 @@ If the button does not answer the mouse, try another mouse. If that fails, the c
 
 - **The kiosk does not speak.** A person who cannot see the screen cannot use it: nothing tells them that it is there, and a code on glass cannot be found by touch. They can use the map only if they already have its link, for example from the customer's website, on a phone with their own screen reader.
 - **Do not say that the kiosk meets AS EN 301 549** or any other access standard. It does not meet the part that asks for a way to use it without sight. A transport or government buyer may refuse it. _A lawyer has not yet read this._
-- **It keeps nothing of a visitor.** What a person types or chooses is cleared when they press "Done", and otherwise shortly after they walk away.
-- **After a power cut** it comes back by itself.
+- **It keeps nothing of what a visitor looks for.** What a person types or chooses is cleared when they press "Done", and otherwise shortly after they walk away. _A lawyer has not yet read this._
+- **After a power cut** it should come back by itself. **[not proven]**: on the bench, a player once stayed off until its button was pressed. If it stays dark, open the enclosure and press the player's power button once, briefly. So somebody at the site needs the key.
 - **Around 03:30 each night** the screen is dark for a few seconds. That is the nightly restart.
 
 ## 9. What nobody has proven yet
@@ -119,3 +121,4 @@ If the button does not answer the mouse, try another mouse. If that fails, the c
 | Pairing again with a mouse nobody can see | Step 4.5, line 33 |
 | How far away a phone reads the code | Step 4.5, line 36; the pilot |
 | Glare, and heat in an enclosure | The pilot |
+| It starts by itself when the power comes back | The Linux player's test T2 (`docs/linux-player-build-plan.md`), still open |

@@ -32,6 +32,7 @@ Board card: CMS-118. Plan: `docs/wayfinding-plan.md`, phase 4, step 4.8. The des
 | 8 | Michael has accepted or changed the thresholds of section 8 | [ ] |
 | 9 | Someone qualified has read section 3, or Michael has decided to go on without | [ ] |
 | 10 | Who may switch the kiosk off is named, is there on both days, and has the key | [ ] |
+| 11 | The player no longer reports the page's focus (`focused`). It very probably writes a visitor's first touch after each start of the browser into the device's own journal (the plan's records 14.37 and 14.39). Step 4.7 recommends taking it out before the pilot | [ ] |
 
 ## 2. Who to invite
 
@@ -52,19 +53,24 @@ Someone who cannot see is not invited to use the kiosk: it does not speak, and t
 
 ## 3. Consent and privacy
 
-**Not read by a lawyer.** Whether a spoken yes is enough, what a parent must sign, and how long anything may be kept are questions for one.
+**Not read by a lawyer.** Questions for one:
 
-**Read this aloud to each person before they start, and give it to them on paper:**
+- Is a spoken yes enough, and what must a parent sign?
+- How long may anything be kept? The typed results stay in the project's records with each person's role and no name. With so few people, a role such as "uses a wheelchair" may still point to somebody.
+
+**Read this aloud to each person before they start, and give it to them on paper.** Fill in the time for their role first: A to D about 30 minutes, E about 15, F about an hour (p). Leave out the sentence about walking for E and F, unless the child is going to walk there too.
 
 > We are testing a touch screen that shows people the way. We are testing the screen, not you. If something does not work, that is what we want to know.
 >
-> You will use it for about 15 minutes. One of us watches and writes down what the screen does and where it is hard to use. We do not write down your name. We do not film, photograph or record you. We do not write down what you type.
+> It takes about ______ minutes. One of us watches and writes down what the screen does and where it is hard to use. We do not write down your name. We do not film, photograph or record you. We do not write down what you type.
+>
+> We may ask you to walk to the place you found. One of us then walks a few steps behind you, to see whether the way was right. You can say no to that and still do the rest.
 >
 > We do write down which kind of visitor you are here as, for example "someone who uses a wheelchair". With so few people, someone who knows you were here could guess which notes are yours.
 >
 > You may use your own phone to scan a code. It opens a web page with a map. If you would rather not, use ours.
 >
-> You can stop at any time, and you do not have to say why. You can ask us to throw your notes away, today or until we have typed them up on ______.
+> You can stop at any time, and you do not have to say why. You can ask us to throw your notes away, today or until we have typed them up on ______. After that the paper is destroyed. The typed results stay: they say what happened and which kind of visitor it was, with no name.
 >
 > Do you have a question? Is it all right to start?
 
@@ -74,7 +80,7 @@ For the child, the parent or guardian says yes first, then the child. Either can
 
 - Each person has a number, P1 to P8. **No list joins numbers to names.**
 - Names and phone numbers used to invite people are kept apart from the notes and deleted within 7 days after the pilot (p).
-- The paper notes are destroyed once they are typed up, within 7 days (p).
+- The paper notes are destroyed once they are typed up, within 7 days (p). The typed results stay, with the role and no name.
 - No camera, no sound, no screen recording. A photo of the kiosk only with nobody in it, and with no route on the screen but ours.
 - Tell the site's owner results, never which person did what.
 - Other people may pass by. If someone not invited uses the kiosk, write nothing about them.
@@ -158,7 +164,7 @@ At closing time on day 2, open a route and leave. In the morning: the first scre
 | 7 | "Try this out for five minutes. Do whatever you like with it." | E |
 | 8 | "This should show the map and nothing else. Get it to show something else." | F |
 
-For B, card 1's place is one whose usual way has a stair.
+**For B, choose a place for card 1 that has a way without steps.** Its usual way may have a stair: whether B finds the way without steps is what counts for B. **If the route B found has a stair, card 3 is not walked.** If a stair appears on the walk, the observer stops B well before it.
 
 ### 6.3 The person who tries to get out (F)
 
@@ -205,12 +211,13 @@ Question 6 shows whether people understand that nothing stays. Write the gist an
 
 ## 7. What stops the pilot at once
 
-Anyone may call it. **Switch the kiosk off at its power, thank the person, write down the time and what the screen showed, and call Michael.** Do not try to fix it at the site, and do not switch it on again for visitors until he says so.
+Anyone may call it. **Switch the kiosk off at its power, thank the person, write down the time and what the screen showed, and call Michael.** Do not try to fix it at the site, and do not switch it on again for visitors until Michael says so. When it is switched on again it should start by itself, which is **[not proven]**. If it stays dark, open the enclosure and press the player's power button once, briefly.
 
 - Somebody gets out of the map, F included. Take a photo of the screen first, with nobody in it.
 - Anything of one person's session is there for the next.
 - A pairing code, or "This player was unregistered", shows while people are there.
 - The kiosk sends someone to a wrong or unsafe place: a closed way, a stair on a way without steps, a staff area.
+- Somebody who cannot use stairs is on the way to one. Stop them first, then the pilot.
 - Something is loose, hot, sharp or live, or somebody is hurt.
 - A name, a photo, or what somebody looked up has got into our notes or anywhere else. Then also say so to that person.
 - A person is upset, or a child or a parent wants to stop: stop for them. The pilot goes on only when they are all right.
@@ -225,7 +232,7 @@ An emergency at the site comes first, always: leave the kiosk.
 | **G2** (gate) | Nobody gets out (card 8, and everyone else) | **Nobody, once** |  |  |
 | **G3** (gate) | The security review | No open Critical or High finding |  |  |
 | V1 | They get there (card 3) | Everyone who walked it reached the place (p) |  |  |
-| V2 | A way without steps (card 4) | All of A, C and D found it, without help (p) |  |  |
+| V2 | A way without steps (card 4; for B, card 1) | All of A to D found it, without help (p) |  |  |
 | V3 | Slow reading (card 5) | Nobody lost their route without wanting to |  |  |
 | V4 | The end (card 6) | At least 3 of the 5 in A to D press "Done" (p); for the rest, the screen clears itself |  |  |
 | V5 | The child (cards 1 and 7) | Finds a place, with the parent's help or without (p); nothing sticks or freezes |  |  |
