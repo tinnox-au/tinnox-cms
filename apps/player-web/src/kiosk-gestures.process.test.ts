@@ -96,7 +96,7 @@ interface Opened {
   }>;
 }
 
-type Screen = 'plain' | 'starting' | 'pairing' | 'map';
+type Screen = 'plain' | 'unscripted' | 'starting' | 'pairing' | 'map';
 
 async function open(screen: Screen): Promise<Opened> {
   context = await browser.newContext({ viewport: PANEL, screen: PANEL, hasTouch: true });
@@ -169,6 +169,8 @@ async function open(screen: Screen): Promise<Opened> {
       return json({});
     }
     const path = url.pathname === '/' ? '/index.html' : url.pathname;
+    // Before the first script: it has not come yet.
+    if (screen === 'unscripted' && path.endsWith('.js')) return;
     const file = bundle.get(path);
     return file === undefined
       ? route.fulfill({ status: 404 })
@@ -192,7 +194,10 @@ async function open(screen: Screen): Promise<Opened> {
   });
   // An entry to go back to: a swipe or a mouse's back button that worked would land on it.
   await page.goto(`${ORIGIN}/before`);
-  await page.goto(`${ORIGIN}${screen === 'plain' ? '/plain' : '/'}`);
+  await page.goto(`${ORIGIN}${screen === 'plain' ? '/plain' : '/'}`, {
+    waitUntil: screen === 'unscripted' ? 'commit' : 'load',
+  });
+  if (screen === 'unscripted') await page.locator('#stage').waitFor({ state: 'attached' });
   if (screen === 'starting') await page.getByText('Starting').waitFor();
   if (screen === 'pairing') await page.getByTestId('pairing-code').waitFor();
   if (screen === 'map') await page.getByText('You are here').waitFor();
@@ -250,6 +255,10 @@ async function gestures({ page, cdp }: Opened): Promise<void> {
   await page.mouse.wheel(0, -300);
   await page.keyboard.up('Control');
   // A pinch, last: where it works, every place on the page is another one after it.
+  await pinch({ page, cdp });
+}
+
+async function pinch({ page, cdp }: Pick<Opened, 'page' | 'cdp'>): Promise<void> {
   await cdp.send('Input.synthesizePinchGesture', {
     ...CENTRE,
     scaleFactor: 2.5,
@@ -324,6 +333,12 @@ describe('gestures', () => {
     },
     15_000,
   );
+
+  it('a pinch before the device’s first script changes nothing', async () => {
+    const at = await open('unscripted');
+    await pinch(at);
+    expect((await at.state()).scale).toBe(1);
+  }, 15_000);
 
   it('leave the kiosk to a finger: a touch opens the search, and a place its route', async () => {
     const { page } = await open('map');

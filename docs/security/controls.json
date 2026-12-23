@@ -1567,7 +1567,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2914",
+      "source": "eslint.config.js:2938",
       "controls": [
         "B4"
       ],
@@ -2060,7 +2060,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2800",
+      "source": "eslint.config.js:2824",
       "reviewBy": "2027-02-24"
     },
     {
