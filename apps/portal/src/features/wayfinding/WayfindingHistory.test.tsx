@@ -462,15 +462,12 @@ describe('publishing an earlier version again', () => {
       async (_, button, version) => {
         const screen = await openMap('owner');
         const dialog = await publishLost(screen, button, version);
-        await expect.element(screen.getByText(SAID)).toBeVisible();
         await expect
-          .element(
-            screen.getByText(
-              'The answer was lost, so the map was read again: visitors see this version now.',
-            ),
-          )
-          .toBeVisible();
-        await expect.element(dialog).not.toBeInTheDocument();
+          .poll(() => document.querySelector('[aria-label="Notifications"]')?.textContent ?? '')
+          .toBe(
+            `${SAID}The answer was lost, so the map was read again: visitors see this version now.`,
+          );
+        await expect.element(dialog).not.toBeVisible();
         expect(api.publishWayfindingMap).toHaveBeenCalledTimes(1);
       },
     );
@@ -481,7 +478,7 @@ describe('publishing an earlier version again', () => {
       await shows(dialog, 'The publish could not be confirmed');
       await expect.poll(() => api.getWayfindingMap.mock.calls.length).toBeGreaterThan(1);
       await expect.element(dialog).toBeVisible();
-      expect(screen.getByText(SAID).query()).toBeNull();
+      expect(document.querySelector('[aria-label="Notifications"]')?.textContent).toBe('');
     });
   });
 
