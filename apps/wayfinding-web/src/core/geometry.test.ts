@@ -47,6 +47,25 @@ describe('boundsOf and mapBounds', () => {
     expect(recentreBounds(null, null, null)).toBeNull();
   });
 
+  it('leaves the dot out when fitting it would shrink the site to a speck', () => {
+    const whole = boundsOf([at(0, 0), at(200, 100)]);
+    // A visitor who opens the link in another suburb, 100 km away: the map stays on the site.
+    expect(recentreBounds(null, at(100_000, 0), whole)).toEqual(whole);
+    const route = [at(10, 0), at(50, 0)];
+    expect(recentreBounds(route, at(100_000, 0), whole)).toEqual(boundsOf(route));
+    // Ten times the size is the most: just inside is fitted, just outside is not.
+    expect(recentreBounds(null, at(-1_900, 0), whole)).toEqual(
+      boundsOf([at(-1_900, 0), at(200, 100)]),
+    );
+    expect(recentreBounds(null, at(-2_100, 0), whole)).toEqual(whole);
+    // A route of a few metres counts as 50 m, so a dot a street away still comes into view.
+    const short = [at(0, 0), at(5, 0)];
+    expect(recentreBounds(short, at(300, 0), whole)).toEqual(boundsOf([...short, at(300, 0)]));
+    expect(recentreBounds(short, at(600, 0), whole)).toEqual(boundsOf(short));
+    // With nothing else to fit, the dot alone.
+    expect(recentreBounds(null, at(100_000, 0), null)).toEqual(boundsOf([at(100_000, 0)]));
+  });
+
   it('holds every path and place of the development map', () => {
     const map = devChecked().map;
     const bounds = mapBounds(map);
