@@ -1275,3 +1275,33 @@ When the last report is stale the row adds that it comes from that report and th
 **Review.** Sonnet, 23 December 2026, by reading at 5a55be0f; it ran no test. No Critical, High or Medium; four Lows (the device's advice, the time zone, two missing tests), fixed. Sound: the version is read under row-level security with the organisation named, in one statement; the device's text is matched by a strict bounded pattern and never echoed; no migration, grant, allow-list entry or residual. Unverified: anything on a device.
 
 **On the two tests, after the review.** The first gap was real: no case held the registration's condition in the query, and the new one fails with it taken out. The second was held already: the text match in this Vitest version takes the whole text, not a part, so four cases failed with the condition on `stale` taken out; a check that says it in words was added.
+
+### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
+
+**Why now.** The touch kiosk needs three facts from the manifest: how long a visitor may be idle, the size of the panel, and the height it hangs at. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. The height came later the same day: asked "Add the mounting height to the touch settings? I recommend yes. The note now needs different heights for different screens: 800 mm for most, and 850 mm for small ones. It has to go in before you build 0.10.0.", he answered "Yes for all three". After 0.10.0 the same facts would need manifest version 8, a new stored-state level and one more device release.
+
+**The order this sets.** This change first, then the run sheet (279), then release 0.10.0 (281); Michael builds and signs 0.10.0; then 0.11.0 (282). 0.10.0 must not be built before this is on `main`.
+
+**The change.** `ManifestWayfindingItemSchema` takes an optional strict object `touch`: `idleSeconds`, 30 to 180, `panelDiagonalMm`, 250 to 3000 or null, and `panelLowerEdgeMm`, the height of the panel's lower edge above the floor in millimetres, 0 to 2000 or null; whole numbers, all three required when the object is there. Absent means that touch is off. Nothing writes it: the app's settings, the routes, the push, the portal and the visitor's session are steps 4.2 to 4.4. The player reads it and ignores it.
+
+**What copies or compares the item field by field.** Three places in `packages/domain` do, and each would have lost the object with no error, since an optional field that is missing is no type error. So all three know it now:
+
+| Place | Without the change | Now |
+|---|---|---|
+| The planner (`playlist.ts`), from the app's row to the draft | A setting written by step 4.4 would not reach the draft | Copied when the row resolved to one; no row does today |
+| `buildManifest` (`manifest.ts`), from the draft to the manifest | It would not reach the manifest | Copied when it is there; no key is written when it is not, so an item without it has the same keys in the same order as before |
+| `firstDraftManifestDifference` (`push.ts`) | Switching touch on or off, or changing the idle time, would show no changes waiting | A field of its own, `touch`, in the comparison |
+
+The player's `MapScreens` names the settings that decide what is drawn and leaves `touch` out on purpose: the screen is the same.
+
+**The pins.** `writes-2-reads-1-2-3/` holds this schema, so it was written again, on purpose. It belongs to no release that shipped (0.9.0's folder is `writes-2-reads-1-2/`, unchanged). Compared as data with the folder on `main`: `records.txt` is equal once the property `touch` is taken out of the version 7 item in the active and in the staging record; `recordProbes.txt` is equal once the one new record, `v7touch`, is taken out of each; the other eight files did not change. The level stays 3 and its meaning is that of the first release that ships it.
+
+**Who could already hold version 7.** Production is not deployed. The released device players store versions 1 to 6. The test site's browser player was deployed after pull request 270 and reads version 7: what it stored has no `touch` and stays right, and a tab left open there would refuse a manifest that has one until it is reloaded. Nothing writes one.
+
+**Tests.** The object's bounds and near misses, and an item given back byte for byte with it and without it (`manifest-v7.test.ts`); the three places above (`wayfinding-screen.test.ts`); the device's and the browser's stores keep it over a restart (`file-state-store.test.ts`, `idb-store.contract.test.ts`); the same screen with it and without it, worked out once (`maps.test.ts`) and drawn in Chromium (`wayfinding-presenter.browser.test.ts`); and a stored manifest of versions 1 to 6 is read exactly as release 0.9.0 reads it, held against 0.9.0's own pins (`state-level.test.ts`). No migration, grant, residual, allow-list entry or dependency.
+
+**For step 4.4, which writes the object.** A portal tab loaded before this change refuses a push's answer that holds it, until the tab is reloaded (`packages/contracts/src/playlist.ts`, `PublishResponseSchema`): the push itself has succeeded. And an API rolled back past this change cannot read a stored manifest that has the object.
+
+**Not verified.** Nothing here ran on a device.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and is checked by the directing session.

@@ -59,6 +59,16 @@ describe('MapScreens', () => {
     expect(store.reads).toBe(1);
   });
 
+  it('shows the same screen for a map that takes touch: this player reads the object and ignores it', async () => {
+    const screens = new MapScreens(store);
+    const item = makeWayfindingItem(yard.map);
+    const resting = await screens.screenFor(item);
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    expect(await screens.screenFor({ ...item, touch })).toBe(resting);
+    // And when it is the first to be worked out.
+    expect(await new MapScreens(store).screenFor({ ...item, touch })).toEqual(resting);
+  });
+
   it('prepares again for other settings of the same map', async () => {
     const screens = new MapScreens(store);
     const north = await screens.screenFor(makeWayfindingItem(yard.map));
