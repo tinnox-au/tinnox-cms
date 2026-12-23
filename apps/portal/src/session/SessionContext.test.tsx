@@ -12,7 +12,7 @@ import {
 } from '../lib/urlMarker.test-support.ts';
 import { leaveTo } from '../lib/urlMarker.ts';
 import { SESSION_REFRESH_MIN_MS, SessionProvider, useSessionState } from './SessionContext.tsx';
-import { sessionFor, TRYOUT_LICENCE } from './session.test-support.tsx';
+import { LOCKED_LICENCE, sessionFor, TRYOUT_LICENCE } from './session.test-support.tsx';
 
 const {
   loadSession,
@@ -377,6 +377,15 @@ describe('SessionProvider: the silent refresh', () => {
     expect(memberElement(screen)).toBe(member);
   });
 
+  it('refreshes on focus after the computer set its clock back', async () => {
+    await signedIn(() => Promise.resolve(EDITOR));
+    // The clock was an hour fast when the portal loaded, and is corrected.
+    vi.setSystemTime(START.getTime() - 3_600_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    await settle();
+  });
+
   it('loads the session once for several refusals during one refresh', async () => {
     const pending = deferred<SessionResponse>();
     const screen = await signedIn(() => pending.promise);
@@ -413,32 +422,38 @@ describe('SessionProvider: the silent refresh', () => {
     expect(loadSession).toHaveBeenCalledTimes(1);
   });
 
-  it('does not load the session again for refusals that come after it already says read-only', async () => {
-    // A bulk change that meets the gate: the first refusal reads the session, which then says
-    // try-out; the refusals still arriving learn nothing new.
-    loadSession.mockResolvedValue(EDITOR);
-    const screen = await render(
-      <SessionProvider>
-        <Gate />
-        <LicenceProbe />
-      </SessionProvider>,
-    );
-    await expect.element(screen.getByTestId('licence')).toHaveTextContent('active');
-    loadSession.mockClear();
-    loadSession.mockResolvedValue(sessionFor('editor', { licence: TRYOUT_LICENCE }));
-    notifyLicenceRefused();
-    await expect.element(screen.getByTestId('licence')).toHaveTextContent('tryout');
-    await settle();
-    expect(loadSession).toHaveBeenCalledTimes(1);
-    notifyLicenceRefused();
-    notifyLicenceRefused();
-    await settle();
-    expect(loadSession).toHaveBeenCalledTimes(1);
-    // A refusal at the screen limit changes the screens in use: it is always read again.
-    notifyLicenceRefused('licence_limit_reached');
-    await settle();
-    expect(loadSession).toHaveBeenCalledTimes(2);
-  });
+  it.each([
+    ['try-out', TRYOUT_LICENCE],
+    ['locked', LOCKED_LICENCE],
+  ] as const)(
+    'does not load the session again for refusals that come after it already says read-only (%s)',
+    async (_state, licence) => {
+      // A bulk change that meets the gate: the first refusal reads the session, which then says
+      // read-only; the refusals still arriving learn nothing new.
+      loadSession.mockResolvedValue(EDITOR);
+      const screen = await render(
+        <SessionProvider>
+          <Gate />
+          <LicenceProbe />
+        </SessionProvider>,
+      );
+      await expect.element(screen.getByTestId('licence')).toHaveTextContent('active');
+      loadSession.mockClear();
+      loadSession.mockResolvedValue(sessionFor('editor', { licence }));
+      notifyLicenceRefused();
+      await expect.element(screen.getByTestId('licence')).toHaveTextContent(licence.state);
+      await settle();
+      expect(loadSession).toHaveBeenCalledTimes(1);
+      notifyLicenceRefused();
+      notifyLicenceRefused();
+      await settle();
+      expect(loadSession).toHaveBeenCalledTimes(1);
+      // A refusal at the screen limit changes the screens in use: it is always read again.
+      notifyLicenceRefused('licence_limit_reached');
+      await settle();
+      expect(loadSession).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('loads the session once for licence and role refusals during one refresh', async () => {
     const pending = deferred<SessionResponse>();
