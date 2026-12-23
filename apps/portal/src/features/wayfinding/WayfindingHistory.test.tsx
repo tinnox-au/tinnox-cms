@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -125,7 +125,9 @@ beforeEach(() => {
     Promise.resolve(version === FIRST.id ? firstMap() : inventedMap()),
   );
 });
-afterEach(() => {
+afterEach(async () => {
+  // First: the closures card still on the page reads its list again, from a mock with no answer.
+  await cleanup();
   vi.resetAllMocks();
 });
 

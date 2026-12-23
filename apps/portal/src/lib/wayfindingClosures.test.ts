@@ -11,6 +11,7 @@ import {
   closingNotPossible,
   closuresAtPublish,
   opensAtPublish,
+  standingEffect,
   closureTimes,
   closureZone,
   effectLines,
@@ -192,6 +193,23 @@ describe('what a closure does', () => {
     expect(lines(['connector:stairs'])?.map(({ harm }) => harm)).toEqual([false, false]);
   });
 
+  it('says of a loss by vehicle that a lower vehicle may keep the way', () => {
+    const loss = { served: 2, cutOff: ['cafe'], noWayOut: [], outBy: [] };
+    const by = (profile: 'walk' | 'vehicle') =>
+      effectLines(hall, {
+        starts: ['entrance'],
+        losses: [{ ...loss, profile, from: [{ start: 'entrance', lost: 1 }] }],
+      })[0]?.text;
+    expect(by('vehicle')).toMatch(
+      /^By vehicle, a taller one at least: 1 of 2 places can no longer/,
+    );
+    expect(by('walk')).toMatch(/^On foot: 1 of 2 places can no longer/);
+    const kept = { ...loss, profile: 'vehicle' as const, cutOff: [], from: [] };
+    expect(effectLines(hall, { starts: ['entrance'], losses: [kept] })[0]?.text).toBe(
+      'By vehicle: all 2 places can still be reached and left.',
+    );
+  });
+
   it('counts what else is closed at that time, and nothing that is not', () => {
     const lift = (startsAt: string, endsAt: string) =>
       lines(
@@ -339,8 +357,14 @@ describe('what a publish does to the closures', () => {
     const lift = wayfindingClosure(3, { state: 'coming' });
     const effects = closuresAtPublish([west, ended, lift], next, now);
     expect(effects).toEqual([
-      { closure: west, lacks: [ENTRY], differs: [], stays: [LONG_HALL] },
-      { closure: lift, lacks: [], differs: [], stays: [expect.stringContaining('ift')] },
+      { closure: west, lacks: [ENTRY], differs: [], returns: [], stays: [LONG_HALL] },
+      {
+        closure: lift,
+        lacks: [],
+        differs: [],
+        returns: [],
+        stays: [expect.stringContaining('ift')],
+      },
     ]);
     expect(effects.map(opensAtPublish)).toEqual([true, false]);
     // A hidden path is one visitors do not have.
@@ -379,8 +403,40 @@ describe('what a publish does to the closures', () => {
 
   it('with nothing to compare against, counts every one as drawn differently', () => {
     expect(closuresAtPublish([west], now, null)).toEqual([
-      { closure: west, lacks: [], differs: [ENTRY, LONG_HALL], stays: [] },
+      { closure: west, lacks: [], differs: [ENTRY, LONG_HALL], returns: [], stays: [] },
     ]);
+  });
+
+  it('finds what the version has again that visitors’ map lacks: closed again from the publish', () => {
+    // Visitors see a version without `west`, whose closure was accepted as opening; the version
+    // before, which has it, is published again.
+    const without = changedHall((path) => {
+      if (path['ref'] === 'west') path['ref'] = 'west-a';
+    });
+    const [effect] = closuresAtPublish([west], now, without);
+    expect(effect).toMatchObject({ lacks: [], differs: [], returns: [ENTRY], stays: [LONG_HALL] });
+    expect(effect !== undefined && opensAtPublish(effect)).toBe(true);
+  });
+
+  it('says what the standing closures cut off on the version, planned ones too', () => {
+    const stairs = wayfindingClosure(1, { connectorRefs: ['stairs'] });
+    const planned = wayfindingClosure(2, { state: 'coming' });
+    const harms = (effect: ReturnType<typeof standingEffect>) =>
+      effect === null || effect === 'nothing'
+        ? effect
+        : effectLines(now, effect).map(({ harm }) => harm);
+    // The stairs alone leave the lift; with the lift planned as well, nobody gets up.
+    expect(harms(standingEffect(now, [stairs], []))).toEqual([false, false]);
+    expect(harms(standingEffect(now, [stairs, planned], []))).toEqual([true, true]);
+    // On a version without the lift, the stairs were the last way.
+    const noLift = inventedHall();
+    const connectors = noLift['connectors'] as { features: { properties: { ref: string } }[] };
+    connectors.features = connectors.features.filter(({ properties }) => properties.ref !== 'lift');
+    expect(harms(standingEffect(closureMapOf(noLift), [stairs], []))?.[0]).toBe(true);
+    // Nothing of the version is closed: an ended closure, and one of what the version lacks.
+    const ended = wayfindingClosure(3, { state: 'ended' });
+    const gone = wayfindingClosure(4, { connectorRefs: [], pathRefs: ['gone'] });
+    expect(standingEffect(now, [ended, gone], [])).toBe('nothing');
   });
 });
 

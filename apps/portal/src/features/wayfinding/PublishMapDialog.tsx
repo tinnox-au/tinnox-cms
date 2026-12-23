@@ -4,7 +4,7 @@ import type {
   WayfindingPublishRequest,
   WayfindingVersionDto,
 } from '@tinnox/contracts';
-import { useCallback, useId, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -24,7 +24,12 @@ import {
   roomsLeftPublic,
   type CheckedHere,
 } from '../../lib/wayfinding.ts';
-import { closureMapOf, closuresAtPublish, opensAtPublish } from '../../lib/wayfindingClosures.ts';
+import {
+  closureMapOf,
+  closuresAtPublish,
+  opensAtPublish,
+  standingEffect,
+} from '../../lib/wayfindingClosures.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
@@ -110,7 +115,8 @@ const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
  * public place by level, what is left out as hidden, and against what they see now the places that
  * are new or get another name, with the rooms that a hidden or renamed place leaves as they were:
  * T24), how many places reach each other, the checker's warnings and what the publish means for
- * the Wayfinding apps and links, and every closure with those it may open again; then the member
+ * the Wayfinding apps and links, and every closure with those it changes and what they cut off on
+ * this version; then the member
  * confirms the sentence of W4, which is recorded with the publish as the code
  * `public_and_safe_1`. The publish names the version it replaces, so another publish or a
  * withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
@@ -202,21 +208,37 @@ export function PublishMapDialog({
   // the confirmation (step 5.2, T29). Not read, that is said, and the server refuses for each.
   const mapId = map.id;
   const readClosures = useCallback(
-    async (signal: AbortSignal) => (await api.listWayfindingClosures(mapId, signal)).items,
+    (signal: AbortSignal) => api.listWayfindingClosures(mapId, signal),
     [mapId],
   );
   const closures = useReadAtOpening(open, `${subject}:${String(closuresRead)}`, readClosures);
   const closed = closures.status === 'ready' ? closures.data : null;
-  const effects = useMemo(() => {
-    if (checked === null || !compared || closed === null) return [];
-    if (closed.every(({ state }) => state === 'ended')) return [];
-    return closuresAtPublish(
-      closed,
-      closureMapOf(checked.preview.map),
-      known === null ? null : closureMapOf(known.preview.map),
-    );
+  // What each closure does on this version, and what all of them cut off on it: a closure was
+  // judged on the map of its day, and this version may lack the way it left open.
+  const { effects, next, standing } = useMemo(() => {
+    const none = { effects: [], next: null, standing: 'nothing' as const };
+    if (checked === null || !compared || closed === null) return none;
+    if (closed.items.every(({ state }) => state === 'ended')) return none;
+    const next = closureMapOf(checked.preview.map);
+    return {
+      effects: closuresAtPublish(
+        closed.items,
+        next,
+        known === null ? null : closureMapOf(known.preview.map),
+      ),
+      next,
+      standing: standingEffect(next, closed.items, closed.startRefs),
+    };
   }, [checked, compared, closed, known]);
   const accepted = new Set(reopens);
+
+  // What went wrong is said at the top of a long form, and the button is at its end. Again once
+  // the closures are read again after a refusal: the list under it changes its height.
+  const problem = useRef<HTMLDivElement>(null);
+  const closuresStatus = closures.status;
+  useEffect(() => {
+    if (form.failure !== null) problem.current?.scrollIntoView({ block: 'nearest' });
+  }, [form.failure, closuresStatus]);
   const reopenIds = effects.filter(opensAtPublish).map(({ closure }) => closure.id);
 
   const read =
@@ -330,7 +352,9 @@ export function PublishMapDialog({
       }
     >
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-        <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
+        <div ref={problem}>
+          <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
+        </div>
         <section className="tx-wf-preview" aria-labelledby={`${formId}-preview`}>
           {/* The dialog opens here, not at the confirmation under the list: focus on the first
               control would scroll a long list of places out of view before it was read. */}
@@ -486,6 +510,8 @@ export function PublishMapDialog({
           }}
           effects={effects}
           comparable={known !== null}
+          next={next}
+          standing={standing}
           zone={zone}
           accepted={accepted}
           locked={form.locked}

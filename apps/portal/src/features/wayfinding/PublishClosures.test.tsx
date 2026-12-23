@@ -134,7 +134,7 @@ describe('closures a publish would open again', () => {
     const section = screen.getByTestId('wayfinding-publish-closures');
     await expect
       .element(section)
-      .toMatchTextContent('2 closures to confirm: visitors may be sent a closed way again');
+      .toMatchTextContent('2 closures to confirm: this version changes what they close');
     await expect.element(section).toMatchTextContent('Path near Main entrance (Ground)');
     await expect.element(section).toMatchTextContent('Closed now, until 10 Jan 2099');
     await expect.element(section).toMatchTextContent('To be closed from 9 Jan 2099');
@@ -219,6 +219,62 @@ describe('closures a publish would open again', () => {
     await screen.rerender(dialogOf({ ...MAP, publishedVersionId: WID(203) }));
     await expect.element(accept(screen, 1)).toBeEnabled();
     await expect.element(accept(screen, 1)).not.toBeChecked();
+  });
+
+  it('asks a tick for a closure that closes again on this version, in those words', async () => {
+    // Visitors see a version without `west`; the one before, which has it, is published again.
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) =>
+      Promise.resolve(version === NOW ? redrawn() : inventedHall()),
+    );
+    api.listWayfindingClosures.mockResolvedValue({ items: [west(1)], startRefs: [] });
+    const screen = await show();
+    await expect
+      .element(screen.getByTestId('wayfinding-publish-closures'))
+      .toMatchTextContent('Close this again: Path near Main entrance (Ground).');
+    await screen.getByTestId('wayfinding-publish-confirm').click();
+    await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('says before the confirmation what the closures cut off on this version', async () => {
+    // The stairs are closed and the lift was the other way up: this version has no lift.
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) => {
+      const document = inventedHall();
+      if (version !== NOW) {
+        const lifts = document['connectors'] as { features: { properties: { ref: string } }[] };
+        lifts.features = lifts.features.filter(({ properties }) => properties.ref !== 'lift');
+      }
+      return Promise.resolve(document);
+    });
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1, { connectorRefs: ['stairs'] })],
+      startRefs: [],
+    });
+    const screen = await show();
+    const section = screen.getByTestId('wayfinding-publish-closures');
+    await expect
+      .element(section)
+      .toMatchTextContent('With what is closed, this version cuts visitors off');
+    await expect
+      .element(screen.getByTestId('wayfinding-publish-cut-off'))
+      .toMatchTextContent('On foot: 1 of 2 places can no longer be reached: Library.');
+    // The closure itself stays as it is: nothing to tick, and the publish is the member's call.
+    await expect.element(screen.getByTestId('wayfinding-publish-kept')).toBeVisible();
+    await screen.getByTestId('wayfinding-publish-confirm').click();
+    await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('says so when the closures cut nothing off on this version', async () => {
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedHall());
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1, { connectorRefs: ['stairs'] })],
+      startRefs: [],
+    });
+    const screen = await show();
+    await expect
+      .element(screen.getByTestId('wayfinding-publish-closures'))
+      .toMatchTextContent(
+        'With what is closed, every place of this version can still be reached and left',
+      );
   });
 
   it('says when the closures could not be read, and leaves the refusal to the server', async () => {

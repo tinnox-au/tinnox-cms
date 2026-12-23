@@ -260,6 +260,8 @@ export interface ClosureAtPublish {
   readonly lacks: readonly string[];
   /** What the version draws differently, or what cannot be compared: a part of it may open. */
   readonly differs: readonly string[];
+  /** What the version has and visitors' map now lacks: closed again from the publish. */
+  readonly returns: readonly string[];
   /** What stays closed as it is. */
   readonly stays: readonly string[];
 }
@@ -268,7 +270,7 @@ export interface ClosureAtPublish {
  * What publishing `next` does to each closure in force and to come, against what visitors see
  * `now` (null while nothing is published, or while that is not known: nothing can be compared).
  * The server decides by the same comparison (`wayfindingSameWays`), and refuses the publish until
- * the member accepts each closure that lacks or differs in anything.
+ * the member accepts each closure that lacks, differs or returns in anything.
  */
 export function closuresAtPublish(
   closures: readonly WayfindingClosureDto[],
@@ -296,11 +298,18 @@ export function closuresAtPublish(
           now,
         ),
         differs: closureKeys(closure).flatMap((key) => {
-          const name = nextNames.get(key);
+          const [name, before] = [nextNames.get(key), nowNames.get(key)];
           if (name === undefined || unchanged.has(key)) return [];
-          const before = nowNames.get(key) ?? name;
-          return [before === name ? name : `${before}, now ${name}`];
+          if (now !== null && before === undefined) return [];
+          return [before === undefined || before === name ? name : `${before}, now ${name}`];
         }),
+        returns:
+          now === null
+            ? []
+            : closureLines(
+                refsOf((key) => nextNames.has(key) && !nowNames.has(key)),
+                next,
+              ),
         stays: closureLines(
           refsOf((key) => unchanged.has(key)),
           next,
@@ -309,9 +318,30 @@ export function closuresAtPublish(
     });
 }
 
-/** Whether the member must accept it: visitors may be sent a way it closed. */
-export const opensAtPublish = ({ lacks, differs }: ClosureAtPublish): boolean =>
-  lacks.length + differs.length > 0;
+/** Whether the member must accept it: it will not close what it closes now. */
+export const opensAtPublish = ({ lacks, differs, returns }: ClosureAtPublish): boolean =>
+  lacks.length + differs.length + returns.length > 0;
+
+/**
+ * What the closures in force and to come cut off on the version about to be published, taken as
+ * if all were in force at once, from the entrances and from `startRefs`: 'nothing' when none of
+ * them closes anything the version has, null when it cannot be worked out. A closure was judged
+ * on the map of its day; on another map it may be the last way to a place (the lift it left open
+ * is gone). The dialog says this before the confirmation; the server does not refuse it.
+ */
+export function standingEffect(
+  next: ClosureMap,
+  closures: readonly WayfindingClosureDto[],
+  startRefs: readonly string[],
+): WayfindingClosureEffect | null | 'nothing' {
+  const open = closures.filter(({ state }) => state !== 'ended');
+  const has = new Set(next.items.map((item) => item.key));
+  if (!open.flatMap(closureKeys).some((key) => has.has(key))) return 'nothing';
+  return wayfindingClosureEffect(next.graph, startRefs, {
+    paths: open.flatMap((closure) => closure.pathRefs),
+    connectors: open.flatMap((closure) => closure.connectorRefs),
+  });
+}
 
 // ------------------------------------------------------------------------------------- times
 
@@ -489,7 +519,9 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
       : listed(words);
   };
   return effect.losses.map(({ profile, served, cutOff, from, noWayOut, outBy }) => {
-    const who = PROFILE_LABELS[profile];
+    const safe = PROFILE_LABELS[profile];
+    // Vehicles are asked about at every height: what one of them loses, a lower one may keep.
+    const who = profile === 'vehicle' ? `${safe}, a taller one at least` : safe;
     if (from.length === 0) {
       if (noWayOut.length > 0) {
         return {
@@ -503,7 +535,7 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
           text: `${who}: every place can still be reached and has a way out, but not by every entrance. Up to ${plural(outBy[0]?.lost ?? 0, 'place')} have no way back to ${some(outBy.map(({ exit }) => exit))}.`,
         };
       }
-      return { harm: false, text: `${who}: ${reaches(served)} can still be reached and left.` };
+      return { harm: false, text: `${safe}: ${reaches(served)} can still be reached and left.` };
     }
     const out =
       noWayOut.length === 0

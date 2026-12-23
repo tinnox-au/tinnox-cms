@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
 import { ApiRequestError } from '../../api/client.ts';
 import {
@@ -162,7 +162,9 @@ beforeEach(() => {
   api.listWayfindingApps.mockResolvedValue([]);
   api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
 });
-afterEach(() => {
+afterEach(async () => {
+  // First: the closures card still on the page reads its list again, from a mock with no answer.
+  await cleanup();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });

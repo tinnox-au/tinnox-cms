@@ -1,9 +1,12 @@
 import type { WayfindingClosureDto } from '@tinnox/contracts';
 import {
   CLOSURE_REASON_LABELS,
+  effectLines,
   opensAtPublish,
   zoneTime,
   type ClosureAtPublish,
+  type ClosureMap,
+  type standingEffect,
 } from '../../lib/wayfindingClosures.ts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { Banner, Checkbox, ErrorNotice } from '../../ui/index.ts';
@@ -28,6 +31,9 @@ export interface PublishClosuresProps {
   readonly effects: readonly ClosureAtPublish[];
   /** Whether there was a published map to compare this version with. */
   readonly comparable: boolean;
+  /** The version to publish, and what the closures cut off on it (`standingEffect`). */
+  readonly next: ClosureMap | null;
+  readonly standing: ReturnType<typeof standingEffect>;
   /** The zone the closures' times are shown in: the site's, as on the map's page. */
   readonly zone: string;
   /** The ids of the closures the member accepts opening, whole or in part. */
@@ -37,16 +43,19 @@ export interface PublishClosuresProps {
 }
 
 /**
- * Every closure in force or to come, as this version leaves it (plan step 5.2, threat T29): those it
- * may open, whole or in part, each to be accepted by itself, and those that stay closed. The
- * server refuses the publish for each of the first that was not accepted, and for any closure that
- * was not shown here.
+ * Every closure in force or to come, as this version leaves it (plan step 5.2, threat T29): those
+ * that will not close what they close now, each to be accepted by itself, and those that stay as
+ * they are; then what all of them cut off on this version. The server refuses the publish for
+ * each of the first that was not accepted, and for any closure that was not shown here. What they
+ * cut off it does not judge: that is said here, before the confirmation.
  */
 export function PublishClosures({
   closures,
   onReadAgain,
   effects,
   comparable,
+  next,
+  standing,
   zone,
   accepted,
   locked,
@@ -77,28 +86,38 @@ export function PublishClosures({
       {opened.length > 0 && (
         <Banner
           tone="danger"
-          title={`${
-            opened.length === 1 ? '1 closure' : `${String(opened.length)} closures`
-          } to confirm: visitors may be sent a closed way again`}
+          title={
+            opened.length === 1
+              ? '1 closure to confirm: this version changes what it closes'
+              : `${String(opened.length)} closures to confirm: this version changes what they close`
+          }
         >
           <div className="tx-stack">
             <p>
               {comparable
-                ? 'What is closed was renamed, split, hidden or drawn differently on this version, so all or part of it may open.'
+                ? 'What is closed was renamed, split, hidden or drawn differently on this version, so all or part of it may open; or it is on this version and not on the map visitors see now, so it closes again.'
                 : 'There is no published map to compare this version with, so what is closed may open in part.'}{' '}
-              Go back to keep the way closed, or confirm each one. If the way still cannot be used,
-              close it again as soon as this version is published.
+              Go back to keep things as they are, or confirm each one.
             </p>
-            {opened.map(({ closure, lacks, differs }) => (
+            <p>
+              A closure of something this version lacks is still sent to phones, which say that
+              something is closed that they cannot place. After the publish, end it, and close the
+              way again on this version if it still cannot be used.
+            </p>
+            {opened.map(({ closure, lacks, differs, returns }) => (
               <Checkbox
                 key={closure.id}
                 checked={accepted.has(closure.id)}
                 disabled={locked}
                 label={
                   <>
-                    {lacks.length > 0 && `Send visitors this way again: ${named(lacks)}.`}
-                    {lacks.length > 0 && differs.length > 0 && ' '}
-                    {differs.length > 0 && `Part of this may open: ${named(differs)}.`}
+                    {[
+                      lacks.length > 0 && `Send visitors this way again: ${named(lacks)}.`,
+                      differs.length > 0 && `Part of this may open: ${named(differs)}.`,
+                      returns.length > 0 && `Close this again: ${named(returns)}.`,
+                    ]
+                      .filter((part) => part !== false)
+                      .join(' ')}
                   </>
                 }
                 hint={whenAndWhy(closure, zone)}
@@ -123,6 +142,43 @@ export function PublishClosures({
           </ul>
         </>
       )}
+      {standing !== 'nothing' && (standing === null || next === null) && (
+        <Banner tone="warn" title="What the closures cut off on this version is not known">
+          <p data-testid="wayfinding-publish-cut-off">
+            It cannot be worked out: the version shows no entrance, or it is too large. Look at the
+            map and check that visitors can still get where they need to, and out again, with
+            everything that is closed.
+          </p>
+        </Banner>
+      )}
+      {standing !== 'nothing' &&
+        standing !== null &&
+        next !== null &&
+        (() => {
+          const lines = effectLines(next, standing);
+          const harm = lines.some((line) => line.harm);
+          return (
+            <Banner
+              tone={harm ? 'danger' : 'info'}
+              title={
+                harm
+                  ? 'With what is closed, this version cuts visitors off'
+                  : 'With what is closed, every place of this version can still be reached and left'
+              }
+            >
+              <ul className="tx-wf-preview__reach" data-testid="wayfinding-publish-cut-off">
+                {lines.map((line, index) => (
+                  <li key={index}>{line.text}</li>
+                ))}
+              </ul>
+              <p>
+                Counted with every closure in force or planned, as if all were closed at once.
+                {harm &&
+                  ' The closures were checked on the map of their day, not on this version. Go back, or end a closure first.'}
+              </p>
+            </Banner>
+          );
+        })()}
     </section>
   );
 }
