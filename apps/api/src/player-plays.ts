@@ -18,9 +18,14 @@
  * RES-123 (docs/security/controls.json), with threat T20.
  *
  * Every statement runs on the device's own organisation handle and names the credential's
- * display. Nothing here reads or writes `display_delivery` or `heartbeat_log`, and nothing takes
- * a row lock: the runtime role has no UPDATE and no DELETE on the two tables, so `FOR UPDATE`
- * would be refused (migration 0021).
+ * display. Nothing here reads or writes `display_delivery` or `heartbeat_log`, and nothing here
+ * locks a batch or a record: the runtime role has no UPDATE and no DELETE on the two tables, so
+ * `FOR UPDATE` would be refused (migration 0021).
+ *
+ * Storing the records also adds them to the report's totals, by a trigger in the same statement
+ * (`play_quarter` and `play_day`, migration 0032). That locks the totals it adds to until the
+ * transaction ends, so two batches of one display in flight together may wait for each other's
+ * commit; they lock in one order, so they cannot deadlock. This file does not name the totals.
  */
 import {
   ABSOLUTE,

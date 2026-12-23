@@ -62,6 +62,8 @@ const PLAY_NOT_BUILT =
   'No route writes play batches or records yet (0021 is step 2 of CMS-16; docs/portal-v2/stage-c-playback-report.md section 11). POST /player/plays of step 3 will write a batch and its records in one statement, for the display and registration of the verified device credential, and only records it has joined to a publication of that display under row-level security, with the item read from the stored manifest (section 5.2). Displays and publications are never deleted (grants.json; deleted_at, 0017). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 const PLAY_BATCH_ONCE =
   'The idempotency key of a play batch (0021; docs/portal-v2/stage-c-playback-report.md section 3.2). No route writes it yet: POST /player/plays of step 3 (CMS-16) will answer a second batch with the same id for the display as a duplicate with 200, by ON CONFLICT on this key or a lookup under a lock, never as a refusal. The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
+const PLAY_TOTALS =
+  'Written only by sec.play_totals_add, the trigger of play_record (0032), from rows play_record has just taken: they passed its own keys to the organisation and the display, neither of which is ever deleted (grants.json; deleted_at, 0017). The insert is ON CONFLICT on the unique key, so a second record of a block is added to it, not refused.';
 const WAYFINDING_MAP_HELD =
   'Points at a wayfinding map with the organisation in the key. The operator routes (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) write a version or a link only for a map they have locked FOR SHARE in the same transaction WHERE deleted_at IS NULL under row-level security, and answer 404 for a map that is not there, so the map exists; a deletion, which updates the row, waits for that lock. Maps are never deleted: tinnox_app holds no DELETE on wayfinding_map (grants.json).';
 const WAYFINDING_PUBLISH =
@@ -256,6 +258,14 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   play_record_org_id_fkey: ORG_ONLY,
   play_record_pkey: GENERATED_ID,
   play_record_publication_fk: PLAY_NOT_BUILT,
+
+  // Their totals (0032).
+  play_day_display_fk: PLAY_TOTALS,
+  play_day_key: PLAY_TOTALS,
+  play_day_org_id_fkey: PLAY_TOTALS,
+  play_quarter_display_fk: PLAY_TOTALS,
+  play_quarter_key: PLAY_TOTALS,
+  play_quarter_org_id_fkey: PLAY_TOTALS,
 
   // Wayfinding maps (0027): the operator routes of step 2.2 write maps, versions and links.
   wayfinding_closure_cleared_by_fk: WAYFINDING_CLOSURE_NOT_BUILT,
