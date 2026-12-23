@@ -3,6 +3,7 @@ import type { WayfindingMapV2, WayfindingPathV2 } from '@tinnox/contracts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   findWayfindingRouteV2,
+  wayfindingReachV2,
   WAYFINDING_V2_COSTS,
   WAYFINDING_V2_NO_ROUTE_REASONS,
   WAYFINDING_V2_ROUTING,
@@ -1012,6 +1013,15 @@ describe('the profile', () => {
     expect(
       findWayfindingRouteV2(graph, { from: place('x'), to: place('y'), profile: WALK }).kind,
     ).toBe('route');
+  });
+
+  it('is refused where the places reached are asked for too, never walked', () => {
+    const reach = (profile: unknown) =>
+      wayfindingReachV2(graph, { from: ['x'], profile: profile as WayfindingProfileV2 });
+    for (const profile of [{ kind: 'wheelchair' }, { kind: 'VEHICLE', heightM: 5 }, {}]) {
+      expect(() => reach(profile)).toThrow(TypeError);
+    }
+    expect(reach(WALK)[0]?.has(1)).toBe(true);
   });
 
   it('echoes the audience and the vehicle height the route was found for, and each level', () => {

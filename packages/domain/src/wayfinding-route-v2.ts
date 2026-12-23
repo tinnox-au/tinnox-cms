@@ -1194,8 +1194,9 @@ export interface WayfindingReachRequestV2 {
  * connector admits, and of a place's door, are the route finder's own functions; a property test
  * holds the two to the same answer.
  *
- * Throws a TypeError for a graph `buildWayfindingGraphV2` did not make, for a vehicle with no
- * height, and for closures that are not lists of references.
+ * Throws a TypeError for a graph `buildWayfindingGraphV2` did not make, for a profile that is
+ * not one of the three, for a vehicle with no height, and for closures that are not lists of
+ * references.
  */
 export function wayfindingReachV2(
   graph: WayfindingGraphV2,
@@ -1205,6 +1206,10 @@ export function wayfindingReachV2(
     throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
   }
   const { profile, closed, towards = false } = request;
+  // Anything else would pass the rules below as a walker, stairs and all.
+  if (!WAYFINDING_V2_PROFILES.some((known) => known === profile.kind)) {
+    throw new TypeError('a profile is walk, step_free or vehicle');
+  }
   if (profile.kind === 'vehicle' && !(isFiniteNumber(profile.heightM) && profile.heightM > 0)) {
     throw new TypeError('a vehicle needs a height');
   }
