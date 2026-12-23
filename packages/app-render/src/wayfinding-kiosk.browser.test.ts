@@ -1469,7 +1469,7 @@ describe.each(PANELS)('renderWayfindingKiosk on $name', (panel) => {
         const style = getComputedStyle(holder);
         pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         const capital = pen.measureText('H').actualBoundingBoxAscent / pxPerMm;
-        expect(capital, `${name}: ${holder.textContent}`).toBeGreaterThanOrEqual(7.5 - 0.1);
+        expect(capital, `${name}: ${holder.textContent}`).toBeGreaterThanOrEqual(7.5 - 0.01);
       }
 
       // Nothing runs out of the controls' block, or out of the block's children.
