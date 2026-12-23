@@ -81,6 +81,15 @@ describe('the publish and the withdrawal', () => {
         false,
       );
     }
+    // An earlier version is published again only when the request says so (step 5.3).
+    for (const [again, taken] of [
+      [true, true],
+      [undefined, true],
+      [false, false],
+      ['yes', false],
+    ] as const) {
+      expect(WayfindingPublishRequestSchema.safeParse({ ...body, again }).success).toBe(taken);
+    }
     // No time, no member: the database stamps both.
     expect(
       WayfindingPublishRequestSchema.safeParse({ ...body, publishedAt: '2026-12-19T00:00:00Z' })

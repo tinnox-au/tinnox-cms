@@ -85,6 +85,13 @@ export function ExportMapDialog({ map, version, onClose }: ExportMapDialogProps)
   const [outcome, setOutcome] = useState<Outcome>(IDLE);
   const reading = useRef<AbortController | null>(null);
   useEffect(() => () => reading.current?.abort(), []);
+  // The IMDF fields fill the dialog: what came of the download is brought into view under them.
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (outcome.status === 'saved' || outcome.status === 'failed') {
+      result.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [outcome]);
 
   const close = () => {
     reading.current?.abort();
@@ -235,27 +242,29 @@ export function ExportMapDialog({ map, version, onClose }: ExportMapDialogProps)
             ))}
           </>
         )}
-        {outcome.status === 'failed' && (
-          <ErrorNotice error={outcome.error} title="The map could not be downloaded" />
-        )}
-        <div role="status">
-          {outcome.status === 'saved' && (
-            <>
-              <p data-testid="wayfinding-export-done">
-                Your browser is saving <span className="tx-code">{outcome.file}</span>.
-              </p>
-              {outcome.leftOut.length > 0 && (
-                <>
-                  <p>Left out, because IMDF cannot hold them:</p>
-                  <ul className="tx-wf-changes" data-testid="wayfinding-export-left-out">
-                    {outcome.leftOut.map((line, index) => (
-                      <li key={index}>{line}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </>
+        <div ref={result}>
+          {outcome.status === 'failed' && (
+            <ErrorNotice error={outcome.error} title="The map could not be downloaded" />
           )}
+          <div role="status">
+            {outcome.status === 'saved' && (
+              <>
+                <p data-testid="wayfinding-export-done">
+                  Your browser is saving <span className="tx-code">{outcome.file}</span>.
+                </p>
+                {outcome.leftOut.length > 0 && (
+                  <>
+                    <p>Left out, because IMDF cannot hold them:</p>
+                    <ul className="tx-wf-changes" data-testid="wayfinding-export-left-out">
+                      {outcome.leftOut.map((line, index) => (
+                        <li key={index}>{line}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </form>
     </Dialog>

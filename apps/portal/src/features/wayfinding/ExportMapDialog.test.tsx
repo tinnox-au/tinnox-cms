@@ -62,6 +62,8 @@ describe('downloading a version', () => {
     await expect
       .element(screen.getByTestId('wayfinding-export-left-out'))
       .toHaveTextContent('Places: 3Paths: 2');
+    // The fields fill the dialog: the answer is brought into view under them.
+    await expect.element(screen.getByTestId('wayfinding-export-left-out')).toBeInViewport();
     const [name, file] = saveFile.mock.calls[0] ?? [];
     expect(name).toBe('wayfinding-map-2026-12-19-00000201-imdf.zip');
     expect(file?.type).toBe('application/zip');

@@ -285,6 +285,7 @@ export function WayfindingMapPage() {
     {
       id: 'published',
       header: 'Published',
+      nowrap: true,
       priority: 3,
       cell: (version) =>
         version.publishedAt === null ? (
