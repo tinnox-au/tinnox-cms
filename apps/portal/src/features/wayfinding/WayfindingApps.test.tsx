@@ -539,6 +539,21 @@ describe('the notice on a map’s page: screens given an older version', () => {
     );
     await expect.poll(() => note(screen).query()).toBeNull();
   });
+
+  it('says nothing of the screens once a read after a push or a publish has failed', async () => {
+    api.getWayfindingMapScreens.mockResolvedValue(one);
+    const screen = await openMap('editor');
+    await shows(note(screen), '1 screen has been given');
+    // The count was of the plan before: after a push it may be none, after a publish all.
+    const reads = api.getWayfindingMapScreens.mock.calls.length;
+    api.getWayfindingMapScreens.mockRejectedValue(new Error('down'));
+    pushPlan = { ...PUSH_PLAN };
+    await screen.rerender(
+      frame('editor', true, <WayfindingMapPage />, `/apps/wayfinding/${MAP.id}`),
+    );
+    await expect.poll(() => api.getWayfindingMapScreens.mock.calls.length).toBeGreaterThan(reads);
+    await expect.poll(() => note(screen).query()).toBeNull();
+  });
 });
 
 describe('the wording of a withdrawal, a deletion and a revocation', () => {
