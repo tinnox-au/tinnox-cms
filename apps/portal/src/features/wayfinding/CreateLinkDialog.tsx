@@ -82,7 +82,12 @@ export function CreateLinkDialog({
     },
     reread: onReread,
   });
-  const { label, startRef, error } = form.draft;
+  const { label, error } = form.draft;
+  // The place chosen, while the published version offers it: what the picker shows is what is
+  // sent, also when another version was published under the open dialog.
+  const offered = places?.some((place) => place.ref === form.draft.startRef) === true;
+  const startRef = offered ? form.draft.startRef : '';
+  const startGone = places !== null && form.draft.startRef !== '' && !offered;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -155,7 +160,9 @@ export function CreateLinkDialog({
               ? (shown?.publishedVersionId ?? null) === null
                 ? 'Once a version is published, a link can start at one of its places.'
                 : 'The published version’s places are not here yet: they are loading or could not be read. Reload the page to try again, or make the link with no starting place.'
-              : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
+              : startGone
+                ? 'The place you chose is not on the version published now. Choose the starting place again, or make the link with none.'
+                : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
           }
           optional
         >
