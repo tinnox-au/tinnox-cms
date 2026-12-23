@@ -262,7 +262,8 @@ export function wayfindingSpokenDistanceV2(metres: number): WayfindingSpokenDist
   if (rounded >= 1000) {
     const km = Math.round(rounded / 100) / 10;
     return {
-      metres: km * 1000,
+      // Not `km * 1000`: 16.1 * 1000 is 16100.000000000002.
+      metres: rounded,
       text: `about ${String(km)} ${km === 1 ? 'kilometre' : 'kilometres'}`,
     };
   }
