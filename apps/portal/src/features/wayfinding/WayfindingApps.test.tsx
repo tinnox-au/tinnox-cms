@@ -716,6 +716,74 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
       .toHaveAttribute('data-orientation', 'portrait');
   });
 
+  it('keeps focus on the refused place when the re-read brings a newly published version', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      refusalOf({
+        path: 'hereRef',
+        message: 'Choose a place visitors can see on the published map.',
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    // Another version was published since: that is why the place was refused.
+    const NEXT = WID(299);
+    // Both answers come after focus has gone to the refused field.
+    const later = <T,>(value: T) =>
+      new Promise<T>((resolve) => {
+        setTimeout(() => {
+          resolve(value);
+        }, 100);
+      });
+    api.listWayfindingMaps.mockImplementation(() =>
+      later([{ ...MAP, publishedVersionId: NEXT }, WITHDRAWN]),
+    );
+    api.getWayfindingVersionDocument.mockImplementation(() => later(inventedMap()));
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect
+      .poll(() =>
+        api.getWayfindingVersionDocument.mock.calls.some(([, version]) => version === NEXT),
+      )
+      .toBe(true);
+    const place = dialog.getByTestId('wayfinding-app-place');
+    await expect.element(place).not.toBeDisabled();
+    await expect.element(place).toHaveFocus();
+  });
+
+  it('says that the places and links could not be read again after a refusal, keeps the ones read before, and tries again', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      refusalOf({
+        path: 'hereRef',
+        message: 'Choose a place visitors can see on the published map.',
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    api.listWayfindingLinks.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    const placeField = dialog.getByTestId('wayfinding-app-place-field');
+    const linkField = dialog.getByTestId('wayfinding-app-link-field');
+    await shows(placeField, 'The places could not be read again');
+    await shows(linkField, 'The links could not be read again');
+    // What was read before is still offered, and the refused field keeps focus.
+    const place = dialog.getByTestId('wayfinding-app-place');
+    await expect.element(place).not.toBeDisabled();
+    await expect.element(place).toHaveFocus();
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    api.listWayfindingLinks.mockResolvedValue([SIGN, OLD_SIGN]);
+    await placeField.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .poll(() => placeField.query()?.textContent ?? '')
+      .not.toContain('could not be read');
+    await expect
+      .poll(() => linkField.query()?.textContent ?? '')
+      .not.toContain('could not be read');
+  });
+
   it('chooses the place the map spells, whatever case the app stored it in', async () => {
     const dialog = await openEdit({ ...FOYER, hereRef: 'KIOSK' });
     await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
@@ -797,6 +865,42 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
     await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
     await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
     await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
+  });
+
+  it('holds "Try again" while the places are read, says a second failure, and then gives focus to the field', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    const field = dialog.getByTestId('wayfinding-app-place-field');
+    const again = field.getByRole('button', { name: 'Try again' });
+    await expect.element(again).toBeVisible();
+
+    // The retry is on its way: the button says so, and a second press reads nothing more.
+    let fail: (reason: Error) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const reads = api.getWayfindingVersionDocument.mock.calls.length;
+    await again.click();
+    await expect.element(again).toHaveAttribute('aria-busy', 'true');
+    await again.click({ force: true });
+    expect(api.getWayfindingVersionDocument.mock.calls.length).toBe(reads + 1);
+
+    // It fails again: that is said, where a screen reader hears it.
+    fail(new Error('still down'));
+    await shows(field.getByRole('status'), 'That did not work either.');
+    await expect.element(again).not.toHaveAttribute('aria-busy');
+
+    // It succeeds: the button goes, and focus goes to the field, not to the page.
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    await again.click();
+    const place = dialog.getByTestId('wayfinding-app-place');
+    await expect.element(place).not.toBeDisabled();
+    await expect.element(place).toHaveFocus();
+    expect(field.getByRole('button', { name: 'Try again' }).query()).toBeNull();
   });
 
   it('reads links that could not be read again from the dialog', async () => {
