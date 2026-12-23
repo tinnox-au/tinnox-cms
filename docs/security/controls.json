@@ -2093,7 +2093,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:690",
+      "source": "apps/api/src/routes/media.ts:687",
       "controls": [
         "B7"
       ],
