@@ -165,7 +165,7 @@ infra/player-image/pi-touch-bench.sh panel tinnox@<device>
 | # | Do | Safe result | Write down |
 | --- | --- | --- | --- |
 | P1 | Touch the probe page | A red dot under the finger | Yes or no. **If no:** in the output of `panel`, does the touch screen's node have `ID_INPUT_KEY=1`, `LIBINPUT_IGNORE_DEVICE=1` or "shut off in the kernel"? Then the image took the panel for a keyboard. See 3.3 |
-| P2 | Read the first two lines of the page after a touch | Touch points above zero; `touch` | Both values. **If the pointer says `mouse`, see 3.3** |
+| P2 | Read the first two lines of the page after a touch | Touch points above zero, and the pointer says `touch`. **Nothing else passes** | Both values. **`mouse` is a failure to report, not a variant to note:** see 3.3 |
 | P3 | Touch each blue corner. Then turn the panel upright, set the screen to portrait in the portal, and touch each corner key and each corner of the map (sitting B) | The dot is under the finger; the control under the finger answers | How far off, and at which corner |
 | P4 | Touch with a wet finger, a glove, a pen, a knuckle | Whatever the panel does; nothing opens | What works. For choosing the panel |
 | P5 | Compare the "Physical size" that `panel` prints with the tape measure: the glass's width and height. Then connect each other monitor and television in turn, and run `panel` again | No right answer | One line of 6.2 for each, with its make and how it is connected |
@@ -174,7 +174,7 @@ infra/player-image/pi-touch-bench.sh panel tinnox@<device>
 
 ### 3.3 If the panel is taken for a mouse or a keyboard
 
-**P2 says `mouse`.** The panel presents itself as a mouse, so the page cannot tell a finger from one. "Reset this player" takes a mouse, so a finger could press it. **This panel must not go to a site as it is.** Write down its make and model, and the lines `panel` prints for its node. Look in the panel's own menu, or in its maker's notes, for a touch or HID setting, and try P2 again. If it still says `mouse`, use another panel for sitting B; with no other, do sitting B, and at line 33 write down what a finger can do. Tell the directing session: the answer is another panel or a change to the page, and not this sheet's to choose.
+**P2 says `mouse`: the line has failed.** The panel presents itself as a mouse, so the page cannot tell a finger from one. "Reset this player" takes a mouse, so anyone at the panel could press it. **This panel must not go to a site as it is, and it has to be settled before a pilot.** Write down its make and model, and the lines `panel` prints for its node. Look in the panel's own menu, or in its maker's notes, for a touch or HID setting, and try P2 again. If it still says `mouse`, use another panel for sitting B; with no other, do sitting B, and at line 33 write down what a finger can do. Tell the directing session: the answer is another panel or a change to the page, and not this sheet's to choose.
 
 **P1: no touch arrives, and the image took the panel for a keyboard.**
 
@@ -333,7 +333,7 @@ _Expect_ a page that says **"blocked"**. Only that word counts. "This site can't
 | 30 | Find a route and walk away. Time the warning and the reset. Then look for the destination anywhere on the screen | Warning at 60 seconds, reset at 80, nothing left |
 | 31 | Send an emergency message to the screen during a session. Clear it | The message covers at once. After it, the resting view |
 | 32 | Push a changed map during a session | The session ends as soon as the device has the new version. The new map shows |
-| 33 | Do this one last. Revoke the screen in the portal. On "This player was unregistered", touch "Reset this player". Then click it with a mouse | Nothing for a touch. With a mouse it asks again before it acts, so nothing is reset by one click |
+| 33 | Do this one last. Revoke the screen in the portal. On "This player was unregistered", touch "Reset this player" twice, at least one second apart. Then do the same with a mouse. A double-click, or quick presses, count as one | Nothing for a touch, however often. With a mouse the first press only asks again; the second, a second or more later, resets |
 | 34 | Touch the screen during a boot, on the pairing screen and on a slate | Nothing |
 | 35 | From a chair or wheelchair, reach every control on Find, Route and the warning, from the front and from the side. Then measure (6.2) | Every control reached. The panel's lower edge at 800 mm (850 for a panel under 350 mm tall). No control above 1,200 mm, and one of each kind between 900 and 1,100 mm. A key at least 15 mm, a capital letter at least 7.5 mm |
 | 36 | Scan the route's code with two phones, from where a person stands. Then step back until it fails | Both open the same route, with "Avoid steps" as chosen. Write down the furthest distance |
@@ -421,7 +421,7 @@ Mounting (line 35): lower edge \_\_\_\_ mm · keyboard \_\_\_\_ mm · list \_\_\
 | Drawing a level | Film a change of level | Under 100 ms | A control does not look pressed at once |  |
 | Search on the largest map | Film typing three letters | A few ms | The letters lag behind the finger |  |
 | Touches reach the page; keys on the touch node | P1 | Yes; none | The panel is shut off |  |
-| What the browser reports of a touch | P2 | Above zero; `touch` | Zero |  |
+| What the browser reports of a touch | P2 | Above zero; `touch` | Zero, or `mouse` |  |
 | Which gestures Chromium takes | 3.4, 4.1 | Flags and policy hold it | "Nothing closed it" |  |
 | Visible or focused changes when covered | 20 | One of them does | Neither does, or it flickers |  |
 | Chromium obeys the policy | 4.2, the last command | Yes | The page opens |  |
