@@ -14,7 +14,7 @@ import {
   contentStepPlaylistMeta,
   contentStepPlaylists,
 } from '../../../lib/screenWizard.ts';
-import { useCan } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
 import { ArrowLeft, Check, ListVideo, SearchX, Send } from '../../../ui/icons.ts';
 import {
   Banner,
@@ -62,7 +62,9 @@ const ASSIGN_WORDS: WriteErrorWords = {
  */
 export function ContentStep({ display, form, focusHeading, onBack, onFinish }: ContentStepProps) {
   const push = usePush();
-  const canAssign = useCan('screen.assign');
+  // Kept once given, as PairStep's.
+  const canAssignNow = useCan('screen.assign');
+  const canAssign = useCanAtMount('screen.assign') || canAssignNow;
   const canPush = useCan('push.publish');
   const load = useCallback((signal: AbortSignal) => api.listPlaylists(signal), []);
   const { state, reload } = useLoad(load);

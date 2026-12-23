@@ -1,5 +1,4 @@
 import type { DraftSave } from '../../../hooks/useDraftSave.ts';
-import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import { savedWords } from '../../../lib/writeFailure.ts';
 import { Button, WriteErrorNotice, Field } from '../../../ui/index.ts';
 import { TagPicker, type NewTagForm, type TagsResource } from '../../shared/index.ts';
@@ -16,7 +15,8 @@ export interface TagsTabProps {
   readonly form: DraftSave<readonly string[]>;
   /**
    * A tag being created in the picker, kept by the page (`useNewTag`): it joins `form`'s draft
-   * when it answers. Offered only to a role that may create screen tags.
+   * when it answers. Read-only for a role that may not create screen tags (`screen.setup`), as it
+   * was when the page opened: then the picker offers no new tag.
    */
   readonly create?: NewTagForm;
 }
@@ -26,7 +26,6 @@ export interface TagsTabProps {
  * screen tags need `screen.setup`.
  */
 export function TagsTab({ tags, form, create }: TagsTabProps) {
-  const canCreate = useCan('screen.setup');
   const { draft: value, dirty, readOnly } = form;
   const saving = form.pending;
   // The tag being created joins the draft when it answers: the draft is not saved meanwhile.
@@ -56,7 +55,7 @@ export function TagsTab({ tags, form, create }: TagsTabProps) {
             value={value}
             disabled={saving}
             readOnly={readOnly}
-            create={canCreate ? create : undefined}
+            create={create}
             label="Tags of this screen"
             testId="screen-detail-tag-picker"
             onChange={(tagIds) => {

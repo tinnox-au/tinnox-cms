@@ -1,6 +1,8 @@
 /**
  * What the dialogs that change many items do with a refusal that every item and every retry would
- * meet: the member's role, or an organisation that is read-only (409 `licence_required`).
+ * meet: the member's role, or an organisation that is read-only (409 `licence_required`). And a
+ * refused new tag or folder stays in view: the session read again after a licence refusal takes
+ * the key away, and must not take the message with it.
  */
 import type { DisplayDto, PlaylistSummaryDto } from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
@@ -54,6 +56,8 @@ const REFUSALS = [
 
 const refusalOf = (status: number, code: 'forbidden' | 'licence_required' | 'not_found') =>
   new ApiRequestError({ status, code, message: 'Refused by the API.', fromApi: true });
+
+const LICENCE_REFUSAL = refusalOf(409, 'licence_required');
 
 const MENU_BOARD = { id: ID(30), name: 'Menu board', scope: 'media', colour: 'teal' } as const;
 const TAGS: TagsResource = {
@@ -186,4 +190,35 @@ describe.each(REFUSALS)('refused by %s for every item', (_why, status, code) => 
 it('the notice of a content assignment offers a second try after any other failure', async () => {
   const screen = await render(assignFailure(refusalOf(404, 'not_found')));
   await expect.element(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+describe('a new tag or folder refused by the licence, once the session says read-only', () => {
+  it('keeps the refused tag and its message in the tags dialog', async () => {
+    vi.mocked(api.createTag).mockRejectedValue(LICENCE_REFUSAL);
+    const screen = await render(tagsDialog());
+    await screen.getByRole('combobox').fill('Dinner');
+    const create = screen.getByRole('button', { name: 'Create tag' });
+    await create.click();
+    await expect.element(screen.getByText(/Refused by the API/)).toBeVisible();
+    await screen.rerender(tagsDialog(false));
+    await expect.element(screen.getByText(/Refused by the API/)).toBeVisible();
+    await expect.element(screen.getByRole('combobox')).toHaveValue('Dinner');
+    await expect.element(create).toHaveFocus();
+  });
+
+  it('keeps the refused folder and its message in the move dialog', async () => {
+    vi.mocked(api.createFolder).mockRejectedValue(LICENCE_REFUSAL);
+    const screen = await render(moveDialog());
+    await screen.getByTestId('shared-move-dialog-new').click();
+    await screen.getByRole('textbox').fill('Dinner');
+    const create = screen.getByRole('button', { name: 'Create folder' });
+    await create.click();
+    await expect.element(screen.getByText(/Refused by the API/)).toBeVisible();
+    await screen.rerender(moveDialog(false));
+    await expect.element(screen.getByText(/Refused by the API/)).toBeVisible();
+    await expect.element(screen.getByRole('textbox')).toHaveValue('Dinner');
+    // The button is still what it looks like: a press sends the folder again.
+    await create.click();
+    expect(api.createFolder).toHaveBeenCalledTimes(2);
+  });
 });

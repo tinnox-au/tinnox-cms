@@ -15,7 +15,7 @@ import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { usePortalDocument } from './a11y.test-support.ts';
 import { ApiRequestError } from './api/client.ts';
-import { api, apiClient } from './api/index.ts';
+import { api, apiClient, onLicenceRefused } from './api/index.ts';
 import { routes } from './App.tsx';
 import { display, tag } from './dialogScans.test-support.tsx';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
@@ -52,7 +52,7 @@ vi.mock('./api/index.ts', () => {
     apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
     onUnauthenticated: noUnsubscribe,
     onForbidden: noUnsubscribe,
-    onLicenceRefused: noUnsubscribe,
+    onLicenceRefused: vi.fn(noUnsubscribe),
     onSessionChanged: noUnsubscribe,
   };
 });
@@ -608,4 +608,100 @@ describe('the licence after a change of the screens in use', () => {
       await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
     },
   );
+});
+
+/**
+ * The licence ends while a form is open: the refusal has the session read again, which takes the
+ * key away. The form stays as it is, with the message, what was typed and the control the person
+ * pressed (DisplayWizardPage's rule).
+ */
+describe('a form refused by the licence while it is open', () => {
+  const refused = new ApiRequestError({
+    status: 409,
+    code: 'licence_required',
+    message: 'The licence of this organisation has ended.',
+    fromApi: true,
+  });
+
+  /** What the API client does after the refusal; the session's next read says locked. */
+  async function readLockedSession(screen: Screen) {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', { licence: LOCKED_LICENCE }),
+    );
+    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('licence_required');
+    await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+  }
+
+  it("keeps the wizard's pairing code, the message and the focus", async () => {
+    vi.mocked(api.claimPairing).mockRejectedValue(refused);
+    const screen = await open(wizardPath(ID(1), 'pair'), ACTIVE_LICENCE);
+    await screen.getByTestId('screen-wizard-code').fill('ABCD-2345');
+    await screen.getByTestId('screen-wizard-pair-submit').click();
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await readLockedSession(screen);
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await expect.element(screen.getByTestId('screen-wizard-code')).toHaveValue('ABCD-2345');
+    await expect.element(screen.getByTestId('screen-wizard-pair-submit')).toHaveFocus();
+  });
+
+  it("keeps the wizard's chosen playlist, the message and the focus", async () => {
+    vi.mocked(api.patchDisplay).mockRejectedValue(refused);
+    const screen = await open(wizardPath(ID(1), 'content'), ACTIVE_LICENCE);
+    const playlist = screen.getByRole('radio', { name: /Playlist 9/ });
+    await playlist.click();
+    const assign = screen.getByRole('button', { name: 'Assign playlist' });
+    await assign.click();
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await readLockedSession(screen);
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await expect.element(playlist).toBeChecked();
+    await expect.element(assign).toHaveFocus();
+  });
+
+  it('gives a wizard step opened while locked its control back once the licence is renewed', async () => {
+    const screen = await open(wizardPath(ID(1), 'pair'), ACTIVE_LICENCE);
+    await expect.element(screen.getByTestId('screen-wizard-code')).toBeVisible();
+    await readLockedSession(screen);
+    await screen.getByRole('button', { name: 'Skip for now' }).click();
+    await screen.getByRole('radio', { name: /Playlist 9/ }).click();
+    expect(screen.getByTestId('screen-wizard-assign').query()).toBeNull();
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', { licence: ACTIVE_LICENCE }),
+    );
+    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('screen_parked');
+    await expect.element(screen.getByTestId('licence-banner')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('screen-wizard-assign')).toBeVisible();
+  });
+
+  it("takes the new tag of a screen's page on a second try, and says so", async () => {
+    vi.mocked(api.createTag).mockRejectedValueOnce(refused);
+    const screen = await open(`/screens/${ID(1)}?tab=tags`, ACTIVE_LICENCE);
+    const search = screen.getByPlaceholder('Search or create a tag');
+    await search.fill('Dinner');
+    const create = screen.getByRole('option', { name: /Create tag/ });
+    await create.click();
+    const message = screen.getByText(/The licence of this organisation has ended/);
+    await expect.element(message).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(message).toBeVisible();
+    // TINNOX renewed the licence, which this page does not know yet.
+    vi.mocked(api.createTag).mockResolvedValueOnce({
+      id: ID(77),
+      name: 'Dinner',
+      colour: 'sky',
+      scope: 'display',
+      usageCount: 0,
+    });
+    await create.click();
+    await expect.element(screen.getByText('Tag Dinner created and added.')).toBeInTheDocument();
+    await expect.element(search).toHaveValue('');
+  });
 });

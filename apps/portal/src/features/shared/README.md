@@ -212,7 +212,7 @@ interface TagsDialogProps {
   items: readonly TagsDialogItem[]; // one or many; read when the dialog opens
   tags: TagsResource; // its scope decides what is saved: 'media' → patchMedia, 'display' → patchDisplay
   onSaved?: (updatedIds: readonly string[]) => void; // per attempt that changed at least one item
-  allowCreate?: boolean; // "Create tag" in the list; default true
+  allowCreate?: boolean; // "Create tag" in the list; default true; read when the dialog opens
   testId?: string; // default 'shared-tags-dialog'
 }
 ```
@@ -279,7 +279,7 @@ interface MoveToFolderDialogProps {
   items: readonly MoveToFolderItem[]; // one or many media items; read when the dialog opens
   folders: FoldersResource;
   onMoved?: (movedIds: readonly string[], folderId: string | null) => void; // per attempt that moved at least one
-  allowCreate?: boolean; // the "New folder" button; default true; pass useCan('content.write')
+  allowCreate?: boolean; // the "New folder" button; default true; pass useCan('content.write'); read when the dialog opens
   testId?: string; // default 'shared-move-dialog'
 }
 ```

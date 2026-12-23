@@ -114,6 +114,9 @@ export function TagsDialog({
 }: TagsDialogProps) {
   const toast = useToast();
   const subject = useOpening(open);
+  // Decided as the dialog opens, like a page's fields (useCanAtMount): a refusal by the licence
+  // takes the key away, and must not take its own message, the typed name or the focus with it.
+  const canCreate = useAtOpening(subject, allowCreate);
   /** How far the run on its way has got, for the footer. */
   const [progress, setProgress] = useState({ finished: 0, total: 0 });
   const scope = tags.scope;
@@ -188,7 +191,7 @@ export function TagsDialog({
   // A tag created in the list is turned on for every item when it answers.
   const newTag = useNewTag(tags, {
     subject,
-    readOnly: !allowCreate,
+    readOnly: !canCreate,
     onCreated: (tag: TagDto) => {
       const now = form.draft;
       form.edit({
@@ -305,7 +308,7 @@ export function TagsDialog({
                 changes: toggleTagChange(tagCoverage(tagLists, tag.id), changes, tag.id),
               });
             }}
-            create={allowCreate ? newTag : undefined}
+            create={canCreate ? newTag : undefined}
             disabled={form.locked}
             someHint={`on some of the selected ${noun}s`}
             testId={`${testId}-checklist`}

@@ -137,6 +137,8 @@ export function MoveToFolderDialog({
   const toast = useToast();
   const groupName = useId();
   const subject = useOpening(open);
+  // Decided as the dialog opens, as in TagsDialog.
+  const canCreate = useAtOpening(subject, allowCreate);
   /** How far the run on its way has got, for the footer. */
   const [progress, setProgress] = useState({ finished: 0, total: 0 });
   // One draft per opening: the items, the place chosen, and the run that partly failed. The
@@ -204,7 +206,7 @@ export function MoveToFolderDialog({
   // A new folder made here becomes the place chosen when it answers.
   const newFolder = useNewFolder(folders, {
     subject,
-    readOnly: !allowCreate,
+    readOnly: !canCreate,
     onCreated: (folder) => {
       form.edit({ ...form.draft, target: folder.id, query: '' });
     },
@@ -397,7 +399,7 @@ export function MoveToFolderDialog({
             {query.trim() !== '' && shown.length === 0 && (
               <p className="tx-small tx-muted">No folder matches the search.</p>
             )}
-            {!allowCreate ? null : creating ? (
+            {!canCreate ? null : creating ? (
               <NewFolderForm
                 folders={folders}
                 form={newFolder}
