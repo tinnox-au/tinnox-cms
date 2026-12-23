@@ -750,6 +750,16 @@
       "acceptedBy": "unowned: built in CMS-142 slice 3a on 2026-12-21. Michael chose a floor of its own, set after a look on a real screen (Q5 a of the Directory app plan), not this number; no person has accepted it yet, for Michael after the screen check",
       "source": "packages/app-render/src/directory-layout.ts:11",
       "removedBy": "Look at a directory at the floor on a real screen at a lobby's viewing distance, try 1/32 as well, and set the constant; planned after the floor is checked on a real portrait screen at viewing distance (plan section 12)."
+    },
+    {
+      "id": "SH-82",
+      "path": "apps/portal/src/styles/base.css",
+      "hash": "2c207a23ce62",
+      "what": "With viewport-fit=cover the portal keeps its content clear of a notch at the sides and of the home indicator at the bottom, but not of the top inset (the status bar): nothing pads the sticky page header or the reload notice by env(safe-area-inset-top).",
+      "why": "The portal has no web manifest, so it runs inside Safari, whose own bar holds the status bar; there the top inset is 0 and the page never draws under it. Only a home-screen (standalone) install would put the page under the status bar.",
+      "acceptedBy": "unowned: built in CMS-111 on 2026-12-23 (Michael agreed the card on 18 Dec 2026: viewport-fit=cover only together with safe-area insets); no person has accepted leaving the top inset out",
+      "source": "apps/portal/src/styles/base.css:30",
+      "removedBy": "When the portal gets a manifest or apple-mobile-web-app-capable, pad the sticky page header and the reload notice by env(safe-area-inset-top) and move their sticky offsets below it, checked on a real iPhone."
     }
   ],
   "exclusions": [
