@@ -762,7 +762,8 @@ describe('a form refused by the licence while it is open', () => {
     await expect.element(screen.getByTestId('screen-wizard-code')).toHaveValue('ABCD-2345');
   });
 
-  it("gives the wizard's Content step, opened while locked, its button once the licence is renewed", async () => {
+  it("gives the wizard's Content step, opened while locked, its button once the licence is renewed, and keeps it", async () => {
+    vi.mocked(api.patchDisplay).mockRejectedValue(refused);
     const screen = await open(wizardPath(ID(1), 'pair'), ACTIVE_LICENCE);
     await expect.element(screen.getByTestId('screen-wizard-code')).toBeVisible();
     await readLockedSession(screen);
@@ -770,7 +771,15 @@ describe('a form refused by the licence while it is open', () => {
     await screen.getByRole('radio', { name: /Playlist 9/ }).click();
     expect(screen.getByTestId('screen-wizard-assign').query()).toBeNull();
     await readRenewedSession(screen);
-    await expect.element(screen.getByTestId('screen-wizard-assign')).toBeVisible();
+
+    // Given after the step was opened, it is kept as one given at the start is.
+    const assign = screen.getByTestId('screen-wizard-assign');
+    await assign.click();
+    const message = screen.getByText(/The licence of this organisation has ended/);
+    await expect.element(message).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(message).toBeVisible();
+    await expect.element(assign).toHaveFocus();
   });
 
   it("takes the new tag of a screen's page on a second try, and says so", async () => {
