@@ -427,8 +427,9 @@ describe('closing something', () => {
     await submit(screen).click();
     await expect.element(submit(screen)).toMatchTextContent('Close it');
     // Still choosing: Enter on another box must not close what is chosen so far.
-    (screen.getByTestId('wayfinding-closure-item-connector:lift').element() as HTMLElement).focus();
-    await userEvent.keyboard('{Enter}');
+    const lift = screen.getByTestId('wayfinding-closure-item-connector:lift');
+    (lift.element() as HTMLElement).focus();
+    await userEvent.type(lift, '{Enter}', { skipClick: true });
     await expect.element(submit(screen)).toMatchTextContent('Close it');
     expect(api.createWayfindingClosure).not.toHaveBeenCalled();
     await submit(screen).click();
@@ -439,8 +440,7 @@ describe('closing something', () => {
     const screen = await show();
     await fill(screen, 'connector:stairs');
     // The day alone: the field then reports no value, as an empty one does.
-    await screen.getByTestId('wayfinding-closure-from').click();
-    await userEvent.keyboard('12');
+    await userEvent.type(screen.getByTestId('wayfinding-closure-from'), '12');
     const asked = api.listWayfindingClosures.mock.calls.length;
     await submit(screen).click();
     const from = screen.getByTestId('wayfinding-closure-from');
