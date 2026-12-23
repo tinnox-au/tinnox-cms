@@ -11,7 +11,6 @@ import {
   contentRectProblem,
   LAYOUT_UNITS,
   LayoutInputSchema,
-  rectsOverlap,
   type ApiErrorDetail,
   type DisplayDto,
   type LayoutBox,
@@ -257,27 +256,14 @@ export function splitZone(
   return withZones(draft, [...zones, zoneDraftOf(halves[1], '')]);
 }
 
-/** How many pairs of zones overlap. Growing a zone never ends an overlap, so a higher count is a new one. */
-function overlapCount(boxes: readonly LayoutBox[]): number {
-  return boxes.flatMap((box, n) => boxes.slice(0, n).filter((other) => rectsOverlap(other, box)))
-    .length;
-}
-
-/**
- * Zone `index` removed; its space goes to the zones that exactly cover one of its sides, else it
- * is a gap. It is also a gap when a zone grown across it would overlap one it does not overlap yet.
- * Null at two zones.
- */
+/** Zone `index` removed; its space goes to the zones `mergeTargets` names, else it is a gap. Null at two zones. */
 export function removeZone(draft: LayoutDraft, index: number): LayoutDraft | null {
   const boxes = allBoxes(draft);
   if (boxes === null || boxes.length <= 2 || boxes[index] === undefined) return null;
-  const others = boxes.filter((_box, at) => at !== index);
-  const grown = merged(boxes, index);
-  const left = overlapCount(grown) > overlapCount(others) ? others : grown;
   const playlists = draft.zones.flatMap((zone, at) => (at === index ? [] : [zone.playlistId]));
   return withZones(
     draft,
-    left.map((box, at) => zoneDraftOf(box, playlists[at] ?? '')),
+    merged(boxes, index).map((box, at) => zoneDraftOf(box, playlists[at] ?? '')),
   );
 }
 
