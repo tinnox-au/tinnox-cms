@@ -39,7 +39,7 @@ export interface PlacePickerOptions {
   };
   /**
    * Called when the person asks for the nearest place of a kind. With it, the emergency places
-   * have a part of their own above the categories, on a map that has any.
+   * have a part of their own above the rest, on a map that has any.
    */
   readonly onNearest?: (kind: WayfindingNearestKind) => void;
   /** Called when the person closes the picker without choosing; no close button without it. */
@@ -257,7 +257,6 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
     all.open = emergency.places.length <= FEW_PLACES;
     const block = el('section', { className: 'emergency' }, [
       title,
-      // The buttons first: on a phone the first of them is in sight when the page opens.
       ...(nearest.length === 0 ? [] : [el('div', { className: 'emergency-nearest' }, nearest)]),
       el('p', { className: 'emergency-note', text: WAYFINDING_EMERGENCY_NOTE }),
       all,
@@ -272,6 +271,8 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
   );
 
   const root = el('section', { className: 'picker' }, [
+    // First: on a small phone the first of its buttons is in sight when the page opens.
+    ...emergencyBlock,
     el('div', { className: 'picker-head' }, [heading, close]),
     chosen,
     ...extraBlock,
@@ -279,7 +280,6 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
     searchField,
     count,
     results,
-    ...emergencyBlock,
     ...(choices.length > 0 ? [categoryHeading, categoryGrid, categoryCount, categoryResults] : []),
     browse,
     groups,

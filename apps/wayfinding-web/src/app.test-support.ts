@@ -10,6 +10,19 @@ export function start(
   development: boolean,
   overrides: Partial<AppDependencies> = {},
 ): void {
+  mountElements();
+  startWith(load, development, overrides);
+}
+
+/** The same on the page as it is laid out: the body of index.html, for a test of where things are. */
+export function startWhole(load: PageLoad, overrides: Partial<AppDependencies> = {}): void {
+  const { body } = new DOMParser().parseFromString(indexHtml, 'text/html');
+  for (const script of body.querySelectorAll('script')) script.remove();
+  document.body.replaceChildren(...body.children);
+  startWith(load, false, overrides);
+}
+
+function mountElements(): void {
   // Every element of index.html that has an id, made as that tag with the same id and `hidden`
   // (the app finds all it needs by id; markup is not parsed from a string here).
   document.body.replaceChildren(
@@ -24,6 +37,13 @@ export function start(
       },
     ),
   );
+}
+
+function startWith(
+  load: PageLoad,
+  development: boolean,
+  overrides: Partial<AppDependencies>,
+): void {
   const deps: AppDependencies = {
     loadPage: () => Promise.resolve(load),
     link: parseFragment('#t=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_'),

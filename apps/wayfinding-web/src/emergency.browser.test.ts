@@ -97,7 +97,9 @@ describe('a visitor who looks for a defibrillator or first aid', () => {
     if (box === null) throw new Error('no search');
     box.value = words;
     box.dispatchEvent(new Event('input'));
-    picker(which).querySelector<HTMLButtonElement>('button.place[data-ref]')?.click();
+    picker(which)
+      .querySelector<HTMLButtonElement>('.search-field ~ .place-list button.place[data-ref]')
+      ?.click();
   };
 
   it('finds them first, under a plain heading, with what to do in an emergency', async () => {

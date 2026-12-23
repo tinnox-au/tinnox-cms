@@ -387,6 +387,40 @@ button:disabled {
   height: min(34dvh, 22rem);
 }
 
+/*
+ * While the emergency places are offered, the map leaves the first of their buttons its room above
+ * the bar of buttons: 29.75rem is all that stands above, between and under them.
+ */
+.is-choosing:has(.choose-panel:not([hidden]) .emergency) .map {
+  height: clamp(8rem, 100vh - 29.75rem, min(34vh, 22rem));
+  height: clamp(8rem, 100dvh - 29.75rem, min(34dvh, 22rem));
+  min-height: 0;
+}
+
+/* On the shortest phones that is not enough: the host goes beside the title, and the heading over
+   the buttons, whose own words say it, is for screen readers only. */
+@media (max-height: 38rem) and (max-width: 56.1875rem) {
+  .is-choosing:has(.choose-panel:not([hidden]) .emergency) .masthead.has-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+  }
+
+  .emergency {
+    padding-top: 0.5rem;
+  }
+
+  .emergency .picker-subheading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .map-message {
   margin: 0;
   padding: 0.75rem 1rem;
@@ -735,7 +769,7 @@ button:disabled {
 
 /* The emergency places: their words say what they are, and the edge finds the eye. */
 .emergency {
-  margin-top: 1rem;
+  margin-bottom: 1rem;
   padding: 0.75rem;
   border: 2px solid var(--emergency);
   border-radius: 0.875rem;

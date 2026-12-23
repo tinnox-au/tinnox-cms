@@ -246,11 +246,16 @@ const SIGN_MOVE_PX = 48;
 
 /**
  * Where the emergency symbols stand: each at its own place, or as little beside it as keeps it
- * off the ones before it (by rank) and off `others`, the start's and the destination's marks.
+ * off the ones before it (by rank) and off `others`, the start's and the destination's marks; and
+ * off `covered`, where a part of the page over the map would hide it, if there is such a spot.
  * One with no such spot near by (dozens on one screen of a campus) is left out of the answer: it
  * shows on zooming in, when they come apart.
  */
-export function placeSigns(signs: readonly Spot[], others: readonly Spot[] = []): readonly Spot[] {
+export function placeSigns(
+  signs: readonly Spot[],
+  others: readonly Spot[] = [],
+  covered: readonly LabelBox[] = [],
+): readonly Spot[] {
   const kept: Spot[] = [];
   const ordered = [...signs].sort(
     (a, b) => a.rank - b.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
@@ -262,18 +267,28 @@ export function placeSigns(signs: readonly Spot[], others: readonly Spot[] = [])
     ]),
   );
   for (const sign of ordered) {
-    const free = moves
+    const spots = moves
       .map(([dx = 0, dy = 0]) => ({ ...sign, x: sign.x + dx, y: sign.y + dy }))
-      .find((spot) =>
+      .filter((spot) =>
         [...others, ...kept].every(
           (other) =>
             other.id === sign.id || Math.hypot(other.x - spot.x, other.y - spot.y) >= SIGN_GAP_PX,
         ),
       );
+    const free =
+      spots.find((spot) => !covered.some((box) => boxesMeet(signBox(spot), box))) ?? spots[0];
     if (free !== undefined) kept.push(free);
   }
   return kept;
 }
+
+/** What a symbol about `spot` takes: SIGN_GAP_PX wide, and as high as any symbol is. */
+const signBox = ({ x, y }: Spot): LabelBox => ({
+  left: x - SIGN_GAP_PX / 2,
+  top: y - SYMBOL_GAP_PX / 2,
+  right: x + SIGN_GAP_PX / 2,
+  bottom: y + SYMBOL_GAP_PX / 2,
+});
 
 /** What a drawn label covers, in pixels of the map. */
 export interface LabelBox {

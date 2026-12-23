@@ -403,6 +403,28 @@ export function createMapView(
     }
   };
 
+  /**
+   * What the zoom buttons, the level pills and the sheet cover, in pixels of the map, for the
+   * symbols, whose middles are SIGN_MIDDLE_PX under the places they are reckoned by.
+   */
+  const coveredForSigns = (): LabelBox[] => {
+    const from = container.getBoundingClientRect();
+    return [
+      container.querySelector('.map-zoom'),
+      document.getElementById('level-picker'),
+      document.getElementById('sheet'),
+    ].flatMap((node) => {
+      if (node === null || node.getClientRects().length === 0) return [];
+      const { left, top, right, bottom } = node.getBoundingClientRect();
+      return {
+        left: left - from.left,
+        top: top - from.top - SIGN_MIDDLE_PX,
+        right: right - from.left,
+        bottom: bottom - from.top - SIGN_MIDDLE_PX,
+      };
+    });
+  };
+
   const setLabels = (target: SessionView) => {
     const zoom = view.getZoom();
     const shown = target.shownLevelRef === null ? null : wayfindingRefKey(target.shownLevelRef);
@@ -460,6 +482,7 @@ export function createMapView(
     const placed = placeSigns(
       signs,
       spots.filter(({ rank }) => rank < 0),
+      signs.length === 0 ? [] : coveredForSigns(),
     );
     const placedById = new Map(placed.map((spot) => [spot.id, spot]));
     for (const { id, x, y } of signs) {
@@ -570,6 +593,11 @@ export function createMapView(
       labelFrame = 0;
       if (latest !== null) setLabels(latest);
     });
+  });
+
+  // And once the map has come to rest, for the emergency symbols that something then covers.
+  view.on('moveend', () => {
+    if (latest !== null) setLabels(latest);
   });
 
   darkQuery.addEventListener('change', () => {

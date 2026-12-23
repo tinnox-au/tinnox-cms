@@ -228,6 +228,14 @@ describe('emergency symbols', () => {
     expect(apart([pin, ...placeSigns([sign('a', 'aed', 0)], [pin])])).toBe(true);
   });
 
+  it('stand clear of what lies over the map where they can, and show where they cannot', () => {
+    const button = { left: -10, top: -60, right: 60, bottom: 60 };
+    const [moved] = placeSigns([sign('a', 'aed', 0)], [], [button]);
+    expect((moved?.x ?? 0) + SIGN_GAP_PX / 2).toBeLessThanOrEqual(-10);
+    const all = { left: -500, top: -500, right: 500, bottom: 500 };
+    expect(placeSigns([sign('a', 'aed', 0)], [], [all])).toEqual([sign('a', 'aed', 0)]);
+  });
+
   it('leave out what has no room near by, and hide any other symbol under them', () => {
     const many = Array.from({ length: 60 }, (_, n) => sign(`a${String(n)}`, 'aed', n / 10));
     const placed = placeSigns(many);

@@ -80,9 +80,10 @@ export default defineConfig({
         },
       },
       {
-        // The player's IndexedDB library, loaded by PlayerApp's test (apps/player-web): optimised
-        // before the run, or Vite reloads the page in the middle of it when it first meets it.
-        optimizeDeps: { include: ['idb'] },
+        // The player's IndexedDB library, loaded by PlayerApp's test (apps/player-web), and the
+        // phone page's map (apps/wayfinding-web): optimised before the run, or Vite reloads the
+        // page in the middle of it when it first meets one.
+        optimizeDeps: { include: ['idb', 'maplibre-gl'] },
         test: {
           name: 'component',
           retry: retry('component'),
