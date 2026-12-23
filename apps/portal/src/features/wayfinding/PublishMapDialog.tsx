@@ -14,6 +14,7 @@ import {
   findingsFromApi,
   hiddenLines,
   newlyPublic,
+  newlyPublicRest,
   placeLabel,
   placeNames,
   placesByLevel,
@@ -22,6 +23,7 @@ import {
   reachLine,
   relabelled,
   roomsLeftPublic,
+  type NewlyPublicRest,
   type CheckedHere,
 } from '../../lib/wayfinding.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
@@ -74,6 +76,8 @@ interface ConfirmDraft {
   /** The reading of what visitors see now that the member confirmed on: no other one is. */
   readonly against: string;
 }
+
+const NO_REST: NewlyPublicRest = { areas: [], paths: 0, connectors: 0 };
 
 const START: ConfirmDraft = { confirmed: false, against: '' };
 const startDraft = (): ConfirmDraft => START;
@@ -167,16 +171,30 @@ export function PublishMapDialog({
   const confirmed = form.draft.confirmed && form.draft.against === against;
   const compared = now.status !== 'loading';
   const known = now.status === 'ready' ? now.data : null;
-  const { added, renamed, rooms } = useMemo(() => {
-    if (checked === null || !compared) return { added: [], renamed: [], rooms: [] };
+  const { added, renamed, rest, rooms } = useMemo(() => {
+    if (checked === null || !compared) return { added: [], renamed: [], rest: NO_REST, rooms: [] };
     const [next, seen] = [checked.preview, known?.preview ?? null];
+    const rest = seen === null ? NO_REST : newlyPublicRest(next.map, seen.map);
     return {
       added: seen === null ? [] : newlyPublic(next.places, seen.places),
       renamed: seen === null ? [] : relabelled(next.places, seen.places),
+      rest,
       // Every one, not only what this publish adds: a room is easily taken for hidden.
-      rooms: roomsLeftPublic(next.map, seen === null ? new Map() : placeNames(seen.map)),
+      rooms: roomsLeftPublic(
+        next.map,
+        seen === null ? new Map() : placeNames(seen.map),
+        undefined,
+        new Set(rest.areas.map(({ ref }) => ref)),
+      ),
     };
   }, [checked, compared, known]);
+  const ways = [
+    ...(rest.paths === 0 ? [] : [rest.paths === 1 ? '1 path' : `${String(rest.paths)} paths`]),
+    ...(rest.connectors === 0
+      ? []
+      : [rest.connectors === 1 ? '1 connector' : `${String(rest.connectors)} connectors`]),
+  ];
+  const restCount = rest.areas.length + rest.paths + rest.connectors;
   const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
   // What the publish means for the Wayfinding apps is said before the confirmation, or that it
@@ -325,14 +343,18 @@ export function PublishMapDialog({
           </Facts>
           {checked !== null && compared && (
             <Banner
-              tone={known !== null && added.length + renamed.length === 0 ? 'info' : 'warn'}
+              tone={
+                known !== null && added.length + renamed.length + restCount === 0 ? 'info' : 'warn'
+              }
               title={
                 now.status === 'error'
                   ? 'What visitors see now could not be read'
                   : now.data === null
                     ? 'Every place below becomes public'
                     : added.length === 0
-                      ? 'No place becomes public that visitors do not see now'
+                      ? restCount === 0
+                        ? 'No place becomes public that visitors do not see now'
+                        : 'No place becomes public, but other parts of the map do'
                       : `${String(added.length)} ${added.length === 1 ? 'place becomes' : 'places become'} public that visitors do not see now`
               }
               actions={
@@ -359,6 +381,26 @@ export function PublishMapDialog({
                   ))}
                 </ul>
               )}
+              {rest.areas.length > 0 && (
+                <>
+                  <p>
+                    {rest.areas.length === 1
+                      ? '1 room or other area becomes public that visitors do not see now:'
+                      : `${String(rest.areas.length)} rooms or other areas become public that visitors do not see now:`}
+                  </p>
+                  <ul data-testid="wayfinding-publish-added-areas">
+                    {rest.areas.map(({ ref, label }) => (
+                      <li key={ref}>{label}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {ways.length > 0 && (
+                <p data-testid="wayfinding-publish-added-ways">
+                  {ways.join(' and ')} {rest.paths + rest.connectors === 1 ? 'becomes' : 'become'}{' '}
+                  public that visitors do not see now.
+                </p>
+              )}
               {renamed.length > 0 && (
                 <>
                   <p>
@@ -377,7 +419,7 @@ export function PublishMapDialog({
               )}
             </Banner>
           )}
-          <RoomsNotice rooms={rooms} testId="wayfinding-publish-rooms" />
+          <RoomsNotice rooms={rooms} every testId="wayfinding-publish-rooms" />
           {checked !== null && checked.preview.reach.length > 0 && (
             <ul className="tx-wf-preview__reach" data-testid="wayfinding-publish-reach">
               {checked.preview.reach.map((reach) => (

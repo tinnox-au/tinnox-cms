@@ -482,7 +482,7 @@ describe('publishing an earlier version again', () => {
     });
   });
 
-  it('names ten rooms that do not follow their places, and counts the rest', async () => {
+  it('names every room that does not follow its place: none is left for a count', async () => {
     const vacant = withRoom(inventedMap(), 'Vacant');
     const places = vacant['places'] as { features: { properties: Record<string, unknown> }[] };
     const rooms = vacant['areas'] as { features: { properties: Record<string, unknown> }[] };
@@ -495,8 +495,9 @@ describe('publishing an earlier version again', () => {
     api.getWayfindingVersionDocument.mockResolvedValue(vacant);
     const dialog = await openAgain(await openMap('owner'));
     const list = dialog.getByTestId('wayfinding-publish-rooms');
-    await shows(list, 'And 2 more.');
-    expect(list.element().querySelectorAll('li')).toHaveLength(11);
+    await shows(list, 'The room “Vacant” stays on the visitors’ map');
+    expect(list.element().querySelectorAll('li')).toHaveLength(12);
+    expect(list.element().textContent).not.toContain('more.');
   });
 
   it('names ten of the places a version lacks, and counts the rest', async () => {

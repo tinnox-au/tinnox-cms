@@ -629,6 +629,36 @@ describe('import and publish', () => {
     );
   });
 
+  it('T24: names a room that becomes public, counts the paths that do, and does not say that it stays', async () => {
+    // The kiosk is hidden in both. Its room and the second path are hidden now and public next.
+    const version = (audience: 'public' | 'hidden') => {
+      const map = withRoom(inventedMap(), 'Store') as unknown as Record<
+        'areas' | 'paths' | 'places',
+        { features: { properties: Record<string, unknown> }[] }
+      >;
+      Object.assign(map.areas.features[0]!.properties, { audience });
+      Object.assign(map.paths.features[1]!.properties, { audience });
+      Object.assign(map.places.features[1]!.properties, { audience: 'hidden' });
+      return map;
+    };
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(version(id === DRAFT.id ? 'public' : 'hidden')),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(publish, 'No place becomes public, but other parts of the map do');
+    await shows(publish, '1 room or other area becomes public that visitors do not see now:');
+    await shows(publish.getByTestId('wayfinding-publish-added-areas'), '“Store” (Ground)');
+    await shows(publish, '1 path becomes public that visitors do not see now.');
+    await shows(
+      publish.getByTestId('wayfinding-publish-rooms'),
+      'The room “Store” becomes public on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors will see it and its name.',
+    );
+    expect(publish.getByText(/stays on the visitors’ map/).query()).toBeNull();
+  });
+
   it('T24: names a hidden place’s room that stays public, once, when nothing is published too', async () => {
     const next = withRoom(inventedMap(), 'visitor KIOSK') as unknown as {
       places: { features: { properties: Record<string, unknown> }[] };

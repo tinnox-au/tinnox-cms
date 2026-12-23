@@ -1,8 +1,13 @@
 import { WAYFINDING_V2_LIMITS } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
-import { inventedFormat1, inventedMap } from '../features/wayfinding/wayfinding.test-support.ts';
+import {
+  inventedFormat1,
+  inventedMap,
+  withRoom,
+} from '../features/wayfinding/wayfinding.test-support.ts';
 import {
   checkPickedFiles,
+  checkStoredDocument,
   filesTooLarge,
   findingsFromApi,
   hiddenLines,
@@ -11,6 +16,7 @@ import {
   mapErrorsFromApi,
   mapFieldErrors,
   newlyPublic,
+  newlyPublicRest,
   placesByLevel,
   previewLine,
   reachLine,
@@ -226,6 +232,47 @@ describe('what a publish changes of the places visitors see now (T24)', () => {
       { ref: 'c', from: 'Lab (Ground)', to: 'Lab (First)' },
     ]);
     expect(newlyPublic(next, now).map(({ ref }) => ref)).toEqual(['e']);
+  });
+});
+
+describe('what a publish shows of rooms and paths that visitors do not see now (T24)', () => {
+  /** The yard with a room named Store, and its second path, each hidden or public. */
+  const yard = (room: 'public' | 'hidden', path: 'public' | 'hidden') => {
+    const map = withRoom(inventedMap(), 'Store') as unknown as Record<
+      'areas' | 'paths',
+      { features: { properties: Record<string, unknown> }[] }
+    >;
+    Object.assign(map.areas.features[0]?.properties ?? {}, { audience: room });
+    Object.assign(map.paths.features[1]?.properties ?? {}, { audience: path });
+    return checkStoredDocument(map).preview.map;
+  };
+
+  it('names a room that was hidden, counts a path that was, and says nothing of what was public', () => {
+    expect(newlyPublicRest(yard('public', 'public'), yard('hidden', 'hidden'))).toEqual({
+      areas: [{ ref: 'room', label: '“Store” (Ground)' }],
+      paths: 1,
+      connectors: 0,
+    });
+    const same = { areas: [], paths: 0, connectors: 0 };
+    expect(newlyPublicRest(yard('public', 'public'), yard('public', 'public'))).toEqual(same);
+    // What a version hides is said elsewhere, as what it takes away.
+    expect(newlyPublicRest(yard('hidden', 'hidden'), yard('public', 'public'))).toEqual(same);
+  });
+
+  it('names a room with no name by what it is', () => {
+    const next = yard('public', 'hidden');
+    const [room] = next.areas.features;
+    const unnamed = {
+      ...next,
+      areas: {
+        ...next.areas,
+        features:
+          room === undefined ? [] : [{ ...room, properties: { ...room.properties, name: null } }],
+      },
+    };
+    expect(newlyPublicRest(unnamed, yard('hidden', 'hidden')).areas).toEqual([
+      { ref: 'room', label: 'A room with no name (Ground)' },
+    ]);
   });
 });
 

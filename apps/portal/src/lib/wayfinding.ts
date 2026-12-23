@@ -240,6 +240,52 @@ export function newlyPublic(
   return next.filter((place) => !seen.has(wayfindingRefKey(place.ref)));
 }
 
+/** What an area with no name is called; any other kind is "an area". */
+const AREA_WORDS: Readonly<Record<string, string>> = { room: 'A room', shop: 'A shop' };
+
+/** What a version shows visitors beyond its places that they do not see now (threat T24). */
+export interface NewlyPublicRest {
+  /** The rooms and other areas, each by its name and its level's. */
+  readonly areas: readonly { readonly ref: string; readonly label: string }[];
+  readonly paths: number;
+  readonly connectors: number;
+}
+
+/**
+ * The areas, paths and connectors of `next` that are public and that visitors do not see in `now`,
+ * what is published today: a room or a path can go from hidden to public as a place can, and a
+ * publish that only names places would pass over it. A path with no reference is known by its
+ * level and its line.
+ */
+export function newlyPublicRest(
+  next: CheckedWayfindingMap['map'],
+  now: CheckedWayfindingMap['map'],
+): NewlyPublicRest {
+  type Feature = {
+    readonly geometry: { readonly coordinates: unknown };
+    readonly properties: { readonly ref: string | null; readonly audience: string };
+  };
+  const keyOf = ({ geometry, properties }: Feature): string =>
+    properties.ref === null
+      ? `line ${JSON.stringify(['level' in properties ? properties.level : null, geometry.coordinates])}`
+      : `ref ${wayfindingRefKey(properties.ref)}`;
+  const fresh = <F extends Feature>(layer: readonly F[], seen: readonly Feature[]): F[] => {
+    const shown = new Set(seen.filter((one) => one.properties.audience === 'public').map(keyOf));
+    return layer.filter((one) => one.properties.audience === 'public' && !shown.has(keyOf(one)));
+  };
+  const levels = new Map(
+    next.levels.features.map(({ properties }) => [properties.ref, properties.name]),
+  );
+  return {
+    areas: fresh(next.areas.features, now.areas.features).map(({ properties }) => ({
+      ref: properties.ref,
+      label: `${properties.name === null ? `${AREA_WORDS[properties.kind] ?? 'An area'} with no name` : `“${properties.name}”`} (${levels.get(properties.level) ?? properties.level})`,
+    })),
+    paths: fresh(next.paths.features, now.paths.features).length,
+    connectors: fresh(next.connectors.features, now.connectors.features).length,
+  };
+}
+
 /** A public place that visitors see now under another name or code, or on another level. */
 export interface RelabelledPlace {
   readonly ref: string;
@@ -271,12 +317,15 @@ export interface RoomLine {
 /**
  * The rooms that stay on the visitors' map though their place is hidden, or keep the name it no
  * longer has (threat T24): a room is a feature of its own, and hiding or renaming a place does
- * not change it. `oldNames` says what places were called before, by reference key.
+ * not change it. `oldNames` says what places were called before, by reference key. `becomePublic`
+ * holds the references of the rooms visitors do not see now, at a publish: such a room does not
+ * stay, it comes.
  */
 export function roomsLeftPublic(
   map: CheckedWayfindingMap['map'],
   oldNames: ReadonlyMap<string, string>,
   touched?: ReadonlySet<string>,
+  becomePublic: ReadonlySet<string> = new Set(),
 ): RoomLine[] {
   const levels = new Map(
     map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
@@ -285,8 +334,14 @@ export function roomsLeftPublic(
     const level = levels.get(room.properties.level) ?? room.properties.level;
     const { name } = room.properties;
     const its = place.properties.name;
-    const message =
-      name === null
+    const comes = becomePublic.has(room.properties.ref);
+    const message = comes
+      ? name === null
+        ? `A room with no name becomes public on the visitors’ map (${level}), although its place “${its}” is hidden: visitors will see that a room is there.`
+        : why === 'hidden'
+          ? `The room “${name}” becomes public on the visitors’ map (${level}), although its place “${its}” is hidden: visitors will see it and its name.`
+          : `The room “${name}” becomes public on the visitors’ map (${level}) under that name, although its place is now “${its}”.`
+      : name === null
         ? `A room with no name stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see that a room is there.`
         : why === 'hidden'
           ? `The room “${name}” stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see it and its name.`
