@@ -363,10 +363,9 @@ describe('DeviceAssetStore.receive against a real supervisor process', () => {
   });
 });
 
-// A map's document on the device (CMS-117, step 3.3). The supervisor of this release reads
-// stored-state level 3 and writes level 2: it keeps no map, but reads one that the release after
-// it left (a rollback). The page reads a map whole into memory through the asset interface,
-// never as a blob and never at the address of a media element.
+// A map's document on the device (CMS-117, step 3.5). The supervisor of this release writes
+// stored-state level 3, so it keeps one. The page reads a map whole into memory through the asset
+// interface, never as a blob and never at the address of a media element.
 describe('a map against a real supervisor process', () => {
   let home: SupervisorHome;
   let running: SupervisorProcess;
@@ -394,21 +393,23 @@ describe('a map against a real supervisor process', () => {
     return new DeviceAssetStore(new LocalTransport(running.origin, recording), org, registration);
   };
 
-  it('is not stored by this release: the supervisor refuses it whole and in parts', async () => {
+  it('is stored whole and in parts, and read back', async () => {
     const store = storeOf();
-    await expect(
-      store.put(sha256, 'application/json', new Blob([document])),
-    ).rejects.toBeInstanceOf(PlayerFault);
+    await store.put(sha256, 'application/json', new Blob([document]));
+    expect(await store.getBytes(sha256, document.byteLength)).toEqual(document);
+    await store.delete(sha256);
+    expect(await store.has(sha256, document.byteLength)).toBe(false);
     const intake = store.receive(
       { sha256, mediaType: 'application/json', bytes: document.byteLength },
       new AbortController().signal,
     );
     await intake.write(document.slice());
-    await expect(intake.finish()).rejects.toBeInstanceOf(PlayerFault);
-    expect(await store.has(sha256, document.byteLength)).toBe(false);
+    await intake.finish();
+    expect(await store.getBytes(sha256, document.byteLength)).toEqual(document);
+    await store.delete(sha256);
   });
 
-  it('is read whole into memory when a release of level 3 left one, from its own store only', async () => {
+  it('is read whole into memory, from its own store only', async () => {
     const dir = join(
       home.dataDir,
       'media',

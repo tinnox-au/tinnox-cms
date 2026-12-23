@@ -65,7 +65,7 @@ describe('the image check', () => {
     expect(result.lines).toEqual([
       'roots: 3, threshold 2, development roots: 0',
       'image features: fetcher-1',
-      `factory: sequence 7, version 0.5.0, manifest ${factory.manifestHash}, 6 files, ${factory.totalBytes} bytes, state writes 2, node ${IMAGE_NODE}, launcher protocol 1`,
+      `factory: sequence 7, version 0.5.0, manifest ${factory.manifestHash}, 6 files, ${factory.totalBytes} bytes, state writes 3, node ${IMAGE_NODE}, launcher protocol 1`,
       'key set: version 1, 1 keys, 1 active for this image above sequence 7, floor 0',
     ]);
   });

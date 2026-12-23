@@ -401,8 +401,8 @@ export function createDevicePlatform(
     get version() {
       return version;
     },
-    // What the supervisor stores: version 6, with web items, since release 0.9.0 (its
-    // stored-state level 2; docs/linux-player-update-design.md section 7.3). A later version is
+    // What the supervisor stores: version 7, with maps and directories, since release 0.11.0 (its
+    // stored-state level 3; docs/linux-player-update-design.md section 7.3). A later version is
     // refused here as unsupported for one release, while its supervisor reads it and does not
     // yet write it.
     manifestVersion: DEVICE_STORED_MANIFEST_VERSION,
