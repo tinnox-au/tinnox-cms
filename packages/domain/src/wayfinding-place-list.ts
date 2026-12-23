@@ -171,15 +171,23 @@ const columnsOf = (header: readonly string[]) =>
 const TWO_LINES =
   'A cell of this row holds a line break, which no reference, building, level, room code, name or use has. A quotation mark may have joined two rows: check this row and the ones after it.';
 
+const SEPARATOR_WORDS: Readonly<Record<CellSeparator, string>> = {
+  ',': 'a comma',
+  ';': 'a semicolon',
+  '\t': 'a tab',
+};
+
 const SEPARATORS: readonly CellSeparator[] = [',', ';', '\t'];
 
 /** The text read with the separator under which its header row names the most columns. */
-function readTable(text: string): DelimitedText & { readonly headerAt: number } {
+function readTable(
+  text: string,
+): DelimitedText & { readonly headerAt: number; readonly separator: CellSeparator } {
   const tables = SEPARATORS.map((separator) => {
     const table = parseDelimitedText(text, separator);
     const headerAt = table.rows.findIndex((cells) => !isBlank(cells));
     const known = columnsOf(table.rows[headerAt] ?? []).filter((column) => column !== undefined);
-    return { ...table, headerAt, known: known.length };
+    return { ...table, headerAt, separator, known: known.length };
   });
   return tables.reduce((best, table) => (table.known > best.known ? table : best));
 }
@@ -195,7 +203,7 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
     message,
   });
   const { maxRows, maxColumns, maxCellLength } = WAYFINDING_PLACE_LIST_LIMITS;
-  const { rows: table, openQuoteRow, twoLineCells, headerAt } = readTable(text);
+  const { rows: table, openQuoteRow, twoLineCells, headerAt, separator } = readTable(text);
   const twoLines = new Set(twoLineCells.map(([row, cell]) => `${row} ${cell}`));
   const header = table[headerAt];
   if (header === undefined) return refuse('The file is empty.');
@@ -246,7 +254,12 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
         } else if (twoLines.has(`${at} ${place}`)) {
           refusal = TWO_LINES;
         }
-      } else if (place >= header.length && value !== '') {
+      } else if (place < header.length) {
+        // Not read, so it may hold two lines; with a separator in it, it may hold other rows.
+        if (twoLines.has(`${at} ${place}`) && value.includes(separator)) {
+          refusal = `A cell of this row, in a column the list does not read, holds a line break and ${SEPARATOR_WORDS[separator]}. A quotation mark may have joined two rows: check this row and the ones after it.`;
+        }
+      } else if (value !== '') {
         refusal =
           'It has more cells than the header row. Text that holds a comma needs quotation marks around it.';
       }

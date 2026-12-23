@@ -180,9 +180,20 @@ describe('the checker, on a hidden place whose room is public', () => {
     // one stands in it.
     map.places.features.push(placeV2('twin', level, plant.properties.kind, name, [10, 0]));
     expect(told()).toEqual([]);
+    // It stands in this one, so the twin's name excuses nothing.
+    const around = areaV2('around', level, 'other', box(21, -21, 23, -19), { name });
+    map.areas.features.push(around);
+    expect(told()).toMatchObject([{ featureRef: 'around' }]);
+    map.areas.features.pop();
     map.places.features.pop();
     const drawn = map.areas.features.at(-1);
-    if (drawn !== undefined) drawn.properties.audience = 'hidden';
+    if (drawn === undefined) throw new Error('the room was drawn above');
+    // The same name on another level is another room.
+    drawn.properties.level = 'l1';
+    expect(told()).toEqual([]);
+    drawn.properties.level = level;
+    expect(told()).toHaveLength(1);
+    drawn.properties.audience = 'hidden';
     expect(told()).toEqual([]);
   });
 });

@@ -285,6 +285,35 @@ describe('matching a row to a place', () => {
     ]);
   });
 
+  it.each([
+    [',', 'a comma'],
+    [';', 'a semicolon'],
+    ['\t', 'a tab'],
+  ])(
+    'refuses a row whose unread cell holds a line break and %j: rows may be inside it',
+    (by, word) => {
+      // The mark before "see" is closed after "ok", so the rows of wc-g and wc-1 are inside Notes.
+      const text = [
+        ['Reference', 'Name', 'Notes'],
+        ['reception', 'Cafe', '"see below'],
+        ['wc-g', 'Shop', 'x'],
+        ['wc-1', 'Bar', 'ok"'],
+        ['plant-room', 'Deli', ''],
+      ]
+        .map((cells) => cells.join(by))
+        .join('\n');
+      expect(match(text)).toMatchObject([
+        {
+          outcome: 'refused',
+          row: 2,
+          message: `A cell of this row, in a column the list does not read, holds a line break and ${word}. A quotation mark may have joined two rows: check this row and the ones after it.`,
+        },
+        // The third row, as a spreadsheet numbers them: the cell holds three lines.
+        { outcome: 'change', row: 3, change: { name: 'Deli' } },
+      ]);
+    },
+  );
+
   it('names the place a shortened number may mean, and matches a number that means one place', () => {
     const map = wayfindingV2Fixture();
     map.places.features = [

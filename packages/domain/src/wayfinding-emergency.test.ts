@@ -18,7 +18,7 @@ import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { twoLevelMap } from './wayfinding-maps.test-support.ts';
 import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import { wayfindingPlaceSearch } from './wayfinding-search.ts';
-import { placeV2 } from './wayfinding-v2.test-support.ts';
+import { box, levelV2, mapV2, pathV2, placeV2 } from './wayfinding-v2.test-support.ts';
 
 // The routes it asks for are counted; they are the real ones.
 vi.mock('./wayfinding-route-v2.ts', { spy: true });
@@ -234,6 +234,61 @@ describe('nearestWayfindingEmergency', () => {
     const routes = vi.mocked(findWayfindingRouteV2).mockClear();
     expect(nearest(graph).ref).toBe('near');
     expect(routes).toHaveBeenCalledTimes(1);
+  });
+
+  describe('on open ground, where a place may stand far from its path', () => {
+    // One path runs from `west` metres west of the start to the door of the other defibrillator.
+    // A second leaves its west end, goes 12 m north and comes back to stand 12 m north of the
+    // start, where the first defibrillator is: 12 m by the line, twice `west` and 12 m by the way.
+    const yard = (west: number, other: readonly [number, number], modes: 'walk' | 'both') => {
+      const map = mapV2({
+        levels: [levelV2('yard', 0, box(-300, -100, 300, 100), { outdoor: true })],
+        places: [
+          placeV2('start', 'yard', 'information', 'Start', [0, 0]),
+          placeV2('by-line', 'yard', 'aed', 'AED by line', [0, 12]),
+          placeV2('by-path', 'yard', 'aed', 'AED by path', other),
+        ],
+        paths: [
+          pathV2(
+            'yard',
+            [
+              [-west, 0],
+              [0, 0],
+              [other[0], 0],
+            ],
+            { modes },
+          ),
+          pathV2(
+            'yard',
+            [
+              [-west, 0],
+              [-west, 12],
+              [0, 12],
+            ],
+            { modes },
+          ),
+        ],
+      });
+      const checked = checkWayfindingMapV2(map);
+      if (!checked.ok) throw new Error(checked.faults.map(({ message }) => message).join());
+      return buildWayfindingGraphV2(checked.checked);
+    };
+    const START = { kind: 'place', ref: 'start' } as const;
+
+    it('goes on asking while another may be nearer by where its way ends', () => {
+      // 38 m to the first: 31.7 s. The other stands 40 m from the start, more than 31.7 s by
+      // the line, but 40 m off its door, and the door is 5 m along the start's own path.
+      expect(nearest(yard(13, [5, -40], 'walk'), { from: START }).ref).toBe('by-path');
+    });
+
+    it('reckons the line at a vehicle’s pace for a vehicle', () => {
+      // 100 m to the first: 24 s at 15 km/h. The other stands 89 m off, its door 80 m along the
+      // path: 19.2 s. At walking pace 89 m could not be done in 24 s, and it would not be asked.
+      const graph = yard(44, [80, -40], 'both');
+      const car = { kind: 'vehicle', heightM: 2 } as const;
+      expect(nearest(graph, { from: START, profile: car }).ref).toBe('by-path');
+      expect(nearest(graph, { from: START }).ref).toBe('by-path');
+    });
   });
 
   it('says that a position is off the map, so that the caller can start elsewhere', () => {
