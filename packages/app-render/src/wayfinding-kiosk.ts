@@ -9,6 +9,7 @@ import {
   type WayfindingScreenRoute,
   type WayfindingScreenView,
 } from '@tinnox/contracts';
+import { graphemes } from './directory-layout.ts';
 import { div, px, setStyles, svg, type Styles } from './dom.ts';
 import { FONT } from './render.ts';
 import {
@@ -70,12 +71,13 @@ const FIND_CODE_ROOM = 0.75;
 /** The most of a destination's name: about two lines. */
 const TITLE_MAX = 80;
 
-/** White or amber controls on the directory's dark blue; the pressed one is the route's blue. */
+/** White or amber controls on the directory's dark blue; the pressed one is a blue of its own. */
 const CONTROL = {
   fill: '#ffffff',
   ink: '#111111',
   done: '#ffd24a',
-  pressed: COLOURS.route,
+  // The route's blue a little darker: white on it is 7 to 1.
+  pressed: '#0950b5',
   pressedInk: '#ffffff',
 } as const;
 
@@ -115,16 +117,9 @@ const lineOf = (view: WayfindingKioskView): WayfindingScreenRoute | null =>
 const secondsText = (seconds: number): string =>
   `This screen clears in ${String(seconds)}${NBSP}${seconds === 1 ? 'second' : 'seconds'}`;
 
-/** Moves a name that runs over a side of the map back in: it was placed by a reckoned width. */
-function keepNamesIn(box: HTMLElement, width: number): void {
-  for (const name of box.querySelectorAll('text')) {
-    // The white edge of its letters is under a quarter of their height.
-    const { x, width: wide, height } = name.getBBox();
-    const [low, high] = [x - height / 4, x + wide + height / 4];
-    const by = low < 0 ? -low : Math.min(0, Math.max(-low, width - high));
-    if (by !== 0) name.setAttribute('x', String(Number(name.getAttribute('x')) + by));
-  }
-}
+/** The first `max` of `letters`, each whole whatever it is made of, with an ellipsis when cut. */
+const cutLetters = (letters: readonly string[], max: number): string =>
+  letters.length <= max ? letters.join('') : `${letters.slice(0, max).join('')}…`;
 
 /** What the level's name takes above the map, in millimetres. */
 const titleRoom = (font: number): number => KIOSK.edge + 1 + font * KIOSK_LINE;
@@ -171,7 +166,8 @@ function drawAlong(lines: readonly SVGPolylineElement[]): void {
  * Draws a touch kiosk into a new element that fills its container (which must be positioned).
  * `onAction` is given an action of the view last drawn, for each finished touch on its control;
  * `onTouch` is called when a finger goes down anywhere else, or on a control, which then has yet
- * to be pressed; `onFault` when a session screen could not be drawn, which is then off the screen.
+ * to be pressed; `onFault` when a screen could not be drawn or what these call threw: the session
+ * is then off the screen.
  */
 export function renderWayfindingKiosk(
   env: WayfindingKioskEnv,
@@ -203,6 +199,7 @@ export function renderWayfindingKiosk(
   let seconds: HTMLElement | null = null;
   let rest: WayfindingAppView | null = null;
   let observer: ResizeObserver | null = null;
+  let telling = false;
   let disposed = false;
   /** Names that may be longer than their boxes, until they are cut to them. */
   let names: { el: HTMLElement; box: HTMLElement; text: string }[] = [];
@@ -282,7 +279,7 @@ export function renderWayfindingKiosk(
     text: WayfindingKioskMapText,
     max = NAME_MAX,
     styles: Styles = {},
-  ): HTMLElement => isolated(span('', styles), cut(text.map, max));
+  ): HTMLElement => isolated(span('', styles), cutLetters(graphemes(text.map), max));
 
   /** `el`, whose text is cut to what `box` shows of it once both are on the page. */
   function fitted<E extends HTMLElement>(el: E, box: HTMLElement = el): E {
@@ -298,14 +295,15 @@ export function renderWayfindingKiosk(
       const over = (): boolean =>
         box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight + spare;
       if (!over()) continue;
-      let [fits, most] = [0, Array.from(text).length];
+      const letters = graphemes(text);
+      let [fits, most] = [0, letters.length];
       while (fits < most - 1) {
         const half = Math.floor((fits + most) / 2);
-        el.textContent = cut(text, half);
+        el.textContent = cutLetters(letters, half);
         if (over()) most = half;
         else fits = half;
       }
-      el.textContent = cut(text, fits);
+      el.textContent = cutLetters(letters, fits);
     }
     names = [];
   }
@@ -811,6 +809,15 @@ export function renderWayfindingKiosk(
     );
     title.dataset['kiosk'] = 'level';
     box.append(picture, fitted(title));
+    // Measured in the drawing's own font: the names are on no page yet.
+    const pen = document.createElement('canvas').getContext('2d');
+    const { fontFamily } = getComputedStyle(root);
+    const widthOf =
+      pen &&
+      ((text: string, px: number, bold: boolean): number => {
+        pen.font = `${bold ? '800' : '600'} ${String(px)}px ${fontFamily}`;
+        return pen.measureText(text).width;
+      });
     const lines = drawMap(
       picture,
       map,
@@ -823,6 +830,7 @@ export function renderWayfindingKiosk(
         u: Math.min(size.width, size.height) / 100,
       },
       to,
+      widthOf,
     );
     mapDrawn = { of, at, element: box, still: known ? [] : lines };
     return box;
@@ -916,9 +924,8 @@ export function renderWayfindingKiosk(
     const to = session.screen === 'route' ? session.to.ref : null;
     layer.prepend(sessionMap(session.map, showing, lineOf(session), to, mapRect, sizes.font));
     cutNames();
-    // Once they are on the page: a line has no length before, and a name no width.
+    // Once they are on the page: a line has no length before.
     if (mapDrawn !== null) {
-      keepNamesIn(mapDrawn.element, mapRect.w * env.pxPerMm);
       if (!env.reducedMotion) drawAlong(mapDrawn.still);
       mapDrawn.still = [];
     }
@@ -1010,8 +1017,8 @@ export function renderWayfindingKiosk(
           'justify-content': 'center',
           'font-size': mm(font),
           'font-weight': '800',
-          'background-color': COLOURS.route,
-          color: COLOURS.halo,
+          'background-color': CONTROL.pressed,
+          color: CONTROL.pressedInk,
         },
         'Touch to find your way',
       );
@@ -1055,15 +1062,23 @@ export function renderWayfindingKiosk(
       if (el.dataset['kiosk'] === focus) el.focus({ preventScroll: true });
   }
 
-  /** One rule for every fault: the session is off the screen, and what was thrown is dropped. */
+  /**
+   * One rule for every fault: the session is off the screen, and what was thrown is dropped. Told
+   * once: whoever is told draws the resting view, and a fault in that would come straight back.
+   */
   function fault(): void {
-    const inSession = view !== null && view.screen !== 'rest';
     view = null;
     key = '';
     mapDrawn = null;
     clear();
     restBox.style.setProperty('visibility', 'visible');
-    if (inSession && !disposed) onFault();
+    if (disposed || telling) return;
+    telling = true;
+    try {
+      onFault();
+    } finally {
+      telling = false;
+    }
   }
 
   function measure(): boolean {
@@ -1106,8 +1121,13 @@ export function renderWayfindingKiosk(
     restBox.append(drawing.element);
     const settle = (): void => {
       if (disposed) return;
-      if (!drawing.drawn && view?.screen === 'rest') draw();
-      resolveReady();
+      try {
+        if (!drawing.drawn && view?.screen === 'rest') draw();
+      } catch {
+        fault();
+      } finally {
+        resolveReady();
+      }
     };
     void drawing.ready.then(settle, settle);
     // After the resting view's own, so that this one sees whether that could be laid out.

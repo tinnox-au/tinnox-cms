@@ -45,7 +45,7 @@ export type DirectoryTextFit =
 let segmenter: Intl.Segmenter | undefined;
 
 /** The graphemes of `text`, or its code points where there is no `Intl.Segmenter`. */
-function graphemes(text: string): string[] {
+export function graphemes(text: string): string[] {
   if (!('Segmenter' in Intl)) return Array.from(text);
   segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   return Array.from(segmenter.segment(text), (g) => g.segment);
