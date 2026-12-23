@@ -35,9 +35,8 @@
  *     delete undoes what the first one did to the screen's player. No constraint and no guard
  *     is raised. The describe's comment says why the alert check has no race there.
  *  5. Two saves of one playlist, schedule or layout from the same version (D24, step 41c): the
- *     second waits for the first one's row lock and answers 409 stale, in both orders; one
- *     person's two saves in a row go through; the version is compared at millisecond precision.
- *     And a save of a layout against its deletion, in both orders.
+ *     second waits for the first one's row lock and answers 409 stale, in both orders; one person's
+ *     two in a row go through; versions compare by the millisecond. A layout's save and deletion.
  *  6. A push of a Wayfinding app, and an edit of one, against each change to what they read: a
  *     publish of its map (one that keeps the screen's place and one that hides it), a withdrawal
  *     and a deletion of the map, and a revocation of its link, in both orders
