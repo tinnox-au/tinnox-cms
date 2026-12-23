@@ -562,6 +562,26 @@ export function drawMap(
   return lines;
 }
 
+/**
+ * `content` as a QR code and nothing else, and how many modules it has a side. Black on white with
+ * a 4-module quiet zone, as the QR app draws it: inverted codes do not scan.
+ */
+export function codePicture(content: string): { picture: SVGSVGElement; modules: number } {
+  const { size, d } = qrPath(content);
+  const outer = String(size + 8);
+  const picture = svg('svg', {
+    viewBox: `-4 -4 ${outer} ${outer}`,
+    'shape-rendering': 'crispEdges',
+    'aria-hidden': 'true',
+  });
+  picture.dataset['wayfinding'] = 'code';
+  picture.append(
+    svg('rect', { x: '-4', y: '-4', width: outer, height: outer, fill: '#ffffff' }),
+    svg('path', { d, fill: '#000000' }),
+  );
+  return { picture, modules: size };
+}
+
 /** One row of the directory. */
 function directoryRow(
   row: WayfindingDirectoryRow,
@@ -836,19 +856,7 @@ function drawScreen(
   }
   let code: SVGSVGElement | null = null;
   if (view.code !== null) {
-    const { size, d } = qrPath(view.code);
-    const outer = String(size + 8);
-    // Black on white with a 4-module quiet zone, as the QR app draws it: inverted codes do not scan.
-    code = svg('svg', {
-      viewBox: `-4 -4 ${outer} ${outer}`,
-      'shape-rendering': 'crispEdges',
-      'aria-hidden': 'true',
-    });
-    code.dataset['wayfinding'] = 'code';
-    code.append(
-      svg('rect', { x: '-4', y: '-4', width: outer, height: outer, fill: '#ffffff' }),
-      svg('path', { d, fill: '#000000' }),
-    );
+    code = codePicture(view.code).picture;
     setStyles(code, { flex: 'none', display: 'block' });
     foot.append(code, div({ 'font-weight': '700' }, 'Scan for the way on your phone'));
     panel.append(foot);

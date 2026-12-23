@@ -13,6 +13,9 @@ export {
   type WayfindingEnv,
   type WayfindingShow,
 } from './wayfinding.ts';
+// The touch kiosk (CMS-118): its drawing, and whether a map item's box can take a session.
+export { renderWayfindingKiosk, type WayfindingKioskDrawing } from './wayfinding-kiosk.ts';
+export { wayfindingKioskFits } from './wayfinding-kiosk-layout.ts';
 export {
   EMERGENCY_COLOURS,
   renderEmergency,
