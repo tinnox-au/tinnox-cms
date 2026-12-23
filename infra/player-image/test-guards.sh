@@ -545,6 +545,8 @@ G1: extensions back, by a later flag|sed -i 's/^  --noerrdialogs \\$/&\n  --enab
 G1: a flag after the address|sed -i 's/^  "\$url"$/  "$url" --start-maximized/' $fs/usr/libexec/tinnox/kiosk-browser && grep -q start-maximized $fs/usr/libexec/tinnox/kiosk-browser
 G1: more than its one flag in $shm|sed -i 's/^  shm=--disable-dev-shm-usage$/  shm="--disable-dev-shm-usage --disable-web-security"/' $fs/usr/libexec/tinnox/kiosk-browser && grep -q disable-web-security $fs/usr/libexec/tinnox/kiosk-browser
 G1: another start of Chromium before the reviewed one|sed -i 's|^GOOGLE_API_KEY=no$|&\n[ ! -e /data/kiosk/open ] \|\| /usr/lib/chromium/chromium "$url"|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q /data/kiosk/open $fs/usr/libexec/tinnox/kiosk-browser
+G1: another start of Chromium, by its bare name|sed -i 's|^GOOGLE_API_KEY=no$|&\n[ ! -e /data/kiosk/open ] \|\| chromium "$url"|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q /data/kiosk/open $fs/usr/libexec/tinnox/kiosk-browser
+G1: a flag in the address's place|sed -i 's|^exec /usr/lib/chromium|url=--disable-web-security\n&|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q '^url=--disable-web' $fs/usr/libexec/tinnox/kiosk-browser
 G1: the browser's unit starts Chromium itself|sed -i 's|^ExecStart=.*|ExecStart=/usr/lib/chromium/chromium http://127.0.0.1:7421/|' $fs/usr/lib/systemd/system/tinnox-browser.service
 G1: a drop-in of the browser's starts something else|printf '[Service]\nExecStart=\nExecStart=/usr/bin/chromium http://127.0.0.1:7421/\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-start.conf
 G1: a drop-in puts another policy directory over the browser's|printf '[Service]\nBindReadOnlyPaths=/usr/share/tinnox/web/policy:/etc/chromium/policies/managed\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-policy.conf
@@ -556,12 +558,18 @@ FAULTS
     printf 'G2: no %s|sed -i "/%s/d" $fs/etc/chromium/policies/managed/tinnox-kiosk.json\n' "$key" "$key"
   done
   cat << 'FAULTS'
+G1: a drop-in hides the policy from the browser|printf '[Service]\nInaccessiblePaths=/etc/chromium/policies\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-policy.conf
+G1: a drop-in hides the policy from the browser, by the old name|printf '[Service]\nInaccessibleDirectories=/etc/chromium/policies\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-policy.conf
 G2: notifications ask|sed -i 's/"DefaultNotificationsSetting": 2/"DefaultNotificationsSetting": 3/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
 G2: sync allowed|sed -i 's/"SyncDisabled": true/"SyncDisabled": false/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
 G2: a value of another type|sed -i 's/"BrowserSignin": 0/"BrowserSignin": false/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
 G2: a key nobody reviewed|sed -i 's/^  "RemoteDebuggingAllowed": false,$/&\n  "ExtensionInstallForcelist": ["x"],/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -q Forcelist $fs/etc/chromium/policies/managed/tinnox-kiosk.json
 G2: a key nobody reviewed, in another managed file|echo '{"HomepageLocation": "https://example.com"}' > $fs/etc/chromium/policies/managed/zz.json
 G2: a key nobody reviewed, in a recommended file|mkdir -p $fs/etc/chromium/policies/recommended && echo '{"RestoreOnStartup": 1}' > $fs/etc/chromium/policies/recommended/zz.json
+G2: a recommended folder that is a link|mkdir $fs/etc/chromium/more && echo '{"RestoreOnStartup": 1}' > $fs/etc/chromium/more/zz.json && ln -s ../more $fs/etc/chromium/policies/recommended
+G2: the managed folder is a link|mv $fs/etc/chromium/policies/managed $fs/etc/chromium/more && ln -s ../more $fs/etc/chromium/policies/managed
+G2: the policy file is a link|mv $fs/etc/chromium/policies/managed/tinnox-kiosk.json $fs/etc/chromium/ && ln -s ../../tinnox-kiosk.json $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+G2: the policies folder is a link|mv $fs/etc/chromium/policies $fs/etc/chromium/more && ln -s more $fs/etc/chromium/policies
 G2: one more site on the allowlist|sed -i 's|"data:\*"|&, "http://example.com"|' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -q example.com $fs/etc/chromium/policies/managed/tinnox-kiosk.json
 # The compositor: its files exactly, and the unit that starts it with them (G3)
 G3: no key binding, so labwc loads its own|sed -i '/^  <keyboard>$/,/^  <\/keyboard>$/d' $fs/usr/share/tinnox/labwc/rc.xml && ! grep -q keybind $fs/usr/share/tinnox/labwc/rc.xml

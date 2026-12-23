@@ -238,11 +238,38 @@ interface Rect {
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** Whether a line `thick` wide from `a` to `b` comes over `rect` (its corners taken as square). */
+function crosses(
+  rect: Rect,
+  a: readonly [number, number],
+  b: readonly [number, number],
+  thick: number,
+): boolean {
+  // The part of the way, from 0 to 1, that is over the box across and also down.
+  let [from, to] = [0, 1];
+  for (const [start, end, low, size] of [
+    [a[0], b[0], rect.x - thick / 2, rect.w + thick],
+    [a[1], b[1], rect.y - thick / 2, rect.h + thick],
+  ] as const) {
+    if (start === end) {
+      if (start <= low || start >= low + size) return false;
+      continue;
+    }
+    const ends = [(low - start) / (end - start), (low + size - start) / (end - start)];
+    from = Math.max(from, Math.min(...ends));
+    to = Math.min(to, Math.max(...ends));
+  }
+  return from < to;
+}
+
 /** Which places are labelled first when labels would overlap: shops, then destinations. */
 function labelRank(place: WayfindingScreenLevel['places'][number]): number {
   if (place.category !== null) return 0;
   return symbolOf(place.kind).glyph === '' || place.kind === 'information' ? 1 : 2;
 }
+
+/** The route's line, in hundredths of the box's shorter side. */
+const ROUTE_WIDTH = 1.4;
 
 const HERE_LABEL = 'You are here';
 
@@ -365,7 +392,7 @@ export function drawMap(
       'stroke-linejoin': 'round',
     });
   // A white edge under the whole route first, so that the line stands out from any fill.
-  const lines = legs.map((leg) => stroke(line(leg.points), COLOURS.route, 1.4));
+  const lines = legs.map((leg) => stroke(line(leg.points), COLOURS.route, ROUTE_WIDTH));
   for (const drawn of lines) drawn.dataset['wayfinding'] = 'route';
   map.append(...legs.map((leg) => stroke(line(leg.points), COLOURS.halo, 2.6)), ...lines);
 
@@ -471,16 +498,28 @@ export function drawMap(
     }
   }
 
+  const way = legs.flatMap(({ points }) =>
+    points.slice(1).map((point, n) => [at(points[n] ?? point), at(point)] as const),
+  );
+
   // Labels: one each, beside its symbol (right, left, below, above); skipped when it would cover
   // another or a symbol, and its symbol still shows. "You are here" is always drawn. Widths are
   // estimated, not measured, so no label costs a layout. Where they are measured, a bold label
-  // with no free side may cover a symbol or a plain name's place, but no mark and no bold label.
+  // keeps off the marks, the other bold labels and the route's line, on the side that hides the
+  // fewest symbols; with no such side it may cover a symbol or the line.
   const label = (
     text: string,
     [x, y]: [number, number],
-    style: { size: number; bold: boolean; gap: number; always: boolean; name?: string },
+    style: {
+      size: number;
+      bold: boolean;
+      gap: number;
+      above?: number;
+      always: boolean;
+      name?: string;
+    },
   ): void => {
-    const { size, gap } = style;
+    const { size, gap, above = gap } = style;
     const name = style.name ?? '';
     const w =
       widthOf === null
@@ -494,8 +533,8 @@ export function drawMap(
       {
         anchor: 'middle',
         tx: x,
-        ty: y - gap - h / 2,
-        rect: { x: x - w / 2, y: y - gap - h, w, h },
+        ty: y - above - h / 2,
+        rect: { x: x - w / 2, y: y - above - h, w, h },
       },
     ];
     if (widthOf !== null && style.always) {
@@ -505,16 +544,20 @@ export function drawMap(
         side.rect.x += by;
       }
     }
+    const inside = sides.filter(
+      ({ rect }) => rect.x >= 0 && rect.x + w <= width && rect.y >= 0 && rect.y + h <= height,
+    );
+    const covered = (rect: Rect, others: readonly Rect[]): number =>
+      others.filter((other) => overlaps(rect, other)).length;
     const clearOf = (others: readonly Rect[]) =>
-      sides.find(
-        ({ rect }) =>
-          rect.x >= 0 &&
-          rect.x + w <= width &&
-          rect.y >= 0 &&
-          rect.y + h <= height &&
-          !others.some((other) => overlaps(rect, other)),
-      );
+      inside.find(({ rect }) => covered(rect, others) === 0);
+    const offTheLine = (): (typeof sides)[number] | undefined =>
+      inside
+        .filter(({ rect }) => covered(rect, firm) === 0)
+        .filter(({ rect }) => !way.some(([a, b]) => crosses(rect, a, b, ROUTE_WIDTH * u)))
+        .sort((one, two) => covered(one.rect, placed) - covered(two.rect, placed))[0];
     const side =
+      (style.always && widthOf !== null ? offTheLine() : undefined) ??
       clearOf(placed) ??
       (style.always && widthOf !== null ? clearOf(firm) : undefined) ??
       (style.always && (widthOf === null || text === HERE_LABEL) ? sides[2] : undefined);
@@ -568,7 +611,14 @@ export function drawMap(
     map.append(mark);
     firm.push({ x: x - ring, y: y - ring - 3 * u, w: 2 * ring, h: 2 * ring + 3 * u });
     placed.push(...firm.slice(-1));
-    label(HERE_LABEL, [x, y], { size: 3.4 * u, bold: true, gap: ring + u, always: true });
+    label(HERE_LABEL, [x, y], {
+      size: 3.4 * u,
+      bold: true,
+      gap: ring + u,
+      // In a session over the wedge too, which leaves the words one side more.
+      above: ring + (widthOf === null ? 1 : 3.4) * u,
+      always: true,
+    });
   }
   if (target !== undefined) {
     label(cut(target.name, LABEL_MAX), at(target.at), {
