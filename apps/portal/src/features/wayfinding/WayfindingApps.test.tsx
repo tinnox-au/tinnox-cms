@@ -1091,6 +1091,53 @@ describe('one press behind a confirmation: a lost answer, and an answer that it 
     await expect.poll(() => dialog.query()?.hasAttribute('open') ?? false).toBe(false);
   });
 
+  it('opens Delete map, Withdraw and Revoke again without the refusal of the time before', async () => {
+    const refused = () =>
+      new ApiRequestError({
+        status: 409,
+        code: 'conflict',
+        message: 'Refused for a reason of that moment.',
+        fromApi: true,
+      });
+    api.deleteWayfindingMap.mockRejectedValue(refused());
+    api.withdrawWayfindingMap.mockRejectedValue(refused());
+    api.revokeWayfindingLink.mockRejectedValue(refused());
+    const screen = await openMap('owner');
+    const cases = [
+      {
+        open: () => screen.getByTestId('wayfinding-delete').click(),
+        dialog: 'wayfinding-delete-dialog',
+        confirm: 'Delete map for good',
+      },
+      {
+        open: () => screen.getByTestId('wayfinding-version-withdraw').click(),
+        dialog: 'wayfinding-withdraw-dialog',
+        confirm: 'Withdraw map',
+      },
+      {
+        open: async () => {
+          await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+          await screen.getByRole('menuitem', { name: 'Revoke' }).click();
+        },
+        dialog: 'wayfinding-revoke-dialog',
+        confirm: 'Revoke link',
+      },
+    ];
+    for (const { open, dialog: id, confirm } of cases) {
+      await open();
+      const dialog = screen.getByTestId(id);
+      await dialog.getByRole('button', { name: confirm }).click();
+      await shows(dialog, 'Refused for a reason of that moment.');
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect.poll(() => dialog.query()?.hasAttribute('open') ?? false).toBe(false);
+      await open();
+      await expect.element(dialog.getByRole('button', { name: confirm })).toBeVisible();
+      expect(dialog.query()?.textContent, id).not.toContain('Refused for a reason of that moment.');
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect.poll(() => dialog.query()?.hasAttribute('open') ?? false).toBe(false);
+    }
+  });
+
   it('holds Save of an app until something was changed', async () => {
     const screen = await openList('editor');
     await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
