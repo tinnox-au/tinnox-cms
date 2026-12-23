@@ -57,25 +57,21 @@ export function leastSize(areas: readonly NamedArea[]): {
   readonly min: PerAxis;
   readonly by: { readonly x: string; readonly y: string };
 } {
-  const floorOf = (side: number) =>
-    Math.max(MIN_SIDE, Math.ceil((ABSOLUTE.minCanvasSidePx * LAYOUT_UNITS) / side));
-  let min = { x: MIN_SIDE, y: MIN_SIDE };
-  let by = { x: '', y: '' };
-  for (const { label, area } of areas) {
-    const x = floorOf(area.width);
-    const y = floorOf(area.height);
-    if (by.x === '' || x > min.x)
-      [min, by] = [
-        { ...min, x },
-        { ...by, x: label },
-      ];
-    if (by.y === '' || y > min.y)
-      [min, by] = [
-        { ...min, y },
-        { ...by, y: label },
-      ];
-  }
-  return { min, by };
+  const floorOn = (side: 'width' | 'height') => {
+    let min = MIN_SIDE;
+    let by = '';
+    for (const { label, area } of areas) {
+      const floor = Math.max(
+        MIN_SIDE,
+        Math.ceil((ABSOLUTE.minCanvasSidePx * LAYOUT_UNITS) / area[side]),
+      );
+      if (by === '' || floor > min) [min, by] = [floor, label];
+    }
+    return { min, by };
+  };
+  const x = floorOn('width');
+  const y = floorOn('height');
+  return { min: { x: x.min, y: y.min }, by: { x: x.by, y: y.by } };
 }
 
 /** The box halved into two columns or two rows (the first takes the smaller half); null when a half would be under `min`. */
@@ -100,146 +96,13 @@ export function splitBox(
   ];
 }
 
-const right = (box: LayoutBox) => box.x + box.width;
-const bottom = (box: LayoutBox) => box.y + box.height;
-
-/**
- * The first side (left, top, right, bottom) of zone `index` that other zones cover exactly:
- * their facing edges lie on that side's line, inside its span, and together cover the span with
- * no gap. With four zones or fewer every full tiling has one (a pinwheel needs five).
- */
-export function mergeTargets(
-  boxes: readonly LayoutBox[],
-  index: number,
-): { readonly side: Side; readonly zones: readonly number[] } | null {
-  const gone = boxes[index];
-  if (gone === undefined) return null;
-  const sides: readonly {
-    side: Side;
-    faces: (box: LayoutBox) => boolean;
-    from: (box: LayoutBox) => number;
-    to: (box: LayoutBox) => number;
-    start: number;
-    end: number;
-  }[] = [
-    {
-      side: 'left',
-      faces: (b) => right(b) === gone.x,
-      from: (b) => b.y,
-      to: bottom,
-      start: gone.y,
-      end: bottom(gone),
-    },
-    {
-      side: 'top',
-      faces: (b) => bottom(b) === gone.y,
-      from: (b) => b.x,
-      to: right,
-      start: gone.x,
-      end: right(gone),
-    },
-    {
-      side: 'right',
-      faces: (b) => b.x === right(gone),
-      from: (b) => b.y,
-      to: bottom,
-      start: gone.y,
-      end: bottom(gone),
-    },
-    {
-      side: 'bottom',
-      faces: (b) => b.y === bottom(gone),
-      from: (b) => b.x,
-      to: right,
-      start: gone.x,
-      end: right(gone),
-    },
-  ];
-  for (const { side, faces, from, to, start, end } of sides) {
-    const zones = boxes
-      .map((box, at) => ({ box, at }))
-      .filter(({ box, at }) => at !== index && faces(box) && from(box) >= start && to(box) <= end)
-      .sort((a, b) => from(a.box) - from(b.box));
-    let reached = start;
-    for (const { box } of zones) {
-      if (from(box) !== reached) break;
-      reached = to(box);
-    }
-    if (zones.length > 0 && reached === end) return { side, zones: zones.map(({ at }) => at) };
-  }
-  return null;
-}
-
-/** The boxes after removing zone `index`: the zones of `mergeTargets` grown across it, or a gap. */
-export function merged(boxes: readonly LayoutBox[], index: number): readonly LayoutBox[] {
-  const gone = boxes[index];
-  const targets = mergeTargets(boxes, index);
-  const grown = (box: LayoutBox, at: number): LayoutBox => {
-    if (gone === undefined || targets === null || !targets.zones.includes(at)) return box;
-    switch (targets.side) {
-      case 'left':
-        return { ...box, width: box.width + gone.width };
-      case 'right':
-        return { ...box, x: gone.x, width: box.width + gone.width };
-      case 'top':
-        return { ...box, height: box.height + gone.height };
-      case 'bottom':
-        return { ...box, y: gone.y, height: box.height + gone.height };
-    }
-  };
-  return boxes.flatMap((box, at) => (at === index ? [] : [grown(box, at)]));
-}
-
-/** For each zone that overlaps an earlier one, the first such zone, as `checkLayoutZones` reports it. Unreadable zones are skipped. */
-export function overlapsOf(boxes: readonly (LayoutBox | null)[]): ReadonlyMap<number, number> {
-  const found = new Map<number, number>();
-  boxes.forEach((box, n) => {
-    if (box === null) return;
-    const earlier = boxes
-      .slice(0, n)
-      .findIndex((other) => other !== null && rectsOverlap(other, box));
-    if (earlier !== -1) found.set(n, earlier);
-  });
-  return found;
-}
-
-// Slice 2: the canvas (plan sections 4.4, 4.5, 4.13, 5.2 to 5.5).
-
-/** What a press drags: the zone's body, or the handle on an edge or a corner. */
-export type Handle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
-
-/** An edge of one zone. */
-export interface ZoneEdge {
-  readonly index: number;
-  readonly side: Side;
-}
-
-/** A content box on screen, in CSS px. */
-interface ContentSize {
-  readonly width: number;
-  readonly height: number;
-}
-
-/** Drags round to whole per cent. */
-export const GRID = 100;
-/** The hit box of a handle, in CSS px. */
-export const HANDLE_HIT_PX = 24;
-/** Under this many CSS px across an axis, a zone shows one handle on it and a content area none. */
-const HANDLE_ROOM_PX = 48;
-const SNAP_PX = 8;
-const SNAP_MAX = 200;
-
+const ALL_SIDES = ['left', 'top', 'right', 'bottom'] as const;
 const AXIS: Record<Side, 'x' | 'y'> = { left: 'x', right: 'x', top: 'y', bottom: 'y' };
 const OPPOSITE: Record<Side, Side> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 const SIDES = { x: ['left', 'right'], y: ['top', 'bottom'] } as const;
-const COMPASS: Record<'n' | 's' | 'e' | 'w', Side> = {
-  n: 'top',
-  s: 'bottom',
-  e: 'right',
-  w: 'left',
-};
-/** Edges before corners, so a corner's hit box is drawn above an edge's. */
-const HANDLES = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'] as const;
+
+const right = (box: LayoutBox) => box.x + box.width;
+const bottom = (box: LayoutBox) => box.y + box.height;
 
 /** Right and bottom edges face forward: their zone lies before the line. */
 const forward = (side: Side) => side === 'right' || side === 'bottom';
@@ -279,6 +142,105 @@ function spanOf(box: LayoutBox, side: Side): readonly [number, number] {
 const spansOverlap = (a: readonly [number, number], b: readonly [number, number]) =>
   a[0] < b[1] && b[0] < a[1];
 
+/** A zone on side `side` of `gone`, grown across it. */
+const grownOver = (box: LayoutBox, gone: LayoutBox, side: Side) =>
+  withEdgeAt(box, OPPOSITE[side], edgeOf(gone, OPPOSITE[side]));
+
+/**
+ * The first side (left, top, right, bottom) of zone `index` that other zones cover exactly:
+ * their facing edges lie on that side's line, inside its span, and together cover the span with
+ * no gap. With four zones or fewer every full tiling has one (a pinwheel needs five). A side is
+ * skipped when a zone grown across it would overlap one it does not overlap yet.
+ */
+export function mergeTargets(
+  boxes: readonly LayoutBox[],
+  index: number,
+): { readonly side: Side; readonly zones: readonly number[] } | null {
+  const gone = boxes[index];
+  if (gone === undefined) return null;
+  const over = boxes.filter((box, at) => at !== index && rectsOverlap(box, gone));
+  for (const side of ALL_SIDES) {
+    const [start, end] = spanOf(gone, side);
+    const zones = boxes
+      .map((box, at) => ({ box, at, face: edgeOf(box, OPPOSITE[side]), span: spanOf(box, side) }))
+      .filter(
+        ({ at, face, span }) =>
+          at !== index && face === edgeOf(gone, side) && span[0] >= start && span[1] <= end,
+      )
+      .sort((a, b) => a.span[0] - b.span[0]);
+    let reached = start;
+    for (const { span } of zones) {
+      // Typed zones may overlap along the side, so the next one may start before `reached`.
+      if (span[0] > reached) break;
+      reached = Math.max(reached, span[1]);
+    }
+    const clear = zones.every(({ box }) =>
+      over.every((o) => rectsOverlap(box, o) || !rectsOverlap(grownOver(box, gone, side), o)),
+    );
+    if (zones.length > 0 && reached === end && clear) {
+      return { side, zones: zones.map(({ at }) => at) };
+    }
+  }
+  return null;
+}
+
+/** The boxes after removing zone `index`: the zones of `mergeTargets` grown across it, or a gap. */
+export function merged(boxes: readonly LayoutBox[], index: number): readonly LayoutBox[] {
+  const gone = boxes[index];
+  const targets = mergeTargets(boxes, index);
+  const grown = (box: LayoutBox, at: number) =>
+    gone !== undefined && targets?.zones.includes(at) ? grownOver(box, gone, targets.side) : box;
+  return boxes.flatMap((box, at) => (at === index ? [] : [grown(box, at)]));
+}
+
+/** For each zone that overlaps an earlier one, the first such zone, as `checkLayoutZones` reports it. Unreadable zones are skipped. */
+export function overlapsOf(boxes: readonly (LayoutBox | null)[]): ReadonlyMap<number, number> {
+  const found = new Map<number, number>();
+  boxes.forEach((box, n) => {
+    if (box === null) return;
+    const earlier = boxes
+      .slice(0, n)
+      .findIndex((other) => other !== null && rectsOverlap(other, box));
+    if (earlier !== -1) found.set(n, earlier);
+  });
+  return found;
+}
+
+// The canvas (plan sections 4.4, 4.5, 4.13, 5.2 to 5.5).
+
+/** What a press drags: the zone's body, or the handle on an edge or a corner. */
+export type Handle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+/** An edge of one zone. */
+export interface ZoneEdge {
+  readonly index: number;
+  readonly side: Side;
+}
+
+/** A content box on screen, in CSS px. */
+interface ContentSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Drags round to whole per cent. */
+export const GRID = 100;
+/** The hit box of a handle, in CSS px. */
+export const HANDLE_HIT_PX = 24;
+/** Under this many CSS px across an axis, a zone shows one handle on it and a content area none. */
+const HANDLE_ROOM_PX = 48;
+const SNAP_PX = 8;
+const SNAP_MAX = 200;
+
+const COMPASS: Record<'n' | 's' | 'e' | 'w', Side> = {
+  n: 'top',
+  s: 'bottom',
+  e: 'right',
+  w: 'left',
+};
+/** Edges before corners, so a corner's hit box is drawn above an edge's. */
+const HANDLES = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'] as const;
+
 /**
  * How far edge `side` of zone `index` can move outward before it meets the border or the facing
  * edge of a zone that `blocks` (section 5.4). A zone that already overlaps it is no obstacle.
@@ -287,7 +249,7 @@ function room(
   boxes: readonly LayoutBox[],
   index: number,
   side: Side,
-  blocks: (other: number) => boolean,
+  blocks: (other: number) => boolean = () => true,
 ): number {
   const box = boxes[index];
   if (box === undefined) return 0;
@@ -345,9 +307,7 @@ export function snapTolerance(content: ContentSize): PerAxis {
 /** True when the zone has room on at least one side (5.4). */
 export function canMove(boxes: readonly LayoutBox[], index: number): boolean {
   if (boxes[index] === undefined) return false;
-  return (['left', 'top', 'right', 'bottom'] as const).some(
-    (side) => room(boxes, index, side, () => true) > 0,
-  );
+  return ALL_SIDES.some((side) => room(boxes, index, side) > 0);
 }
 
 /**
@@ -409,7 +369,7 @@ export function handleHitBox(
  * The edges that move with edge `side` of zone `index` (4.5): every edge within `tolerance` of
  * its line (on it included) whose span overlaps a joined edge's span by more than 0 bp, gathered
  * until nothing joins. Spans that meet at a point do not join. A zone joins by one edge at
- * most, the nearer one; the dragged edge comes first.
+ * most; the dragged edge comes first.
  */
 export function joinedEdges(
   boxes: readonly LayoutBox[],
@@ -422,12 +382,18 @@ export function joinedEdges(
   const axis = AXIS[side];
   const line = edgeOf(box, side);
   const [first, second] = SIDES[axis];
+  const away = (zone: LayoutBox, edge: Side) => Math.abs(edgeOf(zone, edge) - line);
+  /** The nearer edge, or the facing one where the dragged zone was typed over this one. */
+  const joinsBy = (zone: LayoutBox): Side => {
+    const facing = OPPOSITE[side];
+    const under =
+      rectsOverlap(box, zone) && edgeOf(zone, first) < line && line < edgeOf(zone, second);
+    if (under && away(zone, facing) <= tolerance[axis]) return facing;
+    return away(zone, second) < away(zone, first) ? second : first;
+  };
   const near = boxes.flatMap((other, k) => {
-    if (k === index) return [];
-    const a = Math.abs(edgeOf(other, first) - line);
-    const b = Math.abs(edgeOf(other, second) - line);
-    if (Math.min(a, b) > tolerance[axis]) return [];
-    const edge: ZoneEdge = { index: k, side: b < a ? second : first };
+    const edge: ZoneEdge = { index: k, side: joinsBy(other) };
+    if (k === index || away(other, edge.side) > tolerance[axis]) return [];
     const span = spanOf(other, edge.side);
     const at = edgeOf(other, edge.side);
     const [from, to] = [Math.min(at, line), Math.max(at, line)];
@@ -435,10 +401,14 @@ export function joinedEdges(
       axis === 'x'
         ? { x: from, y: span[0], width: to - from, height: span[1] - span[0] }
         : { x: span[0], y: from, width: span[1] - span[0], height: to - from };
-    // An edge on the far side of a zone thinner than the tolerance stays put: that zone is in
-    // the way, so the line could not reach it.
-    if (boxes.some((zone, j) => j !== k && rectsOverlap(zone, gap))) return [];
-    return [{ edge, span }];
+    // A zone in the gap is in the way unless it leaves the gap once its own edge is on the line,
+    // or already overlaps this zone (5.4). One wholly in the gap, a strip thinner than the
+    // tolerance, always is.
+    const inTheWay = (zone: LayoutBox) =>
+      rectsOverlap(zone, gap) &&
+      rectsOverlap(withEdgeAt(zone, joinsBy(zone), line), gap) &&
+      (!rectsOverlap(zone, other) || (edgeOf(zone, first) >= from && edgeOf(zone, second) <= to));
+    return boxes.some(inTheWay) ? [] : [{ edge, span }];
   });
   const joined = [{ edge: { index, side }, span: spanOf(box, side) }];
   for (let grew = true; grew;) {
@@ -455,33 +425,14 @@ export function joinedEdges(
 }
 
 /**
- * The boxes with every joined edge on one line at `target`, clamped (5.4): the line stays inside
- * the area, every zone on it keeps its least size (a stored zone already smaller keeps its size
- * as its floor), and none grows into a zone not on it. Null when no position meets them all.
+ * Where the border and the least sizes let the line of `joined` go (5.4); a stored zone already
+ * smaller keeps its size as its floor.
  */
-function lineMoved(
-  boxes: readonly LayoutBox[],
-  joined: readonly ZoneEdge[],
-  target: number,
-  min: PerAxis,
-): readonly LayoutBox[] | null {
-  const range = lineRange(boxes, joined, min);
-  if (range === null) return null;
-  const at = Math.min(Math.max(target, range[0]), range[1]);
-  return boxes.map((box, index) => {
-    const edge = joined.find((j) => j.index === index);
-    return edge === undefined ? box : withEdgeAt(box, edge.side, at);
-  });
-}
-
-/** Where the line of `joined` may go (5.4), or null when nowhere. */
-function lineRange(
+function sizeRange(
   boxes: readonly LayoutBox[],
   joined: readonly ZoneEdge[],
   min: PerAxis,
-): readonly [number, number] | null {
-  const moves = (index: number, side: Side) =>
-    joined.some((edge) => edge.index === index && edge.side === side);
+): readonly [number, number] {
   let lo = 0;
   let hi = LAYOUT_UNITS;
   for (const { index, side } of joined) {
@@ -489,18 +440,40 @@ function lineRange(
     if (box === undefined) continue;
     const axis = AXIS[side];
     const floor = Math.min(min[axis], axis === 'x' ? box.width : box.height);
+    if (forward(side)) lo = Math.max(lo, edgeOf(box, OPPOSITE[side]) + floor);
+    else hi = Math.min(hi, edgeOf(box, OPPOSITE[side]) - floor);
+  }
+  return [lo, hi];
+}
+
+/**
+ * The boxes with every joined edge on one line at `target`, clamped (5.4): the line stays in its
+ * `sizeRange`, and no zone on it grows into a zone not on it. The same boxes when no position
+ * meets them all.
+ */
+function lineMoved(
+  boxes: readonly LayoutBox[],
+  joined: readonly ZoneEdge[],
+  target: number,
+  min: PerAxis,
+): readonly LayoutBox[] {
+  const moves = (index: number, side: Side) =>
+    joined.some((edge) => edge.index === index && edge.side === side);
+  let [lo, hi] = sizeRange(boxes, joined, min);
+  for (const { index, side } of joined) {
+    const box = boxes[index];
+    if (box === undefined) continue;
     // A zone whose facing edge moves with the line gets out of the way.
     const reach = room(boxes, index, side, (other) => !moves(other, OPPOSITE[side]));
-    const at = edgeOf(box, side);
-    if (forward(side)) {
-      lo = Math.max(lo, edgeOf(box, OPPOSITE[side]) + floor);
-      hi = Math.min(hi, at + reach);
-    } else {
-      lo = Math.max(lo, at - reach);
-      hi = Math.min(hi, edgeOf(box, OPPOSITE[side]) - floor);
-    }
+    if (forward(side)) hi = Math.min(hi, edgeOf(box, side) + reach);
+    else lo = Math.max(lo, edgeOf(box, side) - reach);
   }
-  return lo > hi ? null : [lo, hi];
+  if (lo > hi) return boxes;
+  const at = Math.min(Math.max(target, lo), hi);
+  return boxes.map((box, index) => {
+    const edge = joined.find((j) => j.index === index);
+    return edge === undefined ? box : withEdgeAt(box, edge.side, at);
+  });
 }
 
 /** The zone shifted by `want` bp on one axis, stopped at the border and at other zones. */
@@ -513,13 +486,7 @@ function shifted(
   const box = boxes[index];
   if (box === undefined) return boxes;
   const [back, ahead] = SIDES[axis];
-  const by =
-    want < 0
-      ? Math.max(want, -room(boxes, index, back, () => true))
-      : Math.min(
-          want,
-          room(boxes, index, ahead, () => true),
-        );
+  const by = Math.min(Math.max(want, -room(boxes, index, back)), room(boxes, index, ahead));
   return boxes.with(index, axis === 'x' ? { ...box, x: box.x + by } : { ...box, y: box.y + by });
 }
 
@@ -587,16 +554,21 @@ export function dragged(
   const lines = [...handle].map((c) => {
     const side = COMPASS[c as keyof typeof COMPASS];
     const axis = AXIS[side];
-    const joined = joinedEdges(start, index, side, options.tolerance);
-    const range = lineRange(start, joined, options.min);
-    // A target the clamp would pull the line off, such as a joined zone's far edge, would only
-    // land it on a least size.
+    let joined = joinedEdges(start, index, side, options.tolerance);
+    let [lo, hi] = sizeRange(start, joined, options.min);
+    if (lo > hi) {
+      // Edges only near the line leave it no lawful position: move those on it alone.
+      joined = joinedEdges(start, index, side, { x: 0, y: 0 });
+      [lo, hi] = sizeRange(start, joined, options.min);
+    }
+    // A target past a least size, such as a joined zone's far edge, would only land the line on
+    // that least size. One behind a zone stays: a corner's other line may open the way to it.
     const targets = targetsOn(
       start,
       axis,
       (edge) =>
         edge.index !== index && !joined.some((j) => j.index === edge.index && j.side === edge.side),
-    ).filter((at) => range === null || (at >= range[0] && at <= range[1]));
+    ).filter((at) => at >= lo && at <= hi);
     const at = edgeOf(box, side) + (axis === 'x' ? dx : dy);
     const target =
       nearestTarget(at, targets, options.tolerance[axis]) ?? Math.round(at / GRID) * GRID;
@@ -606,7 +578,7 @@ export function dragged(
   return nearer(
     orders.map((order) =>
       order.reduce<readonly LayoutBox[]>(
-        (boxes, line) => lineMoved(boxes, line.joined, line.target, options.min) ?? boxes,
+        (boxes, line) => lineMoved(boxes, line.joined, line.target, options.min),
         start,
       ),
     ),
@@ -617,8 +589,6 @@ export function dragged(
       ),
   );
 }
-
-// Slice 3: Fill (plan section 4.7).
 
 /**
  * Zone `index` grown on `axis` (4.7): each edge moved outward until it meets a neighbour or the
@@ -633,8 +603,8 @@ export function fillBox(
   const box = boxes[index];
   if (box === undefined) return null;
   const [back, ahead] = SIDES[axis];
-  const less = room(boxes, index, back, () => true);
-  const more = room(boxes, index, ahead, () => true);
+  const less = room(boxes, index, back);
+  const more = room(boxes, index, ahead);
   if (less === 0 && more === 0) return null;
   return axis === 'x'
     ? { ...box, x: box.x - less, width: box.width + less + more }
