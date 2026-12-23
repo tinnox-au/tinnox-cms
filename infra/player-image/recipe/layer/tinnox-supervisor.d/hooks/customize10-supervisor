@@ -56,10 +56,12 @@ install -m 0644 -o 0 -g 0 "$app/trust/roots.json" "$fs/opt/tinnox/trust/roots.js
 install -m 0644 -o 0 -g 0 "$app/trust/keyset.json" "$fs/opt/tinnox/trust/keyset.json"
 # The image's features: the layer's list, less the name of a web feature whose switch is off
 # (CMS-18, README.md section 20.8): web-window-1 with tinnox.web_window, web-frame-1 with
-# tinnox.web_frame. The guard requires each name that stays to have all its parts.
+# tinnox.web_frame; and less touch-1 (CMS-118, README.md section 21) unless both of its switches
+# are on. The guard requires each name that stays to have all its parts.
 features=$(cat "$app/image-features")
 igconf isy tinnox_web_window || features=$(grep -vxF 'web-window-1' <<< "$features" || true)
 igconf isy tinnox_web_frame || features=$(grep -vxF 'web-frame-1' <<< "$features" || true)
+{ igconf isy tinnox_touch && igconf isy tinnox_touch_bench; } || features=$(grep -vxF 'touch-1' <<< "$features" || true)
 [[ -z $features ]] || features+=$'\n'
 printf '%s' "$features" > "$fs/opt/tinnox/image-features"
 chown 0:0 "$fs/opt/tinnox/image-features"

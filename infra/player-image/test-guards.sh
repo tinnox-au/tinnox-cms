@@ -22,8 +22,8 @@
 #      copy without a fault must pass, each fault must make a guard fail, and each line named
 #      EXPECT-PASS must pass. A fault whose plant no longer applies shows as MISSED. A fault named
 #      `oom: ...` must be refused with a message that names OOMPolicy (the kiosk units' check),
-#      since other guards also refuse some of the files it plants; `G1: ...`, `G2: ...` and
-#      `G3: ...` (the lockdown checks of docs/wayfinding-kiosk-design.md 13.4) likewise by theirs.
+#      since other guards also refuse some of the files it plants; `G1: ...` to
+#      `G4: ...` (the lockdown checks of docs/wayfinding-kiosk-design.md 13.4) likewise by theirs.
 #
 # The field image must be one built from trust files with a plain root, as `ci.sh check` builds
 # it. Prints one line per check and a summary naming the
@@ -443,6 +443,18 @@ features: web-window-1 listed without the firewall's chain for its user|sed -i -
 features: web-window-1 listed without the supervisor's settings|rm $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
 EXPECT-PASS: window mode alone (web_frame off: no https on the allowlist, no web-frame-1)|echo 'export IGconf_tinnox_web_frame=n' > /w/env && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["URLAllowlist"].remove("https://*"); f = open(sys.argv[1], "w"); json.dump(p, f, indent=2); f.write("\n")' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && printf 'fetcher-1\nweb-window-1\n' > $fs/opt/tinnox/image-features
 EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display $fs/usr/libexec/tinnox/web-memory $fs/usr/lib/tmpfiles.d/tinnox-web.conf && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
+# A touch kiosk's image (CMS-118, README.md section 21; G4 of docs/wayfinding-kiosk-design.md 13.4).
+# touch_image makes the field image one, as TINNOX_TOUCH=on builds it.
+EXPECT-PASS: a touch image (no web pages; touch-1 not listed)|touch_image
+G4: touch-1 listed by an ordinary image|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\nweb-frame-1\nweb-window-1\n' > $f; done
+G4: touch-1 listed by a touch image that is not the bench's|touch_image && for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\n' > $f; done
+G4: the bench's switch on the field build|touch_image && echo 'export IGconf_tinnox_touch_bench=y' >> /w/env && for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\n' > $f; done
+G4: the bench's switch without touch|printf 'export IGconf_tinnox_%s\n' variant=test touch_bench=y >> /w/env
+G4: a touch image that takes key presses|touch_image && echo 'export IGconf_tinnox_kiosk_keys=y' >> /w/env
+G4: a touch image with the web window|touch_image && echo 'export IGconf_tinnox_web_window=y' >> /w/env
+G4: a touch image with web pages in frames|touch_image && echo 'export IGconf_tinnox_web_frame=y' >> /w/env
+G4: a touch image without the address allowlist|touch_image && echo 'export IGconf_tinnox_url_allowlist=n' >> /w/env
+G2: a touch image with https on its allowlist|touch_image && sed -i 's|"data:\*"|&, "https://*"|' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -q '"https://\*"' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
 # The player's page may frame https addresses and nothing else (CMS-18, design 3.1): the release's
 # own records are made to agree with the changed page, so only the guard's reading of the page's
 # policy can tell
@@ -639,6 +651,16 @@ in_container() {
       sed -i "s|^release: .*|$line|" "$fs/opt/tinnox/BUILD-INFO" "$app/factory.BUILD-INFO" &&
       grep -qxF "$line" "$fs/opt/tinnox/BUILD-INFO"
   }
+  # For a fault: the field image made a touch kiosk's, as TINNOX_TOUCH=on builds it: what the two
+  # EXPECT-PASS lines for the web switches do, together, with the switches they leave.
+  touch_image() {
+    local part
+    for part in 'no web window' 'window mode alone'; do
+      eval "$(faults | sed -n "s/^EXPECT-PASS: $part [^|]*|//p")" || return 1
+    done
+    printf 'fetcher-1\n' > "$fs/opt/tinnox/image-features"
+    printf 'export IGconf_tinnox_%s\n' web_window=n web_frame=n touch=y > /w/env
+  }
   # For a fault: the factory release's page made to frame something else than https, in the image
   # and the app directory, with the release's own records made to agree (the page's hash in the
   # manifest, the manifest's hash in BUILD-INFO), so that only the guard's own reading of the
@@ -721,8 +743,9 @@ EOF
       if [[ $name == oom:* && $refusal != *OOMPolicy* ]]; then
         echo "REFUSED FOR ANOTHER REASON: $name: $(printf '%s' "$refusal" | cut -c1-220)"
         bad=$((bad + 1))
-      # A G1:, G2: or G3: fault by the lockdown check of that name, for the same reason.
-      elif { [[ $name == G1:* && $refusal != *kiosk-browser* && $refusal != *tinnox-browser.service* ]] ||
+      # A G1:, G2:, G3: or G4: fault by the lockdown check of that name, for the same reason.
+      elif { [[ $name == G4:* && $refusal != *touch* ]] ||
+        [[ $name == G1:* && $refusal != *kiosk-browser* && $refusal != *tinnox-browser.service* ]] ||
         [[ $name == G2:* && $refusal != *"Chromium's policy"* ]] || [[ $name == G3:* && $refusal != *labwc* && $refusal != *tinnox-compositor.service* ]]; }; then
         echo "REFUSED FOR ANOTHER REASON: $name: $(printf '%s' "$refusal" | cut -c1-220)"
         bad=$((bad + 1))
@@ -800,7 +823,7 @@ refuses() { # name, a text the output must hold, then the command with its envir
   local name=$1 want=$2 out rc=0
   shift 2
   out=$(env -u TINNOX_FILE_HOST -u TINNOX_FACTORY_SEQUENCE -u TINNOX_TRUST_DIR -u TINNOX_TRUST_DEVELOPMENT_ROOT \
-    -u TINNOX_SSH_PUBKEY -u TINNOX_RELEASE_TAG -u TINNOX_RELEASE_PUBKEY -u TINNOX_HOSTNAME -u TINNOX_WIFI_SAE TINNOX_WIFI_FILE=none \
+    -u TINNOX_SSH_PUBKEY -u TINNOX_RELEASE_TAG -u TINNOX_RELEASE_PUBKEY -u TINNOX_HOSTNAME -u TINNOX_WIFI_SAE -u TINNOX_TOUCH TINNOX_WIFI_FILE=none \
     PATH="$inputs/bin:$PATH" "$@" 2>&1) || rc=$?
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 97 ] && printf '%s\n' "$out" | grep -qF -- "$want"; then
     echo "refused: $name"
@@ -829,6 +852,9 @@ refuses "build.sh: WPA3 kept on a field build" 'TINNOX_WIFI_SAE must be off or o
   TINNOX_WIFI_SAE=on "$here/build.sh" field
 refuses "build.sh: TINNOX_WIFI_SAE neither off nor on" 'TINNOX_WIFI_SAE must be off or on' \
   TINNOX_WIFI_SAE=yes "$here/build.sh" field
+refuses "build.sh: the bench's touch on a field build" 'TINNOX_TOUCH must be off, on or bench, and bench only for the test build' \
+  TINNOX_TOUCH=bench "$here/build.sh" field
+refuses "build.sh: TINNOX_TOUCH none of its values" 'TINNOX_TOUCH must be off, on or bench' TINNOX_TOUCH=y "$here/build.sh" test
 refuses "ci.sh release: no file host" 'TINNOX_FILE_HOST must name' "$here/ci.sh" release
 refuses "ci.sh release: an http file host" 'must be an https address' TINNOX_FILE_HOST=http://files.example.com "$here/ci.sh" release
 refuses "ci.sh release: the placeholder host" 'which is never resolved' TINNOX_FILE_HOST=https://player-releases.invalid "$here/ci.sh" release
