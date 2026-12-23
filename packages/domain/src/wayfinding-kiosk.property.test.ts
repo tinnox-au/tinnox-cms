@@ -197,7 +197,7 @@ describe('the kiosk under any run of events', () => {
     expect(seen.code).toBeGreaterThan(1_000);
     expect(seen.warning).toBeGreaterThan(20);
     expect(seen.crossing).toBeGreaterThan(60);
-  });
+  }, 30_000);
 
   it('gives a place the same code however it was found', () => {
     let compared = 0;

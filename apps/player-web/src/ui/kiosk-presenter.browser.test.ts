@@ -9,7 +9,7 @@ import {
   type ManifestV7,
   type ManifestWayfindingItem,
 } from '@tinnox/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page as frame } from 'vitest/browser';
 import { MemoryAssetStore } from '../core/fakes.test-support.ts';
 import { KioskSessions } from '../core/kiosk.ts';
@@ -363,6 +363,88 @@ describe('a device that answers late', () => {
   });
 });
 
+describe('the pages of a list, by the engine and the drawing together', () => {
+  /** The invented map with a place for each `[kind, category, name]` more, side by side. */
+  function withPlaces(more: readonly (readonly [string, string | null, string])[]) {
+    const document = inventedMapDocument() as {
+      places: { features: { geometry: object; properties: Record<string, unknown> }[] };
+    };
+    const [gate] = document.places.features;
+    more.forEach(([kind, category, name], n) => {
+      const { category: _category, ...properties } = gate!.properties;
+      document.places.features.push({
+        ...gate!,
+        geometry: { type: 'Point', coordinates: [135.00002 + n * 0.00001, -30.00001] },
+        properties: {
+          ...properties,
+          ref: `more-${String(n)}`,
+          kind,
+          name,
+          ...(category === null ? {} : { category }),
+        },
+      });
+    });
+    return document;
+  }
+  const rows = (p: Awaited<ReturnType<typeof page>>) =>
+    [...p.root.querySelectorAll('[data-kiosk^="row-"], [data-kiosk="notice"]')].map(
+      ({ textContent }) => textContent,
+    );
+
+  it.each([
+    [
+      'more places than are listed',
+      withPlaces(
+        Array.from({ length: 31 }, (_, n) => ['room', null, `Store ${String(n + 1)}`] as const),
+      ),
+      {},
+      'S',
+      30,
+      'Keep typing to see fewer places.',
+    ],
+    [
+      'no place, over the groups',
+      withPlaces([
+        ['shop', 'fashion', 'Coat hall'],
+        ['room', 'health', 'Dentist'],
+        ['toilet', null, 'Toilets'],
+        ['first_aid', null, 'First aid'],
+        ['room', null, 'Meeting room'],
+        ['office', null, 'Office'],
+        ['dock', null, 'Dock 1'],
+      ]),
+      { categories: ['fashion' as const, 'food' as const, 'health' as const] },
+      'QQQQQ',
+      9,
+      'No place matches. Pick a group below.',
+    ],
+  ])(
+    'go to the last row of %s, our sentence with them',
+    async (_what, document, over, letters, listed, sentence) => {
+      const p = await page();
+      const item = makeWayfindingItem(await p.keep(document), { touch: TOUCH, ...over });
+      await p.show(item, upright([item]));
+      p.open();
+      for (const letter of letters) p.press(p.control(letter));
+      const seen = rows(p);
+      for (let turns = 0; p.control('More') !== undefined; turns += 1) {
+        expect(turns).toBeLessThan(20);
+        p.press(p.control('More'));
+        seen.push(...rows(p));
+      }
+      expect(new Set(seen).size).toBe(seen.length);
+      expect(seen).toHaveLength(listed + 1);
+      expect(seen).toContain(sentence);
+      // The last page says it is the last.
+      const at = [...p.root.querySelectorAll('span')]
+        .map(({ textContent }) => /^(\d+) of (\d+)$/.exec(textContent))
+        .find((found) => found !== null);
+      expect(at?.[1]).toBeDefined();
+      expect(at?.[1]).toBe(at?.[2]);
+    },
+  );
+});
+
 describe('the turn (6.4)', () => {
   it('keeps the drawing, the session and its letters when the same map comes round', async () => {
     const p = await page();
@@ -387,6 +469,7 @@ describe('the turn (6.4)', () => {
     ['categories', { categories: ['food' as const] }],
     ['idle time', { touch: { ...TOUCH, idleSeconds: 90 } }],
     ['panel', { touch: { ...TOUCH, panelDiagonalMm: 620 } }],
+    ['code', { code: `https://maps.example.com/#t=${'k'.repeat(43)}` }],
   ])('ends the session when a push changes the map’s %s', async (_what, change) => {
     const p = await page();
     const { item, manifest } = await touchMap(p);
@@ -396,6 +479,46 @@ describe('the turn (6.4)', () => {
     await p.show(changed, upright([changed]));
     expect(p.inSession).toBe(false);
     expect(p.timers.size).toBe(0);
+    p.open();
+  });
+
+  it('ends the session when a push changes only the map’s place on the panel', async () => {
+    const p = await page({ zones: 2 });
+    const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1000 } });
+    const at = (y: number) => {
+      const zone = { count: 1, transition: 'cut' as const, shuffle: false };
+      const rect = (top: number, height: number) => ({ x: 0, y: top, width: 1080, height });
+      return manifestZones(
+        upright([makeDirectoryItem(), item], {
+          zones: [
+            { ...zone, rect: rect(0, y) },
+            { ...zone, rect: rect(y, 900) },
+          ],
+        }),
+      )[1]!;
+    };
+    await p.show(item, at(1_020), 1);
+    p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+    expect(p.inSession).toBe(true);
+    await p.show(item, at(1_020), 1);
+    expect(p.inSession).toBe(true);
+    await p.show(item, at(1_000), 1);
+    expect(p.inSession).toBe(false);
+    // Not because its new place takes no touch.
+    p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+    expect(p.inSession).toBe(true);
+  });
+
+  it('does not keep a map that could not be drawn: the next turn draws it again', async () => {
+    const p = await page();
+    const { item, manifest } = await touchMap(p);
+    const broken = vi.spyOn(document, 'createElementNS').mockImplementation(() => {
+      throw new Error('the drawing broke');
+    });
+    expect(await p.show(item, manifest)).toMatchObject({ substitute: true });
+    broken.mockRestore();
+    expect(await p.show(item, manifest)).toEqual({ finished: null });
+    expect(p.text).toContain('You are here');
     p.open();
   });
 

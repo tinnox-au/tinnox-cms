@@ -386,6 +386,11 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   expect(inSession()).toBe(false);
   if (ending === 'emergency') {
     expect(document.querySelector('#emergency')?.textContent).toContain('Evacuate');
+    // A keyboard's press of the map under the message, in a browser tab: none begins.
+    if (visitor) {
+      document.querySelector<HTMLElement>('#stage button')!.click();
+      expect(inSession()).toBe(false);
+    }
     server.emergency = null;
     await pass(20);
   }

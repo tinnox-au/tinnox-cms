@@ -597,7 +597,8 @@ clearing the site's data in the browser).
 ### Local reset
 
 Available in the diagnostics panel (two clicks: arm, then confirm) and on the
-unregistered screen. It:
+unregistered screen (two presses at least a second apart, the second within ten seconds of the
+first). It:
 
 1. stops all loops and clears the screen;
 2. if registered, calls `DELETE /player/registration` once (3 s limit) so the server

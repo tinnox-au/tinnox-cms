@@ -7,6 +7,8 @@ import type {
 } from '@tinnox/contracts';
 import { WAYFINDING_KIOSK_MAX_TYPED, WayfindingKioskViewSchema } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
+import { describeWayfindingRouteV2 } from './wayfinding-directions-v2.ts';
+import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import {
   prepareWayfindingKioskV2,
   WAYFINDING_KIOSK_CAP_MS,
@@ -16,7 +18,11 @@ import {
   type WayfindingKioskState,
 } from './wayfinding-kiosk.ts';
 import { twoLevelMap } from './wayfinding-maps.test-support.ts';
-import { prepareWayfindingScreenV2 } from './wayfinding-screen-v2.ts';
+import {
+  prepareWayfindingScreenV2,
+  readyWayfindingScreen,
+  wayfindingScreenRoute,
+} from './wayfinding-screen-v2.ts';
 import { placeV2 } from './wayfinding-v2.test-support.ts';
 
 // Seam S1 of docs/wayfinding-kiosk-design.md 11.4: every row of its tables 3.1 and 3.2, by the
@@ -249,10 +255,12 @@ describe('Find', () => {
   it('pages a list, and begins again at its first page when the list changes', () => {
     const at = visitor().act(OPEN);
     expect(at.act({ kind: 'list_previous' }).find.listPage.page).toBe(0);
-    at.act({ kind: 'list_next' });
-    expect(at.find.listPage).toEqual({ page: 1, next: null, previous: { kind: 'list_previous' } });
-    expect(at.act({ kind: 'list_next' }).find.listPage.page).toBe(1);
-    expect(at.act({ kind: 'list_previous' }).find.listPage.page).toBe(0);
+    // Six groups, and a row for the drawing's own sentence: three pages of three.
+    expect(at.listed).toHaveLength(6);
+    at.act({ kind: 'list_next' }, { kind: 'list_next' });
+    expect(at.find.listPage).toEqual({ page: 2, next: null, previous: { kind: 'list_previous' } });
+    expect(at.act({ kind: 'list_next' }).find.listPage.page).toBe(2);
+    expect(at.act({ kind: 'list_previous' }).find.listPage.page).toBe(1);
     at.act({ kind: 'list_next' }).type('S');
     expect(at.find.listPage.page).toBe(0);
   });
@@ -302,6 +310,61 @@ describe('Route', () => {
     expect(at.route.route?.metres).toBeGreaterThan(130);
     expect(at.route.route?.metres).toBeLessThan(145);
     expect(said(at.route.route?.steps ?? []).join(' ')).toMatch(/stairs/i);
+  });
+
+  it('is what the route finder and the directions give, from and to every place, both ways', () => {
+    const refs = twoLevelMap().places.features.map(({ properties }) => properties.ref);
+    const seen = { routes: 0, none: 0, crossing: 0 };
+    for (const hereRef of refs) {
+      const settings = { ...SETTINGS, hereRef };
+      const made = readyWayfindingScreen(twoLevelMap(), settings);
+      if (!made.ok) throw new Error(made.reason);
+      const { graph, frame, map } = made.ready;
+      const kiosk = kioskOf(settings);
+      for (const { properties: to } of map.places.features) {
+        if (to.ref === hereRef) continue;
+        for (const kind of ['walk', 'step_free'] as const) {
+          const found = findWayfindingRouteV2(graph, {
+            from: { kind: 'place', ref: hereRef },
+            to: { kind: 'place', ref: to.ref },
+            profile: { kind },
+          });
+          const letters = to.name.toUpperCase().replace('É', 'E');
+          const at = goingTo(to.ref, letters, kiosk);
+          const what = `${hereRef} to ${to.ref}, ${kind}`;
+          if (kind === 'step_free') at.act({ kind: 'avoid_steps', on: true });
+          if (found.kind !== 'route') {
+            seen.none += 1;
+            // Avoiding steps is then not taken, and on foot there is nothing to show.
+            if (kind === 'walk') expect(at.route.route, what).toBeNull();
+            else expect(at.route.avoidSteps?.on ?? false, what).toBe(false);
+            continue;
+          }
+          seen.routes += 1;
+          const { route } = at.route;
+          expect(route?.line, what).toEqual(wayfindingScreenRoute(found, frame));
+          expect(route?.minutes, what).toBe(Math.max(1, Math.round(found.timeS / 60)));
+          const crossed = [...new Set(found.legs.map(({ level }) => level.ref))];
+          expect(
+            route?.levels.map(({ ref }) => ref),
+            what,
+          ).toEqual(crossed);
+          if (crossed.length > 1) seen.crossing += 1;
+          // Level by level, every step once and in order.
+          const steps = crossed.flatMap((ref) =>
+            said(at.act({ kind: 'level', ref }).route.route?.steps ?? []),
+          );
+          expect(steps, what).toEqual(
+            describeWayfindingRouteV2(found, graph).map(({ parts }) =>
+              parts.map((part) => (part.kind === 'text' ? part.text : part.name)).join(''),
+            ),
+          );
+        }
+      }
+    }
+    expect(seen.routes).toBeGreaterThan(30);
+    expect(seen.none).toBeGreaterThan(10);
+    expect(seen.crossing).toBeGreaterThan(10);
   });
 
   it('shows another level the route crosses, with that level’s steps', () => {

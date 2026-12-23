@@ -13,7 +13,7 @@ import {
   type WayfindingScreenView,
 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { qrPath } from './qr.ts';
 import { renderWayfindingKiosk, type WayfindingKioskDrawing } from './wayfinding-kiosk.ts';
 
@@ -476,6 +476,29 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     expect(get(m, 'to').textContent).toBe('Upper Shop');
   });
 
+  it('never cuts inside a letter: a family of emoji and an accent stay whole', async () => {
+    const family = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
+    for (const [letter, n] of [
+      [family, 60],
+      ['e\u0301', 90],
+    ] as const) {
+      // One letter first, so that no count of code points falls between two.
+      const one = { map: `A${letter.repeat(n)}` };
+      const m = await mount(
+        [restOf(), routeOf({ to: { ref: 'up', name: one, level: one, levelRef: 'l1' } })],
+        { panel: panelOf(15.6, 1920, 'portrait') },
+      );
+      for (const id of ['to', 'about']) {
+        const text = (get(m, id).firstElementChild ?? get(m, id)).textContent;
+        expect(text.endsWith('…'), id).toBe(true);
+        expect(text.slice(1, -1).replaceAll(letter, ''), id).toBe('');
+      }
+      m.drawing.update(findOf({ list: placeList([one.map]) }));
+      const row = get(m, 'row-0').querySelector('span')?.textContent ?? '';
+      expect(row.slice(1, -1).replaceAll(letter, '')).toBe('');
+    }
+  });
+
   it('draws the code of the address it was given, and writes the address nowhere', async () => {
     const m = await mount([restOf(), routeOf()]);
     const drawn = [...m.host.querySelectorAll('path')].map((el) => el.getAttribute('d'));
@@ -771,6 +794,281 @@ describe('renderWayfindingKiosk: what is left', () => {
   });
 });
 
+describe('renderWayfindingKiosk: after dispose', () => {
+  it('leaves no timer, no frame, no observer and no listener outside itself', async () => {
+    const live = { timers: new Set<unknown>(), observed: new Set<unknown>() };
+    const heard: { type: string; signal: AbortSignal | undefined }[] = [];
+    const real = {
+      setTimeout: window.setTimeout.bind(window),
+      clearTimeout: window.clearTimeout.bind(window),
+      ResizeObserver: window.ResizeObserver,
+    };
+    vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
+      const id = real.setTimeout(() => {
+        live.timers.delete(id);
+        run();
+      }, ms);
+      live.timers.add(id);
+      return id;
+    }) as never);
+    vi.spyOn(window, 'clearTimeout').mockImplementation(((id?: number) => {
+      live.timers.delete(id);
+      real.clearTimeout(id);
+    }) as never);
+    const others = [
+      vi.spyOn(window, 'setInterval'),
+      vi.spyOn(window, 'requestAnimationFrame'),
+      vi.spyOn(window, 'addEventListener'),
+      vi.spyOn(document.body, 'addEventListener'),
+    ];
+    const listen = document.addEventListener.bind(document);
+    vi.spyOn(document, 'addEventListener').mockImplementation(((
+      type: string,
+      run: EventListener,
+      options?: AddEventListenerOptions,
+    ) => {
+      heard.push({ type, signal: options?.signal });
+      listen(type, run, options);
+    }) as never);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class extends real.ResizeObserver {
+        override observe(el: Element): void {
+          live.observed.add(this);
+          super.observe(el);
+        }
+        override disconnect(): void {
+          live.observed.delete(this);
+          super.disconnect();
+        }
+      },
+    );
+    try {
+      // A directory of several pages, which turn by a timer.
+      const row = MAP.directory[0];
+      if (row === undefined) throw new Error('fixture');
+      const directory = Array.from({ length: 60 }, (_, n) => ({
+        ...row,
+        name: `Shop ${String(n)}`,
+      }));
+      const map = { ...MAP, directory };
+      const m = await mount([restOf(map), findOf({ map })]);
+      finger('pointerdown', middle(get(m, 'key-Q')));
+      // Not in vain: the directory's timer and the finger's, both observers, the document's three.
+      expect(live.timers.size).toBeGreaterThanOrEqual(2);
+      expect(live.observed.size).toBe(2);
+      expect(heard.map(({ type }) => type).sort()).toEqual([
+        'pointercancel',
+        'pointermove',
+        'pointerup',
+      ]);
+      m.drawing.dispose();
+      expect(live.timers.size).toBe(0);
+      expect(live.observed.size).toBe(0);
+      for (const { type, signal } of heard) expect(signal?.aborted, type).toBe(true);
+      for (const other of others) expect(other).not.toHaveBeenCalled();
+      expect(m.drawing.element.getAnimations({ subtree: true })).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe('renderWayfindingKiosk: its words', () => {
+  const words = (m: Mounted): string[] => {
+    const shown: string[] = [];
+    const root = get(m, 'controls').parentElement;
+    if (root === null) throw new Error('no session');
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode() !== null) {
+      if (!(walk.currentNode.parentElement instanceof SVGElement)) {
+        shown.push((walk.currentNode as Text).data);
+      }
+    }
+    return shown;
+  };
+  const steps = foundOf({ steps: [[{ own: 'Walk.' }]] });
+  const cases: [string, WayfindingKioskView, string[]][] = [
+    ['an empty box', findOf(), ['Type a name or number', 'Fashion', 'More', 'Done']],
+    ['letters', findOf({ typed: 'SHOES' }), ['SHOES', 'Clear', 'Delete', 'Done']],
+    [
+      'no match',
+      findOf({ typed: 'QQ', list: groupList(true) }),
+      ['No place matches. Pick a group below.'],
+    ],
+    [
+      'a full box',
+      findOf({ typed: 'W'.repeat(24), list: placeList(['A']) }),
+      ['That is as long as a name gets here.'],
+    ],
+    [
+      'more than are listed',
+      findOf({ typed: 'A', list: placeList(['A'], { more: true }) }),
+      ['Keep typing to see fewer places.'],
+    ],
+    ['an empty list', findOf({ list: placeList([]) }), ['No places are listed.']],
+    [
+      'a group',
+      findOf({
+        allGroups: { kind: 'all_groups' },
+        list: placeList(['A'], { group: { by: 'category', category: 'food' } }),
+      }),
+      ['Food and drink', 'All groups', 'Scan for the way on your phone'],
+    ],
+    [
+      'a group of one, counted',
+      findOf({
+        list: {
+          of: 'groups',
+          noMatch: false,
+          rows: [1, 2].map((count) => {
+            const group = { by: 'category', category: 'food' } as const;
+            return { group, count, action: { kind: 'group', group } };
+          }),
+        },
+      }),
+      ['1\u00a0place', '2\u00a0places'],
+    ],
+    [
+      'a route',
+      routeOf({ route: steps }),
+      [
+        ' · About 4\u00a0min · 260\u00a0m',
+        '4\u00a0min, or 9\u00a0min avoiding steps',
+        'Avoid steps: off',
+        'Back',
+        ' showing',
+        'Done clears this route from the screen.',
+        'Scan to take this route with you',
+      ],
+    ],
+    [
+      'a long route without steps',
+      routeOf({
+        route: foundOf({ metres: 1250 }),
+        avoidSteps: { on: true, action: { kind: 'avoid_steps', on: false }, times: null },
+      }),
+      ['Avoid steps: on', ' · About 4\u00a0min · 1.3\u00a0km', 'Previous steps', 'More steps'],
+    ],
+    [
+      'no step-free route',
+      routeOf({ avoidSteps: { on: false, action: null, times: null } }),
+      ['No step-free route to this place from here.'],
+    ],
+    [
+      'no route',
+      routeOf({ route: null, avoidSteps: null, code: null }),
+      ['There is no route to this place from here.'],
+    ],
+    [
+      'the warning',
+      findOf({ warning: warningOf(1) }),
+      ['Are you still there?', 'This screen clears in 1\u00a0second', 'I am still here'],
+    ],
+  ];
+  it.each(cases)('says exactly this for %s', async (_, view, said) => {
+    const m = await mount([restOf(), view], { panel: panelOf(43, 1920, 'portrait') });
+    const shown = words(m);
+    for (const sentence of said) expect(shown).toContain(sentence);
+  });
+
+  it('invites at rest', async () => {
+    const m = await mount([restOf()]);
+    expect(get(m, 'invitation').textContent).toBe('Touch to find your way');
+  });
+
+  it('shows every row of a list, with one page more at most for a sentence of ours', async () => {
+    const lists = (names: string[]): Partial<WayfindingKioskFindView>[] => [
+      { list: placeList(names) },
+      { typed: 'A', list: placeList(names, { more: true }) },
+      { typed: 'W'.repeat(24), list: placeList(names, { more: true }) },
+    ];
+    for (const panel of [PANEL, panelOf(43, 1920, 'portrait')]) {
+      const m = await mount([restOf()], { panel });
+      for (let rows = 1; rows <= 7; rows += 1) {
+        for (const list of lists(Array.from({ length: rows }, (_, n) => `Shop ${String(n)}`))) {
+          const seen = new Set<string>();
+          let at = 0;
+          for (; at < 9; at += 1) {
+            m.drawing.update(
+              findOf({
+                ...list,
+                listPage: { page: at, next: { kind: 'list_next' }, previous: null },
+              }),
+            );
+            for (const el of m.host.querySelectorAll('[data-kiosk^="row-"]'))
+              seen.add(el.textContent);
+            if (!has(m, 'list-next')) break;
+          }
+          expect(seen.size).toBe(rows);
+          // What the engine must let "More" reach: three rows a page, and one row of ours.
+          expect(at + 1).toBeLessThanOrEqual(Math.ceil((rows + 1) / 3));
+        }
+      }
+    }
+  });
+});
+
+describe('renderWayfindingKiosk: how a control looks', () => {
+  const look = (el: HTMLElement): string => {
+    const { backgroundColor, color, borderTopWidth, borderTopStyle } = getComputedStyle(el);
+    return [backgroundColor, color, borderTopWidth, borderTopStyle].join(' ');
+  };
+
+  it('looks pressed under the finger only: not off it, and again when it comes back', async () => {
+    const m = await mount([restOf(), findOf()]);
+    const q = get(m, 'key-Q');
+    const plain = look(q);
+    finger('pointerdown', middle(q));
+    const pressed = look(q);
+    expect(pressed).not.toBe(plain);
+    finger('pointermove', NOTHING);
+    expect(look(q)).toBe(plain);
+    finger('pointermove', middle(q));
+    expect(look(q)).toBe(pressed);
+    finger('pointerup', middle(q));
+    expect(look(q)).toBe(plain);
+    expect(m.sent.length).toBe(1);
+  });
+
+  it('shows "Avoid steps" on by its fill and its edge, as well as its words', async () => {
+    const m = await mount([restOf(), routeOf()]);
+    const off = look(get(m, 'avoid-steps'));
+    m.drawing.update(
+      routeOf({
+        avoidSteps: { on: true, action: { kind: 'avoid_steps', on: false }, times: null },
+      }),
+    );
+    const on = get(m, 'avoid-steps');
+    expect(on.getAttribute('aria-pressed')).toBe('true');
+    expect(getComputedStyle(on).backgroundColor).not.toBe(off.split(') ')[0] + ')');
+    expect(look(on)).toBe(look(get(m, 'level-0')));
+  });
+
+  it('rings the control a keyboard is on, and no longer', async () => {
+    const m = await mount([restOf(), findOf()]);
+    await userEvent.keyboard('{Tab}');
+    const first = document.activeElement;
+    if (!(first instanceof HTMLElement) || !m.host.contains(first)) throw new Error('no focus');
+    expect(getComputedStyle(first).outlineStyle).toBe('solid');
+    expect(Number.parseFloat(getComputedStyle(first).outlineWidth)).toBeGreaterThan(2);
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).not.toBe(first);
+    expect(first.style.outline).toBe('');
+  });
+
+  it('is pressed by a pen or a mouse as by a finger', async () => {
+    const m = await mount([restOf(), findOf()]);
+    const at = middle(get(m, 'key-Q'));
+    for (const pointerType of ['pen', 'mouse']) {
+      finger('pointerdown', at, 5, { pointerType });
+      finger('pointerup', at, 5, { pointerType });
+    }
+    expect(m.sent.length).toBe(2);
+  });
+});
+
 describe('renderWayfindingKiosk: a change of size and a fault', () => {
   const frames = async (): Promise<void> => {
     for (let n = 0; n < 3; n += 1) await new Promise((done) => requestAnimationFrame(done));
@@ -824,6 +1122,27 @@ describe('renderWayfindingKiosk: a change of size and a fault', () => {
     m.drawing.update(findOf());
     expect(has(m, 'keys')).toBe(true);
     expect(m.faults).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells of a fault at rest as well, once, and not again while it is being answered', async () => {
+    const m = await mount([restOf()]);
+    const broken: WayfindingKioskView = {
+      screen: 'rest',
+      map: MAP,
+      get open(): never {
+        throw new Error('a name of the map');
+      },
+    };
+    // Whoever is told draws the resting view, as the player's driver does.
+    m.faults.mockImplementation(() => {
+      m.drawing.update(broken);
+    });
+    m.drawing.update(broken);
+    expect(m.faults.mock.calls).toEqual([[]]);
+    m.faults.mockReset();
+    m.drawing.update(restOf());
+    expect(has(m, 'open')).toBe(true);
+    expect(m.faults).not.toHaveBeenCalled();
   });
 
   it('says so when the map could not be drawn, and offers no session', async () => {
@@ -899,6 +1218,92 @@ describe('renderWayfindingKiosk: the route', () => {
         expect(box.left, `${el.textContent} at ${String(x)}`).toBeGreaterThanOrEqual(edge.left);
         expect(box.right, `${el.textContent} at ${String(x)}`).toBeLessThanOrEqual(edge.right);
       }
+    }
+  });
+
+  it.each(Object.entries(FONTS))(
+    'keeps "You are here", the end and the changes of level clear of one another in %s',
+    async (_, font) => {
+      const panel = panelOf(15.6, 1920, 'portrait');
+      const [ground, upper] = MAP.levels;
+      if (ground === undefined || upper === undefined) throw new Error('fixture');
+      let named = 0;
+      for (const here of [-47, -30, 0, 30, 47]) {
+        for (const change of [-48, -38, -20, 8, 25, 48]) {
+          const map = {
+            ...MAP,
+            here: { ...MAP.here, at: [here, 0] as const },
+            levels: [
+              {
+                ...ground,
+                places: ground.places.map((p) =>
+                  p.ref === 'info' ? { ...p, at: [here, 0] as const } : p,
+                ),
+              },
+              { ...upper, shortName: 'Outside' },
+            ],
+          };
+          const line = {
+            legs: [
+              { level: 'g', points: [[here, 0] as const, [change, 0] as const] },
+              { level: 'l1', points: [[change, 0] as const, [-20, 0] as const] },
+            ],
+          };
+          const m = await mount([restOf(map), routeOf({ map, route: foundOf({ line }) })], {
+            panel,
+            font,
+          });
+          const plan = get(m, 'controls').parentElement?.querySelector('[data-wayfinding="map"]');
+          if (plan === null || plan === undefined) throw new Error('no map');
+          const edge = plan.getBoundingClientRect();
+          const bold = [...plan.querySelectorAll('text[font-weight="800"]')];
+          const where = `${String(here)} to ${String(change)}`;
+          expect(
+            bold.map((el) => el.textContent),
+            where,
+          ).toContain('You are here');
+          named += bold.filter((el) => el.textContent === 'Up to Outside').length;
+          const boxes = bold.map((el) => el.getBoundingClientRect());
+          boxes.forEach((a, n) => {
+            expect(a.left, where).toBeGreaterThanOrEqual(edge.left);
+            expect(a.right, where).toBeLessThanOrEqual(edge.right);
+            for (const b of boxes.slice(n + 1)) {
+              const apart =
+                a.right <= b.left ||
+                b.right <= a.left ||
+                a.bottom <= b.top + 2 ||
+                b.bottom <= a.top + 2;
+              expect(apart, `${where}: ${bold.map((el) => el.textContent).join(', ')}`).toBe(true);
+            }
+          });
+          m.drawing.dispose();
+        }
+      }
+      // Left out only where there is no room: most of the thirty have it.
+      expect(named).toBeGreaterThan(20);
+    },
+  );
+
+  it('always says "You are here", also with a mark of the route on every side of it', async () => {
+    const m = await mount([restOf()], { panel: panelOf(15.6, 1920, 'portrait') });
+    for (const near of [6, 9, 12, 15]) {
+      const sides = [
+        [near, 0],
+        [-near, 0],
+        [0, near],
+        [0, -near],
+      ] as const;
+      const line = {
+        legs: sides.flatMap((side) => [
+          { level: 'g', points: [[0, 0] as const, side] },
+          { level: 'l1', points: [side, [0, 0] as const] },
+        ]),
+      };
+      m.drawing.update(restOf());
+      m.drawing.update(routeOf({ route: foundOf({ line }) }));
+      const plan = get(m, 'controls').parentElement?.querySelector('[data-wayfinding="map"]');
+      const said = [...(plan?.querySelectorAll('text') ?? [])].map((el) => el.textContent);
+      expect(said, String(near)).toContain('You are here');
     }
   });
 
@@ -1145,6 +1550,10 @@ describe('renderWayfindingKiosk: contrast', () => {
 
   it('gives text 7 to 1, and a control and its pressed state 3 to 1', async () => {
     const m = await mount([restOf()]);
+    const strip = getComputedStyle(get(m, 'invitation'));
+    const [ink, fill] = [rgb(strip.color), rgb(strip.backgroundColor)];
+    if (ink === null || fill === null) throw new Error('seen through');
+    expect(ratio(ink, fill), 'the invitation').toBeGreaterThanOrEqual(7);
     for (const view of [
       findOf({ typed: 'SHOES' }),
       findOf({ typed: 'W'.repeat(24), list: groupList(true) }),
@@ -1196,7 +1605,7 @@ describe('renderWayfindingKiosk: contrast', () => {
         }
         expect(before.ring, id).toContain('solid');
         expect(ratio(pressed.fill, before.fill), id).toBeGreaterThanOrEqual(3);
-        expect(ratio(pressed.ink, pressed.fill), id).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(pressed.ink, pressed.fill), id).toBeGreaterThanOrEqual(7);
         expect(ratio(pressed.edge, beside), id).toBeGreaterThanOrEqual(3);
         expect(look(), id).toEqual(before);
       }

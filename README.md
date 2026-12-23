@@ -72,7 +72,7 @@ The one-time code changes every 30 seconds, and Keycloak accepts each code once.
 8. Back on the display page, the status panel shows the desired, downloaded and player-reported active publication, the current item, the last report time, and any delivery errors. A report older than the stale limit is marked stale.
 9. Edit and save the playlist again: the player keeps showing the published version until you publish again.
 10. Stop the network (or the API) and the player keeps playing from its cache; it reports again when the network returns.
-11. **Revoke player** on the display page: the player loses access at its next contact, removes its cached content and shows the unregistered screen, with **Reset this player** to pair again. On a registered player, press `d` for diagnostics and the two-step local reset.
+11. **Revoke player** on the display page: the player loses access at its next contact, removes its cached content and shows the unregistered screen, with **Reset this player** (press it, wait a second, press it again) to pair again. On a registered player, press `d` for diagnostics and the two-step local reset.
 
 ### Tests
 

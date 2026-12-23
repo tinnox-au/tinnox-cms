@@ -331,6 +331,28 @@ describe('renderWayfinding: the map', () => {
     expect(labelsOf(back)).toContain('Down to G');
   });
 
+  it('says "To", with no arrow up or down, for a change between two levels of one height', async () => {
+    const [ground, upper] = view().levels;
+    if (ground === undefined || upper === undefined) throw new Error('fixture');
+    const outside = { ...upper, name: 'Outside', shortName: 'Out', ordinal: ground.ordinal };
+    const door = ok(view({ levels: [ground, outside] }));
+    const sign = (host: HTMLElement, mark: string): string => {
+      const drawn = host.querySelector(`[data-wayfinding="${mark}"]`)?.nextElementSibling;
+      return drawn?.getAttribute('d') ?? '';
+    };
+    const inside = await draw(door, undefined, { route: TWO_LEVELS });
+    const out = await draw(door, undefined, { route: TWO_LEVELS, level: 'l1' });
+    expect(labelsOf(inside)).toContain('To Out');
+    expect(labelsOf(out)).toContain('From G');
+    // Not the arrow that a lift's mark has, whichever way up.
+    const lift = await draw(ok(view()), undefined, { route: TWO_LEVELS });
+    expect(sign(lift, 'leave')).not.toBe('');
+    for (const other of [sign(inside, 'leave'), sign(out, 'arrive')]) {
+      expect(other).not.toBe('');
+      expect(other).not.toBe(sign(lift, 'leave'));
+    }
+  });
+
   it('puts the end of a route where its last line ends, and none of its marks without a route', async () => {
     const host = await draw(ok(view()), undefined, {
       route: { legs: [TWO_LEVELS.legs[0] ?? { level: 'g', points: [] }] },
