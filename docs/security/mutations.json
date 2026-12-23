@@ -5337,6 +5337,11 @@
           "file": "apps/api/src/licence.ts",
           "find": "    count: (tx) => screensInUse(tx, displayId),",
           "replace": "    count: (tx) => screensInUse(tx, null),"
+        },
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    addsNothing: async (tx) => (await displaysInUse(tx)).includes(displayId),\n",
+          "replace": ""
         }
       ],
       "tests": [

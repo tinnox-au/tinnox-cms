@@ -404,8 +404,8 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
   /**
    * A claim of DISPLAY under `limit` on a fake connection whose count of screens in use is
    * `others` with DISPLAY left out and `all` with nothing left out (one more when DISPLAY
-   * already uses a licence): what it decided, and the statements it sent besides the
-   * transaction's own.
+   * already uses a licence, and is then among the displays in use): what it decided, and the
+   * statements it sent besides the transaction's own.
    */
   async function claimAt(
     others: number,
@@ -423,8 +423,10 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
             if (!/^(BEGIN|COMMIT|ROLLBACK)$|set_config/.test(text)) sent.push({ text, values });
             if (text.includes('AS in_org')) return Promise.resolve({ rows: [{ in_org: true }] });
             if (text.includes('sec.screens_in_use')) {
-              const leftOut = (values as unknown[] | undefined)?.[0];
-              return Promise.resolve({ rows: [{ in_use: leftOut === null ? all : others }] });
+              return Promise.resolve({ rows: [{ in_use: others }] });
+            }
+            if (text.includes('sec.displays_in_use')) {
+              return Promise.resolve({ rows: all > others ? [{ display_id: DISPLAY }] : [] });
             }
             return Promise.resolve({ rows: [] });
           },
@@ -465,7 +467,7 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
     expect(sent[1]).toEqual({ text: 'SELECT sec.screens_in_use($1) AS in_use', values: [DISPLAY] });
   });
 
-  it('when one more does not fit, counts again under the lock with nothing left out, after the first count, to see whether the screen already uses a licence', async () => {
+  it('when one more does not fit, asks under the lock, after the count, which screens use a licence, to see whether this one already does', async () => {
     for (const [others, limit, all] of [
       [1, 1, 1],
       [2, 1, 3],
@@ -474,9 +476,9 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
       expect(sent.map((statement) => statement.values)).toEqual([
         ['screen_licence'],
         [DISPLAY],
-        [null],
+        undefined,
       ]);
-      expect(sent[2]?.text).toBe('SELECT sec.screens_in_use($1) AS in_use');
+      expect(sent[2]?.text).toBe('SELECT display_id FROM sec.displays_in_use() AS display_id');
     }
   });
 
