@@ -635,6 +635,34 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
     await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
   });
 
+  it('keeps the places while they are read again after a refusal, so focus reaches the refused place on a slow line', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      refusalOf({
+        path: 'hereRef',
+        message: 'Choose a place visitors can see on the published map.',
+      }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByRole('radio', { name: 'Portrait screen' }).click();
+    // The map's document, read again after the refusal, does not answer yet.
+    api.getWayfindingVersionDocument.mockReturnValue(new Promise(() => undefined));
+    const documentReads = api.getWayfindingVersionDocument.mock.calls.length;
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect
+      .poll(() => api.getWayfindingVersionDocument.mock.calls.length)
+      .toBeGreaterThan(documentReads);
+    const place = dialog.getByTestId('wayfinding-app-place');
+    await expect.element(place).toHaveFocus();
+    await expect.element(place).toHaveValue('kiosk');
+    // The shape of the preview the member chose is kept too.
+    await expect
+      .element(dialog.getByTestId('wayfinding-app-preview-box'))
+      .toHaveAttribute('data-orientation', 'portrait');
+  });
+
   it('chooses the place the map spells, whatever case the app stored it in', async () => {
     const dialog = await openEdit({ ...FOYER, hereRef: 'KIOSK' });
     await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();

@@ -58,7 +58,8 @@ export interface WayfindingAppFieldsProps {
   readonly stored: WayfindingAppDto | null;
   /**
    * Changes whenever the dialog has found its maps or places out of date (the API refused the map
-   * or the place): the map's places and links are read again, the draft is kept.
+   * or the place): the map's places and links are read again, the draft is kept, and so is what
+   * was read until the answer, so the refused field can take focus meanwhile.
    */
   readonly readSeq: number;
 }
@@ -198,9 +199,10 @@ export function WayfindingAppFields({
 
       {chosen !== null && chosen.publishedVersionId !== null && (
         <ChosenMap
-          key={`${chosen.id}:${chosen.publishedVersionId}:${String(readSeq)}`}
+          key={`${chosen.id}:${chosen.publishedVersionId}`}
           map={chosen}
           versionId={chosen.publishedVersionId}
+          readSeq={readSeq}
           draft={draft}
           errors={errors}
           locked={locked}
@@ -214,6 +216,7 @@ export function WayfindingAppFields({
 interface ChosenMapProps {
   readonly map: WayfindingMapDto;
   readonly versionId: string;
+  readonly readSeq: number;
   readonly draft: WayfindingAppDraft;
   readonly errors: AppErrors;
   readonly locked: boolean;
@@ -223,14 +226,17 @@ interface ChosenMapProps {
 /**
  * Everything that depends on the chosen map: its public places and links, read when the map is
  * chosen (mounted under a key of the map and its published version, so another map starts from
- * loading), the place, the direction, the categories, the link, touch, and the preview with its
- * words.
+ * loading) and again when `readSeq` changes, the place, the direction, the categories, the link,
+ * touch, and the preview with its words.
  */
-function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMapProps) {
-  const part = usePublicPart(map.id, versionId);
+function ChosenMap({ map, versionId, readSeq, draft, errors, locked, onChange }: ChosenMapProps) {
+  const part = usePublicPart(map.id, versionId, readSeq);
   const loadLinks = useCallback(
-    (signal: AbortSignal) => api.listWayfindingLinks(map.id, signal),
-    [map.id],
+    (signal: AbortSignal) => {
+      void readSeq;
+      return api.listWayfindingLinks(map.id, signal);
+    },
+    [map.id, readSeq],
   );
   const links = useLoad(loadLinks).state;
   const places = part.status === 'ready' ? part.data.places : null;
