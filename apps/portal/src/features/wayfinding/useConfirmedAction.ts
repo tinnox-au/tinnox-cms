@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 
-export interface ConfirmedActionOptions<T, A> {
+interface ConfirmedActionOptions<T, A> {
   /**
    * Sends the one request of the press. Undefined when there is nothing to send for this
    * target: the press then does nothing.
@@ -19,7 +19,7 @@ export interface ConfirmedActionOptions<T, A> {
   readonly reread: () => void;
 }
 
-export interface ConfirmedAction<T> {
+interface ConfirmedAction<T> {
   /** The target as it was when the dialog opened; it stays while the dialog fades out. */
   readonly shown: T | null;
   /** The request is on its way: the dialog holds, and a second press does nothing. */
