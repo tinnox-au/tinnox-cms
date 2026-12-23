@@ -175,8 +175,53 @@ describe('emergency places on the map', () => {
     );
     expect(signsOf(host)).toHaveLength(3);
     expect(hidden(host)).toEqual([]);
-    // Each that is moved is tied to where it is.
-    expect(mapOf(host).querySelectorAll('[data-wayfinding="tie"]')).toHaveLength(3);
+  });
+
+  it('are tied to where they are when moved far, and never across "You are here"', async () => {
+    const [x, y] = centreView(true).here.at;
+    const spots = Array.from({ length: 12 }, (_, n) => placeAt('aed', `AED ${String(n)}`, x, y));
+    const host = await draw(withPlaces(spots));
+    const here = mapOf(host).querySelector('[data-wayfinding="here"]');
+    const ties = [...mapOf(host).querySelectorAll('[data-wayfinding="tie"]')];
+    expect(ties.length).toBeGreaterThan(0);
+    for (const tie of ties) {
+      // Under the mark, whatever of it is there.
+      const order = here?.compareDocumentPosition(tie) ?? 0;
+      expect(order & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+      const { width, height } = tie.getBoundingClientRect();
+      expect(Math.hypot(width, height)).toBeGreaterThanOrEqual(
+        here?.getBoundingClientRect().width ?? NaN,
+      );
+    }
+  });
+
+  it.each([
+    ['landscape', 1920, 1080],
+    ['portrait', 1080, 1920],
+  ])('keep their name, and draw no line, a metre from "You are here", %s', async (_, w, h) => {
+    for (const facing of [0, 90, 180, 270]) {
+      for (const [east, north] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const view = centreView(true, facing);
+        const [x, y] = view.here.at;
+        const aed = placeAt('aed', 'Defibrillator (AED)', x + east, y + north);
+        const levels = view.levels.map((level) =>
+          level.ref === view.here.level ? { ...level, places: [...level.places, aed] } : level,
+        );
+        const host = await draw({ ...view, levels }, w, h);
+        const said = [...mapOf(host).querySelectorAll('text')].map((el) => el.textContent);
+        const where = `${String(facing)}: ${String(east)}, ${String(north)}`;
+        expect(said, where).toContain('You are here');
+        expect(said, where).toContain('Defibrillator (AED)');
+        expect(hidden(host), where).toEqual([]);
+        expect(mapOf(host).querySelectorAll('[data-wayfinding="tie"]'), where).toHaveLength(0);
+        host.remove();
+      }
+    }
   });
 
   it('keep their names when other names must give way', async () => {
@@ -292,5 +337,36 @@ describe('emergency places in the directory', () => {
     // Nothing of the first page is cut off.
     const list = rows[0]?.parentElement;
     expect(list?.scrollHeight).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
+  });
+
+  it('leave room on page 1 for their heading, which is taller than any other', async () => {
+    const shops = Array.from({ length: 60 }, (_, n) =>
+      row(`s${String(n)}`, `Shop ${String(n)}`, { category: 'fashion' }),
+    );
+    // A page is filled to the last row at one height or another.
+    for (let height = 900; height < 1080; height += 15) {
+      const host = await draw(
+        { ...centreView(true), directory: [...directory, ...shops] },
+        1920,
+        height,
+      );
+      const list = host.querySelector('[data-wayfinding="row"]')?.parentElement;
+      expect(list?.scrollHeight, String(height)).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
+      host.remove();
+    }
+  });
+
+  it.each([
+    ['x', '126 more emergency places on the map on your phone'],
+    [null, '126 more emergency places not listed'],
+  ])('count those past the most a screen lists, with the code %s', async (code, said) => {
+    const host = await draw({ ...centreView(true), directory, emergencyNotListed: 126, code });
+    const rest = host.querySelector('[data-wayfinding="emergency-rest"]');
+    expect(textOf(rest)).toBe(said);
+    // After the last of them, before any other place.
+    const order = [
+      ...host.querySelectorAll('[data-wayfinding="row"], [data-wayfinding="emergency-rest"]'),
+    ];
+    expect(order.indexOf(rest as Element)).toBe(2);
   });
 });

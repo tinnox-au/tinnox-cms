@@ -668,17 +668,17 @@ export function drawMap(
     map.append(el);
   };
   const ring = 2.6 * u;
+  let wedge: SVGPathElement | null = null;
   if (hereOnLevel) {
     const [x, y] = at(view.here.at);
     // The way the viewer faces is the top of the screen: a wedge from the mark towards it.
-    map.append(
-      svg('path', {
-        d: `M${num(x - 1.6 * u)} ${num(y - ring)}L${num(x)} ${num(y - ring - 3 * u)}L${num(x + 1.6 * u)} ${num(y - ring)}Z`,
-        fill: COLOURS.here,
-        stroke: COLOURS.halo,
-        'stroke-width': num(0.3 * u),
-      }),
-    );
+    wedge = svg('path', {
+      d: `M${num(x - 1.6 * u)} ${num(y - ring)}L${num(x)} ${num(y - ring - 3 * u)}L${num(x + 1.6 * u)} ${num(y - ring)}Z`,
+      fill: COLOURS.here,
+      stroke: COLOURS.halo,
+      'stroke-width': num(0.3 * u),
+    });
+    map.append(wedge);
     const mark = svg('circle', {
       cx: num(x),
       cy: num(y),
@@ -746,14 +746,18 @@ export function drawMap(
       always: false,
     });
   }
-  // Last, so that nothing is over them; the first kind on top where they are too many to part.
+  // A line from each that is moved far to where it is: under "You are here", which a line across
+  // it would turn into another sign, and none so short that the symbol is as good as at its place.
   for (const { from, spot } of signs) {
-    if (from[0] === spot[0] && from[1] === spot[1]) continue;
+    if (Math.hypot(spot[0] - from[0], spot[1] - from[1]) < 2 * ring + 3 * u) continue;
     const points = [from, spot].map((point) => point.map(num).join(',')).join(' ');
     const tie = stroke(points, symbolOf('aed').fill, 0.5);
     tie.dataset['wayfinding'] = 'tie';
-    map.append(stroke(points, COLOURS.halo, 1.1), tie);
+    const edge = stroke(points, COLOURS.halo, 1.1);
+    if (wedge === null) map.append(edge, tie);
+    else wedge.before(edge, tie);
   }
+  // Last, so that nothing is over them; the first kind on top where they are too many to part.
   for (const { place, spot } of signs.toReversed()) {
     drawSymbol(place, spot, SIGN * u).dataset['emergency'] = place.kind;
   }
@@ -1064,12 +1068,12 @@ function drawScreen(
   pageMark.dataset['wayfinding'] = 'page';
   const foot = div({ flex: 'none', display: 'flex', 'align-items': 'center' });
   panel.append(heading, list, pageMark);
+  const elsewhere = view.code === null ? 'not listed' : 'on the map on your phone';
   if (view.directoryNotListed > 0) {
-    const where = view.code === null ? 'not listed' : 'on the map on your phone';
     panel.append(
       div(
         { flex: 'none', color: COLOURS.panelSoft },
-        `${String(view.directoryNotListed)} more places ${where}`,
+        `${String(view.directoryNotListed)} more places ${elsewhere}`,
       ),
     );
   }
@@ -1130,6 +1134,21 @@ function drawScreen(
     const rows = view.directory.map((row) =>
       directoryRow(row, levelNames.get(wayfindingRefKey(row.level)) ?? '', sizes),
     );
+    if (view.emergencyNotListed !== undefined) {
+      // With the last of those listed, so that no page parts them.
+      const last = view.directory.findLastIndex((row) => isWayfindingEmergencyKind(row.kind));
+      const rest = div(
+        { padding: `${px(0.5 * u)} 0`, 'font-size': px(sizes.detail), color: COLOURS.panelSoft },
+        `${String(view.emergencyNotListed)} more emergency places ${elsewhere}`,
+      );
+      rest.dataset['wayfinding'] = 'emergency-rest';
+      const lastRow = rows[last];
+      if (lastRow !== undefined) {
+        const both = div({});
+        both.append(lastRow, rest);
+        rows[last] = both;
+      }
+    }
     // Measured once, in a column, then cut into pages that fit the list's height.
     // A heading is one line, but for the emergency places', which has a sentence under it.
     const isEmergency = (row: WayfindingDirectoryRow) => isWayfindingEmergencyKind(row.kind);

@@ -2,7 +2,9 @@ import {
   isWayfindingEmergencyKind,
   WAYFINDING_EMERGENCY_CALL,
   WAYFINDING_EMERGENCY_HEADING,
+  WAYFINDING_EMERGENCY_HEADING_SHORT,
   WAYFINDING_EMERGENCY_NOTE,
+  WAYFINDING_NEAREST_KINDS,
   WAYFINDING_NEAREST_WORDS,
   wayfindingEmergencyLabel,
   type WayfindingKioskAction,
@@ -217,7 +219,7 @@ export function renderWayfindingKiosk(
   let telling = false;
   let disposed = false;
   /** Names that may be longer than their boxes, until they are cut to them. */
-  let names: { el: HTMLElement; box: HTMLElement; text: string }[] = [];
+  let names: { el: HTMLElement; box: HTMLElement; text: string; short: string | null }[] = [];
   /** The map of a session's screen, kept while it stays the same. */
   let mapDrawn: {
     of: unknown[];
@@ -296,21 +298,32 @@ export function renderWayfindingKiosk(
     styles: Styles = {},
   ): HTMLElement => isolated(span('', styles), cutLetters(graphemes(text.map), max));
 
-  /** `el`, whose text is cut to what `box` shows of it once both are on the page. */
-  function fitted<E extends HTMLElement>(el: E, box: HTMLElement = el): E {
-    names.push({ el, box, text: el.textContent });
+  /**
+   * `el`, whose text is cut to what `box` shows of it once both are on the page; `short` stands
+   * in its place first, where there is one.
+   */
+  function fitted<E extends HTMLElement>(
+    el: E,
+    box: HTMLElement = el,
+    short: string | null = null,
+  ): E {
+    names.push({ el, box, text: el.textContent, short });
     return el;
   }
 
   /** Cuts each name on the page to its box: the most of it that fits, and an ellipsis. */
   function cutNames(): void {
-    for (const { el, box, text } of names) {
+    for (const { el, box, text: whole, short } of names) {
       // A line's letters may stand a little over it: less than half a line more is no line more.
       const spare = 0.5 * Number.parseFloat(getComputedStyle(box).fontSize);
       const over = (): boolean =>
         box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight + spare;
       if (!over()) continue;
-      const letters = graphemes(text);
+      if (short !== null) {
+        el.textContent = short;
+        if (!over()) continue;
+      }
+      const letters = graphemes(short ?? whole);
       let [fits, most] = [0, letters.length];
       while (fits < most - 1) {
         const half = Math.floor((fits + most) / 2);
@@ -385,7 +398,11 @@ export function renderWayfindingKiosk(
     if (find.typed === '' && group !== null) {
       box.append(
         groupMark(group),
-        fitted(span(groupName(group), { 'font-weight': '700', ...ONE_LINE })),
+        fitted(
+          span(groupName(group), { 'font-weight': '700', ...ONE_LINE }),
+          undefined,
+          group.by === 'emergency' ? WAYFINDING_EMERGENCY_HEADING_SHORT : null,
+        ),
       );
       return box;
     }
@@ -434,15 +451,17 @@ export function renderWayfindingKiosk(
     if (list.of === 'groups') {
       // Said alone, though the box may be full as well: more letters would not find it.
       if (list.noMatch) items.push(notice('No place matches. Pick a group below.'));
-      for (const { kind, action } of list.nearest ?? []) {
-        const { ask, none } = WAYFINDING_NEAREST_WORDS[kind];
+      for (const { kind, action, unsure } of list.nearest ?? []) {
+        const words = WAYFINDING_NEAREST_WORDS[kind];
+        const none = unsure === true ? words.unsure : words.none;
         items.push(() =>
           control(`nearest-${kind}`, action, place, [
             kindMark(kind),
-            span(action === null ? none : ask, { ...TWO_LINES, flex: '1' }),
+            span(action === null ? none : words.ask, { ...TWO_LINES, flex: '1' }),
           ]),
         );
       }
+      if (list.nearest !== undefined) items.push(notice(WAYFINDING_EMERGENCY_CALL));
       list.rows.forEach(({ group, count, action }, index) => {
         items.push(() =>
           control(`row-${String(index)}`, action, place, [
@@ -617,22 +636,32 @@ export function renderWayfindingKiosk(
     // The level, then the time and the distance: only the level's name gives way.
     const about = div({ display: 'flex', flex: 'none', 'white-space': 'pre' });
     about.dataset['kiosk'] = 'about';
+    const sign = emergencyPlace(route.map, route.to.ref);
+    const { avoidSteps } = route;
+    // Not where the sentence about another one says it: a low panel has no line for both.
+    const what =
+      sign === undefined || avoidSteps?.other === true ? null : wayfindingEmergencyLabel(sign);
+    if (what !== null) about.append(span(`${what} · `, { flex: 'none' }));
     about.append(fitted(mapText(route.to.level, NAME_MAX, ONE_LINE)));
-    if (found !== null) {
-      about.append(
-        span(` · About ${minutes(found.minutes)} · ${distance(found.metres)}`, { flex: 'none' }),
-      );
-    }
     const lines: HTMLElement[] = [top, about];
+    if (found !== null) {
+      const way = `About ${minutes(found.minutes)} · ${distance(found.metres)}`;
+      // On a line of its own under what an emergency place is, which leaves it no room.
+      if (what === null) about.append(span(` · ${way}`, { flex: 'none' }));
+      else lines.push(div({ flex: 'none' }, way));
+    }
     const say = (words: string): void => {
       const el = div({ flex: 'none' }, words);
       el.dataset['kiosk'] = 'says';
       lines.push(el);
     };
-    if (emergencyPlace(route.map, route.to.ref) !== undefined) say(WAYFINDING_EMERGENCY_CALL);
-    const { avoidSteps } = route;
+    if (sign !== undefined) say(WAYFINDING_EMERGENCY_CALL);
+    const nearestKind = WAYFINDING_NEAREST_KINDS.find((kind) => kind === sign?.kind);
     if (found === null) say('There is no route to this place from here.');
-    else if (avoidSteps !== null && avoidSteps.action === null)
+    else if (avoidSteps?.other === true && nearestKind !== undefined) {
+      const { another, isAnother } = WAYFINDING_NEAREST_WORDS[nearestKind];
+      say(avoidSteps.on ? isAnother : another);
+    } else if (avoidSteps !== null && avoidSteps.action === null)
       say('No step-free route to this place from here.');
     else if (avoidSteps !== null && avoidSteps.times !== null) {
       const { walkMinutes, stepFreeMinutes } = avoidSteps.times;
