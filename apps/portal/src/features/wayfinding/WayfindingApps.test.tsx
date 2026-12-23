@@ -702,6 +702,107 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
   });
 });
 
+describe('the touch setting of the form (CMS-118)', () => {
+  const ON = { idleSeconds: 90, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+  async function openAdd() {
+    const screen = await openList('editor');
+    await screen.getByTestId('wayfinding-apps-add').click();
+    const dialog = screen.getByTestId('wayfinding-app-add-dialog');
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby kiosk');
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    return dialog;
+  }
+  async function openEdit(app: WayfindingAppDto) {
+    serve([app]);
+    const screen = await openList('editor');
+    await screen.getByRole('button', { name: `Actions for ${app.name}` }).click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const dialog = screen.getByTestId('wayfinding-app-edit-dialog');
+    await expect.element(dialog.getByTestId('wayfinding-app-touch')).toBeVisible();
+    return dialog;
+  }
+
+  it('is off, says what touch does, and asks for nothing until it is switched on', async () => {
+    const dialog = await openAdd();
+    const touch = dialog.getByRole('checkbox', { name: /Visitors can use this map by touch/ });
+    await expect.element(touch).not.toBeChecked();
+    await shows(
+      dialog,
+      'Visitors can search this map and see a route on the screen. What they search for is not stored or reported.',
+    );
+    expect(dialog.getByTestId('wayfinding-app-touch-settings').query()).toBeNull();
+    await touch.click();
+    const limits = dialog.getByTestId('wayfinding-app-touch-limits');
+    await shows(limits, 'This version does not speak');
+    await shows(limits, 'a player release later than 0.11.0');
+    await expect.element(dialog.getByTestId('wayfinding-app-idle')).toHaveValue('60');
+  });
+
+  it('warns while no link is chosen, since the kiosk then shows no code', async () => {
+    const dialog = await openAdd();
+    await dialog.getByTestId('wayfinding-app-touch').click();
+    const warning = dialog.getByTestId('wayfinding-app-touch-no-link');
+    await shows(warning, 'Visitors cannot take the route with them: choose a link.');
+    await dialog.getByTestId('wayfinding-app-link').selectOptions(SIGN.id);
+    await expect.element(warning).not.toBeInTheDocument();
+  });
+
+  it('says as the size is typed that a small panel takes touch one way up only', async () => {
+    const dialog = await openAdd();
+    await dialog.getByTestId('wayfinding-app-touch').click();
+    const note = dialog.getByTestId('wayfinding-app-panel-note');
+    await dialog.getByTestId('wayfinding-app-panel').fill('19');
+    await shows(note, 'only on an upright (portrait) screen');
+    await dialog.getByTestId('wayfinding-app-panel').fill('43');
+    await expect.element(note).not.toBeInTheDocument();
+  });
+
+  it('refuses touch without a size at the field, with focus, then sends whole millimetres', async () => {
+    api.createWayfindingApp.mockResolvedValue({ ...FOYER, name: 'Lobby kiosk', touch: ON });
+    const dialog = await openAdd();
+    await dialog.getByTestId('wayfinding-app-touch').click();
+    await dialog.getByTestId('wayfinding-app-idle').fill('20');
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    const size = dialog.getByTestId('wayfinding-app-panel');
+    await expect.element(size).toHaveFocus();
+    await expect.element(size).toHaveAccessibleDescription(/Enter the panel’s size in inches/);
+    await expect
+      .element(dialog.getByTestId('wayfinding-app-idle'))
+      .toHaveAccessibleDescription(/Enter a whole number of seconds from 30 to 180\./);
+    expect(api.createWayfindingApp).not.toHaveBeenCalled();
+    await size.fill('43');
+    await dialog.getByTestId('wayfinding-app-lower-edge').fill('800');
+    await dialog.getByTestId('wayfinding-app-idle').fill('90');
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect.poll(() => api.createWayfindingApp.mock.calls.length).toBe(1);
+    expect(api.createWayfindingApp).toHaveBeenCalledWith(expect.objectContaining({ touch: ON }));
+  });
+
+  it('puts the API’s refusal of the size at the size, with focus', async () => {
+    api.patchWayfindingApp.mockRejectedValue(
+      refusalOf({ path: 'touch.panelDiagonalMm', message: 'The size was refused.' }),
+    );
+    const dialog = await openEdit({ ...FOYER, touch: ON });
+    await expect.element(dialog.getByTestId('wayfinding-app-panel')).toHaveValue('43');
+    await dialog.getByTestId('wayfinding-app-panel').fill('55');
+    await dialog.getByTestId('wayfinding-app-edit-submit').click();
+    const size = dialog.getByTestId('wayfinding-app-panel');
+    await expect.element(size).toHaveFocus();
+    await expect.element(size).toHaveAccessibleDescription(/The size was refused\./);
+  });
+
+  it('switches touch off with nothing else in the change', async () => {
+    api.patchWayfindingApp.mockResolvedValue(FOYER);
+    const dialog = await openEdit({ ...FOYER, touch: ON });
+    await dialog.getByTestId('wayfinding-app-touch').click();
+    await dialog.getByTestId('wayfinding-app-edit-submit').click();
+    await expect.poll(() => api.patchWayfindingApp.mock.calls.length).toBe(1);
+    expect(api.patchWayfindingApp.mock.calls[0]).toContainEqual({ touch: null });
+  });
+});
+
 describe('the list, as it is without a map or without a switch', () => {
   it('is not drawn while the switch is off and nothing is stored', async () => {
     serve([]);

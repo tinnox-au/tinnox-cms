@@ -41,8 +41,10 @@ import {
 import { useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, Save } from '../../../ui/icons.ts';
+import { touchWithWebNote } from '../../../lib/wayfindingApps.ts';
 import { documentWords } from '../../../lib/writeFailure.ts';
 import {
+  Banner,
   Button,
   ConfirmDialog,
   Icon,
@@ -169,6 +171,13 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
 
   const validation = useMemo(() => validateEditorDraft(draft, limits), [draft, limits]);
   const errors = attempted && !validation.ok ? validation.errors : NO_EDITOR_ERRORS;
+  const touchWithWeb = touchWithWebNote(
+    'playlist',
+    draft.items.map((item) => ({
+      holdsWebPage: item.source === 'web',
+      holdsTouchMap: item.source === 'wayfinding' && item.wayfindingApp.touch !== null,
+    })),
+  );
   const problems = useMemo(() => listProblems(draft, errors), [draft, errors]);
 
   const announce = useCallback((text: string) => {
@@ -367,6 +376,14 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
           onReload={form.reloadCurrent}
           onDismiss={form.dismissFailure}
         />
+
+        {touchWithWeb !== null && (
+          <div data-testid="playlist-touch-web">
+            <Banner tone="warn" live="polite">
+              {touchWithWeb}
+            </Banner>
+          </div>
+        )}
 
         {/* The sequence is the work of the page: it takes the wide column with the library
             under it, and the details and the screens beside them (restyle mockup

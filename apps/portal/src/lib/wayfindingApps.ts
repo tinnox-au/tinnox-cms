@@ -446,7 +446,7 @@ export const PANEL_HINT =
 
 /** The mounting rule of section 7.3. */
 export const LOWER_EDGE_HINT =
-  'From the floor to the bottom of the picture. Mount the panel at 800 mm, or at 850 mm when it is less than 350 mm tall, so that a person in a wheelchair can reach every control.';
+  'From the floor to the bottom of the picture. Mount the panel at 800 mm, or at 850 mm when it is less than 350 mm tall, so that a person in a wheelchair can reach every control. The screen does not use this number yet.';
 
 export const IDLE_HINT =
   '30 to 180 seconds without a touch. The screen then asks whether anyone is there, and starts again 20 seconds later.';
@@ -478,7 +478,7 @@ export function touchSizeNote(panelText: string): string | null {
  */
 export function touchWithWebNote(
   content: 'playlist' | 'layout',
-  held: readonly Pick<PortalPlaylistSummary, 'holdsWebPage' | 'holdsTouchMap'>[],
+  held: readonly { readonly holdsWebPage?: boolean; readonly holdsTouchMap?: boolean }[],
 ): string | null {
   const both =
     held.some((one) => one.holdsWebPage === true) && held.some((one) => one.holdsTouchMap === true);

@@ -1,5 +1,6 @@
 import type {
   AppDto,
+  Role,
   MediaListResponse,
   PlaylistDto,
   PlaylistInput,
@@ -10,7 +11,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { StoredVersion } from '../../../api/endpoints.ts';
-import { ID } from '../../../lib/mediaLibrary.test-support.ts';
+import { ID, webPage } from '../../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../../session/AuthenticatedSession.tsx';
 import { sessionFor } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
@@ -87,7 +88,12 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-async function renderEditor(wayfinding = false, offered: WayfindingAppDto[] = []) {
+async function renderEditor(
+  wayfinding = false,
+  offered: WayfindingAppDto[] = [],
+  initial: PlaylistDto = PLAYLIST,
+  role: Role = 'editor',
+) {
   listMedia.mockResolvedValue({ items: [], storage: { usedBytes: 0, limitBytes: 1_000_000 } });
   listApps.mockResolvedValue([]);
   listWebPages.mockResolvedValue([]);
@@ -95,12 +101,12 @@ async function renderEditor(wayfinding = false, offered: WayfindingAppDto[] = []
   listTags.mockResolvedValue([]);
   listFolders.mockResolvedValue([]);
   const router = createMemoryRouter(
-    [{ path: '/playlists/:id', element: <PlaylistEditor initial={PLAYLIST} /> }],
+    [{ path: '/playlists/:id', element: <PlaylistEditor initial={initial} /> }],
     { initialEntries: [`/playlists/${PLAYLIST.id}`] },
   );
   return render(
     <AuthenticatedProvider
-      session={sessionFor('editor', {
+      session={sessionFor(role, {
         features: { webPages: false, wayfinding, directory: false },
       })}
     >
@@ -180,5 +186,47 @@ describe('PlaylistEditor: adding a map from the library (CMS-117, step 3.4)', ()
       { appId: MAP.id, durationMs: 45_000 },
       { appId: OFFERED.id, durationMs: 60_000 },
     ]);
+  });
+});
+
+describe('PlaylistEditor: a map with touch on beside a web page (CMS-118)', () => {
+  const PAGE: WebPageDto = webPage(9);
+  const holding = (touch: WayfindingAppDto['touch']): PlaylistDto => ({
+    ...PLAYLIST,
+    items: [
+      {
+        id: ID(3),
+        position: 0,
+        appId: MAP.id,
+        durationMs: 45_000,
+        wayfindingApp: { ...MAP, touch },
+      },
+      { id: ID(4), position: 1, appId: PAGE.id, durationMs: 60_000, webPage: PAGE },
+    ],
+  });
+  const ON = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: null };
+
+  it('says so to every role, and stops saying it once the draft holds one of them only', async () => {
+    const viewer = await renderEditor(false, [], holding(ON), 'viewer');
+    await expect
+      .element(viewer.getByTestId('playlist-touch-web'))
+      .toHaveTextContent(
+        'This playlist holds a map with touch on and a web page. A push is refused while it holds both.',
+      );
+    await viewer.unmount();
+    const editor = await renderEditor(false, [], holding(ON));
+    await expect.element(editor.getByTestId('playlist-touch-web')).toBeVisible();
+    await editor
+      .getByTestId('playlist-editor-item')
+      .nth(1)
+      .getByTestId('playlist-editor-item-remove')
+      .click();
+    await expect.element(editor.getByTestId('playlist-touch-web')).not.toBeInTheDocument();
+  });
+
+  it('says nothing with touch off', async () => {
+    const screen = await renderEditor(false, [], holding(null));
+    await expect.element(screen.getByTestId('playlist-editor-item').nth(1)).toBeVisible();
+    expect(screen.getByTestId('playlist-touch-web').query()).toBeNull();
   });
 });
