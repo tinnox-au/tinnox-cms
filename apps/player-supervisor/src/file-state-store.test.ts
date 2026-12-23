@@ -22,6 +22,7 @@ import {
   contractPairing,
   contractRegistration,
   contractStaging,
+  contractTouchManifest,
   describeStateStoreContract,
 } from '@tinnox/player-state/testing';
 import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
@@ -865,6 +866,18 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       await store.markRevoked(AT);
       expect(await directory.recordsOnDisk()).toEqual({});
     });
+  });
+
+  it('keeps a map that takes touch and gives it back after a restart, the object as it was', async () => {
+    // The state routes refuse version 7 until a release writes level 3; the store keeps it.
+    const manifest = contractTouchManifest(1);
+    await store.replaceRegistration(REGISTRATION);
+    await store.putStaging(contractStaging(manifest));
+    expect((await store.getStaging())?.manifest).toEqual(manifest);
+    expect(await store.activate(REGISTRATION_ID, manifest, AT)).toBe(true);
+    await reopen();
+    const active = await store.getActive();
+    expect(JSON.stringify(active?.manifest.assets)).toBe(JSON.stringify(manifest.assets));
   });
 
   it('reads what an earlier supervisor wrote, byte for byte', () => {
