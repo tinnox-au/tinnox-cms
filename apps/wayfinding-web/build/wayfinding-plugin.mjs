@@ -369,6 +369,13 @@ export const DEVELOPER_TEXT_MARKERS = Object.freeze([
 ]);
 
 /**
+ * A finding of the format 1 checker alone (packages/domain/src/wayfinding-import.ts). Format 1
+ * comes only through the files mode, so the public build holds none of that checker or of the
+ * converter behind it: a visitor's phone does not download what it cannot reach.
+ */
+export const FORMAT_1_MARKERS = Object.freeze(['roads_cross_without_junction']);
+
+/**
  * Text of tables the page has no use for: an API route of the portal or the player, and a
  * permission key of the roles (packages/domain/src/permissions.ts). No build holds any.
  */
@@ -376,12 +383,13 @@ export const FOREIGN_TABLE_MARKERS = Object.freeze(['/api/', '/player/', 'conten
 
 /**
  * Throws when a script or page of the build holds a foreign table, or, in the public build
- * (`developerText` false), any developer text. `read` gives a built file's text by its name.
+ * (`developerText` false), any developer text or any of the format 1 checker. `read` gives a
+ * built file's text by its name.
  */
 export function assertBuildText(files, read, developerText) {
   const markers = developerText
     ? FOREIGN_TABLE_MARKERS
-    : [...FOREIGN_TABLE_MARKERS, ...DEVELOPER_TEXT_MARKERS];
+    : [...FOREIGN_TABLE_MARKERS, ...DEVELOPER_TEXT_MARKERS, ...FORMAT_1_MARKERS];
   const found = files
     .filter((file) => /\.(?:m?js|html)$/.test(file))
     .flatMap((file) => {

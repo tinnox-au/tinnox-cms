@@ -46,9 +46,14 @@ export function assertPolicyMeta(html: string): void;
 export function assertNoMapFile(files: readonly string[]): void;
 /** Text of the page's developer paths, which the public build holds none of. */
 export const DEVELOPER_TEXT_MARKERS: readonly string[];
+/** Text of the format 1 checker, which the public build holds none of. */
+export const FORMAT_1_MARKERS: readonly string[];
 /** Text of the portal's and the API's route and role tables, which no build holds. */
 export const FOREIGN_TABLE_MARKERS: readonly string[];
-/** Throws when a built script or page holds a foreign table, or developer text in the public build. */
+/**
+ * Throws when a built script or page holds a foreign table, or, in the public build, developer
+ * text or the format 1 checker.
+ */
 export function assertBuildText(
   files: readonly string[],
   read: (file: string) => string,
