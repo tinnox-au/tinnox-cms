@@ -31,8 +31,10 @@ import {
   type AppErrors,
   type WayfindingAppDraft,
 } from '../../lib/wayfindingApps.ts';
+import { RefreshCw } from '../../ui/icons.ts';
 import {
   Banner,
+  Button,
   Checkbox,
   Field,
   FieldGroup,
@@ -62,6 +64,8 @@ export interface WayfindingAppFieldsProps {
    * was read until the answer, so the refused field can take focus meanwhile.
    */
   readonly readSeq: number;
+  /** Reads the maps, and the chosen map's places and links, again: a read of them failed. */
+  readonly onReadAgain: () => void;
 }
 
 /** The value of the place option for a place that is no longer on the published map. */
@@ -75,6 +79,15 @@ export function focusFirstInvalid(form: HTMLElement | null): void {
   window.requestAnimationFrame(() => {
     form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   });
+}
+
+/** Under a field whose choices could not be read: reads them again, and the draft is kept. */
+function ReadAgain({ onClick }: { readonly onClick: () => void }) {
+  return (
+    <Button size="sm" icon={RefreshCw} onClick={onClick}>
+      Try again
+    </Button>
+  );
 }
 
 const NO_LINKS: readonly WayfindingLinkDto[] = [];
@@ -101,6 +114,7 @@ export function WayfindingAppFields({
   maps,
   stored,
   readSeq,
+  onReadAgain,
 }: WayfindingAppFieldsProps) {
   const all = maps.status === 'ready' ? maps.data : NO_MAPS;
   const choices = useMemo(() => publishedMaps(all), [all]);
@@ -161,7 +175,7 @@ export function WayfindingAppFields({
           error={errors.mapId}
           hint={
             maps.status === 'error'
-              ? 'The maps could not be loaded. Close this window and try again.'
+              ? 'The maps could not be loaded. Try again below: what you typed is kept.'
               : maps.status === 'ready' && choices.length === 0 && !unavailable
                 ? NO_PUBLISHED_MAPS
                 : 'One of your published maps. The screen shows the version published now, pinned when the playlist is pushed.'
@@ -195,6 +209,7 @@ export function WayfindingAppFields({
             </Select>
           )}
         </Field>
+        {maps.status === 'error' && <ReadAgain onClick={onReadAgain} />}
       </div>
 
       {chosen !== null && chosen.publishedVersionId !== null && (
@@ -207,6 +222,7 @@ export function WayfindingAppFields({
           errors={errors}
           locked={locked}
           onChange={onChange}
+          onReadAgain={onReadAgain}
         />
       )}
     </div>
@@ -221,6 +237,7 @@ interface ChosenMapProps {
   readonly errors: AppErrors;
   readonly locked: boolean;
   readonly onChange: (next: WayfindingAppDraft) => void;
+  readonly onReadAgain: () => void;
 }
 
 /**
@@ -229,7 +246,16 @@ interface ChosenMapProps {
  * loading) and again when `readSeq` changes, the place, the direction, the categories, the link,
  * touch, and the preview with its words.
  */
-function ChosenMap({ map, versionId, readSeq, draft, errors, locked, onChange }: ChosenMapProps) {
+function ChosenMap({
+  map,
+  versionId,
+  readSeq,
+  draft,
+  errors,
+  locked,
+  onChange,
+  onReadAgain,
+}: ChosenMapProps) {
   const part = usePublicPart(map.id, versionId, readSeq);
   const loadLinks = useCallback(
     (signal: AbortSignal) => {
@@ -286,7 +312,7 @@ function ChosenMap({ map, versionId, readSeq, draft, errors, locked, onChange }:
           error={errors.hereRef}
           hint={
             part.status === 'error'
-              ? 'The places could not be read. Close this window and try again.'
+              ? 'The places could not be read. Try again below: what you typed is kept.'
               : placeGone
                 ? 'The place this screen stands at is no longer on the published map. Choose another.'
                 : 'The place the screen stands at, by name and level. Only places visitors see are offered.'
@@ -323,6 +349,7 @@ function ChosenMap({ map, versionId, readSeq, draft, errors, locked, onChange }:
             </Select>
           )}
         </Field>
+        {part.status === 'error' && <ReadAgain onClick={onReadAgain} />}
       </div>
 
       <div className="tx-wf-app-facing" data-testid="wayfinding-app-facing-field">
@@ -411,7 +438,7 @@ function ChosenMap({ map, versionId, readSeq, draft, errors, locked, onChange }:
           error={errors.linkId}
           hint={
             links.status === 'error'
-              ? 'The links could not be read. Close this window and try again; until then the code cannot be changed.'
+              ? 'The links could not be read. Try again below: until they are read the code cannot be changed.'
               : `A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`
           }
         >
@@ -445,6 +472,7 @@ function ChosenMap({ map, versionId, readSeq, draft, errors, locked, onChange }:
             </Select>
           )}
         </Field>
+        {links.status === 'error' && <ReadAgain onClick={onReadAgain} />}
       </div>
 
       <TouchFields draft={draft} errors={errors} locked={locked} onChange={onChange} />

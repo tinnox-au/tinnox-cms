@@ -727,6 +727,32 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
     expect(words.query()?.textContent).not.toContain('Choose a place');
   });
 
+  it('reads places that could not be read again from the dialog, and keeps what was typed', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    const field = dialog.getByTestId('wayfinding-app-place-field');
+    await shows(field, 'The places could not be read.');
+    expect(field.query()?.textContent).not.toContain('Close this window');
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    await field.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Lobby map');
+  });
+
+  it('reads links that could not be read again from the dialog', async () => {
+    api.listWayfindingLinks.mockRejectedValue(new Error('down'));
+    const dialog = await openEdit(FOYER);
+    const field = dialog.getByTestId('wayfinding-app-link-field');
+    await shows(field, 'The links could not be read.');
+    api.listWayfindingLinks.mockResolvedValue([SIGN, OLD_SIGN]);
+    await field.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(dialog.getByTestId('wayfinding-app-link')).not.toBeDisabled();
+    await expect.element(dialog.getByTestId('wayfinding-app-link')).toHaveValue(SIGN.id);
+  });
+
   it('names the categories as one group that the form ties its words to', async () => {
     const { dialog } = await openAdd();
     await chooseMap(dialog);
