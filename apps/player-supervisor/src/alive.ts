@@ -41,6 +41,14 @@ export interface AliveClocks {
 
 const SYSTEM_CLOCKS: AliveClocks = { now: () => new Date(), elapsed: () => performance.now() };
 
+/**
+ * The most `player_page` lines in an hour. Facts that keep changing (two loads of the page that
+ * say different things, a focus that comes and goes) would write a line at every report for as
+ * long as they do, and every line of the journal costs the device's card.
+ */
+export const PAGE_LINES_AN_HOUR = 30;
+const HOUR_MS = 60 * 60 * 1000;
+
 /** The last report of the page. */
 export class AliveTracker {
   readonly #clocks: AliveClocks;
@@ -49,6 +57,8 @@ export class AliveTracker {
     null;
 
   #page: AlivePageRecord | null = null;
+  /** The `player_page` lines of the hour that began with the first of them. */
+  #pageLines = { sinceMs: -Infinity, count: 0 };
 
   constructor(clocks: AliveClocks = SYSTEM_CLOCKS) {
     this.#clocks = clocks;
@@ -73,6 +83,18 @@ export class AliveTracker {
     return (
       last?.visible !== visible || last.focused !== focused || last.touchPoints !== touchPoints
     );
+  }
+
+  /**
+   * Whether a change of the page's facts may be logged now: 'last' for the last line this hour
+   * has, null past it. What the page said is kept either way.
+   */
+  pageLine(): 'line' | 'last' | null {
+    const now = this.#clocks.elapsed();
+    if (now - this.#pageLines.sinceMs >= HOUR_MS) this.#pageLines = { sinceMs: now, count: 0 };
+    const count = (this.#pageLines.count += 1);
+    if (count > PAGE_LINES_AN_HOUR) return null;
+    return count === PAGE_LINES_AN_HOUR ? 'last' : 'line';
   }
 
   /** What the page last said of itself; null until it has. */
@@ -149,7 +171,10 @@ export function aliveRoute(
       // The state is one of a closed list of words, so it may be logged.
       const { state, page } = parsed.data;
       if (tracker.record(state, page)) log('player_state', { state });
-      if (page !== undefined && tracker.recordPage(page)) log('player_page', page);
+      if (page !== undefined && tracker.recordPage(page)) {
+        const line = tracker.pageLine();
+        if (line !== null) log('player_page', { ...page, noMoreThisHour: line === 'last' });
+      }
       options.onReport?.({ state, reason: parsed.data.reason ?? null });
       return { status: 200, json: {} };
     },

@@ -30,6 +30,8 @@ function rig(
     draw?: (view: WayfindingKioskView) => void;
     /** How long each drawing takes. */
     drawMs?: number;
+    /** What telling of a fault does besides being counted. */
+    told?: () => void;
   } = {},
 ) {
   let nowMs = 5_000;
@@ -56,6 +58,7 @@ function rig(
     },
     onFault: (...args: unknown[]) => {
       faults.push(args);
+      over.told?.();
     },
     held: () => sessions.held,
   });
@@ -131,6 +134,25 @@ describe('the tick', () => {
     const at = rig().act(OPEN).wait(50);
     at.driver.touch();
     expect(at.wait(50).drawn.at(-1)).toMatchObject({ screen: 'find', warning: null });
+  });
+});
+
+describe('a second session of the same driver', () => {
+  it.each([
+    ['"Done"', (at: ReturnType<typeof rig>) => at.act({ kind: 'done' })],
+    ['the idle time', (at: ReturnType<typeof rig>) => at.wait(80)],
+    ['an ending from outside', (at: ReturnType<typeof rig>) => (at.driver.end(), at)],
+  ])('has its tick, its warning and its end, after %s ended the first', (_how, end) => {
+    const at = end(rig().act(OPEN).act(key('C')));
+    expect(at.screen).toBe('rest');
+    expect(at.timers.size).toBe(0);
+    at.act(OPEN).act(key('F'));
+    expect([...at.timers].map(({ ms }) => ms)).toEqual([1_000]);
+    at.wait(60);
+    expect(at.drawn.at(-1)).toMatchObject({ screen: 'find', warning: { secondsLeft: 20 } });
+    at.wait(20);
+    expect(at.screen).toBe('rest');
+    expect(at.timers.size).toBe(0);
   });
 });
 
@@ -269,6 +291,19 @@ describe('a fault', () => {
     expect(saying.timers.size).toBe(0);
     // And the kiosk goes on.
     expect(saying.act(OPEN).screen).toBe('find');
+  });
+
+  it('rests and draws the resting screen also when telling of it throws', () => {
+    const at = rig({
+      draw: (view) => (view.screen === 'route' ? secret() : undefined),
+      told: secret,
+    });
+    at.act(OPEN).act(key('C')).act(CAFE);
+    expect(at.screen).toBe('rest');
+    expect(at.faults).toEqual([[]]);
+    expect(at.timers.size).toBe(0);
+    // And the kiosk goes on.
+    expect(at.act(OPEN).screen).toBe('find');
   });
 
   it('of a drawing that cannot draw at all ends there, with no loop', () => {

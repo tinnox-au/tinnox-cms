@@ -1741,6 +1741,22 @@ describe('renderWayfindingKiosk: at the edges of what the player does with it', 
     expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
   });
 
+  it('gives each finger its own five seconds: the timer of one that lifted forgets no later one', async () => {
+    const m = await mount([restOf(), findOf()]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    tap(middle(get(m, 'key-Q')));
+    vi.advanceTimersByTime(1000);
+    const w = middle(get(m, 'key-W'));
+    finger('pointerdown', w);
+    // Past the first finger's five seconds, and inside this one's.
+    vi.advanceTimersByTime(4500);
+    finger('pointerup', w);
+    expect(m.sent).toEqual([
+      { kind: 'key', key: 'Q' },
+      { kind: 'key', key: 'W' },
+    ]);
+  });
+
   it('[B29.2] leaves nothing of a session in a box that has no size when it ends', async () => {
     const m = await mount([restOf()]);
     const before = written(m);

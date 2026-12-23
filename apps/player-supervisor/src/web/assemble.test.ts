@@ -37,4 +37,21 @@ describe('[CMS-118] touch, as the status answers it', () => {
       expect(status.features['touch-1'], listed.join(' ')).toBe(false);
     }
   });
+
+  it('is false on an image that lists it beside a web feature, and the log says why', async () => {
+    for (const web of [['web-frame-1'], ['web-window-1'], ['web-frame-1', 'web-window-1']]) {
+      const { status, captured } = await assembled(['fetcher-1', 'touch-1', ...web]);
+      expect(status.features['touch-1'], web.join(' ')).toBe(false);
+      expect(status.features['web-frame-1']).toBe(web.includes('web-frame-1'));
+      expect(captured.events().find(({ event }) => event === 'web_features')).toMatchObject({
+        touch: false,
+        touchBesideWeb: true,
+      });
+    }
+    const alone = await assembled(['fetcher-1', 'touch-1']);
+    expect(alone.captured.events().find(({ event }) => event === 'web_features')).toMatchObject({
+      touch: true,
+      touchBesideWeb: false,
+    });
+  });
 });

@@ -6990,6 +6990,23 @@
       "digest": "28d1fadbc3cc57d2beb7171dea6cc4049190d167d41c2c8f736ef82cee304c6f"
     },
     {
+      "id": "kiosk-touch-beside-a-playlist-of-one",
+      "change": "Touch comes on for a map that shares its playlist, when any other playlist of the publication holds one item",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "({ from, count }) => count === 1 && manifest.assets[from] === item,",
+          "replace": "({ count }) => count === 1,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] is on for the map that is alone in its own playlist, not for one beside a playlist of one"
+        }
+      ]
+    },
+    {
       "id": "kiosk-link-in-page",
       "change": "The kiosk's drawing puts a link beside the route's code",
       "edits": [

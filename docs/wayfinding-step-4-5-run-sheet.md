@@ -274,7 +274,7 @@ Line 20, every change since the boot: **[not run]**
 ssh tinnox@<device> 'sudo journalctl -b -u tinnox-supervisor --no-pager | grep player_page'
 ```
 
-_Expect_ a line with `"visible"`, `"focused"` and `"touchPoints"`, and its time. A line is written only when one of the three changes, so five minutes with no new line means steady.
+_Expect_ a line with `"visible"`, `"focused"` and `"touchPoints"`, and its time. A line is written only when one of the three changes, so five minutes with no new line means steady. At most 30 lines are written in an hour: the thirtieth says `"noMoreThisHour":true`, and after it the health answer below is where to read the values.
 
 Line 20, the last values and when they were reported: **[not run]**
 

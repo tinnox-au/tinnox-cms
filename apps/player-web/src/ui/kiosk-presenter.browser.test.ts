@@ -272,6 +272,26 @@ describe('where touch is on (6.3)', () => {
     expect(p.part('root')).toBeNull();
   });
 
+  it('[B29.4] is on for the map that is alone in its own playlist, not for one beside a playlist of one', async () => {
+    const run = { transition: 'cut' as const, shuffle: false };
+    const scheduled = (counts: readonly number[], items: readonly ManifestItem[]) =>
+      upright(items, {
+        schedule: { playlists: counts.map((count) => ({ ...run, count })), events: [] },
+      });
+    // A schedule whose default playlist is one directory; the map shares its playlist.
+    const p = await page();
+    const { item } = await touchMap(p);
+    const mixed = scheduled([1, 2], [makeDirectoryItem(), item, makeDirectoryItem()]);
+    await p.show(mixed.assets[1]!, mixed);
+    p.press(p.root);
+    expect(p.inSession).toBe(false);
+    expect(p.control('Touch to find your way')).toBeUndefined();
+    // The same schedule the other way round: the map is its playlist's only item.
+    const alone = scheduled([2, 1], [makeDirectoryItem(), makeDirectoryItem(), item]);
+    await p.show(alone.assets[2]!, alone);
+    p.open();
+  });
+
   it('is on in the lower zone of a layout, and a touch in the other zone does nothing', async () => {
     const p = await page({ zones: 2 });
     const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1400 } });
@@ -503,6 +523,40 @@ describe('the turn (6.4)', () => {
     await p.show(item, at(1_020), 1);
     expect(p.inSession).toBe(true);
     await p.show(item, at(1_000), 1);
+    expect(p.inSession).toBe(false);
+    // Not because its new place takes no touch.
+    p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+    expect(p.inSession).toBe(true);
+  });
+
+  it('ends the session when a push only turns the screen round', async () => {
+    const p = await page();
+    const { item, manifest } = await touchMap(p);
+    await p.show(item, manifest);
+    p.open();
+    await p.show(item, upright([item], { rotation: 180 }));
+    expect(p.inSession).toBe(false);
+    expect(p.timers.size).toBe(0);
+  });
+
+  it('ends the session when a push moves the map’s zone sideways and no higher', async () => {
+    const p = await page({ zones: 2 });
+    const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1000 } });
+    const at = (x: number) => {
+      const zone = { count: 1, transition: 'cut' as const, shuffle: false };
+      return manifestZones(
+        upright([makeDirectoryItem(), item], {
+          zones: [
+            { ...zone, rect: { x: 0, y: 0, width: 1080, height: 1_020 } },
+            { ...zone, rect: { x, y: 1_020, width: 1080 - x, height: 900 } },
+          ],
+        }),
+      )[1]!;
+    };
+    await p.show(item, at(0), 1);
+    p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+    expect(p.inSession).toBe(true);
+    await p.show(item, at(60), 1);
     expect(p.inSession).toBe(false);
     // Not because its new place takes no touch.
     p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
