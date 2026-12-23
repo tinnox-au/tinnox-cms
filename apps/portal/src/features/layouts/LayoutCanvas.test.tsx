@@ -25,10 +25,11 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
 /** Commits of the editor's tree, so a test can tell that a pointer move rendered nothing. */
 let commits = 0;
 
-async function renderEditor(role: Role = 'editor') {
+async function renderEditor(role: Role = 'editor', initial: LayoutDto = LAYOUT) {
   listDisplays.mockResolvedValue([]);
   getLayout.mockResolvedValue(LAYOUT);
   return renderLayoutEditor({
+    initial,
     role,
     wrap: (page) => (
       <Profiler
@@ -403,7 +404,15 @@ describe('LayoutEditor: a drag and what happens beside it (layout canvas editor 
     await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
   });
 
-  it('drops a press held while another version is loaded, so the version stays as it was loaded', async () => {
+  it.each([
+    {
+      name: 'another version is loaded',
+      loaded: { ...banded(8000, '2026-12-13T03:05:00.000Z'), name: 'Theirs' },
+      bottom: '80',
+    },
+    // As after a reload that was called off: the read brings the version the page holds.
+    { name: 'the version the page holds is loaded', loaded: { ...LAYOUT }, bottom: '85' },
+  ])('drops a press held while $name, so it stays as it was loaded', async ({ loaded, bottom }) => {
     replaceLayout.mockRejectedValueOnce(STALE);
     const screen = await renderEditor();
     await screen.getByTestId('layout-name').fill('Mine');
@@ -417,13 +426,13 @@ describe('LayoutEditor: a drag and what happens beside it (layout canvas editor 
     await screen.getByRole('button', { name: 'Load the current version' }).click();
     await screen.getByTestId('stale-reload-dialog-confirm').click();
     const { send, zone, tenth } = await grabbed(screen);
-    answer({ ...banded(8000, '2026-12-13T03:05:00.000Z'), name: 'Theirs' });
-    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Theirs');
+    answer(loaded);
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue(loaded.name);
     send(zone, 'pointermove', 11, tenth);
     send(zone, 'pointerup', 11, tenth);
     await frames();
-    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Theirs');
-    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('80');
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue(loaded.name);
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue(bottom);
     await expect
       .element(screen.getByTestId('layout-save-state'))
       .toHaveAttribute('data-dirty', 'false');
@@ -463,10 +472,10 @@ describe('LayoutEditor: a drag and what happens beside it (layout canvas editor 
   it('keeps the edge under the pointer when the page scrolls during a drag', async () => {
     const screen = await renderEditor();
     const { send, zone, tenth } = await grabbed(screen);
+    send(zone, 'pointermove', 11, tenth);
     const before = window.scrollY;
     window.scrollBy(0, -tenth);
-    const scrolled = window.scrollY - before;
-    expect(scrolled).toBeGreaterThan(0);
+    expect(window.scrollY).toBeGreaterThan(before);
     try {
       // The pointer stays where it is on the screen: a tenth further down the canvas.
       send(zone, 'pointermove', 11, 0);
@@ -475,5 +484,58 @@ describe('LayoutEditor: a drag and what happens beside it (layout canvas editor 
     } finally {
       window.scrollTo(0, before);
     }
+  });
+
+  it('keeps a press a click when only the page moves under it', async () => {
+    const screen = await renderEditor();
+    const { send, zone, tenth } = await grabbed(screen);
+    const before = window.scrollY;
+    window.scrollBy(0, -tenth);
+    expect(window.scrollY).toBeGreaterThan(before);
+    try {
+      send(zone, 'pointermove', 11, 1);
+      send(zone, 'pointerup', 11, 1);
+      await frames();
+      await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+      await expect
+        .element(screen.getByTestId('layout-undo'))
+        .toHaveAttribute('aria-disabled', 'true');
+    } finally {
+      window.scrollTo(0, before);
+    }
+  });
+
+  it('keeps the edge under the pointer when the preview takes another shape during a press', async () => {
+    const [left, right] = LAYOUT.zones;
+    if (left === undefined || right === undefined) throw new Error('the fixture has two zones');
+    const screen = await renderEditor('editor', {
+      ...LAYOUT,
+      zones: [
+        { ...left, width: 5000, height: 10_000 },
+        { ...right, x: 5000, y: 0, width: 5000, height: 10_000 },
+      ],
+    });
+    const edge = screen.getByTestId('layout-zone-0-right');
+    const handle = screen.getByTestId('layout-preview-handle-0-e');
+    await expect.element(handle).toBeInTheDocument();
+    const send = touchesOn(screen, 0, 'e');
+    const zone = screen.getByTestId('layout-preview-zone-0').element();
+    send(handle.element(), 'pointerdown', 11);
+    const wide = rectOf(screen, 'layout-preview-content');
+    // As when the screens are read during the press: the preview takes the shape of the first one.
+    await screen.getByLabelText('Preview on').selectOptions('portrait');
+    await vi.waitFor(() => {
+      expect(rectOf(screen, 'layout-preview-content').width).toBeLessThan(wide.width * 0.8);
+    });
+    // Still a click: the pointer has not moved.
+    send(zone, 'pointermove', 11);
+    await frames();
+    await expect.element(edge).toHaveValue('50');
+
+    const narrow = rectOf(screen, 'layout-preview-content');
+    const clientX = narrow.left + narrow.width * 0.75;
+    send(zone, 'pointermove', 11, 0, { clientX });
+    send(zone, 'pointerup', 11, 0, { clientX });
+    await expect.element(edge).toHaveValue('75');
   });
 });

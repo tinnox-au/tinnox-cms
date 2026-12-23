@@ -240,7 +240,9 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await expect.element(screen.getByTestId('layout-error-summary')).toBeVisible();
     answer(banded(8000, '2026-12-13T03:05:00.000Z'));
     // The read has been taken once the page shows its version's time.
-    await expect.element(screen.getByText(/3:05|2:05/)).toBeInTheDocument();
+    await expect
+      .poll(() => screen.container.querySelector('time[datetime="2026-12-13T03:05:00.000Z"]'))
+      .not.toBeNull();
     await expect.element(name).toHaveValue('');
     await expect.element(screen.getByTestId('layout-error-summary')).toBeVisible();
   });

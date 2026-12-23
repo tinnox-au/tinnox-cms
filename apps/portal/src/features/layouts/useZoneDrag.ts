@@ -45,10 +45,16 @@ interface Point {
   readonly y: number;
 }
 
-/** Where the pointer is on the frame's content box, so a page that scrolls under it counts. */
+/**
+ * Where the pointer is on the frame's content box, as a part of its width and height. Measured at
+ * every event: the page may scroll, and the preview may take another size or shape, under a drag.
+ */
 function pointIn(content: HTMLElement, event: PointerEvent<HTMLElement>): Point {
-  const { left, top } = content.getBoundingClientRect();
-  return { x: event.clientX - left, y: event.clientY - top };
+  const { left, top, width, height } = content.getBoundingClientRect();
+  return {
+    x: width > 0 ? (event.clientX - left) / width : 0,
+    y: height > 0 ? (event.clientY - top) / height : 0,
+  };
 }
 
 interface Drag {
@@ -58,12 +64,13 @@ interface Drag {
   readonly index: number;
   readonly handle: Handle;
   readonly draft: LayoutDraft;
-  readonly version: string;
+  readonly stored: object;
   readonly start: readonly LayoutBox[];
-  /** The frame's content box, and its size in CSS px, measured once at the press. */
+  /** The frame's content box, and where the press was on it. */
   readonly content: HTMLElement;
-  readonly size: { readonly width: number; readonly height: number };
   readonly from: Point;
+  /** Where the press was on the screen, for the threshold: only the pointer's own movement counts. */
+  readonly pressed: Point;
   moved: boolean;
   /** The boxes last given to `onDrag`, or the start: what the draft holds, drawn yet or not. */
   last: readonly LayoutBox[];
@@ -72,8 +79,11 @@ interface Drag {
 export interface ZoneDragOptions {
   /** The draft now; a drag works from the draft at its press. */
   readonly draft: LayoutDraft;
-  /** The stored version the draft is of; a press held while another one is loaded is dropped. */
-  readonly version: string;
+  /**
+   * The stored object the draft is of. Every read brings a new one, and may have discarded the
+   * draft a press holds, so a press that has written nothing by then is dropped.
+   */
+  readonly stored: object;
   /** Every box of the draft, or null while an edge does not read: then nothing drags. */
   readonly boxes: readonly LayoutBox[] | null;
   readonly min: PerAxis;
@@ -128,7 +138,6 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
     // A zone is a child of the frame's content box, which the offsets are measured against.
     const content = element.parentElement;
     if (options.boxes === null || content === null) return;
-    const { width, height } = content.getBoundingClientRect();
     element.setPointerCapture(event.pointerId);
     drag.current = {
       pointerId: event.pointerId,
@@ -136,11 +145,11 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
       index,
       handle,
       draft: options.draft,
-      version: options.version,
+      stored: options.stored,
       start: options.boxes,
       content,
-      size: { width, height },
       from: pointIn(content, event),
+      pressed: { x: event.clientX, y: event.clientY },
       moved: false,
       last: options.boxes,
     };
@@ -156,8 +165,8 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
     ) {
       return null;
     }
-    // Once a drag has written, its draft is the person's own and goes on under any version.
-    if (current.last === current.start && current.version !== options.version) {
+    // Once a drag has written, its draft is the person's own and goes on whatever is read.
+    if (current.last === current.start && current.stored !== options.stored) {
       drag.current = null;
       return null;
     }
@@ -169,9 +178,9 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
       current.start,
       current.index,
       current.handle,
-      unitsFromPixels(x - current.from.x, current.size.width),
-      unitsFromPixels(y - current.from.y, current.size.height),
-      { tolerance: snapTolerance(current.size), min: options.min },
+      unitsFromPixels(x - current.from.x, 1),
+      unitsFromPixels(y - current.from.y, 1),
+      { tolerance: snapTolerance(current.content.getBoundingClientRect()), min: options.min },
     );
 
   const end = (event: PointerEvent<HTMLElement>, kind: 'up' | 'cancel' | 'lost') => {
@@ -221,11 +230,11 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
       onPointerMove: (event) => {
         const current = ours(event);
         if (current === null) return;
-        const at = pointIn(current.content, event);
-        const far = Math.hypot(at.x - current.from.x, at.y - current.from.y);
+        const { pressed } = current;
+        const far = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
         if (!current.moved && far < THRESHOLD_PX) return;
         current.moved = true;
-        const boxes = boxesAt(current, at);
+        const boxes = boxesAt(current, pointIn(current.content, event));
         // Held at a target, the border or a least size, the boxes stay: no edit, so no render.
         if (sameBoxes(boxes, current.last)) return;
         current.last = boxes;

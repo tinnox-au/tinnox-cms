@@ -1,6 +1,7 @@
 import type { DisplayDto } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import { withTouch } from '../../touchScreen.test-support.ts';
 import { renderLayoutEditor } from './layoutEditor.test-support.tsx';
 import '../../styles/index.css';
 
@@ -37,4 +38,17 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     },
   );
+
+  it('keeps the number of a field at least 24 px wide on a touch screen, and a long one inside its field', async () => {
+    await page.viewport(320, 900);
+    listDisplays.mockResolvedValue([]);
+    await withTouch(async () => {
+      const screen = await renderLayoutEditor();
+      const band = screen.getByTestId('layout-band-percent').element();
+      // The kit's floor for a touch target; the width itself depends on the font.
+      expect(getComputedStyle(band).minInlineSize).toBe('24px');
+      await screen.getByTestId('layout-zone-0-left').fill('33.333333333333336');
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+    });
+  });
 });

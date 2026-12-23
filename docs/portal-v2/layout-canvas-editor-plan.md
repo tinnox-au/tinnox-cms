@@ -258,7 +258,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - History holds the zones and the band text only. The name and the description are never part of a step.
 - One step is one of these:
   - one drag, recorded on release, and only if the boxes changed;
-  - one visit to one field: every change in it until focus leaves;
+  - one visit to one field: every change in it until focus leaves. A press of a Stepper button that takes no focus (Safari) is a step of its own;
   - one action: Split, Remove, Make main zone, Fill, or a playlist choice.
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
 - **History belongs to the stored version.**
@@ -331,9 +331,9 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 
 ### 5.2 Canvas pixels to basis points
 
-- At pointer-down, measure the content box once with `getBoundingClientRect` on `layout-preview-content` (`CanvasFrame.tsx:72`). Call its size W by H CSS px.
-- The offset is where the pointer is on the content box, less where it was at the press. So a page that scrolls during a drag keeps the edge under the pointer.
-- A pointer offset of dx by dy px is `Math.round(dx × 10000 / W)` by `Math.round(dy × 10000 / H)` bp. The two axes are separate, as `zoneRect` scales them (`packages/domain/src/geometry.ts:68-74`).
+- At every pointer event, measure the content box with `getBoundingClientRect` on `layout-preview-content` (`CanvasFrame.tsx:72`). Call its size W by H CSS px.
+- The offset is where the pointer is on the content box, as a part of W and H, less where it was at the press. So the edge stays under the pointer when the page scrolls, or the preview takes another size or shape, during a drag. The 3 px threshold counts only the pointer's own movement on the screen.
+- While the box keeps its size, a pointer offset of dx by dy px is `Math.round(dx × 10000 / W)` by `Math.round(dy × 10000 / H)` bp. The two axes are separate, as `zoneRect` scales them (`packages/domain/src/geometry.ts:68-74`).
 - Every move is computed from the boxes at pointer-down plus the whole offset. It is never added up step by step. So rounding does not drift, and a fast drag cannot jump over a neighbour.
 - Only whole numbers reach the draft.
 
@@ -592,8 +592,8 @@ Behaviour that changes in `lib/layouts.ts`:
   - `selected: number | null`: 0 for an editor at the start, null when read-only, clamped to the zone count;
   - `history: { at: string; h: History<ZoneEdit> }`, read as empty when `at !== saved.updatedAt`. `onSaved` sets `at` to the new version and keeps `h`;
   - `announcement: { text, seq }`, as the playlist editor's live region (`apps/portal/src/features/playlists/editor/PlaylistEditor.tsx:124`, `:325-331`).
-- **`LayoutPreview`** holds no state of its own.
-- **The drag** is a ref in `useZoneDrag`: `{ pointerId, pointerType, index, handle, startDraft, startBoxes, size }`, or null when no drag is active.
+- **`LayoutPreview`** holds only the measured size of its content box, for the handles.
+- **The drag** is a ref in `useZoneDrag` (its `Drag` type), or null when no drag is active. A press that has written nothing is dropped when the stored layout is read again, since the read may have discarded the draft it holds.
 
 ### 6.4 From input to draft
 
@@ -629,7 +629,7 @@ const editLayout = (next: LayoutDraft, label: string, group: string | null, reco
   - Otherwise `undone(...)` gives a value, and the button calls `form.edit(withZoneEdit(draft, value))`.
   - History moves only if the edit is taken.
   - Then clear the zone messages, clamp the selection and announce.
-  - Focus stays on the button (it is soft-disabled, not disabled). If `document.activeElement` is no longer connected, focus the Undo button.
+  - Focus stays on the button (it is soft-disabled, not disabled).
 
 ### 6.5 Fit with `useDraftSave` and the held-save table
 
@@ -680,7 +680,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - after Split: the new zone's Playlist select;
   - after Remove: the actions button of the first zone that took its place, otherwise of the main zone;
   - after Make main zone: the moved zone's actions button;
-  - after Undo or Redo: it stays on the button, or goes to Undo if the focused element is gone;
+  - after Undo or Redo: it stays on the button;
   - a failed Save still focuses the summary (`LayoutEditor.tsx:179-190`).
 - **Announcements.** One polite live region. It speaks:
   - the new edges after a drag, a Fill or a Split;
@@ -1094,7 +1094,7 @@ Geometry-and-UX critic:
 2. A move goes nowhere in a full tiling: **fixed** (choice 7, 4.4: move only with room, no move cursor otherwise; swapping is later work).
 3. "A neighbour that shares a whole side" leaves gaps in ordinary tilings: **fixed** (4.9: exact cover of one side by several zones; L-shape and stacked tests).
 4. Leaving the preset is driven by events: **fixed** (4.10: the preset is worked out at commit points; `withBoxes` returns the same draft when equal; a no-op press records nothing).
-5. Undo can remove the focused element: **fixed** (Undo is by button only, soft-disabled; a fallback to Undo if focus is lost).
+5. Undo can remove the focused element: **fixed** (Undo is by button only, soft-disabled, so it keeps the focus).
 6. The touch design does not work: **fixed** (only handles carry `touch-action: none`, from render; the body selects on click).
 7. Tolerance and handles break on very wide or thin frames: **fixed** (4.5: the 48 px rules; 4.13: tolerance capped at 200 bp; 3840 × 270 unit cases).
 8. "Touching" is undefined at end points, and a typed hairline blocks drags: **fixed** (4.5: overlap of more than 0 bp, plus joining within the tolerance; 2 × 2 and hairline tests).

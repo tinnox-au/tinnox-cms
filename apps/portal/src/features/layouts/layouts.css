@@ -167,6 +167,13 @@
   min-inline-size: 0;
 }
 
+/* The kit's floor for a touch screen, which the rule above would take away. */
+@media (pointer: coarse) {
+  .tx-layout-stepper .tx-stepper__input {
+    min-inline-size: 24px;
+  }
+}
+
 .tx-layout-zone__size {
   margin: 0;
   color: var(--ink-2);

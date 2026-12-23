@@ -175,7 +175,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     });
   };
 
-  const edits = useLayoutEdits({ form, version: saved.updatedAt, min: least.min, focusLater });
+  const edits = useLayoutEdits({ form, saved, min: least.min, focusLater });
   const { errors, labels, drag } = edits;
   const entries = layoutErrorEntries(errors, draft);
   const boxes = draftBoxes(draft);

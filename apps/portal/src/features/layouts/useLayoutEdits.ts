@@ -37,7 +37,10 @@ import { sameBox, useZoneDrag, type ZoneDrag } from './useZoneDrag.ts';
 const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
   errors.zones.size === 0 ? errors : { ...errors, zones: new Map() };
 
-/** After a geometry edit only the messages it makes untrue go; the band height is then gone or one that reads. */
+/**
+ * After a geometry edit only the messages it makes untrue go. The band height's goes with any
+ * change: the field is then gone, reads, or is being typed in, and Save checks it again.
+ */
 const recheckedEdges = (errors: LayoutErrors, next: LayoutDraft): LayoutErrors =>
   recheckedGeometry(withoutLayoutError(errors, 'bandPercent'), next);
 
@@ -68,8 +71,8 @@ export interface ZoneActions {
 
 export interface LayoutEditsOptions {
   readonly form: DraftSave<LayoutDraft, LayoutInput, LayoutDto>;
-  /** `updatedAt` of the stored layout: history belongs to it. */
-  readonly version: string;
+  /** The layout as stored; history belongs to its version (`updatedAt`). */
+  readonly saved: LayoutDto;
   /** The least size a split or a drag leaves a zone. */
   readonly min: PerAxis;
   /** Moves focus to a control by its test id, once the change has rendered. */
@@ -93,7 +96,10 @@ export interface LayoutEdits {
   /** `settled`: no blur will end the visit (`StepperField`), so the change is a step of its own. */
   readonly changeEdge: (index: number, side: Side, text: string, settled: boolean) => void;
   readonly changeBand: (text: string, settled: boolean) => void;
-  /** Leaving an edge or the band height ends its step. */
+  /**
+   * Leaving an edge or the band height ends its step, and puts the draft back in the preset when
+   * the zones are exactly it again (the label changes and the band height appears).
+   */
   readonly leaveField: () => void;
   readonly actions: ZoneActions;
   /** Null when there is nothing to take back or to do again. */
@@ -108,17 +114,14 @@ export interface LayoutEdits {
 /**
  * Every change of a layout's draft (docs/portal-v2/layout-canvas-editor-plan.md, 6.3 and 6.4):
  * typed, from a zone's menu, by pointer, and by Undo and Redo. Each keeps the history, the
- * messages, the selection, focus and the announcement in step with the draft. `form.edit` stays
- * the one gate: it refuses while a save is on its way and for a role that may not change the
- * layout, and then nothing here changes either.
+ * messages, the selection, focus and the announcement in step with the draft. `form.edit`
+ * refuses while a save is on its way and for a role that may not change the layout; a typed
+ * change, a zone action, Undo and Redo are refused while a drag is on too. A refused change leaves
+ * the history, the messages and the announcement as they were.
  */
-export function useLayoutEdits({
-  form,
-  version,
-  min,
-  focusLater,
-}: LayoutEditsOptions): LayoutEdits {
+export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOptions): LayoutEdits {
   const { draft } = form;
+  const version = saved.updatedAt;
   const [errors, setErrors] = useState<LayoutErrors>(NO_LAYOUT_ERRORS);
   // History belongs to the stored version: kept across this person's own save, empty once
   // another version is loaded. Keyed on `updatedAt`, since a re-read of the same version
@@ -168,7 +171,7 @@ export function useLayoutEdits({
 
   const drag = useZoneDrag({
     draft,
-    version,
+    stored: saved,
     boxes: allBoxes(draft),
     min,
     onSelect: setSelected,
