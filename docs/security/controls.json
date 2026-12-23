@@ -2831,7 +2831,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1171",
+      "source": "infra/player-image/README.md:1172",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2867,7 +2867,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1173",
+      "source": "infra/player-image/README.md:1174",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2989,7 +2989,7 @@
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
-      "source": "infra/player-image/README.md:1208",
+      "source": "infra/player-image/README.md:1209",
       "controls": [
         "B19.9"
       ],
@@ -3076,7 +3076,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, as relayed by the session that started board card CMS-75's fix: follow the review's recommendation for the security register (cover the device's radio in part, with no new control) and fix the WPA2 lock-in in a reasonable way; part (1), the downgrade itself, was decided on 2026-12-08 by board card CMS-74 (\"Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure\"); DEC-45",
       "acceptedOn": "2026-12-10",
-      "source": "infra/player-image/README.md:552",
+      "source": "infra/player-image/README.md:553",
       "controls": [],
       "threats": [
         "T21"
