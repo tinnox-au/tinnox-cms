@@ -1,6 +1,6 @@
 # Wayfinding step 4.5: run sheet for the test on a real touch panel
 
-Board card: CMS-118. Plan: `docs/wayfinding-plan.md`, phase 4, step 4.5. The escape list comes from the design note of the kiosk (`docs/wayfinding-kiosk-design.md`, sections 9, 13 and 14). Written 2026-12-23, by reading the code and the documents.
+Board card: CMS-154 (the kiosk itself: CMS-118). Plan: `docs/wayfinding-plan.md`, phase 4, step 4.5. The escape list comes from the design note of the kiosk (`docs/wayfinding-kiosk-design.md`, sections 9, 13 and 14). Written 2026-12-23, by reading the code and the documents.
 
 **Nothing in this sheet has been tried on a device, and no TINNOX device has ever had a touch panel.** A command marked **[not run]** has been run by nobody on a Pi. If a command fails or a screen looks different from what is written, write down what you saw. That is part of the test.
 
