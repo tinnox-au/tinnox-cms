@@ -972,7 +972,7 @@ describe('[B5] pairing', () => {
 
 // sec.screens_in_use (0026; docs/licence-phase-1-build-spec.md section 6.2): what the screen
 // limit of an organisation's licences is counted from. It is called through screensInUse, as
-// the pairing claim and the session summary will call it. sec.displays_in_use (0028;
+// the pairing claim and the session summary call it. sec.displays_in_use (0028;
 // docs/licence-parked-screens-design.md section 3.6) returns the displays it counts, for the
 // parked screens: every count below is also a check that the two agree.
 describe('screens in use', () => {

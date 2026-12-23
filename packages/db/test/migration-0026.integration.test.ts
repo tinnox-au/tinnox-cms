@@ -1,8 +1,8 @@
 /**
  * Migration 0026: staff-approved licences (CMS-20, CMS-105; docs/licence-phase-1-build-spec.md
  * sections 3.5, 4.1 and 6.2). One tenant table, licence_grant, which only TINNOX's staff tool
- * writes, and sec.screens_in_use. No route or tool reads or writes them yet, so this file is
- * where the table's rules are held until the later slices of the phase.
+ * (scripts/lib/provision.ts) writes and the API reads, and sec.screens_in_use. This file holds
+ * the table's own rules, whatever the code that writes and reads it does.
  *
  * Builds a database at migration 0025 with the seeders of the migrate-forward chain (levels.ts,
  * atLevel): organisations with paired players and pairing sessions in every state. Then it
@@ -247,7 +247,7 @@ describe('migration 0026 on a database that already holds organisations, players
     expect(await asAdministrator('SELECT 1 FROM licence_grant')).toEqual([]);
   });
 
-  it('counts the players and the claims the levels before it left, organisation by organisation', async () => {
+  it('counts the live players, and none of the cancelled and lapsed claims, the levels before it left', async () => {
     const inUse = (org: string) =>
       withOrg(clients().pool, testOrgId(org), (tx) => screensInUse(tx, null));
     // 0004's first organisation has three displays, one with a paired player.
@@ -360,7 +360,7 @@ describe('what the runtime role can do with a licence', () => {
     id = await granted(a, { plan: 'essential', screens: 12, reason: 'pilot' });
   });
 
-  it('reads the eight columns of its own licences', async () => {
+  it('reads the nine columns of its own licences', async () => {
     const { rows } = await asApp<Record<string, unknown>>(
       a,
       `SELECT ${READABLE.join(', ')}, ends_at = starts_at + interval '1 year' AS a_year
