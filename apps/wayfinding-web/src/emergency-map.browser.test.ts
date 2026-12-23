@@ -104,6 +104,56 @@ describe('the page as it opens', { timeout: 30_000 }, () => {
   });
 });
 
+describe('the height of the map while a picker is open', { timeout: 30_000 }, () => {
+  async function open(width: number, height: number): Promise<void> {
+    await page.viewport(width, height);
+    startWhole(
+      {
+        kind: 'link',
+        publicTitle: 'Invented Centre',
+        startRef: null,
+        closures: [],
+        clockOffsetMs: 0,
+        checked: centre(),
+        warnings: [],
+      },
+      { createMapView },
+    );
+    await vi.waitFor(() => expect(signs().length).toBeGreaterThan(0), 10_000);
+  }
+
+  it.each([
+    [1280, 800],
+    [900, 700],
+  ])('is all of the window beside the panel, at %i by %i', async (width, height) => {
+    await open(width, height);
+    expect(boxOf('#destination-picker .emergency').height).toBeGreaterThan(0);
+    expect(boxOf('#map').height).toBe(height);
+    document.querySelector<HTMLElement>('#start-field')?.click();
+    await vi.waitFor(() => expect(boxOf('#start-picker').height).toBeGreaterThan(0));
+    expect(boxOf('#map').height).toBe(height);
+  });
+
+  // As they were before the wide layout had its own height back.
+  it.each([
+    [390, 844, 287],
+    [390, 664, 188],
+    [360, 640, 164],
+    [375, 553, 128],
+    [899, 700, 224],
+  ])('leaves the emergency buttons their room, at %i by %i', async (width, height, map) => {
+    await open(width, height);
+    expect(boxOf('#map').height).toBeCloseTo(map, 0);
+  });
+
+  it('is a third of the window over the start’s picker, which has no such buttons', async () => {
+    await open(390, 664);
+    document.querySelector<HTMLElement>('#start-field')?.click();
+    await vi.waitFor(() => expect(boxOf('#start-picker').height).toBeGreaterThan(0));
+    expect(boxOf('#map').height).toBeCloseTo(0.34 * 664, 0);
+  });
+});
+
 describe('their symbols on the phone’s map', { timeout: 30_000 }, () => {
   /** The map alone in a box of this size, as it opens. */
   async function draw(checked: CheckedWayfindingMap, width = 390, height = 400) {

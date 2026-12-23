@@ -811,16 +811,25 @@ function directoryRow(
   detail.dataset['wayfinding'] = 'detail';
   const what = wayfindingEmergencyLabel(row);
   if (what !== null) detail.append(document.createTextNode(`${what} · `));
-  detail.append(isolated(document.createElement('span'), cut(levelName, NAME_MAX)));
+  const level = isolated(document.createElement('span'), cut(levelName, NAME_MAX));
+  detail.append(level);
+  text.append(name, detail);
   if (row.walkMinutes !== null && row.stepFreeMinutes !== row.walkMinutes) {
     const more =
       row.stepFreeMinutes === null
-        ? ' · No step-free route'
-        : ` · Step-free ${String(row.stepFreeMinutes)} min`;
-    detail.append(document.createTextNode(more));
+        ? 'No step-free route'
+        : `Step-free ${String(row.stepFreeMinutes)} min`;
+    // On a line of its own under what an emergency place is, which leaves it no room.
+    if (what === null) detail.append(document.createTextNode(` · ${more}`));
+    else
+      text.append(
+        div({ ...nowrap, 'font-size': px(sizes.detail), color: COLOURS.panelSoft }, more),
+      );
   }
-  text.append(name, detail);
   if (isWayfindingEmergencyKind(row.kind)) {
+    // Only the level's name gives way: the words beside it keep their width.
+    setStyles(detail, { display: 'flex', 'white-space': 'pre' });
+    setStyles(level, { 'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis' });
     el.style.setProperty('grid-template-columns', 'auto minmax(0, 1fr) auto auto');
     el.append(symbolMark(row.kind, 4.6 * u));
   }
