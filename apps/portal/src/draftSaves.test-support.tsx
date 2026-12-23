@@ -2742,7 +2742,6 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
               map={wayfindingMap(1)}
               target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
               links={[]}
-              publishedPlaces={null}
               onClose={onClose}
               onPublished={() => undefined}
               onStale={() => undefined}

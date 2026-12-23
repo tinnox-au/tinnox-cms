@@ -191,7 +191,7 @@ test('an Admin publishes the first version again after a second one, and an Edit
     .getByTestId(/^wayfinding-version-[0-9a-f]{8}-/)
     .filter({ has: mine.getByText('Published', { exact: true }) });
   await published.getByTestId('wayfinding-version-menu').click();
-  await mine.getByRole('menuitem', { name: 'Download' }).click();
+  await mine.getByRole('menuitem', { name: 'Download map' }).click();
   const dialog = mine.getByTestId('wayfinding-export-dialog');
   await expect(dialog.getByTestId('wayfinding-export-hidden')).toBeVisible();
   const saved = async () => {

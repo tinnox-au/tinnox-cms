@@ -67,10 +67,7 @@ export function PublishEffects({
           tone="warn"
           title="Some Wayfinding apps stand at a place this version does not show"
         >
-          <p>
-            A push of these apps is refused until another place is chosen in them. Screens that show
-            them keep the map they have.
-          </p>
+          <p>A push of these apps is refused until another place is chosen in them.</p>
           <ul data-testid="wayfinding-publish-effect-apps">
             {effects.apps.map((app) => (
               <li key={app.id}>{app.name}</li>

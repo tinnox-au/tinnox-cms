@@ -1609,7 +1609,6 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: inventedPreview() }}
               links={[]}
-              publishedPlaces={null}
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -1622,6 +1621,13 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         dialog: 'PublishMapDialog',
         name: 'wayfinding publish dialog, an earlier version again and what it leaves without a place',
         serve: () => {
+          // What visitors see now has a loading dock.
+          const map = inventedMap();
+          const { features } = map['places'] as { features: { properties: object }[] };
+          const dock = structuredClone(features[0]!);
+          Object.assign(dock.properties, { ref: 'dock', name: 'Loading dock' });
+          features.push(dock);
+          vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(map);
           vi.mocked(api.listWayfindingApps).mockResolvedValue([
             wayfindingApp(5, { name: 'Loading dock screen', mapId: WID(101), hereRef: 'dock' }),
           ]);
@@ -1639,9 +1645,6 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
                 checked: inventedPreview(),
               }}
               links={[wayfindingLink(1, { label: 'Dock sign', startRef: 'dock' })]}
-              publishedPlaces={[
-                { ref: 'dock', name: 'Loading dock', level: 'Ground', levelRef: 'g', code: null },
-              ]}
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -1664,7 +1667,6 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: null }}
               links={[]}
-              publishedPlaces={null}
               onClose={noop}
               onPublished={noop}
               onStale={noop}

@@ -1826,6 +1826,15 @@ A use is one of the format's place kinds by its own name ("accessible toilet"), 
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 65c79c52, by reading, by fuzzing the parser and the match and by planting 32 faults in a copy. No Critical or High; two Mediums (a stray quotation mark that swallowed rows; a reference shortened by a spreadsheet) and four Lows, fixed. Unverified: files saved by a real Excel, Numbers or Google Sheets.
 
+**Where the parts of phase 5 meet.** Steps 5.1, 5.3, 5.4, 5.5 and 5.6 went in as one pull request, and four things changed where they met:
+
+- The publish dialog reads the published version once, for the places a publish makes public (5.1) and for those it takes away (5.3). Two reads could fail apart, and the dialog then said both that it knew what visitors see and that it did not.
+- The publish dialog says once, not three times, that screens keep their map until the next push.
+- A version's download is called "Download map", beside "Download places as CSV".
+- The editor and the list share one notice of the version limit (`VersionLimitNotice.tsx`).
+
+`apps/portal/src/lib/wayfindingTogether.test.ts` holds that the editor and the list make the same document of the same changes, that the history counts them alike, and that a map downloaded after such changes imports again as the same map. A version saved in the editor or from a list is still said to be "imported", as every version is.
+
 ### 14.45 Phase 5, step 5.5: emergency places first (2026-12-23)
 
 Sections 14.41 to 14.44 are kept for the other steps of phase 5. No migration, grant, residual, allow-list entry, `// shortcut:`, dependency, format or manifest change.

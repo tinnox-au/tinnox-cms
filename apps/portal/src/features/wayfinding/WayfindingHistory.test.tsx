@@ -210,7 +210,7 @@ describe('taking a version away', () => {
     expect(screen.getByTestId('wayfinding-version-publish-again').query()).toBeNull();
     await openMenu(screen, FIRST.id);
     await expect.element(screen.getByRole('menuitem', { name: 'What changed' })).toBeVisible();
-    await screen.getByRole('menuitem', { name: 'Download' }).click();
+    await screen.getByRole('menuitem', { name: 'Download map' }).click();
     await expect.element(screen.getByTestId('wayfinding-export-dialog')).toBeVisible();
     await expect.element(screen.getByTestId('wayfinding-export-submit')).toBeEnabled();
   });
@@ -254,6 +254,23 @@ describe('publishing an earlier version again', () => {
     await shows(effects.getByTestId('wayfinding-publish-effect-places'), 'Visitor kiosk');
     await shows(effects, SCREENS_KEEP_NOTE);
     await expect.element(effects).not.toMatchTextContent(/Gate s/);
+  });
+
+  it('compares with what visitors see now once, for the new places and for the lost ones', async () => {
+    // The page's own read of the published version fails; the dialog reads it again.
+    let reads = 0;
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) => {
+      if (version === FIRST.id) return Promise.resolve(firstMap());
+      reads += 1;
+      return reads === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(inventedMap());
+    });
+    const screen = await openMap('owner');
+    await expect.poll(() => reads).toBe(1);
+    const dialog = await openAgain(screen);
+    await shows(dialog, 'No place becomes public that visitors do not see now');
+    await shows(dialog.getByTestId('wayfinding-publish-relabelled'), 'Old gate');
+    await shows(dialog.getByTestId('wayfinding-publish-effect-places'), 'Visitor kiosk');
+    await expect.element(dialog).not.toMatchTextContent(/are not read/);
   });
 
   it('takes no confirmation before the apps are read, and says that it is reading them', async () => {

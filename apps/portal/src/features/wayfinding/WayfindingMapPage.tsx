@@ -373,7 +373,7 @@ export function WayfindingMapPage() {
                 setExporting(version);
               }}
             >
-              Download
+              Download map
             </MenuItem>
           </Menu>
         )}
@@ -663,7 +663,6 @@ export function WayfindingMapPage() {
         map={map}
         target={publishing}
         links={links}
-        publishedPlaces={publishedPlaces}
         onClose={() => {
           setPublishing(null);
         }}

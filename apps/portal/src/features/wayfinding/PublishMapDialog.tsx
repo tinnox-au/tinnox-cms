@@ -23,7 +23,6 @@ import {
   relabelled,
   roomsLeftPublic,
   type CheckedHere,
-  type PublicPlace,
 } from '../../lib/wayfinding.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
@@ -55,8 +54,6 @@ export interface PublishMapDialogProps {
   readonly target: PublishTarget | null;
   /** The map's links, to name those a refused publish lists by their label. */
   readonly links: readonly WayfindingLinkDto[];
-  /** The places visitors see now, or null while the page has not read them. */
-  readonly publishedPlaces: readonly PublicPlace[] | null;
   readonly onClose: () => void;
   readonly onPublished: (map: WayfindingMapDto) => void;
   /**
@@ -107,7 +104,6 @@ export function PublishMapDialog({
   map,
   target,
   links,
-  publishedPlaces,
   onClose,
   onPublished,
   onStale,
@@ -152,7 +148,8 @@ export function PublishMapDialog({
   // confirms only what they were shown (plan 6.2, T24).
   const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
   const checked = loaded.status === 'ready' ? loaded.data : null;
-  // What visitors see now, to name the places this publish makes public (T24).
+  // What visitors see now, read once here, for the places this publish makes public (T24) and for
+  // those it takes from them.
   const now = useCheckedVersion(map.id, version === null ? null : map.publishedVersionId, null);
   const compared = now.status !== 'loading';
   const known = now.status === 'ready' ? now.data : null;
@@ -241,7 +238,7 @@ export function PublishMapDialog({
       title={
         seenAt !== null ? `Publish an earlier version of ${map.name}?` : `Publish ${map.name}?`
       }
-      description="Check what visitors will see. Publishing changes no screen by itself."
+      description="Check what visitors will see, and what else changes."
       drafts={[form]}
       testId="wayfinding-publish-dialog"
       footer={
@@ -402,7 +399,7 @@ export function PublishMapDialog({
           <PublishEffects
             mapId={map.id}
             places={checked.preview.places}
-            publishedPlaces={map.publishedVersionId === null ? [] : publishedPlaces}
+            publishedPlaces={now.status === 'ready' ? (known?.preview.places ?? []) : null}
             links={links}
             apps={apps}
           />
