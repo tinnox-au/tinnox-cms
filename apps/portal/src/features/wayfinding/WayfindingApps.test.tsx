@@ -450,6 +450,34 @@ describe('deleting a Wayfinding app', () => {
     await shows(dialog, 'This Wayfinding app is used in a playlist.');
     await shows(dialog, 'Foyer loop');
   });
+
+  it('opens again without the refusal of the time before', async () => {
+    api.deleteWayfindingApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'app_in_use',
+        message: 'This Wayfinding app is used in a playlist. Remove it from the playlist first.',
+        fromApi: true,
+        details: [{ path: 'playlist', message: 'Foyer loop' }],
+      }),
+    );
+    const screen = await openList('editor');
+    const open = async () => {
+      await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+      await screen.getByRole('menuitem', { name: 'Delete' }).click();
+    };
+    await open();
+    const dialog = screen.getByTestId('wayfinding-app-delete-dialog');
+    await dialog.getByRole('button', { name: 'Delete Wayfinding app' }).click();
+    await shows(dialog, 'Foyer loop');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    // The app may have been taken out of the playlist since: the refusal was of that press.
+    await open();
+    await expect
+      .element(dialog.getByRole('button', { name: 'Delete Wayfinding app' }))
+      .toBeVisible();
+    expect(dialog.query()?.textContent).not.toContain('Foyer loop');
+  });
 });
 
 describe('the notice on a map’s page: screens given an older version', () => {

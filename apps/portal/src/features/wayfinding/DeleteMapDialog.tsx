@@ -1,6 +1,7 @@
 import type { WayfindingMapDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { api } from '../../api/index.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import { linkCount } from '../../lib/wayfinding.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
@@ -36,7 +37,11 @@ export function DeleteMapDialog({
   const [shown, setShown] = useState<WayfindingMapDto | null>(map);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  if (map !== null && map !== shown) {
+  // A new opening starts from the map it is for, with no failure of the time before.
+  const opening = useOpening(map !== null);
+  const [seen, setSeen] = useState(opening);
+  if (seen !== opening) {
+    setSeen(opening);
     setShown(map);
     setFailure(null);
     setBusy(false);
