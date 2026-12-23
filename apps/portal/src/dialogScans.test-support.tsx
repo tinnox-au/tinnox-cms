@@ -41,11 +41,13 @@ import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { DeleteWebPageDialog } from './features/webPages/DeleteWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
 import { AddWayfindingAppDialog } from './features/wayfinding/AddWayfindingAppDialog.tsx';
+import { CompareVersionDialog } from './features/wayfinding/CompareVersionDialog.tsx';
 import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
 import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
 import { DeleteMapDialog } from './features/wayfinding/DeleteMapDialog.tsx';
 import { DeleteWayfindingAppDialog } from './features/wayfinding/DeleteWayfindingAppDialog.tsx';
 import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
+import { ExportMapDialog } from './features/wayfinding/ExportMapDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { LinkCodeDialog } from './features/wayfinding/LinkCodeDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
@@ -146,7 +148,7 @@ export interface DialogScan {
 /** What a scan's `ready` can query: the page the dialog is rendered in. */
 export interface ScreenLocators {
   getByRole: (
-    role: 'dialog' | 'button' | 'heading' | 'textbox' | 'list' | 'checkbox',
+    role: 'dialog' | 'button' | 'heading' | 'textbox' | 'list' | 'checkbox' | 'radio',
     options?: { name?: string | RegExp },
   ) => Locator;
   getByText: (text: string | RegExp) => Locator;
@@ -1529,12 +1531,45 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       {
         dialog: 'PublishMapDialog',
         name: 'wayfinding publish dialog',
+        serve: () => {
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+        },
         element: () => (
           <Host>
             <PublishMapDialog
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: inventedPreview() }}
               links={[]}
+              publishedPlaces={null}
+              onClose={noop}
+              onPublished={noop}
+              onStale={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'PublishMapDialog',
+        name: 'wayfinding publish dialog, an earlier version again and what it leaves without a place',
+        serve: () => {
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([
+            wayfindingApp(5, { name: 'Loading dock screen', mapId: WID(101), hereRef: 'dock' }),
+          ]);
+        },
+        ready: (screen) => screen.getByText('Loading dock screen'),
+        element: () => (
+          <Host>
+            <PublishMapDialog
+              map={wayfindingMap(1, { publishedVersionId: WID(202) })}
+              target={{
+                version: wayfindingVersion(1, { status: 'earlier' }),
+                checked: inventedPreview(),
+              }}
+              links={[wayfindingLink(1, { label: 'Dock sign', startRef: 'dock' })]}
+              publishedPlaces={[
+                { ref: 'dock', name: 'Loading dock', level: 'Ground', levelRef: 'g', code: null },
+              ]}
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -1548,6 +1583,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         name: 'wayfinding publish dialog, preview read from the server',
         serve: () => {
           vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
         },
         ready: (screen) => screen.getByText('Left out as hidden'),
         element: () => (
@@ -1556,11 +1592,56 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: null }}
               links={[]}
+              publishedPlaces={null}
               onClose={noop}
               onPublished={noop}
               onStale={noop}
               onReread={noop}
             />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/CompareVersionDialog.tsx': {
+    scans: [
+      {
+        dialog: 'CompareVersionDialog',
+        name: 'wayfinding compare versions dialog',
+        serve: () => {
+          // By version, not by turn: StrictMode reads both twice.
+          vi.mocked(api.getWayfindingVersionDocument).mockImplementation((_map, version) => {
+            const map = inventedMap();
+            if (version === WID(201)) (map['paths'] as { features: unknown[] }).features.pop();
+            return Promise.resolve(map);
+          });
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-compare-lines'),
+        element: () => (
+          <Host>
+            <CompareVersionDialog
+              version={wayfindingVersion(1)}
+              published={wayfindingVersion(2, { status: 'published' })}
+              onClose={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/ExportMapDialog.tsx': {
+    scans: [
+      {
+        dialog: 'ExportMapDialog',
+        name: 'wayfinding download dialog, IMDF with its fields refused',
+        act: async (screen) => {
+          await screen.getByRole('radio', { name: 'IMDF' }).click();
+          await screen.getByTestId('wayfinding-export-submit').click();
+        },
+        ready: (screen) => screen.getByText('Choose the kind of venue.'),
+        element: () => (
+          <Host>
+            <ExportMapDialog map={wayfindingMap(1)} version={wayfindingVersion(1)} onClose={noop} />
           </Host>
         ),
       },

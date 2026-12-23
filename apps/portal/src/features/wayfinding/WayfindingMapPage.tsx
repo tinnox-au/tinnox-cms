@@ -17,6 +17,7 @@ import {
   MAP_NO_VERSIONS,
 } from '../../lib/guidance.ts';
 import { mediaLoadProblem } from '../../lib/mediaDetailState.ts';
+import { memberLabel } from '../../lib/users.ts';
 import {
   opensLabel,
   VERSION_STATUS_LABELS,
@@ -28,6 +29,8 @@ import { Page } from '../../shell/Page.tsx';
 import {
   ArrowLeft,
   CloudUpload,
+  Columns2,
+  Download,
   Ellipsis,
   MapPinned,
   Plus,
@@ -57,8 +60,10 @@ import {
   useToast,
   type DataTableColumn,
 } from '../../ui/index.ts';
+import { CompareVersionDialog } from './CompareVersionDialog.tsx';
 import { CreateLinkDialog } from './CreateLinkDialog.tsx';
 import { DeleteMapDialog } from './DeleteMapDialog.tsx';
+import { ExportMapDialog } from './ExportMapDialog.tsx';
 import { ImportMapDialog } from './ImportMapDialog.tsx';
 import { LinkCodeDialog } from './LinkCodeDialog.tsx';
 import { MapScreensNotice } from './MapScreensNotice.tsx';
@@ -66,11 +71,15 @@ import { MapDetailsDialog } from './MapDetailsDialog.tsx';
 import { PublishMapDialog, type PublishTarget } from './PublishMapDialog.tsx';
 import { RevokeLinkDialog } from './RevokeLinkDialog.tsx';
 import { useCheckedVersion } from './useCheckedVersion.ts';
+import { VersionWhen } from './VersionWhen.tsx';
 import { WithdrawMapDialog } from './WithdrawMapDialog.tsx';
 import './wayfinding.css';
 
 const BACK = { to: '/apps/wayfinding', label: 'Wayfinding' };
 const loadSites = (signal: AbortSignal) => api.listSites(signal);
+/** The organisation's people, removed ones too: who imported and published each version. */
+const loadPeople = async (signal: AbortSignal): Promise<ReadonlyMap<string, string>> =>
+  new Map((await api.listMemberNames(signal)).map((member) => [member.id, memberLabel(member)]));
 
 /** Everything the page shows of one map, read together. */
 interface MapView {
@@ -115,6 +124,9 @@ export function WayfindingMapPage() {
   const canLink = mayLink && on;
   const canRemove = useCan('map.write', 'remove');
   const canRevoke = useCan('map.link', 'remove');
+  // A version's document holds hidden features, so reading one is for map.write; a read, so also
+  // while read-only or switched off: an organisation can always see and take away what it has.
+  const canRead = useCan('map.write', 'look');
 
   const load = useCallback(
     async (signal: AbortSignal): Promise<MapView> => {
@@ -129,12 +141,15 @@ export function WayfindingMapPage() {
   );
   const { state, reload, setData } = useLoad(load);
   const sites = useLoad(loadSites);
+  const people = useLoad(loadPeople).state;
 
   // Kept in this tab's memory only, for the publish's preview: never stored, never in an address.
   const [checkedHere, setCheckedHere] = useState<ReadonlyMap<string, CheckedHere>>(new Map());
   const [editing, setEditing] = useState<WayfindingMapDto | null>(null);
   const [importing, setImporting] = useState<WayfindingMapDto | null>(null);
   const [publishing, setPublishing] = useState<PublishTarget | null>(null);
+  const [comparing, setComparing] = useState<WayfindingVersionDto | null>(null);
+  const [exporting, setExporting] = useState<WayfindingVersionDto | null>(null);
   const [withdrawing, setWithdrawing] = useState<WayfindingMapDto | null>(null);
   const [deleting, setDeleting] = useState<WayfindingMapDto | null>(null);
   const [makingLink, setMakingLink] = useState<WayfindingMapDto | null>(null);
@@ -241,6 +256,9 @@ export function WayfindingMapPage() {
         ? (sites.state.data.find((site: SiteDto) => site.id === map.siteId)?.name ?? '')
         : '';
 
+  const personName = (id: string | null): string | undefined =>
+    id === null || people.status !== 'ready' ? undefined : people.data.get(id);
+
   const versionColumns: readonly DataTableColumn<WayfindingVersionDto>[] = [
     {
       id: 'status',
@@ -261,19 +279,18 @@ export function WayfindingMapPage() {
       header: 'Imported',
       grow: true,
       cell: (version) => (
-        <time dateTime={version.importedAt}>{formatTimestamp(version.importedAt)}</time>
+        <VersionWhen at={version.importedAt} by={personName(version.importedBy)} />
       ),
     },
     {
       id: 'published',
       header: 'Published',
-      nowrap: true,
       priority: 3,
       cell: (version) =>
         version.publishedAt === null ? (
           <span className="tx-muted">Never</span>
         ) : (
-          <time dateTime={version.publishedAt}>{formatTimestamp(version.publishedAt)}</time>
+          <VersionWhen at={version.publishedAt} by={personName(version.publishedBy)} />
         ),
     },
     {
@@ -293,30 +310,66 @@ export function WayfindingMapPage() {
   ];
 
   const versionActions = (version: WayfindingVersionDto) => {
-    const publishable = version.status === 'draft' && canPublish;
-    const withdrawable = version.status === 'published' && canRemove;
-    if (!publishable && !withdrawable) return null;
-    return publishable ? (
-      <Button
-        size="sm"
-        onClick={() => {
-          setPublishing({ version, checked: checkedHere.get(version.id) ?? null });
-        }}
-        data-testid="wayfinding-version-publish"
-      >
-        Publish
-      </Button>
-    ) : (
-      <Button
-        size="sm"
-        icon={Undo2}
-        onClick={() => {
-          setWithdrawing(map);
-        }}
-        data-testid="wayfinding-version-withdraw"
-      >
-        Withdraw
-      </Button>
+    const again = version.status === 'earlier';
+    const comparable = published !== null && version.id !== published.id;
+    return (
+      <div className="tx-wf-version-actions">
+        {version.status !== 'published' && canPublish && (
+          <Button
+            size="sm"
+            onClick={() => {
+              setPublishing({ version, checked: checkedHere.get(version.id) ?? null });
+            }}
+            data-testid={again ? 'wayfinding-version-publish-again' : 'wayfinding-version-publish'}
+          >
+            {again ? 'Publish again' : 'Publish'}
+          </Button>
+        )}
+        {version.status === 'published' && canRemove && (
+          <Button
+            size="sm"
+            icon={Undo2}
+            onClick={() => {
+              setWithdrawing(map);
+            }}
+            data-testid="wayfinding-version-withdraw"
+          >
+            Withdraw
+          </Button>
+        )}
+        {canRead && (
+          <Menu
+            placement="bottom-end"
+            trigger={(props) => (
+              <IconButton
+                {...props}
+                icon={Ellipsis}
+                label={`Actions for the version imported ${formatTimestamp(version.importedAt)}`}
+                data-testid="wayfinding-version-menu"
+              />
+            )}
+          >
+            {comparable && (
+              <MenuItem
+                icon={Columns2}
+                onSelect={() => {
+                  setComparing(version);
+                }}
+              >
+                What changed
+              </MenuItem>
+            )}
+            <MenuItem
+              icon={Download}
+              onSelect={() => {
+                setExporting(version);
+              }}
+            >
+              Download
+            </MenuItem>
+          </Menu>
+        )}
+      </div>
     );
   };
 
@@ -515,7 +568,7 @@ export function WayfindingMapPage() {
                 columns={versionColumns}
                 rows={versions}
                 rowId={(version) => version.id}
-                rowActions={canPublish || canRemove ? versionActions : undefined}
+                rowActions={canPublish || canRemove || canRead ? versionActions : undefined}
                 rowTestId={(version) => `wayfinding-version-${version.id}`}
               />
             </>
@@ -593,6 +646,7 @@ export function WayfindingMapPage() {
         map={map}
         target={publishing}
         links={links}
+        publishedPlaces={publishedPlaces}
         onClose={() => {
           setPublishing(null);
         }}
@@ -601,6 +655,20 @@ export function WayfindingMapPage() {
         }}
         onStale={reloadAfterStale}
         onReread={reload}
+      />
+      <CompareVersionDialog
+        version={comparing}
+        published={published}
+        onClose={() => {
+          setComparing(null);
+        }}
+      />
+      <ExportMapDialog
+        map={map}
+        version={exporting}
+        onClose={() => {
+          setExporting(null);
+        }}
       />
       <WithdrawMapDialog
         map={withdrawing}

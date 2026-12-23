@@ -942,6 +942,28 @@ describe('the round trip: format 2 to IMDF and back', () => {
     const again = imported(asArchive(out)).draft;
     expect(again.areas.features).toEqual(draft.areas.features);
   });
+
+  it('an archive imported, exported and imported again is the same map, reference by reference', () => {
+    const { draft } = imported();
+    const line = [
+      pathV2(IMDF_ID.ground, [
+        [0, 5],
+        [40, 5],
+      ]),
+    ];
+    const document = completeImdfImport(draft, line);
+    if (!document.ok) throw new Error('not a document');
+    const again = imported(asArchive(exported(document.map, OPTIONS))).draft;
+    // R12: IMDF joins a door through an opening, which format 2 does not keep.
+    const connectors = draft.connectors.features.filter((c) => c.properties.kind !== 'entrance');
+    expect(connectors).toHaveLength(draft.connectors.features.length - 1);
+    // Links and Wayfinding apps name a place by its reference, so a business keeps its own.
+    expect(again).toEqual({ ...draft, connectors: { ...draft.connectors, features: connectors } });
+    // And from then on nothing changes any more.
+    const second = completeImdfImport(again, line);
+    if (!second.ok) throw new Error('not a document');
+    expect(imported(asArchive(exported(second.map, OPTIONS))).draft).toEqual(again);
+  });
 });
 
 describe('importImdf: hostile input', () => {

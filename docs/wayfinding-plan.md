@@ -1453,3 +1453,33 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 **Not verified.** Nothing here ran on a device.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and was checked by the directing session, by reading, at 79bbc35b: no finding.
+
+### 14.41 Phase 5, steps 5.3 and 5.4: a map's history, an earlier version published again, and the export (2026-12-23)
+
+**What existed.** The list of versions with its status, and a publish that refused every version published before (409 `already_published`). The database already allowed the rest: 0027 sets a version's publish columns once, and lets the map name any published version. So no migration and no grant.
+
+**Publishing an earlier version again.** The same route, key (`map.publish`), confirmation and `replacesVersionId`. The request says `again: true` (`WayfindingPublishRequestSchema`): without it, an earlier version is refused as before, so a page left open, or a request sent twice, cannot bring back a map somebody has withdrawn. The stored document goes through today's checker, and its public part is derived again. That must give the very bytes stored at the first publish, compared by SHA-256; if the rules have changed since, the answer is 409 `check_failed`, and the member downloads the version, imports it and publishes the new one. The version's row is not written; the map names it, and the audit row is the one every publish writes. A version is not copied, so its hash, its phones' cached copy and the players' files stay valid.
+
+**When and by whom.** The list says when each version was imported and last published, and by whom. The row holds the first publish only, so the last one is read from the audit trail (`wayfinding.publish`, success), and from the row when the trail no longer has it.
+
+**What changed.** `compareWayfindingMaps` (`packages/domain/src/wayfinding-difference.ts`) compares two documents by reference and counts, for each layer, what was added, removed, renamed, is now hidden or now public, and otherwise changed. A path may have no reference; one drawn another way then counts as one removed and one added, and the dialog says so. The portal reads both documents by the route that needs `map.write` and shows counts only, never a name, so a member without that key does not see the comparison.
+
+**What a publish says first.** For every publish, not only an earlier version's: the links that start at a place the version does not show (the publish is refused), the Wayfinding apps that stand at one (their next push is refused), the places visitors can find now and not on this version (ten named, the rest counted), and that screens keep their map until the next push.
+
+**The export.** Made in the browser from the document route that exists, so there is no new route and no file on the server. It needs `map.write`, works while the organisation is read-only or wayfinding is off (it is a read of what the customer owns), and the dialog says the file holds the hidden places and paths.
+
+| File | What it is | Imported again |
+|---|---|---|
+| GeoJSON | The stored document, byte for byte, in one file | The same map |
+| IMDF | A ZIP: `manifest.json` and one `<type>.geojson` for each type | The same map but for what the mapping table (R06 to R17) says IMDF cannot hold: paths, entrance connectors, some kinds of place |
+
+IMDF asks for a venue's category and address, which a map does not hold, so the dialog asks for them and puts them into the file only. The dialog then says how many places, paths and connectors were left out. The ZIP writer is the project's own (`apps/portal/src/lib/zip.ts`: stored, not compressed, held byte for byte against Python's `zipfile`), so there is no dependency. It refuses any name but `manifest.json`'s and `<type>.geojson`'s form, so no archive can leave its folder. The file's own name is the import's day and the first eight characters of the version's id: no text of the map is in it.
+
+**Two faults found and fixed.** Both were on `main`.
+
+- The publish dialog could show the places of the version opened before it while the next one was loading, or when its read failed, and let the member confirm it (`useCheckedVersion.ts`). It now shows nothing until the version's own document is read.
+- `exportImdf` gave a business a made id when its reference is a UUID, because its anchor had taken that id first. An imported archive exported and imported again then had other references for its shops and cafés, and links and Wayfinding apps name a place by its reference. The anchor and the address now take made ids, and the business keeps its own, as R16 says.
+
+**Tests.** The route: `apps/api/test/wayfinding-history.integration.test.ts`. The comparison and the round trips: `wayfinding-difference.test.ts`, `wayfinding-imdf.test.ts`, `wayfindingExport.test.ts`, `zip.test.ts`, `wayfindingHistory.test.ts`. The page and its dialogs: `WayfindingHistory.test.tsx`, `ExportMapDialog.test.tsx`, and the accessibility scans. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+**Not verified.** The IMDF file has not been opened in Mappedin or another tool, or in Apple's own validator. The GeoJSON file holds six layers in one object, which this product reads back; a general map tool needs them taken apart first, and the dialog says so.

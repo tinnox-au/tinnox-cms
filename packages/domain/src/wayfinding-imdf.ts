@@ -2859,10 +2859,11 @@ export function exportImdf(map: WayfindingMapV2, options: ImdfExportOptions): Im
       continue;
     }
     if (occupant !== undefined) {
-      const anchor = idOf('anchors', properties.ref);
+      // Made, always: the reference is the occupant's id, which the import reads back (R08).
+      const anchor = idOf('anchors', properties.ref, true);
       let addressId: string | null = null;
       if (properties.code !== null) {
-        addressId = idOf('addresses', properties.ref);
+        addressId = idOf('addresses', properties.ref, true);
         add('address', {
           id: addressId,
           geometry: null,

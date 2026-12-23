@@ -518,12 +518,17 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'The details dialog for a reader who may not change the public title: the same write, scanned in its states as "wayfinding map details dialog".',
   'wayfinding import dialog, faults listed':
     'The browser’s faults, before any write: the import is scanned in its states as "wayfinding import dialog".',
+  'wayfinding publish dialog, an earlier version again and what it leaves without a place':
+    'The same publish, of an earlier version: scanned in its states as "wayfinding publish dialog".',
   'wayfinding publish dialog, preview read from the server':
     'The same publish, its preview read from the server: scanned in its states as "wayfinding publish dialog".',
   'add wayfinding app dialog, with the preview drawn':
     'The same add, with the map and the place chosen and the preview drawn: scanned in its states as "add wayfinding app dialog".',
   'edit wayfinding app dialog, the map no longer published':
     'The edit dialog of an app whose map was withdrawn or deleted, before any write: the same write is scanned in its states as "edit wayfinding app dialog".',
+  'wayfinding compare versions dialog': 'Counts what changed between two versions; no write.',
+  'wayfinding download dialog, IMDF with its fields refused':
+    'Makes a file in the browser from a version it reads; no write.',
   'wayfinding link code dialog': 'Shows a link’s address and code, and prints; no write.',
   'wayfinding link code dialog, no map host': 'Says there is no map host here; no write.',
   'form dialog':

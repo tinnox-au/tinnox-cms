@@ -1,0 +1,272 @@
+/**
+ * A map's history on its page (CMS-155, step 5.3; docs/wayfinding-plan.md section 14.41): who
+ * imported and published each version, what changed against the published one, and publishing an
+ * earlier version again. The first publish is in WayfindingPages.test.tsx.
+ */
+import type { Role, WayfindingMapDto } from '@tinnox/contracts';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Locator } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor } from '../../session/session.test-support.tsx';
+import { ToastProvider } from '../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
+import { WayfindingMapPage } from './WayfindingMapPage.tsx';
+import {
+  inventedMap,
+  wayfindingLink,
+  wayfindingMap,
+  wayfindingVersion,
+  WID,
+} from './wayfinding.test-support.ts';
+
+const api = vi.hoisted(() => ({
+  listSites: vi.fn(),
+  getWayfindingMap: vi.fn(),
+  getWayfindingVersionDocument: vi.fn(),
+  listWayfindingVersions: vi.fn(),
+  listWayfindingLinks: vi.fn(),
+  publishWayfindingMap: vi.fn(),
+  listWayfindingApps: vi.fn(),
+  getWayfindingMapScreens: vi.fn(),
+  listMemberNames: vi.fn(),
+}));
+vi.mock('../../api/index.ts', () => ({ api }));
+vi.mock('../../shell/Page.tsx', () => ({
+  Page: ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
+    <main>
+      <h1>{title}</h1>
+      {children}
+    </main>
+  ),
+}));
+
+const FIRST = wayfindingVersion(1, {
+  status: 'earlier',
+  importedAt: '2026-12-17T01:00:00.000Z',
+  importedBy: WID(1),
+  publishedAt: '2026-12-17T02:00:00.000Z',
+  publishedBy: WID(2),
+  publishConfirmation: 'public_and_safe_1',
+  publicSha256: 'cd'.repeat(32),
+  publicBytes: 900,
+});
+const NOW = { ...FIRST, id: WID(202), status: 'published' as const, importedBy: WID(9) };
+const DRAFT = wayfindingVersion(3);
+const MAP: WayfindingMapDto = wayfindingMap(1, {
+  publishedVersionId: NOW.id,
+  versionCount: 3,
+  activeLinkCount: 1,
+});
+
+/** The first version: the published one without its kiosk, and with its gate renamed. */
+function firstMap(): Record<string, unknown> {
+  const map = inventedMap();
+  const places = map['places'] as { features: { properties: Record<string, unknown> }[] };
+  places.features[0]!.properties['name'] = 'Old gate';
+  places.features.splice(1, 1);
+  return map;
+}
+
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
+const openMap = (role: Role, on = true) =>
+  render(
+    <AuthenticatedProvider
+      session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
+    >
+      <ToastProvider>
+        <PushContext value={PUSH}>
+          <MemoryRouter initialEntries={[`/apps/wayfinding/${MAP.id}`]}>
+            <Routes>
+              <Route path="/apps/wayfinding/:id" element={<WayfindingMapPage />} />
+            </Routes>
+          </MemoryRouter>
+        </PushContext>
+      </ToastProvider>
+    </AuthenticatedProvider>,
+  );
+
+const shows = async (locator: Locator, text: string) => {
+  await expect.poll(() => locator.query()?.textContent ?? '').toContain(text);
+};
+
+beforeEach(() => {
+  api.listSites.mockResolvedValue([]);
+  api.getWayfindingMap.mockResolvedValue(MAP);
+  api.listWayfindingVersions.mockResolvedValue([DRAFT, NOW, FIRST]);
+  api.listWayfindingLinks.mockResolvedValue([]);
+  api.listWayfindingApps.mockResolvedValue([]);
+  api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
+  api.listMemberNames.mockResolvedValue([
+    { id: WID(1), displayName: 'Dana Lee', removed: false, renamedAt: null },
+    { id: WID(2), displayName: null, removed: true, renamedAt: null },
+  ]);
+  api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) =>
+    Promise.resolve(version === FIRST.id ? firstMap() : inventedMap()),
+  );
+});
+afterEach(() => {
+  vi.resetAllMocks();
+});
+
+type Screen = Awaited<ReturnType<typeof openMap>>;
+const row = (screen: Screen, id: string) => screen.getByTestId(`wayfinding-version-${id}`);
+
+async function openMenu(screen: Screen, id: string): Promise<void> {
+  await row(screen, id).getByTestId('wayfinding-version-menu').click();
+}
+
+describe('the list of versions', () => {
+  it('says who imported and who last published each version, and leaves out a person it cannot name', async () => {
+    const screen = await openMap('viewer');
+    await shows(row(screen, FIRST.id), 'by Dana Lee');
+    // A member TINNOX has not named yet, by their reference.
+    await shows(row(screen, FIRST.id), 'by Unnamed person 00000002');
+    await shows(row(screen, NOW.id), 'by Unnamed person 00000002');
+    expect(row(screen, NOW.id).element().textContent).not.toContain('Dana');
+    // A Viewer may not read a document, so nothing of a version is offered to them.
+    expect(screen.getByTestId('wayfinding-version-menu').query()).toBeNull();
+    expect(api.getWayfindingVersionDocument).not.toHaveBeenCalled();
+  });
+
+  it('shows the dates alone when the names cannot be read', async () => {
+    api.listMemberNames.mockRejectedValue(new Error('offline'));
+    const screen = await openMap('viewer');
+    await expect.element(row(screen, FIRST.id)).toBeVisible();
+    expect(row(screen, FIRST.id).element().textContent).not.toContain(' by ');
+  });
+
+  it('offers “Publish again” to an Admin on an earlier version, and not to an Editor', async () => {
+    const editor = await openMap('editor');
+    await expect.element(row(editor, FIRST.id)).toBeVisible();
+    expect(editor.getByTestId('wayfinding-version-publish-again').query()).toBeNull();
+    await editor.unmount();
+    const admin = await openMap('admin');
+    await expect
+      .element(row(admin, FIRST.id).getByTestId('wayfinding-version-publish-again'))
+      .toHaveTextContent('Publish again');
+    expect(admin.getByTestId('wayfinding-version-publish-again').elements()).toHaveLength(1);
+  });
+});
+
+describe('what changed', () => {
+  it('counts what a version has that the published one has not, and names nothing of the map', async () => {
+    const screen = await openMap('editor');
+    await openMenu(screen, FIRST.id);
+    await screen.getByRole('menuitem', { name: 'What changed' }).click();
+    const dialog = screen.getByTestId('wayfinding-compare-dialog');
+    await shows(dialog.getByTestId('wayfinding-compare-lines'), 'Places');
+    await shows(dialog.getByTestId('wayfinding-compare-lines'), '1 removed, 1 renamed');
+    await expect.element(dialog).not.toMatchTextContent(/gate|kiosk|plant/i);
+  });
+
+  it('says so when the two are the same map', async () => {
+    const screen = await openMap('editor');
+    await openMenu(screen, DRAFT.id);
+    await screen.getByRole('menuitem', { name: 'What changed' }).click();
+    await shows(
+      screen.getByTestId('wayfinding-compare-dialog'),
+      'This version and the published one hold the same map.',
+    );
+  });
+
+  it('is not offered for the published version, or while nothing is published', async () => {
+    const screen = await openMap('editor');
+    await openMenu(screen, NOW.id);
+    expect(screen.getByRole('menuitem', { name: 'What changed' }).query()).toBeNull();
+    await screen.unmount();
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: null });
+    api.listWayfindingVersions.mockResolvedValue([{ ...NOW, status: 'earlier' }, FIRST]);
+    const withdrawn = await openMap('editor');
+    await openMenu(withdrawn, FIRST.id);
+    expect(withdrawn.getByRole('menuitem', { name: 'What changed' }).query()).toBeNull();
+  });
+});
+
+describe('publishing an earlier version again', () => {
+  const openAgain = async (screen: Screen) => {
+    await row(screen, FIRST.id).getByTestId('wayfinding-version-publish-again').click();
+    return screen.getByTestId('wayfinding-publish-dialog');
+  };
+
+  it('goes through the publish dialog and its confirmation, and says it is again', async () => {
+    api.publishWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: FIRST.id });
+    const screen = await openMap('owner');
+    const dialog = await openAgain(screen);
+    await shows(dialog, `Publish an earlier version of ${MAP.name}?`);
+    await shows(dialog.getByTestId('wayfinding-publish-places'), 'Old gate');
+    await dialog.getByTestId('wayfinding-publish-confirm').click();
+    await dialog.getByTestId('wayfinding-publish-submit').click();
+    expect(api.publishWayfindingMap).toHaveBeenCalledWith(MAP.id, {
+      versionId: FIRST.id,
+      replacesVersionId: NOW.id,
+      confirmation: 'public_and_safe_1',
+      again: true,
+    });
+  });
+
+  it('says first what it means for links, Wayfinding apps, shared places and screens', async () => {
+    api.listWayfindingLinks.mockResolvedValue([
+      wayfindingLink(1, { label: 'Kiosk sign', startRef: 'kiosk' }),
+      wayfindingLink(2, { label: 'Gate sign', startRef: 'front-gate' }),
+    ]);
+    api.listWayfindingApps.mockResolvedValue([
+      wayfindingApp(1, { name: 'Kiosk screen', mapId: MAP.id, hereRef: 'kiosk' }),
+      wayfindingApp(2, { name: 'Gate screen', mapId: MAP.id, hereRef: 'front-gate' }),
+    ]);
+    const screen = await openMap('owner');
+    const effects = (await openAgain(screen)).getByTestId('wayfinding-publish-effects');
+    await shows(effects.getByTestId('wayfinding-publish-effect-links'), 'Kiosk sign');
+    await shows(effects.getByTestId('wayfinding-publish-effect-apps'), 'Kiosk screen');
+    await shows(effects.getByTestId('wayfinding-publish-effect-places'), 'Visitor kiosk');
+    await shows(effects, SCREENS_KEEP_NOTE);
+    await expect.element(effects).not.toMatchTextContent(/Gate s/);
+  });
+
+  it('says that it does not know when the apps cannot be read', async () => {
+    api.listWayfindingApps.mockRejectedValue(new Error('offline'));
+    const screen = await openMap('owner');
+    await shows(
+      (await openAgain(screen)).getByTestId('wayfinding-publish-effects'),
+      'The Wayfinding apps of this map could not be read',
+    );
+  });
+
+  it('never confirms a version on what another version shows', async () => {
+    const screen = await openMap('owner');
+    // The draft's preview is read and shown, and the dialog closed.
+    await row(screen, DRAFT.id).getByTestId('wayfinding-version-publish').click();
+    const dialog = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(dialog.getByTestId('wayfinding-publish-places'), 'Visitor kiosk');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    // The earlier version's document is still on its way, then cannot be read.
+    let fail: (reason: Error) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    await openAgain(screen);
+    await shows(dialog, 'Reading what visitors will see…');
+    expect(dialog.getByTestId('wayfinding-publish-places').query()).toBeNull();
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+    fail(new Error('offline'));
+    await shows(dialog, 'What visitors will see could not be read');
+    expect(dialog.getByTestId('wayfinding-publish-places').query()).toBeNull();
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+  });
+});

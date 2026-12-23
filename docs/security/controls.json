@@ -3327,7 +3327,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
       "acceptedOn": "2026-12-20",
-      "source": "apps/api/src/routes/wayfinding.ts:1054",
+      "source": "apps/api/src/routes/wayfinding.ts:1112",
       "controls": [
         "B27.2"
       ],
