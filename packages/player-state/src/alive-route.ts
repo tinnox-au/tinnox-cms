@@ -52,19 +52,44 @@ export type AliveIdleReason = (typeof ALIVE_IDLE_REASONS)[number];
 export const ALIVE_SEQUENCE_MAX = 999_999_999_999_999;
 
 /**
- * A report. Two fields are optional, so a page of an older build still reports
+ * What the page of a touch image says of itself (CMS-118; docs/wayfinding-kiosk-design.md 8.11):
+ * facts of the browser, side by side, and no judgement of whether the page is in front, since
+ * which of them changes when something covers the page is not known yet (line 20 of the note's
+ * escape list). The supervisor's watchdog acts on those in its IN_FRONT_SIGNALS, which is empty
+ * until then. Read when a report is sent and at no touch. The kind of the last pointer is left out:
+ * it would say that somebody had touched the screen. `focused` very probably says so too, once for
+ * each start of the browser, and goes before a pilot (docs/wayfinding-plan.md, 14.39).
+ */
+export const AlivePageSchema = z
+  .object({
+    /** `document.visibilityState` is `visible`. */
+    visible: z.boolean(),
+    /** `document.hasFocus()`. */
+    focused: z.boolean(),
+    /** `navigator.maxTouchPoints`. */
+    touchPoints: z.number().int().min(0).max(1000),
+  })
+  .strict();
+export type AlivePage = z.infer<typeof AlivePageSchema>;
+
+/**
+ * A report. Three fields are optional, so a page of an older build still reports
  * (docs/linux-player-update-design.md, section 7.1):
  * - `sequence`: the release the page's bundle belongs to (the meta element of its index.html). A
  *   supervisor that knows its own release's sequence answers a report with another one, or with
  *   none, 409, and neither its watchdog nor an update's trial counts it;
  * - `reason`: why an `idle` page shows nothing, for the trial's table of healthy states. Only
- *   with `idle`.
+ *   with `idle`;
+ * - `page`: from a touch image only. A supervisor of an older release refuses a report that has
+ *   it (400), and the page then leaves it out (device-platform.ts). The first report of a load has
+ *   none, and the watchdog takes a report without it for a new load.
  */
 export const AliveRequestSchema = z
   .object({
     state: z.enum(ALIVE_STATES),
     sequence: z.number().int().min(1).max(ALIVE_SEQUENCE_MAX).optional(),
     reason: z.enum(ALIVE_IDLE_REASONS).optional(),
+    page: AlivePageSchema.optional(),
   })
   .strict()
   .refine((report) => report.reason === undefined || report.state === 'idle', {
@@ -88,7 +113,16 @@ export const AliveRecordSchema = z
   .strict();
 export type AliveRecord = z.infer<typeof AliveRecordSchema>;
 
+/** What the page last said of itself, and when, by the supervisor's wall clock. */
+export const AlivePageRecordSchema = AlivePageSchema.extend({ at: z.iso.datetime() }).strict();
+export type AlivePageRecord = z.infer<typeof AlivePageRecordSchema>;
+
 export const HealthResponseSchema = z
-  .object({ status: z.literal('ok'), alive: AliveRecordSchema.nullable() })
+  .object({
+    status: z.literal('ok'),
+    alive: AliveRecordSchema.nullable(),
+    /** Absent until a page has said it: always, on an image without touch. */
+    page: AlivePageRecordSchema.optional(),
+  })
   .strict();
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;

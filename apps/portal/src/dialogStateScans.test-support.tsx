@@ -380,6 +380,11 @@ const WRITES: readonly Write[] = [
     send: inOrder(fill(NAME, 'Lift lobby'), click('Save Wayfinding app')),
   },
   {
+    scan: 'edit wayfinding app dialog, with touch on, no link and a small panel',
+    endpoint: 'patchWayfindingApp',
+    send: inOrder(fill(NAME, 'Lift kiosk'), click('Save Wayfinding app')),
+  },
+  {
     scan: 'delete wayfinding app dialog',
     endpoint: 'deleteWayfindingApp',
     send: click('Delete Wayfinding app'),

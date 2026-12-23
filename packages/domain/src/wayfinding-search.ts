@@ -1,0 +1,91 @@
+// The search over a map's places, shared by the phone page and the kiosk so that the two cannot
+// find different places for the same words (docs/wayfinding-kiosk-design.md section 4.3; plan
+// record 14.21, choice 1). It reads the places it is given and asks nothing of anyone.
+
+/** What the search reads of a place. */
+export interface WayfindingSearchable {
+  readonly ref: string;
+  readonly name: string;
+  readonly code: string | null;
+}
+
+/** "Dock 2" before "Dock 10", capitals and accents ignored. */
+export const wayfindingByName = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base' });
+
+/** Letters and digits only, lower case, no accents, one space between words. */
+export function normaliseWayfindingSearch(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** The most places a search lists at once. */
+export const WAYFINDING_SEARCH_LIMIT = 30;
+
+export interface WayfindingSearchResult<P> {
+  readonly matches: readonly P[];
+  /** How many places matched, which may be more than are listed. */
+  readonly total: number;
+}
+
+const joinedUp = (normal: string): string => normal.replaceAll(' ', '');
+
+/**
+ * A search over `places`, whose names are made ready once here. It gives the places whose name or
+ * code contains every word of the query (capitals, accents and punctuation ignored), best matches
+ * first, then by name. An empty query matches nothing.
+ *
+ * With `joined` (the kiosk, whose keyboard has no punctuation) a place also matches when the
+ * query with its spaces taken out is found in its name or its code with everything but letters
+ * and digits taken out: "314" finds "3.14". Such a match comes after every other, unless it is
+ * the whole name or code, which ranks as an exact one.
+ */
+export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
+  places: readonly P[],
+  options: { readonly joined?: boolean } = {},
+): (query: string, limit?: number) => WayfindingSearchResult<P> {
+  const ready = places.map((place) => {
+    const name = normaliseWayfindingSearch(place.name);
+    const code = place.code === null ? '' : normaliseWayfindingSearch(place.code);
+    return { place, name, code, joined: options.joined === true ? [name, code].map(joinedUp) : [] };
+  });
+
+  /** 0 is the best match; null is none. */
+  const score = (
+    { name, code, joined }: (typeof ready)[number],
+    query: string,
+    words: readonly string[],
+  ): number | null => {
+    const together = joinedUp(query);
+    if (joined.includes(together)) return 0;
+    const haystack = `${name} ${code}`;
+    if (!words.every((word) => haystack.includes(word))) {
+      return joined.some((text) => text.includes(together)) ? 4 : null;
+    }
+    if (code !== '' && code === query) return 0;
+    if (name === query) return 0;
+    if (name.startsWith(query)) return 1;
+    if (name.split(' ').some((part) => part.startsWith(words[0] ?? ''))) return 2;
+    return 3;
+  };
+
+  return (query, limit = WAYFINDING_SEARCH_LIMIT) => {
+    const normal = normaliseWayfindingSearch(query);
+    if (normal === '') return { matches: [], total: 0 };
+    const words = normal.split(' ');
+    const scored = ready.flatMap((entry) => {
+      const value = score(entry, normal, words);
+      return value === null ? [] : [{ place: entry.place, value }];
+    });
+    scored.sort(
+      (a, b) =>
+        a.value - b.value ||
+        wayfindingByName.compare(a.place.name, b.place.name) ||
+        wayfindingByName.compare(a.place.ref, b.place.ref),
+    );
+    return { matches: scored.slice(0, limit).map((entry) => entry.place), total: scored.length };
+  };
+}

@@ -32,6 +32,11 @@ export interface WebFeatures {
   readonly window: boolean;
   /** Frames may be shown: always in a Chrome tab; on the device, an image with `web-frame-1`. */
   readonly frame: boolean;
+  /**
+   * A map may take a visitor's touches (CMS-118): the device's image has `touch-1`. A Chrome tab
+   * has no such test, so true. Null while the device has not answered, which is never a yes.
+   */
+  readonly touch: boolean | null;
 }
 
 /** Where a web item is to play. */
@@ -48,7 +53,10 @@ export interface WebPlace {
  * content rectangle; everything else is a frame where frames may be shown; a device whose image
  * has neither feature shows no page at all.
  */
-export function chooseWebMode(features: WebFeatures, place: WebPlace): WebMode {
+export function chooseWebMode(
+  features: Pick<WebFeatures, 'window' | 'frame'>,
+  place: WebPlace,
+): WebMode {
   const fullScreen = !place.inLayout && place.contentRect === null && place.rotation === 0;
   if (features.window && fullScreen) return 'window';
   return features.frame ? 'frame' : 'none';

@@ -59,7 +59,11 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
-import { MAPS_IN_TWO_ZONES, wayfindingZoneCount } from '../../lib/wayfindingApps.ts';
+import {
+  MAPS_IN_TWO_ZONES,
+  touchWithWebNote,
+  wayfindingZoneCount,
+} from '../../lib/wayfindingApps.ts';
 import {
   WEB_PAGE_IN_ZONE_NOTE,
   WEB_PAGES_IN_TWO_ZONES,
@@ -255,6 +259,10 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const mapZoneCount = useMemo(
     () => wayfindingZoneCount(draft.zones, playlists),
     [draft, playlists],
+  );
+  const touchWithWeb = touchWithWebNote(
+    'layout',
+    playlists.filter((one) => draft.zones.some((zone) => zone.playlistId === one.id)),
   );
   const videoZones = videoZoneCount(draft.zones, playlists);
   const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
@@ -865,6 +873,13 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                 <div data-testid="layout-map-zones">
                   <Banner tone="warn" live="polite">
                     {MAPS_IN_TWO_ZONES}
+                  </Banner>
+                </div>
+              )}
+              {touchWithWeb !== null && (
+                <div data-testid="layout-touch-web">
+                  <Banner tone="warn" live="polite">
+                    {touchWithWeb}
                   </Banner>
                 </div>
               )}

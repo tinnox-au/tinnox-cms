@@ -73,7 +73,11 @@ export const browserPlatform: PlayerPlatform = {
   manifestVersion: PLAYER_MANIFEST_VERSION,
   // A Chrome tab has no second browser: a web page is always a frame of this page
   // (docs/portal-v2/stage-c-web-pages.md, section 3).
-  web: { window: null, features: () => Promise.resolve({ window: false, frame: true }) },
+  web: {
+    window: null,
+    features: () => Promise.resolve({ window: false, frame: true, touch: true }),
+  },
+  device: false,
   start: () => {
     void registerShellWorker(IS_PRODUCTION_BUILD);
   },

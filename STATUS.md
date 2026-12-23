@@ -600,6 +600,7 @@ from: CMS-112
 
 **Notes**
 - 23 Dec: Step 4.1: the touch kiosk's design note is written and open for review in pull request 283; nine open points (K1 to K9) wait for Michael, and K2 is needed before release 0.10.0 is built.
+- 23 Dec: Kiosk software merged (PR 296, holds 289 to 295). Left: the test on a real touch panel (4.5), flags and restart after it (4.6), the pilot (4.8). Five risks must be settled before a customer site: plan 14.38.
 
 ### CMS-119
 
