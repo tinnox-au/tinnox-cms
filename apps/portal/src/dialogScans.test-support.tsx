@@ -106,7 +106,7 @@ import type { AuditNames } from './lib/auditView.ts';
 import { NO_APP_ERRORS } from './lib/apps.ts';
 import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
 import { app, ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
-import { storedMap } from './lib/placeList.ts';
+import { checkForEditing } from './lib/wayfinding.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
@@ -1535,7 +1535,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PlaceListDialog
               map={wayfindingMap(1)}
-              base={{ checked: storedMap(inventedMap()), versionsSeen: 1 }}
+              base={{ checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 }}
               onClose={noop}
               onSaved={noop}
               onReread={noop}
@@ -1550,7 +1550,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PlaceListDialog
               map={wayfindingMap(1)}
-              base={{ checked: storedMap(inventedMap()), versionsSeen: 1 }}
+              base={{ checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 }}
               onClose={noop}
               onSaved={noop}
               onReread={noop}

@@ -3,8 +3,9 @@ import { writeWayfindingPlaceList } from '@tinnox/domain';
 import { useEffect, useRef, useState } from 'react';
 import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import { PLACE_LIST_FILE_NAME, storedMap, versionToChange } from '../../lib/placeList.ts';
-import type { CheckedHere } from '../../lib/wayfinding.ts';
+import { PLACE_LIST_FILE_NAME } from '../../lib/placeList.ts';
+import { checkForEditing, type CheckedHere } from '../../lib/wayfinding.ts';
+import { startingVersions } from '../../lib/wayfindingPlaces.ts';
 import { Button, Card, CardHeader, ErrorNotice } from '../../ui/index.ts';
 import { CloudUpload, Download } from '../../ui/icons.ts';
 import { saveCsv } from '../reports/saveCsv.ts';
@@ -13,7 +14,7 @@ import './wayfinding.css';
 
 export interface PlaceListCardProps {
   readonly map: WayfindingMapDto;
-  /** Every version of the map; nothing is shown for a map with none. A change starts from `versionToChange` of them. */
+  /** Every version of the map; nothing is shown for a map with none. A change starts from `startingVersions` of them. */
   readonly versions: readonly WayfindingVersionDto[];
   readonly onSaved: (version: WayfindingVersionDto, checked: CheckedHere) => void;
   readonly onReread: () => void;
@@ -25,7 +26,7 @@ export interface PlaceListCardProps {
  * pressed: it can be large, and it holds hidden places, which is why only `map.write` reads it.
  */
 export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCardProps) {
-  const version = versionToChange(versions);
+  const version = startingVersions(versions).start;
   const [busy, setBusy] = useState<'update' | 'download' | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [base, setBase] = useState<PlaceListBase | null>(null);
@@ -44,7 +45,7 @@ export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCar
     setBusy(what);
     setFailure(null);
     try {
-      const checked = storedMap(
+      const { checked } = checkForEditing(
         await api.getWayfindingVersionDocument(map.id, version.id, controller.signal),
       );
       if (controller.signal.aborted) return;

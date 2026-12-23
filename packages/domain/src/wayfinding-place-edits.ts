@@ -271,3 +271,30 @@ export function applyWayfindingPlaceEdits(
     refusals: refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last)),
   };
 }
+
+/** Metres east and north of a map's centre: what a picture of the map draws in. */
+export interface WayfindingMapPoint {
+  readonly eastM: number;
+  readonly northM: number;
+}
+
+/**
+ * The metres the checker measures `map` in, both ways, so a picture and a place moved on it agree
+ * with the refusals above. A coordinate comes back rounded as the map stores it.
+ */
+export function wayfindingMapMetres(map: CheckedWayfindingMap['map']): {
+  readonly pointOf: (coordinate: DeepReadonly<WayfindingCoordinate>) => WayfindingMapPoint;
+  readonly coordinateOf: (point: WayfindingMapPoint) => WayfindingCoordinate;
+} {
+  const frame = localFrame(wayfindingMapCentre(map));
+  return {
+    pointOf: ([lon, lat]) => {
+      const { x, y } = toMetres(frame, lon, lat);
+      return { eastM: x, northM: y };
+    },
+    coordinateOf: ({ eastM, northM }) => [
+      roundCoordinate(frame.origin.lon + eastM / frame.metresPerLon),
+      roundCoordinate(frame.origin.lat + northM / frame.metresPerLat),
+    ],
+  };
+}

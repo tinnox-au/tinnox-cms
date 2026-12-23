@@ -1,0 +1,437 @@
+import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
+import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
+import { useCallback, useMemo, useRef, useState, type PointerEvent } from 'react';
+import type { PlaceRow } from '../../lib/wayfindingPlaces.ts';
+import { Button, cx, IconButton } from '../../ui/index.ts';
+import { Minus, Plus } from '../../ui/icons.ts';
+import './places.css';
+
+/** Metres right (`x`) and down (`y`) of the map's centre: the picture's own units. */
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface PlacePictureProps {
+  readonly map: CheckedWayfindingMap['map'];
+  readonly levelRef: string;
+  /** Every place as the draft leaves it. */
+  readonly rows: readonly PlaceRow[];
+  readonly selectedRef: string | null;
+  /** The places the draft changes, by key. */
+  readonly changed: ReadonlySet<string>;
+  /** Nothing may be moved now (a save is on its way): a press then only selects or scrolls. */
+  readonly locked: boolean;
+  readonly onSelect: (ref: string) => void;
+  /** The place was let go here. The caller keeps the move or says why not. */
+  readonly onMove: (ref: string, to: WayfindingCoordinate) => void;
+}
+
+/** Movement under this many CSS px is a click. */
+const THRESHOLD_PX = 3;
+/** How near a press must be to a place to mean it, in CSS px. */
+const HIT_PX = 16;
+/** A place moves in steps of this many metres: finer than a door, coarser than a hand's shake. */
+const STEP_M = 0.1;
+const ZOOMS = [1, 2, 4, 8, 16] as const;
+/** With more places than this in the picture only the selected one is named: zoom in for the rest. */
+const NAMES_UP_TO = 200;
+/** About how wide a letter and how high a line of a name is, in CSS px. */
+const LETTER_PX = 6.8;
+const LINE_PX = 14;
+
+interface Press {
+  readonly pointerId: number;
+  /** The place pressed, or null for the ground. */
+  readonly place: PlaceRow | null;
+  /** The press moves the place, or the picture; a touch elsewhere only taps. */
+  readonly drags: boolean;
+  readonly client: Point;
+  readonly at: Point;
+  readonly centre: Point;
+  moved: boolean;
+}
+
+const steps = (metres: number): number => Math.round(metres / STEP_M) * STEP_M;
+
+/** The size the picture is drawn at in CSS px: marks keep their size when it zooms. */
+function useSize() {
+  const [size, setSize] = useState({ width: 640, height: 440 });
+  const measure = useCallback((element: SVGSVGElement | null) => {
+    if (element === null) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width = 0, height = 0 } = entry?.contentRect ?? {};
+      if (width > 0 && height > 0) setSize({ width, height });
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return { size, measure };
+}
+
+/**
+ * On which side of its mark each name goes, in order: the right, else the left, else nowhere,
+ * so no name covers another, a mark, or the edge of the picture. All in CSS px.
+ */
+function placeNames(
+  places: readonly { readonly ref: string; readonly name: string; readonly at: Point }[],
+  width: number,
+): ReadonlyMap<string, 'start' | 'end'> {
+  const taken: { left: number; right: number; y: number; ref: string }[] = places.map(
+    ({ ref, at }) => ({ ref, left: at.x - 8, right: at.x + 8, y: at.y }),
+  );
+  const sides = new Map<string, 'start' | 'end'>();
+  for (const { ref, name, at } of places) {
+    const long = name.length * LETTER_PX;
+    for (const side of ['start', 'end'] as const) {
+      const left = side === 'start' ? at.x + 10 : at.x - 10 - long;
+      const right = left + long;
+      const free =
+        left >= 0 &&
+        right <= width &&
+        taken.every(
+          (other) =>
+            other.ref === ref ||
+            other.right < left ||
+            other.left > right ||
+            Math.abs(other.y - at.y) >= LINE_PX,
+        );
+      if (!free) continue;
+      sides.set(ref, side);
+      taken.push({ ref: '', left, right, y: at.y });
+      break;
+    }
+  }
+  return sides;
+}
+
+/**
+ * One level of a map being edited: its outline, areas, paths and places, hidden ones too, in the
+ * metres the checker measures in. A press on a place selects it, and dragging it moves it; a
+ * press on the ground moves the picture (with a mouse or a pen: a finger scrolls the page, and
+ * drags only the place already selected). Nothing here takes focus: the list and the fields
+ * beside it are the keyboard's way to everything the pointer does here.
+ *
+ * Drawn by React, so a name of the map is text and never markup.
+ */
+export function PlacePicture({
+  map,
+  levelRef,
+  rows,
+  selectedRef,
+  changed,
+  locked,
+  onSelect,
+  onMove,
+}: PlacePictureProps) {
+  const metres = useMemo(() => wayfindingMapMetres(map), [map]);
+  const pointOf = useCallback(
+    (coordinate: readonly [number, number]): Point => {
+      const { eastM, northM } = metres.pointOf(coordinate);
+      return { x: eastM, y: -northM };
+    },
+    [metres],
+  );
+  const drawn = useMemo(() => {
+    const line = (points: readonly (readonly [number, number])[]) =>
+      points
+        .map((point) => {
+          const { x, y } = pointOf(point);
+          return `${x.toFixed(2)},${y.toFixed(2)}`;
+        })
+        .join(' L');
+    const shape = (rings: readonly (readonly (readonly [number, number])[])[]) =>
+      rings.map((ring) => `M${line(ring)}Z`).join('');
+    const level = map.levels.features.find(({ properties }) => properties.ref === levelRef);
+    const outline = level?.geometry.coordinates ?? [];
+    const corners = outline.flat().map(pointOf);
+    const [xs, ys] = [corners.map(({ x }) => x), corners.map(({ y }) => y)];
+    const least = (values: readonly number[]) => values.reduce((a, b) => Math.min(a, b), Infinity);
+    const most = (values: readonly number[]) => values.reduce((a, b) => Math.max(a, b), -Infinity);
+    const box = { left: least(xs), right: most(xs), top: least(ys), bottom: most(ys) };
+    return {
+      outline: shape(outline),
+      areas: map.areas.features
+        .filter(({ properties }) => properties.level === levelRef)
+        .map(({ geometry }) => shape(geometry.coordinates))
+        .join(''),
+      paths: (['public', 'hidden'] as const).map((audience) => ({
+        audience,
+        d: map.paths.features
+          .filter(
+            ({ properties }) => properties.level === levelRef && properties.audience === audience,
+          )
+          .map(({ geometry }) => `M${line(geometry.coordinates)}`)
+          .join(''),
+      })),
+      middle: { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 },
+      wide: box.right - box.left,
+      high: box.bottom - box.top,
+    };
+  }, [map, levelRef, pointOf]);
+
+  const here = rows.filter((row) => row.levelRef === levelRef);
+  const selected = here.find((row) => row.ref === selectedRef) ?? null;
+
+  const [zoom, setZoom] = useState(0);
+  // Null: on the selected place once zoomed in, else on the whole level.
+  const [panned, setPanned] = useState<Point | null>(null);
+  const [dragging, setDragging] = useState<{ readonly ref: string; readonly at: Point } | null>(
+    null,
+  );
+  // The place last selected by a press on the picture, which is in sight already. Another one,
+  // or another level: the picture goes to it.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [seen, setSeen] = useState({ levelRef, selectedRef });
+  if (seen.levelRef !== levelRef || seen.selectedRef !== selectedRef) {
+    setSeen({ levelRef, selectedRef });
+    if (selectedRef !== picked) setPanned(null);
+  }
+  const { size, measure } = useSize();
+  const { width } = size;
+  const press = useRef<Press | null>(null);
+  const svg = useRef<SVGSVGElement | null>(null);
+  const setSvg = useCallback(
+    (element: SVGSVGElement | null) => {
+      svg.current = element;
+      return measure(element);
+    },
+    [measure],
+  );
+
+  const scale = ZOOMS[zoom] ?? 1;
+  const ratio = size.width / size.height;
+  // Room round the level for a mark and its name.
+  const across = (Math.max(drawn.wide, drawn.high * ratio) * 1.12) / scale;
+  const view = { width: across, height: across / ratio };
+  const centre =
+    panned ?? (zoom === 0 || selected === null ? drawn.middle : pointOf(selected.position));
+  /** Metres in one CSS px. */
+  const px = view.width / width;
+
+  const pointAt = (event: PointerEvent<SVGSVGElement>): Point => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return {
+      x: centre.x + ((event.clientX - box.left) / box.width - 0.5) * view.width,
+      y: centre.y + ((event.clientY - box.top) / box.height - 0.5) * view.height,
+    };
+  };
+
+  /** The place a press means: the nearest one, the selected one first where marks overlap. */
+  const placeAt = (at: Point): PlaceRow | null => {
+    const near = here
+      .map((row) => {
+        const { x, y } = pointOf(row.position);
+        return { row, distance: Math.hypot(x - at.x, y - at.y) / px };
+      })
+      .filter(({ distance }) => distance <= HIT_PX)
+      .sort((a, b) => a.distance - b.distance);
+    return near.find(({ row }) => row === selected)?.row ?? near[0]?.row ?? null;
+  };
+
+  const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    const at = pointAt(event);
+    const place = placeAt(at);
+    const touch = event.pointerType === 'touch';
+    const drags = place === null ? !touch : !locked && (!touch || place === selected);
+    press.current = {
+      pointerId: event.pointerId,
+      place,
+      drags,
+      client: { x: event.clientX, y: event.clientY },
+      at,
+      centre,
+      moved: false,
+    };
+    if (!drags) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    // No text selection starts from a drag.
+    event.preventDefault();
+  };
+
+  const ours = (event: PointerEvent<SVGSVGElement>): Press | null =>
+    press.current?.pointerId === event.pointerId ? press.current : null;
+
+  /** Where the place pressed is now: whole steps from where the map has it drawn. */
+  const draggedTo = (current: Press, place: PlaceRow, event: PointerEvent<SVGSVGElement>) => {
+    const from = pointOf(place.position);
+    return {
+      x: from.x + steps((event.clientX - current.client.x) * px),
+      y: from.y + steps((event.clientY - current.client.y) * px),
+    };
+  };
+
+  /** Selects a place pressed on the picture, which stays where it is. */
+  const select = (place: PlaceRow, current: Press) => {
+    setPicked(place.ref);
+    setPanned(current.centre);
+    onSelect(place.ref);
+  };
+
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    const current = ours(event);
+    if (current === null || !current.drags) return;
+    const [dx, dy] = [event.clientX - current.client.x, event.clientY - current.client.y];
+    if (!current.moved && Math.hypot(dx, dy) < THRESHOLD_PX) return;
+    if (!current.moved && current.place !== null) select(current.place, current);
+    current.moved = true;
+    if (current.place === null) {
+      setPanned({ x: current.centre.x - dx * px, y: current.centre.y - dy * px });
+    } else {
+      setDragging({ ref: current.place.ref, at: draggedTo(current, current.place, event) });
+    }
+  };
+
+  const end = (event: PointerEvent<SVGSVGElement>, kept: boolean) => {
+    const current = ours(event);
+    if (current === null) return;
+    press.current = null;
+    setDragging(null);
+    if (!kept || current.place === null) return;
+    if (!current.moved) {
+      select(current.place, current);
+    } else if (!locked) {
+      const { x, y } = draggedTo(current, current.place, event);
+      onMove(current.place.ref, metres.coordinateOf({ eastM: x, northM: -y }));
+    }
+  };
+
+  const zoomTo = (next: number) => {
+    setZoom(next);
+    // In or out about the selected place, or the middle of what is shown.
+    setPanned(next === 0 || selected !== null ? null : centre);
+  };
+
+  const drawnAt = (row: PlaceRow): Point =>
+    dragging?.ref === row.ref ? dragging.at : pointOf(row.position);
+  const inView = here.filter((row) => {
+    const { x, y } = drawnAt(row);
+    return Math.abs(x - centre.x) < view.width / 2 && Math.abs(y - centre.y) < view.height / 2;
+  });
+  const sides = placeNames(
+    (inView.length <= NAMES_UP_TO ? inView : [])
+      // The selected one first: it always has its name, and the others keep clear of it.
+      .sort((a, b) => Number(b === selected) - Number(a === selected))
+      .map((row) => {
+        const { x, y } = drawnAt(row);
+        const at = {
+          x: (x - centre.x + view.width / 2) / px,
+          y: (y - centre.y + view.height / 2) / px,
+        };
+        return { ref: row.ref, name: row.name, at };
+      }),
+    width,
+  );
+  const levelName = here[0]?.level ?? levelRef;
+
+  return (
+    <div className="tx-places-picture">
+      <svg
+        ref={setSvg}
+        className="tx-places-picture__svg"
+        viewBox={[
+          centre.x - view.width / 2,
+          centre.y - view.height / 2,
+          view.width,
+          view.height,
+        ].join(' ')}
+        role="img"
+        aria-label={`${levelName}, ${String(here.length)} ${here.length === 1 ? 'place' : 'places'}. The list and the fields hold everything this picture shows.`}
+        data-testid="places-picture"
+        data-dragging={dragging === null ? undefined : ''}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(event) => {
+          end(event, true);
+        }}
+        onPointerCancel={(event) => {
+          end(event, false);
+        }}
+        onLostPointerCapture={(event) => {
+          end(event, false);
+        }}
+      >
+        <path className="tx-places-picture__level" d={drawn.outline} />
+        <path className="tx-places-picture__area" d={drawn.areas} />
+        {drawn.paths.map(({ audience, d }) => (
+          <path key={audience} className="tx-places-picture__path" data-audience={audience} d={d} />
+        ))}
+        {/* The selected place last, so it is drawn over its neighbours. */}
+        {[...here.filter((row) => row !== selected), ...(selected === null ? [] : [selected])].map(
+          (row) => {
+            const { x, y } = drawnAt(row);
+            const side = sides.get(row.ref);
+            const isSelected = row === selected;
+            return (
+              <g
+                key={row.ref}
+                className={cx(
+                  'tx-places-picture__place',
+                  isSelected && 'tx-places-picture__place--selected',
+                )}
+                transform={`translate(${String(x)} ${String(y)}) scale(${String(px)})`}
+                data-ref={row.ref}
+                data-audience={row.audience}
+                data-movable={isSelected && !locked ? '' : undefined}
+              >
+                <circle className="tx-places-picture__hit" r={HIT_PX} />
+                {changed.has(wayfindingRefKey(row.ref)) && (
+                  <circle className="tx-places-picture__changed" r={9} />
+                )}
+                {isSelected && <circle className="tx-places-picture__ring" r={13} />}
+                <circle className="tx-places-picture__mark" r={6} />
+                {(side !== undefined || isSelected) && (
+                  <text
+                    x={(isSelected ? 18 : 12) * (side === 'end' ? -1 : 1)}
+                    y={4}
+                    textAnchor={side}
+                  >
+                    {row.name}
+                  </text>
+                )}
+              </g>
+            );
+          },
+        )}
+      </svg>
+      <div className="tx-places-picture__tools">
+        <p className="tx-small tx-muted">
+          Filled: visitors see it. Hollow: hidden. Dashed ring: changed. Zoom in for more names.
+        </p>
+        <span className="tx-places-picture__zoom">
+          <IconButton
+            icon={Minus}
+            size="sm"
+            label="Zoom out"
+            aria-disabled={zoom === 0 || undefined}
+            onClick={() => {
+              if (zoom > 0) zoomTo(zoom - 1);
+            }}
+          />
+          <IconButton
+            icon={Plus}
+            size="sm"
+            label="Zoom in"
+            aria-disabled={zoom === ZOOMS.length - 1 || undefined}
+            data-testid="places-zoom-in"
+            onClick={() => {
+              if (zoom < ZOOMS.length - 1) zoomTo(zoom + 1);
+            }}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              zoomTo(0);
+            }}
+          >
+            Whole level
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}

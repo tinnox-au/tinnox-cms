@@ -491,6 +491,16 @@ export function WayfindingMapPage() {
                   onClick={reload}
                   data-testid="wayfinding-map-refresh"
                 />
+                {canWrite && versions.length > 0 && (
+                  <ButtonLink
+                    size="sm"
+                    icon={SquarePen}
+                    to={`/apps/wayfinding/${encodeURIComponent(map.id)}/places`}
+                    data-testid="wayfinding-edit-places"
+                  >
+                    Edit places
+                  </ButtonLink>
+                )}
                 {canWrite && (
                   <Button
                     size="sm"

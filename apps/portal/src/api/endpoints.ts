@@ -269,8 +269,8 @@ export interface Endpoints {
   /**
    * Imports a map the browser's checker passed as a draft (`map.write`): only a checked map can be
    * sent. The body is its normalised document; the server checks it again and answers 400 with
-   * the checker's findings as details. `versionsSeen`, for a map edited here, is how many versions
-   * the page saw the map have: 409 `stale`, and nothing stored, when another was added since.
+   * the checker's findings as details. A map edited here names `versionsSeen`, how many versions
+   * the page saw it have: 409 `stale` when another came since, and nothing is stored.
    */
   importWayfindingVersion(
     mapId: string,

@@ -1,7 +1,6 @@
 import type { WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
 import {
   applyWayfindingPlaceEdits,
-  wayfindingPlaceListUse,
   type CheckedWayfindingMap,
   type WayfindingPlaceListMatch,
 } from '@tinnox/domain';
@@ -28,6 +27,7 @@ import {
   type CheckedHere,
   type MapFinding,
 } from '../../lib/wayfinding.ts';
+import { PLACE_KIND_LABELS } from '../../lib/wayfindingPlaces.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
@@ -134,8 +134,8 @@ const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
             {match.change.name !== undefined && <span>New name: {match.change.name}</span>}
             {match.change.kind !== undefined && (
               <span>
-                New use: {wayfindingPlaceListUse(match.change.kind)}, was{' '}
-                {wayfindingPlaceListUse(match.place.kind)}
+                New use: {PLACE_KIND_LABELS[match.change.kind]}, was{' '}
+                {PLACE_KIND_LABELS[match.place.kind]}
               </span>
             )}
             {match.outcome === 'unchanged' && <span>Stays as it is</span>}

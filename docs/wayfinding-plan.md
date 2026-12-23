@@ -209,7 +209,7 @@ A second study, 15 December 2026, of the signage products that sell wayfinding t
 | levels | Polygon (the floor's outline) | `ref`, `ordinal` (IMDF rule), `name`, `short_name`, `building` (ref or none), `outdoor`, `audience` |
 | buildings | Polygon (footprint) | `ref`, `name`, `audience` |
 | areas | Polygon | `ref`, `level`, `kind` (room, shop, corridor, lobby, toilet, stairs, lift, escalator, building, yard, parking, other), `name`, `audience`, `category` (optional; section 5.2.1) |
-| places | Point | `ref`, `level`, `kind` (closed list: room, shop, food, ATM, escalator, entrance, toilet, accessible toilet, lift, stairs, AED, first aid, assembly point, information, café, library, parking, accessible parking, gate, dock, weighbridge, office, kiosk), `name`, `code`, `audience`, `category` and `logo` (both optional; section 5.2.1) |
+| places | Point | `ref`, `level`, `kind` (closed list: room, shop, food, ATM, escalator, entrance, toilet, accessible toilet, lift, stairs, AED, first aid, assembly point, information, café, library, parking, accessible parking, gate, dock, weighbridge, office, kiosk), `name`, `code`, `audience`, `category` and `logo` (both optional; section 5.2.1), `hours` (optional, one line of text; kept in the organisation's map and left out of the public part, section 14.43) |
 | paths | LineString | `ref` (needed where a closure or a deep link names the path), `level`, `name`, `modes` (walk, vehicle or both), `step_free`, `oneway` (no; vehicles, where people still walk either way; all, for a turnstile lane or a flat travelator), `max_height_m`, `audience`; ends snapped on the same level, as in stage 1A |
 | connectors | MultiPoint, one point per level it joins | `ref`, `kind` (lift, stairs, escalator, ramp, travelator, entrance between an outdoor level and a building's level), `name`, `levels` (lowest first), `modes` (only a ramp or an entrance may take vehicles: a car park ramp), `step_free`, `direction` (both, forward or backward along `levels`, so an up escalator and an exit-only door are both written), `max_height_m`, `audience` |
 
@@ -283,9 +283,9 @@ All tables have `org_id`, forced row-level security, the tenant policy and compo
 
 - **Apps › Wayfinding** (W9): the list of maps; a map's page with its versions (draft, published, earlier), its links, and later its closures.
 - **Import:** pick files (format 1 or 2 GeoJSON, or an IMDF ZIP); the browser runs the checker and lists faults with file, feature, point and what to do (stage 1A's list); with none, the draft is sent.
-- **Publish** (`map.publish`, W4): shows the public part (what visitors will see), the reachability report and the warnings, then asks the member to confirm "This map shows only what visitors should see, and its routes are safe to follow." The confirmation is a field of the audit row. The publish names the version it replaces and answers 409 `stale` when another publish came first, as the playlist, schedule and layout saves do (D24). A publish never changes a screen by itself (DEC-33): the portal shows how many screens show an older version and offers the push.
+- **Publish** (`map.publish`, W4): shows the public part (what visitors will see), the reachability report and the warnings, names every place that becomes public and that visitors do not see now (section 14.43), then asks the member to confirm "This map shows only what visitors should see, and its routes are safe to follow." The confirmation is a field of the audit row. The publish names the version it replaces and answers 409 `stale` when another publish came first, as the playlist, schedule and layout saves do (D24). A publish never changes a screen by itself (DEC-33): the portal shows how many screens show an older version and offers the push.
 - **Links** (`map.link`): create with a label and an optional starting place; show the address, the QR code and a printable sheet (with the short host written under the code); revoke; replace. A screen keeps the code it was pushed with, so revoking a link that screens still show first says how many, and "replace" makes the new link, offers the push of those screens, and revokes the old link once they are pushed; a revocation for a leak can still be done at once, leaving those screens with a dead code until the push.
-- **Places and closures** (phase 5): edit a place's name, kind, code, opening hours and audience; move it; add a closure with a start and end; all as drafts that publish like a version, except closures, which act at once. Because they bypass the publish confirmation, closures carry no text of their own, only a reason from a closed list.
+- **Places and closures** (phase 5): edit a place's name, kind, code, opening hours and audience; move it (built in step 5.1: the map's page, "Edit places"; the edited map is saved as a new version through the import, section 14.43); add a closure with a start and end; all as drafts that publish like a version, except closures, which act at once. Because they bypass the publish confirmation, closures carry no text of their own, only a reason from a closed list.
 - **Export** (phase 5) holds hidden features too, so it needs `map.write`, not the reading key.
 - **New keys** (`packages/contracts/src/session.ts:21`): `map.write` (Editor and up), `map.publish` (Admin and up, W4), `map.link` (Editor and up). Reading maps needs `org.read`, which every member has. Every new route is in `ROUTE_PERMISSIONS` and the roles matrix.
 
@@ -1454,6 +1454,35 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and was checked by the directing session, by reading, at 79bbc35b: no finding.
 
+### 14.43 Phase 5, step 5.1: editing the places of a map (2026-12-23)
+
+**What a member does.** On a map's page, in the Versions card, "Edit places" opens an editor. The member finds a place by its name, code, level or kind, changes its name, kind, code, opening hours, audience or position, sees every change with its own undo and what it does to others, and saves. The result is a new draft that an Admin or Owner publishes as before.
+
+**How a draft lives: as a version, and before that in the browser.** Saving sends the whole edited map to the import route that exists, `POST /api/wayfinding/maps/:id/versions` (`map.write`), and the API judges it as a file from a stranger: the strict schema, the checker, the size and number limits, the audit row `wayfinding.version_import`. Work in progress is a list of edits in the tab, held by the portal's draft guard, which asks before the page is left. No table, migration, grant, permission, residual or dependency. The points the step had to check:
+
+| Question | Answer |
+|---|---|
+| Two members at once | The import takes an optional `versionsSeen`, how many versions the page saw the map have. When another came since, the API answers 409 `stale` under the lock it already takes to count versions, stores nothing and writes a denied audit row with the closed reason `stale`. The page keeps the edits and offers to put them on the newest version. An edit names a place by its reference, so it changes that place and nothing else; where the newest version holds another value than the one the edit was made on, the list says so at that change. A count, not a version's id: it tells a caller nothing about another organisation, and versions are never deleted one by one |
+| The version limit | Each save uses one of the 50 versions a map may have, for good. The page says so from 40 on, and does not save at 50. **Open, for Michael:** a higher limit, or removing old drafts (TR-86) |
+| The size limits | An edited map passes the same 8 MiB limit as a file |
+| The audit | The row of an import. It says who and which version, not which places changed: the two stored documents do |
+| The history (step 5.3) | An edited version stands in the list as an import by the member. Nothing marks it as made in the editor |
+| An answer that is lost | The page reads the newest version: when it holds every change, the save went through and the edits are settled; otherwise they stay |
+
+**The edits as data.** `WayfindingPlaceEdit` (`packages/contracts/src/wayfinding-place-edits.ts`) sets one thing of one place, named by its reference, and `applyWayfindingPlaceEdits` (`packages/domain/src/wayfinding-place-edits.ts`) applies a list to a checked map and gives back a checked map, or a refusal for each edit in plain words. No edit can change a reference. Step 5.6 (places as a spreadsheet) uses the same two.
+
+**Position.** By dragging on the picture, or by two number fields in metres east and north of where the version has the place, which take the arrow keys. A drag moves in steps of 0.1 m, a press of a field's button 0.5 m. What the checker demands decides: a place stays inside its level's outline and near enough to a path visitors may use. A drag that breaks this is put back with the reason; a typed value stays with the reason at the field, and nothing can be saved until it is right. The picture is drawn by the portal: `packages/app-render` draws a whole screen of the public part, with no hidden place and nothing to take hold of. It takes no focus, because the list and the fields do everything it does.
+
+**What a change does to others**, before saving: a place that becomes public; a Wayfinding app that stands at a place now hidden; a link that starts at one; a directory category left with no place; a place that can no longer be reached; and the checker's new warnings.
+
+**Threat T24.** An Editor's save makes nothing public. The publish dialog now names, above the confirmation, every place that becomes public and that visitors do not see now, and the confirmation waits until that comparison is made; when what visitors see now cannot be read, or nothing is published, it says that instead. **A fault found on the way and fixed:** the dialog kept the last version's places while another version's were read, and when that read failed. A member could have confirmed one version on the sight of another (`useCheckedVersion.ts`; two tests that fail on the old code).
+
+**Opening hours.** The format had none. `hours` is one line of text, at most 120 characters, on a place of the organisation's map. It is left out of the public part, because the players of releases 0.10.0 and 0.11.0 read that part strictly and would refuse the map. The field's hint says that visitors do not see opening hours yet. **Open, for Michael:** showing them needs a new manifest version for screens, or the phone page alone first.
+
+**Left out on purpose.** A place's category, logo and level, and adding or removing a place: hide it instead, which keeps its reference for links, screens and closures.
+
+**Tests.** The edits and their refusals (domain and contract), the page's logic (`apps/portal/src/lib/wayfindingPlaces.test.ts`), the editor as a member uses it (`PlaceEditor.test.tsx`), the rows of the held-save table and of the accessibility scans, the 409 in the API's integration tests, and the journey: an Editor renames a shop and changes its hours, a phone keeps the old name until an Admin publishes, then shows the new one under the same reference.
+
 ### 14.44 Phase 5, step 5.6: a map's places from a spreadsheet (2026-12-23)
 
 **Built** (Opus 5.6, to the directing session's brief). No migration, grant, residual, allow-list entry, `// shortcut:`, route or dependency: the CSV reader is our own. It stands on step 5.1's edits (`applyWayfindingPlaceEdits`) and on its `versionsSeen` check of the import route.
@@ -1474,7 +1503,7 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 | Name | name, place name, room name, shop name, shop, tenant, tenant name |
 | Use | use, room use, usage, type, room type, place type, kind, place kind |
 
-A use is one of the format's place kinds by its own name ("accessible toilet"), or one of these words: classroom, meeting room, seminar room, lecture theatre and laboratory (room); retail (shop); restaurant (food); café and coffee shop (cafe); entry (entrance); reception and information desk (information); toilets and wc (toilet); accessible toilets; lifts and elevator (lift); stairwell (stairs); defibrillator (aed); first aid room; assembly area (assembly point); car park and carpark (parking); accessible car park (accessible parking); loading dock (dock).
+A use is one of the format's place kinds by its own name ("accessible toilet"), or one of these words: classroom, meeting room, seminar room, lecture theatre and laboratory (room); retail (shop); restaurant (food); café and coffee shop (cafe); entry (entrance); cash machine (atm); reception and information desk (information); toilets and wc (toilet); accessible toilets; lifts and elevator (lift); stairwell (stairs); defibrillator (aed); first aid room; assembly area (assembly point); car park and carpark (parking); accessible car park (accessible parking); loading dock (dock).
 
 **Security.**
 
@@ -1493,7 +1522,7 @@ A use is one of the format's place kinds by its own name ("accessible toilet"), 
 4. Two rows for one place are both refused, however each found it.
 5. A blank cell changes nothing. A use the map does not know leaves the use as it is, with a note, and the row's name is still taken.
 6. A row with more cells than the header is refused: a comma without quotation marks has moved its cells. A quotation mark that is never closed refuses the whole file, with its row.
-7. The change starts from the newest draft when it is newer than the published version, else from the published version, as step 5.1's page does. A version added by someone else in the meantime refuses the save (409 `stale`) and nothing is stored.
+7. The change starts from the newest draft when it is newer than the published version, else from the published version, as step 5.1's page does (`startingVersions`). A version added by someone else in the meantime refuses the save (409 `stale`) and nothing is stored.
 8. The download is of that same version.
 9. Pasting is a plain text field beside the file: cells copied from a spreadsheet are tab-separated text, which the same reader takes.
 

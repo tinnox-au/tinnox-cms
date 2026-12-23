@@ -1,7 +1,7 @@
 import type { WayfindingPlaceListMatch } from '@tinnox/domain';
 import { WAYFINDING_PLACE_LIST_LIMITS } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
-import { inventedMap, wayfindingVersion } from '../features/wayfinding/wayfinding.test-support.ts';
+import { inventedMap } from '../features/wayfinding/wayfinding.test-support.ts';
 import {
   editsOf,
   PLACE_LIST_NOT_UTF8,
@@ -10,11 +10,11 @@ import {
   placeListSummary,
   readPlaceFile,
   readPlaceText,
-  storedMap,
-  versionToChange,
 } from './placeList.ts';
+import { checkForEditing } from './wayfinding.ts';
+import { PLACE_KIND_LABELS } from './wayfindingPlaces.ts';
 
-const BASE = storedMap(inventedMap());
+const BASE = checkForEditing(inventedMap()).checked;
 const file = (...parts: BlobPart[]) => new File(parts, 'list.csv');
 
 describe('readPlaceFile', () => {
@@ -63,6 +63,16 @@ describe('readPlaceFile', () => {
     expect(readPlaceText(wide, BASE)).toEqual({ ok: false, message: PLACE_LIST_TOO_LARGE });
   });
 
+  it('knows every use by the word the portal shows for it', () => {
+    for (const [kind, label] of Object.entries(PLACE_KIND_LABELS)) {
+      const read = readPlaceText(`Reference,Use\nfront-gate,${label}\n`, BASE);
+      expect(read, label).toMatchObject({
+        ok: true,
+        matches: [kind === 'gate' ? { outcome: 'unchanged' } : { change: { kind } }],
+      });
+    }
+  });
+
   it('says which row a refusal is about', async () => {
     expect(await readPlaceFile(file('Reference,Name\nkiosk,"Desk\n'), BASE)).toEqual({
       ok: false,
@@ -102,23 +112,5 @@ describe('what is saved and said', () => {
     expect(placeListSummary(MATCHES, new Set(['2', '3']))).toEqual(['2 places change.', ...rest]);
     expect(placeListSummary(MATCHES, new Set(['2']))).toEqual(['1 of 2 changes chosen.', ...rest]);
     expect(placeListSummary([], new Set())).toEqual(['No row changes a place.']);
-  });
-});
-
-describe('versionToChange', () => {
-  const draft = (n: number, day: string) =>
-    wayfindingVersion(n, { importedAt: `2026-12-${day}T00:00:00.000Z` });
-  const published = wayfindingVersion(9, {
-    status: 'published',
-    importedAt: '2026-12-10T00:00:00.000Z',
-  });
-  const earlier = wayfindingVersion(8, { status: 'earlier' });
-
-  it('is the newest draft unless the published version is newer', () => {
-    const [newer, newest, older] = [draft(1, '11'), draft(2, '12'), draft(3, '09')];
-    expect(versionToChange([newest, newer, published])).toBe(newest);
-    expect(versionToChange([published, older])).toBe(published);
-    expect(versionToChange([earlier])).toBe(earlier);
-    expect(versionToChange([])).toBeNull();
   });
 });

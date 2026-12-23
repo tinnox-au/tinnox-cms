@@ -34,7 +34,7 @@ import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-s
 import { inventedMap, wayfindingVersion } from '../features/wayfinding/wayfinding.test-support.ts';
 import { app, ID, webPage, wayfindingApp } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
-import { storedMap } from '../lib/placeList.ts';
+import { checkForEditing } from '../lib/wayfinding.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const DISPLAY = '22222222-2222-4222-8222-222222222222';
@@ -1321,7 +1321,7 @@ describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
   });
 
   it('sends a version with how many the page saw, and without the count for a plain import', async () => {
-    const checked = storedMap(inventedMap());
+    const checked = checkForEditing(inventedMap()).checked;
     const { api, last } = await harness(wayfindingVersion(3), 201);
     await api.importWayfindingVersion(made.mapId, checked, 2);
     expect(last().method).toBe('POST');

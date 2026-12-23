@@ -13,6 +13,8 @@ import { formatTimestamp } from '../../lib/format.ts';
 import {
   findingsFromApi,
   hiddenLines,
+  newlyPublic,
+  placeLabel,
   placesByLevel,
   previewLine,
   PUBLISH_CONFIRMATION_SENTENCE,
@@ -135,10 +137,17 @@ export function PublishMapDialog({
   // confirms only what they were shown (plan 6.2, T24).
   const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
   const checked = loaded.status === 'ready' ? loaded.data : null;
+  // What visitors see now, to name the places this publish makes public (T24).
+  const now = useCheckedVersion(map.id, version === null ? null : map.publishedVersionId, null);
+  const compared = now.status !== 'loading';
+  const added =
+    checked === null || now.status !== 'ready' || now.data === null
+      ? []
+      : newlyPublic(checked.preview.places, now.data.preview.places);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (form.locked || version === null || checked === null || !confirmed) return;
+    if (form.locked || version === null || checked === null || !compared || !confirmed) return;
     form.submit({
       versionId: version.id,
       replacesVersionId: map.publishedVersionId,
@@ -214,7 +223,7 @@ export function PublishMapDialog({
             type="submit"
             form={formId}
             busy={form.pending}
-            aria-disabled={!confirmed || checked === null || undefined}
+            aria-disabled={!confirmed || checked === null || !compared || undefined}
             data-testid="wayfinding-publish-submit"
           >
             Publish map
@@ -251,6 +260,36 @@ export function PublishMapDialog({
               </Fact>
             )}
           </Facts>
+          {checked !== null && compared && (
+            <Banner
+              tone={
+                now.status === 'ready' && now.data !== null && added.length === 0 ? 'info' : 'warn'
+              }
+              title={
+                now.status === 'error'
+                  ? 'What visitors see now could not be read'
+                  : now.data === null
+                    ? 'Every place below becomes public'
+                    : added.length === 0
+                      ? 'No place becomes public that visitors do not see now'
+                      : `${String(added.length)} ${added.length === 1 ? 'place becomes' : 'places become'} public that visitors do not see now`
+              }
+            >
+              {now.status === 'error' && (
+                <p>So this cannot say which places are new. Check every place below.</p>
+              )}
+              {now.status === 'ready' && now.data === null && (
+                <p>Nothing of this map is published now.</p>
+              )}
+              {added.length > 0 && (
+                <ul data-testid="wayfinding-publish-added">
+                  {added.map((place) => (
+                    <li key={place.ref}>{placeLabel(place)}</li>
+                  ))}
+                </ul>
+              )}
+            </Banner>
+          )}
           {checked !== null && checked.preview.reach.length > 0 && (
             <ul className="tx-wf-preview__reach" data-testid="wayfinding-publish-reach">
               {checked.preview.reach.map((reach) => (
@@ -303,7 +342,7 @@ export function PublishMapDialog({
         )}
         <Checkbox
           checked={confirmed}
-          disabled={form.locked || checked === null}
+          disabled={form.locked || checked === null || !compared}
           label={PUBLISH_CONFIRMATION_SENTENCE}
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"

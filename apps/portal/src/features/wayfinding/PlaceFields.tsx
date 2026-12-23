@@ -1,0 +1,201 @@
+import {
+  WAYFINDING_V2_LIMITS,
+  WAYFINDING_V2_PLACE_KINDS,
+  type WayfindingAudience,
+  type WayfindingCoordinate,
+  type WayfindingPlaceEdit,
+  type WayfindingPlaceEditKind,
+} from '@tinnox/contracts';
+import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
+import { useState } from 'react';
+import { parseStepperValue } from '../../lib/stepper.ts';
+import { AUDIENCE_LABELS, PLACE_KIND_LABELS, type PlaceRow } from '../../lib/wayfindingPlaces.ts';
+import { Field, FieldGroup, Segmented, Select, Stepper, TextInput } from '../../ui/index.ts';
+import './places.css';
+
+/** One press of a position's button, in metres. */
+const STEP_M = 0.5;
+/** Further than any level is wide: the checker says where a place may be, not the button. */
+const FURTHEST_M = 20_000;
+
+const AUDIENCES: readonly { readonly value: WayfindingAudience; readonly label: string }[] = [
+  { value: 'public', label: AUDIENCE_LABELS.public },
+  { value: 'hidden', label: AUDIENCE_LABELS.hidden },
+];
+
+export interface PlaceFieldsProps {
+  readonly map: CheckedWayfindingMap['map'];
+  /** The place as the version opened has it: where its moves are counted from. */
+  readonly saved: PlaceRow;
+  /** The place as the draft leaves it. */
+  readonly row: PlaceRow;
+  readonly locked: boolean;
+  /** What the checker says against the draft's value of each thing of this place. */
+  readonly errors: ReadonlyMap<WayfindingPlaceEditKind, string>;
+  readonly onEdit: (edit: WayfindingPlaceEdit) => void;
+}
+
+/**
+ * The fields of one place. Every change goes to the draft as it is typed. The position is said in
+ * metres from where the version opened has the place, which a person can measure, and typed or
+ * stepped here it is the keyboard form of dragging the place on the picture. Mounted afresh for
+ * each place (`key`).
+ */
+export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFieldsProps) {
+  const { ref } = saved;
+  const metres = wayfindingMapMetres(map);
+  const [from, now] = [metres.pointOf(saved.position), metres.pointOf(row.position)];
+  const offset = { east: now.eastM - from.eastM, north: now.northM - from.northM };
+  /** A number as it is typed, until focus leaves it: "-", "1." */
+  const [typing, setTyping] = useState<{ axis: 'east' | 'north'; text: string } | null>(null);
+
+  const moveTo = (axis: 'east' | 'north', text: string) => {
+    setTyping({ axis, text });
+    const value = parseStepperValue(text);
+    if (value === null) return;
+    const to = { ...offset, [axis]: value };
+    const position: WayfindingCoordinate = metres.coordinateOf({
+      eastM: from.eastM + to.east,
+      northM: from.northM + to.north,
+    });
+    onEdit({ edit: 'position', ref, to: position });
+  };
+  /** The text of an axis: as typed while the draft agrees with it, else where the place now is. */
+  const textOf = (axis: 'east' | 'north'): string => {
+    const value = offset[axis];
+    if (typing?.axis === axis) {
+      const typed = parseStepperValue(typing.text);
+      if (typed === null || Math.abs(typed - value) < 0.05) return typing.text;
+    }
+    // Never "-0".
+    return String(Number(value.toFixed(1)) + 0);
+  };
+
+  return (
+    <div className="tx-places__fields" data-testid="place-fields">
+      <Field label="Name" required error={errors.get('name')}>
+        {(control) => (
+          <TextInput
+            {...control}
+            value={row.name}
+            maxLength={WAYFINDING_V2_LIMITS.maxNameLength}
+            autoComplete="off"
+            readOnly={locked}
+            data-testid="place-name"
+            onChange={(event) => {
+              onEdit({ edit: 'name', ref, to: event.target.value });
+            }}
+          />
+        )}
+      </Field>
+      <div className="tx-places__pair">
+        <Field label="Kind" error={errors.get('kind')}>
+          {(control) => (
+            <Select
+              {...control}
+              value={row.kind}
+              disabled={locked}
+              data-testid="place-kind"
+              onChange={(event) => {
+                const kind = WAYFINDING_V2_PLACE_KINDS.find((one) => one === event.target.value);
+                if (kind !== undefined) onEdit({ edit: 'kind', ref, to: kind });
+              }}
+            >
+              {WAYFINDING_V2_PLACE_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {PLACE_KIND_LABELS[kind]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Code" optional error={errors.get('code')}>
+          {(control) => (
+            <TextInput
+              {...control}
+              width="sm"
+              value={row.code ?? ''}
+              maxLength={WAYFINDING_V2_LIMITS.maxCodeLength}
+              autoComplete="off"
+              spellCheck={false}
+              readOnly={locked}
+              data-testid="place-code"
+              onChange={(event) => {
+                onEdit({ edit: 'code', ref, to: event.target.value || null });
+              }}
+            />
+          )}
+        </Field>
+      </div>
+      <Field
+        label="Opening hours"
+        optional
+        hint="One line, for example “Mon to Fri 9 am to 5 pm”. Kept with the map: visitors do not see opening hours yet."
+        error={errors.get('hours')}
+      >
+        {(control) => (
+          <TextInput
+            {...control}
+            value={row.hours ?? ''}
+            maxLength={WAYFINDING_V2_LIMITS.maxHoursLength}
+            autoComplete="off"
+            readOnly={locked}
+            data-testid="place-hours"
+            onChange={(event) => {
+              onEdit({ edit: 'hours', ref, to: event.target.value || null });
+            }}
+          />
+        )}
+      </Field>
+      <FieldGroup
+        legend="Who sees it"
+        hint="A hidden place stays in your map. Visitors never get it."
+        error={errors.get('audience')}
+      >
+        <Segmented
+          label="Who sees it"
+          options={AUDIENCES}
+          value={row.audience}
+          disabled={locked}
+          onChange={(to) => {
+            onEdit({ edit: 'audience', ref, to });
+          }}
+        />
+      </FieldGroup>
+      <FieldGroup
+        legend="Position"
+        hint="Metres from where this version has it. A minus sign means west or south. You can also drag the place on the picture."
+        error={errors.get('position')}
+      >
+        <div className="tx-places__pair">
+          {(['east', 'north'] as const).map((axis) => {
+            const text = textOf(axis);
+            return (
+              <Field key={axis} label={axis === 'east' ? 'East (m)' : 'North (m)'}>
+                {(control) => (
+                  <Stepper
+                    {...control}
+                    value={text}
+                    // A step from an empty or half-typed number starts at 0, not at the far end.
+                    min={parseStepperValue(text) === null ? 0 : -FURTHEST_M}
+                    max={FURTHEST_M}
+                    step={STEP_M}
+                    stepLabel={`metres ${axis}`}
+                    disabled={locked}
+                    data-testid={`place-${axis}`}
+                    onChange={(next) => {
+                      moveTo(axis, next);
+                    }}
+                    onBlur={() => {
+                      setTyping(null);
+                    }}
+                  />
+                )}
+              </Field>
+            );
+          })}
+        </div>
+      </FieldGroup>
+    </div>
+  );
+}

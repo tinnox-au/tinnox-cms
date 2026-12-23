@@ -6,9 +6,8 @@
  *
  * Nothing here logs: a list may hold the names of hidden places.
  */
-import type { WayfindingPlaceEdit, WayfindingVersionDto } from '@tinnox/contracts';
+import type { WayfindingPlaceEdit } from '@tinnox/contracts';
 import {
-  checkWayfindingMapV2,
   matchWayfindingPlaceList,
   readWayfindingPlaceList,
   WAYFINDING_PLACE_LIST_LIMITS,
@@ -135,27 +134,4 @@ export function placeListSummary(
       ? []
       : [`${count(notes, 'row holds', 'rows hold')} something a list does not change.`]),
   ];
-}
-
-/**
- * The version a change starts from: the newest draft when it is newer than what visitors see, else
- * the published version, else the newest there is. Null for a map with no version.
- */
-export function versionToChange(
-  versions: readonly WayfindingVersionDto[],
-): WayfindingVersionDto | null {
-  const published = versions.find((version) => version.status === 'published') ?? null;
-  const draft = versions.find((version) => version.status === 'draft') ?? null;
-  if (draft !== null && (published === null || draft.importedAt > published.importedAt)) {
-    return draft;
-  }
-  return published ?? versions[0] ?? null;
-}
-
-/** A stored version's document as a checked map. The server stored only what its checker passed. */
-export function storedMap(value: unknown): CheckedWayfindingMap {
-  const result = checkWayfindingMapV2(value);
-  if (!result.ok)
-    throw new Error('This version no longer passes the map checker. Import the map again.');
-  return result.checked;
 }

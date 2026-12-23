@@ -9,8 +9,11 @@
  * 3. An Editor makes a link that starts at the Main Gate.
  * 4. An emulated phone opens the link's address on the map page: it shows the public title and
  *    the host, and gives a route from the gate to a café, with no Content-Security-Policy
- *    violation. The link is revoked, and the same address shows the fixed sentence for a link
- *    that does not open a map.
+ *    violation.
+ * 5. An Editor renames a shop and changes its hours in the place editor (step 5.1). The phone
+ *    keeps the old name until an Admin publishes the draft, then shows the new one.
+ * 6. The link is revoked, and the same address shows the fixed sentence for a link that does not
+ *    open a map.
  *
  * The map is INVENTED (made-up names around longitude 135, latitude -30): no real map enters the
  * repository.
@@ -153,6 +156,65 @@ test('a phone opens the link on the map page and gets a route from the gate to a
   expect(opens).toEqual([200]);
   expect(await cspViolations(page)).toEqual([]);
   await page.close();
+});
+
+test('an Editor renames a shop and changes its hours, an Admin publishes, and the phone shows the new name', async () => {
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await page.getByTestId('wayfinding-edit-places').click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Edit places of ${MAP_NAME}` }),
+  ).toBeVisible();
+  await page.getByTestId('places-search').fill('bean');
+  await page
+    .getByTestId('places-list')
+    .getByRole('button', { name: /Bean Theory/ })
+    .click();
+  await page.getByTestId('place-name').fill('Night Owl Coffee');
+  await page.getByTestId('place-hours').fill('Every day 7 am to 11 pm');
+  await expect(page.getByTestId('places-changes').getByRole('listitem')).toHaveCount(2);
+  await page.getByTestId('places-save').click();
+  await expect(page.getByRole('heading', { level: 1, name: MAP_NAME, exact: true })).toBeVisible();
+  await expect(page.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+  // An Editor makes nothing public: the button to publish is not theirs, and the link still
+  // answers with the published version.
+  await expect(page.getByTestId('wayfinding-version-publish')).toHaveCount(0);
+  const before = await phonePage();
+  await before.goto(address);
+  await before.locator('#destination-search').fill('Bean Theory');
+  await expect(
+    before.locator('#destination-picker button.place[data-ref="shop-g-s04"]'),
+  ).toContainText('Bean Theory');
+  await before.close();
+  // The draft holds the hours: it is where the next edit starts.
+  await page.getByTestId('wayfinding-edit-places').click();
+  await page.getByTestId('places-search').fill('night owl');
+  await page
+    .getByTestId('places-list')
+    .getByRole('button', { name: /Night Owl/ })
+    .click();
+  await expect(page.getByTestId('place-hours')).toHaveValue('Every day 7 am to 11 pm');
+  expect(await cspViolations(page)).toEqual([]);
+
+  await admin.page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await admin.page.getByTestId('wayfinding-version-publish').first().click();
+  const dialog = admin.page.getByTestId('wayfinding-publish-dialog');
+  await expect(
+    dialog.getByText('No place becomes public that visitors do not see now'),
+  ).toBeVisible();
+  await dialog.getByText(CONFIRMATION).click();
+  await dialog.getByTestId('wayfinding-publish-submit').click();
+  await expect(dialog).toBeHidden();
+
+  // The same link, and the same reference of the shop: only its name is new.
+  const visitor = await phonePage();
+  await visitor.goto(address);
+  await visitor.locator('#destination-search').fill('Night Owl');
+  await visitor.locator('#destination-picker button.place[data-ref="shop-g-s04"]').click();
+  await expect(visitor.locator('#destination-name')).toHaveText('Night Owl Coffee');
+  await expect(visitor.locator('#steps-panel')).toBeVisible();
+  expect(await cspViolations(visitor)).toEqual([]);
+  await visitor.close();
 });
 
 test('once the link is revoked, the same address shows the sentence for a link that does not open', async () => {

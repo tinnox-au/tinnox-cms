@@ -82,6 +82,7 @@ const OTHER_USE_WORDS: readonly (readonly [string, WayfindingPlaceKindV2])[] = [
   ['café', 'cafe'],
   ['coffee shop', 'cafe'],
   ['entry', 'entrance'],
+  ['cash machine', 'atm'],
   ['reception', 'information'],
   ['information desk', 'information'],
   ['toilets', 'toilet'],
