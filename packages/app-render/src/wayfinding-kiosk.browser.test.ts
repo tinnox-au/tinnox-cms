@@ -1714,13 +1714,13 @@ describe('renderWayfindingKiosk: contrast', () => {
 
 describe('renderWayfindingKiosk: at the edges of what the player does with it', () => {
   /** A finger's event with the time the browser gives it, `ms` after now. */
-  function fingerAt(type: string, [x, y]: Point, ms: number): void {
+  function fingerAt(type: string, [x, y]: Point, ms: number, id = 1): void {
     const event = new PointerEvent(type, {
       bubbles: true,
       cancelable: true,
-      pointerId: 1,
+      pointerId: id,
       pointerType: 'touch',
-      isPrimary: true,
+      isPrimary: id === 1,
       clientX: x,
       clientY: y,
     });
@@ -1739,6 +1739,20 @@ describe('renderWayfindingKiosk: at the edges of what the player does with it', 
     // The finger is forgotten all the same: the next one is the first.
     tap(middle(get(m, 'key-W')), 2);
     expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
+  });
+
+  it('lets the next finger press when one has been down for more than five seconds and its timer is late', async () => {
+    const m = await mount([restOf(), findOf()]);
+    // A stuck finger on a page that was busy: its timer has not run when the next one comes.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fingerAt('pointerdown', middle(get(m, 'key-Q')), 0, 1);
+    const w = middle(get(m, 'key-W'));
+    fingerAt('pointerdown', w, 7000, 2);
+    fingerAt('pointerup', w, 7100, 2);
+    expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
+    // The stuck one presses nothing when it lifts at last.
+    fingerAt('pointerup', middle(get(m, 'key-Q')), 9000, 1);
+    expect(m.sent.length).toBe(1);
   });
 
   it('gives each finger its own five seconds: the timer of one that lifted forgets no later one', async () => {
@@ -1793,20 +1807,53 @@ describe('renderWayfindingKiosk: at the edges of what the player does with it', 
     expect(shown()).toEqual([]);
   });
 
-  it('shows the level it is on alone when three short names take three rows', async () => {
-    const levels = ['WWWWWWWW', 'MMMMMMMM', 'WMWMWMWM'].map((short, n) => ({
-      ref: `l${String(n)}`,
-      name: { map: `Level ${short} of the building` },
-      shortName: { map: short },
-      showing: n === 1,
-      action: { kind: 'level', ref: `l${String(n)}` } as const,
-    }));
-    const m = await mount([restOf(), routeOf({ route: foundOf({ levels }) })], {
-      panel: panelOf(15.6, 1920, 'portrait'),
-    });
-    const drawn = [...m.host.querySelectorAll<HTMLElement>('[data-kiosk^="level-"]')];
-    expect(new Set(drawn.map((el) => el.offsetTop)).size).toBeLessThanOrEqual(2);
-    expect(drawn.some((el) => el.getAttribute('aria-pressed') === 'true')).toBe(true);
-    expect(m.faults).not.toHaveBeenCalled();
+  // Only a level's button changes the level (design note 3.1 and 3.4): whatever gives way for
+  // room, the levels beside the one that shows must stay, or the others cannot be reached.
+  it.each([
+    ['three wide names', ['BASEMENT', 'GROUND M', 'MEZZANIN']],
+    [
+      'three names of eight Chinese characters',
+      ['地下一层停车场区', '一层购物中心大厅', '二层美食广场餐厅'],
+    ],
+    ['five wide names', ['WWWWWWWW', 'MMMMMMMM', 'WMWMWMWM', 'MWMWMWMW', 'WWWWMMMM']],
+  ])('keeps every level of the route in reach of every other: %s', async (_what, shorts) => {
+    // A building of as many levels as the route has names.
+    const map: WayfindingScreenView = {
+      ...MAP,
+      levels: shorts.map((_, n) => {
+        const level = MAP.levels[n % MAP.levels.length];
+        if (level === undefined) throw new Error('the map has no level');
+        return { ...level, ref: `l${String(n)}` };
+      }),
+    };
+    for (const panel of [
+      panelOf(15.6, 1920, 'portrait'),
+      panelOf(18.5, 1920, 'portrait'),
+      panelOf(18.5, 1920, 'landscape'),
+      panelOf(21.5, 1920, 'landscape'),
+      panelOf(24, 1920, 'portrait'),
+    ]) {
+      const m = await mount([restOf(map)], { panel });
+      for (const showing of shorts.keys()) {
+        const levels = shorts.map((short, n) => ({
+          ref: `l${String(n)}`,
+          name: { map: `${short} of the building` },
+          shortName: { map: short },
+          showing: n === showing,
+          action: { kind: 'level', ref: `l${String(n)}` } as const,
+        }));
+        m.drawing.update(routeOf({ map, route: foundOf({ levels }) }));
+        expect(has(m, 'levels'), `${panel.name}, showing ${String(showing)}`).toBe(true);
+        const offered = controls(m).flatMap((el) => {
+          const id = el.dataset['kiosk'] ?? '';
+          return id.startsWith('level-') ? [Number(id.slice('level-'.length))] : [];
+        });
+        const beside = [showing - 1, showing, showing + 1].filter((n) => n in shorts);
+        expect(offered, `${panel.name}, showing ${String(showing)}`).toEqual(
+          expect.arrayContaining(beside),
+        );
+      }
+      expect(m.faults, panel.name).not.toHaveBeenCalled();
+    }
   });
 });

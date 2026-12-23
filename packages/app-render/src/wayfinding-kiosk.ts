@@ -686,8 +686,9 @@ export function renderWayfindingKiosk(
       Math.round((levels.offsetHeight / env.pxPerMm + KIOSK.gap) / (tall + KIOSK.gap));
     buttons(false, 0, found.levels.length);
     if (rows() > 1) buttons(true, 0, found.levels.length);
-    // More than two rows of short names: the ones about the level that is showing.
-    for (let about = found.levels.length - 1; rows() > 2 && about >= 0; about -= 1) {
+    // More than two rows of short names: the ones about the level that is showing. Never that
+    // level alone: only a level's button changes the level, so the levels beside it must stay.
+    for (let about = found.levels.length - 1; rows() > 2 && about > 0; about -= 1) {
       buttons(true, Math.max(0, showing - about), showing + about + 1);
     }
 

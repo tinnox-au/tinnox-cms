@@ -539,6 +539,18 @@ describe('the turn (6.4)', () => {
     expect(p.timers.size).toBe(0);
   });
 
+  it('ends the session when a push changes only the canvas, which makes the map narrower', async () => {
+    const p = await page();
+    const { item, manifest } = await touchMap(p);
+    await p.show(item, manifest);
+    p.open();
+    // As tall as before and no higher on the panel: nothing of the panel's own measures moves.
+    await p.show(item, upright([item], { canvas: { width: 1000, height: 1920 } }));
+    expect(p.inSession).toBe(false);
+    expect(p.timers.size).toBe(0);
+    p.open();
+  });
+
   it('ends the session when a push moves the map’s zone sideways and no higher', async () => {
     const p = await page({ zones: 2 });
     const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1000 } });

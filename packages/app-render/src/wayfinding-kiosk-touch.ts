@@ -63,6 +63,8 @@ export function kioskTouches(root: HTMLElement, handlers: KioskTouchHandlers): K
   }
 
   on('pointerdown', (event) => {
+    // A finger that has been down too long is forgotten now, when its timer has yet to run.
+    if (finger !== null && event.timeStamp - finger.at > HOLD_MS) forget();
     if (finger !== null || event.button !== 0) return;
     const control = controlAt(event);
     finger = { id: event.pointerId, control, over: true, at: event.timeStamp };
