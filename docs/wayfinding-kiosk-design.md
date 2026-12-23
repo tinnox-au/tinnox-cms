@@ -114,7 +114,7 @@ An event that does not fit the state changes nothing. There is no other state an
 
 ### 3.5 What the calculations for step 3.5 change here
 
-Record 14.25 of the plan (pull request 279, open) found two things by calculation. Both are design questions, and a session answers them differently from a screen with no touch.
+Record 14.25 of the plan found two things by calculation. Both are design questions, and a session answers them differently from a screen with no touch.
 
 - **The directory of the invented map needs about three minutes to page through.** In a session nobody waits for a page: the visitor types or picks a group, and a list pages under their finger. At rest the directory still pages by itself. Section 6.4 keeps the map's drawing across its turns where the map is its zone's only item, so on such a screen the directory goes on where it stopped instead of starting again at page 1.
 - **The code's pattern is about 40 mm wide on a 24-inch monitor in portrait, read from about 0.4 m.** The visitor in a session stands at arm's length, about 0.5 to 0.7 m. On Route the directory is not drawn, so the code has room: its pattern is at least 60 mm wide, and each of its modules at least 1 mm (section 7.5). The route's address is longer than the link's, so its code has more modules; the size rule is what keeps them readable.
@@ -844,7 +844,7 @@ Plan 6.5: the Wayfinding app's settings are, "from phase 4 also whether touch is
 
 Decided: option (a) (K2). The settings must be in the manifest's wayfinding item, which is a strict object: a released player refuses a field it does not know (`docs/player-protocol-v1.md` section 9, the version rule).
 
-**Where the releases stand.** Michael set the numbers on 23 December 2026: 0.10.0 is the browser player that reads manifest version 7 and the first device release of stored-state level 3; 0.11.0 is the second device release. Neither is built. On `main` the code still names 0.9.0 (`apps/player-web/src/release.ts:5`); pull request 281 (open) sets the number to 0.10.0 and pull request 282 (draft) prepares 0.11.0. So no released player reads version 7 yet, and its shape can still change without a new version. That ends when 0.10.0 is built from `main`.
+**Where the releases stand.** Michael set the numbers on 23 December 2026: 0.10.0 is the browser player that reads manifest version 7 and the first device release of stored-state level 3; 0.11.0 is the second device release. Neither is built. On `main` the code names 0.10.0 (`apps/player-web/src/release.ts:5`), and pull request 282 (open) prepares 0.11.0. So no released player reads version 7 yet, and its shape can still change without a new version. That ends when 0.10.0 is built from `main`.
 
 | | (a) Add the fields to version 7 before 0.10.0 is built | (b) Manifest version 8, after 0.10.0 | (c) No field |
 |---|---|---|---|
@@ -884,7 +884,7 @@ Plan step 4.4 names two refusals: "a web page in its own window on a touch scree
 2. **A player too old for touch: neither refused nor warned about** (decided, K9: "the map shows without touch and a push gives no warning").
    - **The plan's text, 15 December 2026:** the phase 4 table names the refusal (step 4.4), and section 6.5 says a wayfinding item is "judged at push on the build each heartbeat reports".
    - **21 December 2026, for directories:** Q8 (b), "No refusal" for a player too old to read one (`docs/portal-v2/directory-app-plan.md`, section 11).
-   - **23 December 2026, for maps:** asked "should I leave the push as it is and fix the Overview tab (show the player version, correct the Linux advice), or do you want a notice in the push dialog as well?", with the recommendation to leave the push, Michael answered "Follow your recommendations" (record 14.26, in pull request 281). So a push neither refuses nor warns for a player too old for a map. Nothing in the API's push reads the build a screen reports.
+   - **23 December 2026, for maps:** asked "should I leave the push as it is and fix the Overview tab (show the player version, correct the Linux advice), or do you want a notice in the push dialog as well?", with the recommendation to leave the push, Michael answered "Follow your recommendations" (record 14.26). So a push neither refuses nor warns for a player too old for a map. Nothing in the API's push reads the build a screen reports.
    - **What is different for touch.** Those answers rest on the screen reporting an error that the portal shows, and on the screen keeping its old content. Under K2 (a) a player that reads version 7 but has no session shows the map at rest and reports no error. It fails safe, since no touch is taken, but nothing tells the operator that the kiosk is not live. The app's form therefore says which player release touch needs, and the Overview tab shows the version a screen runs.
 
 **What the push cannot judge:** whether the device is a touch image. A heartbeat says nothing of the image; "per-device capability reports are a later addition and would be a new field in a new heartbeat schema version" (`docs/player-protocol-v1.md` section 9). A screen with a new player on an image without touch shows the map without touch, and the portal cannot say so. Left out (section 15).
@@ -1109,7 +1109,7 @@ The sizes this note chooses (15 mm and 19 mm keys, 3.2 mm between, 20 mm, 7.5 mm
 
 ### 19.1 Read
 
-- **The plan:** sections 1, 2.1, 3.5, 3.6, 3.8, 4, 6.4 to 6.10, 7, 8, 9, 10, 11 and 12, and records 14.4, 14.5 and 14.18 to 14.24; record 14.25 and `docs/wayfinding-step-3-5-run-sheet.md` on the branch of pull request 279.
+- **The plan:** sections 1, 2.1, 3.5, 3.6, 3.8, 4, 6.4 to 6.10, 7, 8, 9, 10, 11 and 12, and records 14.4, 14.5 and 14.18 to 14.24; record 14.25 and `docs/wayfinding-step-3-5-run-sheet.md`, before they were merged.
 - **Documents:** `AGENTS.md`; `docs/wayfinding-deep-links.md`; `docs/wayfinding-privacy-draft.md`; `docs/player-protocol-v1.md` sections 5 (versions 6 and 7), 8, 9 and 13; `.agents/skills/web-design-guidelines/command.md`; `infra/player-image/README.md` section 14 in full, and its sections 16, 17, 19 and 20 through a gathering agent, with its main findings read again in the source.
 - **Code:** `packages/domain/src/wayfinding-screen-v2.ts`, and the request, result and step types of `wayfinding-route-v2.ts` and `wayfinding-directions-v2.ts`; `packages/contracts/src/wayfinding-screen.ts` and `wayfinding-screen-view.ts`; `apps/player-web/src/core/maps.ts`; the map's path through `apps/player-web/src/ui/presenter.ts`; the renderer's interface and its failure paths; the phone page's search.
 - **Through gathering agents** (Opus for the image, Sonnet for the player and the tenders; they read and reported, and designed nothing): the image's recipe, policy, key rule, compositor files and build checks; every listener, channel and store of the player; the tender packs in the bid folder.

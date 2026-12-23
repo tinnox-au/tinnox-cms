@@ -164,6 +164,7 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
             facingDegrees: item.facingDegrees,
             categories: [...item.categories],
             code: item.code,
+            ...(item.touch === undefined ? {} : { touch: { ...item.touch } }),
           };
         }
         return {

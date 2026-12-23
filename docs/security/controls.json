@@ -2773,7 +2773,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1163",
+      "source": "infra/player-image/README.md:1169",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2809,7 +2809,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1165",
+      "source": "infra/player-image/README.md:1171",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2882,7 +2882,7 @@
       "findings": [
         "RES-117"
       ],
-      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts). The staff tool now records sequences of at most 8 digits (scripts/lib/player-update.ts, TOOL_MAX_SEQUENCE), so two fit beside a device version of up to 6 characters (player-device/0.5.0 has 5); what is left is a longer device version string, with which a result is still left out and no alert is raised. Heartbeat version 2 would carry the result in a field of its own.",
+      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts). The staff tool now records sequences of at most 8 digits (scripts/lib/player-update.ts, TOOL_MAX_SEQUENCE), so two fit beside a device version of up to 6 characters (player-device/0.10.0 has 6); what is left is a longer device version string, with which a result is still left out and no alert is raised. Heartbeat version 2 would carry the result in a field of its own.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
@@ -2931,7 +2931,7 @@
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
-      "source": "infra/player-image/README.md:1200",
+      "source": "infra/player-image/README.md:1206",
       "controls": [
         "B19.9"
       ],
@@ -3018,7 +3018,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, as relayed by the session that started board card CMS-75's fix: follow the review's recommendation for the security register (cover the device's radio in part, with no new control) and fix the WPA2 lock-in in a reasonable way; part (1), the downgrade itself, was decided on 2026-12-08 by board card CMS-74 (\"Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure\"); DEC-45",
       "acceptedOn": "2026-12-10",
-      "source": "infra/player-image/README.md:544",
+      "source": "infra/player-image/README.md:550",
       "controls": [],
       "threats": [
         "T21"
