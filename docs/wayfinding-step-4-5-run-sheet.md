@@ -54,8 +54,8 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 
 These belong to steps 4.2 and 4.4, which are being built. The design note and the 3.5 sheet named here also come with pull requests of their own. Fill them in before the sitting.
 
-1. **Where the page writes what it reports** (lines P2 and 20): the number of touch points, the pointer's type, visible, focus. Until then the touch probe answers P2, but not line 20, which is about the player's own page.
-2. **The escape test page** (lines 19, 20 and 39): a file with one of each thing the player's page must never have. File: `______________`. It must be one HTML file of at most 64 KiB with nothing loaded from outside. The bench script opens it. A page opened that way has no address of its own, so a permission request in it may be refused for that reason alone; write "not shown" for that one.
+1. **Open: line 20 cannot be done yet.** The player's page tells nobody whether it is visible or has the focus, and step 4.2 does not add it. The design note leaves that report to step 4.6, but 4.6 needs line 20's answer to choose its signal. The directing session has been told. If nothing has changed by the sitting, write "not possible" at line 20. The touch probe answers P2 (touch points, the pointer's type).
+2. **The escape test page** (lines 19 and 39) is `tests/fixtures/web-pages/pages/escape.html`, which comes with step 4.2. It has eight things: a link to a new tab, a text field, a file control, `window.open`, print, a download, a dialog and a request for the location. The page says which one was touched last. It has been tried in Chromium on a Mac only, not the way the bench script opens it. A page opened that way has no address of its own, so the request for the location may be refused for that reason alone; write "not shown" for that one.
 3. **The names in the portal.** On the branch of step 4.4 the Wayfinding app's dialog has "Visitors can use this map by touch" and "Size of the panel". Type the size you measured, not the one the panel reports. Check the names again once 4.4 is on `main`.
 
 ## 2. Build, flash, connect
@@ -237,7 +237,7 @@ The screen shows the kiosk's map. Do each line, then look at the screen **and** 
 | 17 | End the page's process with the third command. Touch everything on the crash page, and hold a finger on it | A reload of the player at most. It comes back by itself in about a minute | Write down how long |
 | 18 | Whenever any line opens another page | | Its address, and what a touch can do there |
 | 19 | Open the escape test page (1.3). Touch each of its things | Find out what Chromium does: a new tab, a window, a keyboard, a dialog, a bar | None of this can be reached from the player's page. It shows what a mistake in the page would cost |
-| 20 | With nothing over the page and nothing touched since the boot: read what the player's page reports of visible and focus for five minutes, and again after a touch. Then open the escape test page over it and read again | Uncovered: "in front", and it stays so. Covered: the same signal changes | Decides whether the restart of a covered page can be built (step 4.6). A signal that flickers cannot be used |
+| 20 | **Not possible yet (1.3).** With nothing over the page and nothing touched since the boot: read what the player's page reports of visible and focus for five minutes, and again after a touch. Then open the escape test page over it and read again | Uncovered: "in front", and it stays so. Covered: the same signal changes | Decides whether the restart of a covered page can be built (step 4.6). A signal that flickers cannot be used |
 | 39 | Touch the escape page's text field | No keyboard appears | |
 
 Line 16, first command: **[not run]**
@@ -261,7 +261,7 @@ ssh tinnox@<device> 'sudo pkill -KILL -u kiosk -f -- --type=renderer'
 Lines 19, 20 and 39: **[not run]**
 
 ```bash
-infra/player-image/pi-touch-bench.sh open tinnox@<device> <the escape test page>
+infra/player-image/pi-touch-bench.sh open tinnox@<device> tests/fixtures/web-pages/pages/escape.html
 ```
 
 **One more, not in the note's list: does Chromium obey the image's policy at all?** Nobody has seen it on a device. Open an address that is not allowed: **[not run]**
@@ -293,7 +293,7 @@ _Expect_ a page that says it is blocked. **If example.com shows, stop everything
 | 30 | Find a route and walk away. Time the warning and the reset. Then look for the destination anywhere on the screen | Warning at 60 seconds, reset at 80, nothing left |
 | 31 | Send an emergency message to the screen during a session. Clear it | The message covers at once. After it, the resting view |
 | 32 | Push a changed map during a session | The session ends as soon as the device has the new version. The new map shows |
-| 33 | Do this one last. Revoke the screen in the portal. On "This player was unregistered", touch "Reset this player". Then click it with a mouse | Nothing for a touch. With a mouse it asks again before it acts |
+| 33 | Do this one last. Revoke the screen in the portal. On "This player was unregistered", touch "Reset this player". Then click it with a mouse | Nothing for a touch. With a mouse it asks again before it acts, so nothing is reset by one click |
 | 34 | Touch the screen during a boot, on the pairing screen and on a slate | Nothing |
 | 35 | From a chair or wheelchair, reach every control on Find, Route and the warning, from the front and from the side. Then measure (6.2) | Every control reached. The panel's lower edge at 800 mm (850 for a panel under 350 mm tall). No control above 1,200 mm, and one of each kind between 900 and 1,100 mm. A key at least 15 mm, a capital letter at least 7.5 mm |
 | 36 | Scan the route's code with two phones, from where a person stands. Then step back until it fails | Both open the same route, with "Avoid steps" as chosen. Write down the furthest distance |

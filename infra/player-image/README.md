@@ -1642,4 +1642,5 @@ Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md
 
 - **Run, in the builder container, on the root of an older field image brought up to this recipe:** `postbuild10-check-variant` whole, and the features part of `postbuild20-check-supervisor` alone, against every planted fault of G1 to G4, the features' own, and the passes. All were caught, each by its own check. The device part of `pi-touch-bench.sh`: `find` against that image's Chromium, `flags` against a stand-in for systemd. `open` with a stand-in for `ssh`, and the probe page in Chromium on the Mac.
 - **Not run:** `test-guards.sh` as a whole; `pi-touch-bench.sh` on a Pi; everything about a touch panel.
+- **Found by CI's first build of a touch image:** `inspect-image.sh` stopped on every image without window mode, because it read the web window's units without asking whether they are there. So `web_window: n` (20.8) had never made a whole image. Fixed.
 - **Left out, for after step 4.5:** the touch flags and keys and their checks; the gestures played by a made touch device (G5); the restart of a page that something covers.
