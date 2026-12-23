@@ -151,8 +151,7 @@ describe('the alive report', () => {
   it('logs a page whose facts keep changing at most 30 times an hour, and says which line is the last', async () => {
     const page = { visible: true, focused: false, touchPoints: 10 };
     const lines = () => captured.events().filter(({ event }) => event === 'player_page');
-    // Two loads of the page that say different things, each every ten seconds: a change at
-    // every report, for as long as both run.
+    // A fact that changes at every report, every ten seconds, for an hour.
     for (let n = 0; n < 360; n += 1) {
       await report(JSON.stringify({ state: 'playing', page: { ...page, visible: n % 2 === 0 } }));
       clocks.advance(10_000);

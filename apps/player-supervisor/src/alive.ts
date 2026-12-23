@@ -42,9 +42,9 @@ export interface AliveClocks {
 const SYSTEM_CLOCKS: AliveClocks = { now: () => new Date(), elapsed: () => performance.now() };
 
 /**
- * The most `player_page` lines in an hour. Facts that keep changing (two loads of the page that
- * say different things, a focus that comes and goes) would write a line at every report for as
- * long as they do, and every line of the journal costs the device's card.
+ * The most `player_page` lines in an hour. Facts that keep changing (a focus that comes and goes
+ * by itself on some panel, a cover that is put on and taken off) would write a line at every
+ * report for as long as they do, and every line of the journal costs the device's card.
  */
 export const PAGE_LINES_AN_HOUR = 30;
 const HOUR_MS = 60 * 60 * 1000;
