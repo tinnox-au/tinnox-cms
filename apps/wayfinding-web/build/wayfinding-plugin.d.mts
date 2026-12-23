@@ -28,6 +28,11 @@ export function resolveDevApiOrigin(value: string | undefined): string | null;
 export function devApiProxy(
   origin: string | null,
 ): Record<string, { target: string; changeOrigin: false; secure: false }> | undefined;
+/**
+ * The bytes of a served file, or null when it is missing, larger than `maxBytes`, or anything
+ * but a regular file (a symbolic link and a named pipe are refused, the pipe without waiting).
+ */
+export function readRegularFile(path: string, maxBytes: number): Promise<Buffer | null>;
 /** The most a served map file may be, in bytes. */
 export const MAX_SERVED_BYTES: number;
 
