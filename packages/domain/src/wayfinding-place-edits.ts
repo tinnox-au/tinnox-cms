@@ -1,0 +1,319 @@
+import {
+  WayfindingPlaceEditSchema,
+  wayfindingRefKey,
+  type WayfindingCoordinate,
+  type WayfindingPlaceEdit,
+  type WayfindingPlaceEditKind,
+  type WayfindingPlaceV2,
+} from '@tinnox/contracts';
+import {
+  checkWayfindingMapV2,
+  WAYFINDING_V2_CHECKS,
+  type WayfindingCheckV2Result,
+} from './wayfinding-check-v2.ts';
+import {
+  assertCheckedWayfindingMap,
+  wayfindingMapCentre,
+  type CheckedWayfindingMap,
+  type DeepReadonly,
+} from './wayfinding-checked.ts';
+import {
+  inPolygon,
+  item,
+  localFrame,
+  nearestOnSegment,
+  roundCoordinate,
+  toMetres,
+} from './wayfinding-metres.ts';
+
+// Edits to a map's places (docs/wayfinding-plan.md section 9, step 5.1). A checked map and a
+// list of edits go in; out comes the checker's answer about the edited map, which is a checked
+// map with its warnings and its reachability, or a refusal for each edit that cannot be done.
+//
+// Pure, and all or nothing: a list with one refusal makes no map. The checker decides what a map
+// may be, here as at an import; this module adds only what it needs to say WHICH edit is at fault
+// in words for the member, and the one rule the checker has no need of: a place that moves stays
+// inside the outline of its level. References, levels, categories and logos never change
+// (WayfindingPlaceEditSchema has no such edit), so links, kiosks and closures keep working.
+
+export const WAYFINDING_PLACE_EDIT_REFUSALS = [
+  'value_refused',
+  'place_unknown',
+  'edited_twice',
+  'level_hidden',
+  'outside_level',
+  'far_from_path',
+  'door_hidden',
+  'nothing_public',
+  'map_refused',
+] as const;
+export type WayfindingPlaceEditRefusalCode = (typeof WAYFINDING_PLACE_EDIT_REFUSALS)[number];
+
+export interface WayfindingPlaceEditRefusal {
+  /** The edit at fault, by its position in the list given; null when no one edit is. */
+  readonly index: number | null;
+  /** The place, by its reference as the map writes it; as the edit wrote it when unknown. */
+  readonly ref: string | null;
+  /** Stable: tests and pages key on it. The message may be reworded. */
+  readonly code: WayfindingPlaceEditRefusalCode;
+  /** Plain English. It may name places of the map, hidden ones too: never logged. */
+  readonly message: string;
+}
+
+export type WayfindingPlaceEditsResult =
+  | Extract<WayfindingCheckV2Result, { ok: true }>
+  | {
+      readonly ok: false;
+      /** At least one, in the order of the edits; those of no one edit come last. */
+      readonly refusals: readonly WayfindingPlaceEditRefusal[];
+    };
+
+type Place = DeepReadonly<WayfindingPlaceV2>;
+
+const VALUE_NAMES: Record<WayfindingPlaceEditKind, string> = {
+  name: 'The name',
+  kind: 'The kind',
+  code: 'The code',
+  hours: 'The opening hours',
+  audience: 'The audience',
+  position: 'The position',
+};
+
+const WAYFINDING_PLACE_EDIT_KINDS = Object.keys(VALUE_NAMES) as WayfindingPlaceEditKind[];
+
+const named = (place: Place) => `“${place.properties.name}”`;
+
+type EditIssue = NonNullable<
+  ReturnType<typeof WayfindingPlaceEditSchema.safeParse>['error']
+>['issues'][number];
+
+/** The members of what was given as an edit, which may be no edit at all. */
+const membersOf = (given: unknown): Readonly<Partial<Record<string, unknown>>> =>
+  typeof given === 'object' && given !== null ? { ...given } : {};
+
+/** What is wrong with an edit the schema refused, from the format's own rule for its value. */
+function valueMessage(given: unknown, issue: EditIssue | undefined): string {
+  const { edit, to } = membersOf(given);
+  const kind = WAYFINDING_PLACE_EDIT_KINDS.find((one) => one === edit);
+  if (kind === undefined || issue?.path[0] !== 'to')
+    return 'This is not a change a place can have.';
+  const what = VALUE_NAMES[kind];
+  if (issue.code === 'too_big' && issue.origin === 'string') {
+    return `${what} can be at most ${String(issue.maximum)} characters.`;
+  }
+  // The label rules write their own sentences; the rest (a kind that is not in the list, a
+  // coordinate that is no number) come from no form.
+  const own = typeof to === 'string' && ['name', 'code', 'hours'].includes(kind);
+  if (!own) return `${what} is not one a map can have.`;
+  return `${issue.message.charAt(0).toUpperCase()}${issue.message.slice(1)}.`;
+}
+
+function withValue(place: Place, edit: WayfindingPlaceEdit): Place {
+  const { geometry, properties } = place;
+  switch (edit.edit) {
+    case 'position': {
+      const [lon, lat] = edit.to;
+      return {
+        ...place,
+        geometry: { ...geometry, coordinates: [roundCoordinate(lon), roundCoordinate(lat)] },
+      };
+    }
+    case 'hours': {
+      const { hours: _hours, ...rest } = properties;
+      return {
+        ...place,
+        properties: edit.to === null ? rest : { ...rest, hours: edit.to },
+      };
+    }
+    case 'name':
+    case 'kind':
+    case 'code':
+    case 'audience':
+      return { ...place, properties: { ...properties, [edit.edit]: edit.to } };
+  }
+}
+
+/**
+ * Applies `edits` to `base` and checks the result. Two edits may name one place when they set
+ * different things of it. `base` is not changed.
+ *
+ * It costs one run of the checker (some milliseconds for a shopping centre, 0.3 s at the format's
+ * limits), so a drag calls it when the place is let go, not at every movement.
+ */
+export function applyWayfindingPlaceEdits(
+  base: CheckedWayfindingMap,
+  edits: readonly WayfindingPlaceEdit[],
+): WayfindingPlaceEditsResult {
+  assertCheckedWayfindingMap(base);
+  const { map } = base;
+  const frame = localFrame(wayfindingMapCentre(map));
+  const places = [...map.places.features];
+  const indexOf = new Map(places.map((place, n) => [wayfindingRefKey(place.properties.ref), n]));
+  const levels = new Map(map.levels.features.map((level) => [level.properties.ref, level]));
+  const levelOf = (place: Place) => {
+    const level = levels.get(place.properties.level);
+    if (level === undefined) throw new Error('unreachable: a checked place is on a level');
+    return level;
+  };
+  const refusals: WayfindingPlaceEditRefusal[] = [];
+  /** For each place, the edit that set each thing of it. */
+  const setBy = new Map<number, Map<WayfindingPlaceEditKind, number>>();
+
+  /** Inside the level's outline, or on it: a door stands in the wall. */
+  const onLevel = (place: Place, to: WayfindingCoordinate): boolean => {
+    const { geometry, properties } = levelOf(place);
+    if (inPolygon(to, geometry.coordinates)) return true;
+    const p = toMetres(frame, to[0], to[1]);
+    const { snapM } = WAYFINDING_V2_CHECKS[properties.outdoor ? 'outdoor' : 'indoor'];
+    return geometry.coordinates.some((ring) =>
+      ring.some((corner, n) => {
+        const [a, b] = [corner, item(ring, n === 0 ? ring.length - 1 : n - 1)];
+        const [from, until] = [toMetres(frame, a[0], a[1]), toMetres(frame, b[0], b[1])];
+        return nearestOnSegment(p, from, until).distance <= snapM;
+      }),
+    );
+  };
+
+  edits.forEach((given, index) => {
+    // Parsed before anything of it is used: a list may come from a file or another program.
+    const read = WayfindingPlaceEditSchema.safeParse(given);
+    if (!read.success) {
+      const { ref } = membersOf(given);
+      const n = typeof ref === 'string' ? indexOf.get(wayfindingRefKey(ref)) : undefined;
+      refusals.push({
+        index,
+        ref: n === undefined ? null : (places[n]?.properties.ref ?? null),
+        code: 'value_refused',
+        message: valueMessage(given, read.error.issues[0]),
+      });
+      return;
+    }
+    const edit = read.data;
+    const n = indexOf.get(wayfindingRefKey(edit.ref));
+    const place = n === undefined ? undefined : map.places.features[n];
+    const refuse = (code: WayfindingPlaceEditRefusalCode, message: string) => {
+      refusals.push({ index, ref: place?.properties.ref ?? edit.ref, code, message });
+    };
+    if (n === undefined || place === undefined) {
+      refuse('place_unknown', 'This map has no place with this reference.');
+      return;
+    }
+    const set = setBy.get(n) ?? new Map<WayfindingPlaceEditKind, number>();
+    setBy.set(n, set);
+    if (set.has(edit.edit)) {
+      refuse(
+        'edited_twice',
+        `${VALUE_NAMES[edit.edit]} of ${named(place)} is set twice. Keep one of the two.`,
+      );
+      return;
+    }
+    const level = levelOf(place).properties;
+    if (edit.edit === 'audience' && edit.to === 'public' && level.audience === 'hidden') {
+      refuse(
+        'level_hidden',
+        `${named(place)} is on ${level.name}, which is hidden, so visitors cannot see it.`,
+      );
+      return;
+    }
+    if (edit.edit === 'position' && !onLevel(place, edit.to)) {
+      refuse(
+        'outside_level',
+        `${named(place)} would be outside ${level.name}. A place stays on its level: put it inside the level’s outline.`,
+      );
+      return;
+    }
+    set.set(edit.edit, index);
+    places[n] = withValue(item(places, n), edit);
+  });
+
+  const result = checkWayfindingMapV2({
+    ...map,
+    places: { type: 'FeatureCollection', features: places },
+  });
+  if (result.ok) {
+    if (refusals.length === 0) return result;
+  } else {
+    let unlisted = false;
+    for (const fault of result.faults) {
+      const n = fault.layer === 'places' ? fault.featureIndex : null;
+      const place = n === null ? undefined : places[n];
+      const set = n === null ? undefined : setBy.get(n);
+      const moved = set?.get('position');
+      const index = moved ?? set?.get('audience');
+      if (fault.code === 'nothing_public') {
+        const message = 'At least one place has to stay public.';
+        refusals.push({ index: null, ref: null, code: 'nothing_public', message });
+      } else if (fault.code === 'more_faults_not_listed') {
+        unlisted = true;
+      } else if (
+        place !== undefined &&
+        index !== undefined &&
+        (fault.code === 'place_far_from_path' || fault.code === 'place_door_hidden')
+      ) {
+        const { ref } = place.properties;
+        const { name, outdoor } = levelOf(place).properties;
+        const { placeFaultM } = WAYFINDING_V2_CHECKS[outdoor ? 'outdoor' : 'indoor'];
+        refusals.push(
+          fault.code === 'place_far_from_path'
+            ? {
+                index,
+                ref,
+                code: 'far_from_path',
+                message: `${named(place)} would be more than ${String(placeFaultM)} m from every path of ${name}, so no route could reach it. Move it nearer to a path.`,
+              }
+            : {
+                index,
+                ref,
+                code: 'door_hidden',
+                message:
+                  moved === undefined
+                    ? `${named(place)} stands nearest to a hidden path, so visitors would get no route to it. Move it beside a path visitors may use, or leave it hidden.`
+                    : `${named(place)} would stand nearest to a hidden path, so visitors would get no route to it. Move it beside a path visitors may use.`,
+              },
+        );
+      } else {
+        refusals.push({ index: null, ref: null, code: 'map_refused', message: fault.message });
+      }
+    }
+    if (unlisted) {
+      refusals.push({
+        index: null,
+        ref: null,
+        code: 'map_refused',
+        message: 'More places were refused for the same reasons than are listed here.',
+      });
+    }
+  }
+  const last = edits.length;
+  return {
+    ok: false,
+    refusals: refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last)),
+  };
+}
+
+/** Metres east and north of a map's centre: what a picture of the map draws in. */
+export interface WayfindingMapPoint {
+  readonly eastM: number;
+  readonly northM: number;
+}
+
+/**
+ * The metres the checker measures `map` in, both ways, so a picture and a place moved on it agree
+ * with the refusals above. A coordinate comes back rounded as the map stores it.
+ */
+export function wayfindingMapMetres(map: CheckedWayfindingMap['map']): {
+  readonly pointOf: (coordinate: DeepReadonly<WayfindingCoordinate>) => WayfindingMapPoint;
+  readonly coordinateOf: (point: WayfindingMapPoint) => WayfindingCoordinate;
+} {
+  const frame = localFrame(wayfindingMapCentre(map));
+  return {
+    pointOf: ([lon, lat]) => {
+      const { x, y } = toMetres(frame, lon, lat);
+      return { eastM: x, northM: y };
+    },
+    coordinateOf: ({ eastM, northM }) => [
+      roundCoordinate(frame.origin.lon + eastM / frame.metresPerLon),
+      roundCoordinate(frame.origin.lat + northM / frame.metresPerLat),
+    ],
+  };
+}

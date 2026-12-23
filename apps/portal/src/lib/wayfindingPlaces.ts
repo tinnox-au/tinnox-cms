@@ -1,0 +1,538 @@
+/**
+ * The place editor of a wayfinding map (docs/wayfinding-plan.md, step 5.1 and section 14.43): the
+ * pure part. No DOM and no React.
+ *
+ * A draft is a list of edits (`WayfindingPlaceEdit`), each one thing of one place by reference,
+ * held by the page until it is saved as a new version. So a change is undone by leaving its edit
+ * out, and the same edits can be put on a newer version of the map when somebody saved one
+ * meanwhile. What a map may be is the checker's to say, through `applyWayfindingPlaceEdits`; this
+ * module finds, shows and describes.
+ *
+ * Every name here is the map's own text, a hidden place's too: shown as text, never logged and
+ * never in an address.
+ */
+import {
+  wayfindingRefKey,
+  type WayfindingAppDto,
+  type WayfindingAudience,
+  type WayfindingCoordinate,
+  type WayfindingLinkDto,
+  type WayfindingPlaceEdit,
+  type WayfindingPlaceEditKind,
+  type WayfindingPlaceKindV2,
+  type WayfindingVersionDto,
+} from '@tinnox/contracts';
+import {
+  applyWayfindingPlaceEdits,
+  WAYFINDING_SCREEN_KIND_ORDER,
+  wayfindingMapMetres,
+  type CheckedWayfindingMap,
+  type WayfindingCheckProfile,
+  type WayfindingPlaceEditRefusal,
+} from '@tinnox/domain';
+import { formatTimestamp } from './format.ts';
+import {
+  checkForEditing,
+  mapWarnings,
+  placeNames,
+  roomsLeftPublic,
+  type EditingCheck,
+  type MapFinding,
+} from './wayfinding.ts';
+import { CATEGORY_LABELS } from './wayfindingApps.ts';
+
+// ------------------------------------------------------------------------------------ words
+
+/** What a person reads for each kind of place. */
+export const PLACE_KIND_LABELS: { readonly [K in WayfindingPlaceKindV2]: string } = {
+  room: 'Room',
+  shop: 'Shop',
+  food: 'Food',
+  cafe: 'Café',
+  entrance: 'Entrance',
+  information: 'Information',
+  toilet: 'Toilet',
+  accessible_toilet: 'Accessible toilet',
+  lift: 'Lift',
+  stairs: 'Stairs',
+  escalator: 'Escalator',
+  atm: 'Cash machine',
+  library: 'Library',
+  office: 'Office',
+  kiosk: 'Kiosk',
+  first_aid: 'First aid',
+  aed: 'Defibrillator',
+  assembly_point: 'Assembly point',
+  parking: 'Parking',
+  accessible_parking: 'Accessible parking',
+  gate: 'Gate',
+  dock: 'Dock',
+  weighbridge: 'Weighbridge',
+};
+
+export const AUDIENCE_LABELS: { readonly [A in WayfindingAudience]: string } = {
+  public: 'Visitors',
+  hidden: 'Hidden',
+};
+
+const EDIT_LABELS: { readonly [K in WayfindingPlaceEditKind]: string } = {
+  name: 'Name',
+  kind: 'Kind',
+  code: 'Code',
+  hours: 'Opening hours',
+  audience: 'Who sees it',
+  position: 'Position',
+};
+
+const NONE = 'none';
+
+// --------------------------------------------------------------------------------- the map
+
+/** A version as the editor has it open. */
+export interface OpenedVersion {
+  readonly version: WayfindingVersionDto;
+  /**
+   * How many versions the map had when this was read. The save names it, and is refused when
+   * another version came since (409 `stale`).
+   */
+  readonly versionsSeen: number;
+  readonly check: EditingCheck;
+}
+
+/** A place as the form, the list and the picture show it. */
+export interface PlaceRow {
+  readonly ref: string;
+  readonly name: string;
+  readonly kind: WayfindingPlaceKindV2;
+  readonly code: string | null;
+  readonly hours: string | null;
+  readonly audience: WayfindingAudience;
+  readonly position: WayfindingCoordinate;
+  readonly levelRef: string;
+  /** The level's name. */
+  readonly level: string;
+}
+
+/** Reads a stored version's document for editing. Throws for one the checker no longer passes. */
+export function openVersion(
+  version: WayfindingVersionDto,
+  versionsSeen: number,
+  document: unknown,
+): OpenedVersion {
+  return { version, versionsSeen, check: checkForEditing(document) };
+}
+
+/**
+ * The versions an edit may start from, newest first (the order of the list), and the one it
+ * starts from unless the member chooses: a draft newer than what visitors see, else what visitors
+ * see, else the newest there is. A published version that is not the newest was published after
+ * the others were judged worse, so an earlier one is never chosen over it.
+ */
+export function startingVersions(versions: readonly WayfindingVersionDto[]): {
+  readonly start: WayfindingVersionDto | null;
+  readonly choices: readonly WayfindingVersionDto[];
+} {
+  const published = versions.findIndex((version) => version.status === 'published');
+  const draft = versions.findIndex((version) => version.status === 'draft');
+  const waiting = draft !== -1 && (published === -1 || draft < published) ? draft : -1;
+  const choices = [waiting, published].flatMap((at) => versions[at] ?? []);
+  const start = choices[0] ?? versions[0] ?? null;
+  return { start, choices: choices.length === 0 && start !== null ? [start] : choices };
+}
+
+const VERSION_CHOICES: { readonly [S in WayfindingVersionDto['status']]: string } = {
+  draft: 'The draft',
+  published: 'What visitors see now',
+  earlier: 'An earlier version',
+};
+
+export const versionLabel = (version: WayfindingVersionDto): string =>
+  `${VERSION_CHOICES[version.status]}, imported ${formatTimestamp(version.importedAt)}`;
+
+/** Every place of the map, by its level's order and then by name. */
+export function placeRows(map: CheckedWayfindingMap['map']): PlaceRow[] {
+  const levels = new Map(
+    map.levels.features.map(({ properties }) => [properties.ref, properties] as const),
+  );
+  const ordinal = (row: PlaceRow) => levels.get(row.levelRef)?.ordinal ?? 0;
+  return map.places.features
+    .map(({ geometry, properties }): PlaceRow => {
+      const [lon, lat] = geometry.coordinates;
+      return {
+        ref: properties.ref,
+        name: properties.name,
+        kind: properties.kind,
+        code: properties.code ?? null,
+        hours: properties.hours ?? null,
+        audience: properties.audience,
+        position: [lon, lat],
+        levelRef: properties.level,
+        level: levels.get(properties.level)?.name ?? properties.level,
+      };
+    })
+    .sort(
+      (a, b) =>
+        ordinal(a) - ordinal(b) ||
+        a.level.localeCompare(b.level, 'en-AU') ||
+        a.name.localeCompare(b.name, 'en-AU'),
+    );
+}
+
+/** The places whose name, code, level and kind together hold every word of `query`. */
+export function findPlaces(rows: readonly PlaceRow[], query: string): readonly PlaceRow[] {
+  const words = query.toLocaleLowerCase('en-AU').split(/\s+/).filter(Boolean);
+  if (words.length === 0) return rows;
+  return rows.filter((row) => {
+    const text = [row.name, row.code ?? '', row.level, PLACE_KIND_LABELS[row.kind]]
+      .join(' ')
+      .toLocaleLowerCase('en-AU');
+    return words.every((word) => text.includes(word));
+  });
+}
+
+// ------------------------------------------------------------------------------- the edits
+
+type Edits = readonly WayfindingPlaceEdit[];
+
+/** One thing of one place: what two edits may not both set. */
+export const editKey = ({ edit, ref }: Pick<WayfindingPlaceEdit, 'edit' | 'ref'>): string =>
+  `${edit}:${wayfindingRefKey(ref)}`;
+
+/** The value as the map would store it, to compare by. */
+function stored(value: WayfindingPlaceEdit['to']): string {
+  return value === null ? '' : typeof value === 'string' ? value.trim() : value.join(',');
+}
+
+const rowOf = (rows: readonly PlaceRow[], ref: string): PlaceRow | undefined =>
+  rows.find((row) => wayfindingRefKey(row.ref) === wayfindingRefKey(ref));
+
+/**
+ * `edits` with `edit` in place of the one that set the same thing. An edit back to what the map
+ * holds, letter for letter, is no edit: a space typed at the end of a name still is one.
+ */
+export function withEdit(rows: readonly PlaceRow[], edits: Edits, edit: WayfindingPlaceEdit) {
+  const key = editKey(edit);
+  const now = rowOf(rows, edit.ref)?.[edit.edit];
+  const same =
+    now !== undefined &&
+    (Array.isArray(edit.to) ? stored(now) === stored(edit.to) : now === edit.to);
+  const at = edits.findIndex((other) => editKey(other) === key);
+  if (same) return edits.filter((other) => editKey(other) !== key);
+  return at === -1 ? [...edits, edit] : edits.with(at, edit);
+}
+
+/** The edits that would change the map: those it does not already hold. */
+export function pendingEdits(rows: readonly PlaceRow[], edits: Edits): Edits {
+  return edits.filter((edit) => {
+    const row = rowOf(rows, edit.ref);
+    return row === undefined || stored(row[edit.edit]) !== stored(edit.to);
+  });
+}
+
+/** The places as the edits leave them, a value the checker will refuse included, as typed. */
+export function editedRows(rows: readonly PlaceRow[], edits: Edits): readonly PlaceRow[] {
+  if (edits.length === 0) return rows;
+  const byRef = new Map<string, Partial<PlaceRow>>();
+  for (const edit of edits) {
+    const key = wayfindingRefKey(edit.ref);
+    byRef.set(key, { ...byRef.get(key), [edit.edit]: edit.to });
+  }
+  return rows.map((row) => ({ ...row, ...byRef.get(wayfindingRefKey(row.ref)) }));
+}
+
+const COMPASS = [
+  'north',
+  'north-east',
+  'east',
+  'south-east',
+  'south',
+  'south-west',
+  'west',
+  'north-west',
+] as const;
+
+/** "3.2 m north-east": how far `to` is from `from`. */
+function movedBy(
+  map: CheckedWayfindingMap['map'],
+  from: WayfindingCoordinate,
+  to: WayfindingCoordinate,
+): string {
+  const { pointOf } = wayfindingMapMetres(map);
+  const [a, b] = [pointOf(from), pointOf(to)];
+  const [east, north] = [b.eastM - a.eastM, b.northM - a.northM];
+  const turn = Math.round((Math.atan2(east, north) / (2 * Math.PI)) * 8);
+  return `moved ${Math.hypot(east, north).toFixed(1)} m ${COMPASS[(turn + 8) % 8] ?? ''}`;
+}
+
+/** One change of the draft, in words. */
+export interface ChangeLine {
+  readonly key: string;
+  readonly edit: WayfindingPlaceEdit;
+  /** The place as the map names it, or its reference when this version has no such place. */
+  readonly place: string;
+  readonly level: string | null;
+  /** What of it: "Name". */
+  readonly what: string;
+  readonly from: string | null;
+  readonly to: string;
+}
+
+const valueText = (edit: WayfindingPlaceEdit): string => {
+  if (edit.edit === 'kind') return PLACE_KIND_LABELS[edit.to];
+  if (edit.edit === 'audience') return AUDIENCE_LABELS[edit.to];
+  if (edit.edit === 'position') return edit.to.join(', ');
+  return edit.to === null || edit.to.trim() === '' ? NONE : edit.to.trim();
+};
+
+/** Every change of the draft, in the order it was first made. */
+export function changeLines(
+  map: CheckedWayfindingMap['map'],
+  rows: readonly PlaceRow[],
+  edits: Edits,
+): ChangeLine[] {
+  return edits.map((edit) => {
+    const row = rowOf(rows, edit.ref);
+    const line = {
+      key: editKey(edit),
+      edit,
+      place: row?.name ?? edit.ref,
+      level: row?.level ?? null,
+      what: EDIT_LABELS[edit.edit],
+    };
+    if (row === undefined) return { ...line, from: null, to: valueText(edit) };
+    if (edit.edit === 'position') {
+      return { ...line, from: null, to: movedBy(map, row.position, edit.to) };
+    }
+    const before = { edit: edit.edit, ref: edit.ref, to: row[edit.edit] } as WayfindingPlaceEdit;
+    return { ...line, from: valueText(before), to: valueText(edit) };
+  });
+}
+
+/**
+ * The changes that would replace what somebody else saved: those of `edits` whose thing differs
+ * between the version they were made on and the newer one they are put on. Named by `editKey`.
+ */
+export function replacedElsewhere(
+  before: readonly PlaceRow[],
+  now: readonly PlaceRow[],
+  edits: Edits,
+): ReadonlySet<string> {
+  return new Set(
+    pendingEdits(now, edits)
+      .filter((edit) => {
+        const [was, is] = [rowOf(before, edit.ref), rowOf(now, edit.ref)];
+        return (
+          was !== undefined && is !== undefined && stored(was[edit.edit]) !== stored(is[edit.edit])
+        );
+      })
+      .map(editKey),
+  );
+}
+
+// ------------------------------------------------------------------------------ the checks
+
+/** What an edit does to something else, in a sentence. */
+export interface Effect {
+  readonly key: string;
+  /** `public`: visitors will see more. `warning`: something else stops working. */
+  readonly tone: 'public' | 'warning';
+  readonly message: string;
+}
+
+/** What the checker says of the draft, and what the draft does to others. */
+export type DraftCheck =
+  | {
+      readonly ok: true;
+      /** The edited map: what a save sends. */
+      readonly checked: CheckedWayfindingMap;
+      readonly effects: readonly Effect[];
+      /** The checker's warnings that the version opened did not have. */
+      readonly warnings: readonly MapFinding[];
+    }
+  | { readonly ok: false; readonly refusals: readonly WayfindingPlaceEditRefusal[] };
+
+const REACHED_BY: { readonly [P in WayfindingCheckProfile]: string } = {
+  walk: 'on foot',
+  step_free: 'step-free',
+  vehicle: 'by vehicle',
+};
+
+const named = (row: PlaceRow): string => `“${row.name}” (${row.level})`;
+
+export function checkDraft(
+  opened: OpenedVersion,
+  edits: Edits,
+  uses: {
+    readonly apps: readonly WayfindingAppDto[];
+    readonly links: readonly WayfindingLinkDto[];
+  },
+): DraftCheck {
+  const base = opened.check;
+  const before = placeRows(base.checked.map);
+  const pending = pendingEdits(before, edits);
+  const result = applyWayfindingPlaceEdits(base.checked, pending);
+  if (!result.ok) {
+    // By the position in `edits`, as the page holds them.
+    return {
+      ok: false,
+      refusals: result.refusals.map((refusal) => {
+        const edit = refusal.index === null ? undefined : pending[refusal.index];
+        return edit === undefined ? refusal : { ...refusal, index: edits.indexOf(edit) };
+      }),
+    };
+  }
+  const after = placeRows(result.checked.map);
+  const effects: Effect[] = [];
+  const levels = new Set(
+    base.checked.map.levels.features
+      .filter(({ properties }) => properties.audience === 'public')
+      .map(({ properties }) => properties.ref),
+  );
+  const shown = (row: PlaceRow | undefined): row is PlaceRow =>
+    row?.audience === 'public' && levels.has(row.levelRef);
+  const now = new Map(after.map((row) => [wayfindingRefKey(row.ref), row]));
+  const was = new Map(before.map((row) => [wayfindingRefKey(row.ref), row]));
+
+  for (const [key, row] of now) {
+    if (shown(row) && !shown(was.get(key))) {
+      effects.push({
+        key: `public:${key}`,
+        tone: 'public',
+        message: `Visitors will see ${named(row)} once this version is published. They do not see it in the version you started from.`,
+      });
+    }
+  }
+
+  // Of every place the draft changes, also one the version opened had hidden already (T24).
+  const rooms = roomsLeftPublic(
+    result.checked.map,
+    placeNames(base.checked.map),
+    new Set(pending.map(({ ref }) => wayfindingRefKey(ref))),
+  );
+  for (const { key, message } of rooms) {
+    effects.push({
+      key: `room:${key}`,
+      tone: 'warning',
+      message: `${message} A room cannot be changed here. Change it in the map file, then import the map again.`,
+    });
+  }
+
+  /** The place a reference names, when visitors saw it before the edits and no longer do. */
+  const hiddenNow = (ref: string): PlaceRow | null => {
+    const key = wayfindingRefKey(ref);
+    return shown(was.get(key)) && !shown(now.get(key)) ? (now.get(key) ?? null) : null;
+  };
+  const apps = uses.apps.filter((app) => app.mapId === opened.version.mapId);
+  for (const app of apps) {
+    const row = hiddenNow(app.hereRef);
+    if (row !== null) {
+      effects.push({
+        key: `app:${app.id}`,
+        tone: 'warning',
+        message: `The Wayfinding app “${app.name}” stands at ${named(row)}, which you hide. Once this version is published, no screen can be given the app until it stands at another place.`,
+      });
+    }
+  }
+  for (const app of apps) {
+    const key = wayfindingRefKey(app.hereRef);
+    const [row, old] = [now.get(key), was.get(key)];
+    if (!shown(row) || !shown(old) || stored(row.position) === stored(old.position)) continue;
+    effects.push({
+      key: `moved:${app.id}`,
+      tone: 'warning',
+      message: `The Wayfinding app “${app.name}” stands at ${named(row)}, which you move. After this version is published, its “You are here”, arrows and walking times change at the next push.`,
+    });
+  }
+  for (const link of uses.links) {
+    const row = link.startRef === null || link.revokedAt !== null ? null : hiddenNow(link.startRef);
+    if (row !== null) {
+      effects.push({
+        key: `link:${link.id}`,
+        tone: 'warning',
+        message: `The link “${link.label}” starts at ${named(row)}, which you hide. This version cannot be published until the link is revoked.`,
+      });
+    }
+  }
+  // No edit changes a category, so the opened version's say what each place is listed under.
+  for (const { properties } of base.checked.map.places.features) {
+    const key = wayfindingRefKey(properties.ref);
+    const [row, old] = [now.get(key), was.get(key)];
+    if (properties.category !== undefined || !shown(row) || !shown(old)) continue;
+    const inDirectories = ({ kind }: PlaceRow) => WAYFINDING_SCREEN_KIND_ORDER.includes(kind);
+    if (!inDirectories(old) || inDirectories(row)) continue;
+    // An app never lists the place it stands at.
+    const names = apps
+      .filter((app) => wayfindingRefKey(app.hereRef) !== key)
+      .map((app) => `“${app.name}”`);
+    if (names.length === 0) continue;
+    effects.push({
+      key: `kind:${key}`,
+      tone: 'warning',
+      message: `${named(row)} is no longer listed in the directory of ${names.join(', ')}: a directory leaves out lifts, stairs and escalators.`,
+    });
+  }
+  const listed = (rows: ReadonlyMap<string, PlaceRow>) =>
+    new Set(
+      base.checked.map.places.features
+        .filter(({ properties }) => shown(rows.get(wayfindingRefKey(properties.ref))))
+        .map(({ properties }) => properties.category),
+    );
+  const [had, left] = [listed(was), listed(now)];
+  for (const app of apps) {
+    for (const category of app.categories) {
+      if (!had.has(category) || left.has(category)) continue;
+      effects.push({
+        key: `category:${app.id}:${category}`,
+        tone: 'warning',
+        message: `No place is left under “${CATEGORY_LABELS[category]}” in the directory of the Wayfinding app “${app.name}”.`,
+      });
+    }
+  }
+
+  const reachedBy = (reports: typeof result.reachability, profile: WayfindingCheckProfile) =>
+    new Set(
+      reports
+        .filter((report) => report.scope === 'public' && report.profile === profile)
+        .flatMap((report) => report.reached.map(wayfindingRefKey)),
+    );
+  const lost = new Map<string, string[]>();
+  for (const [profile, words] of Object.entries(REACHED_BY) as [WayfindingCheckProfile, string][]) {
+    const still = reachedBy(result.reachability, profile);
+    for (const key of reachedBy(base.reachability, profile)) {
+      if (!still.has(key) && shown(now.get(key))) lost.set(key, [...(lost.get(key) ?? []), words]);
+    }
+  }
+  for (const [key, ways] of lost) {
+    const row = now.get(key);
+    if (row === undefined) continue;
+    effects.push({
+      key: `reach:${key}`,
+      tone: 'warning',
+      message: `${named(row)} can no longer be reached ${ways.join(', ')} from the other places.`,
+    });
+  }
+
+  const known = new Set(base.warnings.map(warningKey));
+  const saidRooms = new Set(rooms.map(({ roomRef }) => wayfindingRefKey(roomRef)));
+  /** A place out of reach or a room left public, said above: not said again. */
+  const said = ({ code, feature }: MapFinding): boolean => {
+    if (feature === null) return false;
+    const key = wayfindingRefKey(feature);
+    return (
+      (code === 'place_unreachable' && lost.has(key)) ||
+      (code === 'hidden_place_room_public' && saidRooms.has(key))
+    );
+  };
+  return {
+    ok: true,
+    checked: result.checked,
+    effects,
+    warnings: mapWarnings(result.warnings).filter(
+      (warning) => !known.has(warningKey(warning)) && !said(warning),
+    ),
+  };
+}
+
+/** A warning by what it says, not by its place in a list. */
+const warningKey = (finding: MapFinding): string =>
+  `${finding.code ?? ''}:${finding.where}:${finding.message}`;

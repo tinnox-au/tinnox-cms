@@ -1,0 +1,111 @@
+import type { WayfindingAppDto, WayfindingLinkDto } from '@tinnox/contracts';
+import type { LoadState } from '../../hooks/useLoad.ts';
+import { placeLabel, type PublicPlace } from '../../lib/wayfinding.ts';
+import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { publishEffects } from '../../lib/wayfindingHistory.ts';
+import { Banner } from '../../ui/index.ts';
+import './wayfinding.css';
+
+/** How many places the version lacks are named; the rest are counted. */
+const PLACES_NAMED = 10;
+
+export interface PublishEffectsProps {
+  readonly mapId: string;
+  /** The places visitors would see on the version. */
+  readonly places: readonly PublicPlace[];
+  /** The places visitors see now: empty while nothing is published, null while not known. */
+  readonly publishedPlaces: readonly PublicPlace[] | null;
+  readonly links: readonly WayfindingLinkDto[];
+  /** The organisation's Wayfinding apps, as the dialog reads them. */
+  readonly apps: LoadState<readonly WayfindingAppDto[]>;
+}
+
+/**
+ * What a publish means beyond the map itself, said before it (plan 9, step 5.3): the links and
+ * the Wayfinding apps whose place the version lacks, the places visitors can no longer find, and
+ * that screens keep their map until the next push (DEC-33). An earlier version often lacks a
+ * place that a later one added. The server decides: it refuses the publish for such a link, and
+ * the next push for such an app.
+ */
+export function PublishEffects({
+  mapId,
+  places,
+  publishedPlaces,
+  links,
+  apps,
+}: PublishEffectsProps) {
+  const effects = publishEffects({
+    mapId,
+    places,
+    publishedPlaces: publishedPlaces ?? [],
+    links,
+    apps: apps.status === 'ready' ? apps.data : [],
+  });
+  const lost = effects.lostPlaces;
+  return (
+    <section
+      className="tx-wf-preview"
+      aria-label="What else changes"
+      data-testid="wayfinding-publish-effects"
+    >
+      <h3 className="tx-wf-preview__title">What else changes</h3>
+      {effects.links.length > 0 && (
+        <Banner tone="warn" title="Some links start at a place this version does not show">
+          <p>
+            The publish is refused while these links are active. Revoke them first, or publish a
+            version that shows their places.
+          </p>
+          <ul data-testid="wayfinding-publish-effect-links">
+            {effects.links.map((link) => (
+              <li key={link.id}>{link.label}</li>
+            ))}
+          </ul>
+        </Banner>
+      )}
+      {effects.apps.length > 0 && (
+        <Banner
+          tone="warn"
+          title="Some Wayfinding apps stand at a place this version does not show"
+        >
+          <p>A push of these apps is refused until another place is chosen in them.</p>
+          <ul data-testid="wayfinding-publish-effect-apps">
+            {effects.apps.map((app) => (
+              <li key={app.id}>{app.name}</li>
+            ))}
+          </ul>
+        </Banner>
+      )}
+      {apps.status === 'loading' && (
+        <p className="tx-muted">Reading which Wayfinding apps stand on this map…</p>
+      )}
+      {apps.status === 'error' && (
+        <p>
+          The Wayfinding apps of this map could not be read, so this does not say which of them
+          stand at a place this version does not show.
+        </p>
+      )}
+      {publishedPlaces === null && (
+        <p>
+          The places visitors see now are not read, so this does not say which of them this version
+          lacks.
+        </p>
+      )}
+      {lost.length > 0 && (
+        <div data-testid="wayfinding-publish-effect-places">
+          <p>
+            Visitors can find {lost.length === 1 ? 'this place' : 'these places'} now, and not on
+            this version. A shared address that names {lost.length === 1 ? 'it' : 'one of them'}{' '}
+            opens the map with no place chosen.
+          </p>
+          <ul>
+            {lost.slice(0, PLACES_NAMED).map((place) => (
+              <li key={place.ref}>{placeLabel(place)}</li>
+            ))}
+          </ul>
+          {lost.length > PLACES_NAMED && <p>and {String(lost.length - PLACES_NAMED)} more</p>}
+        </div>
+      )}
+      <p>{SCREENS_KEEP_NOTE}</p>
+    </section>
+  );
+}

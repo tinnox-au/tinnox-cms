@@ -31,6 +31,7 @@ import {
   wayfindingMap,
   wayfindingVersion,
   WID,
+  withRoom,
 } from './wayfinding.test-support.ts';
 
 const api = vi.hoisted(() => ({
@@ -480,13 +481,17 @@ describe('import and publish', () => {
 
   it('reads a version this tab did not check from the server, and asks for the confirmation only once it shows what visitors will see', async () => {
     serve();
-    let answer: (value: unknown) => void = () => undefined;
+    // The version to publish, and what visitors see now, which it is compared with.
+    const waiting: ((value: unknown) => void)[] = [];
     api.getWayfindingVersionDocument.mockImplementation(
       () =>
         new Promise((resolve) => {
-          answer = resolve;
+          waiting.push(resolve);
         }),
     );
+    const answer = (value: unknown) => {
+      for (const resolve of waiting) resolve(value);
+    };
     const screen = await openMap('owner');
     await screen.getByTestId('wayfinding-version-publish').click();
     const publish = screen.getByTestId('wayfinding-publish-dialog');
@@ -504,6 +509,175 @@ describe('import and publish', () => {
       DRAFT.id,
       expect.anything(),
     );
+  });
+
+  it('T24: names every place a publish makes public that visitors do not see now, before the confirmation', async () => {
+    const next = inventedMap() as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+      paths: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of [...next.places.features, ...next.paths.features]) {
+      properties['audience'] = 'public';
+    }
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === DRAFT.id ? Promise.resolve(next) : Promise.resolve(inventedMap()),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await expect
+      .element(publish.getByText('1 place becomes public that visitors do not see now'))
+      .toBeVisible();
+    await expect
+      .element(publish.getByTestId('wayfinding-publish-added'))
+      .toHaveTextContent('Plant room (Ground)');
+    await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+  });
+
+  it('T24: says so when what visitors see now could not be read, or nothing is published', async () => {
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === DRAFT.id
+        ? Promise.resolve(inventedMap())
+        : Promise.reject(new Error('The server could not be reached.')),
+    );
+    const unread = await openMap('admin');
+    await unread.getByTestId('wayfinding-version-publish').click();
+    await expect.element(unread.getByText('What visitors see now could not be read')).toBeVisible();
+    await unread.unmount();
+
+    serve({ ...MAP, publishedVersionId: null }, [DRAFT]);
+    const first = await openMap('admin');
+    await first.getByTestId('wayfinding-version-publish').click();
+    await expect.element(first.getByText('Every place below becomes public')).toBeVisible();
+  });
+
+  it('T24: never shows one version’s places at the publish of another whose read failed', async () => {
+    const other = wayfindingVersion(8, { importedAt: '2026-12-19T05:00:00.000Z' });
+    serve(MAP, [other, DRAFT, PUBLISHED]);
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === other.id
+        ? Promise.reject(new Error('The server could not be reached.'))
+        : Promise.resolve(inventedMap()),
+    );
+    const screen = await openMap('admin');
+    const buttons = screen.getByTestId('wayfinding-version-publish');
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await buttons.nth(1).click();
+    await shows(publish.getByTestId('wayfinding-publish-places'), 'Visitor kiosk');
+    await publish.getByRole('button', { name: 'Cancel' }).click();
+    await buttons.nth(0).click();
+    await expect
+      .element(publish.getByText('What visitors will see could not be read'))
+      .toBeVisible();
+    expect(publish.getByTestId('wayfinding-publish-places').query()).toBeNull();
+    await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+  });
+
+  it('T24: waits for what visitors see now before the confirmation, and shows no other version’s places meanwhile', async () => {
+    const other = wayfindingVersion(8, { importedAt: '2026-12-19T05:00:00.000Z' });
+    serve(MAP, [other, DRAFT, PUBLISHED]);
+    let answerNow: (document: unknown) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) => {
+      if (id === other.id) return new Promise(() => undefined);
+      return id === DRAFT.id
+        ? Promise.resolve(inventedMap())
+        : new Promise((resolve) => {
+            answerNow = resolve;
+          });
+    });
+    const screen = await openMap('admin');
+    const buttons = screen.getByTestId('wayfinding-version-publish');
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await buttons.nth(1).click();
+    await shows(publish.getByTestId('wayfinding-publish-places'), 'Visitor kiosk');
+    await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+    answerNow(inventedMap());
+    await expect
+      .element(publish.getByText('No place becomes public that visitors do not see now'))
+      .toBeVisible();
+    await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+
+    // Another version, still being read: nothing of the first stands at its publish.
+    await publish.getByRole('button', { name: 'Cancel' }).click();
+    await buttons.nth(0).click();
+    await expect.element(publish.getByText('Reading what visitors will see…')).toBeVisible();
+    expect(publish.getByTestId('wayfinding-publish-places').query()).toBeNull();
+    await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+  });
+
+  it('T24: names the places that get another name, and the rooms that stay public under the old one', async () => {
+    const next = withRoom(inventedMap(), 'Visitor kiosk') as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of next.places.features) {
+      if (properties['ref'] === 'kiosk') properties['name'] = 'Cash office';
+    }
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? next : withRoom(inventedMap(), 'Visitor kiosk')),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(
+      publish.getByTestId('wayfinding-publish-relabelled'),
+      'Visitor kiosk (Ground) → Cash office (Ground)',
+    );
+    await shows(
+      publish.getByTestId('wayfinding-publish-rooms'),
+      'The room “Visitor kiosk” keeps its name on the visitors’ map (Ground), although its place is now “Cash office”.',
+    );
+  });
+
+  it('T24: names a hidden place’s room that stays public, once, when nothing is published too', async () => {
+    const next = withRoom(inventedMap(), 'visitor KIOSK') as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of next.places.features) {
+      if (properties['ref'] === 'kiosk') properties['audience'] = 'hidden';
+    }
+    serve({ ...MAP, publishedVersionId: null }, [DRAFT]);
+    api.getWayfindingVersionDocument.mockResolvedValue(next);
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(
+      publish.getByTestId('wayfinding-publish-rooms'),
+      'The room “visitor KIOSK” stays on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors still see it and its name.',
+    );
+    expect(publish.getByText(/so visitors still see the room and its name/).query()).toBeNull();
+  });
+
+  it('opens the place editor from the versions, for a role that may change the map', async () => {
+    serve();
+    const editor = await openMap('editor');
+    await expect
+      .element(editor.getByTestId('wayfinding-edit-places'))
+      .toHaveAttribute('href', `/apps/wayfinding/${MAP.id}/places`);
+    await editor.unmount();
+    const viewer = await openMap('viewer');
+    await expect.element(viewer.getByTestId('wayfinding-map-refresh')).toBeVisible();
+    expect(viewer.getByTestId('wayfinding-edit-places').query()).toBeNull();
+  });
+
+  it('offers the places as a spreadsheet only to who may change the map, while wayfinding is on', async () => {
+    serve();
+    const editor = await openMap('editor');
+    await expect.element(editor.getByTestId('wayfinding-place-list-download')).toBeVisible();
+    await expect.element(editor.getByTestId('wayfinding-place-list-open')).toBeVisible();
+    await editor.unmount();
+    for (const [role, on] of [
+      ['viewer', true],
+      ['owner', false],
+    ] as const) {
+      const other = await openMap(role, on);
+      await expect.element(other.getByTestId('wayfinding-map-refresh')).toBeVisible();
+      expect(other.getByText('Places as a spreadsheet').query(), role).toBeNull();
+      expect(other.getByTestId('wayfinding-place-list-download').query(), role).toBeNull();
+      await other.unmount();
+    }
   });
 
   it('offers a new link the places visitors see on the published version, read from the server', async () => {

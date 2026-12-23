@@ -787,7 +787,8 @@ export interface AuditEventShapes {
    *   many findings the answer listed (at most WAYFINDING_IMPORT_MAX_FAULTS). Never a finding's
    *   text, a path or a name from the document. `not_json`, `too_deep`, `faults` and
    *   `too_large` (the checked text over the limit) are the document's; `full` a ceiling of
-   *   versions; `not_checked` an import that could not be checked then (another import of the map
+   *   versions; `stale` an edited map whose map got another version since the editor read the list
+   *   (WayfindingImportQuerySchema); `not_checked` an import that could not be checked then (another import of the map
    *   in flight, every check slot taken, or the time budget spent). Committed as the value of a
    *   change of its own (the route's), as a refused publish is.
    * Not in the class, and written by no row: an unknown map (404), the switch and the read-only
@@ -808,14 +809,16 @@ export interface AuditEventShapes {
       | {
           readonly mapId: string;
           readonly reason:
-            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked';
+            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'stale' | 'not_checked';
           readonly faults?: number;
         };
   };
   /**
    * In the class "every attempt, whatever its result" (D3; plan section 7.3, item 3): a publish
-   * refused because another came first (`stale`), because the version is already published,
-   * because the stored document no longer passes the checker (`check_failed`) or because its
+   * refused because another came first (`stale`), because the version is already published (or was,
+   * and the request does not say `again`), because the stored document no longer passes the
+   * checker or today's rules would show visitors something else than the public part stored when
+   * it was published before (`check_failed`) or because its
    * public part lacks the starting place of an active link (`link_start_hidden`) commits its row
    * as the value of its change, as a refused playlist publish does; so does one refused by the
    * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or

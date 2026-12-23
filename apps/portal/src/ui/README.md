@@ -725,6 +725,7 @@ interface DataTableProps<T> {
     onChange: (selected: ReadonlySet<string>) => void;
     rowLabel: (row: T) => string;
     isSelectable?: (row: T) => boolean;
+    disabled?: boolean; // a form that is saving: the checkboxes show and take no change
   };
   rowActions?: (row: T) => ReactNode; // last column: a Menu behind a three-dot IconButton
   loading?: boolean;

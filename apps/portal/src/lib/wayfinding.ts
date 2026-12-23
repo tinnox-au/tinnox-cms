@@ -25,6 +25,7 @@ import {
   WayfindingLinkLabelSchema,
   WayfindingMapNameSchema,
   WayfindingPublicTitleSchema,
+  wayfindingRefKey,
   type ApiErrorDetail,
   type WayfindingLayerV2,
   type WayfindingVersionStatus,
@@ -34,11 +35,14 @@ import {
   checkWayfindingMapV2,
   convertWayfindingFormat1,
   deriveWayfindingPublicMap,
+  wayfindingRoomsLeftPublic,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingFinding,
   type WayfindingFindingV2,
+  type WayfindingReachabilityV2,
 } from '@tinnox/domain';
+import { fromGeojson, isMapGeojson, LAYER_MEMBER_BYTES } from './wayfindingGeojson.ts';
 import type { z } from 'zod';
 
 // ------------------------------------------------------------------------------------ words
@@ -227,6 +231,83 @@ export function placesByLevel(places: readonly PublicPlace[]): PublicLevelPlaces
   return [...levels.values()];
 }
 
+/** The places of `next` that visitors do not see in `now`, what is published today (threat T24). */
+export function newlyPublic(
+  next: readonly PublicPlace[],
+  now: readonly PublicPlace[],
+): readonly PublicPlace[] {
+  const seen = new Set(now.map((place) => wayfindingRefKey(place.ref)));
+  return next.filter((place) => !seen.has(wayfindingRefKey(place.ref)));
+}
+
+/** A public place that visitors see now under another name or code, or on another level. */
+export interface RelabelledPlace {
+  readonly ref: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The places visitors see now and would see with another name, code or level (threat T24). */
+export function relabelled(
+  next: readonly PublicPlace[],
+  now: readonly PublicPlace[],
+): readonly RelabelledPlace[] {
+  const seen = new Map(now.map((place) => [wayfindingRefKey(place.ref), place]));
+  return next.flatMap((place) => {
+    const was = seen.get(wayfindingRefKey(place.ref));
+    if (was === undefined) return [];
+    const [from, to] = [placeLabel(was), placeLabel(place)];
+    return from === to && was.levelRef === place.levelRef ? [] : [{ ref: place.ref, from, to }];
+  });
+}
+
+/** A room that visitors still see as it was, in a sentence. */
+export interface RoomLine {
+  readonly key: string;
+  readonly roomRef: string;
+  readonly message: string;
+}
+
+/**
+ * The rooms that stay on the visitors' map though their place is hidden, or keep the name it no
+ * longer has (threat T24): a room is a feature of its own, and hiding or renaming a place does
+ * not change it. `oldNames` says what places were called before, by reference key.
+ */
+export function roomsLeftPublic(
+  map: CheckedWayfindingMap['map'],
+  oldNames: ReadonlyMap<string, string>,
+  touched?: ReadonlySet<string>,
+): RoomLine[] {
+  const levels = new Map(
+    map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
+  );
+  return wayfindingRoomsLeftPublic(map, oldNames, touched).map(({ why, place, room }) => {
+    const level = levels.get(room.properties.level) ?? room.properties.level;
+    const { name } = room.properties;
+    const its = place.properties.name;
+    const message =
+      name === null
+        ? `A room with no name stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see that a room is there.`
+        : why === 'hidden'
+          ? `The room “${name}” stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see it and its name.`
+          : `The room “${name}” keeps its name on the visitors’ map (${level}), although its place is now “${its}”.`;
+    return {
+      key: `${wayfindingRefKey(place.properties.ref)}:${wayfindingRefKey(room.properties.ref)}`,
+      roomRef: room.properties.ref,
+      message,
+    };
+  });
+}
+
+/** What a place is called on a map, by its reference's key. */
+export const placeNames = (map: CheckedWayfindingMap['map']): ReadonlyMap<string, string> =>
+  new Map(
+    map.places.features.map(({ properties }) => [
+      wayfindingRefKey(properties.ref),
+      properties.name,
+    ]),
+  );
+
 /** How many places a profile serves on the public part, and how many reach one another. */
 export interface PublicReach {
   readonly profile: WayfindingCheckProfile;
@@ -243,6 +324,8 @@ export interface PublicPreview {
   /** The places visitors see, by level and then name. */
   readonly places: readonly PublicPlace[];
   readonly reach: readonly PublicReach[];
+  /** The whole map, hidden features too: for the rooms a hidden or renamed place leaves public. */
+  readonly map: CheckedWayfindingMap['map'];
 }
 
 type LayerCounts = { [L in WayfindingLayerV2]: number };
@@ -292,7 +375,7 @@ export function publicPreview(
   const reach = reachability
     .filter((report) => report.scope === 'public' && report.places > 0)
     .map(({ profile, places: served, connected }) => ({ profile, places: served, connected }));
-  return { shown, hidden, places, reach };
+  return { shown, hidden, places, reach, map: checked.map };
 }
 
 /** "12 places on 3 levels, 40 paths": the public part in one line. */
@@ -359,6 +442,25 @@ export function checkStoredDocument(value: unknown): CheckedHere {
   };
 }
 
+/** A stored version as the place editor needs it: the map itself, and what the checker said. */
+export interface EditingCheck {
+  readonly checked: CheckedWayfindingMap;
+  readonly warnings: readonly MapFinding[];
+  readonly reachability: readonly WayfindingReachabilityV2[];
+}
+
+export const mapWarnings = (warnings: readonly WayfindingFindingV2<string>[]): MapFinding[] =>
+  warnings.map(fromV2);
+
+/** The check of a stored document that is to be edited; a fault as `checkStoredDocument` says it. */
+export function checkForEditing(value: unknown): EditingCheck {
+  const result = checkWayfindingMapV2(value);
+  if (!result.ok)
+    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const { checked, warnings, reachability } = result;
+  return { checked, warnings: mapWarnings(warnings), reachability };
+}
+
 // ------------------------------------------------------------------------------- the import
 
 /** One file a person picked, as its text. */
@@ -386,9 +488,16 @@ export type MapFileCheck =
 /** File name extensions the picker offers. */
 export const MAP_FILE_ACCEPT = '.json,.geojson,application/json,application/geo+json';
 
-/** Whether files of these sizes, together, are larger than any map may be. */
+/**
+ * Whether files of these sizes, together, are larger than any map may be. A map downloaded as
+ * GeoJSON is a little larger than its document (`toGeojson`), and the largest one must still
+ * import again; the server measures the document itself.
+ */
 export function filesTooLarge(sizes: readonly number[]): boolean {
-  return sizes.reduce((sum, size) => sum + size, 0) > WAYFINDING_V2_LIMITS.maxDocumentBytes;
+  return (
+    sizes.reduce((sum, size) => sum + size, 0) >
+    WAYFINDING_V2_LIMITS.maxDocumentBytes + WAYFINDING_V2_LIMITS.maxFeatures * LAYER_MEMBER_BYTES
+  );
 }
 
 export const TOO_LARGE_MESSAGE = `The files are larger than ${String(WAYFINDING_V2_LIMITS.maxDocumentBytes / 1024 / 1024)} MiB together, more than any map may be. Export the map again without photos or other data it does not need.`;
@@ -446,7 +555,8 @@ function checkV2(value: unknown, format: 1 | 2): MapFileCheck {
 }
 
 /**
- * Checks what a person picked: one format 2 file, or the roads, places and areas files of a
+ * Checks what a person picked: one format 2 file, a map downloaded here as GeoJSON
+ * (`wayfindingGeojson.ts`), or the roads, places and areas files of a
  * format 1 map. An IMDF archive is not read here (`IMDF_NOT_YET`).
  */
 export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
@@ -459,6 +569,16 @@ export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
     if (file === undefined) return refused(fault('Choose the map file to import.'));
     const read = parsed(file);
     if (!read.ok) return refused(read.fault);
+    if (isMapGeojson(read.value)) {
+      const map = fromGeojson(read.value);
+      if (map.ok) return checkV2(map.document, 2);
+      return refused(
+        fault(
+          `Feature ${String(map.at)} of this file does not say which layer of the map it belongs to: its property "layer" is one of ${WAYFINDING_V2_LAYERS.join(', ')}. Download the map again.`,
+          file.name,
+        ),
+      );
+    }
     if (isRecord(read.value) && read.value['type'] === 'FeatureCollection') {
       return refused(
         fault(

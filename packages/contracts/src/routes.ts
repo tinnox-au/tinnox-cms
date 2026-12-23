@@ -168,7 +168,10 @@ export const ROUTES = Object.freeze({
   /** GET, PATCH (rename, retitle, site; refused 409 while switched off), DELETE (hides it). */
   wayfindingMapPattern: '/api/wayfinding/maps/:id',
   wayfindingMap: (id: string) => `/api/wayfinding/maps/${enc(id)}`,
-  /** GET: the map's versions, newest first, never a document. POST: import one (the body is the document). */
+  /**
+   * GET: the map's versions, newest first, never a document. POST: import one (the body is the
+   * document; `?versionsSeen=` for an edited map, 409 `stale` when another version came since).
+   */
   wayfindingMapVersionsPattern: '/api/wayfinding/maps/:id/versions',
   wayfindingMapVersions: (id: string) => `/api/wayfinding/maps/${enc(id)}/versions`,
   /**

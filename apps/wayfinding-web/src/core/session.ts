@@ -1,12 +1,18 @@
 import {
+  isWayfindingEmergencyKind,
+  WAYFINDING_EMERGENCY_CALL,
+  WAYFINDING_NEAREST_WORDS,
   WAYFINDING_V2_LIMITS,
   wayfindingRefKey,
   type WayfindingCoordinate,
+  type WayfindingNearestKind,
 } from '@tinnox/contracts';
 import {
   buildWayfindingGraphV2,
   describeWayfindingRouteV2,
   findWayfindingRouteV2,
+  nearestWayfindingEmergency,
+  type WayfindingNearest,
   WAYFINDING_PLACE_SNAP_M,
   WAYFINDING_V2_ROUTING,
   type CheckedWayfindingMap,
@@ -191,6 +197,23 @@ export type RoutePlan =
   | { readonly kind: 'off_map' }
   | { readonly kind: 'arrived' };
 
+/**
+ * "Nearest defibrillator" was pressed: the destination is then worked out here, not chosen. It is
+ * worked out again when the start, the way of travelling or what is closed changes, never because
+ * the person moves: whoever walks to one is not sent to another.
+ */
+export interface NearestAsked {
+  readonly kind: WayfindingNearestKind;
+  /** What the answer was worked out for; null while there is nothing to start from yet. */
+  readonly answered: {
+    /** The reference of the place it was found from, or null for the phone's position. */
+    readonly from: string | null;
+    readonly travel: string;
+    /** None was found, and not all of a great many were tried. */
+    readonly cut: boolean;
+  } | null;
+}
+
 export interface SessionState {
   readonly site: Site | null;
   /** True when the map files could not be loaded or have faults: there will be no site. */
@@ -203,6 +226,8 @@ export interface SessionState {
   readonly fallbackRef: string | null;
   /** The destination's reference as the map writes it. */
   readonly destinationRef: string | null;
+  /** Set while the destination is the nearest of a kind. */
+  readonly nearest: NearestAsked | null;
   readonly mode: TravelMode;
   /** The vehicle's height in metres, asked once; null until given. */
   readonly heightM: number | null;
@@ -240,6 +265,8 @@ export type SessionEvent =
   | { readonly type: 'map_failed' }
   | { readonly type: 'start_chosen'; readonly start: StartChoice | null }
   | { readonly type: 'destination_chosen'; readonly ref: string | null }
+  /** The way to the nearest place of a kind, from the start as it is or will be. */
+  | { readonly type: 'nearest_chosen'; readonly kind: WayfindingNearestKind }
   /** The start and the destination change places (only when `canSwap`). */
   | { readonly type: 'swap_requested' }
   | { readonly type: 'mode_chosen'; readonly mode: TravelMode }
@@ -267,6 +294,7 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   start: null,
   fallbackRef: null,
   destinationRef: null,
+  nearest: null,
   mode: 'walk',
   heightM: null,
   heightTooLow: false,
@@ -540,14 +568,7 @@ export function planRoute(
   }
   // GPS is no use inside a building: the route is shown from the start place, to follow by steps.
   if (isIndoors(site, fix, level.ref)) return fromFallback(true, true) ?? { kind: 'indoors' };
-  const position: WayfindingEndV2 = {
-    kind: 'position',
-    level: level.ref,
-    lon: fix.lon,
-    lat: fix.lat,
-    accuracyM: fix.accuracyM,
-    headingDeg: fix.headingDeg ?? null,
-  };
+  const position = positionEnd(fix, level.ref);
   const placeM = distanceBetweenM([fix.lon, fix.lat], [destination.lon, destination.lat]);
   if (
     fix.accuracyM <= SESSION_LIMITS.weakAccuracyM &&
@@ -632,8 +653,60 @@ function settle(state: SessionState): SessionState {
     : state;
 }
 
+/** The phone's position as a start, on the level it was taken to be on. */
+const positionEnd = (fix: Fix, levelRef: string): WayfindingEndV2 => ({
+  kind: 'position',
+  level: levelRef,
+  lon: fix.lon,
+  lat: fix.lat,
+  accuracyM: fix.accuracyM,
+  headingDeg: fix.headingDeg ?? null,
+});
+
+/** The state with the nearest place asked for as its destination, by the route finder. */
+function withNearest(state: SessionState): SessionState {
+  const { site, nearest, start } = state;
+  if (site === null || nearest === null) return state;
+  const { kind, answered } = nearest;
+  const profile = profileOf(state.mode, state.heightM);
+  const travel = JSON.stringify([profile, state.closed]);
+  const waiting = { ...state, destinationRef: null, nearest: { kind, answered: null } };
+  if (start === null || profile === null) return waiting;
+  const find = (from: WayfindingEndV2) =>
+    nearestWayfindingEmergency(site.graph, { kind, from, profile, closed: state.closed });
+  const found = ({ ref, cut }: WayfindingNearest, from: string | null): SessionState => ({
+    ...state,
+    destinationRef: ref,
+    nearest: { kind, answered: { from, travel, cut: cut === true } },
+  });
+  if (start.kind === 'gps') {
+    // Found from the position once, it stays: the next fix, a rough one or none changes nothing.
+    // Where none could be reached, the next position may be past what was in the way.
+    const kept = answered?.from === null && answered.travel === travel;
+    if (kept && state.destinationRef !== null) return state;
+    const fix = state.decidingFix;
+    if (fix !== null && !isRoughFix(fix) && !isIndoors(site, fix, start.levelRef)) {
+      const nearestHere = find(positionEnd(fix, start.levelRef));
+      if (!nearestHere.offMap) return found(nearestHere, null);
+    }
+  }
+  const from = placeOf(site, start.kind === 'place' ? start.ref : state.fallbackRef);
+  if (from === null) return waiting;
+  if (answered?.from === from.ref && answered.travel === travel) return state;
+  return found(find(placeEnd(from)), from.ref);
+}
+
+/**
+ * Whether the person has said where they want to go: a place, or the nearest of a kind that is
+ * still to be found. False once it is known that none can be reached.
+ */
+export function destinationAsked(state: Pick<SessionState, 'destinationRef' | 'nearest'>): boolean {
+  return state.destinationRef !== null || state.nearest?.answered === null;
+}
+
 /** The state with its plan worked out again; "arrived" holds only for the same destination. */
-function withPlan(state: SessionState, before: SessionState): SessionState {
+function withPlan(changed: SessionState, before: SessionState): SessionState {
+  const state = withNearest(changed);
   const wasArrived =
     before.plan.kind === 'arrived' && before.destinationRef === state.destinationRef;
   return settle({ ...state, plan: planRoute(state, wasArrived) });
@@ -693,6 +766,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           start,
           fallbackRef: site.kiosk?.ref ?? null,
           destinationRef: null,
+          nearest: null,
           heightTooLow: false,
           // A map of roads alone has no path to walk: it opens on the vehicle's route.
           mode: site.walkable ? 'walk' : 'vehicle',
@@ -729,14 +803,25 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           );
     }
     case 'destination_chosen': {
-      if (event.ref === null) return withPlan({ ...state, destinationRef: null }, state);
+      if (event.ref === null)
+        return withPlan({ ...state, destinationRef: null, nearest: null }, state);
       const chosen = state.site?.destinations.find(
         (place) => wayfindingRefKey(place.ref) === wayfindingRefKey(event.ref ?? ''),
       );
       return chosen === undefined
         ? state
-        : withPlan({ ...state, destinationRef: chosen.ref }, state);
+        : withPlan({ ...state, destinationRef: chosen.ref, nearest: null }, state);
     }
+    case 'nearest_chosen':
+      return withPlan(
+        {
+          ...state,
+          nearest: { kind: event.kind, answered: null },
+          // On foot, wherever the map has a path to walk; "Avoid steps" stays on.
+          mode: state.mode === 'vehicle' && state.site?.walkable === true ? 'walk' : state.mode,
+        },
+        state,
+      );
     case 'swap_requested': {
       if (!canSwap(state)) return state;
       const from = state.start?.kind === 'place' ? state.start.ref : null;
@@ -747,6 +832,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           start: to === null ? null : { kind: 'place', ref: to },
           fallbackRef: to ?? state.fallbackRef,
           destinationRef: from,
+          nearest: null,
         },
         state,
       );
@@ -890,7 +976,10 @@ export interface SessionView {
   /** What the start is called: a place's name, or "your position". */
   readonly startName: string | null;
   readonly destinationRef: string | null;
+  /** Its name, or what was asked for ("Nearest defibrillator") while there is no place yet. */
   readonly destinationName: string | null;
+  /** The number to call, while the way to an emergency place is asked for; null otherwise. */
+  readonly emergencyCall: string | null;
   /** The reference of the level on the map, and the label the picker gives it. */
   readonly shownLevelRef: string | null;
   readonly shownLevelLabel: string | null;
@@ -1098,6 +1187,43 @@ export function noRouteWords(
 const HEIGHT_ASKED = 'Enter the height of your vehicle in metres, to find roads it fits under.';
 const HEIGHT_TOO_LOW = 'Is that in metres? A vehicle is at least 1.5 m high.';
 
+/** What the status says of the nearest asked for, while there is none to go to. */
+function nearestParts(
+  state: SessionState,
+  { kind, answered }: NearestAsked,
+): { status: Parts; detail: Parts | null } {
+  const words = WAYFINDING_NEAREST_WORDS[kind];
+  if (answered === null) {
+    const rough = state.decidingFix !== null && isRoughFix(state.decidingFix);
+    const detail =
+      state.start === null
+        ? 'Choose where you are.'
+        : profileOf(state.mode, state.heightM) === null
+          ? state.heightTooLow
+            ? HEIGHT_TOO_LOW
+            : HEIGHT_ASKED
+          : state.tracking !== 'on'
+            ? `Tap ${SHOW_POSITION} to start the route from where you are.`
+            : rough
+              ? 'Waiting for a more precise position.'
+              : state.fix === null
+                ? 'Waiting for your position.'
+                : 'Your position could not be used. Choose where you are.';
+    return { status: P(words.ask), detail: P(detail) };
+  }
+  const hints = [
+    ...(state.mode === 'step_free' ? ['Choose Walking to allow steps.'] : []),
+    ...(state.mode === 'vehicle' ? ['Check the height, or choose Walking.'] : []),
+    ...(state.closed.paths.length + state.closed.connectors.length > 0
+      ? ['Some paths are closed for now.']
+      : []),
+  ];
+  return {
+    status: P(answered.cut ? words.unsure : words.none),
+    detail: hints.length === 0 ? null : P(hints.join(' ')),
+  };
+}
+
 /** What the status says about a plan that came from the fallback place or the position. */
 function statusParts(state: SessionState, now: number): { status: Parts; detail: Parts | null } {
   const site = state.site;
@@ -1107,6 +1233,7 @@ function statusParts(state: SessionState, now: number): { status: Parts; detail:
       : { status: P('Loading the map…'), detail: null };
   }
   const destination = placeOf(site, state.destinationRef);
+  if (destination === null && state.nearest !== null) return nearestParts(state, state.nearest);
   if (destination === null) {
     return {
       status: P(
@@ -1125,7 +1252,10 @@ function statusParts(state: SessionState, now: number): { status: Parts; detail:
   const rough =
     state.tracking === 'on' && state.decidingFix !== null && isRoughFix(state.decidingFix);
   const plan = state.plan;
-  const routeTo = P('Route to ', to);
+  const routeTo =
+    state.nearest === null
+      ? P('Route to ', to)
+      : P(`${WAYFINDING_NEAREST_WORDS[state.nearest.kind].ask}: `, to);
   switch (plan.kind) {
     case 'none':
       return { status: P('Choose where you are going.'), detail: null };
@@ -1281,7 +1411,14 @@ export function viewSession(state: SessionState, now: number): SessionView {
     startRef: startPlace?.ref ?? null,
     startName: start?.kind === 'gps' ? 'Your position' : (startPlace?.name ?? null),
     destinationRef: destination?.ref ?? null,
-    destinationName: destination?.name ?? null,
+    destinationName:
+      destination?.name ??
+      (state.nearest === null ? null : WAYFINDING_NEAREST_WORDS[state.nearest.kind].ask),
+    emergencyCall:
+      state.nearest !== null ||
+      (destination !== null && isWayfindingEmergencyKind(destination.kind))
+        ? WAYFINDING_EMERGENCY_CALL
+        : null,
     shownLevelRef: shown?.ref ?? null,
     shownLevelLabel: shown?.label ?? null,
     levelNotes: route === null || shown === null ? [] : routeNotes(route.route, shown.ref, labelOf),

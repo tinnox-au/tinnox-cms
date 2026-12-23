@@ -85,6 +85,7 @@ describe('the closure routes', () => {
       | 'startsAt'
       | 'endsAt'
       | 'cutOff'
+      | 'noWayOut'
       | 'confirmed'
     >();
     expectTypeOf<Added['paths' | 'connectors']>().toEqualTypeOf<number>();

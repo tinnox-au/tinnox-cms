@@ -1,7 +1,21 @@
-import { wayfindingRefKey, type WayfindingCategoryV2 } from '@tinnox/contracts';
+import {
+  WAYFINDING_EMERGENCY_HEADING,
+  WAYFINDING_EMERGENCY_NOTE,
+  WAYFINDING_NEAREST_KINDS,
+  WAYFINDING_NEAREST_WORDS,
+  wayfindingRefKey,
+  type WayfindingCategoryV2,
+  type WayfindingNearestKind,
+} from '@tinnox/contracts';
 import { WAYFINDING_SEARCH_LIMIT, wayfindingPlaceSearch } from '@tinnox/domain';
 import { CATEGORY_COLOURS } from '../core/categories.ts';
-import { categoryChoices, categoryGroups, placeDetail, type PlaceEntry } from '../core/places.ts';
+import {
+  categoryChoices,
+  categoryGroups,
+  placeDetail,
+  type CategoryGroup,
+  type PlaceEntry,
+} from '../core/places.ts';
 import { el } from './dom.ts';
 import { icon } from './icons.ts';
 
@@ -23,9 +37,17 @@ export interface PlacePickerOptions {
     readonly note: string;
     readonly onChoose: () => void;
   };
+  /**
+   * Called when the person asks for the nearest place of a kind. With it, the emergency places
+   * have a part of their own above the rest, on a map that has any.
+   */
+  readonly onNearest?: (kind: WayfindingNearestKind) => void;
   /** Called when the person closes the picker without choosing; no close button without it. */
   readonly onClose?: () => void;
 }
+
+/** As many emergency places as are listed without a press. */
+const FEW_PLACES = 4;
 
 export interface PlacePicker {
   readonly element: HTMLElement;
@@ -194,27 +216,63 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
     className: 'picker-subheading',
     text: choices.length > 0 ? 'More places' : 'Or browse by type',
   });
+  const groupList = (group: CategoryGroup): HTMLDetailsElement => {
+    const list = el('ul', { className: 'place-list' });
+    const details = el('details', { className: 'category' }, [
+      el('summary', { text: `${group.heading} (${group.places.length})` }),
+      list,
+    ]);
+    // The list is built when the group is first opened: a large map has hundreds of places.
+    details.addEventListener('toggle', () => {
+      if (details.open && list.childElementCount === 0) {
+        list.replaceChildren(...group.places.map((place) => placeButton(place, onChoose)));
+        mark();
+      }
+    });
+    return details;
+  };
+  const byType = categoryGroups(places);
+  // The emergency places, before every other group; in a part of their own with `onNearest`.
+  const { onNearest } = options;
+  const emergency =
+    onNearest === undefined ? undefined : byType.find((group) => group.id === 'emergency');
+  const emergencyBlock: Node[] = [];
+  if (emergency !== undefined && onNearest !== undefined) {
+    const title = el('h3', { className: 'picker-subheading', text: WAYFINDING_EMERGENCY_HEADING });
+    title.id = `${id}-emergency`;
+    const nearest = WAYFINDING_NEAREST_KINDS.filter((kind) =>
+      emergency.places.some((place) => place.kind === kind),
+    ).map((kind) => {
+      const button = el('button', {
+        className: 'place place--emergency',
+        text: WAYFINDING_NEAREST_WORDS[kind].ask,
+      });
+      button.type = 'button';
+      button.dataset['nearest'] = kind;
+      button.addEventListener('click', () => onNearest(kind));
+      return button;
+    });
+    const all = groupList({ ...emergency, heading: 'On this map' });
+    // A few are listed at once; a campus may have hundreds.
+    all.open = emergency.places.length <= FEW_PLACES;
+    const block = el('section', { className: 'emergency' }, [
+      title,
+      ...(nearest.length === 0 ? [] : [el('div', { className: 'emergency-nearest' }, nearest)]),
+      el('p', { className: 'emergency-note', text: WAYFINDING_EMERGENCY_NOTE }),
+      all,
+    ]);
+    block.setAttribute('aria-labelledby', title.id);
+    emergencyBlock.push(block);
+  }
   const groups = el(
     'div',
     { className: 'category-list' },
-    categoryGroups(places).map((group) => {
-      const list = el('ul', { className: 'place-list' });
-      const details = el('details', { className: 'category' }, [
-        el('summary', { text: `${group.heading} (${group.places.length})` }),
-        list,
-      ]);
-      // The list is built when the group is first opened: a large map has hundreds of places.
-      details.addEventListener('toggle', () => {
-        if (details.open && list.childElementCount === 0) {
-          list.replaceChildren(...group.places.map((place) => placeButton(place, onChoose)));
-          mark();
-        }
-      });
-      return details;
-    }),
+    byType.filter((group) => group !== emergency).map(groupList),
   );
 
   const root = el('section', { className: 'picker' }, [
+    // First: on a small phone the first of its buttons is in sight when the page opens.
+    ...emergencyBlock,
     el('div', { className: 'picker-head' }, [heading, close]),
     chosen,
     ...extraBlock,

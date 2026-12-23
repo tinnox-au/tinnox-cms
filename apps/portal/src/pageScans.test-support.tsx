@@ -527,6 +527,15 @@ export const PAGE_SCANS = {
       screen.getByText('Lobby screen'),
     ],
   },
+  '/apps/wayfinding/:id/places': {
+    at: `/apps/wayfinding/${WID(101)}/places`,
+    name: 'wayfinding places',
+    features: { webPages: false, wayfinding: true, directory: true },
+    ready: (screen) => [
+      heading('Edit places of Map 1')(screen),
+      screen.getByRole('button', { name: /Visitor kiosk/ }),
+    ],
+  },
   // The editor pages wait on their heading only: residual RES-100 in docs/security/controls.json.
   '/apps/:id': { at: `/apps/${ID(1)}`, name: 'app editor', ready: heading('Clock 1') },
   '/layouts': { at: '/layouts', name: 'layouts', ready: (screen) => screen.getByText('Layout 1') },

@@ -456,7 +456,7 @@
     },
     {
       "id": "B27.1",
-      "title": "Wayfinding, the public part: the public document is derived at the publish from the stored document checked again, with every hidden feature and what joins only hidden features left out, and stored and served as those bytes, never filtered at an open; the publish needs the W4 confirmation, recorded in the version row and its audit row",
+      "title": "Wayfinding, the public part: the public document is derived at the publish from the stored document checked again, with every hidden feature and what joins only hidden features left out, and stored and served as those bytes, never filtered at an open; the publish needs the W4 confirmation, recorded in the version row and its audit row; an earlier version is published again only through the same checks, only where today's rules derive the bytes stored, and only as the member saw it published last, so a request sent twice never undoes a withdrawal",
       "threats": [
         "T24"
       ],

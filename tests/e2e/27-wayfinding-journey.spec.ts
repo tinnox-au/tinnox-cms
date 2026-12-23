@@ -10,9 +10,13 @@
  * 4. An emulated phone opens the link's address on the map page: it shows the public title and
  *    the host, and gives a route from the gate to a café, with no Content-Security-Policy
  *    violation.
- * 5. The Editor closes Lift A (step 5.2): the phone that opens the link is routed by Lift B and
+ * 5. An Editor renames a shop and changes its hours in the place editor (step 5.1). The phone
+ *    keeps the old name until an Admin publishes the draft, then shows the new one.
+ * 6. Two members change places at once: the second save is refused, put on the first one's draft,
+ *    and the newest draft then holds both changes.
+ * 7. The Editor closes Lift A (step 5.2): the phone that opens the link is routed by Lift B and
  *    told that something is closed, and by Lift A again after "End now", with no publish.
- * 6. The link is revoked, and the same address shows the fixed sentence for a link that does not
+ * 8. The link is revoked, and the same address shows the fixed sentence for a link that does not
  *    open a map.
  *
  * The map is INVENTED (made-up names around longitude 135, latitude -30): no real map enters the
@@ -156,6 +160,108 @@ test('a phone opens the link on the map page and gets a route from the gate to a
   expect(opens).toEqual([200]);
   expect(await cspViolations(page)).toEqual([]);
   await page.close();
+});
+
+test('an Editor renames a shop and changes its hours, an Admin publishes, and the phone shows the new name', async () => {
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await page.getByTestId('wayfinding-edit-places').click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Edit places of ${MAP_NAME}` }),
+  ).toBeVisible();
+  await page.getByTestId('places-search').fill('bean');
+  await page
+    .getByTestId('places-list')
+    .getByRole('button', { name: /Bean Theory/ })
+    .click();
+  await page.getByTestId('place-name').fill('Night Owl Coffee');
+  await page.getByTestId('place-hours').fill('Every day 7 am to 11 pm');
+  await expect(page.getByTestId('places-changes').getByRole('listitem')).toHaveCount(2);
+  await page.getByTestId('places-save').click();
+  await expect(page.getByRole('heading', { level: 1, name: MAP_NAME, exact: true })).toBeVisible();
+  await expect(page.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+  // An Editor makes nothing public: the button to publish is not theirs, and the link still
+  // answers with the published version.
+  await expect(page.getByTestId('wayfinding-version-publish')).toHaveCount(0);
+  const before = await phonePage();
+  await before.goto(address);
+  await before.locator('#destination-search').fill('Bean Theory');
+  await expect(
+    before.locator('#destination-picker button.place[data-ref="shop-g-s04"]'),
+  ).toContainText('Bean Theory');
+  await before.close();
+  // The draft holds the hours: it is where the next edit starts.
+  await page.getByTestId('wayfinding-edit-places').click();
+  await page.getByTestId('places-search').fill('night owl');
+  await page
+    .getByTestId('places-list')
+    .getByRole('button', { name: /Night Owl/ })
+    .click();
+  await expect(page.getByTestId('place-hours')).toHaveValue('Every day 7 am to 11 pm');
+  expect(await cspViolations(page)).toEqual([]);
+
+  await admin.page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await admin.page.getByTestId('wayfinding-version-publish').first().click();
+  const dialog = admin.page.getByTestId('wayfinding-publish-dialog');
+  await expect(
+    dialog.getByText('No place becomes public that visitors do not see now'),
+  ).toBeVisible();
+  // The shop's new name, and the room drawn for it, which keeps the old one (T24).
+  await expect(dialog.getByTestId('wayfinding-publish-relabelled')).toContainText(
+    'Night Owl Coffee',
+  );
+  await expect(dialog.getByTestId('wayfinding-publish-rooms')).toContainText(
+    'The room “Bean Theory” keeps its name',
+  );
+  await dialog.getByText(CONFIRMATION).click();
+  await dialog.getByTestId('wayfinding-publish-submit').click();
+  await expect(dialog).toBeHidden();
+
+  // The same link, and the same reference of the shop: only its name is new.
+  const visitor = await phonePage();
+  await visitor.goto(address);
+  await visitor.locator('#destination-search').fill('Night Owl');
+  await visitor.locator('#destination-picker button.place[data-ref="shop-g-s04"]').click();
+  await expect(visitor.locator('#destination-name')).toHaveText('Night Owl Coffee');
+  await expect(visitor.locator('#steps-panel')).toBeVisible();
+  expect(await cspViolations(visitor)).toEqual([]);
+  await visitor.close();
+});
+
+test('two members change places at once, and neither loses the other’s work', async () => {
+  const [first, second] = [editor.page, admin.page];
+  const rename = async (page: Page, from: string, to: string) => {
+    await page.getByTestId('places-search').fill(from);
+    await page.getByTestId('places-list').getByRole('button', { name: from }).click();
+    await page.getByTestId('places-search').fill('');
+    await page.getByTestId('place-name').fill(to);
+  };
+  for (const page of [first, second]) {
+    await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}/places`);
+    await expect(page.getByTestId('places-list')).toBeVisible();
+  }
+  const published = await first.getByTestId('places-start-from').inputValue();
+  await rename(second, 'Volt Mobile', 'Second member’s shop');
+  await second.getByTestId('places-save').click();
+  await expect(second.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+
+  await rename(first, 'Orbit Toys', 'First member’s shop');
+  await first.getByTestId('places-save').click();
+  await expect(first.getByTestId('places-put-on-newest')).toBeVisible();
+  // The other member's draft opens under the change, which is still here.
+  await first.getByTestId('places-put-on-newest').click();
+  await expect(first.getByTestId('places-put-on-newest')).toBeHidden();
+  await expect(first.getByTestId('places-start-from')).not.toHaveValue(published);
+  await expect(first.getByTestId('places-list')).toContainText('Second member’s shop');
+  await expect(first.getByTestId('places-changes')).toContainText('First member’s shop');
+  await first.getByTestId('places-save').click();
+  await expect(first.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+
+  // The newest draft holds both.
+  await first.getByTestId('wayfinding-edit-places').click();
+  await expect(first.getByTestId('places-list')).toContainText('Second member’s shop');
+  await expect(first.getByTestId('places-list')).toContainText('First member’s shop');
+  expect(await cspViolations(first)).toEqual([]);
 });
 
 /** Opens the link and asks for the step-free way up to Alder Outfitters; the steps it gives. */

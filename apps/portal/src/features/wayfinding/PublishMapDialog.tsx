@@ -13,10 +13,15 @@ import { formatTimestamp } from '../../lib/format.ts';
 import {
   findingsFromApi,
   hiddenLines,
+  newlyPublic,
+  placeLabel,
+  placeNames,
   placesByLevel,
   previewLine,
   PUBLISH_CONFIRMATION_SENTENCE,
   reachLine,
+  relabelled,
+  roomsLeftPublic,
   type CheckedHere,
 } from '../../lib/wayfinding.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
@@ -32,6 +37,8 @@ import {
   WriteErrorNotice,
 } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
+import { PublishEffects } from './PublishEffects.tsx';
+import { useAppsAtOpening } from './useAppsAtOpening.ts';
 import { useCheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
 
@@ -43,7 +50,7 @@ export interface PublishTarget {
 
 export interface PublishMapDialogProps {
   readonly map: WayfindingMapDto;
-  /** The draft to publish; null keeps the dialog closed. */
+  /** The version to publish, a draft or an earlier one; null keeps the dialog closed. */
   readonly target: PublishTarget | null;
   /** The map's links, to name those a refused publish lists by their label. */
   readonly links: readonly WayfindingLinkDto[];
@@ -82,9 +89,13 @@ const PUBLISH_WORDS: WriteErrorWords = {
 const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
- * Publishes a draft (`map.publish`: Admin and Owner, decision W4; plan 6.2). It shows what
- * visitors will see (the public part: its counts, every public place by level, and what is left
- * out as hidden), how many places reach each other, and the checker's warnings; then the member
+ * Publishes a draft, or an earlier version again (step 5.3: the same checks and confirmation;
+ * `again` tells the server which publish of it the member saw). `map.publish`: Admin and Owner,
+ * decision W4; plan 6.2. It shows what visitors will see (the public part: its counts, every
+ * public place by level, what is left out as hidden, and against what they see now the places that
+ * are new or get another name, with the rooms that a hidden or renamed place leaves as they were:
+ * T24), how many places reach each other, the checker's warnings and what the publish means for
+ * the Wayfinding apps and links; then the member
  * confirms the sentence of W4, which is recorded with the publish as the code
  * `public_and_safe_1`. The publish names the version it replaces, so another publish or a
  * withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
@@ -131,18 +142,42 @@ export function PublishMapDialog({
   });
   const { confirmed } = form.draft;
   const version = shown?.version ?? null;
+  // The publish of it the member sees on the page: another one since answers 409 `stale`.
+  const seenAt = version?.publishedAt ?? null;
   // The preview is read from the stored document when this tab did not check it: the member
   // confirms only what they were shown (plan 6.2, T24).
   const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
   const checked = loaded.status === 'ready' ? loaded.data : null;
+  // What visitors see now, read once here, for the places this publish makes public (T24) and for
+  // those it takes from them.
+  const now = useCheckedVersion(map.id, version === null ? null : map.publishedVersionId, null);
+  const compared = now.status !== 'loading';
+  const known = now.status === 'ready' ? now.data : null;
+  const { added, renamed, rooms } = useMemo(() => {
+    if (checked === null || !compared) return { added: [], renamed: [], rooms: [] };
+    const [next, seen] = [checked.preview, known?.preview ?? null];
+    return {
+      added: seen === null ? [] : newlyPublic(next.places, seen.places),
+      renamed: seen === null ? [] : relabelled(next.places, seen.places),
+      // Every one, not only what this publish adds: a room is easily taken for hidden.
+      rooms: roomsLeftPublic(next.map, seen === null ? new Map() : placeNames(seen.map)),
+    };
+  }, [checked, compared, known]);
+  const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
+
+  // What the publish means for the Wayfinding apps is said before the confirmation, or that it
+  // is not known: no confirmation while they are being read.
+  const apps = useAppsAtOpening(open, subject);
+  const ready = checked !== null && compared && apps.status !== 'loading';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (form.locked || version === null || checked === null || !confirmed) return;
+    if (form.locked || version === null || !ready || !confirmed) return;
     form.submit({
       versionId: version.id,
       replacesVersionId: map.publishedVersionId,
       confirmation: 'public_and_safe_1',
+      ...(seenAt === null ? {} : { again: { publishedAt: seenAt } }),
     });
   };
 
@@ -200,8 +235,10 @@ export function PublishMapDialog({
       open={open}
       onClose={onClose}
       size="lg"
-      title={`Publish ${map.name}?`}
-      description="Check what visitors will see. Publishing changes no screen by itself."
+      title={
+        seenAt !== null ? `Publish an earlier version of ${map.name}?` : `Publish ${map.name}?`
+      }
+      description="Check what visitors will see, and what else changes."
       drafts={[form]}
       testId="wayfinding-publish-dialog"
       footer={
@@ -214,7 +251,7 @@ export function PublishMapDialog({
             type="submit"
             form={formId}
             busy={form.pending}
-            aria-disabled={!confirmed || checked === null || undefined}
+            aria-disabled={!confirmed || !ready || undefined}
             data-testid="wayfinding-publish-submit"
           >
             Publish map
@@ -251,6 +288,60 @@ export function PublishMapDialog({
               </Fact>
             )}
           </Facts>
+          {checked !== null && compared && (
+            <Banner
+              tone={known !== null && added.length + renamed.length === 0 ? 'info' : 'warn'}
+              title={
+                now.status === 'error'
+                  ? 'What visitors see now could not be read'
+                  : now.data === null
+                    ? 'Every place below becomes public'
+                    : added.length === 0
+                      ? 'No place becomes public that visitors do not see now'
+                      : `${String(added.length)} ${added.length === 1 ? 'place becomes' : 'places become'} public that visitors do not see now`
+              }
+            >
+              {now.status === 'error' && (
+                <p>So this cannot say which places are new. Check every place below.</p>
+              )}
+              {now.status === 'ready' && now.data === null && (
+                <p>Nothing of this map is published now.</p>
+              )}
+              {added.length > 0 && (
+                <ul data-testid="wayfinding-publish-added">
+                  {added.map((place) => (
+                    <li key={place.ref}>{placeLabel(place)}</li>
+                  ))}
+                </ul>
+              )}
+              {renamed.length > 0 && (
+                <>
+                  <p>
+                    {renamed.length === 1
+                      ? '1 place that visitors see now gets another name, code or level:'
+                      : `${String(renamed.length)} places that visitors see now get another name, code or level:`}
+                  </p>
+                  <ul data-testid="wayfinding-publish-relabelled">
+                    {renamed.map(({ ref, from, to }) => (
+                      <li key={ref}>
+                        {from} → {to}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Banner>
+          )}
+          {rooms.length > 0 && (
+            <Banner tone="warn" title="Rooms that do not follow their places">
+              <ul data-testid="wayfinding-publish-rooms">
+                {rooms.map(({ key, message }) => (
+                  <li key={key}>{message}</li>
+                ))}
+              </ul>
+              <p>To change a room, change it in the map file and import the map again.</p>
+            </Banner>
+          )}
           {checked !== null && checked.preview.reach.length > 0 && (
             <ul className="tx-wf-preview__reach" data-testid="wayfinding-publish-reach">
               {checked.preview.reach.map((reach) => (
@@ -295,15 +386,27 @@ export function PublishMapDialog({
         </section>
         {checked !== null && (
           <MapFindings
-            findings={checked.warnings}
+            findings={checked.warnings.filter(
+              ({ code, feature }) =>
+                code !== 'hidden_place_room_public' || !saidRooms.has(feature ?? ''),
+            )}
             label="Warnings"
             tone="warning"
             testId="wayfinding-publish-warnings"
           />
         )}
+        {checked !== null && (
+          <PublishEffects
+            mapId={map.id}
+            places={checked.preview.places}
+            publishedPlaces={now.status === 'ready' ? (known?.preview.places ?? []) : null}
+            links={links}
+            apps={apps}
+          />
+        )}
         <Checkbox
           checked={confirmed}
-          disabled={form.locked || checked === null}
+          disabled={form.locked || !ready}
           label={PUBLISH_CONFIRMATION_SENTENCE}
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"
