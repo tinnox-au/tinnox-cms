@@ -12,8 +12,9 @@ export interface DelimitedText {
    */
   readonly rows: string[][];
   /**
-   * The row where a quote opened that nothing closed, by its place in `rows`, or null. Everything
-   * after that quote is in one cell.
+   * The first row, by its place in `rows`, with a quote that is not closed in its own cell, or
+   * null: nothing closed it, or a quote of a later row did, inside a cell there. The rows from
+   * the one quote to the other are then in one cell, so a caller refuses the text.
    */
   readonly openQuoteRow: number | null;
 }
@@ -33,6 +34,7 @@ export function parseDelimitedText(text: string, separator: CellSeparator): Deli
   let cell = '';
   let fieldStart = 0;
   let quoted = false;
+  let openQuoteRow: number | null = null;
   let atFieldStart = true;
   const endCell = (next: number) => {
     // Only the line breaks: `\s*[\r\n]+\s*` backtracks quadratically on a long run of spaces.
@@ -58,7 +60,10 @@ export function parseDelimitedText(text: string, separator: CellSeparator): Deli
       } else {
         quoted = false;
         // The quotes do not hold the whole field (`"A" Block`), so it is plain text.
-        if (!endsField(index + 1)) cell = body.slice(fieldStart, index + 1);
+        if (!endsField(index + 1)) {
+          cell = body.slice(fieldStart, index + 1);
+          if (/[\r\n]/u.test(cell)) openQuoteRow ??= rows.length;
+        }
       }
     } else if (char === '"' && atFieldStart) {
       quoted = true;
@@ -75,7 +80,7 @@ export function parseDelimitedText(text: string, separator: CellSeparator): Deli
       if (char.trim() !== '') atFieldStart = false;
     }
   }
-  const openQuoteRow = quoted ? rows.length : null;
+  if (quoted) openQuoteRow ??= rows.length;
   endCell(body.length);
   rows.push(row);
   return { rows, openQuoteRow };

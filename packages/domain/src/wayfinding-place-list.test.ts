@@ -67,6 +67,14 @@ describe('reading a place list', () => {
     ]);
   });
 
+  it('keeps quotes that hold a part of a cell on one line', () => {
+    expect(read('Code,Name\n1,"A" Block\n2,"A, B" Block\n3,The "Pit"\n')).toEqual([
+      [2, { code: '1', name: '"A" Block' }],
+      [3, { code: '2', name: '"A, B" Block' }],
+      [4, { code: '3', name: 'The "Pit"' }],
+    ]);
+  });
+
   it('takes a formula as text', () => {
     expect(read('Code,Name\n1,"=HYPERLINK(""http://x.test"")"\n2,@SUM(A1)\n')).toEqual([
       [2, { code: '1', name: '=HYPERLINK("http://x.test")' }],
@@ -81,7 +89,13 @@ describe('reading a place list', () => {
     ['a list with nothing to change', 'Code,Level\n1,L1\n', 1, /must name the columns/],
     ['a header row alone', 'Code,Name\n\n', null, /no rows/],
     ['two columns of one meaning', 'Room,Code,Name\n1,2,x\n', 1, /“Room” and “Code”/],
-    ['a quote that is never closed', 'Code,Name\n1,Hall\n2,"Lab\n3,Cafe\n', 3, /never closed/],
+    ['a quote that is never closed', 'Code,Name\n1,Hall\n2,"Lab\n3,Cafe\n', 3, /not closed/],
+    [
+      'a stray quote that a quote of a later row closes',
+      'Reference,Name,Use\nfront-gate,"The Gate,gate\nkiosk,Desk,room\nplant,The "Pit",office\n',
+      2,
+      /quotation mark that is not closed in the same cell/,
+    ],
     [
       'too many columns',
       `Code,Name${','.repeat(WAYFINDING_PLACE_LIST_LIMITS.maxColumns)}\n1,x\n`,
@@ -195,12 +209,67 @@ describe('matching a row to a place', () => {
     ]);
   });
 
+  it.each([
+    ['3.1', '3.10', '3.1'],
+    ['3.10', '3.1', '3.10'],
+    ['7', '007', '7'],
+    ['100000', '1E5', '1.00E+05'],
+  ])('does not match %s beside %s, which a spreadsheet may write alike', (one, other, cell) => {
+    const map = wayfindingV2Fixture();
+    map.places.features = [
+      placeV2(one, 'g', 'shop', 'One', [10, 3]),
+      placeV2(other, 'g', 'shop', 'Other', [12, 3]),
+      placeV2('a', 'g', 'shop', 'A', [10, 3], { code: one }),
+      placeV2('b', 'g', 'shop', 'B', [12, 3], { code: other }),
+      placeV2('c', 'l1', 'shop', 'C', [12, 3], { code: '3.1' }),
+    ];
+    const [byRef, byCode] = match(
+      `Reference,Level,Code,Name\n${cell},,,Lab\n,Ground Floor,${cell},Lab\n`,
+      map,
+    );
+    expect(byRef).toMatchObject({ outcome: 'unmatched', row: 2 });
+    expect(byRef).toHaveProperty(
+      'message',
+      `A spreadsheet may have shortened the reference “${cell}”: the map has “${one}” and “${other}”. Change this place with Edit places.`,
+    );
+    expect(byCode).toMatchObject({ outcome: 'unmatched', row: 3 });
+    expect(byCode).toHaveProperty(
+      'message',
+      `A spreadsheet may have shortened the room code “${cell}”: Ground Floor has “${one}” and “${other}”. Use the reference.`,
+    );
+  });
+
+  it('names the place a shortened number may mean, and matches a number that means one place', () => {
+    const map = wayfindingV2Fixture();
+    map.places.features = [
+      placeV2('3.10', 'g', 'shop', 'Ten', [10, 3]),
+      placeV2('12', 'g', 'shop', 'Twelve', [12, 3], { code: '3.1' }),
+      placeV2('up', 'l1', 'shop', 'Up', [12, 3], { code: '3.10' }),
+    ];
+    const rows = match('Reference,Level,Code,Name\n3.1,,,Lab\n12,,,Lab\n,L1,3.10,Lab\n', map);
+    expect(rows).toMatchObject([
+      { outcome: 'unmatched', message: expect.stringContaining('the map has “3.10”.') as string },
+      { outcome: 'change', place: { ref: '12' } },
+      { outcome: 'change', place: { ref: 'up' } },
+    ]);
+  });
+
   it('refuses every row of a place that is in the list twice, however each found it', () => {
     const text = 'Reference,Level,Code,Name\n1.01,,,Lab\nreception,,,Desk\n,L1,1.01,Studio\n';
     expect(match(text)).toMatchObject([
-      { outcome: 'refused', message: expect.stringMatching(/^Rows 2, 4 are all/) as string },
+      {
+        outcome: 'refused',
+        message: expect.stringMatching(
+          /^Rows 2, 4 all name the place Room 1\.01\. Check which/,
+        ) as string,
+      },
       { outcome: 'change' },
-      { outcome: 'refused', message: expect.stringMatching(/^Rows 2, 4 are all/) as string },
+      {
+        outcome: 'refused',
+        message: expect.stringMatching(
+          /^Rows 2, 4 all name the place Room 1\.01\. Check which/,
+        ) as string,
+      },
     ]);
   });
 
@@ -260,9 +329,12 @@ describe('writing a place list', () => {
     const map = wayfindingV2Fixture();
     const text = writeWayfindingPlaceList(map);
     expect(text.split('\r\n').slice(0, 2)).toEqual([
-      '"Reference","Building","Level","Room code","Name","Use"',
-      '"main-gate","","Ground","","Main Gate","gate"',
+      '"Reference","Building","Level","Room code","Name","Use","Audience"',
+      '"main-gate","","Ground","","Main Gate","gate","public"',
     ]);
+    // Who the file is passed on to can tell which places visitors do not see; the reader cannot.
+    expect(text).toMatch(/^"plant-room",.*,"hidden"\r$/mu);
+    expect(readWayfindingPlaceList(text)).toMatchObject({ ok: true, unread: ['Audience'] });
     const matches = match(text, map);
     expect(matches).toHaveLength(map.places.features.length);
     for (const row of matches) expect(row).toMatchObject({ outcome: 'unchanged', notes: [] });

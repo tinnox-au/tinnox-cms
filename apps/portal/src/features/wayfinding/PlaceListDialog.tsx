@@ -17,16 +17,13 @@ import {
   placeRowId,
   readPlaceFile,
   readPlaceText,
+  refusedPlaces,
+  whereOfPlace,
   viewOf,
   type PlaceListRead,
   type PlaceListView,
 } from '../../lib/placeList.ts';
-import {
-  checkStoredDocument,
-  findingsFromApi,
-  type CheckedHere,
-  type MapFinding,
-} from '../../lib/wayfinding.ts';
+import { checkStoredDocument, type CheckedHere, type MapFinding } from '../../lib/wayfinding.ts';
 import { PLACE_KIND_LABELS } from '../../lib/wayfindingPlaces.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
@@ -87,6 +84,8 @@ const changed = (draft: ListDraft) => draft.picked !== null;
 
 const PAGE_SIZE = 50;
 const NO_MATCHES: readonly WayfindingPlaceListMatch[] = [];
+const listed = (picked: ListDraft['picked']) =>
+  picked?.read.ok === true ? picked.read.matches : NO_MATCHES;
 
 const SAVE_WORDS: WriteErrorWords = {
   refused: 'The list was not saved',
@@ -114,6 +113,7 @@ const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
       'place' in match ? (
         <span className="tx-wf-list__cell tx-wf-list__cell--place">
           <span>{match.place.name}</span>
+          <span className="tx-muted">Reference {match.place.ref}</span>
           <span className="tx-muted">
             {match.place.code === null
               ? match.place.level
@@ -186,18 +186,21 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
         detail: 'Visitors do not see it until it is published.',
       });
     },
-    onFailed: (reason, { draft }) => {
+    onFailed: (reason, { draft, value }) => {
       if (isStale(reason)) onReread();
       if (!isApiRequestError(reason) || reason.code !== 'validation_failed') return;
       if (reason.details.length === 0) return;
       form.dismissFailure();
-      form.edit({ ...draft, faults: findingsFromApi(reason.details) });
+      form.edit({
+        ...draft,
+        faults: refusedPlaces(reason.details, value.checked.map, listed(draft.picked)),
+      });
     },
     reread: onReread,
   });
   const { picked, pasted, kept, faults } = form.draft;
   const read = picked?.read ?? null;
-  const matches = read?.ok === true ? read.matches : NO_MATCHES;
+  const matches = listed(picked);
   const ready = kept.size > 0 && faults.length === 0 && !reading;
 
   const show = (name: string | null, text: string, next: PlaceListRead) => {
@@ -242,8 +245,9 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
         ...form.draft,
         faults: result.refusals.map((refusal, at) => ({
           key: `${String(at)}:${refusal.code}`,
-          where: refusal.ref === null ? 'The whole map' : 'Places',
-          feature: refusal.ref,
+          ...(refusal.ref === null
+            ? { where: 'The whole map', feature: null }
+            : whereOfPlace(refusal.ref, matches)),
           message: refusal.message,
           code: null,
         })),
@@ -296,9 +300,12 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
             place that is not in the list stays as it is.
           </p>
           <p>
-            A list cannot add, remove, move or hide a place, or show a hidden one to visitors: it
-            has no column for that. It is for rooms and shops. Do not use a list of staff or other
-            people: their names would be on the map.
+            A list cannot add, remove, move or hide a place, or show a hidden one to visitors. The
+            Audience column of a download says who sees each place, and is not read back.
+          </p>
+          <p>
+            It is for rooms and shops. Do not use a list of staff or other people: their names would
+            be on the map.
           </p>
         </div>
         <Field

@@ -3,7 +3,7 @@
  * against the map row by row before anything is saved, rows taken out, the save as a new draft,
  * and what a stranger's file cannot do.
  */
-import type { WayfindingMapV2 } from '@tinnox/contracts';
+import type { WayfindingMapV2, WayfindingVersionDto } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -28,10 +28,10 @@ const EARLIER = wayfindingVersion(1, { status: 'earlier' });
 const onSaved = vi.fn();
 const onReread = vi.fn();
 
-const open = async () => {
+const open = async (versions: readonly WayfindingVersionDto[] = [DRAFT, EARLIER]) => {
   const screen = await render(
     <ToastProvider>
-      <PlaceListCard map={MAP} versions={[DRAFT, EARLIER]} onSaved={onSaved} onReread={onReread} />
+      <PlaceListCard map={MAP} versions={versions} onSaved={onSaved} onReread={onReread} />
     </ToastProvider>,
   );
   return screen;
@@ -96,6 +96,8 @@ describe('a list of places', () => {
     const kiosk = dialog.getByTestId('wayfinding-place-list-row-3');
     await expect.element(kiosk.getByText('Visitor kiosk')).toBeVisible();
     await expect.element(kiosk.getByText('New name: Welcome desk')).toBeVisible();
+    // Names repeat on a map: the reference tells two places of one name apart.
+    await expect.element(kiosk.getByText('Reference kiosk')).toBeVisible();
     expect(api.importWayfindingVersion).not.toHaveBeenCalled();
 
     await dialog.getByRole('checkbox', { name: 'Select row 2, Front gate' }).click();
@@ -165,6 +167,66 @@ describe('a list of places', () => {
     await expect.element(field).toHaveValue('');
   });
 
+  it('says what the form is not for, and that a list shows no hidden place', async () => {
+    const { dialog } = await openList();
+    await expect
+      .element(
+        dialog.getByText(
+          'It is for rooms and shops. Do not use a list of staff or other people: their names would be on the map.',
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        dialog.getByText(
+          'A list cannot add, remove, move or hide a place, or show a hidden one to visitors. The Audience column of a download says who sees each place, and is not read back.',
+        ),
+      )
+      .toBeVisible();
+  });
+
+  it('shows the use a place had, and what a row says that is not taken', async () => {
+    const { dialog, choose } = await openList();
+    await choose('Reference,Code,Name,Use\nkiosk,K1,,cafe\nplant,,Pump room,helipad\n');
+    await expect.element(dialog.getByText('New use: Café, was Information')).toBeVisible();
+    await expect
+      .element(
+        dialog.getByText('A list does not change room codes: the map has none for this place.'),
+      )
+      .toBeVisible();
+    await expect
+      .element(dialog.getByText('“helipad” is not a use the map knows, so the use stays as it is.'))
+      .toBeVisible();
+  });
+
+  it('opens on the rows left out when no row changes a place', async () => {
+    const { dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Visitor kiosk\nnowhere,Lost\n');
+    await expect.element(dialog.getByRole('radio', { name: 'Left out (1)' })).toBeChecked();
+    await expect.element(dialog.getByText('Not matched')).toBeVisible();
+  });
+
+  it('counts the columns it does not read past the tenth', async () => {
+    const { dialog, choose } = await openList();
+    const extra = Array.from({ length: 13 }, (_, n) => `X${String(n)}`);
+    await choose(`Reference,Name,${extra.join(',')}\nkiosk,Desk\n`);
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-unread'))
+      .toHaveTextContent('Columns not read: X0, X1, X2, X3, X4, X5, X6, X7, X8, X9 and 3 more.');
+  });
+
+  it('takes the same file again once it was changed', async () => {
+    const { dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Desk\n');
+    await expect.element(dialog.getByText('New name: Desk')).toBeVisible();
+    // A browser sends no change for a file its picker still holds.
+    expect(
+      (dialog.getByTestId('wayfinding-place-list-file').element() as HTMLInputElement).files,
+    ).toHaveLength(0);
+    await choose('Reference,Name\nkiosk,Counter\n');
+    await expect.element(dialog.getByText('New name: Counter')).toBeVisible();
+  });
+
   it('shows fifty rows at a time, and saves the changes of every page', async () => {
     const map = inventedMap();
     const places = map['places'] as { features: { properties: { ref: string } }[] };
@@ -185,6 +247,12 @@ describe('a list of places', () => {
       .not.toBeInTheDocument();
     await dialog.getByRole('button', { name: 'Next page' }).click();
     await expect.element(dialog.getByTestId('wayfinding-place-list-row-61')).toBeVisible();
+    // Another list starts on its first page.
+    await choose(`Reference,Name\n${rows.join('\n')}`, 'again.csv');
+    await expect.element(dialog.getByTestId('wayfinding-place-list-row-2')).toBeVisible();
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-row-61'))
+      .not.toBeInTheDocument();
     await dialog.getByTestId('wayfinding-place-list-submit').click();
     await expect.poll(() => onSaved.mock.calls.length).toBe(1);
     expect([sentPlace('gate-0')?.name, sentPlace('gate-59')?.name]).toEqual(['Gate 0', 'Gate 59']);
@@ -210,9 +278,49 @@ describe('a list of places', () => {
     await save.click();
     await expect.element(dialog.getByText('These changes cannot be saved')).toBeVisible();
     await expect.element(dialog.getByText('Not this one.')).toBeVisible();
+    // The server names a place by its number in the map: the member reads its row and its name.
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-faults').getByText('Row 2 Visitor kiosk'))
+      .toBeVisible();
     await expect.element(save).toHaveAttribute('aria-disabled', 'true');
     await dialog.getByRole('checkbox', { name: 'Select row 2, Visitor kiosk' }).click();
     await expect.element(save).not.toHaveAttribute('aria-disabled');
+  });
+});
+
+describe('the versions a map may have', () => {
+  const versions = (count: number) =>
+    Array.from({ length: count }, (_, n) => wayfindingVersion(count - n));
+
+  it('says how many are left from the fortieth, and not before', async () => {
+    const before = await open(versions(39));
+    await expect.element(before.getByTestId('wayfinding-place-list-open')).toBeVisible();
+    expect(before.getByTestId('places-few-left').query()).toBeNull();
+    await before.unmount();
+    const screen = await open(versions(40));
+    await expect.element(screen.getByText('Few versions are left')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('places-few-left'))
+      .toHaveTextContent(
+        'Every save adds a version. This map has 40 of the 50 it may have, so make your changes together, then save once.',
+      );
+    await expect
+      .element(screen.getByTestId('wayfinding-place-list-open'))
+      .not.toHaveAttribute('aria-disabled');
+  });
+
+  it('takes no list at the fiftieth, and still gives the download', async () => {
+    const screen = await open(versions(50));
+    await expect
+      .element(screen.getByTestId('places-full'))
+      .toHaveTextContent(
+        'It has 50 versions, the most a map may have, and every save adds one. Ask TINNOX to remove old ones.',
+      );
+    await expect
+      .element(screen.getByTestId('wayfinding-place-list-open'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('wayfinding-place-list-download').click();
+    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
   });
 });
 
@@ -225,10 +333,10 @@ describe('the download', () => {
     expect(name).toBe('map-places.csv');
     expect(await file.text()).toBe(
       [
-        '"Reference","Building","Level","Room code","Name","Use"',
-        '"front-gate","","Ground","","Front gate","gate"',
-        '"kiosk","","Ground","","Visitor kiosk","information"',
-        '"plant","","Ground","","Plant room","room"',
+        '"Reference","Building","Level","Room code","Name","Use","Audience"',
+        '"front-gate","","Ground","","Front gate","gate","public"',
+        '"kiosk","","Ground","","Visitor kiosk","information","public"',
+        '"plant","","Ground","","Plant room","room","hidden"',
         '',
       ].join('\r\n'),
     );

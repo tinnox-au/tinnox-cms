@@ -9,6 +9,7 @@ import { startingVersions } from '../../lib/wayfindingPlaces.ts';
 import { Button, Card, CardHeader, ErrorNotice } from '../../ui/index.ts';
 import { CloudUpload, Download } from '../../ui/icons.ts';
 import { saveCsv } from '../reports/saveCsv.ts';
+import { isFull, VersionLimitNotice } from './VersionLimitNotice.tsx';
 import { PlaceListDialog, type PlaceListBase } from './PlaceListDialog.tsx';
 import './wayfinding.css';
 
@@ -83,6 +84,7 @@ export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCar
           size="sm"
           icon={CloudUpload}
           busy={busy === 'update'}
+          aria-disabled={isFull(versions.length) || undefined}
           onClick={() => {
             void read('update');
           }}
@@ -91,6 +93,7 @@ export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCar
           Update from a list
         </Button>
       </div>
+      <VersionLimitNotice used={versions.length} />
       {failure !== null && (
         <ErrorNotice error={failure} title="The map’s places could not be read" />
       )}

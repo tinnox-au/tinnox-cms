@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { WayfindingMapV2Schema } from '@tinnox/contracts';
-import { parseDelimitedText, type CellSeparator } from './delimited-text.ts';
+import { parseDelimitedText, type CellSeparator, type DelimitedText } from './delimited-text.ts';
 import {
   matchWayfindingPlaceList,
   readWayfindingPlaceList,
@@ -46,23 +46,69 @@ const hostileText = fc
   )
   .map((parts) => parts.join(''));
 
-/** The same behind a header row that is read, so that the rows and the match are reached. */
+/** Short text of the few characters a reader can go wrong on, so that most of it has a quote in it. */
+const quoteText = fc.string({
+  unit: fc.constantFrom('"', '"', '"', ',', '\n', '\r\n', ' ', 'a', 'b'),
+  minLength: 4,
+  maxLength: 24,
+});
+
+/** A stranger's text behind a header row that is read, so that the rows and the match are reached. */
 const hostileList = fc.oneof(
   hostileText,
   hostileText.map((text) => `Reference,Building,Level,Room code,Name,Use\n${text}`),
 );
 
-/** What a cell keeps of a file: all but quotes, white space, separators and byte order marks. */
-const substance = (text: string, separator: CellSeparator) =>
-  text.replaceAll('"', '').replaceAll(separator, '').replace(/\s/gu, '');
+/**
+ * The reader's rules said a second way, a cell at a time: a cell in quotes, a plain cell that
+ * begins with a quoted part, a quote that nothing closes, or plain text.
+ */
+function cellByCell(text: string, separator: CellSeparator): DelimitedText {
+  const body = text.replace(/^\uFEFF/u, '');
+  const lead = `(?:(?!${separator}|[\\r\\n])\\s)*`;
+  const quoted = new RegExp(`${lead}"((?:[^"]|"")*)"(?!")`, 'uy');
+  const opened = new RegExp(`${lead}"`, 'uy');
+  const plain = new RegExp(`[^${separator}\\r\\n]*`, 'uy');
+  const ends = new RegExp(` *(?:${separator}|[\\r\\n]|$)`, 'uy');
+  const next = new RegExp(`${separator}|\\r\\n|[\\r\\n]`, 'uy');
+  let at = 0;
+  const take = (pattern: RegExp): RegExpExecArray | null => {
+    pattern.lastIndex = at;
+    const found = pattern.exec(body);
+    if (found !== null) at += found[0].length;
+    return found;
+  };
+  const rows: string[][] = [[]];
+  let openQuoteRow: number | null = null;
+  for (;;) {
+    const start = at;
+    let cell: string;
+    const whole = take(quoted);
+    if (whole !== null) {
+      ends.lastIndex = at;
+      const alone = ends.test(body);
+      if (!alone && /[\r\n]/u.test(whole[0])) openQuoteRow ??= rows.length - 1;
+      take(plain);
+      cell = alone ? (whole[1] ?? '').replaceAll('""', '"') : body.slice(start, at);
+    } else if (take(opened) !== null) {
+      openQuoteRow ??= rows.length - 1;
+      cell = body.slice(at).replaceAll('""', '"');
+      at = body.length;
+    } else cell = take(plain)?.[0] ?? '';
+    rows.at(-1)?.push(cell.replace(/[\r\n]+/gu, ' ').trim());
+    const end = take(next)?.[0];
+    if (end === undefined) return { rows, openQuoteRow };
+    if (end !== separator) rows.push([]);
+  }
+}
 
 describe('delimited text', () => {
-  it('gives the cells of a file, in order, and nothing the file does not hold', () => {
+  it('gives each cell of a file in its own row and place, and names a quote that runs over rows', () => {
     fc.assert(
-      fc.property(hostileText, separatorArb, (text, separator) => {
-        const cells = parseDelimitedText(text, separator).rows.flat().join('');
-        expect(substance(cells, separator)).toBe(substance(text, separator));
+      fc.property(fc.oneof(quoteText, hostileText), separatorArb, (text, separator) => {
+        expect(parseDelimitedText(text, separator)).toEqual(cellByCell(text, separator));
       }),
+      { numRuns: 1_000 },
     );
   });
 

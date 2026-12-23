@@ -10,6 +10,7 @@ import {
   placeListSummary,
   readPlaceFile,
   readPlaceText,
+  refusedPlaces,
 } from './placeList.ts';
 import { checkForEditing } from './wayfinding.ts';
 import { PLACE_KIND_LABELS } from './wayfindingPlaces.ts';
@@ -77,7 +78,7 @@ describe('readPlaceFile', () => {
     expect(await readPlaceFile(file('Reference,Name\nkiosk,"Desk\n'), BASE)).toEqual({
       ok: false,
       message:
-        'Row 2: A cell of this row opens with a quotation mark that is never closed. Close it or remove it.',
+        'Row 2: A cell of this row opens with a quotation mark that is not closed in the same cell. Close it or remove it.',
     });
   });
 });
@@ -91,6 +92,28 @@ const MATCHES: readonly WayfindingPlaceListMatch[] = [
   { outcome: 'refused', row: 6, label: 'e', message: 'No.' },
   { outcome: 'refused', row: 7, label: 'f', message: 'No.' },
 ];
+
+describe('refusedPlaces', () => {
+  it('gives a fault at a place its row and name, and leaves the others as they are', () => {
+    const list = readPlaceText('Reference,Name\nkiosk,Desk\n', BASE);
+    const matches = list.ok ? list.matches : [];
+    const detail = (path: string) => ({ path, message: 'No. (some_code)' });
+    expect(
+      refusedPlaces(
+        ['places.features.1', 'places.features.0', 'places.features.99', 'paths.features.1'].map(
+          detail,
+        ),
+        BASE.map,
+        matches,
+      ).map(({ where, feature, code }) => [where, feature, code]),
+    ).toEqual([
+      ['Row 2', 'Visitor kiosk', 'some_code'],
+      ['Places', 'Front gate', 'some_code'],
+      ['Places, feature 100', null, 'some_code'],
+      ['Paths, feature 2', null, 'some_code'],
+    ]);
+  });
+});
 
 describe('what is saved and said', () => {
   it('makes edits of the kept rows alone', () => {

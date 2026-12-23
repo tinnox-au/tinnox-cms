@@ -23,7 +23,7 @@ import type { DeepReadonly } from './wayfinding-checked.ts';
 // A row finds its place by the reference, or else by the room code on the level it names. It is
 // never found by its name, and a row that fits no place, or more than one, is said and left out. A
 // list changes a place's name and its use. It adds, removes and moves nothing, a place it does not
-// mention stays as it is, and it has no column for the audience, so it never shows a hidden place.
+// mention stays as it is, and no column for the audience is read, so it never shows a hidden place.
 
 export const WAYFINDING_PLACE_LIST_LIMITS = Object.freeze({
   /** The file, in bytes. Held where the file is read, before it is text. */
@@ -113,6 +113,13 @@ const textKey = (text: string): string =>
 /** As `textKey`, for a heading or a use: "Room_Code:" is "room code". */
 const wordKey = (text: string): string =>
   textKey(text.replace(/[\s_-]+/gu, ' ').replace(/[.:]$/u, ''));
+
+/**
+ * The value of a text that a spreadsheet takes for a number, or null. It writes such a cell its own
+ * way: 3.10 as 3.1, 007 as 7, 1E5 as 1.00E+05. So two texts of one value cannot be told apart.
+ */
+const numberIn = (text: string): number | null =>
+  /^\d+(?:\.\d*)?(?:e[+-]?\d+)?$/iu.test(text) ? Number(text) : null;
 
 const SAID_LENGTH = 60;
 /** Text of the file as a sentence may carry it: short, with nothing invisible in it. */
@@ -214,7 +221,7 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
   }
   if (openQuoteRow !== null) {
     return refuse(
-      'A cell of this row opens with a quotation mark that is never closed. Close it or remove it.',
+      'A cell of this row opens with a quotation mark that is not closed in the same cell. Close it or remove it.',
       openQuoteRow + 1,
     );
   }
@@ -289,11 +296,25 @@ function indexOf(map: Map2) {
   const levels = map.levels.features.map(({ properties }) => properties);
   const levelOf = new Map(levels.map((level) => [level.ref, level]));
   const byRef = new Map<string, Place>();
+  /** The references that are numbers, by their value; and the codes, for each level. */
+  const refsOf = new Map<number, string[]>();
+  const codesOf = new Map<string, Map<number, string[]>>();
+  const addNumber = (to: Map<number, string[]>, text: string) => {
+    const value = numberIn(text);
+    if (value === null) return;
+    const same = to.get(value);
+    if (same === undefined) to.set(value, [text]);
+    else same.push(text);
+  };
   /** The places of each level by code: a Map in a Map, so no two keys can run together. */
   const byCode = new Map<string, Map<string, Place[]>>();
   for (const { properties: place } of map.places.features) {
     byRef.set(wayfindingRefKey(place.ref), place);
+    addNumber(refsOf, place.ref);
     if (place.code === null) continue;
+    const numbers = codesOf.get(place.level) ?? new Map<number, string[]>();
+    codesOf.set(place.level, numbers);
+    addNumber(numbers, place.code);
     const codes = byCode.get(place.level) ?? new Map<string, Place[]>();
     byCode.set(place.level, codes);
     const key = textKey(place.code);
@@ -312,7 +333,7 @@ function indexOf(map: Map2) {
       is(cells.building, [building?.name, building?.ref])
     );
   };
-  return { levels, levelOf, byRef, byCode, fits };
+  return { levels, levelOf, byRef, refsOf, byCode, codesOf, fits };
 }
 
 /** The one level the row's building and level name, or why there is no one level. */
@@ -332,9 +353,31 @@ function levelOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Level | st
     : `${building} has more than one level ${level}. Use the reference.`;
 }
 
+/**
+ * The map's texts of the cell's value, in a sentence's words, when one of them is written another
+ * way than the cell: the cell may stand for any of them. Null when it can only mean itself.
+ */
+function shortened(
+  cell: string,
+  byValue: ReadonlyMap<number, readonly string[]> | undefined,
+): string | null {
+  const value = numberIn(cell);
+  const texts = value === null ? [] : (byValue?.get(value) ?? []);
+  const key = textKey(cell);
+  if (texts.every((text) => textKey(text) === key)) return null;
+  const known = [...new Set(texts)].map(quote);
+  return known.length > 3
+    ? `${known.slice(0, 3).join(', ')} and ${known.length - 3} more`
+    : known.join(' and ');
+}
+
 /** The one place a row names, or why there is no one place. */
 function placeOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Place | string {
   if (cells.reference !== '') {
+    const alike = shortened(cells.reference, index.refsOf);
+    if (alike !== null) {
+      return `A spreadsheet may have shortened the reference ${quote(cells.reference)}: the map has ${alike}. Change this place with Edit places.`;
+    }
     return (
       index.byRef.get(wayfindingRefKey(cells.reference)) ??
       `The map has no place with the reference ${quote(cells.reference)}.`
@@ -345,6 +388,10 @@ function placeOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Place | st
   }
   const level = levelOfRow(index, cells);
   if (typeof level === 'string') return level;
+  const alike = shortened(cells.code, index.codesOf.get(level.ref));
+  if (alike !== null) {
+    return `A spreadsheet may have shortened the room code ${quote(cells.code)}: ${level.name} has ${alike}. Use the reference.`;
+  }
   const [first, ...others] = index.byCode.get(level.ref)?.get(textKey(cells.code)) ?? [];
   if (first === undefined)
     return `No place on ${level.name} has the room code ${quote(cells.code)}.`;
@@ -402,7 +449,7 @@ export function matchWayfindingPlaceList(
     if (same.length > 1) {
       return none(
         'refused',
-        `Rows ${rowsLine(same)} are all for the place ${place.name}. Keep one of them.`,
+        `Rows ${rowsLine(same)} all name the place ${place.name}. Check which row is for it, and correct or remove the others.`,
       );
     }
     const change: { name?: string; kind?: WayfindingPlaceKindV2 } = {};
@@ -453,7 +500,8 @@ const cellOf = (text: string): string =>
 
 /**
  * Every place of a map, hidden ones included, as the text of a CSV file that
- * `readWayfindingPlaceList` reads back. The byte order mark is the caller's.
+ * `readWayfindingPlaceList` reads back. The last column says who sees the place, for whoever the
+ * file is passed on to; the reader does not know it. The byte order mark is the caller's.
  */
 export function writeWayfindingPlaceList(map: Map2): string {
   const { levelOf } = indexOf(map);
@@ -470,9 +518,10 @@ export function writeWayfindingPlaceList(map: Map2): string {
       place.code ?? '',
       place.name,
       wayfindingPlaceListUse(place.kind),
+      place.audience,
     ];
   });
-  const header = WAYFINDING_PLACE_LIST_COLUMNS.map((column) => HEADINGS[column]);
+  const header = [...WAYFINDING_PLACE_LIST_COLUMNS.map((column) => HEADINGS[column]), 'Audience'];
   return [header, ...rows]
     .map((cells) => cells.map(cellOf).join(',') + PLAYBACK_CSV_LINE_END)
     .join('');

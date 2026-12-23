@@ -584,6 +584,24 @@ describe('import and publish', () => {
     expect(viewer.getByTestId('wayfinding-edit-places').query()).toBeNull();
   });
 
+  it('offers the places as a spreadsheet only to who may change the map, while wayfinding is on', async () => {
+    serve();
+    const editor = await openMap('editor');
+    await expect.element(editor.getByTestId('wayfinding-place-list-download')).toBeVisible();
+    await expect.element(editor.getByTestId('wayfinding-place-list-open')).toBeVisible();
+    await editor.unmount();
+    for (const [role, on] of [
+      ['viewer', true],
+      ['owner', false],
+    ] as const) {
+      const other = await openMap(role, on);
+      await expect.element(other.getByTestId('wayfinding-map-refresh')).toBeVisible();
+      expect(other.getByText('Places as a spreadsheet').query(), role).toBeNull();
+      expect(other.getByTestId('wayfinding-place-list-download').query(), role).toBeNull();
+      await other.unmount();
+    }
+  });
+
   it('offers a new link the places visitors see on the published version, read from the server', async () => {
     serve();
     const screen = await openMap('editor');

@@ -6,7 +6,7 @@
  *
  * Nothing here logs: a list may hold the names of hidden places.
  */
-import type { WayfindingPlaceEdit } from '@tinnox/contracts';
+import { wayfindingRefKey, type ApiErrorDetail, type WayfindingPlaceEdit } from '@tinnox/contracts';
 import {
   matchWayfindingPlaceList,
   readWayfindingPlaceList,
@@ -14,6 +14,7 @@ import {
   type CheckedWayfindingMap,
   type WayfindingPlaceListMatch,
 } from '@tinnox/domain';
+import { findingsFromApi, type MapFinding } from './wayfinding.ts';
 
 export const PLACE_LIST_ACCEPT = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain';
 /** The same for every map: no text of a map or a file goes into a file's name. */
@@ -101,6 +102,36 @@ export function editsOf(
         ? []
         : [{ edit: 'kind' as const, ref: place.ref, to: change.kind }]),
     ];
+  });
+}
+
+/** Where a member finds a place that was refused: its row, and its name as the row shows it. */
+export function whereOfPlace(
+  ref: string,
+  matches: readonly WayfindingPlaceListMatch[],
+  name = ref,
+): Pick<MapFinding, 'where' | 'feature'> {
+  const key = wayfindingRefKey(ref);
+  for (const match of matches) {
+    if ('place' in match && wayfindingRefKey(match.place.ref) === key) {
+      return { where: `Row ${String(match.row)}`, feature: match.place.name };
+    }
+  }
+  return { where: 'Places', feature: name };
+}
+
+/** The server's faults in the map that was sent, a place by its row and name and not its number. */
+export function refusedPlaces(
+  details: readonly ApiErrorDetail[],
+  sent: CheckedWayfindingMap['map'],
+  matches: readonly WayfindingPlaceListMatch[],
+): MapFinding[] {
+  return findingsFromApi(details).map((finding, at) => {
+    const index = /^places\.features\.(\d+)$/u.exec(details[at]?.path ?? '')?.[1];
+    const place = index === undefined ? undefined : sent.places.features[Number(index)]?.properties;
+    return place === undefined
+      ? finding
+      : { ...finding, ...whereOfPlace(place.ref, matches, place.name) };
   });
 }
 

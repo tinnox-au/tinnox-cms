@@ -98,7 +98,8 @@ const CELL_CHARACTERS = appTextSchema(Number.MAX_SAFE_INTEGER, 'A cell');
 
 /**
  * The grid's rows with `text` filled in from `options.at`, to the right and down, adding rows
- * as needed; the grid itself is not changed. Refuses past `DIRECTORY_LIMITS.rows` rows in total.
+ * as needed; the grid itself is not changed. Refuses past `DIRECTORY_LIMITS.rows` rows in total,
+ * and text with a quotation mark that would take the rows after it into one cell.
  */
 export function importTable(
   grid: DirectoryTable,
@@ -114,6 +115,13 @@ export function importTable(
     left >= 0 &&
     left < grid.columns.length;
   if (!inGrid) return { ok: false, message: 'Choose a cell in the grid to start from.' };
+  const { openQuoteRow } = parseDelimitedText(text, options.separator);
+  if (openQuoteRow !== null) {
+    return {
+      ok: false,
+      message: `Row ${openQuoteRow + 1} has a cell that opens with a quotation mark that is not closed in the same cell. Close it or remove it.`,
+    };
+  }
   const parsed = parseTable(text, options.separator);
   const headers = options.firstRowIsHeaders ? (parsed[0] ?? null) : null;
   const pasted = options.firstRowIsHeaders ? parsed.slice(1) : parsed;
