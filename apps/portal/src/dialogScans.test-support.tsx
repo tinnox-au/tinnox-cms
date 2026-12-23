@@ -425,6 +425,7 @@ function parkedStatus(displayId: string): DeliveryStatusView {
     summary: 'nothing_published',
     parked: true,
     parkedFrom: null,
+    playerSoftware: null,
     asOf: T,
   };
 }
