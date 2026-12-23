@@ -23,8 +23,8 @@ const EPOCH = sql`timestamptz '1970-01-01 00:00:00+00'`;
 /**
  * The same, computed once: then `lo` and `hi` are plain values to the subqueries of the screen
  * states, which can use them as index conditions on play_batch_display_received_idx (measured:
- * 0.6 s for 100 screens and 31 days on 40 million records, against 4.2 s inlined). Not for the
- * summary, which a materialized CTE would keep from running in parallel.
+ * 0.6 s for 100 screens and 31 days on 40 million records, against 4.2 s inlined). Not for a
+ * figure per local day, which a materialized CTE would keep from running in parallel.
  */
 export const BOUNDS_ONCE = `bounds AS MATERIALIZED ${BOUNDS_BODY}`;
 
@@ -45,13 +45,15 @@ export const QUARTERS_IN_BOUNDS = sql`FROM bounds b
  * BOUNDS with the whole UTC days inside each range, from `day_lo` to `day_hi`: the first UTC
  * midnight at or after `lo` and the last one at or before `hi`. A range with no whole UTC day in
  * it (one local day, in most zones) has `day_lo = day_hi`, and never one after the other: then
- * `lo` to `day_lo` and `day_hi` to `hi` are still the range, each instant of it once.
+ * `lo` to `day_lo` and `day_hi` to `hi` are still the range, each instant of it once. 24 hours,
+ * not `1 day`, which follows the session's time zone. It is read three times, so PostgreSQL
+ * computes it once, and its columns can then be index conditions (as BOUNDS_ONCE does by name).
  */
 export const DAY_BOUNDS = sql`${BOUNDS}, day_bounds AS (
   SELECT c.display_id, c.lo, c.hi, c.day_lo,
          GREATEST(date_bin('1 day', c.hi, ${EPOCH}), c.day_lo) AS day_hi
   FROM (
-    SELECT b.*, LEAST(date_bin('1 day', b.lo + interval '1 day' - interval '1 microsecond',
+    SELECT b.*, LEAST(date_bin('1 day', b.lo + interval '24 hours' - interval '1 microsecond',
                                ${EPOCH}), b.hi) AS day_lo
     FROM bounds b
   ) c

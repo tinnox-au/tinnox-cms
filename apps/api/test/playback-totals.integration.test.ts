@@ -462,6 +462,29 @@ describe('the totals behind the playback report (CMS-78)', () => {
     expect(sent.filter((text) => /\bplay_record\b/.test(text))).toEqual([]);
   });
 
+  it('finds the whole UTC days of a range whatever time zone the session has', async () => {
+    // Havana's clocks go forward at 05:00 UTC on 8 March 2026, so a day added there is 23 hours.
+    const bounds = async (session: string): Promise<unknown> =>
+      withOrg(t.testSql('the day bounds, in a session of another zone'), org.orgId, async (tx) => {
+        await tx.query("SELECT set_config('TimeZone', $1, true)", [session]);
+        const { rows } = await tx.query(
+          `WITH ${DAY_BOUNDS} SELECT lo, day_lo, day_hi, hi FROM day_bounds`,
+          [[randomUUID()], ['Atlantic/Cape_Verde'], '2026-03-08', '2026-03-09'],
+        );
+        return rows;
+      });
+    const right = [
+      {
+        lo: new Date('2026-03-08T01:00:00Z'),
+        day_lo: new Date('2026-03-09T00:00:00Z'),
+        day_hi: new Date('2026-03-10T00:00:00Z'),
+        hi: new Date('2026-03-10T01:00:00Z'),
+      },
+    ];
+    expect(await bounds('UTC')).toEqual(right);
+    expect(await bounds('America/Havana')).toEqual(right);
+  });
+
   it('reads the totals of the screens asked for from the index alone', async () => {
     const values = [
       sites.map((s) => s.displayId),
