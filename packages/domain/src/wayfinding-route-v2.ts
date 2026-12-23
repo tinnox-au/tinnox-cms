@@ -36,8 +36,8 @@ import {
 // The search is Dijkstra's algorithm with an A* estimate (the straight distance to the
 // destination at the profile's pace, which no path and no connector can beat, so the first route
 // found is the quickest), over the graph's nodes plus the destination as a node of its own; the
-// start is a set of first offers. Each end is a point on a path, which it splits in two as stage
-// 1A did; the pieces keep the path's direction rules. Costs are seconds (`WAYFINDING_V2_COSTS`).
+// start is a set of first offers. Each end is a point on a path, which it splits in two; the
+// pieces keep the path's direction rules. Costs are seconds (`WAYFINDING_V2_COSTS`).
 //
 // Deterministic, and blind to the order of the map's layers: nodes are numbered and their ways
 // out sorted by keys (wayfinding-graph-v2.ts), the heap breaks ties on the node, and a tie
@@ -74,7 +74,7 @@ export const WAYFINDING_V2_ROUTING = Object.freeze({
   offMapM: 30,
   /** The largest `offMapM` a request may ask for instead. */
   maxOffMapM: 100,
-  /** The most a position's own accuracy may widen `offMapM` (as stage 1A). */
+  /** The most a position's own accuracy may widen `offMapM`. */
   maxAccuracyAllowanceM: 50,
   /**
    * How much further than the path at a place's door another path may be and still stand in
