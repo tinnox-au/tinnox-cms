@@ -177,6 +177,28 @@ describe('a list of places', () => {
     await expect.element(field).toHaveValue('');
   });
 
+  it('keeps a row out while the pasted list is changed, and saves nothing on Enter at a row', async () => {
+    const { dialog } = await openList();
+    const field = dialog.getByTestId('wayfinding-place-list-paste');
+    await field.fill('Reference\tName\nkiosk\tDesk\nfront-gate\tGate 1\n');
+    const out = dialog.getByRole('checkbox', { name: /row 3/ });
+    await out.click();
+    await expect.element(out).not.toBeChecked();
+    // One more letter in the other row: the row taken out stays out, the other stays in.
+    await field.fill('Reference\tName\nkiosk\tDesks\nfront-gate\tGate 1\n');
+    await expect.element(dialog.getByText('New name: Desks')).toBeVisible();
+    await expect.element(out).not.toBeChecked();
+    await expect.element(dialog.getByRole('checkbox', { name: /row 2/ })).toBeChecked();
+    // Enter at a checkbox or at "Rows to show" is not "Save as draft".
+    await userEvent.type(out, '{Enter}');
+    await userEvent.type(dialog.getByRole('radio', { name: /Changes/ }), '{Enter}');
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+    await dialog.getByTestId('wayfinding-place-list-submit').click();
+    await expect.poll(() => api.importWayfindingVersion.mock.calls.length).toBe(1);
+    expect(sentPlace('kiosk')).toHaveProperty('name', 'Desks');
+    expect(sentPlace('front-gate')).toHaveProperty('name', 'Front gate');
+  });
+
   it('says what the form is not for, and that a list shows no hidden place', async () => {
     const { dialog } = await openList();
     await expect

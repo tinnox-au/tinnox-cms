@@ -37,6 +37,16 @@ describe('downloading a version', () => {
     expect(api.getWayfindingVersionDocument).not.toHaveBeenCalled();
   });
 
+  it('does not say of an IMDF file, which has no paths, that it holds the hidden ones', async () => {
+    const screen = await open();
+    await screen.getByRole('radio', { name: 'IMDF' }).click();
+    await expect
+      .element(screen.getByTestId('wayfinding-export-hidden'))
+      .toHaveTextContent(
+        'The file holds the hidden places of this version too. Give it only to people who may see them.',
+      );
+  });
+
   it('saves the GeoJSON file under a name that holds nothing of the map’s own text', async () => {
     api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
     const screen = await open();

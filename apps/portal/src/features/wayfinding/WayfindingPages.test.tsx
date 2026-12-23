@@ -765,6 +765,14 @@ describe('import and publish', () => {
     await expect
       .element(screen.getByTestId('wayfinding-changed'))
       .toHaveTextContent('The map was withdrawn meanwhile: visitors see nothing now.');
+    // The member publishes after all: what was said of the map before is no longer so.
+    api.publishWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: DRAFT.id });
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: DRAFT.id });
+    await screen.getByTestId('wayfinding-version-publish').first().click();
+    await publish.getByTestId('wayfinding-publish-confirm').click();
+    await publish.getByTestId('wayfinding-publish-submit').click();
+    await expect.element(publish).not.toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-changed')).not.toBeInTheDocument();
   });
 
   it('says at once that the map changed when the reload after 409 stale fails, and not again at a later read', async () => {

@@ -8,7 +8,11 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-do
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
+import {
+  emulateColorScheme,
+  expectAccessible,
+  usePortalDocument,
+} from '../../a11y.test-support.ts';
 import { ApiRequestError } from '../../api/client.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -286,6 +290,22 @@ describe('changing a place', () => {
     await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
     await screen.getByTestId('places-save').click({ force: true });
     expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('keeps the chosen row readable in dark', async () => {
+    serve([[DRAFT, yard()]]);
+    usePortalDocument();
+    await emulateColorScheme('dark');
+    try {
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await expect
+        .element(screen.getByRole('button', { name: /Visitor kiosk/ }))
+        .toHaveAttribute('aria-pressed', 'true');
+      await expectAccessible('wayfinding places, a place chosen (dark)');
+    } finally {
+      await emulateColorScheme(null);
+    }
   });
 
   it('shows a name of the map as text, in the list and on the picture', async () => {

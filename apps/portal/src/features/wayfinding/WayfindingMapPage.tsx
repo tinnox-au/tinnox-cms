@@ -674,6 +674,8 @@ export function WayfindingMapPage() {
           setPublishing(null);
         }}
         onPublished={() => {
+          // What was said of the map before this publish is no longer so.
+          setChanged(null);
           reload();
         }}
         onStale={reloadAfterStale}
@@ -700,6 +702,7 @@ export function WayfindingMapPage() {
         }}
         onChanged={(answer) => {
           if (answer !== null) toast.success(`${answer.name} withdrawn`);
+          setChanged(null);
           reload();
         }}
         onStale={reloadAfterStale}

@@ -70,6 +70,11 @@
   font: 400 13px/18px var(--font-body);
 }
 
+/* On the chosen row's fill the softer ink is under 4.5:1 in dark. */
+.tx-places-list__row[aria-pressed='true'] .tx-places-list__meta {
+  color: var(--ink);
+}
+
 /* ---------- The picture ---------- */
 
 .tx-places-picture {
