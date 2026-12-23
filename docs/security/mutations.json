@@ -4561,8 +4561,8 @@
           "title": "[B23.5] PlayerApp web pages (CMS-18)"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "50a1600821e327d0cb7b5f2a00d52c80bc49260bca6095c013cc4ad91b3f0439"
+      "failedOn": "2026-12-23",
+      "digest": "516cef7e19e5157b63c3e5b6a52f466ef99afe16bdf3f56b9e2d304b24d6d77f"
     },
     {
       "id": "web-standin-recorded",
@@ -4630,8 +4630,8 @@
           "title": "[B23.6] the emergency rule"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "02438bcd2b4b8ee8f46a1064a9a7416d0aa26fbcc999052b348aef868fa3ed9e"
+      "failedOn": "2026-12-23",
+      "digest": "4041020243e3d0aba3093952e18e6d7472b0bb24a0b6b802aaad5085698814b2"
     },
     {
       "id": "web-emergency-not-wired",
@@ -4695,8 +4695,8 @@
           "title": "[B23.7] on a device whose image has neither feature: the fallback image or the next item, never a frame"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "3355a98623afccfa8b380cda59f8d1ae25f92e04c59ca5e97cad58e7e1163192"
+      "failedOn": "2026-12-23",
+      "digest": "fe91a184b2f86815897b5c798c6c8f973a12f4e17f0d5f9f26e2b0822f69ca0b"
     },
     {
       "id": "state-routes-write-above-level",

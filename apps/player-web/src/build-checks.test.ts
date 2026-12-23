@@ -279,6 +279,7 @@ describe('the browser and device builds', () => {
       expect([...unset.keys()].sort()).toEqual([...browser.keys()].sort());
       for (const [path, bytes] of unset) expect(browser.get(path)?.equals(bytes), path).toBe(true);
       expect(unset.has('sw.js')).toBe(true);
+      expect(unset.get('index.html')?.toString()).not.toContain('input-held');
       const code = scripts(unset);
       expect(code).not.toContain('/local/');
       expect(code).not.toContain('player-device/');
@@ -288,6 +289,10 @@ describe('the browser and device builds', () => {
       const device = await buildWith('device', 'device');
       expect(device.has('index.html')).toBe(true);
       expect(device.has('sw.js')).toBe(false);
+      // The input rules' styles hold before any script runs (docs/wayfinding-kiosk-design.md, I1).
+      expect(device.get('index.html')?.toString()).toContain(
+        '<html lang="en-AU" class="input-held">',
+      );
       const code = scripts(device);
       expect(code).toContain('player-device/');
       for (const word of ['indexedDB', 'caches.', 'serviceWorker']) {

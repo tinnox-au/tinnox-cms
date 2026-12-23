@@ -7,6 +7,10 @@
 // of the device's own page can report. The state is logged on a change only: a report every ten
 // seconds would fill the journal with lines that say nothing new.
 //
+// What the page of a touch image says of itself (AlivePageSchema) is kept in the same way, in
+// memory, with the time of the report that said it, and logged on a change only. Nothing acts on
+// it: the restart of a covered page is step 4.6 of docs/wayfinding-plan.md.
+//
 // The release (docs/linux-player-update-design.md, section 7.1). A supervisor started by the
 // launcher knows its release's sequence (TINNOX_RELEASE_SEQUENCE), and the page sends the sequence
 // of the bundle it was loaded from. A report with another sequence, or with none, comes from a
@@ -20,6 +24,8 @@ import {
   ALIVE_REQUEST_MAX_BYTES,
   AliveRequestSchema,
   type AliveIdleReason,
+  type AlivePage,
+  type AlivePageRecord,
   type AliveRecord,
   type AliveState,
 } from '@tinnox/player-state/alive-route';
@@ -42,6 +48,8 @@ export class AliveTracker {
   #last: { readonly state: AliveState; readonly at: string; readonly elapsed: number } | null =
     null;
 
+  #page: AlivePageRecord | null = null;
+
   constructor(clocks: AliveClocks = SYSTEM_CLOCKS) {
     this.#clocks = clocks;
   }
@@ -56,6 +64,20 @@ export class AliveTracker {
     };
     this.#listener?.();
     return changed;
+  }
+
+  /** Keeps what the page said of itself; returns true when any of it differs from the last. */
+  recordPage({ visible, focused, touchPoints }: AlivePage): boolean {
+    const last = this.#page;
+    this.#page = { visible, focused, touchPoints, at: this.#clocks.now().toISOString() };
+    return (
+      last?.visible !== visible || last.focused !== focused || last.touchPoints !== touchPoints
+    );
+  }
+
+  /** What the page last said of itself; null until it has. */
+  page(): AlivePageRecord | null {
+    return this.#page;
   }
 
   /** Calls `listener` at every report from now on (the watchdog); one listener at a time. */
@@ -126,6 +148,8 @@ export function aliveRoute(
       }
       // The state is one of a closed list of words, so it may be logged.
       if (tracker.record(parsed.data.state)) log('player_state', { state: parsed.data.state });
+      const { page } = parsed.data;
+      if (page !== undefined && tracker.recordPage(page)) log('player_page', page);
       options.onReport?.({ state: parsed.data.state, reason: parsed.data.reason ?? null });
       return { status: 200, json: {} };
     },
