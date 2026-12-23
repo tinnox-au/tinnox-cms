@@ -35,10 +35,15 @@ interface LinkDraft {
   readonly label: string;
   /** '' for no starting place. */
   readonly startRef: string;
+  /**
+   * The place last chosen in this opening: it stays on offer while the published places are
+   * not offered (the map withdrawn under the dialog), so that it can be kept or taken off.
+   */
+  readonly lastStart: PublicPlace | null;
   readonly error: string | undefined;
 }
 
-const START: LinkDraft = { label: '', startRef: '', error: undefined };
+const START: LinkDraft = { label: '', startRef: '', lastStart: null, error: undefined };
 const startDraft = (): LinkDraft => START;
 const changed = (draft: LinkDraft) => draft.label !== '' || draft.startRef !== '';
 
@@ -83,14 +88,14 @@ export function CreateLinkDialog({
     reread: onReread,
   });
   const { label, error } = form.draft;
-  // What the picker shows is what is sent, also when the page reads the published version again
-  // under the open dialog. A place the version published now lacks is gone, and said to be. While
-  // the places are not known (read again, not read, or the map withdrawn) a place chosen from
-  // the ones offered before is kept as chosen: the server judges it.
-  const [lastPlaces, setLastPlaces] = useState(places);
-  if (places !== null && places !== lastPlaces) setLastPlaces(places);
-  const chosen = (places ?? lastPlaces)?.find((place) => place.ref === form.draft.startRef);
-  const kept = places === null ? chosen : undefined;
+  // What the picker shows is what is sent, also when the page reads the map again under the open
+  // dialog. A place the version published now lacks is gone, and said to be. When the places are
+  // no longer offered (the map was withdrawn), the place chosen before stays on offer, to keep or
+  // to take off: with nothing published the server takes it unchecked (`requireShownStart`).
+  const { lastStart } = form.draft;
+  const offered = places ?? (lastStart === null ? [] : [lastStart]);
+  const chosen = offered.find((place) => place.ref === form.draft.startRef);
+  const kept = places === null && chosen !== undefined;
   const startRef = chosen?.ref ?? '';
   const startGone = places !== null && form.draft.startRef !== '' && chosen === undefined;
 
@@ -161,8 +166,8 @@ export function CreateLinkDialog({
         <Field
           label="Starting place"
           hint={
-            kept !== undefined
-              ? 'The published version’s places are not known now: they are being read again, could not be read, or the map was withdrawn. The place you chose is kept: the link is refused if the published version does not have it.'
+            kept
+              ? 'The published places are not offered now, as after the map is withdrawn. The place you chose is kept, or choose “None”. With no version published, the link is made as it is, and a version that does not show this place cannot be published until the link is revoked.'
               : places === null
                 ? (shown?.publishedVersionId ?? null) === null
                   ? 'Once a version is published, a link can start at one of its places.'
@@ -177,14 +182,19 @@ export function CreateLinkDialog({
             <Select
               {...control}
               value={startRef}
-              disabled={form.locked || places === null}
+              disabled={form.locked || (places === null && lastStart === null)}
               data-testid="wayfinding-link-start"
               onChange={(event) => {
-                form.edit({ ...form.draft, startRef: event.target.value });
+                const { value } = event.target;
+                form.edit({
+                  ...form.draft,
+                  startRef: value,
+                  lastStart: offered.find((place) => place.ref === value) ?? lastStart,
+                });
               }}
             >
               <option value="">None: visitors choose where they are</option>
-              {(places ?? (kept === undefined ? [] : [kept])).map((place) => (
+              {offered.map((place) => (
                 <option key={place.ref} value={place.ref}>
                   {placeLabel(place)}
                 </option>

@@ -6,7 +6,7 @@ import {
   type WayfindingLinkDto,
   type WayfindingMapDto,
 } from '@tinnox/contracts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { placeLabel } from '../../lib/wayfinding.ts';
@@ -90,16 +90,25 @@ interface ReadAgainProps {
   readonly state: LoadState<unknown>;
   /** Reads them again; the draft is kept. */
   readonly onClick: () => void;
+  /**
+   * The field that takes focus when this one goes, with the button in it, because the read found
+   * its map no longer published.
+   */
+  readonly elseFocus?: RefObject<HTMLElement | null>;
 }
 
 /**
  * Under a field whose choices could not be read: "Try again", busy from its press until that
- * read has answered. A second failure is said. Once the read succeeds the button goes, and focus
- * goes to the field it stood under, not to the page. It stays mounted under its field and draws
- * nothing while the read is good.
+ * read has answered. A second failure is said. Once the read succeeds the button goes; if it
+ * still had focus, focus goes to the field it stood under, and focus the member put elsewhere
+ * meanwhile, or took off, is left alone. It stays mounted under its field and draws nothing
+ * while the read is good.
  */
-function ReadAgain({ state, onClick }: ReadAgainProps) {
+function ReadAgain({ state, onClick, elseFocus }: ReadAgainProps) {
   const box = useRef<HTMLDivElement>(null);
+  // Whether the button has focus. A button that is taken away sends no blur, so this still
+  // holds after the answer that removed it.
+  const focused = useRef(false);
   // The state as it was at the press: the read is on its way until the state is another.
   const [pressed, setPressed] = useState<LoadState<unknown> | null>(null);
   const failed = readFailed(state);
@@ -107,12 +116,16 @@ function ReadAgain({ state, onClick }: ReadAgainProps) {
   useEffect(() => {
     if (!answered || failed) return;
     setPressed(null);
-    // The button had focus and is gone; focus the member moved elsewhere meanwhile is left.
-    const dialog = box.current?.closest('dialog');
-    if (document.activeElement === document.body || document.activeElement === dialog) {
-      box.current?.parentElement?.querySelector<HTMLElement>('select')?.focus();
-    }
+    if (!focused.current) return;
+    focused.current = false;
+    box.current?.parentElement?.querySelector<HTMLElement>('select')?.focus();
   }, [answered, failed]);
+  useEffect(
+    () => () => {
+      if (focused.current) elseFocus?.current?.focus();
+    },
+    [elseFocus],
+  );
   return (
     <div ref={box}>
       {failed && (
@@ -121,6 +134,12 @@ function ReadAgain({ state, onClick }: ReadAgainProps) {
             size="sm"
             icon={RefreshCw}
             busy={pressed === state}
+            onFocus={() => {
+              focused.current = true;
+            }}
+            onBlur={() => {
+              focused.current = false;
+            }}
             onClick={() => {
               setPressed(state);
               onClick();
@@ -170,6 +189,9 @@ export function WayfindingAppFields({
   const unavailable =
     draft.mapId !== '' && chosen === null && stored !== null && draft.mapId === stored.mapId;
   const gone = unavailable && maps.status === 'ready';
+
+  // The map's own field: it takes focus when the fields of the chosen map go under a retry.
+  const mapField = useRef<HTMLSelectElement>(null);
 
   const edit = (change: Partial<WayfindingAppDraft>) => {
     onChange({ ...draft, ...change });
@@ -234,6 +256,7 @@ export function WayfindingAppFields({
           {(control) => (
             <Select
               {...control}
+              ref={mapField}
               value={chosen !== null || unavailable ? draft.mapId : ''}
               disabled={locked || maps.status !== 'ready'}
               data-testid="wayfinding-app-map"
@@ -272,6 +295,7 @@ export function WayfindingAppFields({
           locked={locked}
           onChange={onChange}
           onReadAgain={onReadAgain}
+          mapField={mapField}
         />
       )}
     </div>
@@ -287,6 +311,7 @@ interface ChosenMapProps {
   readonly locked: boolean;
   readonly onChange: (next: WayfindingAppDraft) => void;
   readonly onReadAgain: () => void;
+  readonly mapField: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -305,6 +330,7 @@ function ChosenMap({
   locked,
   onChange,
   onReadAgain,
+  mapField,
 }: ChosenMapProps) {
   const part = usePublicPart(map.id, versionId, readSeq);
   const loadLinks = useCallback(
@@ -401,7 +427,7 @@ function ChosenMap({
             </Select>
           )}
         </Field>
-        <ReadAgain state={part} onClick={onReadAgain} />
+        <ReadAgain state={part} onClick={onReadAgain} elseFocus={mapField} />
       </div>
 
       <div className="tx-wf-app-facing" data-testid="wayfinding-app-facing-field">
@@ -526,7 +552,7 @@ function ChosenMap({
             </Select>
           )}
         </Field>
-        <ReadAgain state={links} onClick={onReadAgain} />
+        <ReadAgain state={links} onClick={onReadAgain} elseFocus={mapField} />
       </div>
 
       <TouchFields draft={draft} errors={errors} locked={locked} onChange={onChange} />
