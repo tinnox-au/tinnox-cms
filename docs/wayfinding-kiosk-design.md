@@ -571,7 +571,7 @@ The map is the customer's own published map, the public part of it, pinned at a 
 
 ### 8.14 Residuals this phase will ask Michael to accept
 
-They are decided when step 4.7 registers T31, not here: Michael's decisions of 23 December (section 16) accept none of them. This list is so that none is a surprise.
+They are decided when step 4.7 registers T31, not here: Michael's decisions of 23 December (section 16) accept none of them. This list is so that none is a surprise. **The list to decide from is in `docs/wayfinding-plan.md` section 14.38**, written against what was built, with K11 and what the build added.
 
 1. A gesture or a surface of Chromium or labwc that nobody found (the plan's residual).
 2. Reading over a shoulder; a route on screen after its visitor left without "Done": up to 80 seconds at the default idle time, 200 at its longest setting.

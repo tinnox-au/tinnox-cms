@@ -578,6 +578,64 @@
       "proof": "test"
     },
     {
+      "id": "B29.1",
+      "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines, none of which holds what was typed or chosen, lint keeps the modules of a session from the transports, stores and logs it can name, and a source scan keeps them from an element that would load an address",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.2",
+      "title": "Touch kiosk, nothing is left: \"Done\", the time running out and every ending from outside give the one resting state, and the drawing then holds no element, text or attribute of the session",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.3",
+      "title": "Touch kiosk, no way out of the page: no source makes a link, a field, a dialog or a navigation but the framed web page and the one reload, a map's names stay text, the browser's gestures are cancelled, and the button that brings up a pairing code takes no touch on a touch image",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.4",
+      "title": "Touch kiosk, on only where it may be: the map plays alone, its controls fit within reach, and the device's image lists touch-1; until the image has said yes, no answer, an unclear one or an older supervisor is never one",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.5",
+      "title": "Touch kiosk, the code's address: the pushed link, the start, the destination and at most the step-free choice as the visitor set it, nothing when one is not of its form, and written nowhere in the page",
+      "threats": [
+        "T27",
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.6",
+      "title": "Touch kiosk, the push: a map with touch on and a web page are refused together in a playlist, across a schedule and across a layout, in a sentence that names neither",
+      "threats": [
+        "T22",
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.7",
+      "title": "Touch kiosk, floods and faults: actions and routes faster than a person's are dropped, and a fault ends the session and is reported with nothing of what was thrown",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1567,7 +1625,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2887",
+      "source": "eslint.config.js:2938",
       "controls": [
         "B4"
       ],
@@ -2060,7 +2118,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2773",
+      "source": "eslint.config.js:2824",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2773,7 +2831,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1169",
+      "source": "infra/player-image/README.md:1171",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2809,7 +2867,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1171",
+      "source": "infra/player-image/README.md:1173",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2931,7 +2989,7 @@
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
-      "source": "infra/player-image/README.md:1206",
+      "source": "infra/player-image/README.md:1208",
       "controls": [
         "B19.9"
       ],
@@ -3018,7 +3076,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, as relayed by the session that started board card CMS-75's fix: follow the review's recommendation for the security register (cover the device's radio in part, with no new control) and fix the WPA2 lock-in in a reasonable way; part (1), the downgrade itself, was decided on 2026-12-08 by board card CMS-74 (\"Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure\"); DEC-45",
       "acceptedOn": "2026-12-10",
-      "source": "infra/player-image/README.md:550",
+      "source": "infra/player-image/README.md:552",
       "controls": [],
       "threats": [
         "T21"
@@ -3081,7 +3139,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:130",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:132",
       "controls": [
         "B6"
       ],
@@ -3389,7 +3447,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-22 chat, shown the threat model's limit and the open item \"Decide whether the one-day mailbox window is registered as a residual in controls.json.\": \"yes\"; on 21 December he chose the one-day e-mail (\"email 1 day is good\"). Owner Michael and the review date are the register's usual ones, set by the session and reported to him",
       "acceptedOn": "2026-12-22",
-      "source": "docs/security/threat-model.md:335",
+      "source": "docs/security/threat-model.md:336",
       "controls": [
         "B1.1"
       ],

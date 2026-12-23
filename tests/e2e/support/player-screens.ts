@@ -43,7 +43,11 @@ export function showScreen(screens: Screens, call: ScreenCall): void {
       screens.slate(call.displayName, call.detail);
       return;
     case 'revoked':
-      screens.revoked(call.displayName, () => undefined);
+      screens.revoked(
+        call.displayName,
+        () => undefined,
+        () => false,
+      );
       return;
     case 'standby':
       screens.standby();

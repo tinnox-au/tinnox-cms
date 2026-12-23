@@ -37,6 +37,7 @@ import {
   pageRelease,
   reportedResult,
   startAliveReports,
+  touchImageFacts,
   type PageDocument,
   startStatusReads,
   UPDATE_STATUS_INTERVAL_MS,
@@ -676,6 +677,90 @@ describe('the alive report', () => {
       { state: 'idle', sequence: 13, reason: 'nothing_due' },
       { state: 'idle', sequence: 13 },
     ]);
+  });
+
+  describe('what the page says of itself', () => {
+    const facts = { visible: true, focused: false, touchPoints: 10 };
+    const start = (answer: (body: unknown) => Response) => {
+      const fake = fakeFetch(({ init }) =>
+        answer(JSON.parse(typeof init.body === 'string' ? init.body : '')),
+      );
+      const timers = manualTimers();
+      let now: typeof facts | null = null;
+      startAliveReports(
+        new LocalTransport(ORIGIN, fake.fetch),
+        pageOf(() => 'playing'),
+        timers,
+        13,
+        () => now,
+      );
+      return {
+        bodies: () => aliveBodies(fake.sent),
+        say: (next: typeof facts | null) => (now = next),
+        /** One interval, and the reports of it. */
+        tick: async (reports: number) => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          timers.tick(ALIVE_INTERVAL_MS);
+          await vi.waitFor(() => expect(aliveBodies(fake.sent)).toHaveLength(reports));
+        },
+      };
+    };
+    const plain = { state: 'playing', sequence: 13 };
+
+    it('is in each report from when it is known', async () => {
+      const page = start(() => json(200, {}));
+      await page.tick(2);
+      page.say(facts);
+      await page.tick(3);
+      page.say({ ...facts, focused: true });
+      await page.tick(4);
+      expect(page.bodies()).toEqual([
+        plain,
+        plain,
+        { ...plain, page: facts },
+        { ...plain, page: { ...facts, focused: true } },
+      ]);
+      for (const body of page.bodies()) expect(AliveRequestSchema.parse(body)).toEqual(body);
+    });
+
+    it('is left out for good once a supervisor of an older release refuses it, and no report is lost', async () => {
+      // As its strict schema does: a field it does not know is a 400, which nobody counts.
+      const old = (body: unknown): Response =>
+        Object.hasOwn(body as object, 'page')
+          ? json(400, { error: 'invalid_request' })
+          : json(200, {});
+      const page = start(old);
+      await page.tick(2);
+      page.say(facts);
+      await page.tick(4);
+      await page.tick(5);
+      expect(page.bodies()).toEqual([plain, plain, { ...plain, page: facts }, plain, plain]);
+    });
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+    [null, false],
+  ])('is asked for on a touch image only: touch %s', async (touch, said) => {
+    vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => true });
+    vi.stubGlobal('navigator', { maxTouchPoints: 5 });
+    let asked = 0;
+    const facts = touchImageFacts({
+      window: null,
+      features: () => {
+        asked += 1;
+        return Promise.resolve({ window: false, frame: false, touch });
+      },
+    });
+    expect(facts()).toBeNull();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(facts()).toEqual(said ? { visible: false, focused: true, touchPoints: 5 } : null);
+    facts();
+    // The image does not change under a page: a yes or a no is asked for once.
+    expect(asked).toBe(touch === null ? 3 : 1);
+    vi.unstubAllGlobals();
   });
 
   it('stops reporting at a 409 of another release, with no retry, and says so once', async () => {

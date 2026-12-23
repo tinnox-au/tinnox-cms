@@ -4561,8 +4561,8 @@
           "title": "[B23.5] PlayerApp web pages (CMS-18)"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "50a1600821e327d0cb7b5f2a00d52c80bc49260bca6095c013cc4ad91b3f0439"
+      "failedOn": "2026-12-23",
+      "digest": "516cef7e19e5157b63c3e5b6a52f466ef99afe16bdf3f56b9e2d304b24d6d77f"
     },
     {
       "id": "web-standin-recorded",
@@ -4630,8 +4630,8 @@
           "title": "[B23.6] the emergency rule"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "02438bcd2b4b8ee8f46a1064a9a7416d0aa26fbcc999052b348aef868fa3ed9e"
+      "failedOn": "2026-12-23",
+      "digest": "4041020243e3d0aba3093952e18e6d7472b0bb24a0b6b802aaad5085698814b2"
     },
     {
       "id": "web-emergency-not-wired",
@@ -4695,8 +4695,8 @@
           "title": "[B23.7] on a device whose image has neither feature: the fallback image or the next item, never a frame"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "3355a98623afccfa8b380cda59f8d1ae25f92e04c59ca5e97cad58e7e1163192"
+      "failedOn": "2026-12-23",
+      "digest": "fe91a184b2f86815897b5c798c6c8f973a12f4e17f0d5f9f26e2b0822f69ca0b"
     },
     {
       "id": "state-routes-write-above-level",
@@ -6733,10 +6733,14 @@
         {
           "file": "packages/app-render/src/wayfinding.browser.test.ts",
           "title": "[B28.5] never parses a name as markup"
+        },
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B28.5][B29.3] writes a name that is %s as text, in an element of its own"
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "0e53d12a1f97dc8a2a406e52df5c376ec0761cd1f91d2d5943493ac4e3a5f160"
+      "digest": "92971a3d00c8a2c00f2d053f86d844648eeb46c6f8271eeef61c58b49ade39c9"
     },
     {
       "id": "map-name-not-isolated",
@@ -6804,6 +6808,629 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "077b012973038884f2e81ff27466551a845207b0e32b10abf40b1b2081ab4ff3"
+    },
+    {
+      "id": "kiosk-session-logged",
+      "change": "The driver of a visitor's session writes each action, with its letter or its place, to the console",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "        this.#step({ kind: 'act', action, atMs });",
+          "replace": "        console.info(JSON.stringify(action));\n        this.#step({ kind: 'act', action, atMs });"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6af9cd71b1403074d6a37836ba9ec4e1db215c2abeb7417ea2a0f5e676cbc8f3"
+    },
+    {
+      "id": "kiosk-session-kept-in-page",
+      "change": "The driver of a visitor's session leaves the last action in an attribute of the page, outside the drawing, where the next visitor's session finds it",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "        this.#step({ kind: 'act', action, atMs });",
+          "replace": "        document.body.dataset['last'] = JSON.stringify(action);\n        this.#step({ kind: 'act', action, atMs });"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bb19e872bf244300d26d5d06a7290d2e2e19e8509735c35b1d57b19bbc0c7bcb"
+    },
+    {
+      "id": "kiosk-modules-unlinted",
+      "change": "Lint no longer keeps the modules of a visitor's session from the console, the stores and the page's channels",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "    ...['indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker'],\n",
+          "replace": ""
+        },
+        {
+          "file": "eslint.config.js",
+          "find": "    files: KIOSK_SESSION_FILES,\n    ignores: TEST_FILES,\n    rules: { 'no-console': 'error' },",
+          "replace": "    files: KIOSK_SESSION_FILES,\n    ignores: TEST_FILES,\n    rules: {},"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/kiosk-session-lint.test.ts",
+          "title": "[B29.1] the modules of a touch session"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8b607b824608d8267975736ee9b41299a4cf92db45019497debc36ae6950ed0f"
+    },
+    {
+      "id": "kiosk-done-keeps-session",
+      "change": "\"Done\" goes back to the search with its letters and does not end the visitor's session",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "if (event.action.kind === 'done') return REST;",
+          "replace": "if (event.action.kind === 'done') return { ...now, route: null };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] every ending"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1938aad20a189dbd0097e7cf0be18c27c303f0f483a626938c1844e213a8a776"
+    },
+    {
+      "id": "kiosk-idle-never-ends",
+      "change": "A session whose visitor walked away stays on the screen after its warning has run out",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "    if (atMs - (state.warning?.sinceMs ?? due) >= WARNING_MS) return REST;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] every ending"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] asks at the idle time, counts 20 seconds down, and rests"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "c2b6937c519ea2bfa8f9ea6673f28d31008041675eee65ddd7c57e8f7f6547a6"
+    },
+    {
+      "id": "kiosk-message-keeps-session",
+      "change": "An emergency message holds new sessions back and leaves the one that is open, so its letters are there when the message goes",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "    this.#held = true;\n    this.endAll();",
+          "replace": "    this.#held = true;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.2] drops every session at once, and lets none begin while a message holds them"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "b6294f0cb2546be4c7ffc9e7a0231f45b5c8524cc5e39f4b179aed29d706bf1d"
+    },
+    {
+      "id": "kiosk-drawing-left-hidden",
+      "change": "The drawing hides a session's screen at rest and does not take it out of the page",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "    layer.replaceChildren();\n    root.replaceChildren(restBox);",
+          "replace": "    layer.style.setProperty('visibility', view?.screen === 'rest' ? 'hidden' : 'visible');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.2] leaves no element, text or attribute of a session behind"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "410d6f47107f7759ebb405730e638a4c01b8db6166aeba4c8eb744e340216d0e"
+    },
+    {
+      "id": "kiosk-link-in-page",
+      "change": "The kiosk's drawing puts a link beside the route's code",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "      layer.append(words);",
+          "replace": "      layer.append(words, document.createElement('a'));"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/page-surface.test.ts",
+          "title": "[B29.3] no source makes a link, a field, a dialog or a way out, but the framed web page and the reload"
+        },
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.3] %s: nothing to use but buttons"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6b805115aa263044c890de6d7a474cc175e55b33e515c91947eaffb2d2c9cf9b"
+    },
+    {
+      "id": "kiosk-gestures-allowed",
+      "change": "The player's page cancels no menu, selection, drag, wheel or other button of a mouse. The styles that stop pinch and swipe are left",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/input-rules.ts",
+          "find": "    for (const type of CANCELLED) addEventListener(type, cancel, capture);\n    for (const type of MOUSE) addEventListener(type, cancelOther, capture);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/input-rules.browser.test.ts",
+          "title": "[B29.3] cancels each gesture on every element, and leaves the main button to the page’s own"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] change nothing on the device’s %s screen"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a12f5d9d4a6d3f23b8bcbf649e37e78b53db5818e9fa0c361040102835912e9c"
+    },
+    {
+      "id": "player-reset-by-touch",
+      "change": "On a touch image a finger presses \"Reset this player\", so anyone at an unregistered kiosk brings up its pairing code",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/screens.ts",
+          "find": "      if (mouseOnly() && !(event instanceof PointerEvent && event.pointerType === 'mouse')) return;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/screens.browser.test.ts",
+          "title": "[B29.3] takes a mouse and nothing else on a touch image, and still asks twice (K10)"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8b96f2926c5218a0e3f74b11ad5b427dc19d86fbdabdfb3a1b8514e88e00a208"
+    },
+    {
+      "id": "touch-image-unasked",
+      "change": "A map takes touches whatever the device's image says it can do",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "return this.#takesTouch ? item.touch : null;",
+          "replace": "return item.touch;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] that answers %s takes no touch"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "44c2c09157d0efa5f5e527c5f9f44fc0d835e7ca0a6790fdafa1872bdfc81ada"
+    },
+    {
+      "id": "touch-beside-other-content",
+      "change": "A map takes touches in a playlist that also holds other content",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "    if (!alone) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] a touch does nothing when %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a28dbd5dd437c2b904a1ee1cc97efbeda50e3594da58f759d80562f369441643"
+    },
+    {
+      "id": "touch-out-of-reach",
+      "change": "A map takes touches on a panel or in a zone whose controls are too small or out of reach",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "    if (!wayfindingKioskFits(box, place)) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] a touch does nothing when %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ada54b8f44c58c978c4d8118ca6dc4aa78fee7b2a841b1c6aae5f9cdf8f42455"
+    },
+    {
+      "id": "touch-answer-assumed",
+      "change": "The device's page takes a missing answer about touch, or one that does not name it, for a yes",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/device-web.ts",
+          "find": "{ window: false, frame: false, touch: null };",
+          "replace": "{ window: false, frame: false, touch: true };"
+        },
+        {
+          "file": "apps/player-web/src/platform/device-web.ts",
+          "find": "parsed.data.features[TOUCH_IMAGE_FEATURE] === true,",
+          "replace": "parsed.data.features[TOUCH_IMAGE_FEATURE] !== false,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/device-web.test.ts",
+          "title": "[B29.4] is not known, which is never a yes, when %s"
+        },
+        {
+          "file": "apps/player-web/src/platform/device-web.test.ts",
+          "title": "[B29.4] is a no from a supervisor older than the page, which does not name it"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "fbf33d6228928ed0d197a6689553b4412db9ef1e14db85e3d5b28966a85ddde0"
+    },
+    {
+      "id": "touch-image-list-ignored",
+      "change": "The supervisor says that its image takes touches when the image's list does not name it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/web/assemble.ts",
+          "find": "    touch: listed(TOUCH_IMAGE_FEATURE),",
+          "replace": "    touch: true,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/web/assemble.test.ts",
+          "title": "[B29.4] is false on an image without the name, with a later version of it, or with no list"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1f63b3d9dd4f8084d9f582cb6f84ce2e03533325e4c957b50869ed5e95842511"
+    },
+    {
+      "id": "kiosk-code-place-unjudged",
+      "change": "The code's address takes a start and a destination of any form, so one can add a key to it",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "  if (![from, to].every((ref) => WayfindingRefSchema.safeParse(ref).success)) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] is null for %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4f2a9b08b92a64a998440e5e386252ae845c9a96164eb567668ade1f1b0b0243"
+    },
+    {
+      "id": "kiosk-code-link-unjudged",
+      "change": "The code's address begins with any text the item gives as its link",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "  if (!WayfindingCodeAddressSchema.safeParse(link).success) return null;",
+          "replace": "  if (link === null) return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] is null for %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "e949b7126deb4be42fca8dceb4e8a621d87ecd584bb6289f462c904dbf462496"
+    },
+    {
+      "id": "kiosk-code-carries-more",
+      "change": "The code's address says when the visitor asked as well as where to",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "${stepFree ? '&step-free=1' : ''}`;",
+          "replace": "${stepFree ? '&step-free=1' : ''}&at=${String(Date.now())}`;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] is the link, the start, the destination and at most the step-free choice"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.property.test.ts",
+          "title": "[B29.5] never faults, always has a view of its schema, and says only the one form of address"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "b4d8e7a9087c0dd0cb5b53e54c4658fa0c29490c2661fcdda1fb5ef7abf63711"
+    },
+    {
+      "id": "kiosk-code-loses-step-free",
+      "change": "The code of a route that avoids steps opens the route with steps on the phone",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "                  route.avoidSteps,\n                ),",
+          "replace": "                  false,\n                ),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] avoids steps and back, from the start each time, the code with it"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "0d5319b3fd4855424ddbd028cb84de33ef161da3c5b27dc6f0e0d4b6b05beb1f"
+    },
+    {
+      "id": "kiosk-code-address-written",
+      "change": "The drawing writes the code's address into the page beside its picture",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "        layer.append(picture);",
+          "replace": "        picture.setAttribute('data-address', content);\n        layer.append(picture);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.5] draws the code of the address it was given, and writes the address nowhere"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a70ad6e12f3268c78afe6f1ec5a1c4362239858a438f1372c23671f1647aed57"
+    },
+    {
+      "id": "push-touch-beside-web",
+      "change": "A push takes a map that visitors can touch together with a web page",
+      "edits": [
+        {
+          "file": "packages/domain/src/playlist.ts",
+          "find": "  if (!touch || !items.some((item) => item.kind === 'web')) return [];",
+          "replace": "  if (touch || !touch) return [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-screen.test.ts",
+          "title": "[B29.6] is refused in a playlist, a schedule and a layout, whichever comes first, in one sentence"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-screen.test.ts",
+          "title": "[B29.6] is refused when it is pushed as a playlist of its own"
+        },
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B29.6] refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "175a7b74f669cad05de447801b35e7496e07c66324f67c9b7ca84efbf896268e"
+    },
+    {
+      "id": "push-touch-beside-web-across",
+      "change": "A push looks for a web page beside a touch map in one playlist only, not across the playlists of a schedule or the zones of a layout",
+      "edits": [
+        {
+          "file": "packages/domain/src/schedule.ts",
+          "find": "[...touchWithWebIssues(combined.items), ...input",
+          "replace": "[...input"
+        },
+        {
+          "file": "packages/domain/src/layout.ts",
+          "find": "[...touchWithWebIssues(combined.items), ...input",
+          "replace": "[...input"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-screen.test.ts",
+          "title": "[B29.6] is refused in a playlist, a schedule and a layout, whichever comes first, in one sentence"
+        },
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B29.6] refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "d10f43c84dccb794f5a3aa358bc589a42125f8bb4ed6bfe803f41ff3b737f025"
+    },
+    {
+      "id": "kiosk-limits-off",
+      "change": "The kiosk takes actions as fast as they come, and works out a route for each",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "      if (atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] drops an action that comes too soon after the last one, and keeps none for later"
+        },
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] works out at most one route in half a second"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4eab439bdd58d7ed015ca47e2732a54d8e272a65ee2ec086ddcb0bc811a31cf3"
+    },
+    {
+      "id": "kiosk-fault-told-with-error",
+      "change": "What was thrown in a session, whose text can hold a place's name, is passed on with the report of the fault",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "      } catch {\n        // What was thrown may hold a place's name: it is dropped here (section 8.8).\n        onFault?.();",
+          "replace": "      } catch (thrown) {\n        (onFault as ((thrown: unknown) => void) | undefined)?.(thrown);"
+        },
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "    } catch {\n      // With a session on the screen that is a fault; the resting view has no other to fall to.",
+          "replace": "    } catch (thrown) {\n      (this.#deps.onFault as (thrown: unknown) => void)(thrown);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] in the engine rests, and is told with nothing of what it was"
+        },
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] in the drawing rests, whether it throws or says so"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.7] ends the session and is told with nothing of what it was"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "447fe9fc0fcb8a1cd77ce6be85cc0d4291f954d34e1d8237452ef49492ebb4b4"
+    },
+    {
+      "id": "kiosk-fault-keeps-session",
+      "change": "A fault is reported and the visitor's session is left as it was",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "    if (this.#disposed) return;\n    this.#rest();\n    this.#report();",
+          "replace": "    if (this.#disposed) return;\n    this.#report();"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] in the drawing rests, whether it throws or says so"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "29dff13a860e032364a98ad1f28c80da69eb2074a7394bf69752fc1d3f53f813"
+    },
+    {
+      "id": "kiosk-touch-handling-allowed",
+      "change": "The player's page leaves pinch, swipe and overscroll to the browser. The cancelled events are left",
+      "edits": [
+        {
+          "file": "apps/player-web/src/styles.css",
+          "find": "  touch-action: none;\n  overscroll-behavior: none;\n  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* The output frame",
+          "replace": "  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* The output frame"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/input-rules.browser.test.ts",
+          "title": "[B29.3] takes touch handling, selection and overscroll from every element, its style or not"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] change nothing on the device’s %s screen"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] a pinch before the device’s first script changes nothing"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "75efd8b67c4c69b19f4069a474e6032ee8bac8a5d767c4aa16ec6a38e80def8a"
+    },
+    {
+      "id": "kiosk-first-paint-unheld",
+      "change": "The device's page holds the browser's gestures only once its script runs, and not from its first paint",
+      "edits": [
+        {
+          "file": "apps/player-web/build/shell-plugin.mjs",
+          "find": "<html lang=\"en-AU\" class=\"input-held\">",
+          "replace": "<html lang=\"en-AU\">"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] a pinch before the device’s first script changes nothing"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "98d9a7c7b11e14db6668dfdb03a27b9e686cd881392b743c2f4fbc37cdeb18e3"
+    },
+    {
+      "id": "kiosk-picture-carries-letters",
+      "change": "The kiosk's drawing asks for a picture whose address holds the letters a visitor typed, by an element that never joins the page",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "    box.dataset['kiosk'] = 'typed';",
+          "replace": "    box.dataset['kiosk'] = 'typed';\n    document.createElement('img').src = `/x?${find.typed}`;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/page-surface.test.ts",
+          "title": "[B29.1] no module of a visitor’s session makes an element that loads an address"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "76bd2571b912b6d29514a92b4c4e7cf72aa8b4f69fec3719cdbaf3ea52d27c23"
+    },
+    {
+      "id": "kiosk-driver-imports-unlinted",
+      "change": "Lint lets the driver of a visitor's session import the player's transports, stores and error log",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "    only: ['apps/player-web'],\n    files: [KIOSK_DRIVER],\n    patterns: [\n",
+          "replace": "    only: ['apps/player-web'],\n    files: ['apps/player-web/src/core/none.ts'],\n    patterns: [\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/kiosk-session-lint.test.ts",
+          "title": "[B29.1] the modules of a touch session"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ff328337b10033f39a360dcc375e5b5df2ec05f36a18598edeb9b180f258a0ba"
     }
   ]
 }

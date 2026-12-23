@@ -8,7 +8,11 @@ import {
   type MapFile,
   type WayfindingScreen,
 } from '@tinnox/contracts';
-import { prepareWayfindingScreenV2 } from '@tinnox/domain';
+import {
+  prepareWayfindingKioskV2,
+  prepareWayfindingScreenV2,
+  type WayfindingKioskResult,
+} from '@tinnox/domain';
 import { PlayerFault } from './errors.ts';
 import type { PlayerAssetStore } from './types.ts';
 
@@ -53,7 +57,7 @@ export async function readStoredMap(
 }
 
 /** What a screen shows when its map cannot be read: the renderer's plain state. */
-const UNREADABLE: WayfindingScreen = { ok: false, reason: 'failed' };
+const UNREADABLE = { ok: false, reason: 'failed' } as const;
 
 /** Prepared screens kept at once; a manifest with more maps prepares them again in turn. */
 const KEPT = 8;
@@ -67,35 +71,58 @@ const KEPT = 8;
 export class MapScreens {
   readonly #assets: MapStore;
   readonly #screens = new Map<string, Promise<WayfindingScreen>>();
+  readonly #kiosks = new Map<string, Promise<WayfindingKioskResult>>();
 
   constructor(assets: MapStore) {
     this.#assets = assets;
   }
 
   screenFor(item: ManifestWayfindingItem): Promise<WayfindingScreen> {
-    const { hereRef, facingDegrees, categories, code } = item;
-    const key = JSON.stringify([item.map.sha256, hereRef, facingDegrees, categories, code]);
-    const known = this.#screens.get(key);
+    const settings = settingsOf(item);
+    return this.#once(this.#screens, [item.map.sha256, settings], item, (document) =>
+      prepareWayfindingScreenV2(document, settings),
+    );
+  }
+
+  /** The same for a map that takes touches: its `kiosk.screen` is what `screenFor` gives. */
+  kioskFor(item: ManifestWayfindingItem, idleSeconds: number): Promise<WayfindingKioskResult> {
+    const settings = { ...settingsOf(item), idleSeconds };
+    return this.#once(this.#kiosks, [item.map.sha256, settings], item, (document) =>
+      prepareWayfindingKioskV2(document, settings),
+    );
+  }
+
+  #once<T>(
+    kept: Map<string, Promise<T | typeof UNREADABLE>>,
+    of: readonly unknown[],
+    item: ManifestWayfindingItem,
+    prepare: (document: unknown) => T,
+  ): Promise<T | typeof UNREADABLE> {
+    const key = JSON.stringify(of);
+    const known = kept.get(key);
     if (known !== undefined) {
       // Most recently used last, so the oldest is the one let go.
-      this.#screens.delete(key);
-      this.#screens.set(key, known);
+      kept.delete(key);
+      kept.set(key, known);
       return known;
     }
-    const screen = readStoredMap(this.#assets, item.map).then(
-      (document) =>
-        prepareWayfindingScreenV2(document, { hereRef, facingDegrees, categories, code }),
-      () => {
-        // Not kept: the file may be readable at the next turn.
-        this.#screens.delete(key);
-        return UNREADABLE;
-      },
-    );
-    this.#screens.set(key, screen);
-    for (const old of this.#screens.keys()) {
-      if (this.#screens.size <= KEPT) break;
-      this.#screens.delete(old);
+    const made = readStoredMap(this.#assets, item.map).then(prepare, () => {
+      // Not kept: the file may be readable at the next turn.
+      kept.delete(key);
+      return UNREADABLE;
+    });
+    kept.set(key, made);
+    for (const old of kept.keys()) {
+      if (kept.size <= KEPT) break;
+      kept.delete(old);
     }
-    return screen;
+    return made;
   }
 }
+
+const settingsOf = ({ hereRef, facingDegrees, categories, code }: ManifestWayfindingItem) => ({
+  hereRef,
+  facingDegrees,
+  categories,
+  code,
+});
