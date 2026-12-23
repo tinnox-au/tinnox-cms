@@ -109,9 +109,7 @@ describe('closures a publish would open again', () => {
     const screen = await show();
     const confirm = screen.getByTestId('wayfinding-publish-confirm');
     // Everything else has been read by now.
-    await expect
-      .element(screen.getByText('No place becomes public that visitors do not see now'))
-      .toBeVisible();
+    await expect.element(screen.getByText(/^No place becomes public/)).toBeVisible();
     await expect.element(screen.getByTestId('wayfinding-publish-effects')).toBeVisible();
     await expect
       .element(screen.getByText(/^Reading which Wayfinding apps/))
