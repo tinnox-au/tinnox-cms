@@ -57,6 +57,10 @@ const picker = (which: 'start' | 'destination'): HTMLElement => {
 
 afterEach(() => document.body.replaceChildren());
 
+/** What an element holds, as it is written. */
+const written = (el: Element): string =>
+  [...el.childNodes].map((node) => new XMLSerializer().serializeToString(node)).join('');
+
 async function digest(text: string): Promise<string> {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(bytes)]
@@ -69,8 +73,8 @@ describe('a map with no emergency place has the pickers it had', () => {
   // Of both pickers' markup, every group open, as the code before plan step 5.5 made it (commit
   // 2a0e13a3).
   it.each([
-    ['the shopping centre without its two', () => centre(false), '0c2eebb9060456b3'],
-    ['the truck yard', yard, '7a8bf7e82d4246ad'],
+    ['the shopping centre without its two', () => centre(false), '37ac169dd80fdc48'],
+    ['the truck yard', yard, '84892b36c5a609d0'],
   ])('%s', async (_name, files, before) => {
     await open(files());
     const groups = [...document.querySelectorAll('details.category')];
@@ -79,6 +83,6 @@ describe('a map with no emergency place has the pickers it had', () => {
     await vi.waitFor(() => {
       expect(groups.every((group) => group.querySelector('li') !== null)).toBe(true);
     });
-    expect(await digest(picker('start').innerHTML + picker('destination').innerHTML)).toBe(before);
+    expect(await digest(written(picker('start')) + written(picker('destination')))).toBe(before);
   });
 });

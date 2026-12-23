@@ -38,4 +38,5 @@ export * from './wayfinding-map.ts';
 export * from './wayfinding-operator.ts';
 export * from './wayfinding-screen.ts';
 export * from './wayfinding-screen-view.ts';
+export * from './wayfinding-emergency.ts';
 export * from './wayfinding-kiosk-view.ts';

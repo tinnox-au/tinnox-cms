@@ -1,7 +1,12 @@
 // Emergency places on a wayfinding screen and a touch kiosk as Chromium draws them (plan step
 // 5.5, record 14.45). Runs in the component project, in headless Chromium.
-import type { WayfindingScreenView } from '@tinnox/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import {
+  WAYFINDING_EMERGENCY_NOTE,
+  type WayfindingDirectoryRow,
+  type WayfindingScreenView,
+} from '@tinnox/contracts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
 import { renderWayfinding } from './wayfinding.ts';
 import centre from './wayfinding-kiosk.shopping-centre.json';
 
@@ -36,6 +41,11 @@ function centreView(emergency: boolean, facingDegrees = 0): WayfindingScreenView
   };
 }
 
+// What is on top at a point can be asked only inside the viewport.
+beforeEach(async () => {
+  await page.viewport(1920, 1920);
+});
+
 const mounted: { dispose(): void; host: HTMLElement }[] = [];
 afterEach(() => {
   for (const { dispose, host } of mounted.splice(0)) {
@@ -63,6 +73,10 @@ const mapOf = (host: HTMLElement): SVGSVGElement => {
   return map;
 };
 
+/** What an element holds, as it is written. */
+const written = (el: Element): string =>
+  [...el.childNodes].map((node) => new XMLSerializer().serializeToString(node)).join('');
+
 async function digest(text: string): Promise<string> {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(bytes)]
@@ -75,12 +89,160 @@ describe('a map with no emergency place is drawn as it was', () => {
   // Of the map's SVG as the code drew it before plan step 5.5 (commit 2a0e13a3): the resting
   // map reckons its names' widths, so it is the same in every font.
   it.each([
-    ['landscape', 0, 1920, 1080, '25eab0ff0fd1eb6d'],
-    ['landscape, turned', 180, 1920, 1080, 'a6bb8cb32a53cdd6'],
-    ['portrait', 0, 1080, 1920, 'c3fe36c981bd6175'],
+    ['landscape', 0, 1920, 1080, '8da08d3396e3c5df'],
+    ['landscape, turned', 180, 1920, 1080, '3bd6334e741fb49f'],
+    ['portrait', 0, 1080, 1920, '128efec4bc8aa5d3'],
   ])('%s', async (_name, facing, width, height, drawn) => {
+    expect(await digest(written(mapOf(await draw(centreView(false, facing), width, height))))).toBe(
+      drawn,
+    );
+  });
+});
+
+type Place = WayfindingScreenView['levels'][number]['places'][number];
+const placeAt = (kind: string, ref: string, x: number, y: number, name = ref): Place => ({
+  ref,
+  name,
+  kind: kind as 'shop',
+  category: null,
+  at: [x, y],
+});
+/** The centre's ground level with these places instead of its own. */
+function withPlaces(places: readonly Place[]): WayfindingScreenView {
+  const view = centreView(true);
+  return {
+    ...view,
+    levels: view.levels.map((level) =>
+      level.ref === view.here.level ? { ...level, places } : level,
+    ),
+  };
+}
+
+const signsOf = (host: HTMLElement) => [
+  ...mapOf(host).querySelectorAll<SVGGraphicsElement>('[data-emergency]'),
+];
+const covers = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** The signs another sign or "You are here" comes over, and those that are not on top. */
+function hidden(host: HTMLElement): string[] {
+  const signs = signsOf(host).map((el) => ({ el, box: el.getBoundingClientRect() }));
+  const here = mapOf(host).querySelector('[data-wayfinding="here"]')?.getBoundingClientRect();
+  return signs.flatMap(({ el, box }, n) => {
+    const what = `${String(el.dataset['emergency'])} ${String(n)}`;
+    const under = signs.some((other) => other.el !== el && covers(other.box, box));
+    // At its left, right and lower edges: its glyph is over its middle.
+    const onTop = [
+      [0.1, 0.5],
+      [0.9, 0.5],
+      [0.5, 0.9],
+    ].every(([across = 0, down = 0]) => {
+      const [x, y] = [box.left + across * box.width, box.top + down * box.height];
+      return document.elementsFromPoint(x, y)[0] === el;
+    });
+    return under || !onTop || (here !== undefined && covers(here, box)) ? [what] : [];
+  });
+}
+
+describe('emergency places on the map', () => {
+  it.each([
+    ['landscape', 1920, 1080],
+    ['portrait', 1080, 1920],
+  ])('are all shown and named in the centre, %s: none is hidden', async (_name, width, height) => {
+    for (const facing of [0, 90, 180, 270]) {
+      const view = centreView(true, facing);
+      const host = await draw(view, width, height);
+      const places = view.levels.find((level) => level.ref === view.here.level)?.places ?? [];
+      const names = places.filter(({ kind }) => EMERGENCY.includes(kind)).map(({ name }) => name);
+      expect(names.length).toBeGreaterThanOrEqual(2);
+      expect(signsOf(host)).toHaveLength(names.length);
+      expect(hidden(host)).toEqual([]);
+      const said = [...mapOf(host).querySelectorAll('text')].map((el) => el.textContent);
+      expect(said).toEqual(expect.arrayContaining(names));
+      host.remove();
+    }
+  });
+
+  it('stand beside one another and "You are here" when they are at one spot', async () => {
+    const [x, y] = centreView(true).here.at;
+    const host = await draw(
+      withPlaces([
+        placeAt('assembly_point', 'Oval', x, y),
+        placeAt('first_aid', 'Nurse', x, y),
+        placeAt('aed', 'Lobby', x, y),
+        placeAt('toilet', 'Toilets', x, y),
+      ]),
+    );
+    expect(signsOf(host)).toHaveLength(3);
+    expect(hidden(host)).toEqual([]);
+    // Each that is moved is tied to where it is.
+    expect(mapOf(host).querySelectorAll('[data-wayfinding="tie"]')).toHaveLength(3);
+  });
+
+  it('keep their names when other names must give way', async () => {
+    const [x, y] = centreView(true).here.at;
+    const around = Array.from({ length: 200 }, (_, n) =>
+      placeAt('information', `Shop ${String(n)}`, x + 8 * ((n % 20) - 10), y + 20 + 5 * (n / 20)),
+    );
+    const host = await draw(withPlaces([...around, placeAt('aed', 'Lobby', x, y + 40)]));
+    const said = [...mapOf(host).querySelectorAll('text')].map((el) => el.textContent);
+    expect(said).toContain('Lobby');
+    expect(hidden(host)).toEqual([]);
+  });
+
+  it('do not hold the screen up when a map has thousands', async () => {
+    const many = Array.from({ length: 5000 }, (_, n) =>
+      placeAt('aed', `AED ${String(n)}`, n % 70, Math.floor(n / 70)),
+    );
+    const began = performance.now();
+    const host = await draw(withPlaces(many));
+    expect(performance.now() - began).toBeLessThan(4000);
+    expect(signsOf(host)).toHaveLength(5000);
+  });
+});
+
+describe('emergency places in the directory', () => {
+  const row = (
+    ref: string,
+    name: string,
+    more: Partial<WayfindingDirectoryRow>,
+  ): WayfindingDirectoryRow => ({
+    ref,
+    name,
+    kind: 'shop',
+    category: null,
+    level: centre.here.level,
+    walkMinutes: 2,
+    stepFreeMinutes: 2,
+    arrowDegrees: 0,
+    ...more,
+  });
+  const directory = [
+    row('a', 'Level 2 lobby', { kind: 'aed' }),
+    row('b', 'First Aid', { kind: 'first_aid', category: 'health' }),
+    row('c', 'Pharmacy', { category: 'health' }),
+  ];
+  const textOf = (el: Element | null | undefined) => el?.textContent ?? '';
+
+  it.each([
+    ['landscape', 1920, 1080],
+    ['portrait', 1080, 1920],
+  ])('open its first page under one plain heading, %s', async (_name, width, height) => {
+    const host = await draw({ ...centreView(true), directory, code: 'x' }, width, height);
+    const headings = [...host.querySelectorAll('[data-wayfinding="emergency"]')];
+    expect(headings).toHaveLength(1);
+    expect(textOf(headings[0])).toContain('Emergency and first aid');
+    expect(textOf(headings[0])).toContain(WAYFINDING_EMERGENCY_NOTE);
+    const rows = [...host.querySelectorAll('[data-wayfinding="row"]')];
+    // What it is, in words and by its symbol; not twice when its name says it.
+    const details = rows.map((el) => textOf(el.querySelector('[data-wayfinding="detail"]')));
+    expect(details[0]).toMatch(/^Defibrillator \(AED\) · /);
+    expect(details[1]).not.toMatch(/First aid/i);
     expect(
-      await digest(mapOf(await draw(centreView(false, facing), width, height)).innerHTML),
-    ).toBe(drawn);
+      rows.slice(0, 2).map((el) => el.querySelectorAll('[data-wayfinding="symbol"]').length),
+    ).toEqual([1, 1]);
+    // Nothing of the first page is cut off.
+    const list = rows[0]?.parentElement;
+    expect(list?.scrollHeight).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
   });
 });

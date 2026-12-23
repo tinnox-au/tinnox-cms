@@ -2,15 +2,19 @@
 // find different places for the same words (docs/wayfinding-kiosk-design.md section 4.3; plan
 // record 14.21, choice 1). It reads the places it is given and asks nothing of anyone.
 
+import { wayfindingByName } from './wayfinding-by-name.ts';
+import { wayfindingEmergencyMatch, wayfindingEmergencyRank } from './wayfinding-emergency.ts';
+
+export { wayfindingByName };
+
 /** What the search reads of a place. */
 export interface WayfindingSearchable {
   readonly ref: string;
   readonly name: string;
   readonly code: string | null;
+  /** Its kind: an emergency place is found by what people call it too. */
+  readonly kind?: string;
 }
-
-/** "Dock 2" before "Dock 10", capitals and accents ignored. */
-export const wayfindingByName = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base' });
 
 /** Letters and digits only, lower case, no accents, one space between words. */
 export function normaliseWayfindingSearch(text: string): string {
@@ -42,6 +46,9 @@ const joinedUp = (normal: string): string => normal.replaceAll(' ', '');
  * query with its spaces taken out is found in its name or its code with everything but letters
  * and digits taken out: "314" finds "3.14". Such a match comes after every other, unless it is
  * the whole name or code, which ranks as an exact one.
+ *
+ * An emergency place is also found by what people call its kind ("defib", "first aid"), whatever
+ * its name is, and stands before an equal match that is none (wayfinding-emergency.ts).
  */
 export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
   places: readonly P[],
@@ -54,7 +61,7 @@ export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
   });
 
   /** 0 is the best match; null is none. */
-  const score = (
+  const byName = (
     { name, code, joined }: (typeof ready)[number],
     query: string,
     words: readonly string[],
@@ -71,6 +78,12 @@ export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
     if (name.split(' ').some((part) => part.startsWith(words[0] ?? ''))) return 2;
     return 3;
   };
+  const score = (entry: (typeof ready)[number], query: string, words: readonly string[]) => {
+    const named = byName(entry, query, words);
+    const own = `${entry.name} ${entry.code}`;
+    const called = wayfindingEmergencyMatch(entry.place.kind ?? '', own, query);
+    return named === null || called === null ? (named ?? called) : Math.min(named, called);
+  };
 
   return (query, limit = WAYFINDING_SEARCH_LIMIT) => {
     const normal = normaliseWayfindingSearch(query);
@@ -83,6 +96,7 @@ export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
     scored.sort(
       (a, b) =>
         a.value - b.value ||
+        wayfindingEmergencyRank(a.place.kind ?? '') - wayfindingEmergencyRank(b.place.kind ?? '') ||
         wayfindingByName.compare(a.place.name, b.place.name) ||
         wayfindingByName.compare(a.place.ref, b.place.ref),
     );

@@ -1,4 +1,10 @@
 import {
+  isWayfindingEmergencyKind,
+  WAYFINDING_EMERGENCY_CALL,
+  WAYFINDING_EMERGENCY_HEADING,
+  WAYFINDING_EMERGENCY_NOTE,
+  WAYFINDING_NEAREST_WORDS,
+  wayfindingEmergencyLabel,
   type WayfindingKioskAction,
   type WayfindingKioskEnv,
   type WayfindingKioskFindView,
@@ -103,7 +109,15 @@ const distance = (metres: number): string =>
 const groupName = (group: WayfindingKioskGroup): string =>
   group.by === 'category'
     ? lookup(CATEGORY_NAMES, group.category, OTHER_NAME)
-    : lookup(KIND_NAMES, group.kind, OTHER_NAME);
+    : group.by === 'kind'
+      ? lookup(KIND_NAMES, group.kind, OTHER_NAME)
+      : WAYFINDING_EMERGENCY_HEADING;
+
+/** The place `ref` of the map when it is an emergency one. */
+const emergencyPlace = (map: WayfindingScreenView, ref: string) =>
+  map.levels
+    .flatMap((level) => level.places)
+    .find((place) => isWayfindingEmergencyKind(place.kind) && same(place.ref, ref));
 
 /** What a view draws, less the map, the line and the seconds: two alike are one drawing. */
 const keyOf = (view: WayfindingKioskView): string =>
@@ -333,13 +347,17 @@ export function renderWayfindingKiosk(
 
   // ---- Find ----
 
+  function kindMark(kind: string): SVGSVGElement {
+    const mark = symbolMark(kind, 12 * env.pxPerMm);
+    setStyles(mark, { flex: 'none' });
+    return mark;
+  }
+
   /** A group's swatch or symbol, never without its name beside it. */
   function groupMark(group: WayfindingKioskGroup): HTMLElement | SVGSVGElement {
-    if (group.by === 'kind') {
-      const mark = symbolMark(group.kind, 12 * env.pxPerMm);
-      setStyles(mark, { flex: 'none' });
-      return mark;
-    }
+    // The emergency places' is a white cross on green, the usual sign for first aid.
+    if (group.by === 'emergency') return kindMark('first_aid');
+    if (group.by === 'kind') return kindMark(group.kind);
     return div({
       flex: 'none',
       'box-sizing': 'border-box',
@@ -416,6 +434,15 @@ export function renderWayfindingKiosk(
     if (list.of === 'groups') {
       // Said alone, though the box may be full as well: more letters would not find it.
       if (list.noMatch) items.push(notice('No place matches. Pick a group below.'));
+      for (const { kind, action } of list.nearest ?? []) {
+        const { ask, none } = WAYFINDING_NEAREST_WORDS[kind];
+        items.push(() =>
+          control(`nearest-${kind}`, action, place, [
+            kindMark(kind),
+            span(action === null ? none : ask, { ...TWO_LINES, flex: '1' }),
+          ]),
+        );
+      }
       list.rows.forEach(({ group, count, action }, index) => {
         items.push(() =>
           control(`row-${String(index)}`, action, place, [
@@ -429,16 +456,29 @@ export function renderWayfindingKiosk(
         );
       });
     } else {
+      if (list.group?.by === 'emergency') items.push(notice(WAYFINDING_EMERGENCY_NOTE));
       list.rows.forEach(({ name, level, action }, index) => {
         items.push(() => {
           const text = div({ 'min-width': '0', width: '100%' });
-          text.append(
-            fitted(mapText(name, NAME_MAX, { ...ONE_LINE, display: 'block' })),
-            fitted(
-              mapText(level, NAME_MAX, { ...ONE_LINE, display: 'block', 'font-weight': '400' }),
-            ),
+          const sign = emergencyPlace(find.map, action.ref);
+          const what = sign === undefined ? null : wayfindingEmergencyLabel(sign);
+          const where = fitted(
+            mapText(level, NAME_MAX, { ...ONE_LINE, display: 'block', 'font-weight': '400' }),
           );
-          return control(`row-${String(index)}`, action, place, [text]);
+          text.append(fitted(mapText(name, NAME_MAX, { ...ONE_LINE, display: 'block' })));
+          if (what === null) text.append(where);
+          else {
+            // What it is, then its level: only the level's name gives way.
+            const line = div({ display: 'flex', 'white-space': 'pre', 'font-weight': '400' });
+            line.append(span(`${what} · `, { flex: 'none' }), where);
+            text.append(line);
+          }
+          return control(
+            `row-${String(index)}`,
+            action,
+            place,
+            sign === undefined ? [text] : [kindMark(sign.kind), text],
+          );
         });
       });
       if (list.more && !find.full) items.push(notice('Keep typing to see fewer places.'));
@@ -589,6 +629,7 @@ export function renderWayfindingKiosk(
       el.dataset['kiosk'] = 'says';
       lines.push(el);
     };
+    if (emergencyPlace(route.map, route.to.ref) !== undefined) say(WAYFINDING_EMERGENCY_CALL);
     const { avoidSteps } = route;
     if (found === null) say('There is no route to this place from here.');
     else if (avoidSteps !== null && avoidSteps.action === null)

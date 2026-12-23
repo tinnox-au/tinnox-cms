@@ -108,6 +108,41 @@ const groupList = (noMatch = false): Groups => ({
     return { group, count: 26, action: { kind: 'group', group } };
   }),
 });
+/** The groups of a map with emergency places, as the engine gives them: `found` is reachable. */
+const emergencyGroups = (found = true): Groups => {
+  const group = { by: 'emergency' } as const;
+  return {
+    ...groupList(),
+    nearest: [
+      { kind: 'aed', action: found ? { kind: 'place', ref: 'aed' } : null },
+      { kind: 'first_aid', action: found ? { kind: 'place', ref: 'aid' } : null },
+    ],
+    rows: [{ group, count: 3, action: { kind: 'group', group } }, ...groupList().rows],
+  };
+};
+/** `MAP` with a defibrillator and a first aid room, whose name says what it is. */
+const EMERGENCY_MAP: WayfindingScreenView = {
+  ...MAP,
+  levels: MAP.levels.map((level) =>
+    level.ref === 'l1'
+      ? level
+      : {
+          ...level,
+          places: [
+            ...level.places,
+            { ref: 'aed', name: 'Lobby', kind: 'aed', category: null, at: [5, 5] },
+            { ref: 'aid', name: 'First Aid', kind: 'first_aid', category: null, at: [-5, 5] },
+          ],
+        },
+  ),
+};
+const emergencyRows = (...rows: [ref: string, name: string][]) =>
+  rows.map(([ref, name]) => ({
+    name: { map: name },
+    level: { map: 'Ground' },
+    action: { kind: 'place', ref } as const,
+  }));
+
 const placeList = (
   names: readonly string[],
   more: Partial<Extract<WayfindingKioskFindView['list'], { of: 'places' }>> = {},
@@ -927,6 +962,40 @@ describe('renderWayfindingKiosk: its words', () => {
       ['Food and drink', 'All groups', 'Scan for the way on your phone'],
     ],
     [
+      'the nearest of each kind, first',
+      findOf({ list: emergencyGroups() }),
+      ['Nearest defibrillator', 'Nearest first aid', 'Emergency and first aid'],
+    ],
+    [
+      'none that can be reached',
+      findOf({ list: emergencyGroups(false) }),
+      [
+        'There is no route to a defibrillator from here.',
+        'There is no route to first aid from here.',
+      ],
+    ],
+    [
+      'the emergency group',
+      findOf({
+        map: EMERGENCY_MAP,
+        allGroups: { kind: 'all_groups' },
+        list: placeList([], {
+          group: { by: 'emergency' },
+          rows: emergencyRows(['aed', 'Lobby'], ['aid', 'First Aid']),
+        }),
+      }),
+      [
+        'Emergency and first aid',
+        'In an emergency, call 000. This map may be out of date.',
+        'Defibrillator (AED) · ',
+      ],
+    ],
+    [
+      'a route to a defibrillator',
+      routeOf({ map: EMERGENCY_MAP, to: { ...routeOf().to, ref: 'aed' }, route: steps }),
+      ['In an emergency, call 000.', 'Done clears this route from the screen.'],
+    ],
+    [
       'a group of one, counted',
       findOf({
         list: {
@@ -1436,6 +1505,20 @@ const MEASURED: Record<string, WayfindingKioskView> = {
     list: placeList([LONG], { group: { by: 'category', category: 'health' } }),
   }),
   route: routeOf(),
+  'the nearest of each kind': findOf({ list: emergencyGroups() }),
+  'none that can be reached': findOf({ list: emergencyGroups(false) }),
+  'the emergency group': findOf({
+    map: EMERGENCY_MAP,
+    allGroups: { kind: 'all_groups' },
+    list: placeList([], {
+      group: { by: 'emergency' },
+      rows: emergencyRows(['aed', LONG], ['aid', 'First Aid']),
+    }),
+  }),
+  'a long route to a defibrillator': routeOf({
+    map: EMERGENCY_MAP,
+    to: { ref: 'aed', name: { map: `${LONG} at ${LONG}` }, level: { map: LONG }, levelRef: 'g' },
+  }),
   'a long route': routeOf({
     to: { ...routeOf().to, name: { map: `${LONG} at ${LONG}` }, level: { map: LONG } },
     avoidSteps: {

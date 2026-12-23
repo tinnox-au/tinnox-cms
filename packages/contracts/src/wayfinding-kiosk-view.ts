@@ -14,6 +14,7 @@
 // 3. The drawing sends back an action of the view it was last given, the same value.
 // 4. The route to draw is `WayfindingScreenRoute`, in the metres of `map`.
 import { z } from 'zod';
+import { WAYFINDING_NEAREST_KINDS } from './wayfinding-emergency.ts';
 import type { WayfindingScreenRoute, WayfindingScreenView } from './wayfinding-screen-view.ts';
 import {
   WayfindingCategoryV2Schema,
@@ -41,8 +42,12 @@ export const WAYFINDING_KIOSK_MAX_MATCHES = 30;
 /** How long "Are you still there?" stands before the session ends, in seconds. */
 export const WAYFINDING_KIOSK_WARNING_SECONDS = 20;
 
-/** A group of the directory: a category, or a kind of place for the places with no category. */
+/**
+ * A group of the directory: the emergency places (wayfinding-emergency.ts), a category, or a kind
+ * of place for the places with no category.
+ */
 export const WayfindingKioskGroupSchema = z.discriminatedUnion('by', [
+  z.object({ by: z.literal('emergency') }).strict(),
   z.object({ by: z.literal('category'), category: WayfindingCategoryV2Schema }).strict(),
   z.object({ by: z.literal('kind'), kind: WayfindingPlaceKindV2Schema }).strict(),
 ]);
@@ -133,6 +138,18 @@ const listSchema = z.discriminatedUnion('of', [
       of: z.literal('groups'),
       /** True when letters are typed and no place matches: "No place matches", then the groups. */
       noMatch: z.boolean(),
+      /**
+       * The way to the nearest place of a kind, one touch each, before the groups; an action of
+       * null when none can be reached. Absent on a map with none, and under "No place matches".
+       */
+      nearest: z
+        .array(
+          z
+            .object({ kind: z.enum(WAYFINDING_NEAREST_KINDS), action: placeSchema.nullable() })
+            .strict(),
+        )
+        .readonly()
+        .optional(),
       rows: z.array(groupRowSchema).readonly(),
     })
     .strict(),

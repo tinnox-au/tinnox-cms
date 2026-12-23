@@ -30,6 +30,7 @@ export {
 export * from './wayfinding-check-v2.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 export * from './wayfinding-search.ts';
+export { nearestWayfindingEmergency, wayfindingEmergencyPlaces } from './wayfinding-emergency.ts';
 export {
   prepareWayfindingScreenV2,
   WAYFINDING_SCREEN_DIRECTORY_MAX,

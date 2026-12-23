@@ -1,4 +1,6 @@
 import {
+  isWayfindingEmergencyKind,
+  WAYFINDING_NEAREST_KINDS,
   WAYFINDING_V2_CATEGORIES,
   wayfindingRefKey,
   type ManifestWayfindingItem,
@@ -6,6 +8,7 @@ import {
   type WayfindingCoordinate,
   type WayfindingDirectoryRow,
   type WayfindingMapV2,
+  type WayfindingNearestKind,
   type WayfindingPlaceKindV2,
   type WayfindingScreen,
   type WayfindingScreenFailure,
@@ -16,6 +19,7 @@ import {
 } from '@tinnox/contracts';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
 import { wayfindingMapCentre, type DeepReadonly } from './wayfinding-checked.ts';
+import { nearestWayfindingEmergency, wayfindingEmergencyPlaces } from './wayfinding-emergency.ts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { localFrame, toMetres, type LocalFrame, type Xy } from './wayfinding-metres.ts';
 import {
@@ -48,21 +52,22 @@ export type WayfindingScreenSettingsV2 = Pick<
 /**
  * The most places the directory lists. Each costs two route searches when the screen starts; a
  * directory of 120 rows already takes a dozen pages to go round, so more would not be read.
- * The places of the chosen categories come first, so they are the last to be left out.
+ * The emergency places come first, then those of the chosen categories, so they are the last to
+ * be left out.
  */
 export const WAYFINDING_SCREEN_DIRECTORY_MAX = 120;
 
 /**
  * The kinds of place the directory lists when a place has no category of its own, in this
  * order: what a visitor asks for first, then rooms and services, then outdoor ones. Lifts,
- * stairs and escalators are left out: a route goes by them, and the map shows them.
+ * stairs and escalators are left out: a route goes by them, and the map shows them. The
+ * emergency places are not here: they stand before all of these, whatever their category
+ * (wayfinding-emergency.ts).
  */
 export const WAYFINDING_SCREEN_KIND_ORDER: readonly WayfindingPlaceKindV2[] = [
   'information',
   'toilet',
   'accessible_toilet',
-  'first_aid',
-  'aed',
   'entrance',
   'gate',
   'room',
@@ -73,7 +78,6 @@ export const WAYFINDING_SCREEN_KIND_ORDER: readonly WayfindingPlaceKindV2[] = [
   'shop',
   'kiosk',
   'atm',
-  'assembly_point',
   'accessible_parking',
   'parking',
   'dock',
@@ -172,12 +176,35 @@ function arrowOf(route: WayfindingRouteV2, frame: LocalFrame, facing: number): n
   return (Math.round(relative / 45) * 45) % 360;
 }
 
+/**
+ * For each kind a visitor can ask the nearest of, the one nearest to `here` on foot: null when
+ * none can be reached. A kind the map has none of is left out, and so is the kind of `here`
+ * itself, from which nobody is sent away.
+ */
+function nearestTo(map: Map2, graph: WayfindingGraphV2, here: string): NearestPlaces {
+  const kinds = new Set(map.places.features.map(({ properties }) => properties.kind));
+  const own = graph.places[graph.placeIndex(here) ?? -1]?.kind;
+  return WAYFINDING_NEAREST_KINDS.filter((kind) => kinds.has(kind) && kind !== own).map((kind) => ({
+    kind,
+    ref: nearestWayfindingEmergency(graph, {
+      kind,
+      from: { kind: 'place', ref: here },
+      profile: WALK,
+    }).ref,
+  }));
+}
+type NearestPlaces = readonly {
+  readonly kind: WayfindingNearestKind;
+  readonly ref: string | null;
+}[];
+
 function directoryOf(
   map: Map2,
   graph: WayfindingGraphV2,
   frame: LocalFrame,
   settings: WayfindingScreenSettingsV2,
   here: string,
+  nearest: NearestPlaces,
 ): { rows: WayfindingDirectoryRow[]; notListed: number } {
   const wanted = settings.categories.length === 0 ? WAYFINDING_V2_CATEGORIES : settings.categories;
   // A group's place in the order: the categories first, in the format's order, then the kinds.
@@ -185,11 +212,22 @@ function directoryOf(
     place.category === undefined
       ? WAYFINDING_V2_CATEGORIES.length + WAYFINDING_SCREEN_KIND_ORDER.indexOf(place.kind)
       : WAYFINDING_V2_CATEGORIES.indexOf(place.category);
-  const candidates = map.places.features
+  const places = map.places.features
     .map(({ properties }) => properties)
+    .filter((place) => wayfindingRefKey(place.ref) !== wayfindingRefKey(here));
+  // The emergency places first, whatever categories are chosen. One defibrillator and one first aid
+  // lead them, the nearest: a screen cannot be asked for it, as the phone page and the kiosk can.
+  // With one of each the order is every view's (wayfindingEmergencyPlaces).
+  const emergency = wayfindingEmergencyPlaces(places);
+  const leads = WAYFINDING_NEAREST_KINDS.flatMap((kind) => {
+    const ref = nearest.find((entry) => entry.kind === kind)?.ref;
+    const all = emergency.filter((place) => place.kind === kind);
+    return all.find((place) => place.ref === ref) ?? all[0] ?? [];
+  });
+  const others = places
     .filter(
       (place) =>
-        wayfindingRefKey(place.ref) !== wayfindingRefKey(here) &&
+        !isWayfindingEmergencyKind(place.kind) &&
         (place.category === undefined
           ? WAYFINDING_SCREEN_KIND_ORDER.includes(place.kind)
           : wanted.includes(place.category)),
@@ -200,6 +238,7 @@ function directoryOf(
         a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
         (wayfindingRefKey(a.ref) < wayfindingRefKey(b.ref) ? -1 : 1),
     );
+  const candidates = [...leads, ...emergency.filter((place) => !leads.includes(place)), ...others];
   const listed = candidates.slice(0, WAYFINDING_SCREEN_DIRECTORY_MAX);
   const from = { kind: 'place', ref: here } as const;
   const rows = listed.map((place): WayfindingDirectoryRow => {
@@ -239,6 +278,7 @@ export interface ReadyWayfindingScreen {
   readonly map: Map2;
   readonly graph: WayfindingGraphV2;
   readonly frame: LocalFrame;
+  readonly nearest: NearestPlaces;
 }
 
 /**
@@ -263,7 +303,9 @@ export function readyWayfindingScreen(
     if (here === undefined) return { ok: false, reason: 'here_unknown' };
     const frame = localFrame(wayfindingMapCentre(map));
     const graph = buildWayfindingGraphV2(checked.checked);
-    const { rows, notListed } = directoryOf(map, graph, frame, settings, here.properties.ref);
+    const { ref: hereRef } = here.properties;
+    const nearest = nearestTo(map, graph, hereRef);
+    const { rows, notListed } = directoryOf(map, graph, frame, settings, hereRef, nearest);
     const view: WayfindingScreenView = {
       facingDegrees: settings.facingDegrees,
       here: {
@@ -277,7 +319,7 @@ export function readyWayfindingScreen(
       directoryNotListed: notListed,
       code: settings.code,
     };
-    return { ok: true, ready: { view, map, graph, frame } };
+    return { ok: true, ready: { view, map, graph, frame, nearest } };
   } catch {
     return { ok: false, reason: 'failed' };
   }
