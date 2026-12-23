@@ -81,19 +81,12 @@ const CONTROL = {
 
 type Look = 'plain' | 'done' | 'off' | 'showing';
 
-/** One line that ends in an ellipsis where its box ends. */
-const ONE_LINE: Styles = {
-  overflow: 'hidden',
-  'white-space': 'nowrap',
-  'text-overflow': 'ellipsis',
-  'min-width': '0',
-};
+/** One line that ends where its box ends: `fitted` text is cut to it. */
+const ONE_LINE: Styles = { overflow: 'hidden', 'white-space': 'nowrap', 'min-width': '0' };
 
-/** At most two lines, and an ellipsis. */
+/** At most two lines, the same. */
 const TWO_LINES: Styles = {
-  display: '-webkit-box',
-  '-webkit-box-orient': 'vertical',
-  '-webkit-line-clamp': '2',
+  'max-height': `${String(2 * KIOSK_LINE)}em`,
   overflow: 'hidden',
   'overflow-wrap': 'anywhere',
   'min-width': '0',
@@ -211,6 +204,8 @@ export function renderWayfindingKiosk(
   let rest: WayfindingAppView | null = null;
   let observer: ResizeObserver | null = null;
   let disposed = false;
+  /** Names that may be longer than their boxes, until they are cut to them. */
+  let names: { el: HTMLElement; box: HTMLElement; text: string }[] = [];
   /** The map of a session's screen, kept while it stays the same. */
   let mapDrawn: {
     of: unknown[];
@@ -289,6 +284,32 @@ export function renderWayfindingKiosk(
     styles: Styles = {},
   ): HTMLElement => isolated(span('', styles), cut(text.map, max));
 
+  /** `el`, whose text is cut to what `box` shows of it once both are on the page. */
+  function fitted<E extends HTMLElement>(el: E, box: HTMLElement = el): E {
+    names.push({ el, box, text: el.textContent });
+    return el;
+  }
+
+  /** Cuts each name on the page to its box: the most of it that fits, and an ellipsis. */
+  function cutNames(): void {
+    for (const { el, box, text } of names) {
+      // A line's letters may stand a little over it: less than half a line more is no line more.
+      const spare = 0.5 * Number.parseFloat(getComputedStyle(box).fontSize);
+      const over = (): boolean =>
+        box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight + spare;
+      if (!over()) continue;
+      let [fits, most] = [0, Array.from(text).length];
+      while (fits < most - 1) {
+        const half = Math.floor((fits + most) / 2);
+        el.textContent = cut(text, half);
+        if (over()) most = half;
+        else fits = half;
+      }
+      el.textContent = cut(text, fits);
+    }
+    names = [];
+  }
+
   /** `previous`, a word or two in the middle, and `next`, each in its own place. */
   function pagingRow(
     previous: HTMLElement | null,
@@ -345,7 +366,10 @@ export function renderWayfindingKiosk(
     box.dataset['kiosk'] = 'typed';
     const group = find.list.of === 'places' ? find.list.group : null;
     if (find.typed === '' && group !== null) {
-      box.append(groupMark(group), span(groupName(group), { 'font-weight': '700', ...ONE_LINE }));
+      box.append(
+        groupMark(group),
+        fitted(span(groupName(group), { 'font-weight': '700', ...ONE_LINE })),
+      );
       return box;
     }
     const caret = div({
@@ -373,6 +397,7 @@ export function renderWayfindingKiosk(
   function listItems(find: WayfindingKioskFindView): (() => HTMLElement)[] {
     const { list } = find;
     const place: Styles = {
+      'box-sizing': 'border-box',
       width: '100%',
       height: '100%',
       'min-width': '0',
@@ -396,7 +421,7 @@ export function renderWayfindingKiosk(
         items.push(() =>
           control(`row-${String(index)}`, action, place, [
             groupMark(group),
-            span(groupName(group), { ...TWO_LINES, flex: '1' }),
+            fitted(span(groupName(group), { ...TWO_LINES, flex: '1' })),
             span(`${String(count)}${NBSP}${count === 1 ? 'place' : 'places'}`, {
               flex: 'none',
               'font-weight': '400',
@@ -409,8 +434,10 @@ export function renderWayfindingKiosk(
         items.push(() => {
           const text = div({ 'min-width': '0', width: '100%' });
           text.append(
-            mapText(name, NAME_MAX, { ...ONE_LINE, display: 'block' }),
-            mapText(level, NAME_MAX, { ...ONE_LINE, display: 'block', 'font-weight': '400' }),
+            fitted(mapText(name, NAME_MAX, { ...ONE_LINE, display: 'block' })),
+            fitted(
+              mapText(level, NAME_MAX, { ...ONE_LINE, display: 'block', 'font-weight': '400' }),
+            ),
           );
           return control(`row-${String(index)}`, action, place, [text]);
         });
@@ -546,12 +573,12 @@ export function renderWayfindingKiosk(
       'margin-bottom': 'auto',
     });
     name.dataset['kiosk'] = 'to';
-    top.append(name, doneControl(route.done, sizes.control));
+    top.append(fitted(name), doneControl(route.done, sizes.control));
 
     // The level, then the time and the distance: only the level's name gives way.
     const about = div({ display: 'flex', flex: 'none', 'white-space': 'pre' });
     about.dataset['kiosk'] = 'about';
-    about.append(mapText(route.to.level, NAME_MAX, ONE_LINE));
+    about.append(fitted(mapText(route.to.level, NAME_MAX, ONE_LINE)));
     if (found !== null) {
       about.append(
         span(` · About ${minutes(found.minutes)} · ${distance(found.metres)}`, { flex: 'none' }),
@@ -632,8 +659,10 @@ export function renderWayfindingKiosk(
     );
     const buttons = (short: boolean, from: number, to: number): void => {
       for (const el of levels.children) forgetControl(el);
+      names = [];
       levels.replaceChildren(
         ...found.levels.slice(from, to).map((level, n) => {
+          const name = mapText(short ? level.shortName : level.name);
           const el = control(
             `level-${String(from + n)}`,
             level.action,
@@ -644,10 +673,11 @@ export function renderWayfindingKiosk(
               height: mm(tall),
               ...ONE_LINE,
             },
-            [mapText(short ? level.shortName : level.name)],
+            [name],
             level.showing ? 'showing' : 'plain',
           );
           if (level.showing) el.append(' showing');
+          fitted(name, el);
           el.setAttribute('aria-pressed', String(level.showing));
           return el;
         }),
@@ -780,7 +810,7 @@ export function renderWayfindingKiosk(
       cut(level.name, NAME_MAX),
     );
     title.dataset['kiosk'] = 'level';
-    box.append(picture, title);
+    box.append(picture, fitted(title));
     const lines = drawMap(
       picture,
       map,
@@ -831,6 +861,7 @@ export function renderWayfindingKiosk(
         : routeControls(session, layout)),
     );
     layer.append(band, controls);
+    cutNames();
     if (session.screen === 'route') fitRoute(controls, session, layout);
 
     // The code, and the map in what it leaves.
@@ -884,6 +915,7 @@ export function renderWayfindingKiosk(
         : session.map.here.level;
     const to = session.screen === 'route' ? session.to.ref : null;
     layer.prepend(sessionMap(session.map, showing, lineOf(session), to, mapRect, sizes.font));
+    cutNames();
     // Once they are on the page: a line has no length before, and a name no width.
     if (mapDrawn !== null) {
       keepNamesIn(mapDrawn.element, mapRect.w * env.pxPerMm);
@@ -997,6 +1029,7 @@ export function renderWayfindingKiosk(
     actions.clear();
     looks.clear();
     seconds = null;
+    names = [];
     layer.replaceChildren();
     root.replaceChildren(restBox);
   }
