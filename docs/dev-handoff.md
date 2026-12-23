@@ -217,7 +217,7 @@ manifestAssetIds(manifest): string[];  manifestStorageBytes(manifest): number
 reduceHeartbeat(current: ReportedState, { registrationId, report, receivedAt }): { accepted, ignoredReason, state }
 heartbeatRejection(report, { displayId, isPublicationOfDisplay }): string | null
 isStale(lastHeartbeatAt, now, staleAfterSeconds): boolean
-buildDeliveryStatusView({ displayId, activeRegistrationId, desired, reported, now, staleAfterSeconds }): DeliveryStatusView
+buildDeliveryStatusView({ displayId, activeRegistrationId, desired, reported, now, staleAfterSeconds, parked, parkedFrom, reportedVersion }): DeliveryStatusView
 EMPTY_REPORTED_STATE
 ```
 

@@ -1,4 +1,9 @@
-import type { DeliveryStatusView, DeliverySummary, PlayerState } from '@tinnox/contracts';
+import type {
+  DeliveryStatusView,
+  DeliverySummary,
+  PlayerSoftware,
+  PlayerState,
+} from '@tinnox/contracts';
 import { formatAge } from './format.ts';
 
 export type Tone = 'neutral' | 'good' | 'warn' | 'bad';
@@ -87,6 +92,38 @@ const STAGING_PHASE_LABELS = {
   ready: 'ready to activate at the next item boundary',
   failed: 'failed; the previous version is kept',
 } as const;
+
+/** The player that sent a screen's last report, in words. */
+export function playerSoftwareText(player: PlayerSoftware): string {
+  switch (player.kind) {
+    case 'browser':
+      return `Browser player ${player.version}`;
+    case 'device':
+      return `Linux device, player ${player.version}, ${
+        player.release === null ? 'release number not reported' : `release r${player.release}`
+      }`;
+    case 'unknown':
+      return 'Reported in a form TINNOX CMS does not recognise';
+  }
+}
+
+/**
+ * What brings a player that is too old for its content up to date. A Linux device installs only
+ * a release that staff offer it, in its own window (docs/linux-player-update-design.md 5.3 and
+ * 14.1), so the sentence says "normally"; a new kind of content takes a device two releases
+ * (7.3), so one update may not be enough. Without a known kind it says only what is true of both.
+ */
+export function updateAdvice(player: PlayerSoftware | null): string {
+  switch (player?.kind) {
+    case 'browser':
+      return 'Reload the player page on the screen to update it.';
+    case 'device':
+      return "A Linux device normally updates by itself in its update window (02:00 to 05:00 in the device's time zone, unless another window was set), once TINNOX offers it a release that can show this content. It may take more than one update before the content shows.";
+    case 'unknown':
+    case undefined:
+      return 'The screen shows the new content once its player is updated.';
+  }
+}
 
 /**
  * Maps the API's status view to text an operator reads. Nothing here upgrades the picture:
