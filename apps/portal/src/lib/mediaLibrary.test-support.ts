@@ -90,6 +90,7 @@ export function wayfindingApp(n: number, change: Partial<WayfindingAppDto> = {})
     facingDegrees: 90,
     categories: [],
     linkId: null,
+    touch: null,
     usageCount: 0,
     createdAt: T,
     updatedAt: T,

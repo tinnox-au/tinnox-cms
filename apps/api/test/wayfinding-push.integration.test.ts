@@ -3,7 +3,7 @@
  * that holds a Wayfinding app, resolved into manifest version 7 through publish, the push plan
  * and push; the map's row with the publication (migration 0030) and the public document the
  * screen's own player may download; what the push refuses (the switch, the map, the place, the
- * link, two zones); the pinned version; and the link's token in the manifest and nowhere else.
+ * link, two zones, a web page beside a map with touch on); the touch object; the pinned version; and the link's token in the manifest and nowhere else.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -32,6 +32,7 @@ import {
   createPlaylist,
   createSchedule,
   createWayfindingApp,
+  createWebPage,
   desiredPublicationId,
   expectError,
   imageItem,
@@ -47,6 +48,7 @@ import {
   signIn,
   startTestApp,
   switchWayfinding,
+  switchWebPages,
   wayfindingTestMap,
   type LoggedLine,
   type Operator,
@@ -69,9 +71,12 @@ describe('pushing a map to a screen', () => {
   beforeAll(async () => {
     const captured = capturedLogs();
     lines = captured.lines;
-    t = await startTestApp({ MAP_ORIGIN }, 1000, { logger: captured.logger });
+    t = await startTestApp({ MAP_ORIGIN, WEB_PAGES_ENABLED: 'true' }, 1000, {
+      logger: captured.logger,
+    });
     org = await createOrg('Maps pushed');
     await switchWayfinding(org, true);
+    await switchWebPages(org, true);
     alice = await signIn(t, org);
     campus = await publishedWayfindingMap(alice, 'Campus');
     imageId = (await readyImage(t, alice, { width: 48, height: 24 })).id;
@@ -664,6 +669,112 @@ describe('pushing a map to a screen', () => {
     const manifest = await manifestOf(player);
     expect(manifest.schemaVersion).toBe(7);
     expect('zones' in manifest ? manifest.zones?.length : 0).toBe(2);
+  });
+
+  it('writes the touch object for an app with touch on and no key of it for one with touch off, and a change of it alone is a change to push', async () => {
+    const screen = await screenWithMap('Kiosk', campus);
+    const pushedItem = async (): Promise<unknown> => {
+      const pushed = PushResponseSchema.parse(await (await push(alice, [screen.displayId])).json());
+      expect(pushed.results).toMatchObject([{ outcome: 'published' }]);
+      expect((await planOf(screen.displayId))?.state).toBe('up_to_date');
+      return (await manifestOf(player)).assets[1];
+    };
+    const setTouch = async (touch: unknown) => {
+      const saved = await alice.fetch(`/api/wayfinding/apps/${screen.appId}`, {
+        method: 'PATCH',
+        json: { touch },
+      });
+      expect(saved.status).toBe(200);
+      expect((await planOf(screen.displayId))?.state).toBe('changes');
+    };
+    const player = await pairPlayer(t, alice, screen.displayId);
+    const off = await pushedItem();
+    expect(off).not.toHaveProperty('touch');
+
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    await setTouch(touch);
+    expect(await pushedItem()).toEqual({ ...(off as object), touch });
+    await setTouch({ ...touch, idleSeconds: 90 });
+    expect(await pushedItem()).toEqual({
+      ...(off as object),
+      touch: { ...touch, idleSeconds: 90 },
+    });
+    // Off again: the bytes of a map that never took touch.
+    await setTouch(null);
+    expect(JSON.stringify(await pushedItem())).toBe(JSON.stringify(off));
+  });
+
+  it('pushes an app stored with no touch key as a map without touch, and lists its playlist without the flag', async () => {
+    const screen = await screenWithMap('Stored before', campus);
+    await asMigratorIn(org.orgId, (c) =>
+      c.query(`UPDATE app SET settings = settings - 'touch' WHERE id = $1`, [screen.appId]),
+    );
+    const { items } = PlaylistListResponseSchema.parse(
+      await (await alice.fetch('/api/playlists')).json(),
+    );
+    const listed = items.find((item) => item.id === screen.playlistId);
+    expect(listed?.kinds).toContain('wayfinding');
+    expect(listed).not.toHaveProperty('holdsTouchMap');
+    const player = await pairPlayer(t, alice, screen.displayId);
+    const pushed = PushResponseSchema.parse(await (await push(alice, [screen.displayId])).json());
+    expect(pushed.results).toMatchObject([{ outcome: 'published' }]);
+    const item = (await manifestOf(player)).assets[1];
+    expect(item).toMatchObject({ kind: 'wayfinding', appId: screen.appId });
+    expect(item).not.toHaveProperty('touch');
+  });
+
+  it('refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither', async () => {
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    const app = await createWayfindingApp(alice, campus, { name: 'Touch map', touch });
+    const page = await createWebPage(alice, { name: 'Bus times' });
+    const map = await createPlaylist(alice, 'Only the map', [appItem(app.id, 60)]);
+    const web = await createPlaylist(alice, 'Only the page', [appItem(page.id, 60)]);
+    const both = await createPlaylist(alice, 'Both', [appItem(app.id, 60), appItem(page.id, 60)]);
+    const listed = PlaylistListResponseSchema.parse(
+      await (await alice.fetch('/api/playlists')).json(),
+    ).items;
+    const flagOf = (id: string) => listed.find((item) => item.id === id)?.holdsTouchMap;
+    expect([map, web, both].map(flagOf)).toEqual([true, undefined, true]);
+
+    const inPlaylist = await createDisplay(alice, org, 'Touch and web, playlist');
+    await assignPlaylist(alice, inPlaylist.id, both);
+    const inSchedule = await createDisplay(alice, org, 'Touch and web, schedule');
+    const schedule = await createSchedule(alice, 'Map, then page', map, [scheduleEvent(web)]);
+    await assignSchedule(alice, inSchedule.id, schedule.id);
+    const inLayout = await createDisplay(alice, org, 'Touch and web, layout');
+    const layout = await createLayout(alice, 'Map and page', layoutZones(map, web));
+    await assignLayout(alice, inLayout.id, layout.id);
+
+    const code = 'wayfinding_touch_with_web';
+    const published = await publish(alice, both, inPlaylist.id);
+    expect(published.status).toBe(422);
+    const answers: unknown[] = [await published.json()];
+    expect(answers[0]).toMatchObject({
+      error: { code: 'publication_rejected', details: [{ path: 'playlist', code }] },
+    });
+    const screens = [inPlaylist.id, inSchedule.id, inLayout.id];
+    const paths = ['playlist', 'schedule', 'layout'];
+    for (const [n, id] of screens.entries()) {
+      const plan = await planOf(id);
+      expect(plan).toMatchObject({ state: 'blocked', issues: [{ path: paths[n], code }] });
+      answers.push(plan?.issues);
+    }
+    const pushed = PushResponseSchema.parse(await (await push(alice, screens)).json());
+    expect(pushed.results.map((r) => [r.outcome, r.issues.map((i) => i.code)])).toEqual(
+      screens.map(() => ['rejected', [code]]),
+    );
+    for (const secret of ['Touch map', 'Bus times', page.url, 'entry', campus.token]) {
+      expect(JSON.stringify(answers), secret).not.toContain(secret);
+    }
+
+    // Touch off is the way on.
+    const off = await alice.fetch(`/api/wayfinding/apps/${app.id}`, {
+      method: 'PATCH',
+      json: { touch: null },
+    });
+    expect(off.status).toBe(200);
+    const again = PushResponseSchema.parse(await (await push(alice, screens)).json());
+    expect(again.results.map((r) => r.outcome)).toEqual(screens.map(() => 'published'));
   });
 
   it('puts the link’s token in the manifest and in no audit row or log line', async () => {
