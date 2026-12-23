@@ -142,11 +142,15 @@ function spanOf(box: LayoutBox, side: Side): readonly [number, number] {
 const spansOverlap = (a: readonly [number, number], b: readonly [number, number]) =>
   a[0] < b[1] && b[0] < a[1];
 
+/** A zone on side `side` of `gone`, grown across it. */
+const grownOver = (box: LayoutBox, gone: LayoutBox, side: Side) =>
+  withEdgeAt(box, OPPOSITE[side], edgeOf(gone, OPPOSITE[side]));
+
 /**
  * The first side (left, top, right, bottom) of zone `index` that other zones cover exactly:
  * their facing edges lie on that side's line, inside its span, and together cover the span with
- * no gap. With four zones or fewer every full tiling has one (a pinwheel needs five). None while
- * another zone overlaps this one, since a zone that grew across it would overlap that zone too.
+ * no gap. With four zones or fewer every full tiling has one (a pinwheel needs five). A side is
+ * skipped when a zone grown across it would overlap one it does not overlap yet.
  */
 export function mergeTargets(
   boxes: readonly LayoutBox[],
@@ -154,11 +158,11 @@ export function mergeTargets(
 ): { readonly side: Side; readonly zones: readonly number[] } | null {
   const gone = boxes[index];
   if (gone === undefined) return null;
-  if (boxes.some((box, at) => at !== index && rectsOverlap(box, gone))) return null;
+  const over = boxes.filter((box, at) => at !== index && rectsOverlap(box, gone));
   for (const side of ALL_SIDES) {
     const [start, end] = spanOf(gone, side);
     const zones = boxes
-      .map((box, at) => ({ at, face: edgeOf(box, OPPOSITE[side]), span: spanOf(box, side) }))
+      .map((box, at) => ({ box, at, face: edgeOf(box, OPPOSITE[side]), span: spanOf(box, side) }))
       .filter(
         ({ at, face, span }) =>
           at !== index && face === edgeOf(gone, side) && span[0] >= start && span[1] <= end,
@@ -170,7 +174,12 @@ export function mergeTargets(
       if (span[0] > reached) break;
       reached = Math.max(reached, span[1]);
     }
-    if (zones.length > 0 && reached === end) return { side, zones: zones.map(({ at }) => at) };
+    const clear = zones.every(({ box }) =>
+      over.every((o) => rectsOverlap(box, o) || !rectsOverlap(grownOver(box, gone, side), o)),
+    );
+    if (zones.length > 0 && reached === end && clear) {
+      return { side, zones: zones.map(({ at }) => at) };
+    }
   }
   return null;
 }
@@ -180,9 +189,7 @@ export function merged(boxes: readonly LayoutBox[], index: number): readonly Lay
   const gone = boxes[index];
   const targets = mergeTargets(boxes, index);
   const grown = (box: LayoutBox, at: number) =>
-    gone !== undefined && targets?.zones.includes(at)
-      ? withEdgeAt(box, OPPOSITE[targets.side], edgeOf(gone, OPPOSITE[targets.side]))
-      : box;
+    gone !== undefined && targets?.zones.includes(at) ? grownOver(box, gone, targets.side) : box;
   return boxes.flatMap((box, at) => (at === index ? [] : [grown(box, at)]));
 }
 
@@ -394,12 +401,13 @@ export function joinedEdges(
       axis === 'x'
         ? { x: from, y: span[0], width: to - from, height: span[1] - span[0] }
         : { x: span[0], y: from, width: span[1] - span[0], height: to - from };
-    // A zone in the gap is in the way, such as a strip thinner than the tolerance, unless it
-    // leaves the gap once its own edge is on the line, or already overlaps this zone (5.4).
+    // A zone in the gap is in the way unless it leaves the gap once its own edge is on the line,
+    // or already overlaps this zone (5.4). One wholly in the gap, a strip thinner than the
+    // tolerance, always is.
     const inTheWay = (zone: LayoutBox) =>
       rectsOverlap(zone, gap) &&
       rectsOverlap(withEdgeAt(zone, joinsBy(zone), line), gap) &&
-      !rectsOverlap(zone, other);
+      (!rectsOverlap(zone, other) || (edgeOf(zone, first) >= from && edgeOf(zone, second) <= to));
     return boxes.some(inTheWay) ? [] : [{ edge, span }];
   });
   const joined = [{ edge: { index, side }, span: spanOf(box, side) }];
@@ -546,8 +554,13 @@ export function dragged(
   const lines = [...handle].map((c) => {
     const side = COMPASS[c as keyof typeof COMPASS];
     const axis = AXIS[side];
-    const joined = joinedEdges(start, index, side, options.tolerance);
-    const [lo, hi] = sizeRange(start, joined, options.min);
+    let joined = joinedEdges(start, index, side, options.tolerance);
+    let [lo, hi] = sizeRange(start, joined, options.min);
+    if (lo > hi) {
+      // Edges only near the line leave it no lawful position: move those on it alone.
+      joined = joinedEdges(start, index, side, { x: 0, y: 0 });
+      [lo, hi] = sizeRange(start, joined, options.min);
+    }
     // A target past a least size, such as a joined zone's far edge, would only land the line on
     // that least size. One behind a zone stays: a corner's other line may open the way to it.
     const targets = targetsOn(

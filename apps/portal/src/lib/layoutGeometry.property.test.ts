@@ -91,6 +91,22 @@ const typedArb = fc.array(
   { minLength: 2, maxLength: 4 },
 );
 
+/** A tiling with one edge of one zone typed again: most edges still meet, and zones often overlap. */
+const retypedArb = fc
+  .tuple(tilingArb, fc.nat(), fc.constantFrom('x', 'right', 'y', 'bottom'), fc.nat())
+  .map(([boxes, zone, edge, at]) => {
+    const n = zone % boxes.length;
+    const { x, y, width, height } = boxes[n]!;
+    const [right, bottom] = [x + width, y + height];
+    const typed = {
+      x: { x: at % right, y, width: right - (at % right), height },
+      right: { x, y, width: 1 + (at % (LAYOUT_UNITS - x)), height },
+      y: { x, y: at % bottom, width, height: bottom - (at % bottom) },
+      bottom: { x, y, width, height: 1 + (at % (LAYOUT_UNITS - y)) },
+    }[edge]!;
+    return boxes.with(n, typed);
+  });
+
 const splitOrRemoveArb = fc.record({
   op: fc.constantFrom('columns' as const, 'rows' as const, 'remove' as const),
   zone: fc.nat(),
@@ -132,7 +148,7 @@ function overlapping(boxes: readonly LayoutBox[]): string[] {
 describe('splitBox and merged: properties', () => {
   it('a remove from typed zones makes no overlap and shrinks no zone', () => {
     fc.assert(
-      fc.property(typedArb, fc.nat(), (start, zone) => {
+      fc.property(retypedArb, fc.nat(), (start, zone) => {
         const n = zone % start.length;
         const rest = start.filter((_, k) => k !== n);
         const after = merged(start, n);
@@ -143,6 +159,7 @@ describe('splitBox and merged: properties', () => {
           else expect(box.width * box.height).toBeGreaterThan(rest[k]!.width * rest[k]!.height);
         });
       }),
+      { numRuns: 500 },
     );
   });
 
