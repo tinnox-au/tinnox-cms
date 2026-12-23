@@ -16,6 +16,7 @@ import {
   withoutHidden,
 } from './wayfinding-imdf.test-support.ts';
 import { pathV2 } from './wayfinding-v2.test-support.ts';
+import { workedMs } from './worked-ms.test-support.ts';
 
 // A fuzz of damaged archives: the fixture archive with one to six changes at places drawn at
 // random anywhere in its tree (a member or an entry replaced by any value, removed, nested a
@@ -87,9 +88,9 @@ describe('importImdf: a fuzz of damaged archives', () => {
           typeof files === 'object' && files !== null && !Array.isArray(files)
             ? imdfArchive(files as Tree, tree.manifest)
             : { manifest: tree.manifest, files: files as never };
-        const started = performance.now();
+        const started = workedMs();
         const result = importImdf(content);
-        expect(performance.now() - started).toBeLessThan(2_000);
+        expect(workedMs() - started).toBeLessThan(2_000);
         expect(({} as Tree).polluted).toBeUndefined();
         if (!result.ok) {
           expect(result.issues.length).toBeGreaterThan(0);
@@ -122,9 +123,9 @@ describe('importImdf: a fuzz of valid-shaped archives, with an audience oracle',
     fc.assert(
       fc.property(fc.integer(), (seed) => {
         const drawn = randomImdfArchive(seed);
-        const started = performance.now();
+        const started = workedMs();
         const result = importImdf(imdfArchive(drawn.files));
-        expect(performance.now() - started).toBeLessThan(2_000);
+        expect(workedMs() - started).toBeLessThan(2_000);
         if (!result.ok) {
           expect(result.issues.length).toBeGreaterThan(0);
           return;
@@ -226,10 +227,10 @@ describe('exportImdf: a fuzz of the maps those archives make', () => {
         if (seed % 2 === 0 && hiddenPlace !== undefined && publicArea !== undefined) {
           hiddenPlace.properties.ref = publicArea.properties.ref;
         }
-        const started = performance.now();
+        const started = workedMs();
         const full = exportImdf(document.map, EXPORT_OPTIONS);
         const open = exportImdf(document.map, { ...EXPORT_OPTIONS, includeHidden: false });
-        expect(performance.now() - started).toBeLessThan(2_000);
+        expect(workedMs() - started).toBeLessThan(2_000);
         expect(full.ok).toBe(true);
         expect(open).toEqual(
           exportImdf(withoutHidden(document.map), { ...EXPORT_OPTIONS, includeHidden: false }),
@@ -285,9 +286,9 @@ describe('importImdf: the bounds on large hostile input', () => {
       properties: { category: 'room', name: { en: name }, level_id: IMDF_ID.ground },
     }));
     const before = process.memoryUsage().heapUsed;
-    const started = performance.now();
+    const started = workedMs();
     const result = importImdf(imdfArchive(files));
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(workedMs() - started).toBeLessThan(2_000);
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(64 * 1024 * 1024);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(JSON.stringify(result).length).toBeLessThan(20_000);
@@ -305,9 +306,9 @@ describe('importImdf: the bounds on large hostile input', () => {
         unit_ids: new Array<string>(150).fill(IMDF_ID.walkway),
       },
     }));
-    const started = performance.now();
+    const started = workedMs();
     const result = importImdf(imdfArchive(files));
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(workedMs() - started).toBeLessThan(2_000);
     expect(result.ok).toBe(true);
   });
 });

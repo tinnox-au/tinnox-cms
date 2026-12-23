@@ -34,6 +34,7 @@ import {
   type LooseFeature,
   type LooseImport,
 } from './wayfinding.test-support.ts';
+import { workedMs } from './worked-ms.test-support.ts';
 
 const codesOf = (input: WayfindingImportInput) =>
   checkWayfindingImport(input).faults.map((fault) => fault.code);
@@ -1735,9 +1736,9 @@ describe('the checker at the limits', () => {
   it('checks a valid map of 5,000 coordinates in well under 2 seconds', () => {
     const map = crowded();
     expect(countWayfindingVertices(map)).toBe(WAYFINDING_LIMITS.maxVertices);
-    const started = Date.now();
+    const started = workedMs();
     const result = checkWayfindingImport(map);
-    const elapsed = Date.now() - started;
+    const elapsed = workedMs() - started;
     expect(result.faults).toEqual([]);
     expect(result.map).toEqual(map);
     expect(result.warnings.map((warning) => warning.code)).toEqual(['network_in_pieces']);
@@ -1755,9 +1756,9 @@ describe('the checker at the limits', () => {
     });
     const map = mapOf(roads, [place('Dock', 'dock', at(7_200, 0))]);
     expect(countWayfindingVertices(map)).toBe(4_991);
-    const started = Date.now();
+    const started = workedMs();
     const result = checkWayfindingImport(map);
-    const elapsed = Date.now() - started;
+    const elapsed = workedMs() - started;
     expect(result.faults).toEqual([]);
     expect(
       result.warnings.filter((warning) => warning.code === 'roads_cross_without_junction'),
@@ -1774,9 +1775,9 @@ describe('the checker at the limits', () => {
       road(Array.from({ length: 10 }, () => at(next() * spread, next() * spread))),
     );
     const map = mapOf(roads, [place('Dock', 'dock', at(0, 0))]);
-    const started = Date.now();
+    const started = workedMs();
     const result = checkWayfindingImport(map);
-    const elapsed = Date.now() - started;
+    const elapsed = workedMs() - started;
     expect(result.map).toBeNull();
     // At most a few faults for each road, and a capped list from each check of the network.
     expect(result.faults.length).toBeLessThan(2_000);
