@@ -56,7 +56,8 @@ const CALLED: Readonly<
     begun: ['first', 'emergency'],
   },
   assembly_point: {
-    called: ['assembly point', 'muster point', 'evacuation point', 'emergency'],
+    // "meeting" is no word by itself: it stands in "meeting room".
+    called: ['assembly point', 'muster point', 'meeting point', 'evacuation point', 'emergency'],
     words: ['assembly', 'muster', 'evacuation', 'emergency'],
     begun: ['emergency'],
   },
@@ -74,6 +75,24 @@ const BESIDE = new Set(
 const LEAST_LETTERS = 3;
 
 const singular = (word: string): string => word.replace(/s$/, '');
+
+/** The one word that finds every kind and names none of them. */
+const ANY_KIND = 'emergency';
+
+/**
+ * Whether a normalised search says only "emergency", or begins it: it finds every emergency place
+ * by its kind and says which of them no more than it says "Emergency Department".
+ */
+export function wayfindingEmergencyNamesNoKind(query: string): boolean {
+  const said = query.split(' ').filter((word) => !BESIDE.has(singular(word)) && !BESIDE.has(word));
+  return (
+    said.length > 0 &&
+    said.every(
+      (word) =>
+        singular(word) === ANY_KIND || (word.length >= LEAST_LETTERS && ANY_KIND.startsWith(word)),
+    )
+  );
+}
 
 /**
  * How well a normalised search finds a place of `kind` by what people call it: 0 when it is what

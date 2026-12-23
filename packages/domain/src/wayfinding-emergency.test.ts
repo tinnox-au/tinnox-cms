@@ -151,6 +151,45 @@ describe('the search finds them by the words people use', () => {
     expect(found.matches).toEqual([phone]);
   });
 
+  it('keeps a place named by what was typed before those found by their kind alone', () => {
+    const signs = Array.from({ length: 40 }, (_, at) => place(`s${at}`, 'aed', `Lobby ${at}`));
+    const named = [
+      place('ward', 'room', 'Emergency Department'),
+      place('desk', 'office', 'Hospital Emergency'),
+      place('hall', 'room', 'Fire Evacuation Office'),
+      place('oval', 'assembly_point', 'Emergency Oval'),
+    ];
+    const ovals = Array.from({ length: 40 }, (_, at) =>
+      place(`o${at}`, 'assembly_point', `Lawn ${at}`),
+    );
+    for (const joined of [false, true]) {
+      const found = wayfindingPlaceSearch([...signs, ...ovals, ...named], { joined });
+      const first = (query: string, count: number) =>
+        found(query)
+          .matches.slice(0, count)
+          .map(({ ref }) => ref);
+      expect(first('emergency', 4)).toEqual(['oval', 'ward', 'desk', 's0']);
+      expect(first('emerg', 4)).toEqual(['oval', 'ward', 'desk', 's0']);
+      // A word for one kind gives that kind first, as before: the office is not what is asked for.
+      expect(first('evacuation', 2)).toEqual(['oval', 'o0']);
+      expect(first('aed', 2)).toEqual(['s0', 's1']);
+      expect(found('emergency').total).toBe(83);
+    }
+  });
+
+  it.each(['meeting point', 'Meeting Points', 'muster point'])(
+    'finds an assembly point by %s, and a meeting room by its name alone',
+    (typed) => {
+      const room = place('room', 'room', 'Meeting Room 1');
+      for (const joined of [false, true]) {
+        const found = wayfindingPlaceSearch([...PLACES, room], { joined });
+        expect(found(typed).matches.map(({ ref }) => ref)).toEqual(['oval']);
+        expect(found('meeting room').matches).toEqual([room]);
+        expect(found('meeting').matches).toEqual([room]);
+      }
+    },
+  );
+
   it('gives a place with no kind what it gave', () => {
     const plain = wayfindingPlaceSearch([{ ref: 'x', name: 'Level 2 lobby', code: null }]);
     expect(plain('aed').total).toBe(0);
