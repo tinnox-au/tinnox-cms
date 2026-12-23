@@ -8,8 +8,10 @@ import {
   type WayfindingMapV2,
   type WayfindingPlaceKindV2,
   type WayfindingScreen,
+  type WayfindingScreenFailure,
   type WayfindingScreenLevel,
   type WayfindingScreenPoint,
+  type WayfindingScreenRoute,
   type WayfindingScreenView,
 } from '@tinnox/contracts';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
@@ -138,7 +140,7 @@ function levelsOf(map: Map2, frame: LocalFrame): WayfindingScreenLevel[] {
 }
 
 /** Whole minutes, at least one: a screen says "1 min", never "0 min". */
-const minutes = (seconds: number): number => Math.max(1, Math.round(seconds / 60));
+export const wayfindingMinutes = (seconds: number): number => Math.max(1, Math.round(seconds / 60));
 
 /**
  * The way the route sets off: the bearing from its start to the point `ARROW_LOOK_M` along its
@@ -210,23 +212,45 @@ function directoryOf(
       kind: place.kind,
       category: place.category ?? null,
       level: place.level,
-      walkMinutes: walk.kind === 'route' ? minutes(walk.timeS) : null,
-      stepFreeMinutes: stepFree.kind === 'route' ? minutes(stepFree.timeS) : null,
+      walkMinutes: walk.kind === 'route' ? wayfindingMinutes(walk.timeS) : null,
+      stepFreeMinutes: stepFree.kind === 'route' ? wayfindingMinutes(stepFree.timeS) : null,
       arrowDegrees: walk.kind === 'route' ? arrowOf(walk, frame, settings.facingDegrees) : null,
     };
   });
   return { rows, notListed: candidates.length - listed.length };
 }
 
+/** A route as the screen's map draws it: its line on each level, in the view's metres. */
+export function wayfindingScreenRoute(
+  route: WayfindingRouteV2,
+  frame: LocalFrame,
+): WayfindingScreenRoute {
+  return {
+    legs: route.legs.map((leg) => ({
+      level: leg.level.ref,
+      points: leg.coordinates.map((point) => pointOf(frame, point)),
+    })),
+  };
+}
+
+/** A map made ready for a screen: what it shows, and what the kiosk works its sessions out from. */
+export interface ReadyWayfindingScreen {
+  readonly view: WayfindingScreenView;
+  readonly map: Map2;
+  readonly graph: WayfindingGraphV2;
+  readonly frame: LocalFrame;
+}
+
 /**
- * What a screen shows for a map's public document (the parsed JSON: the text's size is the
- * holder's limit, as for `checkWayfindingMapV2`) and the item's settings; or why it cannot be
- * shown. Never throws.
+ * `prepareWayfindingScreenV2`, with the checked map and its graph kept for a kiosk
+ * (wayfinding-kiosk.ts). Not exported from the package. Never throws.
  */
-export function prepareWayfindingScreenV2(
+export function readyWayfindingScreen(
   document: unknown,
   settings: WayfindingScreenSettingsV2,
-): WayfindingScreen {
+):
+  | { readonly ok: true; readonly ready: ReadyWayfindingScreen }
+  | { readonly ok: false; readonly reason: WayfindingScreenFailure } {
   try {
     const checked = checkWayfindingMapV2(document);
     if (!checked.ok) return { ok: false, reason: 'map_refused' };
@@ -253,8 +277,21 @@ export function prepareWayfindingScreenV2(
       directoryNotListed: notListed,
       code: settings.code,
     };
-    return { ok: true, view };
+    return { ok: true, ready: { view, map, graph, frame } };
   } catch {
     return { ok: false, reason: 'failed' };
   }
+}
+
+/**
+ * What a screen shows for a map's public document (the parsed JSON: the text's size is the
+ * holder's limit, as for `checkWayfindingMapV2`) and the item's settings; or why it cannot be
+ * shown. Never throws.
+ */
+export function prepareWayfindingScreenV2(
+  document: unknown,
+  settings: WayfindingScreenSettingsV2,
+): WayfindingScreen {
+  const screen = readyWayfindingScreen(document, settings);
+  return screen.ok ? { ok: true, view: screen.ready.view } : screen;
 }

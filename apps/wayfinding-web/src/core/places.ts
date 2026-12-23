@@ -5,17 +5,14 @@ import {
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
-import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { wayfindingByName as byName, type CheckedWayfindingMap } from '@tinnox/domain';
 import { CATEGORY_NAMES, CATEGORY_ORDER } from './categories.ts';
 import { distanceToEdgeM, pointInPolygon, type Rings } from './geometry.ts';
 
-// The levels and places of a checked (public) map as the page lists them: the level picker, the
-// search, and the places by category. Everything is text, so it works with no map.
+// The levels and places of a checked (public) map as the page lists them: the level picker and
+// the places by category. The search over them is the domain's (wayfinding-search.ts). Everything is text, so it works with no map.
 
 type PublicMap = CheckedWayfindingMap['map'];
-
-/** "Dock 2" before "Dock 10", capitals and accents ignored. */
-const byName = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base' });
 
 export interface LevelEntry {
   readonly ref: string;
@@ -281,64 +278,4 @@ export function categoryGroups(places: readonly PlaceEntry[]): readonly Category
 export function uncategorisedKinds(): readonly WayfindingPlaceKindV2[] {
   const listed = PLACE_CATEGORIES.flatMap((category) => category.kinds);
   return WAYFINDING_V2_PLACE_KINDS.filter((kind) => !listed.includes(kind));
-}
-
-// ---------------------------------------------------------------------------------------------
-// Search.
-
-/** Letters and digits only, lower case, no accents, one space between words. */
-export function normaliseSearch(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-}
-
-/** The most places a search lists at once. */
-export const SEARCH_LIMIT = 30;
-
-export interface SearchResult {
-  readonly matches: readonly PlaceEntry[];
-  /** How many places matched, which may be more than are listed. */
-  readonly total: number;
-}
-
-/** 0 is the best match. Every word of the query must be in the name or the code. */
-function score(place: PlaceEntry, query: string, words: readonly string[]): number | null {
-  const name = normaliseSearch(place.name);
-  const code = place.code === null ? '' : normaliseSearch(place.code);
-  const haystack = `${name} ${code}`;
-  if (!words.every((word) => haystack.includes(word))) return null;
-  if (code !== '' && code === query) return 0;
-  if (name === query) return 0;
-  if (name.startsWith(query)) return 1;
-  if (name.split(' ').some((part) => part.startsWith(words[0] ?? ''))) return 2;
-  return 3;
-}
-
-/**
- * The places whose name or code contains every word of `query` (capitals, accents and
- * punctuation ignored), best matches first, then by name. An empty query matches nothing.
- */
-export function searchPlaces(
-  places: readonly PlaceEntry[],
-  query: string,
-  limit = SEARCH_LIMIT,
-): SearchResult {
-  const normal = normaliseSearch(query);
-  if (normal === '') return { matches: [], total: 0 };
-  const words = normal.split(' ');
-  const scored = places.flatMap((place) => {
-    const value = score(place, normal, words);
-    return value === null ? [] : [{ place, value }];
-  });
-  scored.sort(
-    (a, b) =>
-      a.value - b.value ||
-      byName.compare(a.place.name, b.place.name) ||
-      byName.compare(a.place.ref, b.place.ref),
-  );
-  return { matches: scored.slice(0, limit).map((entry) => entry.place), total: scored.length };
 }

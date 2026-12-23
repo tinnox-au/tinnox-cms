@@ -19,6 +19,7 @@ import { randomInt } from 'node:crypto';
 import { checkWebAddress, type WebAddressRules } from '@tinnox/contracts';
 import { ALIVE_INTERVAL_MS } from '@tinnox/player-state/alive-route';
 import {
+  TOUCH_IMAGE_FEATURE,
   WEB_PREPARE_LEASE_MS,
   WEB_SHOW_LEASE_MS,
   type WebPrepareRequest,
@@ -38,12 +39,14 @@ export const WEB_TICK_MS = 500;
 export type WebStopReason =
   'start' | 'stopping' | 'hide' | 'lease' | 'alive' | 'failed' | 'browser_restart' | 'registration';
 
-/** Which of the two web features this device has, as the status route answers them. */
+/** What this device's image has, as the status route answers it. */
 export interface WebFeatures {
   /** `web-window-1` in the image's list, and the supervisor has its request directory, its command and the state file. */
   readonly window: boolean;
   /** `web-frame-1` in the image's list. */
   readonly frame: boolean;
+  /** `touch-1` in the image's list: the page may take a visitor's touches (CMS-118). */
+  readonly touch: boolean;
 }
 
 export interface WebWindowTimers {
@@ -153,6 +156,7 @@ export class WebWindow {
       const features = {
         'web-window-1': this.#options.features.window,
         'web-frame-1': this.#options.features.frame,
+        [TOUCH_IMAGE_FEATURE]: this.#options.features.touch,
       };
       const current = this.#current;
       if (current === null) return { state: 'none', ticket: null, features };

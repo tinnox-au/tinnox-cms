@@ -259,6 +259,22 @@
   gap: var(--s-1) var(--s-4);
 }
 
+/* The switch, then its settings under it over the whole width. */
+.tx-wf-app-touch .tx-field-group__controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+}
+
+.tx-wf-app-touch__limits {
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}
+
+.tx-wf-app-touch__limits > li + li {
+  margin-block-start: var(--s-1);
+}
+
 .tx-wf-app-preview {
   display: grid;
   gap: var(--s-3);

@@ -8,10 +8,12 @@
 //   - the supervisor was given its request directory, its command and the state file (config.ts);
 //   - it runs under the launcher, whose trust directory names who "root" is for the state file.
 // Frame mode is the image's `web-frame-1` alone: the frame is the kiosk browser's, and the
-// supervisor only answers that the image has what section 3.5 lists for it.
+// supervisor only answers that the image has what section 3.5 lists for it. So is touch the image's
+// `touch-1` alone (CMS-118): the touches are the kiosk browser's, and the page asks before it takes
+// one.
 import { chmod, mkdir, realpath, stat } from 'node:fs/promises';
 import { sep } from 'node:path';
-import { WEB_IMAGE_FEATURES } from '@tinnox/player-state/web-routes';
+import { TOUCH_IMAGE_FEATURE, WEB_IMAGE_FEATURES } from '@tinnox/player-state/web-routes';
 import type { AliveTracker } from '../alive.ts';
 import type { WebConfig } from '../config.ts';
 import type { Log } from '../log.ts';
@@ -91,10 +93,15 @@ export async function assembleWebWindow(parts: WebAssembly): Promise<WebWindow> 
     });
     readState = () => readWebState(window.stateFile, owners);
   }
-  const features = { window: requests !== null, frame: listed(FRAME_FEATURE) };
+  const features = {
+    window: requests !== null,
+    frame: listed(FRAME_FEATURE),
+    touch: listed(TOUCH_IMAGE_FEATURE),
+  };
   log('web_features', {
     window: features.window,
     frame: features.frame,
+    touch: features.touch,
     // The image lists the window and the supervisor was not given what it needs for it.
     windowNotConfigured: listed(WINDOW_FEATURE) && requests === null,
     testSuffix: config.rules.extraAllowedSuffix !== null,

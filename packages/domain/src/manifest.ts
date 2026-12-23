@@ -12,7 +12,7 @@ import {
   type Manifest,
 } from '@tinnox/contracts';
 import { markPlanned, type PlannedPublication } from './planned.ts';
-import { buildPublicationDraft } from './playlist.ts';
+import { buildPublicationDraft, touchWithWebIssues } from './playlist.ts';
 import type {
   AppRecord,
   DisplayTarget,
@@ -318,7 +318,8 @@ export type PlanPublicationResult =
 /**
  * The publishing rule, independent of any route implementation:
  * 1. the playlist must be valid and every item ready;
- * 2. the target route must accept the resulting draft.
+ * 2. it must not hold a map with touch on beside a web page;
+ * 3. the target route must accept the resulting draft.
  * On success the caller assigns an id and calls `buildManifest`.
  */
 export function planPublication(input: PlanPublicationInput): PlanPublicationResult {
@@ -333,7 +334,7 @@ export function planPublication(input: PlanPublicationInput): PlanPublicationRes
     input.directoryEnabled === true,
   );
   if (!built.ok) return built;
-  const issues = input.route.validate(built.draft);
+  const issues = [...touchWithWebIssues(built.draft.items), ...input.route.validate(built.draft)];
   if (issues.length > 0) return { ok: false, issues };
   return { ok: true, draft: markPlanned(built.draft) };
 }

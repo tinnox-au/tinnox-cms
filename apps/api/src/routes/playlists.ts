@@ -60,6 +60,7 @@ import {
   type WebPageRow,
 } from '../web-page-rows.ts';
 import {
+  IS_TOUCH_MAP,
   IS_WAYFINDING_APP,
   toWayfindingAppDto,
   WAYFINDING_APP_COLUMNS,
@@ -144,6 +145,7 @@ interface SummaryRow extends PlaylistRow {
   has_app: boolean;
   has_web: boolean;
   has_wayfinding: boolean;
+  has_touch_map: boolean;
   preview_media_ids: string[];
   assigned_display_count: string;
 }
@@ -341,6 +343,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                 COALESCE(s.has_app, false) AS has_app,
                 COALESCE(s.has_web, false) AS has_web,
                 COALESCE(s.has_wayfinding, false) AS has_wayfinding,
+                COALESCE(s.has_touch_map, false) AS has_touch_map,
                 ARRAY(SELECT f.media_id
                       FROM (SELECT i.media_id, min(i.position) AS first_position
                             FROM playlist_item i
@@ -364,7 +367,8 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                   bool_or(m.kind = 'document') AS has_document,
                   bool_or(i.app_id IS NOT NULL AND ${IS_BUILT_IN_APP}) AS has_app,
                   bool_or(${IS_WEB_PAGE}) AS has_web,
-                  bool_or(${IS_WAYFINDING_APP}) AS has_wayfinding
+                  bool_or(${IS_WAYFINDING_APP}) AS has_wayfinding,
+                  bool_or(${IS_TOUCH_MAP}) AS has_touch_map
            FROM playlist_item i
            LEFT JOIN media m ON m.id = i.media_id AND m.org_id = i.org_id
            LEFT JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
@@ -391,6 +395,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             itemCount: bigintToNumber(r.item_count),
             totalDurationMs: bigintToNumber(r.total_duration_ms),
             kinds: PLAYLIST_ITEM_KINDS.filter((kind) => present[kind]),
+            ...(r.has_touch_map ? { holdsTouchMap: true as const } : {}),
             previewMediaIds: r.preview_media_ids,
             assignedDisplayCount: bigintToNumber(r.assigned_display_count),
             createdAt: iso(r.created_at),
