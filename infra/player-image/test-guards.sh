@@ -449,6 +449,8 @@ EXPECT-PASS: a touch image (no web pages; touch-1 not listed)|touch_image
 G4: touch-1 listed by an ordinary image|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\nweb-frame-1\nweb-window-1\n' > $f; done
 G4: touch-1 listed by a touch image that is not the bench's|touch_image && for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\n' > $f; done
 G4: the bench's switch on the field build|touch_image && echo 'export IGconf_tinnox_touch_bench=y' >> /w/env && for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\n' > $f; done
+G4: the bench's switch without touch|printf 'export IGconf_tinnox_%s\n' variant=test touch_bench=y >> /w/env
+G4: a touch image that takes key presses|touch_image && echo 'export IGconf_tinnox_kiosk_keys=y' >> /w/env
 G4: a touch image with the web window|touch_image && echo 'export IGconf_tinnox_web_window=y' >> /w/env
 G4: a touch image with web pages in frames|touch_image && echo 'export IGconf_tinnox_web_frame=y' >> /w/env
 G4: a touch image without the address allowlist|touch_image && echo 'export IGconf_tinnox_url_allowlist=n' >> /w/env

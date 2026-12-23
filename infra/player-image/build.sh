@@ -14,7 +14,8 @@
 #        field build, for the bench run of the Wi-Fi recovery (README.md 15.3); default off.
 # TINNOX_TOUCH=on makes a touch kiosk's image (README.md 21): no web pages in a window or a frame;
 #        TINNOX_TOUCH=bench (test build only) also makes the page take touches, for the bench test of
-#        a touch panel; default off. Either goes to out/<variant>-touch/ as tinnox-player-<variant>-touch.
+#        a touch panel; default off. They go to
+#        out/<variant>-touch/ and out/test-touch-bench/, and the image file has that name too.
 # Both builds carry the launcher, the trust files and the factory release (README.md section 19):
 # the release tool (scripts/player-release) builds the factory release for tinnox.api_origin in
 # recipe/config/tinnox-common.yaml and TINNOX_FILE_HOST (required: the https base its supervisor
@@ -24,7 +25,7 @@
 # done at the repository root. The image's own Node, the official arm64 build pinned in
 # recipe/layer/tinnox-supervisor.d/node.pin, is downloaded from nodejs.org into out/.downloads.
 #
-# The image and what describes it go to out/<variant>/ here (or out/<variant>-touch/), which git ignores. rpi-image-gen's
+# The image and what describes it go to out/<variant>/ here (a touch image: see TINNOX_TOUCH), which git ignores. rpi-image-gen's
 # host tools stay in the Docker volume tinnox-player-image-work (`docker volume rm` frees it).
 # Runs on macOS's own bash 3.2 and needs Docker, and Node with the repository's node_modules for
 # the release tool; it never asks for sudo.
@@ -61,13 +62,15 @@ case $variant:$touch in
   test:off | field:off) ;;
   test:on | field:on | test:bench)
     name=$variant-touch
-    touch_overrides=" IGconf_image_name=tinnox-player-$name IGconf_tinnox_touch=y IGconf_tinnox_web_window=n IGconf_tinnox_web_frame=n"
+    touch_overrides=" IGconf_tinnox_touch=y IGconf_tinnox_web_window=n IGconf_tinnox_web_frame=n"
     if [ "$touch" = bench ]; then
+      name=$variant-touch-bench
       touch_overrides="$touch_overrides IGconf_tinnox_touch_bench=y"
       echo "build.sh: TINNOX_TOUCH=bench: a touch image for the bench only; the page takes touches"
     else
       echo "build.sh: TINNOX_TOUCH=on: a touch image; it does not list touch-1, so the page takes no touch yet"
     fi
+    touch_overrides="$touch_overrides IGconf_image_name=tinnox-player-$name"
     ;;
   *)
     echo "build.sh: TINNOX_TOUCH must be off, on or bench, and bench only for the test build" >&2

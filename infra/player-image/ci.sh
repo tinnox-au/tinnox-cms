@@ -556,7 +556,7 @@ done
 # above must not say touch-1, which their own `image features file:` line holds.
 if [ "$mode" = check ]; then
   TINNOX_TOUCH=bench TINNOX_TRUST_DIR="$keys/trust-test" TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
-  expect test-touch 'image features file: fetcher-1 touch-1' 'image features file mode: 0644, owner 0' \
+  expect test-touch-bench 'image features file: fetcher-1 touch-1' 'image features file mode: 0644, owner 0' \
     'image-check: ok' 'image-check: image features: fetcher-1, touch-1' \
     'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
     'policy URLBlocklist: ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "view-source:*", "*"]' \
@@ -564,9 +564,9 @@ if [ "$mode" = check ]; then
     'absent   /usr/share/tinnox/web/policy/tinnox-web.json' 'user tinnox-web: none' \
     'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)' \
     'present  /usr/sbin/sshd'
-  [ -f "$here/out/test-touch/tinnox-player-test-touch.img" ] || fail "the touch image has another name than tinnox-player-test-touch.img"
-  cp "$here/out/test-touch/inspection.txt" "$metadata/tinnox-player-test-touch-$label.inspection.txt"
-  cp "$here/out/test-touch/manifest" "$metadata/tinnox-player-test-touch-$label.manifest.txt"
+  [ -f "$here/out/test-touch-bench/tinnox-player-test-touch-bench.img" ] || fail "the touch image has another name than tinnox-player-test-touch-bench.img"
+  cp "$here/out/test-touch-bench/inspection.txt" "$metadata/tinnox-player-test-touch-bench-$label.inspection.txt"
+  cp "$here/out/test-touch-bench/manifest" "$metadata/tinnox-player-test-touch-bench-$label.manifest.txt"
 fi
 
 # The release packaging. A dry run in check mode: only `gh release create` (the workflow's last

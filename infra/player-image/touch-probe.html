@@ -44,7 +44,15 @@
     <div class="corner" style="bottom: 0; right: 0"></div>
     <div id="said"></div>
     <script>
-      const seen = { touches: 0, most: 0, pointer: 'none yet', at: '', cancelled: 0, menu: 0 };
+      const seen = {
+        touches: 0,
+        most: 0,
+        pointer: 'none yet',
+        at: '',
+        cancelled: 0,
+        menu: 0,
+        back: 0,
+      };
       const down = new Set();
       const say = () => {
         document.getElementById('said').textContent =
@@ -52,6 +60,7 @@
           `Last pointer: ${seen.pointer} ${seen.at}\n` +
           `Presses: ${seen.touches}, most at once: ${seen.most}\n` +
           `Taken by the browser (pointercancel): ${seen.cancelled}, menus asked for: ${seen.menu}\n` +
+          `Went back: ${seen.back}\n` +
           `Zoom: ${visualViewport.scale.toFixed(2)}, scrolled: ${Math.round(scrollY)}\n` +
           `Visible: ${document.visibilityState}, focus: ${document.hasFocus()}`;
       };
@@ -69,6 +78,9 @@
         setTimeout(() => dot.remove(), 3000);
         say();
       });
+      // An earlier page for a swipe to go back to. Chromium passes over one made without a touch.
+      addEventListener('click', () => history.pushState(null, ''), { once: true });
+      addEventListener('popstate', () => (seen.back += 1));
       addEventListener('pointerup', (event) => down.delete(event.pointerId));
       addEventListener('pointercancel', (event) => {
         down.delete(event.pointerId);

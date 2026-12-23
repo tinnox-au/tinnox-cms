@@ -32,7 +32,7 @@ infra/player-image/build.sh field
 | `TINNOX_TRUST_DIR` | both, optional | The directory of the trust files, `roots.json` and `keyset.json`; default `trust/` here. Never made by the build; a field build refuses a development root unless the next setting is `y` (section 19.4) |
 | `TINNOX_FACTORY_SEQUENCE` | both, optional | The factory release's sequence, default 1; `ci.sh release` requires it (section 19.1) |
 | `TINNOX_HOSTNAME` | both, optional | The image's host name, default `tinnox-player`. Since step 14 a device uses it only when its `tinnox-setup.txt` names none and the board has no serial number: each device takes `tinnox-<serial>` or the installer's name (section 18), and the test build answers at `<that name>.local` |
-| `TINNOX_TOUCH` | both, optional | `on`: a touch kiosk's image, without web pages. `bench`, test build only: the same, and the page takes touches (section 21). Default `off`. Either goes to `out/<variant>-touch/` |
+| `TINNOX_TOUCH` | both, optional | `on`: a touch kiosk's image, without web pages. `bench`, test build only: the same, and the page takes touches (section 21). Default `off`. `on` goes to `out/<variant>-touch/`, `bench` to `out/test-touch-bench/` |
 
 The API the device player talks to is not a setting of `build.sh` but one line of the recipe, `tinnox.api_origin` in `recipe/config/tinnox-common.yaml` (the test environment's, section 17.2).
 
@@ -1602,7 +1602,7 @@ Nothing of window mode runs until a supervisor asks for a window, so a fault in 
 
 ## 21. The touch kiosk's image (CMS-118, 23 December 2026)
 
-Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md`), which says why: the page's own rules reach only what Chromium hands to the page, so a map that takes touches needs an image that says it is ready for them. **Nothing of it has run on a Raspberry Pi, and no TINNOX device has ever had a touch panel.** The test on one is step 4.5 of `docs/wayfinding-plan.md`; its run sheet is `docs/wayfinding-step-4-5-run-sheet.md`.
+Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md`, which comes with a pull request of its own), which says why: the page's own rules reach only what Chromium hands to the page, so a map that takes touches needs an image that says it is ready for them. **Nothing of it has run on a Raspberry Pi, and no TINNOX device has ever had a touch panel.** The test on one is step 4.5 of `docs/wayfinding-plan.md`; its run sheet is `docs/wayfinding-step-4-5-run-sheet.md`.
 
 ### 21.1 One recipe, three values
 
@@ -1620,6 +1620,8 @@ Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md
 
 ### 21.2 How the page learns it
 
+**This is the supervisor's half.** The page that asks, and takes touches only on a yes, is step 4.2's; until it is in, no page takes a touch on any image.
+
 `GET` of the supervisor's web status (`WebStatusResponseSchema`, `packages/player-state/src/web-routes.ts`) says for each feature the page asks about whether the image has it, and `touch-1` is one of them (`TOUCH_IMAGE_FEATURE`). The supervisor reads `/opt/tinnox/image-features`, as for the web features (19.12, 20.8). The release tool knows the name as one only an image lists (`imageOnly`): a release that said it needs `touch-1` would be skipped by every ordinary device, so the tool refuses it.
 
 ### 21.3 The checks
@@ -1630,7 +1632,7 @@ Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md
 | G4 | `touch-1` beside a web feature; `touch-1` in any image but the bench's touch image, whose allowlist must be the supervisor's address and `data:*` alone; the bench's image without it | `postbuild20-check-supervisor` |
 | G1 to G3 | As on every image (14.6). They run before G4, so an image that lists `touch-1` has passed them | `postbuild10-check-variant` |
 
-`test-guards.sh` plants a fault for each (`G4: ...`), and a field touch image that lists no `touch-1` must pass. `ci.sh check` builds the bench's image as a third build and reads its inspection. Its packaging never sees a touch image: `ci.sh release` does not build one.
+`test-guards.sh` plants a fault for each (`G4: ...`), and a field touch image that lists no `touch-1` must pass. One it cannot plant on a field image: the bench's image without `touch-1`, which was run in the builder container alone. The pass is `ci.sh check`'s third build, the bench's image through every guard, whose inspection it reads. Its packaging never sees a touch image: `ci.sh release` does not build one.
 
 ### 21.4 Trying flags at the bench
 

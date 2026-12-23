@@ -76,19 +76,19 @@ These belong to steps 4.2 and 4.4, which are being built. The design note and th
    TINNOX_TOUCH=bench TINNOX_SSH_PUBKEY=~/.ssh/id_ed25519.pub TINNOX_FILE_HOST=https://player-releases.test.tinnox-one.com.au TINNOX_FACTORY_SEQUENCE=<n> infra/player-image/build.sh test
    ```
 
-   _Expect_ the image in `infra/player-image/out/test-touch/`, named `tinnox-player-test-touch.img`. The ordinary test image stays in `out/test/`.
+   _Expect_ the image in `infra/player-image/out/test-touch-bench/`, named `tinnox-player-test-touch-bench.img`. The ordinary test image stays in `out/test/`.
 
 5. Check that it is the touch image:
 
    ```bash
-   grep -E 'image features file:|policy URLAllowlist|user tinnox-web' infra/player-image/out/test-touch/inspection.txt
+   grep -E 'image features file:|policy URLAllowlist|user tinnox-web' infra/player-image/out/test-touch-bench/inspection.txt
    ```
 
    _Expect_ `fetcher-1 touch-1`, an allowlist of `http://127.0.0.1:7421` and `data:*` alone, and `user tinnox-web: none`. **If `touch-1` is missing, stop:** the page will take no touch.
 
 ### 2.2 Flash
 
-Follow `infra/player-image/README.md`, section 3. Every step there applies, with the folder `out/test-touch` and the file `tinnox-player-test-touch.img`. Read its steps 2 and 3 again before `dd`: it erases the disk you name. Those steps have been done before with the ordinary image.
+Follow `infra/player-image/README.md`, section 3. Every step there applies, with the folder `out/test-touch-bench` and the file `tinnox-player-test-touch-bench.img`. Read its steps 2 and 3 again before `dd`: it erases the disk you name. Those steps have been done before with the ordinary image.
 
 Label the card "TOUCH TEST, never to a site".
 
@@ -154,7 +154,7 @@ Open the touch probe over the player: **[not run]**
 infra/player-image/pi-touch-bench.sh open tinnox@<device> infra/player-image/touch-probe.html
 ```
 
-_Expect_ a white page with four blue corners and six lines of text. If it says the page is blocked or nothing changes, write that down and use the player's own page for P1 and P3.
+_Expect_ a white page with four blue corners and seven lines of text, filling the whole screen like the player. **If you see a tab strip or an address bar, write it down:** then the page is not shown as the player is, and the results of 3.4 do not count for the kiosk. If it says the page is blocked or nothing changes, write that down and use the player's own page for P1 and P3.
 
 And what the panel says of itself: **[not run]**
 
@@ -174,7 +174,7 @@ infra/player-image/pi-touch-bench.sh panel tinnox@<device>
 
 ### 3.3 If the panel is taken for a keyboard
 
-**Stop and tell the directing session.** The answer is a rule for that one panel in the image, and that is Michael's decision. No setting may be made weaker to get round it.
+**Write it down: it is a result.** The answer is a rule for that one panel in the image, and that is Michael's decision. No image gets a weaker setting for it.
 
 To go on with sitting A only, on the bench, the rule can be taken away until the next restart. **Every keyboard then works on the kiosk too**, so do not do the keyboard lines like this. **[not run]**
 
@@ -194,7 +194,9 @@ infra/player-image/pi-touch-bench.sh flags tinnox@<device> --disable-pinch --ove
 
 **[not run]** Then open the probe again. If a gesture stops, find out which flag did it: run `flags` with one flag at a time.
 
-Scrolling up and down on this page is expected, because the page is made taller than the screen. A zoom above 1.00, a menu, an arrow at the edge or a reload is a finding.
+**For line 3, touch the page once first.** The first touch gives it an earlier page to go back to; without one, no swipe can go back and the line shows nothing. "Went back" on the page counts it.
+
+Scrolling up and down on this page is expected, because the page is made taller than the screen. A zoom above 1.00, a menu, an arrow at the edge, a "Went back" above zero or a reload is a finding.
 
 _Write down_ in table 6.3, and end with `flags` and no flag.
 
@@ -343,7 +345,7 @@ Write "nothing closed it". Then the answer is a rule in the compositor, another 
 The Chromium version:
 
 ```bash
-grep '^chromium' infra/player-image/out/test-touch/manifest
+grep '^chromium' infra/player-image/out/test-touch-bench/manifest
 ```
 
 ### 6.1 One line for each number (P1 to P5, 1 to 41)
