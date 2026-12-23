@@ -239,6 +239,52 @@ describe('matching a row to a place', () => {
     );
   });
 
+  it.each([
+    ['3.10', '3.1'],
+    ['007', '7'],
+    ['100000', '1.00E+05'],
+  ])(
+    'keeps the name %s where the list has %s, the same number written another way',
+    (name, cell) => {
+      const map = wayfindingV2Fixture();
+      map.places.features = [placeV2('a', 'g', 'shop', name, [10, 3])];
+      const [row] = match(`Reference,Name,Use\na,${cell},Café\n`, map);
+      expect(row).toMatchObject({
+        outcome: 'change',
+        change: { kind: 'cafe' },
+        notes: [
+          `A spreadsheet may have shortened the name: “${cell}” and “${name}” are the same number, so the map keeps “${name}”. Change a name like this with Edit places.`,
+        ],
+      });
+      expect(row).not.toHaveProperty('change.name');
+      // Another number, or a name that is no number, is a new name.
+      for (const other of ['3.2', 'Room 3.1']) {
+        expect(match(`Reference,Name\na,${other}\n`, map)[0]).toMatchObject({
+          change: { name: other },
+          notes: [],
+        });
+      }
+    },
+  );
+
+  it('refuses a row whose cell holds a line break: a quotation mark may have joined two rows', () => {
+    const joined =
+      'A cell of this row holds a line break, which no reference, building, level, room code, name or use has. A quotation mark may have joined two rows: check this row and the ones after it.';
+    // The mark before Smith is closed by the one after 6, so row b is inside a's name.
+    const stray = match('Reference,Name\nreception,"Smith\nwc-g,Pipe 6"\nplant-room,Boiler\n');
+    expect(stray).toMatchObject([
+      { outcome: 'refused', row: 2, message: joined },
+      { outcome: 'change', row: 3, change: { name: 'Boiler' } },
+    ]);
+    expect(match('Reference,Level,Code,Name\n,"Ground\nFloor",1.01,Lab\n')).toMatchObject([
+      { outcome: 'refused', message: joined },
+    ]);
+    // A column a list does not read may hold what it likes.
+    expect(match('Reference,Name,Notes\nreception,Depot,"two\nlines"\n')).toMatchObject([
+      { outcome: 'change', change: { name: 'Depot' }, notes: [] },
+    ]);
+  });
+
   it('names the place a shortened number may mean, and matches a number that means one place', () => {
     const map = wayfindingV2Fixture();
     map.places.features = [

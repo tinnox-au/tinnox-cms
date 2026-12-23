@@ -17,6 +17,12 @@ export interface DelimitedText {
    * the one quote to the other are then in one cell, so a caller refuses the text.
    */
   readonly openQuoteRow: number | null;
+  /**
+   * The cells that held a line break, each by its row's and its own place in `rows`. Quotes held
+   * all of such a cell, so it may be one cell of two lines, or two rows that a stray quote and a
+   * later one joined: the text cannot say which. A caller that reads one line from a cell judges.
+   */
+  readonly twoLineCells: readonly (readonly [row: number, cell: number])[];
 }
 
 const BYTE_ORDER_MARK = '\uFEFF';
@@ -35,10 +41,13 @@ export function parseDelimitedText(text: string, separator: CellSeparator): Deli
   let fieldStart = 0;
   let quoted = false;
   let openQuoteRow: number | null = null;
+  const twoLineCells: [number, number][] = [];
   let atFieldStart = true;
   const endCell = (next: number) => {
     // Only the line breaks: `\s*[\r\n]+\s*` backtracks quadratically on a long run of spaces.
-    row.push(cell.replace(/[\r\n]+/gu, ' ').trim());
+    const oneLine = cell.replace(/[\r\n]+/gu, ' ');
+    if (oneLine !== cell) twoLineCells.push([rows.length, row.length]);
+    row.push(oneLine.trim());
     cell = '';
     fieldStart = next;
     atFieldStart = true;
@@ -83,5 +92,5 @@ export function parseDelimitedText(text: string, separator: CellSeparator): Deli
   if (quoted) openQuoteRow ??= rows.length;
   endCell(body.length);
   rows.push(row);
-  return { rows, openQuoteRow };
+  return { rows, openQuoteRow, twoLineCells };
 }

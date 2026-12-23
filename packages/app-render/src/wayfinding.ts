@@ -1073,7 +1073,7 @@ function drawScreen(
     panel.append(
       div(
         { flex: 'none', color: COLOURS.panelSoft },
-        `${String(view.directoryNotListed)} more places ${elsewhere}`,
+        `${String(view.directoryNotListed)} more ${view.directoryNotListed === 1 ? 'place' : 'places'} ${elsewhere}`,
       ),
     );
   }
@@ -1139,7 +1139,7 @@ function drawScreen(
       const last = view.directory.findLastIndex((row) => isWayfindingEmergencyKind(row.kind));
       const rest = div(
         { padding: `${px(0.5 * u)} 0`, 'font-size': px(sizes.detail), color: COLOURS.panelSoft },
-        `${String(view.emergencyNotListed)} more emergency places ${elsewhere}`,
+        `${String(view.emergencyNotListed)} more emergency ${view.emergencyNotListed === 1 ? 'place' : 'places'} ${elsewhere}`,
       );
       rest.dataset['wayfinding'] = 'emergency-rest';
       const lastRow = rows[last];

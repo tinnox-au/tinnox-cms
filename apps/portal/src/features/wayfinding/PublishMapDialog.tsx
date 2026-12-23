@@ -36,8 +36,10 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../ui/index.ts';
+import { RefreshCw } from '../../ui/icons.ts';
 import { MapFindings } from './MapFindings.tsx';
 import { PublishEffects } from './PublishEffects.tsx';
+import { RoomsNotice } from './RoomsNotice.tsx';
 import { useAppsAtOpening } from './useAppsAtOpening.ts';
 import { useCheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
@@ -67,9 +69,11 @@ export interface PublishMapDialogProps {
 
 interface ConfirmDraft {
   readonly confirmed: boolean;
+  /** What the version was compared with when the member confirmed: no other comparison is. */
+  readonly against: string;
 }
 
-const START: ConfirmDraft = { confirmed: false };
+const START: ConfirmDraft = { confirmed: false, against: '' };
 const startDraft = (): ConfirmDraft => START;
 const changed = (draft: ConfirmDraft) => draft.confirmed;
 
@@ -140,17 +144,23 @@ export function PublishMapDialog({
     },
     reread: onReread,
   });
-  const { confirmed } = form.draft;
   const version = shown?.version ?? null;
   // The publish of it the member sees on the page: another one since answers 409 `stale`.
   const seenAt = version?.publishedAt ?? null;
   // The preview is read from the stored document when this tab did not check it: the member
   // confirms only what they were shown (plan 6.2, T24).
-  const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
+  const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null, subject);
   const checked = loaded.status === 'ready' ? loaded.data : null;
   // What visitors see now, read once here, for the places this publish makes public (T24) and for
   // those it takes from them.
-  const now = useCheckedVersion(map.id, version === null ? null : map.publishedVersionId, null);
+  const now = useCheckedVersion(
+    map.id,
+    version === null ? null : map.publishedVersionId,
+    null,
+    subject,
+  );
+  const against = `${map.publishedVersionId ?? ''} ${now.status}`;
+  const confirmed = form.draft.confirmed && form.draft.against === against;
   const compared = now.status !== 'loading';
   const known = now.status === 'ready' ? now.data : null;
   const { added, renamed, rooms } = useMemo(() => {
@@ -300,9 +310,19 @@ export function PublishMapDialog({
                       ? 'No place becomes public that visitors do not see now'
                       : `${String(added.length)} ${added.length === 1 ? 'place becomes' : 'places become'} public that visitors do not see now`
               }
+              actions={
+                now.status === 'error' ? (
+                  <Button size="sm" icon={RefreshCw} onClick={now.retry}>
+                    Try again
+                  </Button>
+                ) : undefined
+              }
             >
               {now.status === 'error' && (
-                <p>So this cannot say which places are new. Check every place below.</p>
+                <p>
+                  So this cannot say which places are new, nor which rooms keep the old name of a
+                  place that gets another. Check every place below.
+                </p>
               )}
               {now.status === 'ready' && now.data === null && (
                 <p>Nothing of this map is published now.</p>
@@ -332,16 +352,7 @@ export function PublishMapDialog({
               )}
             </Banner>
           )}
-          {rooms.length > 0 && (
-            <Banner tone="warn" title="Rooms that do not follow their places">
-              <ul data-testid="wayfinding-publish-rooms">
-                {rooms.map(({ key, message }) => (
-                  <li key={key}>{message}</li>
-                ))}
-              </ul>
-              <p>To change a room, change it in the map file and import the map again.</p>
-            </Banner>
-          )}
+          <RoomsNotice rooms={rooms} testId="wayfinding-publish-rooms" />
           {checked !== null && checked.preview.reach.length > 0 && (
             <ul className="tx-wf-preview__reach" data-testid="wayfinding-publish-reach">
               {checked.preview.reach.map((reach) => (
@@ -381,7 +392,11 @@ export function PublishMapDialog({
             <p className="tx-muted">Reading what visitors will see…</p>
           )}
           {loaded.status === 'error' && (
-            <ErrorNotice error={loaded.error} title="What visitors will see could not be read" />
+            <ErrorNotice
+              error={loaded.error}
+              title="What visitors will see could not be read"
+              onRetry={loaded.retry}
+            />
           )}
         </section>
         {checked !== null && (
@@ -399,7 +414,7 @@ export function PublishMapDialog({
           <PublishEffects
             mapId={map.id}
             places={checked.preview.places}
-            publishedPlaces={now.status === 'ready' ? (known?.preview.places ?? []) : null}
+            now={now}
             links={links}
             apps={apps}
           />
@@ -411,7 +426,7 @@ export function PublishMapDialog({
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"
           onChange={(next) => {
-            form.edit({ confirmed: next });
+            form.edit({ confirmed: next, against });
           }}
         />
       </form>

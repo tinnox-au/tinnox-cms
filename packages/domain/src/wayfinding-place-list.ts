@@ -168,6 +168,9 @@ const isBlank = (cells: readonly string[]): boolean => cells.every((cell) => cel
 const columnsOf = (header: readonly string[]) =>
   header.map((heading) => COLUMN_OF_HEADING.get(wordKey(heading)));
 
+const TWO_LINES =
+  'A cell of this row holds a line break, which no reference, building, level, room code, name or use has. A quotation mark may have joined two rows: check this row and the ones after it.';
+
 const SEPARATORS: readonly CellSeparator[] = [',', ';', '\t'];
 
 /** The text read with the separator under which its header row names the most columns. */
@@ -192,7 +195,8 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
     message,
   });
   const { maxRows, maxColumns, maxCellLength } = WAYFINDING_PLACE_LIST_LIMITS;
-  const { rows: table, openQuoteRow, headerAt } = readTable(text);
+  const { rows: table, openQuoteRow, twoLineCells, headerAt } = readTable(text);
+  const twoLines = new Set(twoLineCells.map(([row, cell]) => `${row} ${cell}`));
   const header = table[headerAt];
   if (header === undefined) return refuse('The file is empty.');
   if (header.length > maxColumns) {
@@ -239,6 +243,8 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
         cells[column] = value.replace(GUARDED, '');
         if (value.length > maxCellLength) {
           refusal = `Its ${HEADINGS[column]} is over ${maxCellLength} characters long.`;
+        } else if (twoLines.has(`${at} ${place}`)) {
+          refusal = TWO_LINES;
         }
       } else if (place >= header.length && value !== '') {
         refusal =
@@ -457,7 +463,14 @@ export function matchWayfindingPlaceList(
     if (cells.name !== '') {
       const read = nameOfCell(cells.name);
       if (!read.ok) return none('refused', read.message);
-      if (read.name !== place.name) change.name = read.name;
+      if (read.name !== place.name) {
+        const value = numberIn(read.name);
+        if (value !== null && value === numberIn(place.name)) {
+          notes.push(
+            `A spreadsheet may have shortened the name: ${quote(read.name)} and ${quote(place.name)} are the same number, so the map keeps ${quote(place.name)}. Change a name like this with Edit places.`,
+          );
+        } else change.name = read.name;
+      }
     }
     if (cells.use !== '') {
       const kind = KIND_OF_USE.get(wordKey(cells.use));

@@ -542,7 +542,10 @@ const CODE_WORDS: Readonly<Record<ScreenWords['code'], string>> = {
 export function screenDescription(words: ScreenWords): string {
   if (words.directory === null) return `${words.mapName}. The screen cannot show this map.`;
   const { rows, notListed } = words.directory;
-  const more = notListed > 0 ? ` (${String(notListed)} more are on the map)` : '';
+  const more =
+    notListed > 0
+      ? ` (${String(notListed)} more ${notListed === 1 ? 'is' : 'are'} on the map)`
+      : '';
   return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${plural(rows, 'place')}${more} and ${CODE_WORDS[words.code]}.`;
 }
 

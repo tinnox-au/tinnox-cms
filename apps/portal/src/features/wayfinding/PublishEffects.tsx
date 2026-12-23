@@ -4,6 +4,7 @@ import { placeLabel, type PublicPlace } from '../../lib/wayfinding.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { publishEffects } from '../../lib/wayfindingHistory.ts';
 import { Banner } from '../../ui/index.ts';
+import type { CheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
 
 /** How many places the version lacks are named; the rest are counted. */
@@ -13,8 +14,8 @@ export interface PublishEffectsProps {
   readonly mapId: string;
   /** The places visitors would see on the version. */
   readonly places: readonly PublicPlace[];
-  /** The places visitors see now: empty while nothing is published, null while not known. */
-  readonly publishedPlaces: readonly PublicPlace[] | null;
+  /** What visitors see now, as the dialog reads it; ready with null while nothing is published. */
+  readonly now: CheckedVersion;
   readonly links: readonly WayfindingLinkDto[];
   /** The organisation's Wayfinding apps, as the dialog reads them. */
   readonly apps: LoadState<readonly WayfindingAppDto[]>;
@@ -27,17 +28,11 @@ export interface PublishEffectsProps {
  * place that a later one added. The server decides: it refuses the publish for such a link, and
  * the next push for such an app.
  */
-export function PublishEffects({
-  mapId,
-  places,
-  publishedPlaces,
-  links,
-  apps,
-}: PublishEffectsProps) {
+export function PublishEffects({ mapId, places, now, links, apps }: PublishEffectsProps) {
   const effects = publishEffects({
     mapId,
     places,
-    publishedPlaces: publishedPlaces ?? [],
+    publishedPlaces: now.status === 'ready' ? (now.data?.preview.places ?? []) : [],
     links,
     apps: apps.status === 'ready' ? apps.data : [],
   });
@@ -84,7 +79,8 @@ export function PublishEffects({
           stand at a place this version does not show.
         </p>
       )}
-      {publishedPlaces === null && (
+      {now.status === 'loading' && <p className="tx-muted">Reading what visitors see now…</p>}
+      {now.status === 'error' && (
         <p>
           The places visitors see now are not read, so this does not say which of them this version
           lacks.

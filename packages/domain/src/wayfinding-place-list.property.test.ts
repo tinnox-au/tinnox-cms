@@ -80,6 +80,7 @@ function cellByCell(text: string, separator: CellSeparator): DelimitedText {
   };
   const rows: string[][] = [[]];
   let openQuoteRow: number | null = null;
+  const twoLineCells: [number, number][] = [];
   for (;;) {
     const start = at;
     let cell: string;
@@ -95,9 +96,10 @@ function cellByCell(text: string, separator: CellSeparator): DelimitedText {
       cell = body.slice(at).replaceAll('""', '"');
       at = body.length;
     } else cell = take(plain)?.[0] ?? '';
+    if (/[\r\n]/u.test(cell)) twoLineCells.push([rows.length - 1, rows.at(-1)?.length ?? 0]);
     rows.at(-1)?.push(cell.replace(/[\r\n]+/gu, ' ').trim());
     const end = take(next)?.[0];
-    if (end === undefined) return { rows, openQuoteRow };
+    if (end === undefined) return { rows, openQuoteRow, twoLineCells };
     if (end !== separator) rows.push([]);
   }
 }
@@ -125,7 +127,11 @@ describe('delimited text', () => {
           const text = rows
             .map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(separator))
             .join(lineEnd);
-          expect(parseDelimitedText(text, separator)).toEqual({ rows, openQuoteRow: null });
+          expect(parseDelimitedText(text, separator)).toEqual({
+            rows,
+            openQuoteRow: null,
+            twoLineCells: [],
+          });
         },
       ),
     );
