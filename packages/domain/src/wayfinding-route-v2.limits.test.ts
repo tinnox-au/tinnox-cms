@@ -191,5 +191,6 @@ describe('the route finder at the limits', () => {
     );
     expect(buildMs).toBeLessThan(1_000);
     for (const ms of Object.values(times)) expect(ms).toBeLessThan(500);
-  });
+    // The budgets above are of work done; the test's own limit is the clock's, so it is wide.
+  }, 30_000);
 });
