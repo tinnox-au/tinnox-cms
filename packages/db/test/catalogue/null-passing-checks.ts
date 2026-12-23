@@ -370,6 +370,26 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'status is NOT NULL and every other term is an IS NOT NULL test.',
   ),
 
+  'public.play_day.play_day_counted': total(
+    'CHECK ((((first_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((last_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((on_screen_ms > 0) OR ((plays = 0) AND (uncertain_records = 0)))))',
+    ['first_ended_at', 'last_ended_at'],
+    'The two nullable columns are read by IS NOT NULL tests only, and on_screen_ms, plays and uncertain_records are NOT NULL, so no term is NULL.',
+  ),
+  'public.play_day.play_day_one_item': total(
+    'CHECK ((num_nonnulls(media_id, app_id) = 1))',
+    ['app_id', 'media_id'],
+    'num_nonnulls() is never NULL: a total with neither a media item nor an app, or with both, is refused.',
+  ),
+  'public.play_quarter.play_quarter_counted': total(
+    'CHECK ((((first_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((last_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((on_screen_ms > 0) OR ((plays = 0) AND (uncertain_records = 0)))))',
+    ['first_ended_at', 'last_ended_at'],
+    'The two nullable columns are read by IS NOT NULL tests only, and on_screen_ms, plays and uncertain_records are NOT NULL, so no term is NULL.',
+  ),
+  'public.play_quarter.play_quarter_one_item': total(
+    'CHECK ((num_nonnulls(media_id, app_id) = 1))',
+    ['app_id', 'media_id'],
+    'num_nonnulls() is never NULL: a total with neither a media item nor an app, or with both, is refused.',
+  ),
   'public.play_record.play_record_one_item': total(
     'CHECK ((num_nonnulls(media_id, app_id) = 1))',
     ['app_id', 'media_id'],

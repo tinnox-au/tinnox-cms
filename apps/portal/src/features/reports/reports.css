@@ -151,12 +151,23 @@
 }
 
 /*
- * In a phone-narrow table the item's name needs the width: the notes take no share of the card
- * and wrap in the width the figure and the column's header give them.
+ * In a phone-narrow table the item's name needs the width: the notes leave the column for a line
+ * of their own across the row, under it (`narrowRowNote`, ui/DataTable.tsx; styles/table.css).
  */
 @container tx-table (max-width: 479px) {
-  .tx-playback-time {
-    inline-size: auto;
+  .tx-playback-time__apart {
+    display: none;
+  }
+
+  /*
+   * "Time on screen" (the third column) over two lines, so the column is about as wide as a
+   * time, not as its header, and the name gets the rest. 4.5em of text holds "Time on" but not
+   * "on screen", so the header never takes a third line.
+   */
+  .tx-playback-table thead th:nth-child(3) {
+    box-sizing: content-box;
+    min-inline-size: 4.5em;
+    white-space: normal;
   }
 }
 

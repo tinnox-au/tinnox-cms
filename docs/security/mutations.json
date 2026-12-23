@@ -4056,22 +4056,18 @@
     },
     {
       "id": "playback-obscured-counted",
-      "change": "The summary adds time under an emergency message, a slate or on a hidden page into time on screen: a record that was obscured counts as played (decision F). Plays and the obscured figures are left",
-      "edits": [
-        {
-          "file": "apps/api/src/routes/reports.ts",
-          "find": "COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured = 'none'), 0) AS on_screen_ms",
-          "replace": "COALESCE(sum(r.duration_ms), 0) AS on_screen_ms"
-        }
-      ],
+      "change": "The totals add time under an emergency message, a slate or on a hidden page into time on screen, and its records into first and last: a record that was obscured counts as played (decision F) in play_quarter, which the summary of one local day is added up from. First and last go with it because play_quarter_counted would refuse the row otherwise. Plays, the obscured figures and play_day, which holds the same split for whole UTC days, are left",
+      "function": "sec.play_totals_add()",
+      "find": "date_bin('15 minutes', s.ended_at, timestamptz '1970-01-01 00:00:00+00'),\n         s.media_id, s.app_id,\n         COALESCE(sum(s.plays) FILTER (WHERE s.obscured = 'none'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'none'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'emergency'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'slate'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'hidden'), 0),\n         min(s.ended_at) FILTER (WHERE s.obscured = 'none'),\n         max(s.ended_at) FILTER (WHERE s.obscured = 'none'),",
+      "replace": "date_bin('15 minutes', s.ended_at, timestamptz '1970-01-01 00:00:00+00'),\n         s.media_id, s.app_id,\n         COALESCE(sum(s.plays) FILTER (WHERE s.obscured = 'none'), 0),\n         COALESCE(sum(s.duration_ms), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'emergency'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'slate'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'hidden'), 0),\n         min(s.ended_at),\n         max(s.ended_at),",
       "tests": [
         {
           "file": "apps/api/test/playback-report.integration.test.ts",
           "title": "[B22] keeps obscured time apart and out of the totals, and counts records whose time is uncertain"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "ee6b051c9b7c9e9e19b79edf8bd3710e175bd6763e03e3e9350d966876a960b7"
+      "failedOn": "2026-12-23",
+      "digest": "6a45413af5856e277fd2f3d493f85c3f6090c607b1cd078282258d0c306f7ec1"
     },
     {
       "id": "playback-cap-before-order",
