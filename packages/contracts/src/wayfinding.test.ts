@@ -1,5 +1,5 @@
 /** Contract tests for the normalised wayfinding map (an invented site around 135.0, -30.0). */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ABSOLUTE,
   countWayfindingVertices,
@@ -268,6 +268,32 @@ describe('the normalised map', () => {
         issues?.map((issue) => issue.code),
         JSON.stringify(name),
       ).toEqual(['too_small']);
+    }
+  });
+
+  it('refuses a place name over the limit by its length alone, and never normalises it', () => {
+    // NFKC turns one U+FDFA into 18 characters: megabytes of them in one name of a hostile file
+    // became hundreds of megabytes before the name was refused, when the visible-character rule
+    // was asked of a name already too long.
+    const normalise = vi.spyOn(String.prototype, 'normalize');
+    try {
+      const over = WAYFINDING_LIMITS.maxNameLength + 1;
+      for (const name of ['\ufdfa'.repeat(over), '\u200b'.repeat(over)]) {
+        const issues = WayfindingPlaceSchema.safeParse(place(name, [135, -30])).error?.issues;
+        expect(
+          issues?.map((issue) => issue.code),
+          JSON.stringify(name.slice(0, 2)),
+        ).toEqual(['too_big']);
+      }
+      expect(normalise).not.toHaveBeenCalled();
+      // At the limit the rule is asked as before.
+      const invisible = '\u200b'.repeat(WAYFINDING_LIMITS.maxNameLength);
+      const issues = WayfindingPlaceSchema.safeParse(place(invisible, [135, -30])).error?.issues;
+      expect(issues?.map((issue) => issue.message)).toEqual([
+        'place name must contain a visible character',
+      ]);
+    } finally {
+      normalise.mockRestore();
     }
   });
 
