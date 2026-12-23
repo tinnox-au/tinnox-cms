@@ -379,7 +379,7 @@ Wayfinding is part of the CMS, not a second system. Through phase 5 it adds no s
 
 ### 7.2 Threats
 
-Numbers continue the threat model. The licence's threat took T23 first (2026-12-17), so these are T24 to T31, one above the numbers this table had until 2026-12-20, which the dated records of section 14 and the comments of migration 0027 (never edited once merged) still carry: their T23 is T24 here, and so on up to their T30, which is T31. Registered in `docs/security/threat-model.md` by step 2.7 (T24 to T30; T31 when phase 4 is built), with control B27 in the control matrix and residuals in `docs/security/controls.json`.
+Numbers continue the threat model. The licence's threat took T23 first (2026-12-17), so these are T24 to T31, one above the numbers this table had until 2026-12-20, which the dated records of section 14 and the comments of migration 0027 (never edited once merged) still carry: their T23 is T24 here, and so on up to their T30, which is T31. Registered in `docs/security/threat-model.md` by step 2.7 (T24 to T30; T31 when phase 4 is built), with control B27 in the control matrix and residuals in `docs/security/controls.json`. T31 was registered by step 4.7 with control B29 (section 14.40); its row below is the proposal, and `docs/security/threat-model.md` section 27 says what is built.
 
 | # | Threat | STRIDE | Mitigation (proposed) | Residual |
 |---|---|---|---|---|
@@ -1569,3 +1569,49 @@ Line 20 of the kiosk's escape list asks whether the page's visibility or its foc
 **Nothing of a session is in it, with one thing to look at.** The two-run test (S4) compares these reports too, and fails when a fact is made to follow a session. Its presses are made events, which move no focus. If a real first touch gives the page the focus on the device, `player_page` is logged within ten seconds of that touch, once for each start of the browser. It stays in the device's own journal and memory and is sent nowhere. Line 20 shows whether this happens; if it does, `focused` must go, or be read otherwise, before a pilot.
 
 **Not verified.** Nothing ran on a device: whether either fact changes there is what line 20 will tell. No migration, grant, residual, allow-list entry, shortcut or dependency.
+
+### 14.40 Phase 4, step 4.7: the kiosk as a whole, and threat T31 (2026-12-23)
+
+The parts of steps 4.2, 4.3, 4.4 and the first half of 4.6 (pull requests 289 to 293) in one tree for the first time, with a journey through all of them, threat T31, control B29 and the residuals for Michael. **It must not merge before release 0.11.0 has been built, and after 289 to 293.** Section 14.38 is unused; 14.39 is in pull request 294.
+
+**Where the parts meet.**
+
+| Meeting | Result |
+|---|---|
+| The setting the portal writes, the push's item, what the player reads | They agree: one schema. The journey types a panel of 32 inches and 30 seconds in the form, and the player's stored item has 813 mm and 30 |
+| The form's words about panel sizes and the drawing's fit rule | They agree at every tenth of an inch from 15.6 to 118, both ways up, at 1920 and at 3840 pixels. No test tied the form's numbers to the rule; `apps/portal/src/lib/wayfindingApps.test.ts` does now |
+| The engine's view and the drawing | They agree. The code on the glass, read from the screen's pixels, is the code of exactly the expected address |
+| The image's `touch-1`, the supervisor's answer, the page | They agree: one name, one constant, and a yes is `true` alone. The field build of the touch image does not list it, so no kiosk at a site takes a touch before step 4.6 is finished |
+| Test counts | 290 and 292 both changed a test of the page's image features; 293 had put it right. The floors here are the combined tree's |
+| Sentences the merge made untrue | Two, put right here: the header of `tests/e2e/28-wayfinding-screen.spec.ts` (a player without the session), and section 21.2 of the image's README (no page asks yet) |
+
+No fault in the product was found where the parts meet.
+
+**The journey** (seam S8, `tests/e2e/29-wayfinding-kiosk.spec.ts`), touch emulated in Chromium: an Editor switches touch on in the app and pushes; the screen invites; a visitor types a room's code, picks the place and avoids steps; the code opens the same route, step-free, on an emulated phone, whose one request carries the link's token alone; "Done" clears, and the idle time clears once more. Then the typed letters, the place's reference and its name are in no request of the player, its last play records included, in no more rows of the database than before the visit, and not on the screen's page. **It does not prove** a finger, a panel, the device's Chromium or compositor, reading the code with a camera, or the device's own log.
+
+**Control B29**, in seven parts, each title under a mutation that failed it on 23 December 2026: what a session leaves (B29.1, B29.2), ways out (B29.3), where touch is on (B29.4), the code's address (B29.5), the push beside a web page (B29.6), floods and faults (B29.7). `docs/security/threat-model.md` section 27 has every path of the note's section 8.5 with its part, and what waits for a panel.
+
+**Residuals for Michael.** None is accepted and none is in `controls.json`. Numbers 1 to 10 are the note's section 8.14, against what was built; 11 is K11; 12 to 14 are what the build added.
+
+| # | What stays | In practice | Recommendation |
+|---|---|---|---|
+| 1 | A gesture or a screen of Chromium or its window manager that nobody found | Someone gets the map off the screen, or a menu of the browser on it. The touch image can open no address but the player's own, so they reach no website | **Decide after the panel test (4.5).** Accept what is left then: no test can show that no such gesture exists |
+| 2 | A route can be read by others, and stays after a visitor who leaves without "Done": 80 seconds as set, 200 at the longest setting. False touches, such as water on the glass, can hold it for up to ten minutes more | The next person sees that somebody looked for a clinic or a prayer room, not who | **Accept.** Advise sites with sensitive places to keep 60 seconds or less |
+| 3 | A page that is not the player's stays on the screen until something restarts the browser: Chromium's crash page about a minute, its error page up to about three. **Another tab or window: until 03:30 the next morning**, because the restart for it is not on (pull request 294 holds it, switched off). Even when it is on, a page already covered when the supervisor itself restarts is not noticed | A kiosk that shows the wrong thing for most of a day, until staff restart it. Nothing leaks | **Do not accept as it is.** Make "the restart is on" a condition of the first kiosk at a site; then accept about 25 seconds and the rare case |
+| 4 | A mouse or a touchpad plugged into the device works as a finger | Somebody who reaches the ports can use the map, as anyone at the glass can. Wheel and other buttons do nothing | **Accept** |
+| 5 | The ports, the memory card, the power and the start-up program are open to whoever opens the enclosure | They can switch it off, take the card, or start other software | **Accept, on the condition** that the installation guide asks for a locked enclosure with no reachable port. You have already said that this phase is about a visitor at the panel, not someone opening the enclosure |
+| 6 | A name on the customer's own map can mislead ("Screen locked. Scan here") | It shows only where names show, never as a button or as the kiosk's own message. Only a member who may publish that map can write it | **Accept** |
+| 7 | Nobody has yet seen on a device that Chromium obeys the policy file that blocks other addresses, downloads, printing and developer tools | If it does not, several rows of the threat's table have one layer less | **Do not accept.** The panel test reads it off the device in minutes; decide on the result |
+| 8 | A fault during a visit sends one fixed error line, at most once an hour, with the time | The portal can tell that somebody was using that kiosk then, and nothing of what they looked for | **Accept.** Without it a faulty kiosk is never noticed |
+| 9 | A kiosk that was removed in the portal and shows a pairing code can be claimed by another TINNOX customer who reads the code | It takes someone with a mouse at the ports, or present while a technician pairs it. They could then show their content on that screen. It never happens to a screen that is still paired | **Accept,** with a line in the installation guide: pair with nobody watching |
+| 10 | A broken panel that keeps pressing real buttons holds a visit open | The kiosk is useless until the panel is replaced; at most ten presses a second, so the device keeps working | **Accept** |
+| 11 | **K11: no speech.** A visitor who is blind cannot use the kiosk, and nothing tells them that a code is there. The warning before it clears is by sight alone | They need the link beforehand, from the customer's website or a message. The kiosk does not meet the standard AS EN 301 549 on this, and a transport or government buyer may refuse it for that | **You decided this on 23 December: leave speech out and tell buyers.** What is owed is **a lawyer's check**, under the Disability Discrimination Act, before the first kiosk is sold; no lawyer has seen it. The portal's touch setting already says it |
+| 12 | In a Chrome tab on a touch computer the map takes touches with none of the device's lockdown around it | Anyone can leave the map for the whole browser and the computer | **Accept for trials and demonstrations only,** and say in the installation guide that a public kiosk is TINNOX's Linux player with the touch image |
+| 13 | The device's own log can show the first touch after each start of the browser, because the page gets the focus then (seen in a container by the work of pull request 294; not on a device). It is sent nowhere and is lost with the log | Someone with TINNOX's key to a test device could tell when that touch was, once a day, and nothing else. A field device has no such login | **Do not accept: remove it.** If the panel test confirms that visibility is the signal to use, take `focused` out of the report and the log before the pilot, as section 14.37 already asks |
+| 14 | Where Chromium writes a crash dump on the image is not known. It would hold the page's memory, a visit's included | Believed to be in memory and gone at the next start, and never sent | **Do not accept yet.** Step 4.6 looks, as the note's section 8.10 says; it costs one look during the panel test |
+
+**The privacy draft** (`docs/wayfinding-privacy-draft.md`) has the kiosk's paragraph and what each sentence rests on. It says two things the note's proposal left out: how long the screen keeps a visit whose visitor walked away, and that the code also holds the choice to avoid steps, which can say something about a person. It stays a draft until a lawyer has read it.
+
+@@REVIEW@@
+
+**Not verified.** Nothing ran on a device, on the image's Chromium and compositor, or under a finger: steps 4.5 and 4.8. No migration, grant, residual in the register, allow-list entry, shortcut or dependency.

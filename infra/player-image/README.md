@@ -1620,7 +1620,7 @@ Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md
 
 ### 21.2 How the page learns it
 
-**This is the supervisor's half.** The page that asks, and takes touches only on a yes, is step 4.2's; until it is in, no page takes a touch on any image.
+**This is the supervisor's half.** The page asks at every turn of a map with touch on, and takes touches only on a yes (`docs/wayfinding-plan.md` section 14.36).
 
 `GET` of the supervisor's web status (`WebStatusResponseSchema`, `packages/player-state/src/web-routes.ts`) says for each feature the page asks about whether the image has it, and `touch-1` is one of them (`TOUCH_IMAGE_FEATURE`). The supervisor reads `/opt/tinnox/image-features`, as for the web features (19.12, 20.8). The release tool knows the name as one only an image lists (`imageOnly`): a release that said it needs `touch-1` would be skipped by every ordinary device, so the tool refuses it.
 

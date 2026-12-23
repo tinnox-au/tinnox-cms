@@ -512,11 +512,11 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     const m = await mount([restOf(), routeOf()]);
     const drawn = [...m.host.querySelectorAll('path')].map((el) => el.getAttribute('d'));
     expect(drawn).toContain(qrPath(ROUTE_LINK).d);
+    expect(written(m)).not.toContain('example.test');
     m.drawing.update(routeOf({ code: null }));
     const after = [...m.host.querySelectorAll('path')].map((el) => el.getAttribute('d'));
     expect(after).not.toContain(qrPath(ROUTE_LINK).d);
     expect(has(m, 'code-words')).toBe(false);
-    expect(written(m)).not.toContain('example.test');
   });
 });
 

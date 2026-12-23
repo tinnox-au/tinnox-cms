@@ -578,6 +578,64 @@
       "proof": "test"
     },
     {
+      "id": "B29.1",
+      "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines, none of which holds what was typed or chosen, and lint keeps the modules of a session from every transport, store and log",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.2",
+      "title": "Touch kiosk, nothing is left: \"Done\", the time running out and every ending from outside give the one resting state, and the drawing then holds no element, text or attribute of the session",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.3",
+      "title": "Touch kiosk, no way out of the page: no source makes a link, a field, a dialog or a navigation but the framed web page and the one reload, a map's names stay text, the browser's gestures are cancelled, and the button that brings up a pairing code takes no touch on a touch image",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.4",
+      "title": "Touch kiosk, on only where it may be: the map plays alone, its controls fit within reach, and the device's image lists touch-1; no answer, an unclear one or an older supervisor is never a yes",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.5",
+      "title": "Touch kiosk, the code's address: the pushed link, the start, the destination and at most the step-free choice as the visitor set it, nothing when one is not of its form, and written nowhere in the page",
+      "threats": [
+        "T27",
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.6",
+      "title": "Touch kiosk, the push: a map with touch on and a web page are refused together in a playlist, across a schedule and across a layout, in a sentence that names neither",
+      "threats": [
+        "T22",
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.7",
+      "title": "Touch kiosk, floods and faults: actions and routes faster than a person's are dropped, and a fault ends the session and is reported with nothing of what was thrown",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],

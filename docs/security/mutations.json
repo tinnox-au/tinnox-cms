@@ -6738,7 +6738,9 @@
           "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
           "title": "[B28.5][B29.3] writes a name that is %s as text, in an element of its own"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "92971a3d00c8a2c00f2d053f86d844648eeb46c6f8271eeef61c58b49ade39c9"
     },
     {
       "id": "map-name-not-isolated",
@@ -6822,7 +6824,9 @@
           "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
           "title": "[B29.1] nothing of a session leaves the %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6af9cd71b1403074d6a37836ba9ec4e1db215c2abeb7417ea2a0f5e676cbc8f3"
     },
     {
       "id": "kiosk-session-kept-in-page",
@@ -6839,7 +6843,9 @@
           "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
           "title": "[B29.1] nothing of a session leaves the %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bb19e872bf244300d26d5d06a7290d2e2e19e8509735c35b1d57b19bbc0c7bcb"
     },
     {
       "id": "kiosk-modules-unlinted",
@@ -6861,7 +6867,9 @@
           "file": "scripts/lib/kiosk-session-lint.test.ts",
           "title": "[B29.1] the modules of a touch session"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8b607b824608d8267975736ee9b41299a4cf92db45019497debc36ae6950ed0f"
     },
     {
       "id": "kiosk-done-keeps-session",
@@ -6878,7 +6886,9 @@
           "file": "packages/domain/src/wayfinding-kiosk.test.ts",
           "title": "[B29.2] every ending"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1938aad20a189dbd0097e7cf0be18c27c303f0f483a626938c1844e213a8a776"
     },
     {
       "id": "kiosk-idle-never-ends",
@@ -6899,7 +6909,9 @@
           "file": "packages/domain/src/wayfinding-kiosk.test.ts",
           "title": "[B29.2] asks at the idle time, counts 20 seconds down, and rests"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "c2b6937c519ea2bfa8f9ea6673f28d31008041675eee65ddd7c57e8f7f6547a6"
     },
     {
       "id": "kiosk-message-keeps-session",
@@ -6916,7 +6928,9 @@
           "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
           "title": "[B29.2] drops every session at once, and lets none begin while a message holds them"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "b6294f0cb2546be4c7ffc9e7a0231f45b5c8524cc5e39f4b179aed29d706bf1d"
     },
     {
       "id": "kiosk-drawing-left-hidden",
@@ -6933,7 +6947,9 @@
           "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
           "title": "[B29.2] leaves no element, text or attribute of a session behind"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "410d6f47107f7759ebb405730e638a4c01b8db6166aeba4c8eb744e340216d0e"
     },
     {
       "id": "kiosk-link-in-page",
@@ -6954,7 +6970,9 @@
           "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
           "title": "[B29.3] %s: nothing to use but buttons"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6b805115aa263044c890de6d7a474cc175e55b33e515c91947eaffb2d2c9cf9b"
     },
     {
       "id": "kiosk-gestures-allowed",
@@ -6975,7 +6993,9 @@
           "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
           "title": "[B29.3] change nothing on the device’s %s screen"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a12f5d9d4a6d3f23b8bcbf649e37e78b53db5818e9fa0c361040102835912e9c"
     },
     {
       "id": "player-reset-by-touch",
@@ -6992,7 +7012,9 @@
           "file": "apps/player-web/src/ui/screens.browser.test.ts",
           "title": "[B29.3] takes a mouse and nothing else on a touch image, and still asks twice (K10)"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8b96f2926c5218a0e3f74b11ad5b427dc19d86fbdabdfb3a1b8514e88e00a208"
     },
     {
       "id": "touch-image-unasked",
@@ -7009,7 +7031,9 @@
           "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
           "title": "[B29.4] that answers %s takes no touch"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "44c2c09157d0efa5f5e527c5f9f44fc0d835e7ca0a6790fdafa1872bdfc81ada"
     },
     {
       "id": "touch-beside-other-content",
@@ -7026,7 +7050,9 @@
           "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
           "title": "[B29.4] a touch does nothing when %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a28dbd5dd437c2b904a1ee1cc97efbeda50e3594da58f759d80562f369441643"
     },
     {
       "id": "touch-out-of-reach",
@@ -7043,7 +7069,9 @@
           "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
           "title": "[B29.4] a touch does nothing when %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ada54b8f44c58c978c4d8118ca6dc4aa78fee7b2a841b1c6aae5f9cdf8f42455"
     },
     {
       "id": "touch-answer-assumed",
@@ -7069,7 +7097,9 @@
           "file": "apps/player-web/src/platform/device-web.test.ts",
           "title": "[B29.4] is a no from a supervisor older than the page, which does not name it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "fbf33d6228928ed0d197a6689553b4412db9ef1e14db85e3d5b28966a85ddde0"
     },
     {
       "id": "touch-image-list-ignored",
@@ -7086,7 +7116,9 @@
           "file": "apps/player-supervisor/src/web/assemble.test.ts",
           "title": "[B29.4] is false on an image without the name, with a later version of it, or with no list"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1f63b3d9dd4f8084d9f582cb6f84ce2e03533325e4c957b50869ed5e95842511"
     },
     {
       "id": "kiosk-code-place-unjudged",
@@ -7103,7 +7135,9 @@
           "file": "packages/domain/src/wayfinding-kiosk.test.ts",
           "title": "[B29.5] is null for %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4f2a9b08b92a64a998440e5e386252ae845c9a96164eb567668ade1f1b0b0243"
     },
     {
       "id": "kiosk-code-link-unjudged",
@@ -7120,7 +7154,9 @@
           "file": "packages/domain/src/wayfinding-kiosk.test.ts",
           "title": "[B29.5] is null for %s"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "e949b7126deb4be42fca8dceb4e8a621d87ecd584bb6289f462c904dbf462496"
     },
     {
       "id": "kiosk-code-carries-more",
@@ -7141,7 +7177,9 @@
           "file": "packages/domain/src/wayfinding-kiosk.property.test.ts",
           "title": "[B29.5] never faults, always has a view of its schema, and says only the one form of address"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "b4d8e7a9087c0dd0cb5b53e54c4658fa0c29490c2661fcdda1fb5ef7abf63711"
     },
     {
       "id": "kiosk-code-loses-step-free",
@@ -7158,7 +7196,9 @@
           "file": "packages/domain/src/wayfinding-kiosk.test.ts",
           "title": "[B29.5] avoids steps and back, from the start each time, the code with it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "0d5319b3fd4855424ddbd028cb84de33ef161da3c5b27dc6f0e0d4b6b05beb1f"
     },
     {
       "id": "kiosk-code-address-written",
@@ -7247,7 +7287,9 @@
           "file": "apps/player-web/src/core/kiosk.test.ts",
           "title": "[B29.7] works out at most one route in half a second"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4eab439bdd58d7ed015ca47e2732a54d8e272a65ee2ec086ddcb0bc811a31cf3"
     },
     {
       "id": "kiosk-fault-told-with-error",
@@ -7277,7 +7319,9 @@
           "file": "packages/domain/src/wayfinding-kiosk.test.ts",
           "title": "[B29.7] ends the session and is told with nothing of what it was"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "447fe9fc0fcb8a1cd77ce6be85cc0d4291f954d34e1d8237452ef49492ebb4b4"
     },
     {
       "id": "kiosk-fault-keeps-session",
@@ -7294,7 +7338,9 @@
           "file": "apps/player-web/src/core/kiosk.test.ts",
           "title": "[B29.7] in the drawing rests, whether it throws or says so"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "29dff13a860e032364a98ad1f28c80da69eb2074a7394bf69752fc1d3f53f813"
     }
   ]
 }
