@@ -7407,11 +7407,32 @@
       "tests": [
         {
           "file": "apps/player-web/src/page-surface.test.ts",
-          "title": "[B29.1] no module of a visitor’s session makes an element that loads an address"
+          "title": "[B29.1] no module of a visitor’s session names an element or a property that loads an address"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
       "failedOn": "2026-12-23",
       "digest": "76bd2571b912b6d29514a92b4c4e7cf72aa8b4f69fec3719cdbaf3ea52d27c23"
+    },
+    {
+      "id": "kiosk-style-carries-letters",
+      "change": "The kiosk's drawing gives the box of typed letters a style whose picture's address holds them, by a form the source scan does not name",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "    box.dataset['kiosk'] = 'typed';",
+          "replace": "    box.dataset['kiosk'] = 'typed';\n    box.style.setProperty('background-image', `image-set(\"/x?${find.typed}\" 1x)`);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ]
     },
     {
       "id": "kiosk-driver-imports-unlinted",

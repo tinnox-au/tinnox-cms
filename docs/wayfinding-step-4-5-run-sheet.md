@@ -34,7 +34,7 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 | | For |
 | --- | --- |
 | The Pi 5, its power supply, a 64 GB card or larger | Both |
-| The touch panel, its HDMI and USB cables. Any other touch panels, monitors and televisions at hand, for the sizes | Both |
+| The touch panel, of 1920 × 1080 pixels or more (at 1280 × 720 in landscape, 26.4 to 28.0 inches takes no touch), its HDMI and USB cables. Any other touch panels, monitors and televisions at hand, for the sizes | Both |
 | The Mac with this repository and Docker, on the same network as the Pi | Both |
 | A tape measure, a phone camera | Both |
 | A glove, a pen, a cloth, some water | A |

@@ -13,7 +13,7 @@ Date: 2026-12-23. Card: CMS-118. For the person who mounts the kiosk, and for wh
 - **A plain USB mouse with a cable.** You need it only to pair the kiosk again (section 6). Leave one with whoever looks after the site.
 - Someone who can sign in to the portal and pair a screen.
 
-**The panel's size.** The panel is 16:9. The smallest supported is **15.6 inches upright** (portrait) or **21.5 inches in landscape**. A 15.6 inch panel in landscape is not supported.
+**The panel's size.** The panel is 16:9. The smallest supported is **15.6 inches upright** (portrait) or **21.5 inches in landscape**. A 15.6 inch panel in landscape is not supported. Take one of 1920 × 1080 pixels or more: at 1280 × 720 in landscape, 26.4 to 28.0 inches takes no touch.
 
 ## 2. The height
 
@@ -64,7 +64,7 @@ The software keeps a visitor at the glass inside the map. **It does not protect 
 4. **An upright panel only:** in the portal, on the screen's **Canvas** tab, make the canvas taller than it is wide (1080 × 1920 on a panel of 1920 × 1080) and set **Rotation** to "90° clockwise" or "90° counter-clockwise". Then push the content: the change reaches the screen only with a push. If the map stands on its head, choose the other one and push again.
 5. In the portal, the Wayfinding app needs touch switched on and **the panel's size**: measure the picture from corner to corner, without the frame. A wrong size makes everything too small or too large.
 6. The map must be alone on the screen, or alone in a zone at the bottom of it. Anywhere else it takes no touch.
-7. Touch the map. If nothing happens, check the USB cable first, then steps 5 and 6. If the map answers somewhere else than under your finger, stop: this panel needs work by TINNOX.
+7. The map must say **"Touch to find your way"**. Touch it: the search opens. If the words are missing or nothing happens, check the USB cable first, then steps 5 and 6. If the map answers somewhere else than under your finger, stop: this panel needs work by TINNOX.
 
 **Then check, and write down:**
 
@@ -78,6 +78,7 @@ The software keeps a visitor at the glass inside the map. **It does not protect 
 | 6 | Walk away without pressing "Done" | With the idle time at 60 seconds: a warning after 60 seconds, the first screen again after 80 |
 | 7 | "You are here", and the direction of the map | Right for a person who stands in front |
 | 8 | The enclosure | Locked, nothing in reach, no mouse left inside |
+| 9 | "Touch to find your way" shows on the map, and one touch opens the search | Both. **Nobody is told when a kiosk takes no touch:** the portal does not say it, and the map goes on showing. Check it again after any change of panel, card or content |
 
 ## 6. Pairing it again
 

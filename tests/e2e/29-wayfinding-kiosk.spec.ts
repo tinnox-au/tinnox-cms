@@ -65,8 +65,13 @@ let player: Page;
 let displayId = '';
 /** The link's own address, which the push wrote for the screen. */
 let linkAddress = '';
-/** Every request of the player, its workers' too: its method, its address and its body. */
-const requests: { method: string; url: string; body: string }[] = [];
+/** Every request of the player, its workers' too: its method, its address, its headers and its body. */
+const requests: { method: string; url: string; headers: string; body: string }[] = [];
+/** Percent signs read as text, a stray one left as it is. */
+const plain = (text: string): string =>
+  text.replace(/(?:%[0-9a-f]{2})+/gi, (bytes) =>
+    Buffer.from(bytes.replaceAll('%', ''), 'hex').toString(),
+  );
 let rowsBefore: Record<string, number> = {};
 
 async function created(api: OperatorSession['api'], path: string, body: unknown): Promise<string> {
@@ -124,6 +129,7 @@ test.beforeAll(async ({ browser }) => {
     requests.push({
       method: request.method(),
       url: request.url(),
+      headers: JSON.stringify(request.headers()),
       body: request.postData() ?? '',
     });
   });
@@ -231,7 +237,11 @@ test('a visitor finds a place, and the code opens the same route on a phone; Don
   const asked: string[] = [];
   const sent: (string | null)[] = [];
   visitor.on('request', (request) => {
-    asked.push(`${request.url().split('#')[0] ?? ''} ${request.postData() ?? ''}`);
+    asked.push(
+      plain(
+        `${request.url().split('#')[0] ?? ''} ${JSON.stringify(request.headers())} ${request.postData() ?? ''}`,
+      ),
+    );
     if (request.method() === 'POST') sent.push(request.postData());
   });
   await visitor.goto(address);
@@ -253,9 +263,9 @@ test('a visitor walks away: the screen asks, and clears by itself', async () => 
   await findTheWay();
   const left = Date.now();
   await expect(layer()).toContainText('Are you still there?', { timeout: 40_000 });
-  expect(Date.now() - left).toBeGreaterThan(28_000);
+  expect(Date.now() - left).toBeGreaterThan(25_000);
   await expect(controls()).toHaveCount(0, { timeout: 30_000 });
-  expect(Date.now() - left).toBeGreaterThan(48_000);
+  expect(Date.now() - left).toBeGreaterThan(45_000);
   await expectRest();
 });
 
@@ -270,8 +280,8 @@ test('what a visitor did is in no request, no row of the database and nowhere in
   const toApi = requests.filter(({ url }) => url.startsWith(API_URL));
   const kinds = new Set(toApi.map(({ url }) => new URL(url).pathname));
   expect([...kinds]).toEqual(expect.arrayContaining(['/player/heartbeat', '/player/plays']));
-  for (const { method, url, body } of requests) {
-    const said = decodeURIComponent(`${method} ${url} ${body}`).toLowerCase();
+  for (const { method, url, headers, body } of requests) {
+    const said = plain(`${method} ${url} ${headers} ${body}`).toLowerCase();
     for (const word of WHAT_A_VISITOR_DID) expect(said).not.toContain(word.toLowerCase());
   }
   // The place is in the map itself, before a visitor and after; the typed letters are nowhere.

@@ -101,8 +101,9 @@ function found(text: string): string[] {
 }
 
 /**
- * What fetches an address by being made or set, on the page or off it. A lint rule on globals
- * does not see it, and neither does the two-run test, which records calls and not loads.
+ * The common names of what fetches an address by being made or set, on the page or off it, which a
+ * lint rule on globals does not see. Not all of them (`image-set()`, a table's `background`): the
+ * two-run test (kiosk-two-runs.browser.test.ts) sees any load that happens while it runs.
  */
 const LOADS =
   /(?<!role: )(['"`])(img|image|feimage|picture|source|video|audio|track|script|link|src|srcset|poster)\1|\.(src|srcset|poster)\b|url\(|\bnew Image\b/gi;
@@ -132,7 +133,7 @@ describe('what the page is made of (docs/wayfinding-kiosk-design.md 8.4)', () =>
     ]);
   });
 
-  it('[B29.1] no module of a visitor’s session makes an element that loads an address', () => {
+  it('[B29.1] no module of a visitor’s session names an element or a property that loads an address', () => {
     const read: string[] = [];
     const hits: string[] = [];
     for (const [name, root] of Object.entries(ROOTS)) {

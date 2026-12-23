@@ -579,7 +579,7 @@
     },
     {
       "id": "B29.1",
-      "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines, none of which holds what was typed or chosen, lint keeps the modules of a session from the transports, stores and logs it can name, and a source scan keeps them from an element that would load an address",
+      "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines and the browser loads the same addresses, none of which holds what was typed or chosen; lint and a source scan keep the modules of a session from the transports, stores, logs and loading elements they name",
       "threats": [
         "T31"
       ],
