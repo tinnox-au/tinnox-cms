@@ -1,0 +1,82 @@
+// Rows of cells from the text of a spreadsheet: what it puts on the clipboard (tab-separated) or
+// saves as a CSV file (commas; semicolons in some regions). Used by the Directory app's paste and
+// import and by the place list of a wayfinding map. It judges nothing: a caller holds the size of
+// the text before it calls, and decides what a cell may say.
+
+export type CellSeparator = '\t' | ',' | ';';
+
+export interface DelimitedText {
+  /**
+   * Every row of the text, blank ones too, so that a row's place in the list is its row number
+   * in the spreadsheet less one. A text that ends in a line break has a blank row after it.
+   */
+  readonly rows: string[][];
+  /**
+   * The row where a quote opened that nothing closed, by its place in `rows`, or null. Everything
+   * after that quote is in one cell.
+   */
+  readonly openQuoteRow: number | null;
+}
+
+const BYTE_ORDER_MARK = '\uFEFF';
+
+/**
+ * Reads `text`: double-quoted cells with `""` for a quote, line breaks inside quotes, CRLF, LF or
+ * CR between rows. A cell is quoted only when its quotes hold all of it (`"A" Block` is plain
+ * text). Cells are trimmed, and a line break inside one becomes a space, since a cell is one
+ * line. One pass, in time that grows with the length of the text and no faster.
+ */
+export function parseDelimitedText(text: string, separator: CellSeparator): DelimitedText {
+  const body = text.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let fieldStart = 0;
+  let quoted = false;
+  let atFieldStart = true;
+  const endCell = (next: number) => {
+    // Only the line breaks: `\s*[\r\n]+\s*` backtracks quadratically on a long run of spaces.
+    row.push(cell.replace(/[\r\n]+/gu, ' ').trim());
+    cell = '';
+    fieldStart = next;
+    atFieldStart = true;
+  };
+  /** Whether only spaces lie between `index` and the end of the field. */
+  const endsField = (index: number) => {
+    let next = index;
+    while (body.charAt(next) === ' ') next += 1;
+    const char = body.charAt(next);
+    return char === '' || char === separator || char === '\n' || char === '\r';
+  };
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body.charAt(index);
+    if (quoted) {
+      if (char !== '"') cell += char;
+      else if (body.charAt(index + 1) === '"') {
+        cell += '"';
+        index += 1;
+      } else {
+        quoted = false;
+        // The quotes do not hold the whole field (`"A" Block`), so it is plain text.
+        if (!endsField(index + 1)) cell = body.slice(fieldStart, index + 1);
+      }
+    } else if (char === '"' && atFieldStart) {
+      quoted = true;
+      atFieldStart = false;
+    } else if (char === separator) endCell(index + 1);
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && body.charAt(index + 1) === '\n') index += 1;
+      endCell(index + 1);
+      rows.push(row);
+      row = [];
+    } else {
+      cell += char;
+      // Spaces before an opening quote (`1, "Smith, Jones"`) still let it open the field.
+      if (char.trim() !== '') atFieldStart = false;
+    }
+  }
+  const openQuoteRow = quoted ? rows.length : null;
+  endCell(body.length);
+  rows.push(row);
+  return { rows, openQuoteRow };
+}

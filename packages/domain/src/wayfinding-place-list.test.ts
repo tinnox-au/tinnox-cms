@@ -1,0 +1,291 @@
+import { describe, expect, it } from 'vitest';
+import { WAYFINDING_V2_PLACE_KINDS } from '@tinnox/contracts';
+import {
+  matchWayfindingPlaceList,
+  readWayfindingPlaceList,
+  WAYFINDING_PLACE_LIST_LIMITS,
+  writeWayfindingPlaceList,
+} from './wayfinding-place-list.ts';
+import { levelV2, box, placeV2, wayfindingV2Fixture } from './wayfinding-v2.test-support.ts';
+
+/** The rows of a list that reads, as [row number, cells that say something]. */
+function read(text: string) {
+  const list = readWayfindingPlaceList(text);
+  if (!list.ok) throw new Error(`refused: ${list.message}`);
+  return list.rows.map(({ row, cells }) => [
+    row,
+    Object.fromEntries(Object.entries(cells).filter(([, cell]) => cell !== '')),
+  ]);
+}
+
+/** What a list does to the fixture map, or to `map`. */
+function match(text: string, map = wayfindingV2Fixture()) {
+  const list = readWayfindingPlaceList(text);
+  if (!list.ok) throw new Error(`refused: ${list.message}`);
+  return matchWayfindingPlaceList(map, list.rows);
+}
+
+describe('reading a place list', () => {
+  it.each([
+    ['commas', 'Room code,Name\r\n1.01,Tutorial Room\r\n'],
+    ['semicolons, as Excel saves in some regions', 'Room code;Name\n1.01;Tutorial Room'],
+    ['tabs', 'Room code\tName\n1.01\tTutorial Room\n'],
+    ['a byte order mark', '\uFEFFRoom code,Name\r1.01,Tutorial Room'],
+    ['quotes', '"Room code","Name"\n"1.01","Tutorial Room"'],
+  ])('reads %s', (_, text) => {
+    expect(read(text)).toEqual([[2, { code: '1.01', name: 'Tutorial Room' }]]);
+  });
+
+  it('finds the columns in any order, by their common words, and says which it does not read', () => {
+    const list = readWayfindingPlaceList(
+      'Phone,TYPE,Room_Number,Floor,Block,Place name:,Ref\n0000,cafe,1.01,L1,Main,Cafe One,r1\n',
+    );
+    expect(list).toEqual({
+      ok: true,
+      unread: ['Phone'],
+      rows: [
+        {
+          row: 2,
+          refusal: null,
+          cells: {
+            reference: 'r1',
+            building: 'Main',
+            level: 'L1',
+            code: '1.01',
+            name: 'Cafe One',
+            use: 'cafe',
+          },
+        },
+      ],
+    });
+  });
+
+  it('keeps commas, quotes and line breaks of a quoted cell, and the spreadsheet’s row numbers', () => {
+    expect(read('\nCode,Name\n1,"Smith, ""Jones""\nand Co"\n,\n\n2,Beta\n')).toEqual([
+      [3, { code: '1', name: 'Smith, "Jones" and Co' }],
+      [6, { code: '2', name: 'Beta' }],
+    ]);
+  });
+
+  it('takes a formula as text', () => {
+    expect(read('Code,Name\n1,"=HYPERLINK(""http://x.test"")"\n2,@SUM(A1)\n')).toEqual([
+      [2, { code: '1', name: '=HYPERLINK("http://x.test")' }],
+      [3, { code: '2', name: '@SUM(A1)' }],
+    ]);
+  });
+
+  it.each([
+    ['an empty file', '', null, /empty/],
+    ['a file with no header row', '1.01,Tutorial Room\n', 1, /must name the columns/],
+    ['a list with nothing to find a place by', 'Name,Use\nHall,room\n', 1, /must name the columns/],
+    ['a list with nothing to change', 'Code,Level\n1,L1\n', 1, /must name the columns/],
+    ['a header row alone', 'Code,Name\n\n', null, /no rows/],
+    ['two columns of one meaning', 'Room,Code,Name\n1,2,x\n', 1, /“Room” and “Code”/],
+    ['a quote that is never closed', 'Code,Name\n1,Hall\n2,"Lab\n3,Cafe\n', 3, /never closed/],
+    [
+      'too many columns',
+      `Code,Name${','.repeat(WAYFINDING_PLACE_LIST_LIMITS.maxColumns)}\n1,x\n`,
+      1,
+      /102 columns/,
+    ],
+    [
+      'too many rows',
+      `Code,Name\n${'1,x\n'.repeat(WAYFINDING_PLACE_LIST_LIMITS.maxRows + 1)}`,
+      null,
+      /more than 5000 rows/,
+    ],
+  ])('refuses %s', (_, text, row, message) => {
+    const list = readWayfindingPlaceList(text);
+    expect(list).toMatchObject({ ok: false, row });
+    expect(list.ok ? '' : list.message).toMatch(message);
+  });
+
+  it('takes as many rows as the limit says', () => {
+    const text = `Code,Name\n${'1,x\n'.repeat(WAYFINDING_PLACE_LIST_LIMITS.maxRows)}`;
+    expect(read(text)).toHaveLength(WAYFINDING_PLACE_LIST_LIMITS.maxRows);
+  });
+
+  it('refuses one row that runs past the header or is too long, and reads the others', () => {
+    const long = 'x'.repeat(WAYFINDING_PLACE_LIST_LIMITS.maxCellLength + 1);
+    const list = readWayfindingPlaceList(`Code,Name\n1,Smith, Jones\n2,${long}\n3,Hall,,\n`);
+    expect(list.ok && list.rows.map(({ row, refusal }) => [row, refusal])).toEqual([
+      [2, expect.stringMatching(/more cells than the header/)],
+      [3, 'Its Name is over 500 characters long.'],
+      [4, null],
+    ]);
+  });
+});
+
+describe('matching a row to a place', () => {
+  it('finds a place by its reference, whatever its capitals, and says what changes', () => {
+    expect(match('Reference,Name,Use\nRECEPTION,Front Desk,office\n')).toEqual([
+      {
+        outcome: 'change',
+        row: 2,
+        place: {
+          ref: 'reception',
+          name: 'Reception',
+          kind: 'information',
+          code: null,
+          level: 'Ground Floor',
+        },
+        change: { name: 'Front Desk', kind: 'office' },
+        notes: [],
+      },
+    ]);
+  });
+
+  it.each([
+    ['its level’s name', 'Level,Code,Name\nlevel  1,1.01,Lab\n'],
+    ['its level’s short name', 'Level,Code,Name\nL1,1.01,Lab\n'],
+    ['its building and level', 'Building,Level,Code,Name\nMain Building,Level 1,1.01,Lab\n'],
+    ['the references of both', 'Building,Level,Code,Name\nmain,l1,1.01,Lab\n'],
+  ])('finds a place by its code within %s', (_, text) => {
+    expect(match(text)).toMatchObject([
+      { outcome: 'change', place: { ref: '1.01' }, change: { name: 'Lab' } },
+    ]);
+  });
+
+  it.each([
+    [
+      'a reference the map does not have',
+      'Reference,Code,Level,Name\nnope,1.01,L1,Lab\n',
+      /“nope”/,
+    ],
+    [
+      'a code that is on another level',
+      'Code,Level,Name\n1.01,GF,Lab\n',
+      /No place on Ground Floor/,
+    ],
+    ['a level the map does not have', 'Code,Level,Name\n1.01,L9,Lab\n', /no level “L9”/],
+    [
+      'a building the map does not have',
+      'Code,Building,Name\n1.01,West,Lab\n',
+      /no building “West”/,
+    ],
+    [
+      'a level in the wrong building',
+      'Code,Building,Level,Name\n1.01,West,L1,Lab\n',
+      /no level “L1” in a building “West”/,
+    ],
+    ['no level at all', 'Code,Level,Name\n1.01,,Lab\n', /does not say which level/],
+    ['a name alone', 'Code,Name\n,Reception\n', /never found by its name alone/],
+  ])('does not match %s', (_, text, message) => {
+    const [row] = match(text);
+    expect(row).toMatchObject({ outcome: 'unmatched', row: 2 });
+    expect(row?.outcome === 'unmatched' ? row.message : '').toMatch(message);
+  });
+
+  it('does not choose between two levels of one name, or two places of one code', () => {
+    const map = wayfindingV2Fixture();
+    map.levels.features.push(levelV2('w1', 1, box(100, 0, 120, 20), { short_name: 'L1' }));
+    map.places.features.push(
+      placeV2('lab-a', 'g', 'room', 'Lab A', [10, 3], { code: '7a' }),
+      placeV2('lab-b', 'g', 'room', 'Lab B', [12, 3], { code: '7A' }),
+    );
+    expect(match('Level,Code,Name\nLevel 1,1.01,Lab\nGF,7A,Lab\n', map)).toMatchObject([
+      {
+        outcome: 'unmatched',
+        message: expect.stringMatching(/more than one level “Level 1”/) as string,
+      },
+      {
+        outcome: 'unmatched',
+        message: expect.stringMatching(/^2 places on Ground Floor/) as string,
+      },
+    ]);
+  });
+
+  it('refuses every row of a place that is in the list twice, however each found it', () => {
+    const text = 'Reference,Level,Code,Name\n1.01,,,Lab\nreception,,,Desk\n,L1,1.01,Studio\n';
+    expect(match(text)).toMatchObject([
+      { outcome: 'refused', message: expect.stringMatching(/^Rows 2, 4 are all/) as string },
+      { outcome: 'change' },
+      { outcome: 'refused', message: expect.stringMatching(/^Rows 2, 4 are all/) as string },
+    ]);
+  });
+
+  it('leaves what a blank cell does not say, and calls a row that says nothing new unchanged', () => {
+    expect(
+      match('Reference,Name,Use\nreception,,office\nwc-g,Toilets,WC\nmain-gate,,\n'),
+    ).toMatchObject([
+      { outcome: 'change', change: { kind: 'office' } },
+      { outcome: 'unchanged', change: {}, notes: [] },
+      { outcome: 'unchanged', change: {}, notes: [] },
+    ]);
+  });
+
+  it('says what it does not take: an unknown use, another code, another level', () => {
+    expect(
+      match('Reference,Level,Code,Name,Use\n1.01,GF,1.1,Lab,Teaching\nreception,GF,G1,Desk,\n'),
+    ).toMatchObject([
+      {
+        outcome: 'change',
+        change: { name: 'Lab' },
+        notes: [
+          '“Teaching” is not a use the map knows, so the use stays as it is.',
+          'A list does not change room codes: the map keeps 1.01.',
+          'A list does not move places: the map keeps this one on Level 1.',
+        ],
+      },
+      { notes: ['A list does not change room codes: the map has none for this place.'] },
+    ]);
+  });
+
+  it.each([
+    ['too long', 'x'.repeat(121), /121 characters long/],
+    ['a text-direction character', 'Lab\u202Egpj', /text-direction/],
+    ['nothing to see', '\u200B', /visible character/],
+  ])('refuses a name with %s', (_, name, message) => {
+    const [row] = match(`Reference,Name\nreception,${name}\n`);
+    expect(row).toMatchObject({ outcome: 'refused' });
+    expect(row?.outcome === 'refused' ? row.message : '').toMatch(message);
+  });
+
+  it('cuts the file’s text short in a sentence, without its invisible characters', () => {
+    const [row] = match(`Reference,Name\n${'\u202E'}${'z'.repeat(400)},Lab\n`);
+    expect(row?.outcome === 'unmatched' ? row.message : '').toBe(
+      `The map has no place with the reference “${'z'.repeat(60)}…”.`,
+    );
+  });
+
+  it('answers for a hidden place without a word on who sees it, and reads no such column', () => {
+    const text = 'Reference,Name,Audience\nplant-room,Pump Room,public\n';
+    expect(readWayfindingPlaceList(text)).toMatchObject({ unread: ['Audience'] });
+    expect(match(text)).toMatchObject([{ outcome: 'change', change: { name: 'Pump Room' } }]);
+  });
+});
+
+describe('writing a place list', () => {
+  it('writes every place, and reads back as no change at all', () => {
+    const map = wayfindingV2Fixture();
+    const text = writeWayfindingPlaceList(map);
+    expect(text.split('\r\n').slice(0, 2)).toEqual([
+      '"Reference","Building","Level","Room code","Name","Use"',
+      '"main-gate","","Ground","","Main Gate","gate"',
+    ]);
+    const matches = match(text, map);
+    expect(matches).toHaveLength(map.places.features.length);
+    for (const row of matches) expect(row).toMatchObject({ outcome: 'unchanged', notes: [] });
+  });
+
+  it('knows every kind by the word it writes for it', () => {
+    const map = wayfindingV2Fixture();
+    map.places.features = WAYFINDING_V2_PLACE_KINDS.map((kind) =>
+      placeV2(kind, 'g', kind, kind, [10, 3]),
+    );
+    for (const row of match(writeWayfindingPlaceList(map), map)) {
+      expect(row).toMatchObject({ outcome: 'unchanged', notes: [] });
+    }
+  });
+
+  it.each(['=1+1', '+61 desk', '-1 Car Park', '@home', "'-1", '＝1', "'tis"])(
+    'writes %s so that no spreadsheet runs it, and reads back the same name',
+    (name) => {
+      const map = wayfindingV2Fixture();
+      map.places.features = [placeV2('a', 'g', 'room', name, [10, 3])];
+      const text = writeWayfindingPlaceList(map);
+      expect(text).not.toMatch(/"[=+\-@＝]/u);
+      expect(match(text, map)).toMatchObject([{ outcome: 'unchanged' }]);
+    },
+  );
+});

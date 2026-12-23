@@ -30,3 +30,5 @@ export {
 export * from './wayfinding-check-v2.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 export * from './wayfinding-screen-v2.ts';
+export * from './delimited-text.ts';
+export * from './wayfinding-place-list.ts';
