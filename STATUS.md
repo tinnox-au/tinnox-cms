@@ -778,6 +778,11 @@ from: CMS-105
 ### CMS-163
 from: CMS-156
 
+### CMS-164
+
+**Notes**
+- 24 Dec: Michael, 24 Dec: release file becomes .img.xz; bootloader tools (rpi-eeprom, raspi-utils, raspi-config, sudo) leave the field build and stay on the test build, rewording the 2 Dec 'the packages stay'; no compressed root in this batch.
+
 ### CMS-165
 from: CMS-161
 
