@@ -92,6 +92,7 @@ function status(displayId: string, change: Partial<DeliveryStatusView> = {}): De
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    playerSoftware: null,
     asOf: T,
     ...change,
   };

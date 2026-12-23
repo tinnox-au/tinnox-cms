@@ -373,9 +373,62 @@ describe('buildDeliveryStatusView', () => {
     staleAfterSeconds: 60,
     parked: false,
     parkedFrom: null,
+    reportedVersion: null,
   };
   const summary = (overrides: Partial<StatusViewInput>) =>
     buildDeliveryStatusView({ ...base, ...overrides });
+
+  it('says which player last reported, in parts and never the string itself', () => {
+    const software = (reportedVersion: string | null) => {
+      const view = summary({ reportedVersion });
+      expect(DeliveryStatusViewSchema.safeParse(view).success).toBe(true);
+      return view.playerSoftware;
+    };
+    expect(software('player-web/0.9.0')).toEqual({ kind: 'browser', version: '0.9.0' });
+    expect(software('player-device/0.10.0 r13')).toEqual({
+      kind: 'device',
+      version: '0.10.0',
+      release: 13,
+    });
+    // The result of an update is TINNOX staff's (update design 14.4), not the tab's.
+    expect(software('player-device/0.10.0 r13 f14')).toEqual({
+      kind: 'device',
+      version: '0.10.0',
+      release: 13,
+    });
+    // A device that has not read its release yet, or whose string would be too long with it.
+    expect(software('player-device/0.10.0')).toEqual({
+      kind: 'device',
+      version: '0.10.0',
+      release: null,
+    });
+    expect(software(null)).toBeNull();
+  });
+
+  it.each([
+    '',
+    '<img src=x>',
+    'player-web/',
+    'player-web/0.9',
+    'player-web/0.9.0-<b>',
+    'player-web/0.9.0 r13',
+    'player-web/12345.0.0',
+    ' player-web/0.9.0',
+    'player-web/0.9.0\n',
+    'player-device/0.10.0 r0',
+    'player-device/0.10.0 r013',
+    'player-device/0.10.0 r1234567890123456',
+    'player-device/0.10.0 r13 z14',
+    'player-tablet/1.0.0',
+  ])('takes the version %j for unknown', (reportedVersion) => {
+    expect(summary({ reportedVersion }).playerSoftware).toEqual({ kind: 'unknown' });
+  });
+
+  it('shows no version of a player whose registration has ended', () => {
+    const reportedVersion = 'player-web/0.9.0';
+    expect(summary({ activeRegistrationId: null, reportedVersion }).playerSoftware).toBeNull();
+    expect(summary({ activeRegistrationId: ID.regB, reportedVersion }).playerSoftware).toBeNull();
+  });
 
   it('passes parked and parkedFrom through, whatever the delivery', () => {
     expect(summary({})).toMatchObject({ parked: false, parkedFrom: null });

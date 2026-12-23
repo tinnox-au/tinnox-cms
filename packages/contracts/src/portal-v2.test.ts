@@ -141,6 +141,7 @@ const statusView = (o: Record<string, unknown> = {}) => ({
   summary: 'unpaired',
   parked: false,
   parkedFrom: null,
+  playerSoftware: null,
   asOf: NOW,
   ...o,
 });
@@ -863,6 +864,22 @@ describe('displays', () => {
     const { parkedFrom: _from, ...withoutFrom } = statusView();
     expect(list(withoutParked)).toBe(false);
     expect(list(withoutFrom)).toBe(false);
+  });
+
+  it('says which player reported, in a closed form and with nothing of the string it sent', () => {
+    const view = (playerSoftware: unknown) =>
+      ok(DeliveryStatusListResponseSchema, { items: [statusView({ playerSoftware })] });
+    expect(view({ kind: 'browser', version: '0.9.0' })).toBe(true);
+    expect(view({ kind: 'device', version: '0.10.0', release: 13 })).toBe(true);
+    expect(view({ kind: 'device', version: '0.10.0', release: null })).toBe(true);
+    expect(view({ kind: 'unknown' })).toBe(true);
+    expect(view({ kind: 'unknown', version: '<b>' })).toBe(false);
+    expect(view({ kind: 'browser', version: '0.9.0 <b>' })).toBe(false);
+    expect(view({ kind: 'browser', version: '0.9.0', release: 13 })).toBe(false);
+    expect(view({ kind: 'device', version: '0.10.0', release: 0 })).toBe(false);
+    expect(view({ kind: 'tablet', version: '1.0.0' })).toBe(false);
+    const { playerSoftware: _software, ...without } = statusView();
+    expect(ok(DeliveryStatusListResponseSchema, { items: [without] })).toBe(false);
   });
 
   it('lists the status of every display', () => {
