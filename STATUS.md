@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 160
+next_id: 161
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -77,6 +77,7 @@ None.
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-158 | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | Michael 23 Dec | - | 23 Dec |
 | CMS-159 | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | Michael 23 Dec | - | 23 Dec |
+| CMS-160 | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | Michael 23 Dec | - | 23 Dec |
 
 ## In review
 
