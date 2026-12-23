@@ -220,7 +220,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     const method = init?.method ?? 'GET';
     const text = typeof init?.body === 'string' ? init.body : null;
     const body: unknown = text === null ? null : JSON.parse(text);
-    said_(`${method} ${url.href}`, { headers: init?.headers ?? null, body });
+    said_(`${method} ${url.href}`, { headers: [...new Headers(init?.headers)], body });
     if (url.pathname.startsWith('/local/')) return local(method, url.pathname, body);
     if (url.pathname.endsWith('/player/manifest')) {
       const known = new Headers(init?.headers).get('if-none-match') ?? '';
@@ -338,6 +338,8 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   await settle();
   await pass(12);
   expect(active()?.textContent, JSON.stringify(said.slice(-5))).toContain('You are here');
+  // Nothing said before the first touch can come of it, and at the start the player's loops race.
+  const arrival = said.length;
   await visit(active);
   for (const letter of TYPED) await visit(() => control(letter));
   seen.push(document.querySelector('#stage')?.textContent ?? '');
@@ -414,7 +416,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.replaceChildren();
-  return { said, seen, left, kept };
+  return { said: said.slice(arrival), seen, left, kept };
 }
 
 async function answerState(
