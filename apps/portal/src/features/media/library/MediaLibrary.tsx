@@ -472,7 +472,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             title={`No ${libraryNoun(kind, 2)} in this folder`}
             action={clear('Show all folders')}
           >
-            {guidanceText(FOLDER_NO_FILES, canWrite)}
+            {guidanceText(FOLDER_NO_FILES, canWrite) ?? undefined}
           </EmptyState>
         );
       case 'no_match':

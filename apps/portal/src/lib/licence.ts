@@ -330,7 +330,7 @@ export const LICENCE_STATE_LABELS: { readonly [S in LicenceState]: string } = {
   locked: 'Locked',
 };
 
-/** The Licence page's state pill: the state, or "Trial" and "Trial ended" (section 3.7). */
+/** The state as the Licence page and Settings say it: "Trial" and "Trial ended" too (section 3.7). */
 export function licenceStateLabel(licence: LicenceSummary): string {
   if (licence.trial && licence.state === 'active') return 'Trial';
   if (licence.trial && licence.state === 'locked') return 'Trial ended';

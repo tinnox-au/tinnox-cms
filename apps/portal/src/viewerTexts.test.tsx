@@ -520,6 +520,17 @@ describe.each(READ_ONLY_READERS)(
       expect(main.innerText).not.toMatch(/\beditor\b/i);
     });
 
+    it('an empty media folder has its title and no empty line under it', async () => {
+      vi.mocked(api.listMedia).mockResolvedValue({
+        items: [media(1, 'image', { name: 'Welcome' })],
+        storage: { usedBytes: 1000, limitBytes: 1_000_000_000 },
+      });
+      vi.mocked(api.listFolders).mockResolvedValue([{ id: ID(4), name: 'Menus', itemCount: 0 }]);
+      const main = await openReadOnly(`/media?folder=${ID(4)}`, 'No files in this folder');
+      expect(main.querySelector('.tx-empty')).not.toBeNull();
+      expect(main.querySelector('.tx-empty__text')).toBeNull();
+    });
+
     it('the "Changes waiting" card of the dashboard says only that there is nothing to push', async () => {
       await openReadOnly('/dashboard', 'Nothing to push yet');
       const card = document.querySelector<HTMLElement>('[data-testid="dashboard-push"]');

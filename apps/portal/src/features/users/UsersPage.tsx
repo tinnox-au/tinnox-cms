@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { isApiRequestError, isOutcomeUnknown } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { guidanceText, USERS_RANK_NOTE } from '../../lib/guidance.ts';
 import { applyListView, DEFAULT_PAGE_SIZE, type SortState } from '../../lib/listView.ts';
 import {
   formatDate,
@@ -429,10 +430,7 @@ export function UsersPage() {
         </div>
         {rankNote && (
           <p className="tx-users__note">
-            {/* A read-only organisation changes nobody's role, but still removes people. */}
-            {readOnlyOrganisation
-              ? 'Only an Owner can remove Admins and Owners.'
-              : 'Only an Owner can change or remove Admins and Owners.'}
+            {guidanceText(USERS_RANK_NOTE, true, readOnlyOrganisation)}
           </p>
         )}
       </>

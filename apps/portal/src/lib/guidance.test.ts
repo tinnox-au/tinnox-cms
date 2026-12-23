@@ -210,6 +210,25 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
     }
   });
 
+  it('says who else makes a change only with other words for a read-only organisation', () => {
+    const needNone = [
+      // The licence's own notices: who asks TINNOX, which is true in every state.
+      /^(licenceBannerWords|parkingWords)\./,
+      // True while read-only too: an address can still be removed, and a link revoked.
+      /^(SCREEN_ALERT_ADDRESSES|LINK_ADDRESS_KEY)$/,
+      // Not shown while read-only: the setup steps are left out.
+      /^SETUP_PUSH_STEP$/,
+      // Decided, and still to come: the Wayfinding pages.
+      /^(WAYFINDING_MAPS_EMPTY|WAYFINDING_APPS_EMPTY)$/,
+      /^(MAP_NO_VERSIONS|MAP_DRAFT_WAITING|MAP_NO_LINKS|MAP_PUBLIC_TITLE_HINT)$/,
+    ];
+    const without = all
+      .filter(({ guided }) => /\b(editor|admin|owner)s?\b/i.test(guided.otherwise ?? ''))
+      .filter(({ guided }) => guided.whileReadOnly === undefined)
+      .map((entry) => entry.name);
+    expect(without.filter((name) => !needNone.some((known) => known.test(name)))).toEqual([]);
+  });
+
   it('keeps an instruction out of every fact: a Viewer reads it', () => {
     for (const { name, guided } of all) {
       expect(instructionsIn([guided.fact]), name).toEqual([]);

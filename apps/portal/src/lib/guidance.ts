@@ -213,6 +213,13 @@ export const SCREEN_CONTENT_DESCRIPTION: Guided = {
   action: 'Assigning changes nothing on the screen until you push.',
 };
 
+/** Under the list of people, for an Admin. While read-only no role changes, but people still go. */
+export const USERS_RANK_NOTE: GuidedByLicence = {
+  fact: '',
+  action: 'Only an Owner can change or remove Admins and Owners.',
+  whileReadOnly: 'Only an Owner can remove Admins and Owners.',
+};
+
 /** The Alerts tab: who receives them; the role that may manage addresses gets the link instead. */
 export const SCREEN_ALERT_ADDRESSES: Guided = {
   fact: 'Alerts go to every confirmed address on the organisation’s alert list.',
