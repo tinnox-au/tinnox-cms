@@ -4,11 +4,11 @@ import type {
   WayfindingPublishRequest,
   WayfindingVersionDto,
 } from '@tinnox/contracts';
-import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   findingsFromApi,
@@ -52,6 +52,8 @@ export interface PublishTarget {
 
 export interface PublishMapDialogProps {
   readonly map: WayfindingMapDto;
+  /** When the version the map shows as published was published, as the page last read both. */
+  readonly nowPublishedAt: string | null;
   /** The version to publish, a draft or an earlier one; null keeps the dialog closed. */
   readonly target: PublishTarget | null;
   /** The map's links, to name those a refused publish lists by their label. */
@@ -69,7 +71,7 @@ export interface PublishMapDialogProps {
 
 interface ConfirmDraft {
   readonly confirmed: boolean;
-  /** What the version was compared with when the member confirmed: no other comparison is. */
+  /** The reading of what visitors see now that the member confirmed on: no other one is. */
   readonly against: string;
 }
 
@@ -101,11 +103,12 @@ const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
  * T24), how many places reach each other, the checker's warnings and what the publish means for
  * the Wayfinding apps and links; then the member
  * confirms the sentence of W4, which is recorded with the publish as the code
- * `public_and_safe_1`. The publish names the version it replaces, so another publish or a
- * withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
+ * `public_and_safe_1`. The publish names the version it replaces, as the page had it when the
+ * dialog opened, so another publish or a withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
  */
 export function PublishMapDialog({
   map,
+  nowPublishedAt,
   target,
   links,
   onClose,
@@ -151,15 +154,16 @@ export function PublishMapDialog({
   // confirms only what they were shown (plan 6.2, T24).
   const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null, subject);
   const checked = loaded.status === 'ready' ? loaded.data : null;
+  // What this publish replaces, as the page had it when the dialog opened: the comparison below is
+  // with that version and the request names it. So when the page reads the map again and someone
+  // else has published meanwhile, nothing here changes under the member, the server answers 409
+  // `stale`, and the page says what changed (D24).
+  const replaces = useAtOpening(subject, map.publishedVersionId);
   // What visitors see now, read once here, for the places this publish makes public (T24) and for
   // those it takes from them.
-  const now = useCheckedVersion(
-    map.id,
-    version === null ? null : map.publishedVersionId,
-    null,
-    subject,
-  );
-  const against = `${map.publishedVersionId ?? ''} ${now.status}`;
+  const now = useCheckedVersion(map.id, version === null ? null : replaces, null, subject);
+  // A comparison read again after a failure is another one: the member confirms it anew.
+  const against = now.status;
   const confirmed = form.draft.confirmed && form.draft.against === against;
   const compared = now.status !== 'loading';
   const known = now.status === 'ready' ? now.data : null;
@@ -180,12 +184,33 @@ export function PublishMapDialog({
   const apps = useAppsAtOpening(open, subject);
   const ready = checked !== null && compared && apps.status !== 'loading';
 
+  // The answer of the publish was lost and the page has read the map again (SCR-11). When that
+  // shows this version as what visitors see, published at another time than the member saw, the
+  // publish is done: a second one would be refused as `already_published`. The words claim no more
+  // than was read: it may have been a colleague's publish of the same version.
+  const lostAnswer = form.failure?.kind === 'unconfirmed';
+  const tookEffect =
+    lostAnswer &&
+    version !== null &&
+    map.publishedVersionId === version.id &&
+    nowPublishedAt !== seenAt;
+  const closedAt = useRef<string | null>(null);
+  useEffect(() => {
+    // Once for an opening: the page's callbacks change with every render.
+    if (!tookEffect || closedAt.current === subject) return;
+    closedAt.current = subject;
+    onClose();
+    toast.success(`${map.name}: this version is published`, {
+      detail: 'The answer was lost, so the map was read again: visitors see this version now.',
+    });
+  }, [tookEffect, subject, onClose, toast, map.name]);
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (form.locked || version === null || !ready || !confirmed) return;
     form.submit({
       versionId: version.id,
-      replacesVersionId: map.publishedVersionId,
+      replacesVersionId: replaces,
       confirmation: 'public_and_safe_1',
       ...(seenAt === null ? {} : { again: { publishedAt: seenAt } }),
     });

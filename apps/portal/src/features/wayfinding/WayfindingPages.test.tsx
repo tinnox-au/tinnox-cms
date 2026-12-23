@@ -660,22 +660,22 @@ describe('import and publish', () => {
     expect(viewer.getByTestId('wayfinding-edit-places').query()).toBeNull();
   });
 
-  it('offers the places as a spreadsheet only to who may change the map, while wayfinding is on', async () => {
+  it('offers the places as a spreadsheet to who may change maps, and the update only while they can', async () => {
     serve();
     const editor = await openMap('editor');
     await expect.element(editor.getByTestId('wayfinding-place-list-download')).toBeVisible();
     await expect.element(editor.getByTestId('wayfinding-place-list-open')).toBeVisible();
     await editor.unmount();
-    for (const [role, on] of [
-      ['viewer', true],
-      ['owner', false],
-    ] as const) {
-      const other = await openMap(role, on);
-      await expect.element(other.getByTestId('wayfinding-map-refresh')).toBeVisible();
-      expect(other.getByText('Places as a spreadsheet').query(), role).toBeNull();
-      expect(other.getByTestId('wayfinding-place-list-download').query(), role).toBeNull();
-      await other.unmount();
-    }
+    // Switched off: the download is a read, as a version's download is.
+    const off = await openMap('owner', false);
+    await expect.element(off.getByTestId('wayfinding-place-list-download')).toBeVisible();
+    expect(off.getByTestId('wayfinding-place-list-open').query()).toBeNull();
+    await off.unmount();
+    // The file holds hidden places: not for a Viewer.
+    const viewer = await openMap('viewer');
+    await expect.element(viewer.getByTestId('wayfinding-map-refresh')).toBeVisible();
+    expect(viewer.getByText('Places as a spreadsheet').query()).toBeNull();
+    expect(viewer.getByTestId('wayfinding-place-list-download').query()).toBeNull();
   });
 
   it('offers a new link the places visitors see on the published version, read from the server', async () => {

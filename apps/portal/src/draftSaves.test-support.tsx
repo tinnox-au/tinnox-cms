@@ -2739,6 +2739,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         <Opened
           dialog={(open, onClose) => (
             <PublishMapDialog
+              nowPublishedAt={null}
               map={wayfindingMap(1)}
               target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
               links={[]}

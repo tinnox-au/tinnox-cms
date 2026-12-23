@@ -12,6 +12,7 @@
  * never in an address.
  */
 import {
+  isWayfindingEmergencyKind,
   wayfindingRefKey,
   type WayfindingAppDto,
   type WayfindingAudience,
@@ -458,7 +459,9 @@ export function checkDraft(
     const key = wayfindingRefKey(properties.ref);
     const [row, old] = [now.get(key), was.get(key)];
     if (properties.category !== undefined || !shown(row) || !shown(old)) continue;
-    const inDirectories = ({ kind }: PlaceRow) => WAYFINDING_SCREEN_KIND_ORDER.includes(kind);
+    // The emergency places are not in that order: a directory lists them before all others.
+    const inDirectories = ({ kind }: PlaceRow) =>
+      WAYFINDING_SCREEN_KIND_ORDER.includes(kind) || isWayfindingEmergencyKind(kind);
     if (!inDirectories(old) || inDirectories(row)) continue;
     // An app never lists the place it stands at.
     const names = apps

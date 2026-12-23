@@ -593,8 +593,14 @@ export function WayfindingMapPage() {
           )}
         </Card>
 
-        {canWrite && (
-          <PlaceListCard map={map} versions={versions} onSaved={keepChecked} onReread={reload} />
+        {canRead && (
+          <PlaceListCard
+            map={map}
+            versions={versions}
+            canWrite={canWrite}
+            onSaved={keepChecked}
+            onReread={reload}
+          />
         )}
 
         <Card as="section" flush aria-labelledby="wayfinding-links-title">
@@ -661,6 +667,7 @@ export function WayfindingMapPage() {
       />
       <PublishMapDialog
         map={map}
+        nowPublishedAt={published?.publishedAt ?? null}
         target={publishing}
         links={links}
         onClose={() => {

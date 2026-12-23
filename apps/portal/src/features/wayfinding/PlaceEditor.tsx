@@ -55,6 +55,7 @@ import { MapFindings } from './MapFindings.tsx';
 import { PlaceFields } from './PlaceFields.tsx';
 import { PlacePicture } from './PlacePicture.tsx';
 import { isFull, VersionLimitNotice } from './VersionLimitNotice.tsx';
+import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import './places.css';
 import './wayfinding.css';
 
@@ -294,7 +295,8 @@ export function PlaceEditor({
    * the save's number of versions says "I have seen these", so it is taken only with theirs open.
    */
   const open = async (versionId: string | null) => {
-    if (locked) return;
+    // A read: a read-only organisation may look at either version.
+    if (form.pending || opening) return;
     focusAfter.current = versionId === null ? draftRef.current : startRef.current;
     setOpening(true);
     setOpenError(null);
@@ -341,18 +343,30 @@ export function PlaceEditor({
         </span>
       }
       actions={
-        <Button
-          variant="primary"
-          busy={form.pending}
-          aria-disabled={!savable || undefined}
-          onClick={save}
-          data-testid="places-save"
-        >
-          Save as a new draft
-        </Button>
+        readOnly ? undefined : (
+          <Button
+            variant="primary"
+            busy={form.pending}
+            aria-disabled={!savable || undefined}
+            onClick={save}
+            data-testid="places-save"
+          >
+            Save as a new draft
+          </Button>
+        )
       }
     >
-      <div className="tx-places" data-testid="place-editor" aria-busy={locked || undefined}>
+      <div
+        className="tx-places"
+        data-testid="place-editor"
+        aria-busy={form.pending || opening || undefined}
+      >
+        {readOnly && (
+          <ReadOnlyNote>
+            You can look at this map’s places. Nothing can be changed while this organisation is
+            read-only.
+          </ReadOnlyNote>
+        )}
         <WriteErrorNotice
           failure={form.failure}
           {...SAVE_WORDS}
@@ -417,7 +431,7 @@ export function PlaceEditor({
                       {...control}
                       ref={startRef}
                       value={opened.version.id}
-                      disabled={locked}
+                      disabled={form.pending || opening}
                       data-testid="places-start-from"
                       onChange={(event) => {
                         void open(event.target.value);

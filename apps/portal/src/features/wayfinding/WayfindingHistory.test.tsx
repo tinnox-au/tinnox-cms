@@ -14,6 +14,7 @@ import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
+import { ApiRequestError } from '../../api/client.ts';
 import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
 import { PublishMapDialog } from './PublishMapDialog.tsx';
 import { WayfindingMapPage } from './WayfindingMapPage.tsx';
@@ -103,6 +104,15 @@ const openMap = (role: Role, on = true, licence?: LicenceSummary) =>
       </ToastProvider>
     </AuthenticatedProvider>,
   );
+
+/** A publish refused as stale, or one whose answer never came. */
+const lost = (code: 'stale' | 'network_error') =>
+  new ApiRequestError({
+    status: code === 'stale' ? 409 : 0,
+    code,
+    message: 'What visitors see changed.',
+    fromApi: code === 'stale',
+  });
 
 const shows = async (locator: Locator, text: string) => {
   await expect.poll(() => locator.query()?.textContent ?? '').toContain(text);
@@ -378,29 +388,101 @@ describe('publishing an earlier version again', () => {
     await expect.element(effects).not.toMatchTextContent(/Reading what/);
   });
 
-  it('takes the confirmation back when another version is published while it is open', async () => {
+  it('holds what it replaces as it was at its opening, so a colleague’s publish meanwhile answers stale', async () => {
+    const onStale = vi.fn();
     const dialogOf = (publishedVersionId: string) => (
       <ToastProvider>
         <PublishMapDialog
           map={{ ...MAP, publishedVersionId }}
+          nowPublishedAt={NOW.publishedAt}
           target={TARGET}
           links={[]}
           onClose={() => undefined}
           onPublished={() => undefined}
-          onStale={() => undefined}
+          onStale={onStale}
           onReread={() => undefined}
         />
       </ToastProvider>
     );
     const TARGET = { version: DRAFT, checked: null };
+    api.publishWayfindingMap.mockRejectedValue(lost('stale'));
     const screen = await render(dialogOf(NOW.id));
     const confirm = screen.getByTestId('wayfinding-publish-confirm');
     await expect.element(confirm).toBeEnabled();
     await confirm.click();
-    await expect.element(confirm).toBeChecked();
+    // The page reads the map again: a colleague has published the first version.
     await screen.rerender(dialogOf(FIRST.id));
-    await expect.element(confirm).toBeEnabled();
-    await expect.element(confirm).not.toBeChecked();
+    await expect.element(confirm).toBeChecked();
+    expect(api.getWayfindingVersionDocument).not.toHaveBeenCalledWith(
+      MAP.id,
+      FIRST.id,
+      expect.anything(),
+    );
+    await screen.getByTestId('wayfinding-publish-submit').click();
+    // What the member compared with, so the server refuses and the page says what changed (D24).
+    expect(api.publishWayfindingMap).toHaveBeenCalledWith(
+      MAP.id,
+      expect.objectContaining({ versionId: DRAFT.id, replacesVersionId: NOW.id }),
+    );
+    await expect.poll(() => onStale.mock.calls.length).toBe(1);
+  });
+
+  describe('a publish whose answer was lost', () => {
+    const PUBLISHED_AT = '2026-12-24T03:00:00.000Z';
+    /** What the page reads next: the version `id` published just now, or nothing changed. */
+    const thenReads = (id: string | null) => {
+      if (id === null) return;
+      api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: id });
+      api.listWayfindingVersions.mockResolvedValue(
+        [DRAFT, NOW, FIRST].map((one) =>
+          one.id === id
+            ? { ...FIRST, id, status: 'published', publishedAt: PUBLISHED_AT }
+            : one.id === NOW.id
+              ? { ...one, status: 'earlier' }
+              : one,
+        ),
+      );
+    };
+    const publishLost = async (screen: Screen, button: string, version: string | null) => {
+      api.publishWayfindingMap.mockRejectedValue(lost('network_error'));
+      await screen.getByTestId(button).click();
+      const dialog = screen.getByTestId('wayfinding-publish-dialog');
+      await dialog.getByTestId('wayfinding-publish-confirm').click();
+      thenReads(version);
+      await dialog.getByTestId('wayfinding-publish-submit').click();
+      return dialog;
+    };
+    const SAID = `${MAP.name}: this version is published`;
+
+    it.each([
+      ['a first publish', 'wayfinding-version-publish', DRAFT.id],
+      ['an earlier version again', 'wayfinding-version-publish-again', FIRST.id],
+    ])(
+      'closes with true words when the map read again shows it: %s',
+      async (_, button, version) => {
+        const screen = await openMap('owner');
+        const dialog = await publishLost(screen, button, version);
+        await expect.element(screen.getByText(SAID)).toBeVisible();
+        await expect
+          .element(
+            screen.getByText(
+              'The answer was lost, so the map was read again: visitors see this version now.',
+            ),
+          )
+          .toBeVisible();
+        await expect.element(dialog).not.toBeInTheDocument();
+        expect(api.publishWayfindingMap).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('stays open, and says it could not be confirmed, when the map read again does not show it', async () => {
+      const screen = await openMap('owner');
+      const dialog = await publishLost(screen, 'wayfinding-version-publish-again', null);
+      await shows(dialog, 'The publish could not be confirmed');
+      await expect.poll(() => api.getWayfindingMap.mock.calls.length).toBeGreaterThan(1);
+      await expect.element(dialog).toBeVisible();
+      expect(screen.getByText(SAID).query()).toBeNull();
+    });
   });
 
   it('names ten rooms that do not follow their places, and counts the rest', async () => {
