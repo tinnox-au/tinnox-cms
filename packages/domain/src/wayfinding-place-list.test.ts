@@ -273,6 +273,14 @@ describe('matching a row to a place', () => {
     ]);
   });
 
+  it('counts a row whose name cannot be used, and not one that could not be read', () => {
+    const long = 'x'.repeat(121);
+    const both = match(`Reference,Name\nreception,Desk\nreception,${long}\n`);
+    expect(both.map(({ outcome }) => outcome)).toEqual(['refused', 'refused']);
+    const moved = match('Reference,Name\nreception,Desk\nreception,Smith, Jones\n');
+    expect(moved.map(({ outcome }) => outcome)).toEqual(['change', 'refused']);
+  });
+
   it('leaves what a blank cell does not say, and calls a row that says nothing new unchanged', () => {
     expect(
       match('Reference,Name,Use\nreception,,office\nwc-g,Toilets,WC\nmain-gate,,\n'),
