@@ -65,6 +65,9 @@ describe('derivePublicText', () => {
     expect(result.publicDocument).not.toContain('"hidden"');
     expect(result.publicDocument).toContain('"desk"');
     expect(result.publicPlaceKeys).toEqual(['entry', 'desk']);
+    // What a closure may name: a hidden path is not among them, nor one with no reference.
+    expect(result.publicPathKeys).toEqual(['corridor']);
+    expect(result.publicConnectorKeys).toEqual([]);
   });
 
   it('refuses a stored document the checker no longer passes', () => {

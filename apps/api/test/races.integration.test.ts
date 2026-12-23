@@ -2459,6 +2459,22 @@ describe('a closure of a wayfinding map against another change (step 5.2)', () =
     expect([won.status, lost.status]).toEqual([201, 200]);
   });
 
+  it('[B27.9] a closure that is committing: a publish without its path waits, and is refused', async () => {
+    const map = await publishedWayfindingMap(owner, 'Reopened while closed');
+    const without = JSON.parse(
+      JSON.stringify(wayfindingTestMap()).replaceAll('"corridor"', '"hall"'),
+    );
+    const next = await importWayfindingVersion(owner, map.mapId, without);
+    const { won, lost } = await race(
+      () => add(map),
+      () => publishNext(map, next),
+    );
+    expect(won.status).toBe(201);
+    expect((await expectError(lost, 'conflict')).details).toMatchObject([
+      { path: 'reopensClosures' },
+    ]);
+  });
+
   it('a deletion of the map that is committing: the closure waits, and answers 404', async () => {
     const map = await publishedWayfindingMap(owner, 'Closed while deleted');
     const { won, lost } = await race(

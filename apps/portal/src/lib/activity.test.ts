@@ -156,6 +156,18 @@ describe('describeActivity', () => {
     ).toBe(
       'Wayfinding map published in place of the version before, confirmed as public and safe to follow',
     );
+    expect(
+      text({
+        action: 'wayfinding.publish',
+        detail: {
+          versionId: ID(2),
+          replacedVersionId: ID(1),
+          confirmation: 'public_and_safe_1',
+          publicBytes: 900,
+          closuresReopened: 2,
+        },
+      }).text,
+    ).toMatch(/; it opens again what was closed for a time$/);
     const stale = text({
       action: 'wayfinding.publish',
       result: 'denied',

@@ -11,6 +11,7 @@ import {
   WayfindingLinkTokenSchema,
   WayfindingPublishConfirmationSchema,
 } from './wayfinding-map.ts';
+import { WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX } from './wayfinding-closure.ts';
 import { WAYFINDING_V2_LIMITS, WayfindingRefSchema } from './wayfinding-v2.ts';
 
 /**
@@ -135,7 +136,10 @@ export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
  * member chose a version published before (step 5.3), and carries when they saw it published last
  * (`publishedAt` of the versions list). Without it such a version is refused, and with another
  * time than its last publish now, 409 `stale`: so a repeated request, or a page loaded before a
- * publish or a withdrawal, never brings a map back.
+ * publish or a withdrawal, never brings a map back. `reopensClosures` names the closures in force
+ * or to come that close something this version does not show, each as the member saw and accepted
+ * it (step 5.2): visitors would be sent that way again, so a publish that leaves one out is
+ * refused. An id that is none of these changes nothing.
  */
 export const WayfindingPublishRequestSchema = z
   .object({
@@ -143,6 +147,7 @@ export const WayfindingPublishRequestSchema = z
     replacesVersionId: BodyIdSchema.nullable(),
     confirmation: WayfindingPublishConfirmationSchema,
     again: z.object({ publishedAt: UtcTimestampSchema }).strict().optional(),
+    reopensClosures: z.array(BodyIdSchema).max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX).optional(),
   })
   .strict();
 export type WayfindingPublishRequest = z.infer<typeof WayfindingPublishRequestSchema>;

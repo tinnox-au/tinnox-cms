@@ -167,6 +167,12 @@ function hall(): unknown {
   };
 }
 
+interface Feature {
+  readonly type: string;
+  readonly geometry: { readonly type: string; readonly coordinates: unknown };
+  readonly properties: Readonly<Record<string, unknown>>;
+}
+
 interface Hall {
   readonly mapId: string;
   readonly versionId: string;
@@ -444,6 +450,165 @@ describe('adding a closure', () => {
       action: 'wayfinding.closure_clear',
       detail: { mapId: h.mapId, paths: 0, connectors: 1, inForce: false },
     });
+  });
+});
+
+describe('publishing a version that lacks what is closed', () => {
+  /** The hall with its corridor drawn anew: `West` is gone, two other paths lead the same way. */
+  const redrawn = (change: (feature: Feature) => Feature[]): unknown => {
+    const map = hall() as Record<'paths' | 'connectors', { features: Feature[] }>;
+    map.paths.features = map.paths.features.flatMap(change);
+    map.connectors.features = map.connectors.features.flatMap(change);
+    return map;
+  };
+  const split = () =>
+    redrawn((one) =>
+      one.properties['ref'] !== 'West'
+        ? [one]
+        : [
+            [135, 135.0001],
+            [135.0001, 135.0002],
+          ].map(([from, to], n) => ({
+            ...one,
+            geometry: {
+              type: 'LineString',
+              coordinates: [
+                [from, -30],
+                [to, -30],
+              ],
+            },
+            properties: { ...one.properties, ref: `West-${String(n)}` },
+          })),
+    );
+  /** The publish of a new version, as an Owner sends it. */
+  const next = async (document: unknown, more: object = {}, replaces = h.versionId) => {
+    const versionId = await importWayfindingVersion(editor, h.mapId, document);
+    return { versionId, answer: await send(versionId, replaces, more) };
+  };
+  const send = async (versionId: string, replaces: string | null, more: object = {}) =>
+    (await signIn(t, org)).fetch(ROUTES.wayfindingMapPublish(h.mapId), {
+      method: 'POST',
+      json: {
+        versionId,
+        replacesVersionId: replaces,
+        confirmation: 'public_and_safe_1',
+        ...more,
+      },
+    });
+  const lost = async (answer: Response) => {
+    const error = await expectError(answer, 'conflict');
+    expect(error.message).toBe(
+      'Some closures close something this version does not show, so visitors would be sent that way again. Check them and confirm each one, or go back.',
+    );
+    return (error.details ?? []).map((detail) => {
+      expect(detail.path).toBe('reopensClosures');
+      return /[0-9a-f-]{36}/.exec(detail.message)?.[0];
+    });
+  };
+  const publishRows = async () =>
+    (await auditEvents(await signIn(t, org), '&category=wayfinding')).filter(
+      (row) => row.action === 'wayfinding.publish' && row.objectId === h.mapId,
+    );
+  const corridor = { pathRefs: ['West'], connectorRefs: [], reason: 'hazard' };
+
+  it('[B27.9] is refused until the request names every such closure, and the refusal is audited', async () => {
+    const now = await added(h, corridor);
+    const coming = await added(h, { ...corridor, startsAt: inMs(2 * HOUR), endsAt: inMs(DAY) });
+    // Not of these: what it closes is on the new version too.
+    await added(h, { connectorRefs: ['lift'] });
+    const { versionId, answer } = await next(split());
+    expect((await lost(answer)).sort()).toEqual([now.id, coming.id].sort());
+    expect((await publishRows())[0]).toMatchObject({
+      result: 'denied',
+      detail: { versionId, reason: 'closure_reopened' },
+    });
+    expect((await open(h)).body.closures).toHaveLength(2);
+
+    // One of the two is not enough, and an id that is nobody's changes nothing.
+    const some = { reopensClosures: [now.id, '00000000-0000-4000-8000-000000000000'] };
+    expect(await lost(await send(versionId, h.versionId, some))).toEqual([coming.id]);
+    const both = { reopensClosures: [now.id.toUpperCase(), coming.id] };
+    expect((await send(versionId, h.versionId, both)).status).toBe(200);
+    expect((await publishRows())[0]).toMatchObject({
+      result: 'success',
+      detail: { versionId, closuresReopened: 2 },
+    });
+  });
+
+  it('[B27.9] is refused again for a closure added after the member read the list', async () => {
+    const read = await added(h, corridor);
+    const { versionId, answer } = await next(split());
+    expect(await lost(answer)).toEqual([read.id]);
+    const since = await added(h, { ...corridor, reason: 'works' });
+    const seen = { reopensClosures: [read.id] };
+    expect(await lost(await send(versionId, h.versionId, seen))).toEqual([since.id]);
+  });
+
+  it('counts a path that is hidden now, and a lift that is gone, as not shown', async () => {
+    const west = await added(h, corridor);
+    const lift = await added(h, { connectorRefs: ['lift'] });
+    const { answer } = await next(
+      redrawn((one) => {
+        if (one.properties['ref'] === 'lift') return [];
+        return one.properties['ref'] === 'West'
+          ? [one, { ...one, properties: { ...one.properties, ref: 'way-round' } }].map((path, n) =>
+              n === 0
+                ? { ...path, properties: { ...path.properties, audience: 'hidden' } }
+                : {
+                    ...path,
+                    geometry: {
+                      type: 'LineString',
+                      coordinates: [
+                        [135, -30],
+                        [135.0001, -29.9999],
+                        [135.0002, -30],
+                      ],
+                    },
+                  },
+            )
+          : [one];
+      }),
+    );
+    expect((await lost(answer)).sort()).toEqual([west.id, lift.id].sort());
+  });
+
+  it('asks the same of an earlier version published again, and of one after a withdrawal', async () => {
+    // The earlier version has West; the one after it only West-0 and West-1.
+    const { versionId, answer } = await next(split());
+    expect(answer.status).toBe(200);
+    const after = await added(
+      { ...h, versionId },
+      { ...corridor, pathRefs: ['West-0'], confirmsCutOff: true },
+    );
+    const versions = (await (await editor.fetch(ROUTES.wayfindingMapVersions(h.mapId))).json()) as {
+      items: { id: string; publishedAt: string | null }[];
+    };
+    const publishedAt = versions.items.find((one) => one.id === h.versionId)?.publishedAt;
+    const again = { again: { publishedAt } };
+    expect(await lost(await send(h.versionId, versionId, again))).toEqual([after.id]);
+    const withdrawn = await editor.fetch(ROUTES.wayfindingMapWithdraw(h.mapId), {
+      method: 'POST',
+      json: { versionId },
+    });
+    expect(withdrawn.status).toBe(200);
+    expect(await lost(await send(h.versionId, null, again))).toEqual([after.id]);
+    const seen = { ...again, reopensClosures: [after.id] };
+    expect((await send(h.versionId, null, seen)).status).toBe(200);
+  });
+
+  it('asks nothing for a closure that has ended, by its time or by hand', async () => {
+    expect((await clear((await added(h, corridor)).id)).status).toBe(200);
+    await asMigratorIn(org.orgId, async (client) => {
+      await client.query(
+        `INSERT INTO wayfinding_closure
+           (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by,
+            created_at)
+         VALUES ($1, $2, '{West}', '{}', 'works', now() - interval '2 hours',
+                 now() - interval '1 hour', $3, now() - interval '2 hours')`,
+        [org.orgId, h.mapId, org.membershipId],
+      );
+    });
+    expect((await next(split())).answer.status).toBe(200);
   });
 });
 

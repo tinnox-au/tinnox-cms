@@ -51,7 +51,7 @@ import { found, HttpError, parseInput } from '../errors.ts';
 import { IS_WAYFINDING_APP } from '../wayfinding-app-rows.ts';
 import { checkClosureInWorker } from '../wayfinding-check.ts';
 import type { WayfindingClosureResult } from '../wayfinding-documents.ts';
-import { lockLiveMap, preCheck } from '../wayfinding-map-rows.ts';
+import { IS_OPEN_CLOSURE, lockLiveMap, preCheck } from '../wayfinding-map-rows.ts';
 import { requireSwitchedOn } from '../wayfinding-switch.ts';
 
 const MAP = 'The map';
@@ -79,9 +79,6 @@ const CLOSURE_COLUMNS = `c.id, c.map_id,
        ELSE 'coming' END AS state,
   c.path_refs, c.connector_refs, c.reason, c.starts_at, c.ends_at,
   c.created_at, c.created_by, c.cleared_at, c.cleared_by`;
-
-/** The closures `c` of a map that are in force or still to come. */
-const IS_OPEN = 'c.cleared_at IS NULL AND c.ends_at > now()';
 
 function toClosureDto(row: ClosureRow): WayfindingClosureDto {
   return {
@@ -135,7 +132,7 @@ async function readOverlapping(
 ): Promise<OtherClosure[]> {
   const { rows } = await tx.query<OtherClosure>(
     `SELECT c.id, c.path_refs, c.connector_refs FROM wayfinding_closure c
-     WHERE c.map_id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN}
+     WHERE c.map_id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN_CLOSURE}
        AND c.starts_at < $3::timestamptz AND c.ends_at > coalesce($2::timestamptz, now())`,
     [mapId, input.startsAt, input.endsAt],
   );
@@ -236,13 +233,13 @@ export function registerWayfindingClosureRoutes(app: FastifyInstance, ctx: AppCo
         found(map.rows[0], MAP);
         const open = await tx.query<ClosureRow>(
           `SELECT ${CLOSURE_COLUMNS} FROM wayfinding_closure c
-           WHERE c.map_id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN}
+           WHERE c.map_id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN_CLOSURE}
            ORDER BY c.starts_at, c.id LIMIT $2`,
           [id, WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX],
         );
         const ended = await tx.query<ClosureRow>(
           `SELECT ${CLOSURE_COLUMNS} FROM wayfinding_closure c
-           WHERE c.map_id = $1 AND c.org_id = app_org_id() AND NOT (${IS_OPEN})
+           WHERE c.map_id = $1 AND c.org_id = app_org_id() AND NOT (${IS_OPEN_CLOSURE})
              AND least(c.cleared_at, c.ends_at) > now() - make_interval(days => $2)
            ORDER BY least(c.cleared_at, c.ends_at) DESC, c.id LIMIT $3`,
           [id, WAYFINDING_CLOSURE_ENDED_SHOWN_DAYS, WAYFINDING_CLOSURE_ENDED_SHOWN_MAX],
@@ -315,7 +312,7 @@ export function registerWayfindingClosureRoutes(app: FastifyInstance, ctx: AppCo
               (
                 await counting.query<{ n: number }>(
                   `SELECT count(*)::int AS n FROM wayfinding_closure c
-                   WHERE c.map_id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN}`,
+                   WHERE c.map_id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN_CLOSURE}`,
                   [id],
                 )
               ).rows[0]?.n ?? 0,
@@ -396,7 +393,7 @@ export function registerWayfindingClosureRoutes(app: FastifyInstance, ctx: AppCo
     return changeAsOperator(ctx, request, async (tx) => {
       const { rows } = await tx.query<ClosureRow>(
         `UPDATE wayfinding_closure c SET cleared_at = now(), cleared_by = $2
-           WHERE c.id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN}
+           WHERE c.id = $1 AND c.org_id = app_org_id() AND ${IS_OPEN_CLOSURE}
              AND EXISTS (SELECT 1 FROM wayfinding_map m
                          WHERE m.id = c.map_id AND m.org_id = c.org_id AND m.deleted_at IS NULL)
            RETURNING ${CLOSURE_COLUMNS}`,

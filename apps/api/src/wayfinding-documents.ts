@@ -70,6 +70,9 @@ export type WayfindingPublishResult =
        * link may name as its starting place, since the open sends it to visitors as stored.
        */
       readonly publicPlaceKeys: readonly string[];
+      /** The same of its paths that have a reference and of its connectors: what a closure names. */
+      readonly publicPathKeys: readonly string[];
+      readonly publicConnectorKeys: readonly string[];
     }
   | WayfindingDocumentRefusal;
 
@@ -170,10 +173,17 @@ export function derivePublicText(text: string): WayfindingPublishResult {
   if (byteLength(publicDocument) > WAYFINDING_V2_LIMITS.maxDocumentBytes) {
     return { ok: false, reason: 'too_large' };
   }
-  const publicPlaceKeys = publicMap.places.features.map((place) =>
-    wayfindingRefKey(place.properties.ref),
-  );
-  return { ok: true, publicDocument, publicPlaceKeys };
+  const keysOf = (
+    features: readonly { readonly properties: { readonly ref: string | null } }[],
+  ): string[] =>
+    features.flatMap(({ properties: { ref } }) => (ref === null ? [] : [wayfindingRefKey(ref)]));
+  return {
+    ok: true,
+    publicDocument,
+    publicPlaceKeys: keysOf(publicMap.places.features),
+    publicPathKeys: keysOf(publicMap.paths.features),
+    publicConnectorKeys: keysOf(publicMap.connectors.features),
+  };
 }
 
 /** What a closure's check is asked, besides the published public document. */

@@ -81,7 +81,7 @@ import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { createInFlightLimit } from '../in-flight.ts';
 import { randomToken } from '../security.ts';
 import { checkImportInWorker, derivePublicInWorker } from '../wayfinding-check.ts';
-import { lockLiveMap, preCheck } from '../wayfinding-map-rows.ts';
+import { closuresNotShown, lockLiveMap, preCheck } from '../wayfinding-map-rows.ts';
 import type {
   WayfindingDocumentRefusal,
   WayfindingImportResult,
@@ -296,6 +296,7 @@ type PublishRefusal =
   | 'already_published'
   | 'check_failed'
   | 'link_start_hidden'
+  | 'closure_reopened'
   | 'licence_required'
   | 'switched_off'
   | 'not_checked';
@@ -754,7 +755,9 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
    * refusal is an attempt at publishing and commits its denied row (D3): the read-only rule
    * (`licence_required`; ROUTE_PERMISSIONS gives this route the `route` rule, so it decides it
    * here, after the lookup, as the playlist publish does), the switch (`switched_off`), and then
-   * `already_published`, `stale`, `not_checked`, `check_failed` and `link_start_hidden`. A
+   * `already_published`, `stale`, `not_checked`, `check_failed`, `link_start_hidden` and
+   * `closure_reopened` (step 5.2: a closure in force or to come names something this version does
+   * not show, and the request does not say the member saw that; T29). A
    * version published before goes through the same checks when the request says `again`, and is
    * `already_published` when it does not or when it is the one published now; `stale` when it was
    * published since the member saw it, also if that publish has been withdrawn.
@@ -933,6 +936,31 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
             ),
           );
         }
+        // A path renamed, split or hidden takes its closure with it: visitors would be sent
+        // that way again without anybody having said so (T29).
+        const accepted = new Set(body.reopensClosures);
+        const reopened = await closuresNotShown(
+          tx,
+          id,
+          new Set(derived.publicPathKeys),
+          new Set(derived.publicConnectorKeys),
+        );
+        const unseen = reopened.filter((closure) => !accepted.has(closure));
+        if (unseen.length > 0) {
+          return denied(
+            'closure_reopened',
+            new HttpError(
+              'conflict',
+              'Some closures close something this version does not show, so visitors would be sent that way again. Check them and confirm each one, or go back.',
+              {
+                details: unseen.map((closure) => ({
+                  path: 'reopensClosures',
+                  message: `The closure ${closure} closes something this version does not show.`,
+                })),
+              },
+            ),
+          );
+        }
         let publicBytes = before.public_bytes;
         if (publicBytes === null) {
           const set = await tx.query<{ public_bytes: number }>(
@@ -974,6 +1002,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
               replacedVersionId: map.published_version_id,
               confirmation: body.confirmation,
               publicBytes,
+              closuresReopened: reopened.length,
             },
           },
         };
