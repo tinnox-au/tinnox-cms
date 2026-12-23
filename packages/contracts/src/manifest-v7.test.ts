@@ -17,6 +17,8 @@ import {
   parseManifest,
   PUBLISH_REJECTION_CODES,
   StoredManifestSchema,
+  WayfindingAppCreateSchema,
+  WayfindingAppPatchSchema,
   WayfindingScreenSettingsSchema,
   type ManifestItem,
 } from './index.ts';
@@ -338,6 +340,65 @@ describe('the wayfinding app', () => {
     expect(WayfindingScreenSettingsSchema.safeParse({ ...settings, mapId: 'map' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('the touch setting of a Wayfinding app', () => {
+  const settings = {
+    mapId: U(1),
+    hereRef: 'main-gate',
+    facingDegrees: 0,
+    categories: [],
+    linkId: null,
+  };
+  const create = { name: 'Kiosk', ...settings };
+  const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+
+  it('is off for an app stored before it existed, and for one created without it', () => {
+    expect(WayfindingScreenSettingsSchema.parse(settings).touch).toBeNull();
+    expect(WayfindingAppCreateSchema.parse(create).touch).toBeUndefined();
+  });
+
+  it('needs the panel’s size, within the manifest’s bounds, and takes nothing else', () => {
+    for (const ok of [
+      null,
+      touch,
+      { idleSeconds: 30, panelDiagonalMm: 250 },
+      { idleSeconds: 180, panelDiagonalMm: 3000 },
+    ]) {
+      expect(WayfindingScreenSettingsSchema.safeParse({ ...settings, touch: ok }).success).toBe(
+        true,
+      );
+      expect(WayfindingAppCreateSchema.safeParse({ ...create, touch: ok }).success).toBe(true);
+      expect(WayfindingAppPatchSchema.safeParse({ touch: ok }).success).toBe(true);
+    }
+    for (const bad of [
+      { idleSeconds: 60 },
+      { ...touch, panelDiagonalMm: null },
+      { ...touch, panelDiagonalMm: 249 },
+      { ...touch, panelDiagonalMm: 3001 },
+      { ...touch, panelDiagonalMm: 396.2 },
+      { ...touch, idleSeconds: 29 },
+      { ...touch, idleSeconds: 181 },
+      { panelDiagonalMm: 1092 },
+      { ...touch, speech: true },
+      true,
+      {},
+    ]) {
+      const said = JSON.stringify(bad);
+      expect(
+        WayfindingScreenSettingsSchema.safeParse({ ...settings, touch: bad }).success,
+        said,
+      ).toBe(false);
+      expect(WayfindingAppCreateSchema.safeParse({ ...create, touch: bad }).success, said).toBe(
+        false,
+      );
+      expect(WayfindingAppPatchSchema.safeParse({ touch: bad }).success, said).toBe(false);
+    }
+  });
+
+  it('is left alone by an edit that does not name it', () => {
+    expect(WayfindingAppPatchSchema.parse({ name: 'Renamed' })).toEqual({ name: 'Renamed' });
   });
 });
 

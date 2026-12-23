@@ -2,7 +2,8 @@
  * A map on a screen (CMS-117; docs/wayfinding-plan.md section 6.5; step 3.1 of its section 9).
  * The Wayfinding app is an app row of the type `wayfinding`: a name, one of the organisation's
  * maps, the place the screen stands at, the direction its viewer faces, the directory's
- * categories and, if the member wishes, the link whose code the screen shows.
+ * categories and, if the member wishes, the link whose code the screen shows and whether visitors
+ * may use the map by touch (CMS-118).
  *
  * - What the app names is judged whenever it is saved: the map is one of the organisation's own,
  *   not deleted, with a published version; the place is one of that version's public part, so
@@ -145,6 +146,7 @@ function settingsOf(
     facingDegrees: patch.facingDegrees ?? stored.facingDegrees,
     categories: patch.categories ?? stored.categories,
     linkId: patch.linkId === undefined ? stored.linkId : patch.linkId,
+    touch: patch.touch === undefined ? stored.touch : patch.touch,
   };
 }
 
@@ -185,6 +187,7 @@ export function registerWayfindingAppRoutes(app: FastifyInstance, ctx: AppContex
       facingDegrees: input.facingDegrees,
       categories: input.categories,
       linkId: input.linkId,
+      touch: input.touch ?? null,
     };
     const dto = await changeAsOperator(ctx, request, async (tx) => {
       // Before anything is looked up: the same answer for any id while the switch is off.
