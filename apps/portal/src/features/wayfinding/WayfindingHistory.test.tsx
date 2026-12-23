@@ -15,6 +15,7 @@ import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
+import { PublishMapDialog } from './PublishMapDialog.tsx';
 import { WayfindingMapPage } from './WayfindingMapPage.tsx';
 import {
   inventedMap,
@@ -22,6 +23,7 @@ import {
   wayfindingMap,
   wayfindingVersion,
   WID,
+  withRoom,
 } from './wayfinding.test-support.ts';
 
 const api = vi.hoisted(() => ({
@@ -317,6 +319,109 @@ describe('publishing an earlier version again', () => {
     await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
   });
 
+  it('reads again what visitors see now, on “Try again” and at the next opening', async () => {
+    const down = (version: string) =>
+      version === NOW.id
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(version === FIRST.id ? firstMap() : inventedMap());
+    const up = (version: string) =>
+      Promise.resolve(version === FIRST.id ? firstMap() : inventedMap());
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) => down(id));
+    const screen = await openMap('owner');
+    const dialog = await openAgain(screen);
+    await shows(dialog, 'What visitors see now could not be read');
+    await shows(dialog, 'nor which rooms keep the old name of a place');
+    await dialog.getByTestId('wayfinding-publish-confirm').click();
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeChecked();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) => up(id));
+    await dialog.getByRole('button', { name: 'Try again' }).click();
+    await shows(dialog.getByTestId('wayfinding-publish-effect-places'), 'Visitor kiosk');
+    // What was confirmed was another sight of it.
+    await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).not.toBeChecked();
+
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) => down(id));
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await openAgain(screen);
+    await shows(dialog, 'What visitors see now could not be read');
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) => up(id));
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await openAgain(screen);
+    await shows(dialog.getByTestId('wayfinding-publish-effect-places'), 'Visitor kiosk');
+  });
+
+  it('reads again the version to publish when that read failed', async () => {
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === FIRST.id ? Promise.reject(new Error('offline')) : Promise.resolve(inventedMap()),
+    );
+    const dialog = await openAgain(await openMap('owner'));
+    await shows(dialog, 'What visitors will see could not be read');
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === FIRST.id ? firstMap() : inventedMap()),
+    );
+    await dialog.getByRole('button', { name: 'Try again' }).click();
+    await shows(dialog.getByTestId('wayfinding-publish-places'), 'Old gate');
+  });
+
+  it('says that it is reading what visitors see now, not that it could not', async () => {
+    let answer: (map: unknown) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === FIRST.id
+        ? Promise.resolve(firstMap())
+        : new Promise((resolve) => {
+            answer = resolve;
+          }),
+    );
+    const dialog = await openAgain(await openMap('owner'));
+    const effects = dialog.getByTestId('wayfinding-publish-effects');
+    await shows(effects, 'Reading what visitors see now…');
+    await expect.element(effects).not.toMatchTextContent(/are not read/);
+    answer(inventedMap());
+    await shows(effects, 'Visitor kiosk');
+    await expect.element(effects).not.toMatchTextContent(/Reading what/);
+  });
+
+  it('takes the confirmation back when another version is published while it is open', async () => {
+    const dialogOf = (publishedVersionId: string) => (
+      <ToastProvider>
+        <PublishMapDialog
+          map={{ ...MAP, publishedVersionId }}
+          target={TARGET}
+          links={[]}
+          onClose={() => undefined}
+          onPublished={() => undefined}
+          onStale={() => undefined}
+          onReread={() => undefined}
+        />
+      </ToastProvider>
+    );
+    const TARGET = { version: DRAFT, checked: null };
+    const screen = await render(dialogOf(NOW.id));
+    const confirm = screen.getByTestId('wayfinding-publish-confirm');
+    await expect.element(confirm).toBeEnabled();
+    await confirm.click();
+    await expect.element(confirm).toBeChecked();
+    await screen.rerender(dialogOf(FIRST.id));
+    await expect.element(confirm).toBeEnabled();
+    await expect.element(confirm).not.toBeChecked();
+  });
+
+  it('names ten rooms that do not follow their places, and counts the rest', async () => {
+    const vacant = withRoom(inventedMap(), 'Vacant');
+    const places = vacant['places'] as { features: { properties: Record<string, unknown> }[] };
+    const rooms = vacant['areas'] as { features: { properties: Record<string, unknown> }[] };
+    Object.assign(places.features[1]!.properties, { name: 'Vacant', audience: 'hidden' });
+    for (let n = 1; n <= 11; n += 1) {
+      const room = structuredClone(rooms.features[0]!);
+      Object.assign(room.properties, { ref: `room-${String(n)}` });
+      rooms.features.push(room);
+    }
+    api.getWayfindingVersionDocument.mockResolvedValue(vacant);
+    const dialog = await openAgain(await openMap('owner'));
+    const list = dialog.getByTestId('wayfinding-publish-rooms');
+    await shows(list, 'And 2 more.');
+    expect(list.element().querySelectorAll('li')).toHaveLength(11);
+  });
+
   it('names ten of the places a version lacks, and counts the rest', async () => {
     const many = inventedMap();
     const places = many['places'] as { features: { properties: Record<string, unknown> }[] };
@@ -345,11 +450,12 @@ describe('publishing an earlier version again', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     // The earlier version's document is still on its way, then cannot be read.
     let fail: (reason: Error) => void = () => undefined;
-    api.getWayfindingVersionDocument.mockImplementation(
-      () =>
-        new Promise((_resolve, reject) => {
-          fail = reject;
-        }),
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === FIRST.id
+        ? new Promise((_resolve, reject) => {
+            fail = reject;
+          })
+        : Promise.resolve(inventedMap()),
     );
     await openAgain(screen);
     await shows(dialog, 'Reading what visitors will see…');

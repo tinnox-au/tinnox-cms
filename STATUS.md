@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 156
+next_id: 157
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -74,6 +74,7 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
 | CMS-155 | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | Michael 23 Dec | - | 23 Dec |
+| CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 
 ## In review
 
@@ -802,4 +803,7 @@ PR #278 merged to main; schedule save toast now says Nothing changes on a screen
 from: CMS-118
 
 ### CMS-155
+from: CMS-112
+
+### CMS-156
 from: CMS-112

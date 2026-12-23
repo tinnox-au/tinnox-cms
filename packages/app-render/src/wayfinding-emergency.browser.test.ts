@@ -357,10 +357,11 @@ describe('emergency places in the directory', () => {
   });
 
   it.each([
-    ['x', '126 more emergency places on the map on your phone'],
-    [null, '126 more emergency places not listed'],
-  ])('count those past the most a screen lists, with the code %s', async (code, said) => {
-    const host = await draw({ ...centreView(true), directory, emergencyNotListed: 126, code });
+    ['x', 126, '126 more emergency places on the map on your phone'],
+    [null, 126, '126 more emergency places not listed'],
+    [null, 1, '1 more emergency place not listed'],
+  ])('count those past the most a screen lists, with the code %s', async (code, more, said) => {
+    const host = await draw({ ...centreView(true), directory, emergencyNotListed: more, code });
     const rest = host.querySelector('[data-wayfinding="emergency-rest"]');
     expect(textOf(rest)).toBe(said);
     // After the last of them, before any other place.

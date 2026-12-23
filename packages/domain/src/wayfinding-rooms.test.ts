@@ -1,3 +1,4 @@
+import { WAYFINDING_V2_LIMITS } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
 import { wayfindingRoomsLeftPublic } from './wayfinding-rooms.ts';
@@ -75,6 +76,85 @@ describe('wayfindingRoomsLeftPublic', () => {
     map.places.features = [placeV2('p', 'l1', 'room', 'Store', [5, 10], hidden)];
     expect(wayfindingRoomsLeftPublic(map, new Map(), new Set(['q']))).toEqual([]);
     expect(wayfindingRoomsLeftPublic(map, new Map(), new Set(['p']))).toHaveLength(1);
+  });
+});
+
+describe('places and rooms of one name', () => {
+  /** `count` rooms in a grid on `l1`, all of one name, with a place in each that `inside` makes. */
+  function row(count: number, inside: (n: number) => ReturnType<typeof placeV2>[]) {
+    const map = building();
+    const at = (n: number) => [100 + (n % 100) * 10, 100 + Math.floor(n / 100) * 10] as const;
+    const numbers = Array.from({ length: count }, (_, n) => n);
+    map.areas.features = numbers.map((n) => {
+      const [x, y] = at(n);
+      return areaV2(`room-${n}`, 'l1', 'shop', box(x, y, x + 8, y + 8), { name: 'Vacant' });
+    });
+    map.places.features = numbers.flatMap((n) => {
+      const [x, y] = at(n);
+      return inside(n).map((place) => ({
+        ...place,
+        geometry: placeV2('', 'l1', 'shop', '', [x + 4, y + 4]).geometry,
+      }));
+    });
+    return map;
+  }
+  const vacant = (n: number, audience: 'public' | 'hidden') =>
+    placeV2(`p-${n}`, 'l1', 'shop', 'Vacant', [0, 0], { audience });
+  const pairs = (map: ReturnType<typeof building>, old = new Map<string, string>()) =>
+    wayfindingRoomsLeftPublic(map, old).map(({ place, room }) => [
+      place.properties.ref,
+      room.properties.ref,
+    ]);
+
+  it('gives each of twenty hidden shops of one name its own room, once', () => {
+    const map = row(20, (n) => [vacant(n, 'hidden')]);
+    expect(pairs(map)).toEqual(Array.from({ length: 20 }, (_, n) => [`p-${n}`, `room-${n}`]));
+  });
+
+  it('claims no room by name where another place of the name stands, hidden or public', () => {
+    // Three rooms, held by a hidden place, a public one and none. A fourth place stands outside.
+    const map = row(3, (n) => (n === 2 ? [] : [vacant(n, n === 0 ? 'hidden' : 'public')]));
+    map.places.features.push(vacant(9, 'hidden'));
+    expect(pairs(map).map(([, room]) => room)).toEqual(['room-0', 'room-2']);
+    // The places asked for decide who is named, not who stands in a room.
+    expect(
+      wayfindingRoomsLeftPublic(map, new Map(), new Set(['p-9'])).map(
+        ({ room }) => room.properties.ref,
+      ),
+    ).toEqual(['room-2']);
+  });
+
+  it('names a room once when two hidden places stand in it, by the one that has its name', () => {
+    const map = row(1, () => [
+      placeV2('cupboard', 'l1', 'room', 'Cupboard', [0, 0], hidden),
+      vacant(0, 'hidden'),
+    ]);
+    expect(pairs(map)).toEqual([['p-0', 'room-0']]);
+  });
+
+  it('gives each of several renamed places the room it stands in', () => {
+    const map = row(3, (n) => [placeV2(`p-${n}`, 'l1', 'shop', `Shop ${n}`, [0, 0])]);
+    const old = new Map([0, 1, 2].map((n) => [`p-${n}`, 'Vacant']));
+    expect(pairs(map, old)).toEqual([0, 1, 2].map((n) => [`p-${n}`, `room-${n}`]));
+  });
+
+  it('answers in under two seconds for as many as a map may hold', () => {
+    const half = WAYFINDING_V2_LIMITS.maxFeatures / 2;
+    for (const map of [
+      row(half, (n) => [vacant(n, 'hidden')]),
+      // Every place outside every room, so that only the names could match.
+      (() => {
+        const apart = row(half, (n) => [vacant(n, 'hidden')]);
+        for (const { geometry } of apart.places.features) {
+          geometry.coordinates = placeV2('', 'l1', 'shop', '', [0, 0]).geometry.coordinates;
+        }
+        return apart;
+      })(),
+    ]) {
+      const from = performance.now();
+      expect(wayfindingRoomsLeftPublic(map, new Map())).toHaveLength(half);
+      expect(performance.now() - from).toBeLessThan(2000);
+    }
   });
 });
 

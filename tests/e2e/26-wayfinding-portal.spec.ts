@@ -314,7 +314,8 @@ test('an Editor downloads the places as a CSV file and updates the map from it',
   const { items } = (await (
     await editor.api.get(`/api/wayfinding/maps/${mapId}/versions`)
   ).json()) as { items: { id: string; status: string }[] };
-  expect(items.map((version) => version.status)).toEqual(['draft', 'published']);
+  // The list's draft, the second version, and the first one, published again above.
+  expect(items.map((version) => version.status)).toEqual(['draft', 'earlier', 'published']);
   const stored = (await (
     await editor.api.get(`/api/wayfinding/maps/${mapId}/versions/${items[0]?.id ?? ''}/document`)
   ).json()) as { places: { features: { properties: Record<string, unknown> }[] } };
