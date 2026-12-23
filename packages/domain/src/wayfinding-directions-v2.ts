@@ -616,7 +616,7 @@ function modesAdmit(ctx: Context, modes: string): boolean {
  *   ordinal change and length follow from them; the legs either side are on its two levels and
  *   end and start at its two points;
  * - the profile and the vehicle's height; for a vehicle, the lowest clearance of the paths and
- *   connectors used (null for walking);
+ *   connectors used (null for walking), which is above the vehicle's height;
  * - each end: its level is the first or last leg's, its point is the leg's first or last
  *   coordinate, its distance off the path is the distance from what was asked; a place end is
  *   the graph's place by reference, with its name, level and point, never hidden on a public
@@ -707,6 +707,11 @@ function checkRoute(ctx: Context): void {
       : route.lowestClearanceM !== null
   ) {
     throw mismatch('the lowest clearance');
+  }
+  // The route finder never sends a vehicle under a clearance no higher than itself; a route that
+  // says so was altered, and is not described as a way that vehicle can drive.
+  if (route.vehicleHeightM !== null && lowest !== null && !(lowest > route.vehicleHeightM)) {
+    throw mismatch('a clearance no higher than the vehicle');
   }
   if (Math.abs(total - route.lengthM) > CLOSE_M) throw mismatch("the route's length");
   const first = item(route.legs, 0);
