@@ -200,6 +200,8 @@ const keysOf = (full: boolean): WayfindingKioskFindView['keys'] =>
   );
 const KEYS = keysOf(false);
 const KEYS_FULL = keysOf(true);
+/** The 37 characters a key adds: `typed` holds no other, whatever an action says (section 4.2). */
+const KEY_CHARACTERS: ReadonlySet<unknown> = new Set(WAYFINDING_KIOSK_KEY_ROWS.flat());
 
 const sameGroup = (a: WayfindingKioskGroup, b: WayfindingKioskGroup): boolean =>
   a.by === 'category'
@@ -378,7 +380,7 @@ function kioskOf(
       const found = (next: Finding) => ({ find: next, route: null });
       switch (action.kind) {
         case 'key':
-          return typed.length < WAYFINDING_KIOSK_MAX_TYPED
+          return typed.length < WAYFINDING_KIOSK_MAX_TYPED && KEY_CHARACTERS.has(action.key)
             ? found(finding(typed + action.key))
             : null;
         case 'delete':

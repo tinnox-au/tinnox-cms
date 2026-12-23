@@ -211,6 +211,15 @@ describe('Find', () => {
     expect(at.act({ kind: 'delete' }).find.full).toBe(false);
   });
 
+  it('takes a character only from one of its own 37 keys, whatever an action says', () => {
+    const at = visitor().act(OPEN).type('A');
+    for (const key of ['<', 'a', 'é', 'AB', 'x'.repeat(40), '', 7, null]) {
+      at.act({ kind: 'key', key } as unknown as WayfindingKioskAction);
+    }
+    expect(at.find.typed).toBe('A');
+    expect(at.act({ kind: 'key', key: ' ' }, { kind: 'key', key: '7' }).find.typed).toBe('A 7');
+  });
+
   it('says when nothing matches, and shows the groups; spaces alone match nothing', () => {
     const at = visitor().act(OPEN).type('ZZ');
     expect(at.find.list).toMatchObject({ of: 'groups', noMatch: true });
