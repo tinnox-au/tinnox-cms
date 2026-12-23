@@ -691,18 +691,43 @@ describe('a form refused by the licence while it is open', () => {
     await expect.element(assign).toHaveFocus();
   });
 
-  it('gives a wizard step opened while locked its control back once the licence is renewed', async () => {
+  /** TINNOX renewed the licence, and the session is read again. */
+  async function readRenewedSession(screen: Screen) {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', { licence: ACTIVE_LICENCE }),
+    );
+    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('screen_parked');
+    await expect.element(screen.getByTestId('licence-banner')).not.toBeInTheDocument();
+  }
+
+  it("gives the wizard's Pair step, opened while locked, its form once the licence is renewed, and keeps it", async () => {
+    vi.mocked(api.claimPairing).mockRejectedValue(refused);
+    const screen = await open(wizardPath(ID(1), 'content'), ACTIVE_LICENCE);
+    await expect.element(screen.getByRole('heading', { name: 'Choose content' })).toBeVisible();
+    await readLockedSession(screen);
+    await screen.getByRole('button', { name: 'Back' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Skip for now' })).toBeVisible();
+    expect(screen.getByTestId('screen-wizard-code').query()).toBeNull();
+    await readRenewedSession(screen);
+
+    // Given after the step was opened, it is kept as one given at the start is.
+    await screen.getByTestId('screen-wizard-code').fill('ABCD-2345');
+    await screen.getByTestId('screen-wizard-pair-submit').click();
+    const message = screen.getByText(/The licence of this organisation has ended/);
+    await expect.element(message).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(message).toBeVisible();
+    await expect.element(screen.getByTestId('screen-wizard-code')).toHaveValue('ABCD-2345');
+  });
+
+  it("gives the wizard's Content step, opened while locked, its button once the licence is renewed", async () => {
     const screen = await open(wizardPath(ID(1), 'pair'), ACTIVE_LICENCE);
     await expect.element(screen.getByTestId('screen-wizard-code')).toBeVisible();
     await readLockedSession(screen);
     await screen.getByRole('button', { name: 'Skip for now' }).click();
     await screen.getByRole('radio', { name: /Playlist 9/ }).click();
     expect(screen.getByTestId('screen-wizard-assign').query()).toBeNull();
-    vi.mocked(apiClient.loadSession).mockResolvedValue(
-      sessionFor('owner', { licence: ACTIVE_LICENCE }),
-    );
-    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('screen_parked');
-    await expect.element(screen.getByTestId('licence-banner')).not.toBeInTheDocument();
+    await readRenewedSession(screen);
     await expect.element(screen.getByTestId('screen-wizard-assign')).toBeVisible();
   });
 

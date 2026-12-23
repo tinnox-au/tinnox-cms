@@ -65,6 +65,18 @@ export function useCanAtMount(key: PermissionKey, use: KeyUse = 'change'): boole
   return atMount;
 }
 
+/**
+ * useCan that stays true once it was: a refusal by the licence takes the key away, and must not
+ * take the form, what was typed and the message with it. Given while the form is open, when the
+ * licence is renewed, it shows at once. The API decides every request.
+ */
+export function useCanOnceGiven(key: PermissionKey, use: KeyUse = 'change'): boolean {
+  const now = useCan(key, use);
+  const [given, setGiven] = useState(now);
+  if (now && !given) setGiven(true);
+  return given || now;
+}
+
 /** What `useRefreshSession` gives; SessionProvider fills it with its silent refresh. */
 export const RefreshSessionContext = createContext<() => void>(() => undefined);
 
