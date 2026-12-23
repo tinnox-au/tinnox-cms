@@ -156,8 +156,10 @@ async function importAndPublish(page: Page, map: unknown): Promise<string> {
 
 async function confirmPublish(page: Page): Promise<string> {
   const dialog = page.getByTestId('wayfinding-publish-dialog');
-  await expect(dialog.getByTestId('wayfinding-publish-effects')).toBeVisible();
-  const effects = (await dialog.getByTestId('wayfinding-publish-effects').textContent()) ?? '';
+  // What else changes is whole once every reading has ended, which is when the confirmation can
+  // be given: until then the section says "Reading…" and names no place.
+  await expect(dialog.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+  const effects =(await dialog.getByTestId('wayfinding-publish-effects').textContent()) ?? '';
   await dialog.getByText(CONFIRMATION).click();
   await dialog.getByTestId('wayfinding-publish-submit').click();
   await expect(dialog).toBeHidden();
