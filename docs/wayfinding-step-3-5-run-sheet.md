@@ -27,9 +27,9 @@ A device starts a new release only in its update window (02:00 to 05:00 local ti
 
 **Words used here:**
 
-- _First release:_ the device release that can read a stored map but does not keep one. It shows no map.
-- _Second release:_ the device release that keeps and shows maps. A device takes it only after it has run the first.
-- _Sequence:_ a release's number in the update system, a whole number that only goes up. The screen's Overview tab shows it as `r<number>`.
+- _First release:_ **0.10.0**, the device release that can read a stored map but does not keep one. It shows no map.
+- _Second release:_ **0.11.0**, the device release that keeps and shows maps. A device takes it only after it has run the first.
+- _Sequence:_ a release's number in the update system, a whole number that only goes up. The screen's Overview tab shows the one its player last reported, as `release r<number>`; the Pi says it itself, with the update's result (1.3, step 12).
 - _The invented map:_ `apps/wayfinding-web/dev-map-v2/shopping-centre.json`, a made-up shopping centre. Every expected value in this sheet comes from it. Your own map is your choice, and the sheet works without one.
 - `<…>`: a value to fill in. `<device>` is the Pi's address on the network, for example `tinnox-<serial>.local`.
 
@@ -43,14 +43,14 @@ Do these in order. Section 1.7 lists what the documents do not say; read it firs
 
 | # | What must be true | Who | Done |
 | --- | --- | --- | --- |
-| P1 | The release numbers are decided, and the thresholds in this sheet are accepted or changed | Michael | [ ] |
-| P2 | The first release's number is on `main`. **The second release's change is not on `main` yet** | A session writes it, Michael merges | [ ] |
+| P1 | The release numbers are decided: **done**, 0.10.0 and 0.11.0 (Michael, 23 December 2026). The thresholds in this sheet are accepted or changed: open | Michael | [ ] |
+| P2 | These are on `main`, merged in this order: pull request 286 (the optional `touch` object on version 7's map), 279 (this sheet), 281 (the first release's number). **0.10.0 must not be built before 286 is merged:** once a released player reads version 7, the object can no longer be added to it. **The second release's change (282) is not on `main` yet** | A session writes them, Michael merges | [ ] |
 | P3 | The test site runs current `main`, and `map.test.tinnox-one.com.au` answers (1.2) | Michael | [ ] |
 | P4 | The Pi is paired with a screen of the test organisation, and that screen is on a release channel (1.3, steps 1 and 9) | Michael | [ ] |
 | P5 | The first release is built, signed, uploaded, recorded and offered (1.3) | Michael | [ ] |
-| P6 | The screen's Overview tab names the first release, and its soak has passed (1.3) | Michael | [ ] |
-| P7 | The second release's change is reviewed and merged, only after P5's build | A session writes it, Michael merges | [ ] |
-| P8 | The second release is built, signed, uploaded, recorded and offered (1.4), and the Overview tab names it | Michael | [ ] |
+| P6 | The Pi says that it runs the first release, and its soak has passed (1.3, step 12) | Michael | [ ] |
+| P7 | The second release's change (pull request 282) is reviewed and merged, only after 0.10.0 is built and signed (P5) | A session writes it, Michael merges | [ ] |
+| P8 | The second release is built, signed, uploaded, recorded and offered (1.4), and the Pi says that it runs it | Michael | [ ] |
 | P9 | Wayfinding is switched on for the test organisation (1.5) | Michael | [ ] |
 | P10 | The map is published; the links, the Wayfinding apps and the playlists exist (1.6) | Michael, or an Admin | [ ] |
 
@@ -84,7 +84,7 @@ _Write down:_ the commit that was deployed, and the date.
 
 **Choose two numbers first**, and write them in the record:
 
-- `<n1>`, the first release's sequence. It must be above every sequence already on the test file host and above the one the Pi runs. Releases 2 to 6 at least have been used there. To be sure, list the bucket (step 6 names it) and read `r<number>` on the screen's Overview tab. The test key signs 1 to 999999.
+- `<n1>`, the first release's sequence. It must be above every sequence already on the test file host and above the one the Pi runs. Releases 2 to 6 at least have been used there. To be sure, list the bucket (step 6 names it) and read the `sequence` that step 1 prints. The test key signs 1 to 999999.
 - `<m1>`, the oldest release a device may still go back to. **Proposed:** the sequence the Pi runs now, if that release came from the file host; if the Pi still runs its image's built-in release, `<n1>` itself. (0 is allowed, but leaves every older signed release installable.)
 
 **Steps, on the Mac:**
@@ -168,7 +168,13 @@ _Write down:_ the commit that was deployed, and the date.
 
 11. Wait for the night. The Pi asks about every hour, downloads in the background, and switches inside its window. The switch itself should show black for a few seconds only; the last one measured took about 2.1 s.
 
-12. In the morning, look at the screen's **Overview** tab. _Expect_ the player's version to end in `r<n1>` with nothing after it. A letter and a number after it is a result: `f` failed and went back, `i` was cut off, `x` was refused, `d` was taken back later. With any of them, stop and read:
+12. In the morning, ask the Pi what it runs. The screen's Overview tab shows the release too, but not the update's result.
+
+    ```bash
+    ssh tinnox@<device> 'wget -qO- --header "X-Tinnox-Local: 1" http://127.0.0.1:7421/local/update/status; echo'
+    ```
+
+    _Expect_ `"release":{"sequence":<n1>,"version":"<commit>"}`, where `<commit>` is the one step 3 was built from, and `"last":{"result":"confirmed","sequence":<n1>}`. Any other `result` (`failed`, `cut_off`, `stopped`, `inconclusive`, `environment`, `demoted`, `rejected`), or another sequence under `release`, means that it did not go well. Then stop and read:
 
     ```bash
     ssh tinnox@<device> 'journalctl -b -u tinnox-supervisor | grep -E "update_|child_started|state_incompatible" | tail -40'
@@ -176,7 +182,7 @@ _Write down:_ the commit that was deployed, and the date.
 
 **The soak.** The documents ask only that the first release is confirmed on **every** screen of the channel before the second is offered. They give no length. **Proposed: one full day after step 12**, with one 03:30 browser restart in it. It passes when:
 
-- [ ] the version still ends in `r<n1>` with no letter after it;
+- [ ] step 12's first command still prints `<n1>` and `confirmed`;
 - [ ] the screen is **In sync** with no delivery error, and still plays what it played before;
 - [ ] this prints `NRestarts=0` three times:
 
@@ -191,9 +197,9 @@ Do not push a map to the Pi during this soak. The first release refuses it: the 
 1. Merge the second release's change only now, after P5's build. Its list is in `docs/wayfinding-plan.md` section 14.22.
 2. **Decide about the way back first.** Once the second release has run on a device, that device can go back to the first release and to nothing older. The bench Pi's image was flashed on 20 December 2026, before maps, so its built-in release cannot read the new storage: if both releases on the card were ever lost, the Pi would show a holding page while it fetches one again. If you would rather have a built-in release that still plays, flash an image built from the first release's commit before this step (section 1.7, gap 6).
 3. Repeat section 1.3, steps 2 to 12, with `<n2>` above `<n1>`. **Proposed for `--min-sequence`: `<n1>`**, because nothing older can read what the second release writes. In step 3 its `state` must say it reads 1, 2 and 3 and writes **3**.
-4. _Expect_ in the morning: the version ends in `r<n2>`.
+4. _Expect_ in the morning, from step 12's first command: `"release":{"sequence":<n2>,…}` and `confirmed`.
 
-**If the version stays at `r<n1>`:** the portal does not say why. Look for `state_incompatible` with step 12's command. It means the Pi was not on the first release.
+**If the Pi still says `<n1>`:** the portal does not say why. Look for `state_incompatible` with step 12's second command. It means the Pi was not on the first release.
 
 ### 1.5 Switch wayfinding on
 
@@ -253,7 +259,8 @@ Found while writing this sheet. None stops the sitting if you know it.
 6. **The built-in release.** A new test image built from the first release's commit would have a built-in release that can read the new storage (`infra/player-image/README.md` sections 2, 3 and 19.1). Give it a `TINNOX_FACTORY_SEQUENCE` of its own, above `<n1>` and below `<n2>`, because one number must never name two releases. It means flashing and pairing the Pi again, just before 1.4, step 3. No document describes this order; it is worked out from the design's rules and has not been tried.
 7. **The staff tool does not check the order of the two releases.** It moves a channel to the second even when a screen never ran the first, and the refusal shows only in the device's own log.
 8. **The staff tool does not compare the hash with the file host.** A wrong hash makes every device refuse the release, and the only cure is the next number.
-9. **A push does not check a screen's player.** The portal lets you push a map to a screen that cannot show it.
+9. **A push does not check a screen's player.** The portal lets you push a map to a screen that cannot show it: a browser player below 0.10.0, or a device below 0.11.0. This is the rule web pages have too (`docs/wayfinding-plan.md` section 14.26). The screen keeps its old content, and its Overview tab shows `manifest_unsupported_version`.
+10. **Closed:** the portal shows which release a screen runs, on its Overview tab, since pull request 284 (`docs/wayfinding-plan.md` section 14.29). It keeps it for a limited time after the screen's last report. The proof stays the Pi's own answer (1.3, step 12).
 
 ## 2. An early look, with no device release
 
@@ -307,7 +314,7 @@ Do the whole table once in portrait and once in landscape. Write each result in 
 
 **Set-up:**
 
-1. On the screen's Overview tab: the version ends in `r<n2>`, **In sync**, no delivery error.
+1. The Pi says that it runs `<n2>` (1.3, step 12). On the screen's Overview tab: **In sync**, no delivery error.
 2. Mount the monitor at the height it would have on site. Write down its size, its resolution and the height of its centre.
 3. Set the Canvas tab for the orientation (section 1.6) and save.
 4. Assign the playlist of that orientation and push.
@@ -489,7 +496,7 @@ Use `--read-only`: without it the script stops the player. Optionally, while the
 | K6 | Temperature of 80 °C or more, or any answer but `throttled=0x0` | Round 1's pass level |
 | K7 | The screen is not **In sync** at the end, or shows a delivery error | Round 1's pass level |
 | K8 | Plays of the map more than 2 % away from the expected number | Proposed |
-| K9 | The version no longer ends in `r<n2>`, or has a letter after it | The update design |
+| K9 | The Pi no longer says `<n2>` and `confirmed` (1.3, step 12) | The update design |
 
 Not seen by this soak: a short loss of contact in the night, because the portal shows only the latest report. An offline alert on the screen, if one is set up, would tell.
 
@@ -501,8 +508,8 @@ Fill in one line for each check. "Early look" is optional. Thresholds marked (p)
 
 | Check | Expected | Early look | Portrait | Landscape | Pass or fail | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| P6 First release's soak | One day, no letter, no restart (p) | n/a |  | n/a |  |  |
-| P8 Second release confirmed | `r<n2>`, no letter | n/a |  | n/a |  |  |
+| P6 First release's soak | One day, `<n1>` and `confirmed`, no restart (p) | n/a |  | n/a |  |  |
+| P8 Second release confirmed | `<n2>`, `confirmed` | n/a |  | n/a |  |  |
 | S1 Map appears after the push | In sync, within a few minutes |  |  |  |  |  |
 | S2 Layout | Nothing cut |  |  |  |  |  |
 | **S3 Map turned to the viewer** (gate) | Ahead is at the top |  |  |  |  |  |
@@ -530,7 +537,7 @@ Fill in one line for each check. "Early look" is optional. Thresholds marked (p)
 | K6 Temperature, throttling | Under 80 °C, `0x0` | n/a |  |  |  |  |
 | K7 State at the end | In sync, no error | n/a |  |  |  |  |
 | K8 Plays of the map | Within 2 % (p) | n/a |  |  |  |  |
-| K9 Version at the end | `r<n2>`, no letter | n/a |  |  |  |  |
+| K9 Release at the end | `<n2>`, `confirmed` | n/a |  |  |  |  |
 
 **The soak's readings:**
 
