@@ -197,13 +197,14 @@ describe('the web window through the supervisor process', () => {
     expect(events().find((event) => event['event'] === 'web_features')).toMatchObject({
       window: true,
       frame: true,
+      touch: false,
       windowNotConfigured: false,
       testSuffix: false,
     });
     expect(await status()).toEqual({
       state: 'none',
       ticket: null,
-      features: { 'web-window-1': true, 'web-frame-1': true },
+      features: { 'web-window-1': true, 'web-frame-1': true, 'touch-1': false },
     });
     const asked = fields(
       await until(
