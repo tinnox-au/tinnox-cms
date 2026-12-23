@@ -253,7 +253,8 @@ function manifestsByVersion(): Readonly<
     | 'v6zones'
     | 'v7'
     | 'v7scheduled'
-    | 'v7zones',
+    | 'v7zones'
+    | 'v7touch',
     Fields
   >
 > {
@@ -356,7 +357,16 @@ function manifestsByVersion(): Readonly<
   const v7 = { ...v2, schemaVersion: 7, assets: [...windowed.slice(0, 1), mapItem, directoryApp] };
   const v7scheduled = { ...v4, schemaVersion: 7, assets: [windowed[0], mapItem] };
   const v7zones = { ...v5, schemaVersion: 7, assets: [mapItem, directoryApp] };
-  return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones, v7, v7scheduled, v7zones };
+  // The optional touch object (CMS-118): with the panel's size and height, and with neither given.
+  const v7touch = {
+    ...v2,
+    schemaVersion: 7,
+    assets: [
+      { ...mapItem, touch: { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 } },
+      { ...mapItem, touch: { idleSeconds: 180, panelDiagonalMm: null, panelLowerEdgeMm: null } },
+    ],
+  };
+  return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones, v7, v7scheduled, v7zones, v7touch };
 }
 
 /** For each refinement a manifest passes through, a record that only it refuses. */
@@ -781,6 +791,37 @@ describe('[B19.5] the stored-state level', () => {
         `${pinText(description)}\n`,
         `the stored format "${name}" changed: ${RAISE}`,
       ).toMatchFileSnapshot(join(PINS_DIR, levels, `${name}.txt`));
+    }
+  });
+
+  it('reads a stored manifest of versions 1 to 6 exactly as release 0.9.0 does', async () => {
+    // 0.9.0's own pins, which no change here may touch: its schema for each version, and what it
+    // answers for each record. Version 7 came after it.
+    const pinned = async (name: string): Promise<unknown> =>
+      JSON.parse(await readFile(join(PINS_DIR, levelsOf(2, [1, 2]), `${name}.txt`), 'utf8'));
+    const Described = z.looseObject({
+      properties: z.looseObject({ manifest: z.object({ oneOf: z.array(z.unknown()) }) }),
+    });
+    const before = z
+      .looseObject({
+        schemas: z.looseObject({ activeVersion: Described, stagingVersion: Described }),
+      })
+      .parse(await pinned('records')).schemas;
+    const answered = z
+      .record(z.string(), z.array(z.tuple([z.string(), z.unknown()])))
+      .parse(await pinned('recordProbes'));
+    for (const name of ['activeVersion', 'stagingVersion'] as const) {
+      const versions = before[name].properties.manifest.oneOf;
+      expect(versions).toHaveLength(6);
+      const schema = STORED_SCHEMAS[name];
+      if (schema === undefined) throw new Error(`no schema for ${name}`);
+      const now = Described.parse(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'output' }));
+      expect(now.properties.manifest.oneOf.slice(0, 6).map(stable)).toEqual(versions.map(stable));
+      const probes = new Map(recordProbes()[name]);
+      expect(answered[name]?.length).toBeGreaterThan(6);
+      for (const [label, answer] of answered[name] ?? []) {
+        expect(stable(probe(schema, probes.get(label))), `${name}: ${label}`).toBe(stable(answer));
+      }
     }
   });
 

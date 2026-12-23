@@ -52,7 +52,7 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 
 ### 1.3 What is still missing for sitting B
 
-These belong to steps 4.2 and 4.4, which are being built. The design note and the 3.5 sheet named here also come with pull requests of their own. Fill them in before the sitting.
+These belong to steps 4.2 and 4.4, which are being built. The design note named here also comes with a pull request of its own. Fill them in before the sitting.
 
 1. **What the player's page reports** (line 20, and the touch points of P2) comes with [tinnox-cms#293](https://github.com/tinnox-au/tinnox-cms/pull/293): visible, focused and the number of touch points, every 10 seconds, on an image with `touch-1` only. The image must be built after it is on `main`. 4.2 has the commands. The pointer's type is left out on purpose; the touch probe answers it.
 2. **The escape test page** (lines 19 and 39) is `tests/fixtures/web-pages/pages/escape.html`, which comes with step 4.2. It has eight things: a link to a new tab, a text field, a file control, `window.open`, print, a download, a dialog and a request for the location. The page says which one was touched last. It has been tried in Chromium on a Mac only, not the way the bench script opens it. A page opened that way has no address of its own, so the request for the location may be refused for that reason alone; write "not shown" for that one.
