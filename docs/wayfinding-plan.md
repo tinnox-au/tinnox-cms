@@ -1274,7 +1274,7 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 **Built** (Opus 5.6, to the directing session's brief). No migration, grant, residual, allow-list entry, `// shortcut:`, dependency, manifest field, route or publish code. No release was built, signed, uploaded or offered: that is Michael's, by the run sheet.
 
 - **The number.** `PLAYER_RELEASE` is 0.10.0 (Michael's decision, section 14.22, question 2). The heartbeat says `player-web/0.10.0` in a Chrome tab and `player-device/0.10.0 r<sequence>` on a device. Every document and comment that names the release that reads version 7, or the two device releases of stored-state level 3, now gives 0.10.0 and 0.11.0.
-- **Nothing else of the first release changed.** `STATE_READS` is `[1, 2, 3]`, `STATE_WRITES` 2, `DEVICE_STORED_MANIFEST_VERSION` 6, and no file of `state-level-pins/` moved.
+- **Nothing else of the first release changed.** `STATE_READS` is `[1, 2, 3]`, `STATE_WRITES` 2, `DEVICE_STORED_MANIFEST_VERSION` 6, and this change moved no file of `state-level-pins/`. The folder of these levels did change before the release, for the optional `touch` object of section 14.30, which has its own pull request (286) and must be on `main` first.
 - **The version string still has room.** 0.10.0 is the first release number of six characters. A test now holds that the longest sequences the staff tool records (8 digits each) still fit beside it in the heartbeat's 40 characters, exactly, so a failed update is still reported (RES-117, whose text gave the figure for five).
 
 **A push does not judge the build a screen reports, for maps as for web pages.** The brief was to follow the web pages' form exactly. Read again, web items have two rules, and neither reads the reported build: the player's own refusal (`manifest_unsupported_version`, its last content kept, and a sentence on the screen's Overview tab), and a plain reason at push when the organisation's switch is off or the screen's route cannot carry the item (`docs/portal-v2/stage-c-web-pages.md` section 3.6: "Publish cannot tell them apart"). For directories, which version 7 also carries, Michael decided against a push refusal for an older player (Q8 b, `docs/portal-v2/directory-app-plan.md` section 11); that answer was about directories only. Maps already followed both rules, so no product code changed. What was missing were tests, now written:
@@ -1310,3 +1310,29 @@ The options put to Michael: a) leave it as web pages have it; b) a notice in the
 **Tests turned around, not removed.** The store's cases of a release that writes level 2 now name that level, so the rollback to 0.10.0 stays held (it reads, lists, serves and deletes a map, and stores none). The rule that a route refuses a version above its level stays held with a lower number (`state-routes.test.ts`), and the player of 0.10.0 refusing version 7 in `sync.test.ts`. A real supervisor process now stores a map whole and in parts (`device-stores.contract.test.ts`).
 
 **Not verified.** Nothing ran on a device: the update from 0.10.0 to 0.11.0, the way back, and a map drawn from the device's own store are the run sheet's sections 1.4 and 3.
+
+### 14.30 Phase 4, before release 0.10.0: the optional `touch` object on version 7's map (2026-12-23)
+
+**Why now.** The touch kiosk needs two facts from the manifest: how long a visitor may be idle, and the size of the panel. Michael was asked to "Add them to the current content format before 0.10.0 is built", with the kiosk note's other points, and answered on 23 December 2026 "For other questions, all accept" (point K2 (a) of `docs/wayfinding-kiosk-design.md`, section 12.2, pull request 283). It is possible only now: no released player reads version 7. After 0.10.0 the same two facts would need manifest version 8, a new stored-state level and one more device release.
+
+**The order this sets.** This change first, then the run sheet (279), then release 0.10.0 (281); Michael builds and signs 0.10.0; then 0.11.0 (282). 0.10.0 must not be built before this is on `main`.
+
+**The change.** `ManifestWayfindingItemSchema` takes an optional strict object `touch`: `idleSeconds`, 30 to 180, and `panelDiagonalMm`, 250 to 3000 or null, whole numbers, both required when the object is there. Absent means that touch is off. Nothing writes it: the app's settings, the routes, the push, the portal and the visitor's session are steps 4.2 to 4.4. The player reads it and ignores it.
+
+**What copies or compares the item field by field.** Three places in `packages/domain` do, and each would have lost the object with no error, since an optional field that is missing is no type error. So all three know it now:
+
+| Place | Without the change | Now |
+|---|---|---|
+| The planner (`playlist.ts`), from the app's row to the draft | A setting written by step 4.4 would not reach the draft | Copied when the row resolved to one; no row does today |
+| `buildManifest` (`manifest.ts`), from the draft to the manifest | It would not reach the manifest | Copied when it is there; no key is written when it is not, so an item without it has the same keys in the same order as before |
+| `firstDraftManifestDifference` (`push.ts`) | Switching touch on or off, or changing the idle time, would show no changes waiting | A field of its own, `touch`, in the comparison |
+
+The player's `MapScreens` names the settings that decide what is drawn and leaves `touch` out on purpose: the screen is the same.
+
+**The pins.** `writes-2-reads-1-2-3/` holds this schema, so it was written again, on purpose. It belongs to no release that shipped (0.9.0's folder is `writes-2-reads-1-2/`, unchanged). Compared as data with the folder on `main`: `records.txt` is equal once the property `touch` is taken out of the version 7 item in the active and in the staging record; `recordProbes.txt` is equal once the one new record, `v7touch`, is taken out of each; the other eight files did not change. The level stays 3 and its meaning is that of the first release that ships it.
+
+**Who could already hold version 7.** Production is not deployed. The released device players store versions 1 to 6. The test site's browser player was deployed after pull request 270 and reads version 7: what it stored has no `touch` and stays right, and a tab left open there would refuse a manifest that has one until it is reloaded. Nothing writes one.
+
+**Tests.** The object's bounds and near misses, and an item given back byte for byte with it and without it (`manifest-v7.test.ts`); the three places above (`wayfinding-screen.test.ts`); the device's and the browser's stores keep it over a restart (`file-state-store.test.ts`, `idb-store.contract.test.ts`); the same screen with it and without it, worked out once (`maps.test.ts`) and drawn in Chromium (`wayfinding-presenter.browser.test.ts`); and a stored manifest of versions 1 to 6 is read exactly as release 0.9.0 reads it, held against 0.9.0's own pins (`state-level.test.ts`). No migration, grant, residual, allow-list entry or dependency.
+
+**Not verified.** Nothing here ran on a device. The review of record is Fable's, with 0.11.0's (pull request 282), because this is the stored format.

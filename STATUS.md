@@ -54,8 +54,6 @@ None.
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | Michael 9 Dec | - | 9 Dec |
-| CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | - | 18 Dec |
-| CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | - | 21 Dec |
 
 ## In progress
 
@@ -74,6 +72,7 @@ None.
 | CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
+| CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | - | 23 Dec |
 
 ## In review
 
@@ -84,12 +83,13 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
-| CMS-153 | Schedule editor: true save toast (same sentence as the layout editor) | Michael 23 Dec | #278 | 23 Dec |
+| CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | #280 | 23 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
 | CMS-152 | 23 Dec | Layout editor: true save toast (plan question 8, option b) | #276 |
 | CMS-151 | 22 Dec | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
 | CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
@@ -276,6 +276,7 @@ from: CMS-32
 **Notes**
 - 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
 - 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job can meet the time limit of D14; D14 amended there (the End-to-end job now runs if: always() behind its parts). Whether the scheduled runs from before the parts count towards step 37 is Michael's call.
+- 23 Dec: 23 Dec: green first-attempt nightlies since the 19 Dec failure (all four copies failed): 20 and 21 Dec; no scheduled End-to-end run on 22 Dec. Before it, 13 green nights 6-18 Dec. Twenty in a row is not met yet.
 
 ### CMS-59
 from: CMS-42
@@ -595,6 +596,9 @@ from: CMS-112
 ### CMS-118
 from: CMS-112
 
+**Notes**
+- 23 Dec: Step 4.1: the touch kiosk's design note is written and open for review in pull request 283; nine open points (K1 to K9) wait for Michael, and K2 is needed before release 0.10.0 is built.
+
 ### CMS-119
 
 **Notes**
@@ -787,3 +791,6 @@ PR #276 merged to main; layout save toast now says Nothing changes on a screen u
 
 ### CMS-153
 from: CMS-152
+
+**Evidence**
+PR #278 merged to main; schedule save toast now says Nothing changes on a screen until you push.

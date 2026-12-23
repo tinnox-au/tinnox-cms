@@ -44,12 +44,12 @@ Do these in order. Section 1.7 lists what the documents do not say; read it firs
 | # | What must be true | Who | Done |
 | --- | --- | --- | --- |
 | P1 | The release numbers are decided: **done**, 0.10.0 and 0.11.0 (Michael, 23 December 2026). The thresholds in this sheet are accepted or changed: open | Michael | [ ] |
-| P2 | The first release's number is on `main`. **The second release's change is not on `main` yet** | A session writes it, Michael merges | [ ] |
+| P2 | These are on `main`, merged in this order: pull request 286 (the optional `touch` object on version 7's map), 279 (this sheet), 281 (the first release's number). **0.10.0 must not be built before 286 is merged:** once a released player reads version 7, the object can no longer be added to it. **The second release's change (282) is not on `main` yet** | A session writes them, Michael merges | [ ] |
 | P3 | The test site runs current `main`, and `map.test.tinnox-one.com.au` answers (1.2) | Michael | [ ] |
 | P4 | The Pi is paired with a screen of the test organisation, and that screen is on a release channel (1.3, steps 1 and 9) | Michael | [ ] |
 | P5 | The first release is built, signed, uploaded, recorded and offered (1.3) | Michael | [ ] |
 | P6 | The Pi says that it runs the first release, and its soak has passed (1.3, step 12) | Michael | [ ] |
-| P7 | The second release's change is reviewed and merged, only after P5's build | A session writes it, Michael merges | [ ] |
+| P7 | The second release's change (pull request 282) is reviewed and merged, only after 0.10.0 is built and signed (P5) | A session writes it, Michael merges | [ ] |
 | P8 | The second release is built, signed, uploaded, recorded and offered (1.4), and the Pi says that it runs it | Michael | [ ] |
 | P9 | Wayfinding is switched on for the test organisation (1.5) | Michael | [ ] |
 | P10 | The map is published; the links, the Wayfinding apps and the playlists exist (1.6) | Michael, or an Admin | [ ] |
