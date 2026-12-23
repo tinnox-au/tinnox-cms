@@ -359,6 +359,7 @@
   /* Ends within a row, which shows that there are more. */
   max-block-size: 236px;
   overflow: auto;
+  overscroll-behavior: contain;
   overflow-wrap: anywhere;
 }
 

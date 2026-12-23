@@ -20,7 +20,7 @@ const NAMES_UP_TO = 25;
 /**
  * Chooses paths, lifts, stairs and doors of the published map: two lists of names, and a picture
  * of one level on which a press chooses too. The lists hold everything the picture does, so the
- * picture is for the eye and the pointer only and is kept from assistive technology.
+ * picture is for the eye and the pointer only (which is told what it is over) and is kept from assistive technology.
  */
 export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerProps) {
   const [level, setLevel] = useState(map.levels[0]?.ref ?? '');
@@ -31,6 +31,8 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
   const words = query.trim().toLowerCase();
   const shown = paths.filter((item) => item.name.toLowerCase().includes(words));
   const levelName = map.levels.find((item) => item.ref === level)?.name ?? '';
+
+  const nameOf = new Map(map.items.map((item) => [item.key, item.name]));
 
   const boxes = (items: typeof paths) => (
     <div className="tx-wf-closure-list">
@@ -108,6 +110,7 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
             )}
             onClick={key === null ? undefined : press(key)}
           >
+            {key !== null && <title>{nameOf.get(key)}</title>}
             <path d={d} />
             {key !== null && <path className="tx-wf-closure-picture__reach" d={d} />}
           </g>
@@ -135,7 +138,9 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
             height={14}
             rx={3}
             onClick={press(key)}
-          />
+          >
+            <title>{nameOf.get(key)}</title>
+          </rect>
         ))}
       </svg>
       {paths.length > 0 && (

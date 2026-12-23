@@ -29,7 +29,7 @@ import {
   type ClosureTimeFaults,
   type ClosureTimes,
 } from '../../lib/wayfindingClosures.ts';
-import { createdWords } from '../../lib/writeFailure.ts';
+import { createdWords, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
   Button,
@@ -93,7 +93,14 @@ const startDraft = (): ClosureDraft => START;
 const changed = (draft: ClosureDraft) =>
   draft.chosen.length > 0 || draft.reason !== '' || draft.from !== '' || draft.until !== '';
 
-const ADD_WORDS = createdWords('Nothing was closed', 'closure', 'The list of closures');
+const ADD_WORDS: WriteErrorWords = {
+  ...createdWords('Nothing was closed', 'closure', 'The list of closures'),
+  stale: {
+    title: 'The map or its closures changed meanwhile',
+    detail:
+      'Nothing was closed. The map and its closures are read again: see that what you chose is still right, then check what it does.',
+  },
+};
 
 /**
  * Closes paths, lifts, stairs or doors of the published map for a time (`map.write`; plan step
@@ -118,6 +125,13 @@ export function AddClosureDialog({
   if (map !== null && map !== shown) setShown(map);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<unknown>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Goes to the first thing to put right, once it has rendered: it may be out of view. */
+  const focusFault = () => {
+    window.requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLElement>('[data-fault], [aria-invalid="true"]')?.focus();
+    });
+  };
   const form = useDraftSave({
     name: null,
     saved: null,
@@ -147,6 +161,7 @@ export function AddClosureDialog({
           ...(endsAt === undefined ? {} : { endsAt }),
         },
       });
+      if (startsAt !== undefined || endsAt !== undefined) focusFault();
       if (reason.code === 'stale') onReread();
     },
     reread: onReread,
@@ -172,6 +187,14 @@ export function AddClosureDialog({
     found.current?.scrollIntoView({ block: 'start' });
   }, [checked]);
 
+  // What went wrong is said at the end of the form, beside the button, and brought into view.
+  const problem = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (form.failure !== null || checkError !== null) {
+      problem.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [form.failure, checkError]);
+
   /** A change to what is closed, why or when: what was worked out no longer holds. */
   const change = (next: Partial<ClosureDraft>, fault: keyof ClosureDraft['faults']) => {
     const faults = Object.fromEntries(
@@ -194,7 +217,10 @@ export function AddClosureDialog({
     };
     const asked: ClosureDraft = { ...draft, faults };
     form.edit(asked);
-    if (!when.ok || Object.keys(faults).length > 0) return;
+    if (!when.ok || Object.keys(faults).length > 0) {
+      focusFault();
+      return;
+    }
     setChecking(true);
     setCheckError(null);
     api.listWayfindingClosures(mapId).then(
@@ -221,6 +247,7 @@ export function AddClosureDialog({
     if (draft.reason === '' || shown.publishedVersionId === null) return;
     if (mustConfirm && !draft.confirmed) {
       form.edit({ ...draft, faults: { confirm: 'Tick this to close anyway.' } });
+      focusFault();
       return;
     }
     const refs = (layer: 'path' | 'connector') =>
@@ -285,11 +312,7 @@ export function AddClosureDialog({
         </>
       }
     >
-      <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-        <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
-        {checkError !== null && (
-          <ErrorNotice error={checkError} title="What it does could not be worked out" />
-        )}
+      <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
         {choices.status === 'loading' && (
           <SkeletonGroup label="Loading the map">
             <Skeleton variant="block" height="240px" />
@@ -321,7 +344,7 @@ export function AddClosureDialog({
                 : `Chosen: ${items.map((item) => item.name).join('; ')}.`}
             </div>
             {draft.faults.chosen !== undefined && (
-              <p className="tx-field__error" role="alert">
+              <p className="tx-field__error" role="alert" tabIndex={-1} data-fault>
                 {draft.faults.chosen}
               </p>
             )}
@@ -432,6 +455,14 @@ export function AddClosureDialog({
               </>
             )}
           </section>
+        )}
+        {(form.failure !== null || checkError !== null) && (
+          <div ref={problem}>
+            <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
+            {checkError !== null && (
+              <ErrorNotice error={checkError} title="What it does could not be worked out" />
+            )}
+          </div>
         )}
       </form>
     </Dialog>

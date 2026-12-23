@@ -202,8 +202,15 @@ describe('closing something', () => {
       .element(screen.getByText('Choose at least one path, lift, stairs or door.'))
       .toBeVisible();
     await expect.element(screen.getByText('Choose a reason.')).toBeVisible();
+    // The first one is what is read and shown next: the dialog is taller than the window.
+    await expect
+      .element(screen.getByText('Choose at least one path, lift, stairs or door.'))
+      .toHaveFocus();
     await expect.element(screen.getByText('Choose when it opens again.')).toBeVisible();
     expect(api.listWayfindingClosures.mock.calls.length).toBe(asked);
+    await screen.getByTestId('wayfinding-closure-item-connector:lift').click();
+    await submit(screen).click();
+    await expect.element(screen.getByTestId('wayfinding-closure-reason')).toHaveFocus();
   });
 
   it('chooses on the picture what the list chooses, of the level shown', async () => {
@@ -213,6 +220,10 @@ describe('closing something', () => {
     await expect.element(picture).toBeInTheDocument();
     const lines = () => picture.element().querySelectorAll('.tx-wf-closure-picture__reach');
     expect(lines()).toHaveLength(2);
+    // The pointer is told what it is over.
+    expect(lines()[0]?.parentElement?.querySelector('title')?.textContent).toBe(
+      'Path near Main entrance (Ground)',
+    );
     lines()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await expect.element(screen.getByTestId('wayfinding-closure-item-path:west')).toBeChecked();
     await screen.getByTestId('wayfinding-closure-level').selectOptions('1');
@@ -250,6 +261,10 @@ describe('closing something', () => {
     await submit(screen).click();
     await expect.element(submit(screen)).toMatchTextContent('Check what it does');
     expect(onReread).toHaveBeenCalledTimes(1);
+    // Beside the button that was pressed, not at the top of a dialog taller than the window.
+    await expect
+      .element(screen.getByText('The map or its closures changed meanwhile'))
+      .toBeInViewport();
   });
 });
 
