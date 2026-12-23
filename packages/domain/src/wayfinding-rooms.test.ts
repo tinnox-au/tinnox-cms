@@ -132,6 +132,19 @@ describe('places and rooms of one name', () => {
     expect(pairs(map)).toEqual([['p-0', 'room-0']]);
   });
 
+  it('names a room that only the name gives by the hidden place, before a renamed one', () => {
+    // Nobody stands in the room. The first place had its name; the second has it and is hidden.
+    const map = row(1, () => []);
+    map.places.features.push(
+      placeV2('renamed', 'l1', 'shop', 'Shop', [0, 0]),
+      placeV2('hidden', 'l1', 'shop', 'Vacant', [0, 0], { audience: 'hidden' }),
+    );
+    const found = wayfindingRoomsLeftPublic(map, new Map([['renamed', 'Vacant']]));
+    expect(found.map(({ why, place }) => [why, place.properties.ref])).toEqual([
+      ['hidden', 'hidden'],
+    ]);
+  });
+
   it('gives each of several renamed places the room it stands in', () => {
     const map = row(3, (n) => [placeV2(`p-${n}`, 'l1', 'shop', `Shop ${n}`, [0, 0])]);
     const old = new Map([0, 1, 2].map((n) => [`p-${n}`, 'Vacant']));
@@ -180,9 +193,20 @@ describe('the checker, on a hidden place whose room is public', () => {
     // one stands in it.
     map.places.features.push(placeV2('twin', level, plant.properties.kind, name, [10, 0]));
     expect(told()).toEqual([]);
+    // It stands in this one, so the twin's name excuses nothing.
+    const around = areaV2('around', level, 'other', box(21, -21, 23, -19), { name });
+    map.areas.features.push(around);
+    expect(told()).toMatchObject([{ featureRef: 'around' }]);
+    map.areas.features.pop();
     map.places.features.pop();
     const drawn = map.areas.features.at(-1);
-    if (drawn !== undefined) drawn.properties.audience = 'hidden';
+    if (drawn === undefined) throw new Error('the room was drawn above');
+    // The same name on another level is another room.
+    drawn.properties.level = 'l1';
+    expect(told()).toEqual([]);
+    drawn.properties.level = level;
+    expect(told()).toHaveLength(1);
+    drawn.properties.audience = 'hidden';
     expect(told()).toEqual([]);
   });
 });

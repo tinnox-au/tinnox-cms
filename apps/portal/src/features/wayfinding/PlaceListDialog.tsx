@@ -209,13 +209,19 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
   );
   const ready = kept.size > 0 && faults.length === 0 && !reading;
 
-  const show = (name: string | null, text: string, next: PlaceListRead) => {
+  /** `out`: the rows the member took out of the list this one replaces, which stay out. */
+  const show = (
+    name: string | null,
+    text: string,
+    next: PlaceListRead,
+    out: ReadonlySet<string> = new Set(),
+  ) => {
     const found = next.ok ? next.matches : NO_MATCHES;
     const changes = found.filter((match) => match.outcome === 'change');
     form.edit({
       picked: { name, read: next },
       pasted: text,
-      kept: new Set(changes.map(placeRowId)),
+      kept: new Set(changes.map(placeRowId).filter((row) => !out.has(row))),
       faults: [],
     });
     const views = found.map(viewOf);
@@ -239,7 +245,14 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
   const paste = (text: string) => {
     if (form.locked || reading || base === null) return;
     if (text.trim() === '') form.edit({ ...START, pasted: text });
-    else show(null, text, readPlaceText(text, base.checked));
+    else {
+      // The same list, a key later: a row taken out is not put back by typing in another.
+      const before = picked?.name === null && picked.read.ok ? picked.read.matches : NO_MATCHES;
+      const out = before
+        .filter((match) => match.outcome === 'change' && !kept.has(placeRowId(match)))
+        .map(placeRowId);
+      show(null, text, readPlaceText(text, base.checked), new Set(out));
+    }
   };
 
   const submit = (event: FormEvent) => {
@@ -297,7 +310,23 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
         </>
       }
     >
-      <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
+      <form
+        id={formId}
+        className="tx-stack"
+        noValidate
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          // Enter at a row's box or at "Rows to show" would press "Save as draft" for the form.
+          const { target } = event;
+          if (
+            event.key === 'Enter' &&
+            target instanceof HTMLInputElement &&
+            (target.type === 'checkbox' || target.type === 'radio')
+          ) {
+            event.preventDefault();
+          }
+        }}
+      >
         <WriteErrorNotice failure={form.failure} {...SAVE_WORDS} />
         <div className="tx-wf-list__help">
           <p>

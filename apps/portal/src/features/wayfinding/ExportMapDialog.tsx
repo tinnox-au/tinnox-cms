@@ -179,8 +179,10 @@ export function ExportMapDialog({ map, version, onClose }: ExportMapDialogProps)
       <form id={formId} ref={form} className="tx-stack" noValidate onSubmit={submit}>
         <Banner tone="warn">
           <p data-testid="wayfinding-export-hidden">
-            The file holds everything of this version, the hidden places and paths too. Give it only
-            to people who may see them.
+            {kind === 'imdf'
+              ? 'The file holds the hidden places of this version too.'
+              : 'The file holds everything of this version, the hidden places and paths too.'}{' '}
+            Give it only to people who may see them.
           </p>
         </Banner>
         <Segmented<ExportKind>

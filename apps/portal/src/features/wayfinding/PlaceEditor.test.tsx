@@ -8,11 +8,15 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-do
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
+import {
+  emulateColorScheme,
+  expectAccessible,
+  usePortalDocument,
+} from '../../a11y.test-support.ts';
 import { ApiRequestError } from '../../api/client.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
-import { sessionFor } from '../../session/session.test-support.tsx';
+import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ShellContext, type ShellContextValue } from '../../shell/ShellContext.ts';
 import '../../styles/index.css';
 import { checkDraft } from '../../lib/wayfindingPlaces.ts';
@@ -78,7 +82,7 @@ function Landed() {
   return <p>Landed on {useLocation().pathname}</p>;
 }
 
-async function open(on = true) {
+async function open(on = true, licence = ACTIVE_LICENCE) {
   api.getWayfindingMap.mockResolvedValue(wayfindingMap(1));
   if (api.listWayfindingLinks.getMockImplementation() === undefined) {
     api.listWayfindingLinks.mockResolvedValue([]);
@@ -97,6 +101,7 @@ async function open(on = true) {
     <AuthenticatedProvider
       session={sessionFor('editor', {
         features: { webPages: false, wayfinding, directory: true },
+        licence,
       })}
     >
       <ToastProvider>
@@ -285,6 +290,22 @@ describe('changing a place', () => {
     await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
     await screen.getByTestId('places-save').click({ force: true });
     expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('keeps the chosen row readable in dark', async () => {
+    serve([[DRAFT, yard()]]);
+    usePortalDocument();
+    await emulateColorScheme('dark');
+    try {
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await expect
+        .element(screen.getByRole('button', { name: /Visitor kiosk/ }))
+        .toHaveAttribute('aria-pressed', 'true');
+      await expectAccessible('wayfinding places, a place chosen (dark)');
+    } finally {
+      await emulateColorScheme(null);
+    }
   });
 
   it('shows a name of the map as text, in the list and on the picture', async () => {
@@ -669,6 +690,31 @@ describe('the version it starts from', () => {
     await expect
       .element(screen.getByTestId('places-save'))
       .toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('shows the places of a read-only organisation, either version, and offers no save', async () => {
+    serve([
+      [DRAFT, yard()],
+      [PUBLISHED, yard({ kiosk: { name: 'Old desk' } })],
+    ]);
+    const screen = await open(true, LOCKED_LICENCE);
+    const editor = screen.getByTestId('place-editor');
+    await expect
+      .element(
+        editor.getByText(
+          'You can look at this map’s places. Nothing can be changed while this organisation is read-only.',
+        ),
+      )
+      .toBeVisible();
+    expect(screen.getByTestId('places-save').query()).toBeNull();
+    // Nothing is on its way: a screen reader is not told to wait.
+    await expect.element(editor).not.toHaveAttribute('aria-busy');
+    const start = screen.getByTestId('places-start-from');
+    await expect.element(start).toBeEnabled();
+    await start.selectOptions(PUBLISHED.id);
+    await expect.poll(textOf(screen.getByTestId('places-list'))).toContain('Old desk');
+    await choose(screen, /Old desk/);
+    await expect.element(screen.getByTestId('place-name')).toHaveAttribute('readonly');
   });
 
   it('has nothing to edit without a version, or while wayfinding is off', async () => {

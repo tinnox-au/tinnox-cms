@@ -171,15 +171,23 @@ const columnsOf = (header: readonly string[]) =>
 const TWO_LINES =
   'A cell of this row holds a line break, which no reference, building, level, room code, name or use has. A quotation mark may have joined two rows: check this row and the ones after it.';
 
+const SEPARATOR_WORDS: Readonly<Record<CellSeparator, string>> = {
+  ',': 'a comma',
+  ';': 'a semicolon',
+  '\t': 'a tab',
+};
+
 const SEPARATORS: readonly CellSeparator[] = [',', ';', '\t'];
 
 /** The text read with the separator under which its header row names the most columns. */
-function readTable(text: string): DelimitedText & { readonly headerAt: number } {
+function readTable(
+  text: string,
+): DelimitedText & { readonly headerAt: number; readonly separator: CellSeparator } {
   const tables = SEPARATORS.map((separator) => {
     const table = parseDelimitedText(text, separator);
     const headerAt = table.rows.findIndex((cells) => !isBlank(cells));
     const known = columnsOf(table.rows[headerAt] ?? []).filter((column) => column !== undefined);
-    return { ...table, headerAt, known: known.length };
+    return { ...table, headerAt, separator, known: known.length };
   });
   return tables.reduce((best, table) => (table.known > best.known ? table : best));
 }
@@ -195,7 +203,7 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
     message,
   });
   const { maxRows, maxColumns, maxCellLength } = WAYFINDING_PLACE_LIST_LIMITS;
-  const { rows: table, openQuoteRow, twoLineCells, headerAt } = readTable(text);
+  const { rows: table, openQuoteRow, twoLineCells, headerAt, separator } = readTable(text);
   const twoLines = new Set(twoLineCells.map(([row, cell]) => `${row} ${cell}`));
   const header = table[headerAt];
   if (header === undefined) return refuse('The file is empty.');
@@ -246,7 +254,12 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
         } else if (twoLines.has(`${at} ${place}`)) {
           refusal = TWO_LINES;
         }
-      } else if (place >= header.length && value !== '') {
+      } else if (place < header.length) {
+        // Not read, so it may hold two lines; with a separator in it, it may hold other rows.
+        if (twoLines.has(`${at} ${place}`) && value.includes(separator)) {
+          refusal = `A cell of this row, in a column the list does not read, holds a line break and ${SEPARATOR_WORDS[separator]}. A quotation mark may have joined two rows: check this row and the ones after it.`;
+        }
+      } else if (value !== '') {
         refusal =
           'It has more cells than the header row. Text that holds a comma needs quotation marks around it.';
       }
@@ -312,6 +325,21 @@ function indexOf(map: Map2) {
     if (same === undefined) to.set(value, [text]);
     else same.push(text);
   };
+  /** The numbers that more than one level has as its name, short name or reference, as written. */
+  const levelsOf = new Map<number, string[]>();
+  const oneLevelOf = new Map<number, string[]>();
+  for (const level of levels) {
+    const own = new Map<number, string[]>();
+    for (const text of [level.name, level.short_name, level.ref]) addNumber(own, text);
+    for (const [value, texts] of own) {
+      const before = levelsOf.get(value) ?? oneLevelOf.get(value);
+      if (before === undefined) oneLevelOf.set(value, texts);
+      else {
+        before.push(...texts);
+        levelsOf.set(value, before);
+      }
+    }
+  }
   /** The places of each level by code: a Map in a Map, so no two keys can run together. */
   const byCode = new Map<string, Map<string, Place[]>>();
   for (const { properties: place } of map.places.features) {
@@ -339,11 +367,15 @@ function indexOf(map: Map2) {
       is(cells.building, [building?.name, building?.ref])
     );
   };
-  return { levels, levelOf, byRef, refsOf, byCode, codesOf, fits };
+  return { levels, levelOf, levelsOf, byRef, refsOf, byCode, codesOf, fits };
 }
 
 /** The one level the row's building and level name, or why there is no one level. */
 function levelOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Level | string {
+  const alike = shortened(cells.level, index.levelsOf);
+  if (alike !== null) {
+    return `A spreadsheet may have shortened the level ${quote(cells.level)}: the map has ${alike}. Use the reference.`;
+  }
   const [first, ...others] = index.levels.filter((level) => index.fits(level, cells));
   const [level, building] = [quote(cells.level), quote(cells.building)];
   if (first === undefined) {

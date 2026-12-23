@@ -599,8 +599,14 @@ export function WayfindingMapPage() {
           )}
         </Card>
 
-        {canWrite && (
-          <PlaceListCard map={map} versions={versions} onSaved={keepChecked} onReread={reload} />
+        {canRead && (
+          <PlaceListCard
+            map={map}
+            versions={versions}
+            canWrite={canWrite}
+            onSaved={keepChecked}
+            onReread={reload}
+          />
         )}
 
         <Card as="section" flush aria-labelledby="wayfinding-links-title">
@@ -669,6 +675,7 @@ export function WayfindingMapPage() {
       />
       <PublishMapDialog
         map={map}
+        nowPublishedAt={published?.publishedAt ?? null}
         target={publishing}
         links={links}
         zone={closureZone(siteZone ?? null)}
@@ -676,6 +683,8 @@ export function WayfindingMapPage() {
           setPublishing(null);
         }}
         onPublished={() => {
+          // What was said of the map before this publish is no longer so.
+          setChanged(null);
           reload();
         }}
         onStale={reloadAfterStale}
@@ -702,6 +711,7 @@ export function WayfindingMapPage() {
         }}
         onChanged={(answer) => {
           if (answer !== null) toast.success(`${answer.name} withdrawn`);
+          setChanged(null);
           reload();
         }}
         onStale={reloadAfterStale}

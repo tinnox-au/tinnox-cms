@@ -17,16 +17,20 @@ export interface PlaceListCardProps {
   readonly map: WayfindingMapDto;
   /** Every version of the map; nothing is shown for a map with none. A change starts from `startingVersions` of them. */
   readonly versions: readonly WayfindingVersionDto[];
+  /** Whether the map can be changed now. The download is a read and stays; so does a list that is open. */
+  readonly canWrite: boolean;
   readonly onSaved: (version: WayfindingVersionDto, checked: CheckedHere) => void;
   readonly onReread: () => void;
 }
 
 /**
  * A map's places as a spreadsheet (`map.write`; plan step 5.6): download them, change names and
- * uses there, and take the list in again. The version's document is read only when a button is
+ * uses there, and take the list in again. A read-only or switched-off organisation gets the
+ * download alone, and a list that was open when that came stays until the member closes it: the
+ * API refuses its save and says why. The version's document is read only when a button is
  * pressed: it can be large, and it holds hidden places, which is why only `map.write` reads it.
  */
-export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCardProps) {
+export function PlaceListCard({ map, versions, canWrite, onSaved, onReread }: PlaceListCardProps) {
   const version = startingVersions(versions).start;
   const [busy, setBusy] = useState<'update' | 'download' | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
@@ -66,7 +70,11 @@ export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCar
       <CardHeader
         id="wayfinding-place-list-title"
         title="Places as a spreadsheet"
-        description="Download the places, change their names and uses in a spreadsheet, then update the map from it. The file also holds the places hidden from visitors, so share it with care."
+        description={`${
+          canWrite
+            ? 'Download the places, change their names and uses in a spreadsheet, then update the map from it.'
+            : 'Download the places with their names and uses.'
+        } The file also holds the places hidden from visitors, so share it with care.`}
       />
       <div className="tx-cluster">
         <Button
@@ -80,20 +88,22 @@ export function PlaceListCard({ map, versions, onSaved, onReread }: PlaceListCar
         >
           Download places as CSV
         </Button>
-        <Button
-          size="sm"
-          icon={CloudUpload}
-          busy={busy === 'update'}
-          aria-disabled={isFull(versions.length) || undefined}
-          onClick={() => {
-            void read('update');
-          }}
-          data-testid="wayfinding-place-list-open"
-        >
-          Update from a list
-        </Button>
+        {canWrite && (
+          <Button
+            size="sm"
+            icon={CloudUpload}
+            busy={busy === 'update'}
+            aria-disabled={isFull(versions.length) || undefined}
+            onClick={() => {
+              void read('update');
+            }}
+            data-testid="wayfinding-place-list-open"
+          >
+            Update from a list
+          </Button>
+        )}
       </div>
-      <VersionLimitNotice used={versions.length} />
+      {canWrite && <VersionLimitNotice used={versions.length} />}
       {failure !== null && (
         <ErrorNotice error={failure} title="The map’s places could not be read" />
       )}

@@ -391,10 +391,12 @@ button:disabled {
  * While the emergency places are offered, the map leaves the first of their buttons its room above
  * the bar of buttons: 29.75rem is all that stands above, between and under them.
  */
-.is-choosing:has(.choose-panel:not([hidden]) .emergency) .map {
-  height: clamp(8rem, 100vh - 29.75rem, min(34vh, 22rem));
-  height: clamp(8rem, 100dvh - 29.75rem, min(34dvh, 22rem));
-  min-height: 0;
+@media (max-width: 56.1875rem) {
+  .is-choosing:has(#destination-picker:not([hidden]) .emergency) .map {
+    height: clamp(8rem, 100vh - 29.75rem, min(34vh, 22rem));
+    height: clamp(8rem, 100dvh - 29.75rem, min(34dvh, 22rem));
+    min-height: 0;
+  }
 }
 
 /* On the shortest phones that is not enough: the host goes beside the title, and the heading over

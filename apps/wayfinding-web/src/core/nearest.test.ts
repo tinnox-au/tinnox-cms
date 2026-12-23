@@ -184,6 +184,97 @@ describe('the nearest defibrillator', () => {
     expect(run([fix(135.0034, -30.00036, 20_000)], east).destinationRef).toBe('aed-g');
   });
 
+  describe('from a position that may not be where the person is', () => {
+    // Two on the open ground, 80 m apart on one line: A to the west, B to the east.
+    const LAT = -30.00076;
+    const MID = 135.0056;
+    const east = (metres: number) => MID + metres / (111_320 * Math.cos((30 * Math.PI) / 180));
+    const pair = load(
+      centre(
+        { ref: 'aed-a', level: 'outside', name: 'A west', at: [east(-40), LAT] },
+        { ref: 'aed-b', level: 'outside', name: 'B east', at: [east(40), LAT] },
+      ),
+    );
+    const at = (metres: number, time: number, accuracyM = 5) =>
+      fix(east(metres), LAT, time, accuracyM);
+    const said = (state: SessionState, now: number) => {
+      const { status, statusDetail } = viewSession(state, now);
+      return [state.destinationRef, status, statusDetail];
+    };
+
+    it('answers from a weak first fix, and once more from the good one that follows', () => {
+      // The person stands 22 m from A. The first fix is 40 m east of them, good to 45 m.
+      const weak = run([pair, GPS, TRACK, NEAREST, at(22, 1000, 45)]);
+      expect(said(weak, 1000)).toEqual([
+        'aed-b',
+        'Nearest defibrillator: B east',
+        'GPS is weak, so this may change.',
+      ]);
+      const good = run([at(-18, 4000)], weak);
+      expect(said(good, 4000)).toEqual(['aed-a', 'Nearest defibrillator: A west', null]);
+      // From here on it is theirs: walking past the middle, a weak fix and a rough one change nothing.
+      const walked = run([at(10, 30_000), at(30, 40_000, 45), at(30, 50_000, 400)], good);
+      expect(walked.destinationRef).toBe('aed-a');
+    });
+
+    it('does not keep an answer from a fix that came before it was asked for', () => {
+      // The page was away for ten minutes and still holds where the person was then.
+      const back = run([pair, GPS, TRACK, at(15, 1), TRACK, NEAREST]);
+      expect(said(back, 600_000)).toEqual([
+        'aed-b',
+        'Nearest defibrillator: B east',
+        'This is from your last position and may change.',
+      ]);
+      const here = run([at(-15, 601_000)], back);
+      expect(said(here, 601_000)).toEqual(['aed-a', 'Nearest defibrillator: A west', null]);
+      expect(run([at(15, 640_000)], here).destinationRef).toBe('aed-a');
+    });
+
+    it('says each answer once: the words change only when the answer does', () => {
+      const states = [
+        at(22, 1000, 45),
+        at(24, 2000, 45),
+        at(-18, 4000),
+        at(-10, 5000),
+        at(20, 9000),
+      ].reduce<SessionState[]>(
+        (seen, event) => [...seen, reduceSession(seen.at(-1) ?? INITIAL_SESSION, event)],
+        [run([pair, GPS, TRACK, NEAREST])],
+      );
+      const words = states.map((state) => said(state, 9000).slice(1).join(' | '));
+      expect(words.filter((line, n) => line !== words[n - 1])).toEqual([
+        'Nearest defibrillator | Waiting for your position.',
+        'Nearest defibrillator: B east | GPS is weak, so this may change.',
+        'Nearest defibrillator: A west | ',
+      ]);
+    });
+
+    it('is asked again when the position is chosen as the start again', () => {
+      const walked = run([pair, GPS, TRACK, NEAREST, at(-18, 1000), at(15, 60_000)]);
+      expect(walked.destinationRef).toBe('aed-a');
+      const again = run([GPS], walked);
+      expect(said(again, 60_000)).toEqual([
+        'aed-b',
+        'Nearest defibrillator: B east',
+        'This is from your last position and may change.',
+      ]);
+      expect(said(run([at(16, 61_000)], again), 61_000)[2]).toBeNull();
+    });
+
+    it('goes back to the start before it when the position is lost for good', () => {
+      // From the car park the nearest is there; from Information it is the one on the ground level.
+      const found = run([site, from('info-g'), GPS, TRACK, NEAREST, fix(135.0061, -30.00076, 1)]);
+      expect(found.destinationRef).toBe('aed-out');
+      for (const reason of ['denied', 'unsupported', 'insecure'] as const) {
+        expect(run([{ type: 'position_failed', reason }], found).destinationRef).toBe('aed-g');
+      }
+      // A failure that may clear by itself changes nothing.
+      expect(run([{ type: 'position_failed', reason: 'timeout' }], found).destinationRef).toBe(
+        'aed-out',
+      );
+    });
+  });
+
   it('waits for a position when there is no start to use instead', () => {
     const asked = run([site, GPS, TRACK, NEAREST]);
     expect(destinationAsked(asked)).toBe(true);

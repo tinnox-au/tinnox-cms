@@ -204,6 +204,10 @@ describe('the checks before a save', () => {
       '“Visitor kiosk” (Ground) is no longer listed in the directory of “Foyer map”: a directory leaves out lifts, stairs and escalators.',
     ]);
     expect(said([{ edit: 'kind', ref: 'kiosk', to: 'office' }])).toEqual([]);
+    // An emergency place is listed first of all, so it leaves nothing.
+    for (const to of ['first_aid', 'aed', 'assembly_point'] as const) {
+      expect(said([{ edit: 'kind', ref: 'kiosk', to }])).toEqual([]);
+    }
     // A place with a category is listed under it, whatever its kind.
     const document = inventedMap() as unknown as {
       places: { features: { properties: Record<string, unknown> }[] };

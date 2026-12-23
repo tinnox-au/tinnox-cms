@@ -53,6 +53,7 @@ const dialogOf = (map: WayfindingMapDto = MAP) => (
       target={{ version: DRAFT, checked: null }}
       links={[]}
       zone="Australia/Sydney"
+      nowPublishedAt={null}
       onClose={vi.fn()}
       onPublished={vi.fn()}
       onStale={vi.fn()}
@@ -210,14 +211,24 @@ describe('closures a publish would open again', () => {
     });
   });
 
-  it('takes the ticks back when another version is published while it is open', async () => {
-    // What a tick accepted was worded against the version published then.
+  it('takes the ticks back when what visitors see now is read again', async () => {
+    // Not read, nothing can be compared: the tick accepts "part of this may open".
+    let fail = true;
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) =>
+      version === NOW && fail
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(version === NOW ? inventedHall() : redrawn()),
+    );
     api.listWayfindingClosures.mockResolvedValue({ items: [west(1)], startRefs: [] });
     const screen = await show();
+    const section = screen.getByTestId('wayfinding-publish-closures');
+    await expect.element(section).toMatchTextContent('no published map to compare');
     await accept(screen, 1).click();
     await expect.element(accept(screen, 1)).toBeChecked();
-    await screen.rerender(dialogOf({ ...MAP, publishedVersionId: WID(203) }));
-    await expect.element(accept(screen, 1)).toBeEnabled();
+    // Read again, the comparison says another thing of the same closure: it is accepted anew.
+    fail = false;
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(section).toMatchTextContent('Send visitors this way again');
     await expect.element(accept(screen, 1)).not.toBeChecked();
   });
 

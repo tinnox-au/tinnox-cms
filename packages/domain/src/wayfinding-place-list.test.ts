@@ -285,6 +285,35 @@ describe('matching a row to a place', () => {
     ]);
   });
 
+  it.each([
+    [',', 'a comma'],
+    [';', 'a semicolon'],
+    ['\t', 'a tab'],
+  ])(
+    'refuses a row whose unread cell holds a line break and %j: rows may be inside it',
+    (by, word) => {
+      // The mark before "see" is closed after "ok", so the rows of wc-g and wc-1 are inside Notes.
+      const text = [
+        ['Reference', 'Name', 'Notes'],
+        ['reception', 'Cafe', '"see below'],
+        ['wc-g', 'Shop', 'x'],
+        ['wc-1', 'Bar', 'ok"'],
+        ['plant-room', 'Deli', ''],
+      ]
+        .map((cells) => cells.join(by))
+        .join('\n');
+      expect(match(text)).toMatchObject([
+        {
+          outcome: 'refused',
+          row: 2,
+          message: `A cell of this row, in a column the list does not read, holds a line break and ${word}. A quotation mark may have joined two rows: check this row and the ones after it.`,
+        },
+        // The third row, as a spreadsheet numbers them: the cell holds three lines.
+        { outcome: 'change', row: 3, change: { name: 'Deli' } },
+      ]);
+    },
+  );
+
   it('names the place a shortened number may mean, and matches a number that means one place', () => {
     const map = wayfindingV2Fixture();
     map.places.features = [
@@ -297,6 +326,62 @@ describe('matching a row to a place', () => {
       { outcome: 'unmatched', message: expect.stringContaining('the map has “3.10”.') as string },
       { outcome: 'change', place: { ref: '12' } },
       { outcome: 'change', place: { ref: 'up' } },
+    ]);
+  });
+
+  it.each([
+    ['1.1', '1.10', '1.1'],
+    ['1.10', '1.1', '1.10'],
+    ['7', '007', '7'],
+    ['100000', '1E5', '1.00E+05'],
+  ])(
+    'does not match a room on level %s beside %s, which a spreadsheet may write alike',
+    (one, other, cell) => {
+      const corners = box(100, 0, 120, 20);
+      const message = `A spreadsheet may have shortened the level “${cell}”: the map has “${one}” and “${other}”. Use the reference.`;
+      // The number is the first level's name, and the other's name, short name or reference.
+      for (const second of [
+        levelV2('second', 6, corners, { name: other }),
+        levelV2('second', 6, corners, { short_name: other }),
+        levelV2(other, 6, corners),
+      ]) {
+        const map = wayfindingV2Fixture();
+        map.levels.features.push(levelV2('first', 5, corners, { name: one }), second);
+        map.places.features.push(
+          placeV2('shop-a', 'first', 'shop', 'A', [110, 3], { code: '12' }),
+          placeV2('shop-b', second.properties.ref, 'shop', 'B', [110, 3], { code: '12' }),
+        );
+        expect(match(`Level,Code,Name\n${cell},12,Lab\n`, map)).toEqual([
+          { outcome: 'unmatched', row: 2, label: 'Lab', message },
+        ]);
+      }
+    },
+  );
+
+  it('matches a level that is no number, and a number that only one level has', () => {
+    const map = wayfindingV2Fixture();
+    const corners = box(100, 0, 120, 20);
+    map.levels.features.push(
+      levelV2('two', 2, corners, { name: '2.10', short_name: '2.1' }),
+      levelV2('three', 3, corners, { name: '3' }),
+      levelV2('a', 4, corners, { name: '1.1a' }),
+      levelV2('b', 5, corners, { name: '1.10a' }),
+    );
+    map.places.features.push(
+      ...['two', 'three', 'a', 'b'].map((level) =>
+        placeV2(`shop-${level}`, level, 'shop', 'Shop', [110, 3], { code: '12' }),
+      ),
+    );
+    const rows = match(
+      'Level,Code,Name\n2.1,12,Lab\n3,12,Lab\n1.1a,12,Lab\n1.10a,12,Lab\n03,12,Lab\n',
+      map,
+    );
+    expect(rows).toMatchObject([
+      { outcome: 'change', place: { ref: 'shop-two' } },
+      { outcome: 'change', place: { ref: 'shop-three' } },
+      { outcome: 'change', place: { ref: 'shop-a' } },
+      { outcome: 'change', place: { ref: 'shop-b' } },
+      { outcome: 'unmatched', message: 'The map has no level “03”.' },
     ]);
   });
 

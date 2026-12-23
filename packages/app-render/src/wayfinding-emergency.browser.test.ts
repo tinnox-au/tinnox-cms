@@ -339,6 +339,56 @@ describe('emergency places in the directory', () => {
     expect(list?.scrollHeight).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
   });
 
+  it.each([
+    ['landscape', 1920, 1080],
+    ['landscape, small', 1280, 720],
+    ['portrait', 1080, 1920],
+  ])('keep what they are and the step-free words whole, %s', async (_name, width, height) => {
+    const base = centreView(true);
+    const levels = base.levels.map((level) => ({
+      ...level,
+      name: 'Lower ground floor, northern car park and loading docks',
+    }));
+    const steps = [
+      row('a', 'Level 2 lobby', { kind: 'aed', walkMinutes: 12, stepFreeMinutes: null }),
+      row('b', 'Oval', { kind: 'assembly_point', walkMinutes: 12, stepFreeMinutes: 15 }),
+      row('c', 'First Aid', { kind: 'first_aid', stepFreeMinutes: null }),
+    ];
+    const host = await draw({ ...base, levels, directory: steps }, width, height);
+    const rows = [...host.querySelectorAll<HTMLElement>('[data-wayfinding="row"]')];
+    expect(rows).toHaveLength(3);
+    const whole = rows.map((el) => {
+      const detail = el.querySelector('[data-wayfinding="detail"]');
+      const box = detail?.getBoundingClientRect() ?? new DOMRect();
+      const level = detail?.querySelector('[dir="auto"]');
+      const words = document.createTreeWalker(detail?.parentElement ?? el, NodeFilter.SHOW_TEXT);
+      const seen: string[] = [];
+      // Each run of the words but the place's and the level's names, where it is drawn.
+      for (let text = words.nextNode(); text !== null; text = words.nextNode()) {
+        if (text.parentElement?.dir === 'auto') continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const said = range.getBoundingClientRect();
+        expect(said.width, textOf(text.parentElement)).toBeGreaterThan(0);
+        expect(said.left, textOf(text.parentElement)).toBeGreaterThanOrEqual(box.left - 0.5);
+        expect(said.right, textOf(text.parentElement)).toBeLessThanOrEqual(box.right + 0.5);
+        seen.push((text.textContent ?? '').replaceAll('·', '').trim());
+      }
+      // The level's name still shows its start, and gives way inside its own box.
+      expect(level?.clientWidth).toBeGreaterThan(40);
+      expect(level?.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 0.5);
+      return seen;
+    });
+    expect(whole).toEqual([
+      ['Defibrillator (AED)', 'No step-free route'],
+      ['Assembly point', 'Step-free 15 min'],
+      ['No step-free route'],
+    ]);
+    // The rows are as tall as what they say: nothing of the page is cut off.
+    const list = host.querySelector('[data-wayfinding="emergency"]')?.parentElement;
+    expect(list?.scrollHeight).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
+  });
+
   it('leave room on page 1 for their heading, which is taller than any other', async () => {
     const shops = Array.from({ length: 60 }, (_, n) =>
       row(`s${String(n)}`, `Shop ${String(n)}`, { category: 'fashion' }),

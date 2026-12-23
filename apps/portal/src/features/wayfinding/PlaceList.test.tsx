@@ -33,14 +33,19 @@ const EARLIER = wayfindingVersion(1, { status: 'earlier' });
 const onSaved = vi.fn();
 const onReread = vi.fn();
 
-const open = async (versions: readonly WayfindingVersionDto[] = [DRAFT, EARLIER]) => {
-  const screen = await render(
-    <ToastProvider>
-      <PlaceListCard map={MAP} versions={versions} onSaved={onSaved} onReread={onReread} />
-    </ToastProvider>,
-  );
-  return screen;
-};
+const card = (versions: readonly WayfindingVersionDto[], canWrite: boolean) => (
+  <ToastProvider>
+    <PlaceListCard
+      map={MAP}
+      versions={versions}
+      canWrite={canWrite}
+      onSaved={onSaved}
+      onReread={onReread}
+    />
+  </ToastProvider>
+);
+const open = async (versions: readonly WayfindingVersionDto[] = [DRAFT, EARLIER]) =>
+  render(card(versions, true));
 const openList = async () => {
   const screen = await open();
   await screen.getByTestId('wayfinding-place-list-open').click();
@@ -170,6 +175,28 @@ describe('a list of places', () => {
     await choose('Reference,Name\nkiosk,Counter\n');
     await expect.element(dialog.getByText('New name: Counter')).toBeVisible();
     await expect.element(field).toHaveValue('');
+  });
+
+  it('keeps a row out while the pasted list is changed, and saves nothing on Enter at a row', async () => {
+    const { dialog } = await openList();
+    const field = dialog.getByTestId('wayfinding-place-list-paste');
+    await field.fill('Reference\tName\nkiosk\tDesk\nfront-gate\tGate 1\n');
+    const out = dialog.getByRole('checkbox', { name: /row 3/ });
+    await out.click();
+    await expect.element(out).not.toBeChecked();
+    // One more letter in the other row: the row taken out stays out, the other stays in.
+    await field.fill('Reference\tName\nkiosk\tDesks\nfront-gate\tGate 1\n');
+    await expect.element(dialog.getByText('New name: Desks')).toBeVisible();
+    await expect.element(out).not.toBeChecked();
+    await expect.element(dialog.getByRole('checkbox', { name: /row 2/ })).toBeChecked();
+    // Enter at a checkbox or at "Rows to show" is not "Save as draft".
+    await userEvent.type(out, '{Enter}');
+    await userEvent.type(dialog.getByRole('radio', { name: /Changes/ }), '{Enter}');
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+    await dialog.getByTestId('wayfinding-place-list-submit').click();
+    await expect.poll(() => api.importWayfindingVersion.mock.calls.length).toBe(1);
+    expect(sentPlace('kiosk')).toHaveProperty('name', 'Desks');
+    expect(sentPlace('front-gate')).toHaveProperty('name', 'Front gate');
   });
 
   it('says what the form is not for, and that a list shows no hidden place', async () => {
@@ -338,6 +365,34 @@ describe('the versions a map may have', () => {
     await expect
       .element(screen.getByTestId('wayfinding-place-list-open'))
       .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('wayfinding-place-list-download').click();
+    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+  });
+});
+
+describe('a map that cannot be changed now', () => {
+  it('keeps an open list and its rows when that comes while the member is away', async () => {
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    const { screen, dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Help desk\n');
+    await expect.element(dialog.getByText('1 place changes.')).toBeVisible();
+    await screen.rerender(card([DRAFT, EARLIER], false));
+    await expect.element(dialog.getByText('1 place changes.')).toBeVisible();
+    // No other list can be started: the one open is the member's to close.
+    expect(screen.getByTestId('wayfinding-place-list-open').query()).toBeNull();
+  });
+
+  it('gives the download, a read, and no way to update', async () => {
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    const screen = await render(card([DRAFT, EARLIER], false));
+    await expect
+      .element(
+        screen.getByText(
+          'Download the places with their names and uses. The file also holds the places hidden from visitors, so share it with care.',
+        ),
+      )
+      .toBeVisible();
+    expect(screen.getByTestId('wayfinding-place-list-open').query()).toBeNull();
     await screen.getByTestId('wayfinding-place-list-download').click();
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
   });
