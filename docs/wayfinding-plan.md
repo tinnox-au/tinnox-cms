@@ -1380,3 +1380,17 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 **Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. The S4 run of the device build is given manifest version 7 by the test, since a device takes it only from release 0.11.0. No migration, grant, residual, allow-list entry, shortcut or dependency.
 
 **Not verified.** Nothing ran on a device, on the image's Chromium and compositor, or under a finger: steps 4.5 and 4.8.
+
+### 14.37 Phase 4, step 4.6, its first half brought forward: what the page says of itself (2026-12-23)
+
+Line 20 of the kiosk's escape list asks whether the page's visibility or its focus changes when something covers it, and step 4.6 takes its restart signal from the answer. Nothing reported either, so line 20 could not be read. This adds the report and **no restart**. No decision of `docs/wayfinding-kiosk-design.md` changes.
+
+- **The page** (`apps/player-web/src/platform/device-platform.ts`), on an image that lists `touch-1` and on no other, adds three facts to each alive report: `visible`, `focused` and `touchPoints`. They are what the browser says, side by side, with no judgement of whether the page is in front. They are read when the report is sent, every ten seconds; no event sends a report or moves one.
+- **The supervisor** (`apps/player-supervisor/src/alive.ts`) keeps the last of them in memory with the time of its report, logs `player_page` when one changes, and shows them in `GET /local/health`.
+- **To read them on a test image, over SSH:** `sudo journalctl -b -u tinnox-supervisor --no-pager | grep player_page` for every change since the boot, and `wget -qO- http://127.0.0.1:7421/local/health` for the last values and their time. A cover that lasts less than ten seconds can fall between two reports.
+- **Two releases side by side.** An older page sends no `page`, and nothing changes. An older supervisor refuses the field (400), which would leave the page uncounted and the browser restarted; the page sends the same report again without it, at once, and leaves it out from then on.
+- **The pointer's type (line P2) is left out.** The kind of the last pointer would say that somebody had touched the screen. The bench's touch probe answers P2.
+
+**Nothing of a session is in it, with one thing to look at.** The two-run test (S4) compares these reports too, and fails when a fact is made to follow a session. Its presses are made events, which move no focus. If a real first touch gives the page the focus on the device, `player_page` is logged within ten seconds of that touch, once for each start of the browser. It stays in the device's own journal and memory and is sent nowhere. Line 20 shows whether this happens; if it does, `focused` must go, or be read otherwise, before a pilot.
+
+**Not verified.** Nothing ran on a device: whether either fact changes there is what line 20 will tell. No migration, grant, residual, allow-list entry, shortcut or dependency.

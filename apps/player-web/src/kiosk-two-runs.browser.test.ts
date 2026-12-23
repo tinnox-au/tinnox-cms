@@ -320,6 +320,9 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   const seen: string[] = [];
   await app.boot();
   await settle();
+  // The reads of the start run side by side, so which of them the browser does first is its own
+  // affair: this one instant, long before a visitor, is compared without its order.
+  said.sort((a, b) => a.at - b.at || (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
   await pass(12);
   expect(active()?.textContent, JSON.stringify(said.slice(-5))).toContain('You are here');
   await visit(active);
@@ -447,6 +450,13 @@ describe.each(['browser', 'device'] as const)('nothing of a session leaves the %
       if (ending !== 'fault') expect(visited.seen[1]).toContain('Qzx Zyxwick');
       expect(alone.said.length).toBeGreaterThan(20);
       expect(alone.said.some(({ what }) => what.endsWith('/player/plays'))).toBe(true);
+
+      if (kind === 'device') {
+        // What the page says of itself is among what is compared (alive-route.ts). A press here is
+        // a made event, which moves no focus: whether a finger on a device does is not seen here.
+        const reports = visited.said.filter(({ what }) => what.endsWith(ALIVE_PATH));
+        expect(JSON.stringify(reports.at(-1)?.body)).toContain('"page":{"visible":true,"focused":');
+      }
 
       const all = JSON.stringify([visited.said, visited.kept]).toLowerCase();
       for (const marker of MARKERS) expect(all).not.toContain(marker);
