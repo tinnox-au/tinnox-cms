@@ -1,5 +1,6 @@
-import type { ReactNode, Ref } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { cx } from './cx.ts';
+import { mainLandmark } from './focusReturn.ts';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './IconButton.tsx';
 import {
@@ -18,7 +19,11 @@ export interface BannerProps {
   readonly title?: string;
   /** The message. Text, a paragraph, or a short list (an error summary with links to fields). */
   readonly children?: ReactNode;
-  /** One or two small buttons at the right: "Try again", "Review". */
+  /**
+   * One or two small buttons at the right: "Try again", "Review". When the banner goes with the
+   * focus on one of them, or on the close button, focus goes back to where it was before it
+   * entered them (see BannerActions).
+   */
   readonly actions?: ReactNode;
   /** Adds a close button. */
   readonly onDismiss?: () => void;
@@ -44,6 +49,41 @@ const TONE_ICON: { readonly [K in BannerTone]: IconComponent } = {
 };
 
 const LIVE_ROLE = { off: undefined, polite: 'status', assertive: 'alert' } as const;
+
+/**
+ * The banner's buttons. Pressing one often takes the banner away, and the button with it, which
+ * would drop focus to the document (WCAG 2.4.3). Focus then goes back to where it was before it
+ * entered the buttons (the Save the notice is about), or, when that has gone too, to the dialog
+ * around the banner or the page's `main` landmark. Focus that is anywhere else is left alone.
+ */
+function BannerActions({ children }: { readonly children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const buttons = ref.current;
+    if (buttons === null) return;
+    let cameFrom: HTMLElement | null = null;
+    const onFocusIn = ({ relatedTarget: from }: FocusEvent) => {
+      if (from instanceof HTMLElement && !buttons.contains(from)) cameFrom = from;
+    };
+    buttons.addEventListener('focusin', onFocusIn);
+    // A layout effect's cleanup runs before React takes the element out, so the focus is still
+    // on the button here.
+    return () => {
+      buttons.removeEventListener('focusin', onFocusIn);
+      if (!buttons.contains(document.activeElement)) return;
+      if (cameFrom?.isConnected === true) cameFrom.focus();
+      // Nothing to go back to, or it takes no focus now (disabled, or in a closed dialog).
+      if (buttons.contains(document.activeElement)) {
+        (buttons.closest('dialog') ?? mainLandmark())?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+  return (
+    <div ref={ref} className="tx-banner__actions">
+      {children}
+    </div>
+  );
+}
 
 /** An inline notice with a tone, an icon and optional actions. It replaces the M0 `Notice`. */
 export function Banner({
@@ -71,12 +111,12 @@ export function Banner({
         {children}
       </div>
       {(actions !== undefined || onDismiss !== undefined) && (
-        <div className="tx-banner__actions">
+        <BannerActions>
           {actions}
           {onDismiss !== undefined && (
             <IconButton icon={X} size="sm" label="Dismiss" tooltip={false} onClick={onDismiss} />
           )}
-        </div>
+        </BannerActions>
       )}
     </div>
   );

@@ -396,6 +396,8 @@ export function UsersPage() {
                     onClick={() => {
                       setQuery('');
                       setPage(1);
+                      // This button goes with the empty state.
+                      elementByTestId('users-search')()?.focus();
                     }}
                   >
                     Clear search

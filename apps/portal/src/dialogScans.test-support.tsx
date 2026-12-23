@@ -208,7 +208,7 @@ const PUSH: PushContextValue = {
 };
 
 /** The signed-in frame every dialog may need: a session, toasts, the push plan and a router. */
-function Host({ children }: { readonly children: ReactNode }) {
+export function Host({ children }: { readonly children: ReactNode }) {
   return (
     <WithSession role="owner">
       <ToastProvider>
