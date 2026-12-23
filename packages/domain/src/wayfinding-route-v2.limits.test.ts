@@ -26,8 +26,12 @@ import {
 // vehicles, some not step-free, some low: only paths along the columns, so every shop's door
 // (on a row) is open to every profile.
 //
-// The budgets are generous for a CI machine under load; the times measured on a developer's
-// machine are in the step's report. A phone or a Raspberry Pi is measured in plan step 1.7.
+// The budgets are generous for a CI machine; the times measured on a developer's machine are in
+// the step's report. A phone or a Raspberry Pi is measured in plan step 1.7.
+//
+// What is measured is the time this process spent working (`process.cpuUsage`), never the wall
+// clock: on a machine shared with other runs the clock counts their work too, and a graph built
+// in 150 ms was once timed at 4.2 s.
 
 const LEVELS = 4;
 const SIDE = 50;
@@ -38,6 +42,12 @@ const PLACES = 296;
 const FAR = (SIDE - 1) * SPACING_M;
 
 const junction = (column: number, row: number): Metres => [column * SPACING_M, row * SPACING_M];
+
+/** The milliseconds this process has worked so far, in its own code and in the system's for it. */
+function workedMs(): number {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+}
 
 function gridPath(level: string, a: Metres, b: Metres, n: number): WayfindingPathV2 {
   // Three bends 0.4 m aside at a quarter, a half and three quarters of the way.
@@ -132,9 +142,9 @@ describe('the route finder at the limits', () => {
   it('builds the graph in under a second and routes across it in under half a second each', () => {
     const checked = checkedForTest(map);
     const heapBefore = process.memoryUsage().heapUsed;
-    let started = performance.now();
+    let started = workedMs();
     const graph = buildWayfindingGraphV2(checked);
-    const buildMs = performance.now() - started;
+    const buildMs = workedMs() - started;
     // Approximate: no collection is forced, so this is what building added at most, and more.
     const heapMb = (process.memoryUsage().heapUsed - heapBefore) / 1e6;
     expect(graph.nodes).toHaveLength(LEVELS * SIDE * SIDE);
@@ -147,14 +157,14 @@ describe('the route finder at the limits', () => {
     const times: Record<string, number> = {};
     for (const profile of profiles) {
       // From the first shop on the ground floor to one on the top floor, three levels up.
-      started = performance.now();
+      started = workedMs();
       const result = findWayfindingRouteV2(graph, {
         from: { kind: 'place', ref: 'shop-0' },
         to: { kind: 'place', ref: `shop-${PLACES - 5}` },
         profile,
         closed: { paths: ['L0-p1', 'L3-p100'], connectors: ['lift-5-0'] },
       });
-      times[profile.kind] = performance.now() - started;
+      times[profile.kind] = workedMs() - started;
       expect(result.kind, profile.kind).toBe('route');
       if (result.kind === 'route') {
         expect(result.legs.at(-1)?.level.ref).toBe('L3');
@@ -163,13 +173,13 @@ describe('the route finder at the limits', () => {
     }
     // No route into the trapped corner: the search settles every node it can reach, all four
     // levels, before it says so. The slowest answer.
-    started = performance.now();
+    started = workedMs();
     const none = findWayfindingRouteV2(graph, {
       from: { kind: 'place', ref: 'shop-0' },
       to: { kind: 'place', ref: `shop-${PLACES - 1}` },
       profile: { kind: 'walk' },
     });
-    times['none'] = performance.now() - started;
+    times['none'] = workedMs() - started;
     expect(none).toMatchObject({ kind: 'none', reason: 'no_route' });
 
     console.info(
