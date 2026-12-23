@@ -208,6 +208,14 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
           onRetry={reload}
         />
       )}
+      {choices.status === 'error' && items.length > 0 && (
+        // Counts alone do not tell two closures apart: say so, and offer the read again.
+        <ErrorNotice
+          error={choices.error}
+          title="What is closed could not be named"
+          onRetry={read.reload}
+        />
+      )}
       {state.status === 'ready' &&
         (items.length === 0 ? (
           <p className="tx-wf-card-note" data-testid="wayfinding-no-closures">

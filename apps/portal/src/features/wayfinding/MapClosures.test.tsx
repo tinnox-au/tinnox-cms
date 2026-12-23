@@ -159,6 +159,22 @@ describe('the list', () => {
     expect(viewer.getByTestId('wayfinding-closures-why-not').query()).toBeNull();
   });
 
+  it('says when what is closed could not be named, and reads the map again on request', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1), wayfindingClosure(2, { connectorRefs: ['stairs'] })],
+      startRefs: [],
+    });
+    api.getWayfindingVersionDocument.mockRejectedValueOnce(new Error('offline'));
+    const screen = await show();
+    // Both rows read alike: an Editor cannot tell which one to end.
+    const row = screen.getByTestId(`wayfinding-closure-${WID(401)}`);
+    await expect.element(row).toMatchTextContent('1 lift, stairs or door');
+    await expect.element(screen.getByText('What is closed could not be named')).toBeVisible();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(row).toMatchTextContent('North lift (lift, Ground and Level 1)');
+    expect(screen.getByText('What is closed could not be named').query()).toBeNull();
+  });
+
   it('shows no name of the version before while the new version is being read', async () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
     const screen = await show();
