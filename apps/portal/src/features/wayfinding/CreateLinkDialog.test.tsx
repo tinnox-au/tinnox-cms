@@ -64,30 +64,54 @@ describe('a starting place that the published version no longer has', () => {
   });
 });
 
-describe('a starting place chosen before the published places stopped being known', () => {
-  it('is kept in the picker and sent, and the dialog says why the places are not offered', async () => {
+describe('a starting place chosen before the map was withdrawn under the dialog', () => {
+  async function chosenThenWithdrawn() {
     api.createWayfindingLink.mockResolvedValue(wayfindingLink(1));
     const screen = await render(dialogWith([GATE, KIOSK]));
     const dialog = screen.getByTestId('wayfinding-link-dialog');
     await dialog.getByTestId('wayfinding-link-label').fill('Gate 3 screen');
     const start = dialog.getByTestId('wayfinding-link-start');
     await start.selectOptions('kiosk');
-
-    // The page reads the published version again, cannot read it, or the map was withdrawn.
+    // The page read the map again: nothing is published now, so no places are offered.
     await screen.rerender(dialogWith(null));
-    await expect.element(start).toBeDisabled();
+    return { dialog, start };
+  }
+
+  it('is kept and sent, and the dialog says what the server then does with it', async () => {
+    const { dialog, start } = await chosenThenWithdrawn();
     await expect.element(start).toHaveValue('kiosk');
+    // With no version published the server takes the place unchecked (`requireShownStart`), and
+    // refuses a later publish that does not show it (`link_start_hidden`).
     await expect
       .element(start)
       .toHaveAccessibleDescription(
-        /being read again, could not be read, or the map was withdrawn\. The place you chose is kept/,
+        /The place you chose is kept, or choose “None”\. With no version published, the link is made as it is, and a version that does not show this place cannot be published until the link is revoked\./,
       );
-
     await dialog.getByTestId('wayfinding-link-submit').click();
     await expect.poll(() => api.createWayfindingLink.mock.calls.length).toBe(1);
     expect(api.createWayfindingLink).toHaveBeenCalledWith(MAP.id, {
       label: 'Gate 3 screen',
       startRef: 'kiosk',
+    });
+  });
+
+  it('can still be taken off: the picker stays usable, and keeps focus when “None” is chosen', async () => {
+    const { dialog, start } = await chosenThenWithdrawn();
+    await expect.element(start).not.toBeDisabled();
+    (start.element() as HTMLSelectElement).focus();
+    await start.selectOptions('');
+    await expect.element(start).toHaveValue('');
+    // A picker disabled by the choice made in it would throw focus to the page.
+    await expect.element(start).not.toBeDisabled();
+    await expect.element(start).toHaveFocus();
+    // The place can be chosen again, should "None" have been a slip.
+    await start.selectOptions('kiosk');
+    await start.selectOptions('');
+    await dialog.getByTestId('wayfinding-link-submit').click();
+    await expect.poll(() => api.createWayfindingLink.mock.calls.length).toBe(1);
+    expect(api.createWayfindingLink).toHaveBeenCalledWith(MAP.id, {
+      label: 'Gate 3 screen',
+      startRef: null,
     });
   });
 });

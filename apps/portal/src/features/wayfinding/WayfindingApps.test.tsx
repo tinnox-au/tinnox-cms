@@ -903,6 +903,83 @@ describe('the form: focus on a refusal, the degrees, the places and the states o
     expect(field.getByRole('button', { name: 'Try again' }).query()).toBeNull();
   });
 
+  /** The Add dialog with places that could not be read, and a retry that answers when told to. */
+  async function placesNotRead() {
+    const { dialog } = await openAdd();
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    const again = dialog
+      .getByTestId('wayfinding-app-place-field')
+      .getByRole('button', { name: 'Try again' });
+    await expect.element(again).toBeVisible();
+    const place = dialog.getByTestId('wayfinding-app-place');
+    const retry = async (meanwhile: () => Promise<void>) => {
+      let answer: (value: unknown) => void = () => undefined;
+      api.getWayfindingVersionDocument.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await again.click();
+      await expect.element(again).toHaveAttribute('aria-busy', 'true');
+      await meanwhile();
+      answer(inventedMap());
+      await expect.element(place).not.toBeDisabled();
+    };
+    return { dialog, place, retry };
+  }
+
+  it('leaves focus on the field the member went on to while "Try again" was reading', async () => {
+    const { dialog, place, retry } = await placesNotRead();
+    const name = dialog.getByTestId('wayfinding-app-name');
+    await retry(() => name.click());
+    await expect.element(name).toHaveFocus();
+    await expect.element(place).not.toHaveFocus();
+  });
+
+  it('takes no focus when the member pressed plain text while "Try again" was reading', async () => {
+    const { dialog, place, retry } = await placesNotRead();
+    await retry(() =>
+      dialog
+        .getByText('Put a published map on a screen, then add it to a playlist like an image.')
+        .click(),
+    );
+    // Long enough for a focus that would come to have come.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(place).not.toHaveFocus();
+  });
+
+  it('gives focus to the map when "Try again" finds that the map is no longer published', async () => {
+    const { dialog } = await openAdd();
+    api.getWayfindingVersionDocument.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    const again = dialog
+      .getByTestId('wayfinding-app-place-field')
+      .getByRole('button', { name: 'Try again' });
+    await expect.element(again).toBeVisible();
+    // Withdrawn since: the fields of the map go, and the button with them.
+    api.listWayfindingMaps.mockResolvedValue([{ ...MAP, publishedVersionId: null }, WITHDRAWN]);
+    await again.click();
+    await expect.poll(() => dialog.getByTestId('wayfinding-app-place').query()).toBeNull();
+    await expect.element(dialog.getByTestId('wayfinding-app-map')).toHaveFocus();
+  });
+
+  it('says that the maps could not be read again after a refused map, and keeps the maps read before', async () => {
+    api.createWayfindingApp.mockRejectedValue(
+      refusalOf({ path: 'mapId', message: 'Choose a map that is published.' }),
+    );
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await chooseMap(dialog);
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    api.listWayfindingMaps.mockRejectedValue(new Error('down'));
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    const field = dialog.getByTestId('wayfinding-app-map-field');
+    await shows(field, 'The maps could not be read again, so these are the maps read before.');
+    await expect.element(field.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect.element(dialog.getByTestId('wayfinding-app-map')).toHaveValue(MAP.id);
+  });
+
   it('reads links that could not be read again from the dialog', async () => {
     api.listWayfindingLinks.mockRejectedValue(new Error('down'));
     const dialog = await openEdit(FOYER);
