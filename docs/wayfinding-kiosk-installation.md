@@ -7,6 +7,7 @@ Date: 2026-12-23. Card: CMS-118. For the person who mounts the kiosk, and for wh
 ## 1. What you need
 
 - The panel, the TINNOX player (a Raspberry Pi 5 with its card), its power supply, and the cables between them: HDMI for the picture, USB for the touch.
+- **Never a computer or tablet with the map open in Chrome.** That is for a demonstration with one of us beside it: nothing on it stops a visitor from leaving the page.
 - An enclosure that locks (section 4).
 - A tape measure, a phone, a chair or a wheelchair.
 - **A plain USB mouse with a cable.** You need it only to pair the kiosk again (section 6). Leave one with whoever looks after the site.
@@ -59,7 +60,7 @@ The software keeps a visitor at the glass inside the map. **It does not protect 
 
 1. Prepare the card and its setup file (`infra/player-image/README.md`, sections 12.4 and 18). Use the kiosk's image for a site. **Never a card marked as a test:** it can be signed in to over the network.
 2. Connect HDMI and touch. Power on. A pairing code appears.
-3. **Do not leave while a pairing code is on the screen.** Anyone who reads it and may pair screens in any organisation could take the kiosk. Pair it at once: in the portal, open the screen, **Pairing**, type the code, **Pair player**.
+3. **Pair it with no visitor watching, and do not leave while a pairing code is on the screen.** Anyone who reads it and may pair screens in any organisation could take the kiosk. Pair it at once: in the portal, open the screen, **Pairing**, type the code, **Pair player**.
 4. In the portal, the Wayfinding app needs touch switched on and **the panel's size**: measure the picture from corner to corner, without the frame. A wrong size makes everything too small or too large.
 5. The map must be alone on the screen, or alone in a zone at the bottom of it. Anywhere else it takes no touch.
 6. Touch the map. If nothing happens, check the USB cable first, then steps 4 and 5.
@@ -86,7 +87,7 @@ The software keeps a visitor at the glass inside the map. **It does not protect 
 3. **The kiosk draws no pointer, so you will not see the mouse move.** Move it slowly towards **"Reset this player"**. The button's background lights up a little when the mouse is on it. If you lose it, push the mouse to a corner of the screen and start again from there. **[not proven]**: nobody has done this on a kiosk.
 4. Press the left button once. The button now says **"Press again to reset this player"**.
 5. Wait one second, then press a second time, within ten seconds of the first. A quick double-click counts as one press.
-6. A pairing code appears. Type it in the portal at once. Stay in front of the screen until the map shows.
+6. A pairing code appears. With no visitor watching, type it in the portal at once. Stay in front of the screen until the map shows.
 7. **Take the mouse out.** Lock the enclosure.
 
 If the button does not answer the mouse, try another mouse. If that fails, the card must be written again.
