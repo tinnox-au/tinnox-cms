@@ -5,6 +5,7 @@ import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { CLOSURE_SCREENS_NOTE, guidanceText, MAP_NO_CLOSURES } from '../../lib/guidance.ts';
 import {
   CLOSURE_PHONES_NOTE,
+  closingNotPossible,
   CLOSURE_REASON_LABELS,
   closureLines,
   closureMapOf,
@@ -53,6 +54,8 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
   const mayWrite = useCan('map.write');
   const canEnd = useCan('map.write', 'remove');
   const canClose = mayWrite && on && map.publishedVersionId !== null;
+  // A member who holds the key and cannot close now is told why, not that an editor does it.
+  const whyNot = !canEnd || canClose ? null : closingNotPossible(mayWrite, on);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<WayfindingClosureDto | null>(null);
   const [endingAll, setEndingAll] = useState<readonly WayfindingClosureDto[] | null>(null);
@@ -188,6 +191,11 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
           ) : undefined
         }
       />
+      {whyNot !== null && (
+        <p className="tx-wf-card-note" data-testid="wayfinding-closures-why-not">
+          {whyNot}
+        </p>
+      )}
       {state.status === 'loading' && (
         <SkeletonGroup label="Loading closures">
           <Skeleton variant="block" height="80px" />
@@ -203,7 +211,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       {state.status === 'ready' &&
         (items.length === 0 ? (
           <p className="tx-wf-card-note" data-testid="wayfinding-no-closures">
-            {guidanceText(MAP_NO_CLOSURES, mayWrite)}
+            {whyNot === null ? guidanceText(MAP_NO_CLOSURES, canClose) : MAP_NO_CLOSURES.fact}
           </p>
         ) : (
           <DataTable

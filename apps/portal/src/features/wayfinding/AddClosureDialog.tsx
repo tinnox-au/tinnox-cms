@@ -83,6 +83,11 @@ interface ClosureDraft {
   };
   readonly checked: Checked | null;
   readonly confirmed: boolean;
+  /**
+   * The server refused this closure until it is confirmed, whatever was worked out here: it asks
+   * with every closure and starting place it holds at the save, and on its own budget of work.
+   */
+  readonly asked: boolean;
 }
 
 const START: ClosureDraft = {
@@ -93,10 +98,15 @@ const START: ClosureDraft = {
   faults: {},
   checked: null,
   confirmed: false,
+  asked: false,
 };
 const startDraft = (): ClosureDraft => START;
 const changed = (draft: ClosureDraft) =>
   draft.chosen.length > 0 || draft.reason !== '' || draft.from !== '' || draft.until !== '';
+
+/** The server asked for the confirmation, and what was worked out here shows no reason. */
+const SERVER_ASKED =
+  'When you pressed “Close it”, the server worked it out again and found that places are cut off, or could not work it out. Another closure may have been added meanwhile. Look at the map and check that visitors can still get where they need to, and out again.';
 
 const ADD_WORDS: WriteErrorWords = {
   ...createdWords('Nothing was closed', 'closure', 'The list of closures'),
@@ -169,6 +179,7 @@ export function AddClosureDialog({
         ...draft,
         checked: null,
         confirmed: false,
+        asked: at('confirmsCutOff') !== undefined,
         faults: {
           ...(startsAt === undefined ? {} : { startsAt }),
           ...(endsAt === undefined ? {} : { endsAt }),
@@ -185,7 +196,8 @@ export function AddClosureDialog({
   const items = choice?.items.filter((item) => draft.chosen.includes(item.key)) ?? [];
   const checked =
     draft.checked?.versionId === shown?.publishedVersionId ? (draft.checked ?? null) : null;
-  const mustConfirm = checked !== null && closureNeedsConfirmation(checked.effect);
+  const harms = checked !== null && closureNeedsConfirmation(checked.effect);
+  const mustConfirm = checked !== null && (harms || draft.asked);
 
   // The draft as last rendered, for an answer that arrives after the member changed something.
   const latest = useRef(draft);
@@ -214,7 +226,7 @@ export function AddClosureDialog({
     const faults = Object.fromEntries(
       Object.entries(draft.faults).filter(([key]) => key !== fault && key !== 'confirm'),
     );
-    form.edit({ ...draft, ...next, faults, checked: null, confirmed: false });
+    form.edit({ ...draft, ...next, faults, checked: null, confirmed: false, asked: false });
   };
 
   const check = (target: ClosureMap, mapId: string) => {
@@ -432,9 +444,11 @@ export function AddClosureDialog({
               title={
                 checked.effect === null
                   ? 'What this cuts off is not known'
-                  : mustConfirm
+                  : harms
                     ? 'This cuts visitors off'
-                    : 'Every place can still be reached and left'
+                    : draft.asked
+                      ? 'The server found more than is shown here'
+                      : 'Every place can still be reached and left'
               }
             >
               {checked.effect === null ? (
@@ -447,6 +461,7 @@ export function AddClosureDialog({
                     ))}
                   </ul>
                   <p>{effectBasis(checked.effect)}</p>
+                  {draft.asked && !harms && <p>{SERVER_ASKED}</p>}
                 </>
               )}
             </Banner>
@@ -459,7 +474,7 @@ export function AddClosureDialog({
                   checked={draft.confirmed}
                   disabled={form.locked}
                   label={
-                    checked.effect === null
+                    checked.effect === null || !harms
                       ? 'Close it anyway: I have looked at the map, and visitors can still get where they need to and out again.'
                       : 'Close it anyway: I have read what can no longer be reached or left.'
                   }

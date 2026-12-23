@@ -8,6 +8,7 @@ import {
   closedKeys,
   closureLines,
   closureMapOf,
+  closingNotPossible,
   closuresAtPublish,
   opensAtPublish,
   closureTimes,
@@ -69,6 +70,14 @@ describe('what can be closed', () => {
       '1 no longer on the published map',
     ]);
     expect(closureLines(closure, null)).toEqual(['1 lift, stairs or door', '2 paths']);
+  });
+});
+
+describe('why nothing can be closed', () => {
+  it('names the first of read-only, switched off and nothing published', () => {
+    expect(closingNotPossible(false, false)).toMatch(/while the organisation is read-only/);
+    expect(closingNotPossible(true, false)).toMatch(/while wayfinding is switched off/);
+    expect(closingNotPossible(true, true)).toMatch(/until a version is published/);
   });
 });
 
@@ -191,6 +200,18 @@ describe('what a closure does', () => {
       )?.[0]?.harm;
     expect(lift('2026-12-20T04:00:00.000Z', '2026-12-20T09:00:00.000Z')).toBe(true);
     expect(lift('2026-12-20T05:00:00.000Z', '2026-12-20T09:00:00.000Z')).toBe(false);
+  });
+
+  it('counts for a planned closure only what is still closed when it starts', () => {
+    const planned = { startsAt: '2026-12-20T03:00:00.000Z', endsAt: '2026-12-20T05:00:00.000Z' };
+    const withLiftUntil = (endsAt: string) => {
+      const others = [wayfindingClosure(1, { endsAt })];
+      const effect = effectOf(hall, pick(hall, 'connector:stairs'), planned, others, []);
+      return effect === null ? null : effectLines(hall, effect)[0]?.harm;
+    };
+    // The lift opens again before the stairs close: both ways are never closed at once.
+    expect(withLiftUntil('2026-12-20T03:00:00.000Z')).toBe(false);
+    expect(withLiftUntil('2026-12-20T03:00:01.000Z')).toBe(true);
   });
 
   it('takes the server’s word for what is closed now, whatever this browser’s clock says', () => {

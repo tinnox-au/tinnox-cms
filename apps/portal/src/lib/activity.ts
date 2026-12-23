@@ -688,7 +688,13 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
       const parts = closedParts(event);
       if (parts !== null) done = `Part of a wayfinding map closed: ${parts}`;
       // The member was told that places can no longer be reached, and closed anyway (T29).
-      if (detailValue(event, 'confirmed') === true) done += ', confirmed as cutting places off';
+      // Or that nobody could work out what it cuts off: its counts are then null.
+      if (detailValue(event, 'confirmed') === true) {
+        done +=
+          detailValue(event, 'cutOff') === null
+            ? ', confirmed without knowing what it cuts off'
+            : ', confirmed as cutting places off';
+      }
       break;
     }
     case 'wayfinding.closure_clear': {

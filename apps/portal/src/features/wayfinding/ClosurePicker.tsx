@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { levelPicture, pathsNotOffered, type ClosureMap } from '../../lib/wayfindingClosures.ts';
 import { Checkbox, Field, SearchField, Select } from '../../ui/index.ts';
 import { cx } from '../../ui/cx.ts';
@@ -45,6 +45,12 @@ export function ClosurePicker({ map, chosen, closed, locked, onToggle }: Closure
     return `${nameOf.get(key) ?? ''}${words === undefined ? '' : `, ${words.toLowerCase()}`}`;
   };
 
+  // Enter in the search field or on a box would press the dialog's button, which saves once the
+  // closure was checked: a member still choosing would close less than they meant.
+  const noSubmit = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') event.preventDefault();
+  };
+
   const boxes = (items: typeof paths) => (
     <div className="tx-wf-closure-list">
       {items.map((item) => (
@@ -52,6 +58,7 @@ export function ClosurePicker({ map, chosen, closed, locked, onToggle }: Closure
           key={item.key}
           checked={chosen.has(item.key)}
           disabled={locked}
+          onKeyDown={noSubmit}
           label={item.name}
           hint={closedWords(item.key)}
           data-testid={`wayfinding-closure-item-${item.key}`}
@@ -165,6 +172,7 @@ export function ClosurePicker({ map, chosen, closed, locked, onToggle }: Closure
               label="Search paths"
               value={query}
               disabled={locked}
+              onKeyDown={noSubmit}
               onChange={setQuery}
               data-testid="wayfinding-closure-search"
             />

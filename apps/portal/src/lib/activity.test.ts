@@ -194,9 +194,21 @@ describe('describeActivity', () => {
         .text;
     const counts = { mapId: MAP, paths: 2, connectors: 1 };
     expect(
-      closure({ action: 'wayfinding.closure_add', detail: { ...counts, confirmed: true } }),
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, confirmed: true, cutOff: { walk: 0, stepFree: 2, vehicle: 0 } },
+      }),
     ).toBe(
       'Part of a wayfinding map closed: 1 lift, stairs or door and 2 paths, confirmed as cutting places off',
+    );
+    // The effect could not be worked out: the member confirmed that, not a list of places.
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, confirmed: true, cutOff: null },
+      }),
+    ).toBe(
+      'Part of a wayfinding map closed: 1 lift, stairs or door and 2 paths, confirmed without knowing what it cuts off',
     );
     expect(
       closure({

@@ -4,6 +4,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
+import { useNow } from '../shared/useNow.ts';
 import {
   closedKeys,
   closureLines,
@@ -57,7 +58,10 @@ export function EndClosureDialog({
   const subject = useOpening(open);
   const [shown, setShown] = useState(closure);
   if (closure !== null && closure !== shown) setShown(closure);
-  const coming = shown?.state === 'coming';
+  // By this computer's clock once its start has passed, whatever the list read a minute ago said:
+  // only ever towards the careful words. The server says which it was.
+  const clock = performance.timeOrigin + useNow(open);
+  const coming = shown?.state === 'coming' && Date.parse(shown.startsAt) > clock;
   const form = useDraftSave({
     name: null,
     saved: null,
