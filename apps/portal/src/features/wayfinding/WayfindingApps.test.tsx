@@ -41,6 +41,10 @@ const api = vi.hoisted(() => ({
   patchWayfindingApp: vi.fn(),
   deleteWayfindingApp: vi.fn(),
   getWayfindingMapScreens: vi.fn(),
+  patchWayfindingMap: vi.fn(),
+  deleteWayfindingMap: vi.fn(),
+  withdrawWayfindingMap: vi.fn(),
+  revokeWayfindingLink: vi.fn(),
 }));
 const openPush = vi.hoisted(() => vi.fn<PushContextValue['openPush']>());
 vi.mock('../../api/index.ts', () => ({ api }));
@@ -448,7 +452,7 @@ describe('deleting a Wayfinding app', () => {
     const dialog = await openDelete();
     await dialog.getByRole('button', { name: 'Delete Wayfinding app' }).click();
     await shows(dialog, 'This Wayfinding app is used in a playlist.');
-    await shows(dialog, 'Foyer loop');
+    await shows(dialog.getByTestId('wayfinding-app-delete-playlists'), 'Foyer loop');
   });
 
   it('opens again without the refusal of the time before', async () => {
@@ -915,6 +919,98 @@ describe('the touch setting of the form (CMS-118)', () => {
     await dialog.getByTestId('wayfinding-app-edit-submit').click();
     await expect.poll(() => api.patchWayfindingApp.mock.calls.length).toBe(1);
     expect(api.patchWayfindingApp.mock.calls[0]).toContainEqual({ touch: null });
+  });
+});
+
+describe('one press behind a confirmation: a lost answer, and an answer that it was done already', () => {
+  const lost = () =>
+    new ApiRequestError({
+      status: 0,
+      code: 'network_error',
+      message: 'The server could not be reached.',
+      fromApi: false,
+    });
+  const gone = () =>
+    new ApiRequestError({ status: 404, code: 'not_found', message: 'Not found.', fromApi: true });
+
+  it('reads the list again after a delete of an app whose answer was lost, and says it could not be confirmed', async () => {
+    api.deleteWayfindingApp.mockRejectedValue(lost());
+    const screen = await openList('editor');
+    await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+    await screen.getByRole('menuitem', { name: 'Delete' }).click();
+    const dialog = screen.getByTestId('wayfinding-app-delete-dialog');
+    const reads = api.listWayfindingApps.mock.calls.length;
+    await dialog.getByRole('button', { name: 'Delete Wayfinding app' }).click();
+    await shows(dialog, 'The delete could not be confirmed');
+    await expect.poll(() => api.listWayfindingApps.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it('reads the map again after a delete of it whose answer was lost', async () => {
+    api.deleteWayfindingMap.mockRejectedValue(lost());
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-delete').click();
+    const dialog = screen.getByTestId('wayfinding-delete-dialog');
+    const reads = api.getWayfindingMap.mock.calls.length;
+    await dialog.getByRole('button', { name: 'Delete map for good' }).click();
+    await shows(dialog, 'The delete could not be confirmed');
+    await expect.poll(() => api.getWayfindingMap.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it('reads the map again after a withdrawal whose answer was lost, and not after one that was refused', async () => {
+    api.withdrawWayfindingMap.mockRejectedValueOnce(
+      new ApiRequestError({ status: 403, code: 'forbidden', message: 'No.', fromApi: true }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-withdraw').click();
+    const dialog = screen.getByTestId('wayfinding-withdraw-dialog');
+    const reads = api.getWayfindingMap.mock.calls.length;
+    await dialog.getByRole('button', { name: 'Withdraw map' }).click();
+    await shows(dialog, 'The map was not withdrawn');
+    expect(api.getWayfindingMap.mock.calls.length).toBe(reads);
+    api.withdrawWayfindingMap.mockRejectedValueOnce(lost());
+    await dialog.getByRole('button', { name: 'Withdraw map' }).click();
+    await shows(dialog, 'The withdrawal could not be confirmed');
+    await expect.poll(() => api.getWayfindingMap.mock.calls.length).toBeGreaterThan(reads);
+    expect(api.withdrawWayfindingMap).toHaveBeenLastCalledWith(MAP.id, PUBLISHED.id);
+  });
+
+  it('says that a link was revoked already when the revocation is answered "not found", and reads the links again', async () => {
+    api.revokeWayfindingLink.mockRejectedValue(gone());
+    const screen = await openMap('owner');
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Revoke' }).click();
+    const dialog = screen.getByTestId('wayfinding-revoke-dialog');
+    const reads = api.listWayfindingLinks.mock.calls.length;
+    await dialog.getByRole('button', { name: 'Revoke link' }).click();
+    await expect.element(screen.getByText('This link had already been revoked')).toBeVisible();
+    await expect.poll(() => api.listWayfindingLinks.mock.calls.length).toBeGreaterThan(reads);
+    await expect.poll(() => dialog.query()?.hasAttribute('open') ?? false).toBe(false);
+  });
+
+  it('holds Save of an app until something was changed', async () => {
+    const screen = await openList('editor');
+    await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const dialog = screen.getByTestId('wayfinding-app-edit-dialog');
+    const save = dialog.getByTestId('wayfinding-app-edit-submit');
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).toHaveValue('kiosk');
+    await expect.element(save).toHaveAttribute('aria-disabled', 'true');
+    await dialog.getByTestId('wayfinding-app-name').fill('Foyer map, north');
+    await expect.element(save).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('holds Save of a map’s details until something was changed, and sends the name without its spaces', async () => {
+    api.patchWayfindingMap.mockResolvedValue({ ...MAP, name: 'Campus yard north' });
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-edit').click();
+    const dialog = screen.getByTestId('wayfinding-details-dialog');
+    const save = dialog.getByTestId('wayfinding-details-submit');
+    await expect.element(save).toHaveAttribute('aria-disabled', 'true');
+    await dialog.getByTestId('wayfinding-details-name').fill('  Campus yard north ');
+    await expect.element(save).not.toHaveAttribute('aria-disabled');
+    await save.click();
+    await expect.poll(() => api.patchWayfindingMap.mock.calls.length).toBe(1);
+    expect(api.patchWayfindingMap).toHaveBeenCalledWith(MAP.id, { name: 'Campus yard north' });
   });
 });
 
