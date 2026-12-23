@@ -6030,7 +6030,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "36061792662d51043ffd73ec254f44fd5c8f4702d3a44f0b4aabfac221438dbe"
+      "digest": "a125929736f165b8f26efba00657ab0f930556a82fed2cd70c2b5e6ac1206522"
     },
     {
       "id": "map-open-malformed-token-told-apart",
@@ -7594,7 +7594,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "3dfa870e28232d9dbd66e2f7835cd9099507d6a24ee0f1c2676e5bbc96c0800f"
+      "digest": "6e9ec1252475d702fa797d3db5ece526b6d3edaa9c837a2d682bc5a8420df61e"
     },
     {
       "id": "wayfinding-publish-passes-an-unseen-closure",
@@ -7617,7 +7617,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "3dfa870e28232d9dbd66e2f7835cd9099507d6a24ee0f1c2676e5bbc96c0800f"
+      "digest": "bdeb284d88f917f59aacd746bb45d9cff25246cdb3e8d194a4fe1142d143b0a5"
     },
     {
       "id": "wayfinding-publish-compares-references-only",
@@ -7636,7 +7636,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "3dfa870e28232d9dbd66e2f7835cd9099507d6a24ee0f1c2676e5bbc96c0800f"
+      "digest": "ec07a75b25fa2d48427bacb6af0479ce1e5245bc381685c178e85c5e076c7338"
     }
   ]
 }
