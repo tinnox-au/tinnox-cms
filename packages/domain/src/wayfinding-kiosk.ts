@@ -480,7 +480,8 @@ function kioskOf(
     // the 37, a choice that is no yes or no. It changes nothing (section 11.2): time goes on, and
     // "Done" clears in whatever shape it comes.
     if (event.kind === 'act' && !WayfindingKioskActionSchema.safeParse(event.action).success) {
-      if ((event.action as { kind?: unknown } | null)?.kind === 'done') return REST;
+      const { action } = event;
+      if (typeof action === 'object' && action !== null && action.kind === 'done') return REST;
       return state.screen === 'rest' ? state : passed(state, atMs);
     }
     if (state.screen === 'rest') {

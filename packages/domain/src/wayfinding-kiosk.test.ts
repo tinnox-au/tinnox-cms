@@ -237,9 +237,13 @@ describe('Find', () => {
     ];
     const through = (state: WayfindingKioskState): void => {
       for (const action of foreign) {
-        const event = { kind: 'act', action: action as WayfindingKioskAction, atMs: 1_000_500 };
+        const event = {
+          kind: 'act',
+          action: action as WayfindingKioskAction,
+          atMs: 1_000_500,
+        } as const;
         expect(
-          kiosk.step(state, { ...event }, () => faults.push(1)),
+          kiosk.step(state, event, () => faults.push(1)),
           JSON.stringify(action),
         ).toBe(state);
       }
