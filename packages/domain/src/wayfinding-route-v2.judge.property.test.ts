@@ -50,10 +50,10 @@ import {
 // stand-in at 3 m) is not compared: the two may round it differently.
 //
 // Every run draws fresh seeds (D11): one seed makes one map and its eight requests, and a
-// failure prints it with the request. WAYFINDING_JUDGE_MAPS asks for more maps than the 60 of
+// failure prints it with the request. WAYFINDING_JUDGE_MAPS asks for more maps than the 100 of
 // an ordinary run; the comparison of the record ran 6,000.
 
-const MAPS = Number(process.env['WAYFINDING_JUDGE_MAPS'] ?? 60);
+const MAPS = Number(process.env['WAYFINDING_JUDGE_MAPS'] ?? 100);
 const REQUESTS = 8;
 
 /** A seeded generator (mulberry32): the seed is fast-check's, so a failure can be run again. */
@@ -218,7 +218,8 @@ function drawMap(r: () => number): WayfindingMapV2 {
         {
           name: r() < 0.4 ? `Way ${String.fromCharCode(65 + connectors.length)}` : null,
           modes,
-          step_free: r() < 0.85 ? easy : !easy,
+          // Often against its kind: stairs marked step-free are stairs still.
+          step_free: r() < 0.7 ? easy : !easy,
           direction,
           max_height_m: r() < 0.8 ? null : pick(HEIGHTS),
           audience: r() < 0.08 ? 'hidden' : 'public',
@@ -305,7 +306,7 @@ function drawRequest(r: () => number, map: Document): WayfindingRouteRequestV2 {
             )
           : [],
       connectors:
-        r() < 0.2
+        r() < 0.35
           ? map.connectors.features.flatMap(({ properties }) => (r() < 0.4 ? [properties.ref] : []))
           : [],
     },
@@ -795,9 +796,9 @@ describe('the route engine against an independent judge', () => {
       }),
       { numRuns: MAPS },
     );
-    // Self-check: the drawing makes maps the checker accepts, and routes on them. Sixty seeds
-    // give about 53 maps, 122 routes and 298 refusals; in 150 runs never fewer than 46, 88 and
-    // 252, so half the seeds is a floor that chance does not reach.
+    // Self-check: the drawing makes maps the checker accepts, and routes on them. A hundred
+    // seeds give about 88 maps, 200 routes and 494 refusals; in 150 runs never fewer than 79,
+    // 150 and 430, so half the seeds is a floor that chance does not reach.
     expect(judged.maps).toBeGreaterThan(MAPS / 2);
     expect(judged.routes).toBeGreaterThan(MAPS / 2);
     expect(judged.refusals).toBeGreaterThan(MAPS / 2);
