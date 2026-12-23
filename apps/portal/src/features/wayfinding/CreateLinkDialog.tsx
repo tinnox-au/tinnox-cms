@@ -4,11 +4,11 @@ import {
   type WayfindingLinkDto,
   type WayfindingMapDto,
 } from '@tinnox/contracts';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { linkLabelError, placeLabel } from '../../lib/wayfinding.ts';
 import type { PublicPlace } from '../../lib/wayfinding.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
@@ -60,8 +60,8 @@ export function CreateLinkDialog({
   const formId = useId();
   const open = map !== null;
   const subject = useOpening(open);
-  const [shown, setShown] = useState(map);
-  if (map !== null && map !== shown) setShown(map);
+  // The map as it was when the dialog opened; it stays while the dialog fades out.
+  const shown = useAtOpening(subject, map);
   const form = useDraftSave({
     name: null,
     saved: null,
