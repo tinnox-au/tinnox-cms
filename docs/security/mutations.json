@@ -6005,7 +6005,9 @@
           "file": "apps/api/test/wayfinding-history.integration.test.ts",
           "title": "[B27.1] never brings back a map withdrawn after the publish the member saw, however often the request is sent"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "68fe9dfd8373950ba0731e6fa555a45473667ff311bcdf19aa1289e269a8ca3c"
     },
     {
       "id": "wayfinding-public-part-keeps-hidden",
