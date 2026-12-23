@@ -297,6 +297,28 @@ describe('the normalised map', () => {
     }
   });
 
+  it('does not compare a name over the limit with the others, which would normalise it', () => {
+    const normalise = vi.spyOn(String.prototype, 'normalize');
+    try {
+      const twice = small();
+      const long = '\ufdfa'.repeat(WAYFINDING_LIMITS.maxNameLength + 1);
+      twice.places.features = [place(long, [135, -30]), place(long, [135, -30])];
+      const issues = WayfindingMapSchema.safeParse(twice).error?.issues;
+      expect(issues?.map((issue) => issue.code)).toEqual(['too_big', 'too_big']);
+      const lengths = normalise.mock.contexts.map((text) => String(text).length);
+      expect(Math.max(0, ...lengths)).toBeLessThanOrEqual(WAYFINDING_LIMITS.maxNameLength);
+    } finally {
+      normalise.mockRestore();
+    }
+    // At the limit a name used twice is still found.
+    const full = small();
+    const name = 'a'.repeat(WAYFINDING_LIMITS.maxNameLength);
+    full.places.features = [place(name, [135, -30]), place(name, [135, -30])];
+    expect(WayfindingMapSchema.safeParse(full).error?.issues.map((issue) => issue.message)).toEqual(
+      ['a place name must be unique in the map'],
+    );
+  });
+
   it('holds kinds to the closed lists', () => {
     const placeOf = (kind: string) =>
       WayfindingPlaceSchema.safeParse({

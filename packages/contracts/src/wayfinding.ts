@@ -243,6 +243,8 @@ export const WayfindingPlacesSchema = collection(WayfindingPlaceSchema, 1).super
   (places, ctx) => {
     const seen = new Set<string>();
     places.features.forEach((place, n) => {
+      // A name over the limit is refused by its length; its key would normalise it (threat T28).
+      if (place.properties.name.length > WAYFINDING_LIMITS.maxNameLength) return;
       const key = wayfindingPlaceNameKey(place.properties.name);
       if (seen.has(key)) {
         ctx.addIssue({
