@@ -120,10 +120,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
             audit: unaudited('nothing_changed'),
           };
         }
-        // A try-out or locked organisation (licence spec 6.3, read without a lock: RES-136) has
-        // every screen with content rejected with licence_required alone, and an active one over
-        // its limit every parked screen with content with screen_parked alone (parked screens,
-        // section 3.3), whatever its push state: nothing is published.
+        // A refusal by the licences stands alone, whatever the content or the push state.
         const refusedByLicence = await readLicenceIssuesFor(
           tx,
           ctx,
