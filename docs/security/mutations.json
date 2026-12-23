@@ -6048,8 +6048,8 @@
           "title": "[B27.2] answers a link revoked between the lookup and the read exactly like a token never issued"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "167b0bdb03e947a69bd62700405391e7ae6489faf9dad84581f1b029c207ce54"
+      "failedOn": "2026-12-24",
+      "digest": "c6cebedc9ed6ab40222dc4b17860edabbaccb9689cb275199905f081e5a892de"
     },
     {
       "id": "map-open-failure-guard-off",
