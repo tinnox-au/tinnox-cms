@@ -221,8 +221,9 @@ export function WayfindingMapsPage() {
 
   const back = { to: '/apps', label: 'Apps' };
 
-  // Switched off with nothing to show: the sentence alone.
-  if (!on && (state.status === 'error' || (ready && maps.length === 0))) {
+  // Switched off with nothing stored: the sentence alone. A read that failed is said as such
+  // below, since maps may be stored.
+  if (!on && ready && maps.length === 0) {
     return (
       <Page title="Wayfinding" back={back}>
         <EmptyState icon={MapPinned} title="Wayfinding is not switched on">

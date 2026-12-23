@@ -847,6 +847,24 @@ describe('the list, as it is without a map or without a switch', () => {
     expect(screen.getByTestId('wayfinding-apps').query()).toBeNull();
   });
 
+  it('says that the maps could not be loaded, with a way to try again, also while the switch is off', async () => {
+    api.listWayfindingMaps.mockRejectedValue(
+      new ApiRequestError({
+        status: 500,
+        code: 'internal_error',
+        message: 'It broke.',
+        fromApi: true,
+      }),
+    );
+    const screen = await openList('editor', false);
+    await expect.element(screen.getByText('The maps could not be loaded')).toBeVisible();
+    // The maps stored may still be there: the switch being off is not all there is to say.
+    api.listWayfindingMaps.mockResolvedValue([MAP, WITHDRAWN]);
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByRole('link', { name: 'Campus yard' })).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-off')).toBeVisible();
+  });
+
   it('says that an app’s map was deleted when no map of that id is left', async () => {
     const orphan = wayfindingApp(33, { name: 'Orphan map', mapId: WID(199) });
     serve([orphan]);
