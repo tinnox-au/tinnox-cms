@@ -114,7 +114,7 @@ export interface WayfindingAppRecord {
   readonly resolved:
     | ({ readonly ok: true } & Pick<
         ManifestWayfindingItem,
-        'map' | 'hereRef' | 'facingDegrees' | 'categories' | 'code'
+        'map' | 'hereRef' | 'facingDegrees' | 'categories' | 'code' | 'touch'
       >)
     | { readonly ok: false; readonly problem: WayfindingAppProblem };
 }
