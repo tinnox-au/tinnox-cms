@@ -73,9 +73,18 @@ export function mapBounds(map: PublicMap): Bounds | null {
   );
 }
 
+/** The dot is fitted with the rest only while the fit grows to no more than this many times its size. */
+const DOT_FIT_GROWTH = 10;
+/** What a route of a few metres counts as, for that: a dot a street away still comes into view. */
+const DOT_FIT_FLOOR_M = 50;
+
+const diagonalM = (box: Bounds): number => distanceBetweenM(box[0], box[1]);
+
 /**
  * What Recentre fits: the route, or the whole map when there is none, and the position dot with
- * either, so that the dot comes into view off the map too. Null when there is nothing to fit.
+ * either, so that the dot comes into view off the map too. A dot so far off that the fit would
+ * grow past DOT_FIT_GROWTH times its size is left out: a visitor who opens the link in another
+ * suburb would shrink the site to a speck on an empty map. Null when there is nothing to fit.
  */
 export function recentreBounds(
   route: readonly Readonly<WayfindingCoordinate>[] | null,
@@ -83,7 +92,10 @@ export function recentreBounds(
   whole: Bounds | null,
 ): Bounds | null {
   const base = route === null ? whole : (boundsOf(route) ?? whole);
-  return boundsOf([...(base ?? []), ...(dot === null ? [] : [dot])]);
+  const withDot = boundsOf([...(base ?? []), ...(dot === null ? [] : [dot])]);
+  if (base === null || withDot === null) return withDot;
+  const most = DOT_FIT_GROWTH * Math.max(diagonalM(base), DOT_FIT_FLOOR_M);
+  return diagonalM(withDot) > most ? base : withDot;
 }
 
 /** A polygon as GeoJSON gives it: the outer ring, then any holes, each `[lon, lat]`. */
