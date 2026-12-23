@@ -1,8 +1,8 @@
 /**
  * Migration 0026: staff-approved licences (CMS-20, CMS-105; docs/licence-phase-1-build-spec.md
  * sections 3.5, 4.1 and 6.2). One tenant table, licence_grant, which only TINNOX's staff tool
- * (scripts/lib/provision.ts) writes and the API reads, and sec.screens_in_use. This file holds
- * the table's own rules, whatever the code that writes and reads it does.
+ * writes and the API reads, and sec.screens_in_use. This file holds the table's own rules,
+ * whatever the code that writes and reads it does.
  *
  * Builds a database at migration 0025 with the seeders of the migrate-forward chain (levels.ts,
  * atLevel): organisations with paired players and pairing sessions in every state. Then it
@@ -55,8 +55,8 @@ expectTypeOf<(typeof LICENCE_PLANS)[number]>().toEqualTypeOf<LicencePlan>();
 expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<Exclude<LicenceReason, 'trial'>>();
 const LICENCE_SCREENS_MAX = 10000;
 const LICENCE_TERM_MAX_DAYS = 3660;
-// The lengths --request-ref and --executed-by take (REFERENCE and STAFF_ID of
-// scripts/lib/provision.ts), restated: this package does not import the scripts.
+// The lengths --request-ref and --executed-by take (the staff tool's REFERENCE and STAFF_ID),
+// restated: this package does not import the scripts.
 const REQUEST_REF_MAX_LENGTH = 64;
 const STAFF_ID_MIN_LENGTH = 2;
 const STAFF_ID_MAX_LENGTH = 40;
