@@ -260,10 +260,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     });
   const platform: PlayerPlatform =
     kind === 'device'
-      ? // Version 7, which the device takes from release 0.11.0.
-        (Object.create(createDevicePlatform(new LocalTransport(location.origin)), {
-          manifestVersion: { value: 7 },
-        }) as PlayerPlatform)
+      ? createDevicePlatform(new LocalTransport(location.origin))
       : {
           ...browserPlatform,
           start: () => undefined,

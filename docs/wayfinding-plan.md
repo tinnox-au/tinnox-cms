@@ -1295,6 +1295,33 @@ The options put to Michael: a) leave it as web pages have it; b) a notice in the
 
 **Review.** Sonnet 5.6, 23 December 2026, by reading at ae2e3674; it ran no test. No Critical, High or Medium; three Lows, all wording (the run sheet's results row, section 6.5, a test comment), fixed. Checked: nothing of release 0.11.0 is in the change and no pin moved; nothing compares, sorts or shortens a version string; the longest reported version is exactly 40 characters; each new test fails if its behaviour is broken; the supervisor's status route and the sheet's command are real, read-only and print no secret. Unverified: that command on a Pi.
 
+### 14.27 Phase 3, step 3.5, third part: release 0.11.0, the second device release (2026-12-23)
+
+**This change must not reach `main` before release 0.10.0 has been built from `main`** (design 7.3; the run sheet's P5 and P7). The proof is the built release's `release.json`: its `state` says that it writes 2. If this change were merged first, no release that reads level 3 and writes 2 could be cut, and no device could take 0.11.0 or go back from it. **Met on 23 December 2026:** 0.10.0 was built from `main` at e8889990 and signed as sequence 8, not below 7; the manifest in its signed `release.json` says writes 2, reads 1 to 3 (SHA-256 `01b5e8fe05bb171285c52237bd0e8baea1d9386e5f420b84dad9ef3e4a23d044`).
+
+**Built** (Opus 5.6, to the directing session's brief): the nine points of section 14.22, "The second device release changes exactly this", and nothing beyond them. No migration, grant, residual, allow-list entry, `// shortcut:` or dependency. No release was built, signed, uploaded or offered.
+
+- **The levels.** `STATE_WRITES` is 3, `STATE_READS` stays `[1, 2, 3]`, `DEVICE_STORED_MANIFEST_VERSION` is 7 and `PLAYER_RELEASE` 0.11.0. So the supervisor stores a version 7 record and a map's document, and the device player takes version 7 from the server.
+- **The pins** of `writes-3-reads-1-2-3/` are a copy of `writes-2-reads-1-2-3/`, and the test finds every stored format equal to them: no format changed, only which level is written. The test does not write the folder by itself, as point 3 of section 14.22 says; it asks for it.
+- **Which releases it may replace or go back to.** By the rule of both manifests: 0.10.0 both ways, and 0.9.0, 0.8.0 and anything older neither way.
+- **Point 9, as recommended there.** The supervisor's media element route answers 404 for a map, with the same body as for a file it does not have; the page's own read, with the local header, still gives it.
+- **What follows from the levels:** the image check's line for a factory release reads `state writes 3` (its test names it), as it moved with 0.9.0; and the mutation `device-stores-version-7-early` is turned to the same promise from the other side (the stored version is 7 while the supervisor says that it writes 2), because the refusal it took out before is no longer this release's.
+
+**Tests turned around, not removed.** The store's cases of a release that writes level 2 now name that level, so the rollback to 0.10.0 stays held (it reads, lists, serves and deletes a map, and stores none). The rule that a route refuses a version above its level stays held with a lower number (`state-routes.test.ts`), and the player of 0.10.0 refusing version 7 in `sync.test.ts`. A real supervisor process now stores a map whole and in parts (`device-stores.contract.test.ts`).
+
+**Not verified.** Nothing ran on a device: the update from 0.10.0 to 0.11.0, the way back, and a map drawn from the device's own store are the run sheet's sections 1.4 and 3.
+
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 4da1e328, by reading and by running 3,823 unit tests, the type check and the document checks in a copy. No Critical, High or Medium; three Lows and three observations, fixed or recorded. Sound: the nine points and nothing beyond them; the way to 0.10.0 and back with a map current or half downloaded; the download path; the local routes; the pins. Unverified: two signed releases on a Pi, a map drawn from the device's store, Node 24.
+
+**What the review changed.** No behaviour; each new check was seen to fail with its cause broken.
+
+- The comments of `packages/player-state/src/asset-routes.ts` name the element route's exception for a map.
+- A version 7 manifest with `touch` is a case of the shared store contract, beside version 6's, so it goes through the page's store, the state routes, the file and a real supervisor process, each with a restart. The two single tests that section 14.30 names are gone in its favour.
+- `state-level.test.ts` holds the pins of `writes-3-reads-1-2-3/` equal to those of `writes-2-reads-1-2-3/`. With an optional field added to version 7 and level 3's pins written again, it is the only test of that file that fails.
+- The element route is seen to close each file it refuses.
+- The release number and the stored version are held together (`device-platform.test.ts`): a release below 0.11.0 may not store version 7. So a 0.10.x cut from `main` after this change fails its tests.
+- The run sheet (1.4, step 1) says where a corrected 0.10.x can still be cut from.
+
 ### 14.28 Phase 4, step 4.1: the design note for the touch kiosk (2026-12-23)
 
 **Written:** `docs/wayfinding-kiosk-design.md`, one note for steps 4.2 to 4.8, from section 6.9. Written by Fable 5.2 (chapters 0 to 19). Finished by Opus 5.6 when the Fable usage limit stopped that session (Michael, 22 December 2026: "switch to opus 5.6 if Fable 5.2 reach limit in the middle"): one reading for contradictions between the chapters, this record and the pull request. Documentation only: no code, migration, test, grant, residual, allow-list entry or dependency. Section 14.27 is in pull request 282, open when this was written.
@@ -1425,7 +1452,7 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 
 **Not verified.** Nothing here ran on a device.
 
-**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and is checked by the directing session.
+**Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 9695ff98, by reading and by running 213 unit tests in a copy. No Critical, High or Medium; one Low (the protocol's wording), fixed. `panelLowerEdgeMm` was added after it, on Michael's decision, and was checked by the directing session, by reading, at 79bbc35b: no finding.
 
 ### 14.35 Phase 4, step 4.3: what a touch kiosk draws (2026-12-23)
 
@@ -1508,7 +1535,7 @@ The player takes a visitor through Find and Route on a map whose item has `touch
 - **The limits of I8 count from the end of the work**, so a tap that waited behind a route does nothing to the screen that follows.
 - **The stage is hidden from assistive technology** except while it holds a kiosk's controls. That names the buttons for a keyboard or a reader; it does not make the kiosk usable without sight (K11).
 
-**Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. The S4 run of the device build is given manifest version 7 by the test, since a device takes it only from release 0.11.0. No migration, grant, residual, allow-list entry, shortcut or dependency.
+**Limits.** `panelLowerEdgeMm` is read and not used. Levels of the same name in two buildings are not told apart in the search. The two-run test proves the endings it runs, not every sequence. The source scan does not see a name made at run time, or an element a dependency makes. No migration, grant, residual, allow-list entry, shortcut or dependency.
 
 **Security review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 6038baa9, by reading, by running the unit and component tests and by planting faults in a copy. No Critical or High; one Medium (the checks passed planted leaks) and five Lows, fixed. Held: the ways out, the endings, the code's address, floods and faults. Unverified: anything on a device or a panel.
 
