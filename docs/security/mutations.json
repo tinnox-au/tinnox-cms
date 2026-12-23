@@ -7215,7 +7215,9 @@
           "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
           "title": "[B29.5] draws the code of the address it was given, and writes the address nowhere"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a70ad6e12f3268c78afe6f1ec5a1c4362239858a438f1372c23671f1647aed57"
     },
     {
       "id": "push-touch-beside-web",
@@ -7240,7 +7242,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B29.6] refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "175a7b74f669cad05de447801b35e7496e07c66324f67c9b7ca84efbf896268e"
     },
     {
       "id": "push-touch-beside-web-across",
@@ -7266,7 +7270,9 @@
           "file": "apps/api/test/wayfinding-push.integration.test.ts",
           "title": "[B29.6] refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither"
         }
-      ]
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "d10f43c84dccb794f5a3aa358bc589a42125f8bb4ed6bfe803f41ff3b737f025"
     },
     {
       "id": "kiosk-limits-off",

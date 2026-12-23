@@ -3447,7 +3447,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-22 chat, shown the threat model's limit and the open item \"Decide whether the one-day mailbox window is registered as a residual in controls.json.\": \"yes\"; on 21 December he chose the one-day e-mail (\"email 1 day is good\"). Owner Michael and the review date are the register's usual ones, set by the session and reported to him",
       "acceptedOn": "2026-12-22",
-      "source": "docs/security/threat-model.md:335",
+      "source": "docs/security/threat-model.md:336",
       "controls": [
         "B1.1"
       ],
