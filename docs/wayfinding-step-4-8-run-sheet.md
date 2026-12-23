@@ -25,14 +25,19 @@ Board card: CMS-118. Plan: `docs/wayfinding-plan.md`, phase 4, step 4.8. The des
 | 1 | Steps 4.2 to 4.7 are on `main`, and the release that brings the session is on the kiosk | [ ] |
 | 2 | Step 4.5's escape list has been run on this kind of panel, and no line is open | [ ] |
 | 3 | The kiosk runs the kiosk's image for a site, not a test image. It has no login | [ ] |
-| 4 | The security review has no open Critical or High finding, and Michael has decided the residuals of the note's section 8.14 | [ ] |
+| 4 | The security review has no open Critical or High finding, and Michael has decided what the panel test and the pilot leave of the five risks in rows 11 to 15. (He accepted nine others on 23 December 2026, each with a condition; the plan's record 14.38) | [ ] |
 | 5 | The kiosk is mounted, and every check of the installation page's section 5 is filled in | [ ] |
 | 6 | Pairing again with the mouse has been done once on this kiosk | [ ] |
 | 7 | Someone has walked every route used in section 6, the step-free ones too. The map is right | [ ] |
 | 8 | Michael has accepted or changed the thresholds of section 8 | [ ] |
 | 9 | Someone qualified has read section 3, or Michael has decided to go on without | [ ] |
 | 10 | Who may switch the kiosk off is named, is there on both days, and has the key | [ ] |
-| 11 | The player no longer reports the page's focus (`focused`). It very probably writes a visitor's first touch after each start of the browser into the device's own journal (the plan's records 14.37 and 14.39). Step 4.7 recommends taking it out before the pilot | [ ] |
+| 11 | The player no longer reports the page's focus (`focused`). It very probably writes a visitor's first touch after each start of the browser into the device's own journal (the plan's records 14.37 and 14.39). **Michael did not accept this risk** (number 13 of record 14.38): it comes out before the pilot, whichever signal step 4.5 picks | [ ] |
+| 12 | Not accepted, number 1: step 4.5 has tried every gesture of the escape list on this kind of panel, and none leaves the map | [ ] |
+| 13 | Not accepted, number 3: the restart of a covered page is switched on, after step 4.5 has proved its signal, with what record 14.39 asks for first | [ ] |
+| 14 | Not accepted, number 7: step 4.5 has read on the device that the browser's policy is in force | [ ] |
+| 15 | Not accepted, number 14: step 4.5 has found where a crash file goes, and that it keeps nothing of a visit | [ ] |
+| 16 | The conditions of the accepted risks hold on this kiosk: the enclosure is locked with no port in reach; it was paired with no visitor watching; it is TINNOX's Linux player and not a Chrome tab; "Touch to find your way" shows and one touch works; if the site has sensitive places, the customer was advised to set a shorter idle time | [ ] |
 
 ## 2. Who to invite
 
