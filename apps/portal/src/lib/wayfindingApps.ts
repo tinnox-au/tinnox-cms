@@ -7,9 +7,11 @@
  */
 import {
   WAYFINDING_V2_CATEGORIES,
+  WayfindingAppTouchSchema,
   type ApiErrorDetail,
   type WayfindingAppCreate,
   type WayfindingAppDto,
+  type WayfindingAppTouch,
   type WayfindingCategoryV2,
   type WayfindingMapDto,
 } from '@tinnox/contracts';
@@ -148,6 +150,11 @@ export interface WayfindingAppDraft {
   readonly facingText: string;
   readonly categories: readonly WayfindingCategoryV2[];
   readonly linkId: string;
+  readonly touch: boolean;
+  /** Seconds, as typed; kept while touch is off, and sent only with it on. */
+  readonly idleText: string;
+  /** The panel's diagonal in inches, as typed; the same. */
+  readonly panelText: string;
 }
 
 export const EMPTY_APP_DRAFT: WayfindingAppDraft = {
@@ -158,6 +165,9 @@ export const EMPTY_APP_DRAFT: WayfindingAppDraft = {
   facingText: '0',
   categories: [],
   linkId: '',
+  touch: false,
+  idleText: '60',
+  panelText: '',
 };
 
 export function appDraftFromDto(app: WayfindingAppDto): WayfindingAppDraft {
@@ -169,6 +179,7 @@ export function appDraftFromDto(app: WayfindingAppDto): WayfindingAppDraft {
     facingText: String(app.facingDegrees),
     categories: inOrder(app.categories),
     linkId: app.linkId ?? '',
+    ...touchDraft(app.touch),
   };
 }
 
@@ -199,6 +210,9 @@ export const APP_FIELDS_IN_ORDER = [
   'facingDegrees',
   'categories',
   'linkId',
+  'touch',
+  'touch.panelDiagonalMm',
+  'touch.idleSeconds',
   'description',
   'form',
 ] as const;
@@ -214,6 +228,7 @@ export interface AppFields {
   readonly facingDegrees: number;
   readonly categories: WayfindingCategoryV2[];
   readonly linkId: string | null;
+  readonly touch: WayfindingAppTouch | null;
 }
 
 const FACING_PROBLEM = 'Enter a whole number of degrees from 0 to 359.';
@@ -225,6 +240,44 @@ function facingOf(text: string): number | null {
   return degrees <= 359 ? degrees : null;
 }
 
+const PANEL_PROBLEM = 'Enter the panel’s size in inches, from 10 to 118, with at most one decimal.';
+const IDLE_PROBLEM = 'Enter a whole number of seconds from 30 to 180.';
+const MM_PER_INCH = 25.4;
+
+/** The panel's diagonal in whole millimetres, judged by the contract's bounds; null when it is none. */
+function panelMmOf(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d{1,3}(\.\d)?$/.test(trimmed)) return null;
+  const mm = Math.round(Number(trimmed) * MM_PER_INCH);
+  return WayfindingAppTouchSchema.shape.panelDiagonalMm.safeParse(mm).success ? mm : null;
+}
+
+function idleOf(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d{1,3}$/.test(trimmed)) return null;
+  const seconds = Number(trimmed);
+  return WayfindingAppTouchSchema.shape.idleSeconds.safeParse(seconds).success ? seconds : null;
+}
+
+type TouchDraft = Pick<WayfindingAppDraft, 'touch' | 'idleText' | 'panelText'>;
+
+function touchDraft(touch: WayfindingAppTouch | null): TouchDraft {
+  if (touch === null) return { touch: false, idleText: '60', panelText: '' };
+  return {
+    touch: true,
+    idleText: String(touch.idleSeconds),
+    panelText: String(Math.round((touch.panelDiagonalMm / MM_PER_INCH) * 10) / 10),
+  };
+}
+
+/** The setting as the routes take it: null for touch off, whatever its fields still say. */
+function touchOf(draft: TouchDraft): WayfindingAppTouch | null {
+  const idleSeconds = idleOf(draft.idleText);
+  const panelDiagonalMm = panelMmOf(draft.panelText);
+  if (!draft.touch || idleSeconds === null || panelDiagonalMm === null) return null;
+  return { idleSeconds, panelDiagonalMm };
+}
+
 function draftErrors(draft: WayfindingAppDraft): AppErrors {
   const errors: Partial<Record<AppErrorField, string>> = {};
   const name = nameProblem(draft.name);
@@ -232,6 +285,10 @@ function draftErrors(draft: WayfindingAppDraft): AppErrors {
   if (draft.mapId === '') errors.mapId = 'Choose one of your published maps.';
   if (draft.hereRef === '') errors.hereRef = 'Choose the place the screen stands at.';
   if (facingOf(draft.facingText) === null) errors.facingDegrees = FACING_PROBLEM;
+  if (draft.touch) {
+    if (panelMmOf(draft.panelText) === null) errors['touch.panelDiagonalMm'] = PANEL_PROBLEM;
+    if (idleOf(draft.idleText) === null) errors['touch.idleSeconds'] = IDLE_PROBLEM;
+  }
   const description = descriptionProblem(draft.description);
   if (description !== null) errors.description = description;
   return errors;
@@ -248,6 +305,7 @@ function fieldsOf(draft: WayfindingAppDraft): AppFields {
     facingDegrees: facingOf(draft.facingText) ?? 0,
     categories: inOrder(draft.categories),
     linkId: draft.linkId === '' ? null : draft.linkId,
+    touch: touchOf(draft),
   };
 }
 
@@ -259,8 +317,15 @@ export type AppCreateResult =
 export function newAppBody(draft: WayfindingAppDraft): AppCreateResult {
   const errors = draftErrors(draft);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  const { description, ...fields } = fieldsOf(draft);
-  return { ok: true, value: description === null ? fields : { ...fields, description } };
+  const { description, touch, ...fields } = fieldsOf(draft);
+  return {
+    ok: true,
+    value: {
+      ...fields,
+      ...(description === null ? {} : { description }),
+      ...(touch === null ? {} : { touch }),
+    },
+  };
 }
 
 /** The fields of a stored app, as the form compares them. */
@@ -273,6 +338,8 @@ function storedFields(app: WayfindingAppDto): AppFields {
     facingDegrees: app.facingDegrees,
     categories: inOrder(app.categories),
     linkId: app.linkId,
+    // As the form would send it: a stored millimetre that is no tenth of an inch is no change.
+    touch: touchOf(touchDraft(app.touch)),
   };
 }
 
@@ -306,6 +373,9 @@ const DRAFT_FIELD: Readonly<Record<Exclude<AppErrorField, 'form'>, keyof Wayfind
   facingDegrees: 'facingText',
   categories: 'categories',
   linkId: 'linkId',
+  touch: 'touch',
+  'touch.panelDiagonalMm': 'panelText',
+  'touch.idleSeconds': 'idleText',
 };
 
 /** The errors still true once `before` became `next`: an error leaves a field typed in again. */
@@ -333,6 +403,57 @@ export function appErrorsFromApi(details: readonly ApiErrorDetail[]): AppErrors 
     errors[field] ??= message === '' ? 'The server refused this value.' : message;
   }
   return errors;
+}
+
+// ----------------------------------------------------------------------------- touch
+
+/** Under the switch, on or off: the design note's words (section 12.1). */
+export const TOUCH_HINT =
+  'Visitors can search this map and see a route on the screen. What they search for is not stored or reported.';
+
+/** Shown with touch on: what it needs and what it does not do (sections 5.5, 6.3 and 12.3). */
+export const TOUCH_LIMITS: readonly string[] = [
+  'Touch works only where the map plays alone: the only item of the screen’s playlist, or of its own zone in a layout. The zone must reach the bottom of the screen and be large enough for the keyboard. Anywhere else the map shows and takes no touch.',
+  'The screen needs a touch panel and a player release later than 0.11.0. A Linux player also needs TINNOX’s touch image. An older player shows the map and takes no touch, and a push does not say so. The screen’s Overview tab shows the version it runs.',
+  'A web page cannot be sent to a screen together with this map: the push is refused.',
+  'This version does not speak, so a visitor who cannot see the screen cannot use it.',
+  'The preview below shows the screen as it waits for a visitor. A visit cannot be tried here.',
+];
+
+/** With touch on and no link chosen: the kiosk then shows no code (section 12.1). */
+export const TOUCH_WITHOUT_LINK = 'Visitors cannot take the route with them: choose a link.';
+
+/** The smallest 16:9 panels a visitor's controls fit on (section 7.1): 15.6 and 21.5 inches. */
+const SMALLEST_PORTRAIT_MM = 396;
+const SMALLEST_LANDSCAPE_MM = 546;
+
+/**
+ * Said as soon as a size is typed that cannot take touch both ways up. It is not refused: the
+ * app does not know how its screen is turned, and the player judges the panel it is on. Null
+ * while the text is no size, which is Save's to say.
+ */
+export function touchSizeNote(panelText: string): string | null {
+  const mm = panelMmOf(panelText);
+  if (mm === null || mm >= SMALLEST_LANDSCAPE_MM) return null;
+  return mm < SMALLEST_PORTRAIT_MM
+    ? 'This panel is too small for touch. The smallest is 15.6 inches on an upright (portrait) screen, and 21.5 inches on a landscape one.'
+    : 'A panel of this size takes touch only on an upright (portrait) screen. A landscape screen needs 21.5 inches or more.';
+}
+
+/**
+ * Said in the playlist and the layout editor when their content holds a map with touch on and a
+ * web page, which a push refuses (`wayfinding_touch_with_web`): a fact for every role. `held` is
+ * what each playlist of the content holds.
+ */
+export function touchWithWebNote(
+  content: 'playlist' | 'layout',
+  held: readonly Pick<PortalPlaylistSummary, 'holdsWebPage' | 'holdsTouchMap'>[],
+): string | null {
+  const both =
+    held.some((one) => one.holdsWebPage === true) && held.some((one) => one.holdsTouchMap === true);
+  return both
+    ? `This ${content} holds a map with touch on and a web page. A push is refused while it holds both.`
+    : null;
 }
 
 // ------------------------------------------------------------------------- the preview

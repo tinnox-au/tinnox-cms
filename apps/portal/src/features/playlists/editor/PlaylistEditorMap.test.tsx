@@ -60,6 +60,7 @@ const MAP: WayfindingAppDto = {
   facingDegrees: 90,
   categories: [],
   linkId: null,
+  touch: null,
   usageCount: 1,
   createdAt: T,
   updatedAt: T,

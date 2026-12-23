@@ -13,6 +13,9 @@ import {
   publishedMaps,
   screenDescription,
   appDraftFromDto,
+  touchSizeNote,
+  touchWithWebNote,
+  withoutErrorsOf,
   type WayfindingAppDraft,
 } from './wayfindingApps.ts';
 import { WAYFINDING_V2_CATEGORIES } from '@tinnox/contracts';
@@ -150,6 +153,90 @@ describe('what the member typed becomes the body of the routes', () => {
   });
 });
 
+describe('the touch setting in the form', () => {
+  const on: WayfindingAppDraft = { ...filled, touch: true, panelText: '43' };
+
+  it('starts off, with the idle time a minute and no size, and a create then says nothing of it', () => {
+    expect(EMPTY_APP_DRAFT).toMatchObject({ touch: false, idleText: '60', panelText: '' });
+    const made = newAppBody({ ...filled, idleText: 'x', panelText: 'y' });
+    expect(made.ok && 'touch' in made.value).toBe(false);
+  });
+
+  it('sends the size typed in inches as whole millimetres', () => {
+    for (const [inches, mm] of [
+      ['43', 1092],
+      ['15.6', 396],
+      ['21.5', 546],
+      [' 10 ', 254],
+      ['118', 2997],
+    ] as const) {
+      const made = newAppBody({ ...on, panelText: inches, idleText: '90' });
+      expect(made, inches).toMatchObject({
+        ok: true,
+        value: { touch: { idleSeconds: 90, panelDiagonalMm: mm } },
+      });
+    }
+  });
+
+  it('needs the size and an idle time, each said at its field', () => {
+    const size = 'Enter the panel’s size in inches, from 10 to 118, with at most one decimal.';
+    const idle = 'Enter a whole number of seconds from 30 to 180.';
+    const errorsOf = (change: Partial<WayfindingAppDraft>) => {
+      const made = newAppBody({ ...on, ...change });
+      return made.ok ? null : made.errors;
+    };
+    for (const text of ['', '9', '119', '43,5', '43.25', '43"', 'big', '-43']) {
+      expect(errorsOf({ panelText: text }), text).toEqual({ 'touch.panelDiagonalMm': size });
+    }
+    for (const text of ['', '29', '181', '60.5', 'a minute']) {
+      expect(errorsOf({ idleText: text }), text).toEqual({ 'touch.idleSeconds': idle });
+    }
+  });
+
+  it('is a change only when it differs from what is stored, whatever millimetre is stored', () => {
+    // 1000 mm is 39.4 inches, which is 1001 mm: opening the dialog must not be a change.
+    for (const mm of [1092, 396, 1000, 2540]) {
+      const stored = wayfindingApp(3, { touch: { idleSeconds: 60, panelDiagonalMm: mm } });
+      const draft = appDraftFromDto(stored);
+      expect(appPatchOf(draft, stored), String(mm)).toEqual({ ok: true, value: null });
+      expect(appPatchOf({ ...draft, touch: false }, stored)).toEqual({
+        ok: true,
+        value: { touch: null },
+      });
+    }
+    const off = wayfindingApp(3);
+    expect(appPatchOf({ ...appDraftFromDto(off), panelText: '55', touch: true }, off)).toEqual({
+      ok: true,
+      value: { touch: { idleSeconds: 60, panelDiagonalMm: 1397 } },
+    });
+  });
+
+  it('says which way up a panel must stand, and when it is too small for touch', () => {
+    expect(touchSizeNote('15.5')).toMatch(/^This panel is too small for touch\./);
+    for (const portraitOnly of ['15.6', '19', '21.4']) {
+      expect(touchSizeNote(portraitOnly), portraitOnly).toMatch(/upright \(portrait\)/);
+    }
+    for (const quiet of ['21.5', '43', '', '4', 'x']) expect(touchSizeNote(quiet)).toBeNull();
+  });
+
+  it('puts the API’s refusals at the fields, which leave when the field is typed in again', () => {
+    const errors = appErrorsFromApi([
+      { path: 'touch.panelDiagonalMm', message: 'Size.' },
+      { path: 'touch.idleSeconds', message: 'Time.' },
+      { path: 'touch', message: 'Touch.' },
+    ]);
+    expect(errors).toEqual({
+      'touch.panelDiagonalMm': 'Size.',
+      'touch.idleSeconds': 'Time.',
+      touch: 'Touch.',
+    });
+    expect(withoutErrorsOf(errors, on, { ...on, panelText: '55' })).toEqual({
+      'touch.idleSeconds': 'Time.',
+      touch: 'Touch.',
+    });
+  });
+});
+
 describe('what the API says about a field', () => {
   it('goes to the field it names, in its own words, and the rest to the form', () => {
     expect(
@@ -229,5 +316,22 @@ describe('what the preview shows, in words', () => {
 
   it('has a name for every category the format has', () => {
     expect(Object.keys(CATEGORY_LABELS).sort()).toEqual([...WAYFINDING_V2_CATEGORIES].sort());
+  });
+});
+
+describe('a map with touch on and a web page together', () => {
+  const holding = (web: boolean, touch: boolean) => ({
+    holdsWebPage: web,
+    ...(touch ? { holdsTouchMap: true as const } : {}),
+  });
+
+  it('is said when the content holds both, wherever each of them is, and else not', () => {
+    const said =
+      'This layout holds a map with touch on and a web page. A push is refused while it holds both.';
+    expect(touchWithWebNote('layout', [holding(true, false), holding(false, true)])).toBe(said);
+    expect(touchWithWebNote('layout', [holding(true, true)])).toBe(said);
+    expect(touchWithWebNote('layout', [holding(true, false), holding(false, false)])).toBeNull();
+    expect(touchWithWebNote('layout', [holding(false, true)])).toBeNull();
+    expect(touchWithWebNote('playlist', [holding(true, true)])).toMatch(/^This playlist holds/);
   });
 });
