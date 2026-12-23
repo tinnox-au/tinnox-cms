@@ -387,6 +387,7 @@ describe('publishing an earlier version again', () => {
           map={{ ...MAP, publishedVersionId }}
           target={TARGET}
           links={[]}
+          zone="Australia/Sydney"
           onClose={() => undefined}
           onPublished={() => undefined}
           onStale={() => undefined}

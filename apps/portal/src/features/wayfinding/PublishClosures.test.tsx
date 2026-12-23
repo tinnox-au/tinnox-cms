@@ -46,21 +46,21 @@ const west = (n: number, more: Parameters<typeof wayfindingClosure>[1] = {}) =>
     ...more,
   });
 
-const show = (map: WayfindingMapDto = MAP) =>
-  render(
-    <ToastProvider>
-      <PublishMapDialog
-        map={map}
-        target={{ version: DRAFT, checked: null }}
-        links={[]}
-        zone="Australia/Sydney"
-        onClose={vi.fn()}
-        onPublished={vi.fn()}
-        onStale={vi.fn()}
-        onReread={vi.fn()}
-      />
-    </ToastProvider>,
-  );
+const dialogOf = (map: WayfindingMapDto = MAP) => (
+  <ToastProvider>
+    <PublishMapDialog
+      map={map}
+      target={{ version: DRAFT, checked: null }}
+      links={[]}
+      zone="Australia/Sydney"
+      onClose={vi.fn()}
+      onPublished={vi.fn()}
+      onStale={vi.fn()}
+      onReread={vi.fn()}
+    />
+  </ToastProvider>
+);
+const show = (map?: WayfindingMapDto) => render(dialogOf(map));
 type Screen = Awaited<ReturnType<typeof show>>;
 const submit = (screen: Screen) => screen.getByTestId('wayfinding-publish-submit');
 const accept = (screen: Screen, n: number) =>
@@ -208,6 +208,17 @@ describe('closures a publish would open again', () => {
     expect(api.publishWayfindingMap.mock.calls[0]?.[1]).toMatchObject({
       reopensClosures: [WID(401)],
     });
+  });
+
+  it('takes the ticks back when another version is published while it is open', async () => {
+    // What a tick accepted was worded against the version published then.
+    api.listWayfindingClosures.mockResolvedValue({ items: [west(1)], startRefs: [] });
+    const screen = await show();
+    await accept(screen, 1).click();
+    await expect.element(accept(screen, 1)).toBeChecked();
+    await screen.rerender(dialogOf({ ...MAP, publishedVersionId: WID(203) }));
+    await expect.element(accept(screen, 1)).toBeEnabled();
+    await expect.element(accept(screen, 1)).not.toBeChecked();
   });
 
   it('says when the closures could not be read, and leaves the refusal to the server', async () => {
