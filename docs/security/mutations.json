@@ -7532,6 +7532,25 @@
       "digest": "91b5af475384aaec14534986db1752efb0b83236564968e4a74e639973121cf3"
     },
     {
+      "id": "wayfinding-closure-asks-the-lowest-vehicle-only",
+      "change": "What a closure cuts off is asked for the lowest vehicle alone, the one a closure hurts least, so one that cuts trucks off under a bar is called harmless and no confirmation is asked",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-closure-effect.ts",
+          "find": "  return [...new Set([LOWEST_VEHICLE_M, ...clearances])];\n",
+          "replace": "  return [LOWEST_VEHICLE_M];\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-closure-effect.test.ts",
+          "title": "[B27.9] asks about vehicles of every height: a truck loses the dock while a car goes under the bar"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "91b5af475384aaec14534986db1752efb0b83236564968e4a74e639973121cf3"
+    },
+    {
       "id": "wayfinding-closure-judged-on-old-version",
       "change": "The write no longer looks at the published version again under the map's lock, so a closure judged on one version is written on the version published meanwhile",
       "edits": [

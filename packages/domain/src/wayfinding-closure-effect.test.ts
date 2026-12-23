@@ -308,7 +308,7 @@ describe('what a closure cuts off', () => {
     outBy: [{ exit: 'gate', lost: 1 }],
   };
 
-  it('asks about vehicles of every height: a truck loses the dock while a car goes under the bar', () => {
+  it('[B27.9] asks about vehicles of every height: a truck loses the dock while a car goes under the bar', () => {
     const graph = driveways({ high: null, low: 2 });
     const truck = (paths: string[]) =>
       findWayfindingRouteV2(graph, {

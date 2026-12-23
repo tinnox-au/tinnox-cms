@@ -3,8 +3,11 @@
  * 5.2; threat T29): a member (map.write) closes paths, lifts, stairs or doors for a time, and
  * the public open (./map.ts) sends the closure from then on, with no publish. So:
  *
- * - Nothing a member typed reaches visitors: the references are looked up in the published
- *   public document and kept as it writes them, the reason is a code, and the times are instants.
+ * - Nothing a member typed reaches visitors: the references are looked up in the public
+ *   document published then and kept as it writes them, the reason is a code, and the times are
+ *   instants. A version published later may lack one of them (the member accepted that, or the
+ *   publish is refused): the closure is still sent with it until it ends or is ended, and a
+ *   phone says that something is closed that it cannot place.
  * - What it cuts off is worked out here by the route finder, in a worker, with every other
  *   closure of the same time, whatever the portal said: a closure that takes places away, or
  *   whose effect nobody can say, is refused until the member confirms it.
