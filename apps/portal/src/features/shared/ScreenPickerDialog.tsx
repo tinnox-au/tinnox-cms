@@ -3,7 +3,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { isAbort, isApiRequestError } from '../../api/client.ts';
-import { guidanceText, PICKER_NO_SCREENS } from '../../lib/guidance.ts';
+import { PICKER_NO_SCREENS } from '../../lib/guidance.ts';
 import { assignedContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
@@ -25,6 +25,7 @@ import {
   SearchField,
   SkeletonGroup,
 } from '../../ui/index.ts';
+import { Guidance } from './Guidance.tsx';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { ScreenStatusPill } from './ScreenStatusPill.tsx';
 import { TagFilter } from './TagFilter.tsx';
@@ -272,7 +273,7 @@ export function ScreenPickerDialog({
               ) : undefined
             }
           >
-            {guidanceText(PICKER_NO_SCREENS, canAddScreen)}
+            <Guidance text={PICKER_NO_SCREENS} permission="screen.setup" />
           </EmptyState>
         )}
         {state.status === 'ready' && displays.length > 0 && (

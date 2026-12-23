@@ -93,6 +93,7 @@ import {
 } from '../../../ui/index.ts';
 import {
   elementByTestId,
+  Guidance,
   MediaThumb,
   MoveToFolderDialog,
   rowByTestId,
@@ -435,7 +436,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
       case 'library_empty':
         return (
           <EmptyState variant="inline" icon={Images} title="No media yet" action={addButton('md')}>
-            {guidanceText(MEDIA_EMPTY, canWrite)}
+            <Guidance text={MEDIA_EMPTY} permission="content.write" />
           </EmptyState>
         );
       case 'kind_empty':
@@ -446,7 +447,10 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             title={`No ${libraryNoun(kind, 2)} yet`}
             action={addButton('md')}
           >
-            {guidanceText(MEDIA_KIND_EMPTY[kind === 'all' ? 'image' : kind], canWrite)}
+            <Guidance
+              text={MEDIA_KIND_EMPTY[kind === 'all' ? 'image' : kind]}
+              permission="content.write"
+            />
           </EmptyState>
         );
       case 'folder_missing':

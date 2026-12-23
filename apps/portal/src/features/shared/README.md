@@ -656,9 +656,12 @@ import {
 <Guidance text={FOLDERS_EMPTY} permission="content.write" />
 <Guidance text={SCREEN_ALERT_ADDRESSES} permission="alerts.manage" action={<Link to="/settings/alerts">Alert addresses</Link>} />
 hint={guidanceText(CANVAS_RECT_HINT, !readOnly)} // where the page already holds the answer
+guidanceText(TAGS_EMPTY.media, canCreate, useReadOnlyOrganisation()) // an entry with `whileReadOnly`
 ```
 
 Words that depend on what the reader can do (SCR-18 to SCR-20). Each is an entry `{ fact, action?, otherwise? }` of a table in `src/lib/guidance.ts` (or beside its domain: `MEDIA_ERROR_GUIDANCE`, `contrastGuidance`): the fact is for every reader, the action only for a role that can take the step, and `otherwise` says who can, in the action's place, to a role that cannot. `<Guidance permission>` reads `useCan` (as an add or a change, or as `use="look"` for a step that only opens a page, which a read-only organisation may still do) and renders text only; `guidanceText(entry, mayAct)` is the same decision where a page has the flag already (`readOnly`, a prop). A sentence written as one branch of a test on `readOnly`, `mayAct`, `can.<key>` or `useCan(...)` (a string, or the text of a JSX element on either side of `?:`) is refused by lint (`NO_ROLE_TEXT` in `eslint.config.js`). The unit test of `guidance.test.ts` judges every entry by the Viewer walk's rules (`packages/domain/src/viewer-wording.ts`), and `src/viewerTexts.test.tsx` renders the empty and error states of the pages as the Viewer. `ReadOnlyNote` stays the one shape of a read-only line.
+
+A text about a change that nobody can make in try-out or locked ("An editor adds screens.") is a `GuidedByLicence`: it has `whileReadOnly` too, said after the fact to every role in the place of `action` and `otherwise`, for example "This organisation is read-only, so no screen can be added." Empty means the fact alone, or no line at all (`guidanceText` then gives null, so leave out the element that would hold it). The licence's state decides it (`useReadOnlyOrganisation`), never `useCan` being false, which it is for a Viewer of an active organisation too. `<Guidance>` reads the state itself; `guidanceText` does not compile for such an entry without it. An entry whose step stays allowed or whose sentence stays true (an installer's hint, revoking a link, the licence banner) has no `whileReadOnly`.
 
 ---
 

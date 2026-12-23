@@ -2,13 +2,19 @@ import { instructionsIn } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import { contrastGuidance } from './apps.ts';
 import * as tables from './guidance.ts';
-import { guidanceLine, guidanceText, mediaNameHint, type Guided } from './guidance.ts';
+import {
+  guidanceLine,
+  guidanceText,
+  mediaNameHint,
+  type Guided,
+  type GuidedByLicence,
+} from './guidance.ts';
 import { MEDIA_ERROR_GUIDANCE } from './mediaDetailFacts.ts';
 
 /** Every entry the module exports, by the name it is exported under (a table of entries too). */
-function entries(): { readonly name: string; readonly guided: Guided }[] {
-  const found: { name: string; guided: Guided }[] = [];
-  const isGuided = (value: unknown): value is Guided =>
+function entries(): { readonly name: string; readonly guided: Guided | GuidedByLicence }[] {
+  const found: { name: string; guided: Guided | GuidedByLicence }[] = [];
+  const isGuided = (value: unknown): value is Guided | GuidedByLicence =>
     typeof value === 'object' &&
     value !== null &&
     'fact' in value &&
@@ -50,6 +56,35 @@ describe('guidanceText (SCR-18 to SCR-20)', () => {
     expect(guidanceText(mediaNameHint('menu.png'), false)).toBe(
       'Shown in the library and in playlists.',
     );
+  });
+});
+
+describe('guidanceText while the organisation is read-only', () => {
+  const limited = {
+    fact: 'It is so.',
+    action: 'Do this.',
+    otherwise: 'An editor does this.',
+    whileReadOnly: 'Nobody can do this now.',
+  };
+
+  it('says that instead of the action and of who acts, whatever the role could do', () => {
+    expect(guidanceText(limited, true, true)).toBe('It is so. Nobody can do this now.');
+    expect(guidanceText(limited, false, true)).toBe('It is so. Nobody can do this now.');
+  });
+
+  it('changes nothing in an active organisation', () => {
+    expect(guidanceText(limited, true, false)).toBe('It is so. Do this.');
+    expect(guidanceText(limited, false, false)).toBe('It is so. An editor does this.');
+  });
+
+  it('leaves the line out, or gives the fact alone, where there is nothing to say', () => {
+    expect(guidanceText({ ...limited, fact: '', whileReadOnly: '' }, false, true)).toBeNull();
+    expect(guidanceText({ ...limited, whileReadOnly: '' }, true, true)).toBe('It is so.');
+  });
+
+  it('keeps an entry without such words as it is', () => {
+    const plain: Guided = { fact: 'It is so.', otherwise: 'An installer does this.' };
+    expect(guidanceText(plain, false, true)).toBe('It is so. An installer does this.');
   });
 });
 
@@ -146,8 +181,8 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
   it.each(all)(
     '$name: tells the role that cannot act no instruction, and says something to the one that can',
     ({ guided }) => {
-      const viewer = guidanceText(guided, false);
-      const editor = guidanceText(guided, true);
+      const viewer = guidanceText(guided, false, false);
+      const editor = guidanceText(guided, true, false);
       expect(editor).not.toBeNull();
       // The Viewer walk's own rule (packages/domain/src/viewer-wording.ts).
       expect(instructionsIn(viewer === null ? [] : [viewer])).toEqual([]);
@@ -161,6 +196,19 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
       }
     },
   );
+
+  it('gives every role the same words while the organisation is read-only, and no instruction', () => {
+    const limited = all.filter(({ guided }) => guided.whileReadOnly !== undefined);
+    expect(limited.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(['SCREENS_EMPTY', 'MEDIA_KIND_EMPTY.video', 'PUSH_CARD.changes']),
+    );
+    for (const { name, guided } of limited) {
+      const text = guidanceText(guided, false, true);
+      expect(guidanceText(guided, true, true), name).toBe(text);
+      expect(instructionsIn(text === null ? [] : [text]), name).toEqual([]);
+      expect(text ?? '', name).not.toMatch(/\beditor\b/i);
+    }
+  });
 
   it('keeps an instruction out of every fact: a Viewer reads it', () => {
     for (const { name, guided } of all) {

@@ -2480,7 +2480,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/lib/guidance.test.ts:59",
+      "source": "apps/portal/src/lib/guidance.test.ts:94",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2722,7 +2722,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/features/users/UsersPage.tsx:587",
+      "source": "apps/portal/src/features/users/UsersPage.tsx:597",
       "reviewBy": "2027-02-19"
     },
     {

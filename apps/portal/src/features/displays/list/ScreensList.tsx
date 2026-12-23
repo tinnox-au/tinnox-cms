@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
-import { guidanceText, SCREENS_EMPTY } from '../../../lib/guidance.ts';
+import { SCREENS_EMPTY } from '../../../lib/guidance.ts';
 import {
   anyHasOtherContent,
   assignedContent,
@@ -93,6 +93,7 @@ import { useMediaQuery } from '../../../shell/useMediaQuery.ts';
 import { usePush } from '../../push/PushContext.tsx';
 import {
   elementByTestId,
+  Guidance,
   PlaylistPickerDialog,
   PushStatePill,
   rowByTestId,
@@ -773,7 +774,7 @@ export function ScreensList() {
               ) : undefined
             }
           >
-            {guidanceText(SCREENS_EMPTY, canSetup)}
+            <Guidance text={SCREENS_EMPTY} permission="screen.setup" />
           </EmptyState>
         </div>
         {deleteDialog}

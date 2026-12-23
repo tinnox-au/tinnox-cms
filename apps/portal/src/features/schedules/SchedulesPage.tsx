@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { guidanceText, SCHEDULES_EMPTY } from '../../lib/guidance.ts';
+import { SCHEDULES_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
@@ -40,7 +40,7 @@ import {
   Truncate,
   useToast,
 } from '../../ui/index.ts';
-import { elementByTestId, rowByTestId } from '../shared/index.ts';
+import { elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { CreateScheduleDialog } from './CreateScheduleDialog.tsx';
 import { DeleteScheduleDialog } from './DeleteScheduleDialog.tsx';
 import './schedules.css';
@@ -261,7 +261,7 @@ export function SchedulesPage() {
             title="No schedules yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {guidanceText(SCHEDULES_EMPTY, canCreate)}
+            <Guidance text={SCHEDULES_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}

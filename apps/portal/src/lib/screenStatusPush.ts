@@ -16,6 +16,8 @@ export interface PushStatePresentation {
   readonly detail: string;
 }
 
+const CHANGES_FACT = 'What is assigned differs from what this screen was last given.';
+
 const PRESENTATIONS: { readonly [K in PushState]: Omit<PushStatePresentation, 'state'> } = {
   nothing_assigned: {
     tone: 'neutral',
@@ -31,7 +33,7 @@ const PRESENTATIONS: { readonly [K in PushState]: Omit<PushStatePresentation, 's
   changes: {
     tone: 'warn',
     label: 'Changes waiting',
-    detail: 'What is assigned differs from what this screen was last given. A push sends it.',
+    detail: `${CHANGES_FACT} A push sends it.`,
   },
   up_to_date: {
     tone: 'neutral',
@@ -92,9 +94,19 @@ export const PARKED_PUSH_PRESENTATION: PushStatePresentation = {
     'Nothing is wrong with the assigned content: it can be pushed to this screen once the screen is no longer parked.',
 };
 
-/** A plan row's wording: "Parked" for a parked row, else its state's. */
-export function presentPushRow(row: Pick<PushPlanRow, 'state' | 'issues'>): PushStatePresentation {
-  return isParkedPlanRow(row) ? PARKED_PUSH_PRESENTATION : presentPushState(row.state);
+/**
+ * A plan row's wording: "Parked" for a parked row, else its state's. While the organisation is
+ * read-only nobody can push, so changes waiting are said without the push that would send them.
+ */
+export function presentPushRow(
+  row: Pick<PushPlanRow, 'state' | 'issues'>,
+  readOnlyOrganisation = false,
+): PushStatePresentation {
+  if (isParkedPlanRow(row)) return PARKED_PUSH_PRESENTATION;
+  const presentation = presentPushState(row.state);
+  return readOnlyOrganisation && row.state === 'changes'
+    ? { ...presentation, detail: CHANGES_FACT }
+    : presentation;
 }
 
 // ---------------------------------------------------------------------------

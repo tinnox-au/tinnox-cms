@@ -2,7 +2,7 @@ import type { DeliveryStatusView, PushPlanRow } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
 import { planRowContent } from '../../lib/assignedContent.ts';
 import { formatCount, pushOverview, type PushOverview } from '../../lib/dashboard.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useReadOnlyOrganisation } from '../../session/AuthenticatedSession.tsx';
 import { Button, Card, CardHeader, cx, ErrorNotice, Icon, Truncate } from '../../ui/index.ts';
 import { ChevronRight, CircleCheck, CircleDashed, CircleParking, Lock } from '../../ui/icons.ts';
 import { usePush } from '../push/PushContext.tsx';
@@ -22,7 +22,9 @@ export function PushCard({
 }) {
   const { plan, planError, refresh, openDialog } = usePush();
   const canPush = useCan('push.publish');
-  const summary = plan === null ? null : pushOverview(plan, 3, canPush, statuses);
+  const readOnlyOrganisation = useReadOnlyOrganisation();
+  const summary =
+    plan === null ? null : pushOverview(plan, 3, canPush, statuses, readOnlyOrganisation);
 
   return (
     <Card
@@ -35,7 +37,7 @@ export function PushCard({
         id="dashboard-push-title"
         title="Changes waiting"
         size="title"
-        description={summary?.text}
+        description={summary?.text ?? undefined}
         actions={
           canPush && summary !== null && (summary.pending > 0 || summary.blocked > 0) ? (
             <Button

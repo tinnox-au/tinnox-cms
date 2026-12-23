@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { guidanceText, LAYOUTS_EMPTY } from '../../lib/guidance.ts';
+import { LAYOUTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   bandLabel,
@@ -40,7 +40,7 @@ import {
   Truncate,
   useToast,
 } from '../../ui/index.ts';
-import { elementByTestId, rowByTestId } from '../shared/index.ts';
+import { elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import './layouts.css';
@@ -247,7 +247,7 @@ export function LayoutsPage() {
             title="No layouts yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {guidanceText(LAYOUTS_EMPTY, canCreate)}
+            <Guidance text={LAYOUTS_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}

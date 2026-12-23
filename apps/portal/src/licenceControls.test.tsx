@@ -471,6 +471,127 @@ describe('over the screen limit, the words by role (parked screens, section 3.9)
   });
 });
 
+/** What a screen's Content card, the dashboard, Users and Alerts say of a change nobody can make. */
+const PUSH_DETAIL = 'What is assigned differs from what this screen was last given.';
+const NO_SCREEN_ADDED = 'This organisation is read-only, so no screen can be added.';
+const RANK_NOTES = {
+  active: 'Only an Owner can change or remove Admins and Owners.',
+  readOnly: 'Only an Owner can remove Admins and Owners.',
+} as const;
+
+/** The push plan with changes waiting for Lobby. */
+async function serveChangesWaiting() {
+  const plan = await api.getPushPlan();
+  vi.mocked(api.getPushPlan).mockResolvedValue({
+    ...plan,
+    items: plan.items.map((row) =>
+      row.display.id === ID(1) ? { ...row, state: 'changes', issues: [] } : row,
+    ),
+  });
+}
+
+function serveExpiredAddress() {
+  vi.mocked(api.listAlertRecipients).mockResolvedValue([
+    {
+      id: ID(60),
+      email: 'old@example.com',
+      status: 'expired',
+      createdAt: '2026-11-01T00:00:00.000Z',
+    },
+  ]);
+}
+
+describe.each(READ_ONLY)('the short hints of a read-only organisation (%s)', (_state, licence) => {
+  it.each(['owner', 'viewer'] as const)(
+    'leave out who assigns and what a push does on the Content card (%s)',
+    async (role) => {
+      await serveChangesWaiting();
+      const assigned = await open(`/screens/${ID(1)}`, licence, role);
+      await expect.element(assigned.getByText(PUSH_DETAIL, { exact: true })).toBeVisible();
+      await cleanup();
+
+      vi.mocked(api.getDisplay).mockResolvedValue(display(1, { name: 'Lobby' }));
+      const empty = await open(`/screens/${ID(1)}`, licence, role);
+      await expect.element(empty.getByText('Nothing assigned', { exact: true })).toBeVisible();
+      // The name alone: no line under it, and no empty one.
+      expect(
+        empty
+          .getByText('Nothing assigned', { exact: true })
+          .element()
+          .parentElement?.querySelectorAll('.tx-screen-detail-note'),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each(['owner', 'viewer'] as const)(
+    'say on the dashboard that nothing can be pushed (%s)',
+    async (role) => {
+      const screen = await open('/dashboard', licence, role);
+      await expect
+        .element(
+          screen
+            .getByTestId('dashboard-push')
+            .getByText('This organisation is read-only, so nothing can be pushed.', {
+              exact: true,
+            }),
+        )
+        .toBeVisible();
+      expect(screen.getByText(/until (you push|an editor pushes)/).elements()).toEqual([]);
+    },
+  );
+
+  it.each(['owner', 'viewer'] as const)(
+    'say in the screen picker of the playback report that no screen can be added (%s)',
+    async (role) => {
+      vi.mocked(api.listDisplays).mockResolvedValue([]);
+      const screen = await open('/reports/playback', licence, role);
+      await screen.getByTestId('playback-screens-filter').click();
+      await expect
+        .element(screen.getByRole('dialog').getByText(NO_SCREEN_ADDED, { exact: true }))
+        .toBeVisible();
+    },
+  );
+
+  it('say on Users that only an Owner can remove Admins and Owners, to an Admin', async () => {
+    const screen = await open('/users', licence, 'admin');
+    await expect.element(screen.getByText(RANK_NOTES.readOnly, { exact: true })).toBeVisible();
+    expect(screen.getByText(RANK_NOTES.active).elements()).toEqual([]);
+  });
+
+  it('call an alert address that ran out "Expired", with nothing to do about it', async () => {
+    serveExpiredAddress();
+    const screen = await open('/settings/alerts', licence);
+    await expect.element(screen.getByText('old@example.com').first()).toBeInTheDocument();
+    await expect.element(screen.getByText('Expired', { exact: true })).toBeVisible();
+    expect(screen.getByText(/remove and add again/).elements()).toEqual([]);
+  });
+});
+
+describe('the short hints of an active organisation', () => {
+  it('stay as they were, for the role that can act and for the one that cannot', async () => {
+    await serveChangesWaiting();
+    const detail = await open(`/screens/${ID(1)}`, ACTIVE_LICENCE, 'viewer');
+    await expect
+      .element(detail.getByText(`${PUSH_DETAIL} A push sends it.`, { exact: true }))
+      .toBeVisible();
+    await cleanup();
+
+    const dashboard = await open('/dashboard', ACTIVE_LICENCE, 'viewer');
+    await expect
+      .element(dashboard.getByText('Nothing changes on a screen until an editor pushes.'))
+      .toBeVisible();
+    await cleanup();
+
+    const users = await open('/users', ACTIVE_LICENCE, 'admin');
+    await expect.element(users.getByText(RANK_NOTES.active)).toBeVisible();
+    await cleanup();
+
+    serveExpiredAddress();
+    const alerts = await open('/settings/alerts', ACTIVE_LICENCE);
+    await expect.element(alerts.getByText('Expired: remove and add again')).toBeVisible();
+  });
+});
+
 describe('a read-only organisation as an Editor', () => {
   it('hides upload, pairing and push, and keeps deleting a screen', async () => {
     const screen = await open(`/screens/${ID(1)}?tab=pairing`, TRYOUT_LICENCE, 'editor');
@@ -780,6 +901,16 @@ describe('a form refused by the licence while it is open', () => {
     await readLockedSession(screen);
     await expect.element(message).toBeVisible();
     await expect.element(assign).toHaveFocus();
+  });
+
+  it('says in the open push dialog of an organisation with no screens that none can be added', async () => {
+    vi.mocked(api.getPushPlan).mockResolvedValue({ items: [], pendingCount: 0 });
+    const screen = await open('/playlists', ACTIVE_LICENCE);
+    await screen.getByTestId('push-button').click();
+    const empty = screen.getByTestId('push-empty');
+    await expect.element(empty.getByText(/^Add a screen and assign/)).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(empty.getByText(NO_SCREEN_ADDED, { exact: true })).toBeVisible();
   });
 
   it("takes the new tag of a screen's page on a second try, and says so", async () => {

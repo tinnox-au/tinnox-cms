@@ -18,7 +18,11 @@ import {
   sessionsEndedLabel,
   type MemberAction,
 } from '../../lib/users.ts';
-import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
+import {
+  useCan,
+  useReadOnlyOrganisation,
+  useSession,
+} from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import {
   Ellipsis,
@@ -91,6 +95,7 @@ export function UsersPage() {
   // (removals, which it may; licence spec 6.1; MIXED_KEY_REMOVALS['member.manage']).
   const canChange = useCan('member.manage');
   const canRemove = useCan('member.manage', 'remove');
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   const actor = { id: session.user.membershipId, role: session.user.role };
   const toast = useToast();
 
@@ -423,7 +428,12 @@ export function UsersPage() {
           />
         </div>
         {rankNote && (
-          <p className="tx-users__note">Only an Owner can change or remove Admins and Owners.</p>
+          <p className="tx-users__note">
+            {/* A read-only organisation changes nobody's role, but still removes people. */}
+            {readOnlyOrganisation
+              ? 'Only an Owner can remove Admins and Owners.'
+              : 'Only an Owner can change or remove Admins and Owners.'}
+          </p>
         )}
       </>
     );

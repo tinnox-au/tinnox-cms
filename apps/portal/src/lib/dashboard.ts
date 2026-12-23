@@ -26,7 +26,13 @@ import {
   type ScreenStatusKind,
   type ScreenStatusTone,
 } from './screenStatus.ts';
-import { DASHBOARD_NO_SCREENS, guidanceLine, PUSH_CARD, SETUP_PUSH_STEP } from './guidance.ts';
+import {
+  DASHBOARD_NO_SCREENS,
+  guidanceLine,
+  guidanceText,
+  PUSH_CARD,
+  SETUP_PUSH_STEP,
+} from './guidance.ts';
 import { isParkedPlanRow } from './screenStatusPush.ts';
 import { SCREEN_STATUS_FILTERS, type ScreenStatusFilter } from './screensList.ts';
 
@@ -130,10 +136,11 @@ const COUNTER_TEXT: { readonly [K in ScreenStatusGroup]: CounterText } = {
 
 /**
  * The Screens card while the organisation has no screen: what to do for a role that sets up
- * screens (`screen.setup`), who does it for one that cannot (`DASHBOARD_NO_SCREENS`).
+ * screens (`screen.setup`), who does it for one that cannot, or that nobody can while the
+ * organisation is read-only (`DASHBOARD_NO_SCREENS`).
  */
-export function screensEmptyText(canSetup: boolean): string {
-  return guidanceLine(DASHBOARD_NO_SCREENS, canSetup);
+export function screensEmptyText(canSetup: boolean, readOnlyOrganisation = false): string {
+  return guidanceLine(DASHBOARD_NO_SCREENS, canSetup, readOnlyOrganisation);
 }
 
 /**
@@ -389,7 +396,8 @@ export interface PushOverview {
   /** How many waiting screens are not in `waiting`. */
   readonly moreWaiting: number;
   readonly headline: string;
-  readonly text: string;
+  /** Null when the headline is all there is to say (nothing to push, in a read-only organisation). */
+  readonly text: string | null;
   /** A sentence about the blocked screens, or null when there are none. */
   readonly blockedText: string | null;
   /** A sentence about the parked screens, or null when there are none. */
@@ -400,12 +408,14 @@ export interface PushOverview {
  * The "Changes waiting" card, from the push plan. `canPush` false (no `push.publish`) words
  * the texts for someone who waits for an editor to push. `statuses` counts the parked screens:
  * the plan calls a screen parked only when it has content. Null, not read yet, counts the plan's.
+ * `readOnlyOrganisation` says that nobody can push now, in the place of who does.
  */
 export function pushOverview(
   plan: PushPlanResponse,
   limit = 3,
   canPush = true,
   statuses: readonly DeliveryStatusView[] | null = null,
+  readOnlyOrganisation = false,
 ): PushOverview {
   const pendingRows = plan.items.filter((row) => isPushPending(row.state));
   const pending = pendingRows.length;
@@ -419,11 +429,11 @@ export function pushOverview(
 
   let state: PushOverviewState;
   let headline: string;
-  let text: string;
+  let text: string | null;
   if (pending > 0) {
     state = 'changes';
     headline = pending === 1 ? 'screen has changes waiting' : 'screens have changes waiting';
-    text = guidanceLine(PUSH_CARD.changes, canPush);
+    text = guidanceText(PUSH_CARD.changes, canPush, readOnlyOrganisation);
   } else if (blocked > 0 || parkedInPlan > 0) {
     state = 'blocked_only';
     headline = 'No changes can be pushed';
@@ -431,11 +441,11 @@ export function pushOverview(
   } else if (plan.items.length === 0) {
     state = 'no_screens';
     headline = 'Nothing to push yet';
-    text = guidanceLine(PUSH_CARD.no_screens, canPush);
+    text = guidanceText(PUSH_CARD.no_screens, canPush, readOnlyOrganisation);
   } else if (assigned === 0) {
     state = 'nothing_assigned';
     headline = 'Nothing to push yet';
-    text = guidanceLine(PUSH_CARD.nothing_assigned, canPush);
+    text = guidanceText(PUSH_CARD.nothing_assigned, canPush, readOnlyOrganisation);
   } else {
     state = 'up_to_date';
     headline = 'Everything is up to date';

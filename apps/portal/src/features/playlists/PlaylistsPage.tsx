@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { guidanceText, PLAYLISTS_EMPTY } from '../../lib/guidance.ts';
+import { PLAYLISTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   applyListView,
@@ -58,7 +58,7 @@ import {
   VisuallyHidden,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { elementByTestId, PlaylistMosaic, rowByTestId } from '../shared/index.ts';
+import { elementByTestId, Guidance, PlaylistMosaic, rowByTestId } from '../shared/index.ts';
 import { AssignToScreens } from './list/AssignToScreens.tsx';
 import { DeletePlaylistsDialog } from './list/DeletePlaylistsDialog.tsx';
 import { NewPlaylistDialog } from './list/NewPlaylistDialog.tsx';
@@ -438,7 +438,7 @@ export function PlaylistsPage() {
             title="No playlists yet"
             action={canCreate ? newButton('lg') : undefined}
           >
-            {guidanceText(PLAYLISTS_EMPTY, canCreate)}
+            <Guidance text={PLAYLISTS_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}

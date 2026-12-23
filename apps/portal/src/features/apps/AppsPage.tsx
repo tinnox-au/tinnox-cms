@@ -2,7 +2,7 @@ import type { AppDto, AppType } from '@tinnox/contracts';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { APPS_EMPTY, guidanceText } from '../../lib/guidance.ts';
+import { APPS_EMPTY } from '../../lib/guidance.ts';
 import {
   APP_SORT_ACCESSORS,
   APP_TYPE_LABELS,
@@ -33,7 +33,7 @@ import {
   useToast,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { elementByTestId, rowByTestId } from '../shared/index.ts';
+import { elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { WayfindingWayIn } from '../wayfinding/WayfindingWayIn.tsx';
 import { APP_TYPE_ICONS } from './appIcons.ts';
 import { CreateAppDialog } from './CreateAppDialog.tsx';
@@ -234,7 +234,7 @@ export function AppsPage() {
             title="No apps yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {guidanceText(APPS_EMPTY, canCreate)}
+            <Guidance text={APPS_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}

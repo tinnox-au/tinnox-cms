@@ -65,6 +65,11 @@ export function useCanAtMount(key: PermissionKey, use: KeyUse = 'change'): boole
   return atMount;
 }
 
+/** Whether the organisation is read-only, for every role: a try-out, or its licence has ended. */
+export function useReadOnlyOrganisation(): boolean {
+  return useSession().licence.state !== 'active';
+}
+
 /**
  * useCan that stays true once it was: a refusal by the licence takes the key away, and must not
  * take the form, what was typed and the message with it. Given while the form is open, when the
