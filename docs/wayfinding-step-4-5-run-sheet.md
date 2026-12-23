@@ -54,7 +54,7 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 
 These belong to steps 4.2 and 4.4, which are being built. The design note and the 3.5 sheet named here also come with pull requests of their own. Fill them in before the sitting.
 
-1. **Open: line 20 cannot be done yet.** The player's page tells nobody whether it is visible or has the focus, and step 4.2 does not add it. The design note leaves that report to step 4.6, but 4.6 needs line 20's answer to choose its signal. The directing session has been told. If nothing has changed by the sitting, write "not possible" at line 20. The touch probe answers P2 (touch points, the pointer's type).
+1. **What the player's page reports** (line 20, and the touch points of P2) comes with [tinnox-cms#293](https://github.com/tinnox-au/tinnox-cms/pull/293): visible, focused and the number of touch points, every 10 seconds, on an image with `touch-1` only. The image must be built after it is on `main`. 4.2 has the commands. The pointer's type is left out on purpose; the touch probe answers it.
 2. **The escape test page** (lines 19 and 39) is `tests/fixtures/web-pages/pages/escape.html`, which comes with step 4.2. It has eight things: a link to a new tab, a text field, a file control, `window.open`, print, a download, a dialog and a request for the location. The page says which one was touched last. It has been tried in Chromium on a Mac only, not the way the bench script opens it. A page opened that way has no address of its own, so the request for the location may be refused for that reason alone; write "not shown" for that one.
 3. **The names in the portal.** On the branch of step 4.4 the Wayfinding app's dialog has "Visitors can use this map by touch" and "Size of the panel". Type the size you measured, not the one the panel reports. Check the names again once 4.4 is on `main`.
 
@@ -237,7 +237,7 @@ The screen shows the kiosk's map. Do each line, then look at the screen **and** 
 | 17 | End the page's process with the third command. Touch everything on the crash page, and hold a finger on it | A reload of the player at most. It comes back by itself in about a minute | Write down how long |
 | 18 | Whenever any line opens another page | | Its address, and what a touch can do there |
 | 19 | Open the escape test page (1.3). Touch each of its things | Find out what Chromium does: a new tab, a window, a keyboard, a dialog, a bar | None of this can be reached from the player's page. It shows what a mistake in the page would cost |
-| 20 | **Not possible yet (1.3).** With nothing over the page and nothing touched since the boot: read what the player's page reports of visible and focus for five minutes, and again after a touch. Then open the escape test page over it and read again | Uncovered: "in front", and it stays so. Covered: the same signal changes | Decides whether the restart of a covered page can be built (step 4.6). A signal that flickers cannot be used |
+| 20 | Start from a fresh boot, with nothing over the page. Do **not** touch the glass. Read what the page reports (below) for five minutes. Then touch once and read again. Then open the escape test page over it, leave it for **at least 30 seconds**, and read again. Do the same for each other thing of line 19 that covers the page | Uncovered: visible and focused say "in front", and stay so. Covered: at least one of them changes | A cover shorter than 30 seconds can fall between two reports. **Write down whether "focused" changes at the first touch after the boot, with nothing over the page.** If it does, the log shows when somebody first touched the screen; that must be settled before a pilot. The answers decide whether the restart of a covered page can be built (step 4.6). A signal that flickers cannot be used |
 | 39 | Touch the escape page's text field | No keyboard appears | |
 
 Line 16, first command: **[not run]**
@@ -263,6 +263,22 @@ Lines 19, 20 and 39: **[not run]**
 ```bash
 infra/player-image/pi-touch-bench.sh open tinnox@<device> tests/fixtures/web-pages/pages/escape.html
 ```
+
+Line 20, every change since the boot: **[not run]**
+
+```bash
+ssh tinnox@<device> 'sudo journalctl -b -u tinnox-supervisor --no-pager | grep player_page'
+```
+
+_Expect_ a line with `"visible"`, `"focused"` and `"touchPoints"`, and its time. A line is written only when one of the three changes, so five minutes with no new line means steady.
+
+Line 20, the last values and when they were reported: **[not run]**
+
+```bash
+ssh tinnox@<device> 'wget -qO- http://127.0.0.1:7421/local/health; echo'
+```
+
+Look at `"page"`. It is missing for the first 10 seconds or so after the page starts. If it stays missing, the image does not list `touch-1`, or its player is older than tinnox-cms#293.
 
 **One more, not in the note's list: does Chromium obey the image's policy at all?** Nobody has seen it on a device. Open an address that is not allowed: **[not run]**
 
@@ -383,7 +399,7 @@ Mounting (line 35): lower edge \_\_\_\_ mm · keyboard \_\_\_\_ mm · list \_\_\
 | Touches reach the page; keys on the touch node | P1 | Yes; none | The panel is shut off |  |
 | What the browser reports of a touch | P2 | Above zero; `touch` | Zero |  |
 | Which gestures Chromium takes | 3.4, 4.1 | Flags and policy hold it | "Nothing closed it" |  |
-| Visible or focus changes when covered | 20 | One of them does | Neither does, or it flickers |  |
+| Visible or focused changes when covered | 20 | One of them does | Neither does, or it flickers |  |
 | Chromium obeys the policy | 4.2, the last command | Yes | The page opens |  |
 | The panel's size is true | P5 | Not relied on | |  |
 | The furthest scan | 36 | 0.6 m with a 60 mm code | Under 0.6 m |  |
