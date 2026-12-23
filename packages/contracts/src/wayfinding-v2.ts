@@ -64,6 +64,8 @@ export const WAYFINDING_V2_LIMITS = Object.freeze({
   maxShortNameLength: 8,
   /** A place's code, as its door shows it: "3.14". */
   maxCodeLength: 32,
+  /** A place's opening hours, as its door shows them, on one line. */
+  maxHoursLength: 120,
   maxRefLength: 64,
   /** A level's ordinal. No building has more floors below ground, or above it. */
   minOrdinal: -20,
@@ -337,6 +339,17 @@ export const WayfindingAreaV2Schema = feature(
 );
 export type WayfindingAreaV2 = z.infer<typeof WayfindingAreaV2Schema>;
 
+/** A place's name, and its code and opening hours with null for none: the values an edit sets. */
+export const WayfindingPlaceNameV2Schema = requiredName('place name');
+export const WayfindingPlaceCodeV2Schema = wayfindingOptionalLabelSchema(
+  WAYFINDING_V2_LIMITS.maxCodeLength,
+  'place code',
+);
+export const WayfindingPlaceHoursV2Schema = wayfindingOptionalLabelSchema(
+  WAYFINDING_V2_LIMITS.maxHoursLength,
+  'opening hours',
+);
+
 /**
  * Somewhere a person can ask to go, or start from. A place is found by its reference; its name
  * need not be unique (every level may have its "Toilets"), so a list of places shows the level
@@ -347,6 +360,11 @@ export type WayfindingAreaV2 = z.infer<typeof WayfindingAreaV2Schema>;
  * `logo` names an image the map's publisher keeps beside the document. It is a reference and
  * never an address: whoever shows the map decides where a logo is fetched from, and shows the
  * place without one when it has none by that name.
+ *
+ * `hours` came later still (step 5.1): the opening hours as the door shows them, one line of
+ * text, left out when there are none. It stays in the organisation's document: the public part
+ * leaves it out (wayfinding-public.ts of @tinnox/domain), because a player released before it
+ * reads a map strictly and would refuse one that holds a member it does not know.
  */
 export const WayfindingPlaceV2Schema = feature(
   z.object({ type: z.literal('Point'), coordinates: WayfindingCoordinateSchema }).strict(),
@@ -355,11 +373,12 @@ export const WayfindingPlaceV2Schema = feature(
       ref: WayfindingRefSchema,
       level: WayfindingRefSchema,
       kind: WayfindingPlaceKindV2Schema,
-      name: requiredName('place name'),
-      code: wayfindingOptionalLabelSchema(WAYFINDING_V2_LIMITS.maxCodeLength, 'place code'),
+      name: WayfindingPlaceNameV2Schema,
+      code: WayfindingPlaceCodeV2Schema,
       audience: WayfindingAudienceSchema,
       category: WayfindingCategoryV2Schema.optional(),
       logo: WayfindingRefSchema.optional(),
+      hours: wayfindingLabelSchema(WAYFINDING_V2_LIMITS.maxHoursLength, 'opening hours').optional(),
     })
     .strict(),
 );

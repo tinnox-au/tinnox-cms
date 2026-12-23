@@ -18,7 +18,7 @@ import {
   type WayfindingPlaceKindV2,
   type WayfindingPlaceV2,
 } from '@tinnox/contracts';
-import { roundCoordinate } from './wayfinding-metres.ts';
+import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 
 // IMDF (Indoor Mapping Data Format 1.0.0, an OGC Community Standard) to format 2 and back.
 //
@@ -132,8 +132,8 @@ import { roundCoordinate } from './wayfinding-metres.ts';
 // |     |      stays; nothing here knows the date), correlation_id, an anchor no occupant names.
 // |     | out: shop -> "shopping", food -> "restaurant", cafe -> "cafe", each with an anchor in
 // |     |      the smallest exported unit that holds it. Kept: ref, name, kind, code, position.
-// |     |      Dropped: category (IMDF's occupant categories are another list) and logo (IMDF
-// |     |      has none).
+// |     |      Dropped: category (IMDF's occupant categories are another list), logo (IMDF has
+// |     |      none) and hours (ours are the door's own words, IMDF's a notation).
 // | R09 | amenity
 // |     | in:  amenity -> place on its first unit's level, kind by category (`AMENITY_PLACE_KIND`:
 // |     |      entry -> entrance, information*/guestservices/reception.desk -> information,
@@ -725,27 +725,6 @@ function ringArea(ring: Ring): number {
     }
   }
   return sum;
-}
-
-function inRing(point: WayfindingCoordinate, ring: Ring): boolean {
-  let inside = false;
-  for (let n = 0, m = ring.length - 1; n < ring.length; m = n, n += 1) {
-    const [a, b] = [ring[n], ring[m]];
-    if (a === undefined || b === undefined) continue;
-    if (
-      a[1] > point[1] !== b[1] > point[1] &&
-      point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]
-    ) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
-/** True when the point is inside the outer ring and in no hole. */
-function inPolygon(point: WayfindingCoordinate, rings: Rings): boolean {
-  const [outer, ...holes] = rings;
-  return outer !== undefined && inRing(point, outer) && !holes.some((hole) => inRing(point, hole));
 }
 
 interface Box {
