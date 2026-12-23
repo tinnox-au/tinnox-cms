@@ -29,7 +29,7 @@ export interface StageLayout {
   readonly placement: StagePlacement;
   /** The CSS transform, with origin 0 0, that turns the laid-out canvas onto the window; '' at 0. */
   readonly prefix: string;
-  /** The canvas in the turned frame, in px: where it lands and its size. */
+  /** The canvas in the turned frame, in whole px: where it lands and its size. */
   readonly canvas: FloatRect;
   /** `data-canvas`: the frame's canvas as `{width}x{height}`. */
   readonly label: string;
@@ -41,9 +41,10 @@ export interface StageLayout {
 }
 
 /**
- * To 1/64 px, the unit Chromium lays out in. It cuts any finer length down to one, a box's left
- * and its width apart, so a box could end a unit before its neighbour starts: a black line
- * between two zones that touch. Sums and differences of these values are exact.
+ * To 1/64 px, the unit Chromium lays out in (at a whole-number device pixel ratio). It cuts any
+ * finer length down to one, a box's left and its width apart, so a box could end a unit before
+ * its neighbour starts: a black line between two zones that touch. Sums and differences of these
+ * values are exact.
  */
 function snap(value: number): number {
   return Math.round(value * 64) / 64;
@@ -75,8 +76,11 @@ function sameCanvas(view: Manifest, frame: Manifest, rotation: Rotation): boolea
  *
  * Edges are rounded (`snap`), not sizes, all in window pixels: an edge two zones share in canvas
  * pixels is one edge on screen, and rounding is monotone, so a box inside the canvas stays inside
- * it, and a fitted canvas inside the window. At scale 1 only the content rectangle is inside the
- * window for sure; the rest of the canvas is black and may run past its edges.
+ * it, and a fitted canvas inside the window. The canvas itself is rounded outwards to whole
+ * pixels: turned by CSS at a fraction of a pixel, it would be blurred, with a dark line where two
+ * zones touch. What that adds is black, as the window around it is. At scale 1 only the content
+ * rectangle is inside the window for sure; the rest of the canvas is black and may run past its
+ * edges.
  */
 export function layoutBoxes(
   frame: Manifest,
@@ -99,8 +103,8 @@ export function layoutBoxes(
   const { scale, offsetX, offsetY } = oneToOne
     ? { scale: 1, offsetX: 0, offsetY: 0 }
     : canvasToViewport(frame.canvas, viewport);
-  const left = snap(offsetX);
-  const top = snap(offsetY);
+  const left = Math.floor(snap(offsetX));
+  const top = Math.floor(snap(offsetY));
   const boxes = new Map<number, FloatRect>();
   for (const [zone, view] of views) {
     if (!sameCanvas(view, frame, rotation)) continue;
@@ -124,8 +128,8 @@ export function layoutBoxes(
     canvas: {
       x: left,
       y: top,
-      width: snap(offsetX + frame.canvas.width * scale) - left,
-      height: snap(offsetY + frame.canvas.height * scale) - top,
+      width: Math.ceil(snap(offsetX + frame.canvas.width * scale)) - left,
+      height: Math.ceil(snap(offsetY + frame.canvas.height * scale)) - top,
     },
     label: `${frame.canvas.width}x${frame.canvas.height}`,
     boxes,

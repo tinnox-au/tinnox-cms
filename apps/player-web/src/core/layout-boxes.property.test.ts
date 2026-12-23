@@ -66,7 +66,7 @@ function placed(layout: StageLayout, stage: Size, box: FloatRect): FloatRect {
 }
 
 /** Two edges, each rounded to the nearest 1/64 px. */
-const TOLERANCE = 1 / 64;
+const TOLERANCE = 1 / 64 + 1e-9;
 
 function expectNear(actual: FloatRect, expected: FloatRect, what: string): void {
   for (const key of ['x', 'y', 'width', 'height'] as const) {
@@ -194,9 +194,10 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
       rotation: 0,
       placement: { kind: 'fitted' },
       prefix: '',
-      canvas: { x: 437.5, y: 0, width: 405, height: 720 },
+      // 437.5 to 842.5, rounded outwards.
+      canvas: { x: 437, y: 0, width: 406, height: 720 },
       label: '1080x1920',
-      boxes: new Map([[0, { x: 0, y: 0, width: 405, height: 612 }]]),
+      boxes: new Map([[0, { x: 0.5, y: 0, width: 405, height: 612 }]]),
     });
     // Once the band adopts the new publication it is laid out again, under the main zone.
     const adopted = layoutBoxes(
@@ -208,7 +209,7 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
       stage,
       null,
     );
-    expect(adopted?.boxes.get(1)).toEqual({ x: 0, y: 612, width: 405, height: 108 });
+    expect(adopted?.boxes.get(1)).toEqual({ x: 0.5, y: 612, width: 405, height: 108 });
   });
 });
 
@@ -291,7 +292,7 @@ describe('layoutBoxes: counterexample of the shared-edge property', () => {
     expect(one.y + one.height).toBe(two.y);
   });
 
-  it('touching zones leave no line between them once the browser cuts each length to 1/64 px', () => {
+  it('an upright screen: touching zones leave no line between them once the browser cuts each length to 1/64 px', () => {
     // Three columns of a 1920x1080 canvas in a 1366x768 window. With edges rounded to a
     // thousandth of a pixel, Chromium drew the second column up to pixel 696 and the third
     // from 697: a black line.
@@ -331,6 +332,8 @@ describe('layoutBoxes: properties (LYX-01)', () => {
         expect(canvas.y).toBeGreaterThanOrEqual(0);
         expect(canvas.x + canvas.width).toBeLessThanOrEqual(viewport.width);
         expect(canvas.y + canvas.height).toBeLessThanOrEqual(viewport.height);
+        // On whole pixels, so that a turned canvas is not blurred over the edges of its zones.
+        expect(Object.values(canvas).filter((value) => !Number.isInteger(value))).toEqual([]);
         for (const [zone, box] of layout.boxes) {
           const view = views.get(zone);
           expect(view, `zone ${zone} has a box but shows nothing`).toBeDefined();
