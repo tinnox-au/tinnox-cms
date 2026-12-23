@@ -110,15 +110,16 @@ describe('the media files', () => {
   };
 
   // A map's public document (manifest version 7) is one more kind of file: JSON, kept as
-  // `<sha256>.json`. This release reads stored-state level 3, which may hold one, and still
-  // writes level 2, so it keeps one only once the level it writes is 3 (state-level.ts): the
-  // second of the two releases (design 7.3) changes that number and nothing here.
+  // `<sha256>.json`. This release writes stored-state level 3, which may hold one (state-level.ts).
+  // The one before it, 0.10.0, read level 3 and wrote level 2, so it kept none (design 7.3).
   describe('a map', () => {
     const MAP = 'application/json';
     const bytes = new TextEncoder().encode(JSON.stringify({ format: 2, note: 'x'.repeat(5000) }));
     const map = { bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
 
-    it('is not stored while this release writes level 2, whole or in parts', async () => {
+    it('is not stored by a release that writes level 2, whole or in parts', async () => {
+      await media.close();
+      media = await open({ stateWrites: 2 });
       const store = media.store(STORE_A);
       expect(
         await faultOf(store.write(map.sha256, MAP, map.bytes.length, chunks(map.bytes, 1000))),
@@ -129,8 +130,10 @@ describe('the media files', () => {
       expect(await namesIn()).toEqual([]);
     });
 
-    it('is read, listed, served and deleted when a release of level 3 left one: a rollback from it', async () => {
-      // As the second release writes it: whole, read-only, under its hash.
+    it('is read, listed, served and deleted by a release that writes level 2: a rollback to it', async () => {
+      await media.close();
+      media = await open({ stateWrites: 2 });
+      // As the release that writes level 3 left it: whole, read-only, under its hash.
       await mkdir(join(dir, STORE_A), { recursive: true, mode: 0o700 });
       await writeFile(join(dir, STORE_A, `${map.sha256}.json`), map.bytes, { mode: 0o400 });
       const store = media.store(STORE_A);
@@ -147,9 +150,7 @@ describe('the media files', () => {
       expect(await namesIn()).toEqual([]);
     });
 
-    it('is stored in parts and whole once this release writes level 3, under the same checks as media', async () => {
-      await media.close();
-      media = await open({ stateWrites: 3 });
+    it('is stored by this release in parts and whole, under the same checks as media', async () => {
       const store = media.store(STORE_A);
       const half = Math.floor(map.bytes.length / 2);
       expect(
@@ -174,9 +175,7 @@ describe('the media files', () => {
       expect(await namesIn()).toEqual([]);
     });
 
-    it('takes no other type than JSON for a map, at either level', async () => {
-      await media.close();
-      media = await open({ stateWrites: 3 });
+    it('takes no other type than JSON for a map', async () => {
       const store = media.store(STORE_A);
       for (const type of ['text/html', 'application/javascript', 'image/svg+xml', 'text/plain']) {
         expect(

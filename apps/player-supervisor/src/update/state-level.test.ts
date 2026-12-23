@@ -794,6 +794,24 @@ describe('[B19.5] the stored-state level', () => {
     }
   });
 
+  it('stores under level 3 exactly the formats that the release before it, 0.10.0, reads', async () => {
+    // A device goes back from this release to 0.10.0, which must read all that was stored. So a
+    // format that changes here, an optional field too, needs a new level and not this folder
+    // written again: 0.10.0 would refuse the record and the device would lose its content.
+    const first = levelsOf(2, [1, 2, 3]);
+    const second = levelsOf(3, [1, 2, 3]);
+    expect(await pinFiles(first)).not.toEqual([]);
+    expect(await pinFiles(second)).toEqual(await pinFiles(first));
+    for (const name of await pinFiles(first)) {
+      const [before, now] = await Promise.all(
+        [first, second].map((levels) => readFile(join(PINS_DIR, levels, name), 'utf8')),
+      );
+      expect(now === before, `${second}/${name} differs from ${first}/${name}: ${RAISE}`).toBe(
+        true,
+      );
+    }
+  });
+
   it('reads a stored manifest of versions 1 to 6 exactly as release 0.9.0 does', async () => {
     // 0.9.0's own pins, which no change here may touch: its schema for each version, and what it
     // answers for each record. Version 7 came after it.
@@ -835,35 +853,24 @@ describe('[B19.5] the stored-state level', () => {
     expect(Math.max(...STATE_READS)).toBe(3);
   });
 
-  it('replaces, and goes back to, only a release that reads level 2: 0.8.0, 0.9.0, and none before them', () => {
+  it('replaces, and goes back to, only the first release of level 3: 0.10.0, and none before it', () => {
     // The rule the supervisor and the launcher both apply to two manifests (selection.ts), on
-    // this release's own numbers. 0.8.0 read level 2 and wrote level 1; 0.9.0 read levels 1 and
-    // 2 and wrote 2; every release before 0.8.0 read and wrote level 1.
+    // this release's own numbers. 0.10.0 read levels 1 to 3 and wrote 2; 0.9.0 read 1 and 2 and
+    // wrote 2; 0.8.0 read 1 and 2 and wrote 1; every release before 0.8.0 read and wrote level 1.
     const running = { reads: STATE_READS, writes: STATE_WRITES };
-    const first = { reads: [1, 2], writes: 1 };
-    const second = { reads: [1, 2], writes: 2 };
-    const before = { reads: [1], writes: 1 };
-    // Forward: this release offered to a device that runs the other one.
+    const first = { reads: [1, 2, 3], writes: 2 };
+    // Forward: this release offered to a device that runs the other one. Back: the other one
+    // offered to a device that runs this release.
     expect(statesCompatible(first, running)).toBe(true);
-    expect(statesCompatible(second, running)).toBe(true);
-    expect(statesCompatible(before, running)).toBe(false);
-    // Back: the other one offered to a device that runs this release.
     expect(statesCompatible(running, first)).toBe(true);
-    expect(statesCompatible(running, second)).toBe(true);
-    expect(statesCompatible(running, before)).toBe(false);
-  });
-
-  it('is the release a device must have run before the one that writes level 3', () => {
-    // The second release of level 3 (writes 3; it reads 2 and 3, and may still read 1) is
-    // offered to a device that runs this release and to none that runs 0.9.0, and goes back to
-    // this release only.
-    const running = { reads: STATE_READS, writes: STATE_WRITES };
-    const next = { reads: [1, 2, 3], writes: 3 };
-    const second = { reads: [1, 2], writes: 2 };
-    expect(statesCompatible(running, next)).toBe(true);
-    expect(statesCompatible(next, running)).toBe(true);
-    expect(statesCompatible(second, next)).toBe(false);
-    expect(statesCompatible(next, second)).toBe(false);
+    for (const older of [
+      { reads: [1, 2], writes: 2 },
+      { reads: [1, 2], writes: 1 },
+      { reads: [1], writes: 1 },
+    ]) {
+      expect(statesCompatible(older, running), JSON.stringify(older)).toBe(false);
+      expect(statesCompatible(running, older), JSON.stringify(older)).toBe(false);
+    }
   });
 
   it('writes one text for a description, whatever the order of its keys', () => {

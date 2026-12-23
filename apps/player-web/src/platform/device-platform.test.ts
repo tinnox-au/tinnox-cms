@@ -3,6 +3,7 @@
 // one slot over the launcher's result. The launcher's letters and the alive reports are in
 // local-transport.test.ts.
 import { HeartbeatV1Schema } from '@tinnox/contracts';
+import { DEVICE_STORED_MANIFEST_VERSION } from '@tinnox/player-state';
 import {
   DOWNLOAD_PHASES,
   DOWNLOAD_RESULTS,
@@ -53,6 +54,13 @@ function statusOf(
 }
 
 const BASE = `player-device/${PLAYER_RELEASE}`;
+
+it('stores maps on a device from release 0.11.0 and in none before it (design 7.3)', () => {
+  // The supervisor's level moves with this version (state-level.test.ts): a 0.10.x that stored
+  // version 7 could not be the release a device goes back to.
+  const from011 = PLAYER_RELEASE.localeCompare('0.11.0', 'en', { numeric: true }) >= 0;
+  expect(DEVICE_STORED_MANIFEST_VERSION).toBe(from011 ? 7 : 6);
+});
 
 describe('the letter of a skipped release (design 17.7)', () => {
   it('is n, and no launcher result has it', () => {
