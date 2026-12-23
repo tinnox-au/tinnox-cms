@@ -433,7 +433,7 @@ export const TOUCH_HINT =
 
 /** Shown with touch on: what it needs and what it does not do (sections 5.5, 6.3 and 12.3). */
 export const TOUCH_LIMITS: readonly string[] = [
-  'Touch works only where the map plays alone: the only item of the screen’s playlist, or of its own zone in a layout. The zone must reach the bottom of the screen and be large enough for the keyboard. Anywhere else the map shows and takes no touch.',
+  'Touch works only where the map plays alone: the only item of the screen’s playlist, or of its own zone in a layout. The zone must be low on the screen and large enough for the keyboard. Anywhere else the map shows and takes no touch.',
   'The screen needs a touch panel and a player release later than 0.11.0. A Linux player also needs TINNOX’s touch image. An older player shows the map and takes no touch, and a push does not say so. The screen’s Overview tab shows the version it runs.',
   'A web page cannot be sent to a screen together with this map: the push is refused.',
   'This version does not speak, so a visitor who cannot see the screen cannot use it.',

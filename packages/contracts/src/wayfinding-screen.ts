@@ -58,8 +58,9 @@ export type WayfindingTouch = z.infer<typeof WayfindingTouchSchema>;
 /**
  * The touch setting of a Wayfinding app (CMS-118; docs/wayfinding-kiosk-design.md section 12.1):
  * the manifest's object with the panel's size required, since a player that is given none takes
- * no touch (point K3); the height of its lower edge stays null when none was typed. The setting is this object, or null for touch off, so no app is stored
- * with touch on and a fact missing, and a size is never kept for an app that takes no touch.
+ * no touch (point K3). The height of its lower edge is null when none was typed. The setting is
+ * this object, or null for touch off, so no app is stored with touch on and no size, and a size is
+ * never kept for an app that takes no touch.
  */
 export const WayfindingAppTouchSchema = WayfindingTouchSchema.extend({
   panelDiagonalMm: WayfindingTouchSchema.shape.panelDiagonalMm.unwrap(),
