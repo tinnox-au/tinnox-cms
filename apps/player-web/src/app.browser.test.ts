@@ -110,9 +110,10 @@ function fakePlatform(options: {
     nothingDue: () => nothingDue(),
     version: 'player-test/0',
     manifestVersion: options.manifestVersion ?? 6,
+    device: false,
     web: options.web ?? {
       window: null,
-      features: () => Promise.resolve({ window: false, frame: true }),
+      features: () => Promise.resolve({ window: false, frame: true, touch: false }),
     },
     start: (page) => {
       alive = page.phase;
@@ -297,6 +298,9 @@ describe('PlayerApp local reset', () => {
     const button = screen.querySelector<HTMLButtonElement>('[data-testid="reset-player"]');
     expect(button).not.toBeNull();
 
+    // The first press only asks (docs/wayfinding-kiosk-design.md, K10).
+    button?.click();
+    expect(app.phase).toBe('revoked');
     button?.click();
 
     await vi.waitFor(() => {
@@ -843,7 +847,7 @@ describe('[B23.5] PlayerApp web pages (CMS-18)', () => {
       retryMs: null,
       opens: [() => Promise.resolve(state)],
       assets: new MemoryAssetStore(),
-      web: { window: null, features: () => Promise.resolve(features) },
+      web: { window: null, features: () => Promise.resolve({ ...features, touch: false }) },
     });
     const { app } = mount(platform);
     await app.boot();

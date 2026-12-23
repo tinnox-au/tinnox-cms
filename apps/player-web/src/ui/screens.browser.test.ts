@@ -116,7 +116,7 @@ describe('the unregistered corner (MC-B)', () => {
   it('keeps the centred page and its Reset button, and adds a corner outside the card', () => {
     const { root, screens: shown } = screens();
     const onReset = vi.fn();
-    shown.revoked('Reception lobby', onReset);
+    shown.revoked('Reception lobby', onReset, () => false);
     const card = root.querySelector('.card');
     expect(card?.querySelector('[data-testid="revoked-title"]')?.textContent).toBe(
       'This player was unregistered',
@@ -136,13 +136,45 @@ describe('the unregistered corner (MC-B)', () => {
     // The corner is not a control: the button alone resets, once.
     expect(corner?.querySelector('button')).toBeNull();
     button?.click();
+    expect(onReset).not.toHaveBeenCalled();
+    expect(button?.textContent).toBe('Press again to reset this player');
+    button?.click();
     button?.click();
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
+  it('takes a mouse and nothing else on a touch image, and still asks twice (K10)', () => {
+    const { root, screens: shown } = screens();
+    const onReset = vi.fn();
+    let touchImage = true;
+    shown.revoked('Reception lobby', onReset, () => touchImage);
+    const button = root.querySelector<HTMLButtonElement>('[data-testid="reset-player"]');
+    const press = (pointerType: string) =>
+      button?.dispatchEvent(new PointerEvent('click', { pointerType, bubbles: true }));
+    for (const pointer of ['touch', 'pen', '', 'touch', 'pen', '']) press(pointer);
+    expect(button?.textContent).toBe('Reset this player');
+    press('mouse');
+    press('touch');
+    expect(onReset).not.toHaveBeenCalled();
+    press('mouse');
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    // Where the image is known to take no touches, a finger resets it as before, in two presses.
+    touchImage = false;
+    shown.revoked('Reception lobby', onReset, () => touchImage);
+    const again = root.querySelector<HTMLButtonElement>('[data-testid="reset-player"]');
+    for (let n = 0; n < 2; n += 1)
+      again?.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', bubbles: true }));
+    expect(onReset).toHaveBeenCalledTimes(2);
+  });
+
   it('draws the corner when no display name is known', () => {
     const { root, screens: shown } = screens();
-    shown.revoked(null, () => undefined);
+    shown.revoked(
+      null,
+      () => undefined,
+      () => false,
+    );
     expect(root.querySelectorAll('.wall-corner')).toHaveLength(1);
     expect(root.querySelector('[data-testid="revoked-corner-text"]')?.textContent).toBe(
       'Unregistered',
@@ -151,11 +183,19 @@ describe('the unregistered corner (MC-B)', () => {
 
   it('leaves no corner behind when another screen follows or the screen is hidden', () => {
     const { root, screens: shown } = screens();
-    shown.revoked('Reception lobby', () => undefined);
+    shown.revoked(
+      'Reception lobby',
+      () => undefined,
+      () => false,
+    );
     shown.pairing('ABCDEFGH', 581, null);
     expect(root.querySelector('.revoked-corner')).toBeNull();
     expect(root.querySelectorAll('.wall-corner')).toHaveLength(1);
-    shown.revoked('Reception lobby', () => undefined);
+    shown.revoked(
+      'Reception lobby',
+      () => undefined,
+      () => false,
+    );
     expect(root.querySelector('.pairing-corner')).toBeNull();
     shown.hide();
     expect(root.querySelector('.wall-corner')).toBeNull();

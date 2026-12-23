@@ -369,6 +369,7 @@ export function createDevicePlatform(
     // yet write it.
     manifestVersion: DEVICE_STORED_MANIFEST_VERSION,
     web: createDeviceWeb(transport),
+    device: true,
     start: (page) => {
       startAliveReports(transport, page, timers, release);
       startStatusReads(

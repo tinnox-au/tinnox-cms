@@ -131,12 +131,22 @@ export class Screens {
    * on an LED wall the sending box shows only that corner, and the installer can tell from the
    * wall that this player was unregistered (MC-B in docs/hardware-test-mctrl300-round-1.md).
    * Pressing Reset still needs a pointer on a monitor. The signal size is read once.
+   *
+   * What follows a reset is a pairing code, which anyone near can read, so the button asks a
+   * second time, and while `mouseOnly` answers true a finger, a pen or a key does nothing to it
+   * (docs/wayfinding-kiosk-design.md, K10).
    */
-  revoked(displayName: string | null, onReset: () => void): void {
+  revoked(displayName: string | null, onReset: () => void, mouseOnly: () => boolean): void {
     const button = el('button', { className: 'danger', text: 'Reset this player' });
     button.type = 'button';
     button.setAttribute('data-testid', 'reset-player');
-    button.addEventListener('click', onReset, { once: true });
+    let presses = 0;
+    button.addEventListener('click', (event) => {
+      if (mouseOnly() && !(event instanceof PointerEvent && event.pointerType === 'mouse')) return;
+      presses += 1;
+      if (presses === 1) button.textContent = 'Press again to reset this player';
+      if (presses === 2) onReset();
+    });
     const title = el('h1', { text: 'This player was unregistered' });
     title.setAttribute('data-testid', 'revoked-title');
     const cornerText = el('div', { className: 'corner-text', text: 'Unregistered' });

@@ -1,4 +1,4 @@
-import type { Manifest } from '@tinnox/contracts';
+import { manifestV2Facts, type Manifest } from '@tinnox/contracts';
 import type { Size } from '@tinnox/domain';
 import { canvasZone, layoutBoxes, type StagePlacement } from '../core/layout-boxes.ts';
 import { displayRectOf } from '../core/zones.ts';
@@ -77,6 +77,37 @@ export class DomStage {
     if (next === this.#frame?.zone || view === undefined) return;
     this.#frame = { zone: next, view };
     this.#layout();
+  }
+
+  /**
+   * Where a showing zone's box is as its viewer sees it, in CSS px: its size, the height of the
+   * whole picture, and how far the box ends above the picture's lower edge. A turned screen's
+   * viewer sees the window's sides swapped. Null while the zone has no box.
+   */
+  boxInView(zone: number): (Size & { readonly viewHeight: number; readonly above: number }) | null {
+    const box = this.#boxes.get(zone);
+    const frame = this.#frame?.view;
+    if (box === undefined || frame === undefined || box.hidden || !this.#views.has(zone)) {
+      return null;
+    }
+    const at = box.getBoundingClientRect();
+    const all = this.#root.getBoundingClientRect();
+    const { rotation } = manifestV2Facts(frame);
+    const turned = rotation === 90 || rotation === 270;
+    // The side of the window that the viewer's floor is on.
+    const above = {
+      0: all.bottom - at.bottom,
+      90: at.left - all.left,
+      180: at.top - all.top,
+      270: all.right - at.right,
+    }[rotation];
+    const px = (value: number): number => Math.round(value * 100) / 100;
+    return {
+      width: px(turned ? at.height : at.width),
+      height: px(turned ? at.width : at.height),
+      viewHeight: px(turned ? all.width : all.height),
+      above: px(above),
+    };
   }
 
   /** Takes a zone's box off the canvas (zones 1 and up). */
