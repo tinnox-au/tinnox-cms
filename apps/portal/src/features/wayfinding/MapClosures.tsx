@@ -27,6 +27,7 @@ import {
 } from '../../ui/index.ts';
 import { Plus } from '../../ui/icons.ts';
 import { AddClosureDialog } from './AddClosureDialog.tsx';
+import { EndAllClosuresDialog } from './EndAllClosuresDialog.tsx';
 import { EndClosureDialog } from './EndClosureDialog.tsx';
 import './wayfinding.css';
 
@@ -55,6 +56,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
   const canClose = mayWrite && on && map.publishedVersionId !== null;
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<WayfindingClosureDto | null>(null);
+  const [endingAll, setEndingAll] = useState<readonly WayfindingClosureDto[] | null>(null);
 
   const load = useCallback(
     (signal: AbortSignal) => api.listWayfindingClosures(map.id, signal),
@@ -62,6 +64,9 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
   );
   const { state, reload } = useLoad(load, REFRESH_MS);
   const items = state.status === 'ready' ? state.data.items : [];
+  const standing = items.filter((closure) => closure.state !== 'ended');
+  const canEndAll = canEnd && standing.length > 1;
+  const canAdd = canClose && sites.status !== 'loading';
 
   // The document is read only when something is to be named or chosen: it can be large.
   const versionId = canEnd && (adding || items.length > 0) ? map.publishedVersionId : null;
@@ -155,17 +160,32 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
         title="Closures"
         description="A path, a lift, stairs or a door that cannot be used for a time. No new version is published for it."
         actions={
-          canClose && sites.status !== 'loading' ? (
-            <Button
-              size="sm"
-              icon={Plus}
-              onClick={() => {
-                setAdding(true);
-              }}
-              data-testid="wayfinding-close-something"
-            >
-              Close something
-            </Button>
+          canAdd || canEndAll ? (
+            <>
+              {canEndAll && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEndingAll(standing);
+                  }}
+                  data-testid="wayfinding-closures-end-all"
+                >
+                  End all
+                </Button>
+              )}
+              {canAdd && (
+                <Button
+                  size="sm"
+                  icon={Plus}
+                  onClick={() => {
+                    setAdding(true);
+                  }}
+                  data-testid="wayfinding-close-something"
+                >
+                  Close something
+                </Button>
+              )}
+            </>
           ) : undefined
         }
       />
@@ -217,6 +237,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       <AddClosureDialog
         map={adding ? map : null}
         choices={choices}
+        closures={items}
         zone={zone}
         zoneOfSite={site !== undefined && zone === site.timezone}
         onClose={() => {
@@ -235,11 +256,21 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       <EndClosureDialog
         closure={ending}
         map={named}
+        closures={items}
+        zone={zone}
         onClose={() => {
           setEnding(null);
         }}
         onEnded={reload}
         returnFocus="opener"
+      />
+      <EndAllClosuresDialog
+        closures={endingAll}
+        map={named}
+        onClose={() => {
+          setEndingAll(null);
+        }}
+        onEnded={reload}
       />
     </Card>
   );

@@ -491,6 +491,13 @@ const BULKS: readonly Bulk[] = [
     refusedId: ID(1),
     refusal: REFUSAL,
   },
+  {
+    scan: 'end all wayfinding closures dialog',
+    endpoint: 'clearWayfindingClosure',
+    send: click('End all'),
+    refusedId: WID(401),
+    refusal: REFUSAL,
+  },
 ];
 
 const bulk = (write: Bulk, state: 'bulk failures' | 'bulk unconfirmed'): DialogStateScan => {
@@ -555,6 +562,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'The same publish, its preview read from the server: scanned in its states as "wayfinding publish dialog".',
   'add wayfinding app dialog, with the preview drawn':
     'The same add, with the map and the place chosen and the preview drawn: scanned in its states as "add wayfinding app dialog".',
+  'wayfinding publish dialog, closures it would open again':
+    'The same publish, with closures to confirm: scanned in its states as "wayfinding publish dialog".',
   'edit wayfinding app dialog, the map no longer published':
     'The edit dialog of an app whose map was withdrawn or deleted, before any write: the same write is scanned in its states as "edit wayfinding app dialog".',
   'wayfinding compare versions dialog': 'Counts what changed between two versions; no write.',

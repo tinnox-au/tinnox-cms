@@ -4,7 +4,13 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
-import { closureLines, type ClosureMap } from '../../lib/wayfindingClosures.ts';
+import {
+  closedKeys,
+  closureLines,
+  stillClosed,
+  zoneTime,
+  type ClosureMap,
+} from '../../lib/wayfindingClosures.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Button, Dialog, useToast, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
 
@@ -20,6 +26,9 @@ export interface EndClosureDialogProps {
   readonly closure: WayfindingClosureDto | null;
   /** The published map, to name what opens again; null shows counts. */
   readonly map: ClosureMap | null;
+  /** The map's closures: another may go on closing what this one closed. */
+  readonly closures: readonly WayfindingClosureDto[];
+  readonly zone: string;
   readonly onClose: () => void;
   /** The list is out of date: after the end, or an answer that says it may be. */
   readonly onEnded: () => void;
@@ -37,6 +46,8 @@ const never = () => false;
 export function EndClosureDialog({
   closure,
   map,
+  closures,
+  zone,
   onClose,
   onEnded,
   returnFocus,
@@ -70,6 +81,9 @@ export function EndClosureDialog({
     },
     reread: onEnded,
   });
+  const others = shown === null ? [] : stillClosed(shown, closures);
+  const kept = closedKeys(others.map(({ refs, closure: other }) => ({ ...other, ...refs })));
+  const opensNothing = shown !== null && kept.size >= closedKeys([shown]).size;
   const confirm = () => {
     if (shown !== null) form.submit(shown.id);
   };
@@ -103,10 +117,20 @@ export function EndClosureDialog({
           <li key={index}>{line}</li>
         ))}
       </ul>
+      {others.map(({ refs, closure: other }) => (
+        <p key={other.id}>
+          Another closure still closes {closureLines(refs, map).join('; ')} until{' '}
+          {zoneTime(other.endsAt, zone)}.
+        </p>
+      ))}
       <p>
         {coming
           ? 'It will not be closed: visitors go on being sent this way.'
-          : 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'}
+          : others.length === 0
+            ? 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'
+            : opensNothing
+              ? 'Nothing opens yet: to open it, end the other closure too.'
+              : 'Visitors who open the map are sent the rest of this way again at once. End it only when the way can be used.'}
       </p>
       <WriteErrorNotice failure={form.failure} {...END_WORDS} repeatable onRetry={confirm} />
     </Dialog>

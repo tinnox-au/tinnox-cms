@@ -450,6 +450,13 @@
   cursor: default;
 }
 
+/* What is closed already, in dots; the pointer is told so, and the list says it in words. */
+.tx-wf-closure-picture__path--closed,
+.tx-wf-closure-picture__connector--closed {
+  stroke: var(--danger);
+  stroke-dasharray: 1 6;
+}
+
 /* What is chosen differs by its dashes and its width too, not by colour alone. */
 .tx-wf-closure-picture__path--chosen {
   stroke: var(--danger);
@@ -474,6 +481,7 @@
 .tx-wf-closure-picture__connector--chosen {
   fill: var(--danger);
   stroke: var(--danger);
+  stroke-dasharray: none;
   stroke-width: 5;
 }
 

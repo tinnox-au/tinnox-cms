@@ -16,6 +16,7 @@ import type { LoadState } from '../../hooks/useLoad.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import {
+  closedKeys,
   CLOSURE_PHONES_NOTE,
   CLOSURE_REASON_LABELS,
   CLOSURE_SCREENS_NOTE,
@@ -51,6 +52,8 @@ export interface AddClosureDialogProps {
   readonly map: WayfindingMapDto | null;
   /** What of its published version can be closed, read by the page. */
   readonly choices: LoadState<ClosureMap | null>;
+  /** The map's closures as last read, to mark what is closed already. */
+  readonly closures: readonly WayfindingClosureDto[];
   /** The zone the times are typed in, and whose it is. */
   readonly zone: string;
   readonly zoneOfSite: boolean;
@@ -62,6 +65,8 @@ export interface AddClosureDialogProps {
 
 /** What the closure as it stands does, once the member asked; any change to it takes this away. */
 interface Checked {
+  /** The version it was worked out on: another one published since makes it void. */
+  readonly versionId: string | null;
   readonly times: ClosureTimes;
   readonly effect: WayfindingClosureEffect | null;
 }
@@ -111,6 +116,7 @@ const ADD_WORDS: WriteErrorWords = {
 export function AddClosureDialog({
   map,
   choices,
+  closures,
   zone,
   zoneOfSite,
   onClose,
@@ -123,8 +129,15 @@ export function AddClosureDialog({
   const subject = useOpening(open);
   const [shown, setShown] = useState(map);
   if (map !== null && map !== shown) setShown(map);
-  const [checking, setChecking] = useState(false);
-  const [checkError, setCheckError] = useState<unknown>(null);
+  // The question under way or failed, of one draft of one opening: an answer to another is dropped.
+  const [question, setQuestion] = useState<{
+    readonly subject: string;
+    readonly asked: ClosureDraft;
+    readonly error?: unknown;
+  } | null>(null);
+  const current = question?.subject === subject ? question : null;
+  const checking = current !== null && current.error === undefined;
+  const checkError = current?.error ?? null;
   const formRef = useRef<HTMLFormElement>(null);
   /** Goes to the first thing to put right, once it has rendered: it may be out of view. */
   const focusFault = () => {
@@ -170,7 +183,8 @@ export function AddClosureDialog({
   const choice = choices.status === 'ready' ? choices.data : null;
   // A version published meanwhile may lack what was chosen: only what it has counts.
   const items = choice?.items.filter((item) => draft.chosen.includes(item.key)) ?? [];
-  const { checked } = draft;
+  const checked =
+    draft.checked?.versionId === shown?.publishedVersionId ? (draft.checked ?? null) : null;
   const mustConfirm = checked !== null && closureNeedsConfirmation(checked.effect);
 
   // The draft as last rendered, for an answer that arrives after the member changed something.
@@ -204,8 +218,7 @@ export function AddClosureDialog({
   };
 
   const check = (target: ClosureMap, mapId: string) => {
-    const now = Date.now();
-    const when = closureTimes(draft.from, draft.until, INCOMPLETE_DATE_TIME, zone, now);
+    const when = closureTimes(draft.from, draft.until, INCOMPLETE_DATE_TIME, zone, Date.now());
     const faults: ClosureDraft['faults'] = {
       ...(when.ok ? {} : when.faults),
       ...(items.length === 0
@@ -215,26 +228,25 @@ export function AddClosureDialog({
           : {}),
       ...(draft.reason === '' ? { reason: 'Choose a reason.' } : {}),
     };
-    const asked: ClosureDraft = { ...draft, faults };
+    const asked: ClosureDraft = { ...draft, faults, checked: null, confirmed: false };
     form.edit(asked);
     if (!when.ok || Object.keys(faults).length > 0) {
       focusFault();
       return;
     }
-    setChecking(true);
-    setCheckError(null);
-    api.listWayfindingClosures(mapId).then(
-      ({ items: others, startRefs }) => {
-        setChecking(false);
-        if (latest.current !== asked) return;
-        const effect = effectOf(target, items, when.times, others, startRefs, now);
-        form.edit({ ...asked, checked: { times: when.times, effect } });
-      },
-      (error: unknown) => {
-        setChecking(false);
-        setCheckError(error);
-      },
-    );
+    setQuestion({ subject, asked });
+    const answered = (error?: unknown) => {
+      setQuestion((now) =>
+        now?.asked !== asked ? now : error === undefined ? null : { ...now, error },
+      );
+    };
+    const versionId = map?.publishedVersionId ?? null;
+    api.listWayfindingClosures(mapId).then(({ items: others, startRefs }) => {
+      answered();
+      if (latest.current !== asked) return;
+      const effect = effectOf(target, items, when.times, others, startRefs);
+      form.edit({ ...asked, checked: { versionId, times: when.times, effect } });
+    }, answered);
   };
 
   const submit = (event: FormEvent) => {
@@ -330,6 +342,7 @@ export function AddClosureDialog({
             <ClosurePicker
               map={choice}
               chosen={new Set(items.map((item) => item.key))}
+              closed={closedKeys(closures)}
               locked={form.locked}
               onToggle={(key) => {
                 const next = draft.chosen.includes(key)
@@ -416,7 +429,13 @@ export function AddClosureDialog({
             </p>
             <Banner
               tone={mustConfirm ? 'warn' : 'ok'}
-              title={mustConfirm ? 'This cuts visitors off' : 'Every place can still be reached'}
+              title={
+                checked.effect === null
+                  ? 'What this cuts off is not known'
+                  : mustConfirm
+                    ? 'This cuts visitors off'
+                    : 'Every place can still be reached and left'
+              }
             >
               {checked.effect === null ? (
                 <p>{EFFECT_UNKNOWN}</p>
@@ -439,7 +458,11 @@ export function AddClosureDialog({
                 <Checkbox
                   checked={draft.confirmed}
                   disabled={form.locked}
-                  label="Close it anyway: I have read what can no longer be reached."
+                  label={
+                    checked.effect === null
+                      ? 'Close it anyway: I have looked at the map, and visitors can still get where they need to and out again.'
+                      : 'Close it anyway: I have read what can no longer be reached or left.'
+                  }
                   hint="Your confirmation is recorded with the closure."
                   aria-invalid={draft.faults.confirm !== undefined || undefined}
                   data-testid="wayfinding-closure-confirm"

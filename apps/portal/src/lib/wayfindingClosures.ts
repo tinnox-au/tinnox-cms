@@ -39,7 +39,7 @@ export const CLOSURE_REASON_LABELS: { readonly [R in WayfindingClosureReason]: s
 export const CLOSURE_PHONES_NOTE =
   'A phone that opens the map is routed around what is closed. A phone that already has the map open learns of it when the map is opened again.';
 export const CLOSURE_SCREENS_NOTE =
-  'Screens and kiosks do not know about closures: they go on showing the map as it was last pushed, and a touch kiosk can still send people this way. Put a sign where the way is closed.';
+  'Screens and kiosks do not know about closures: they go on showing the map as it was last pushed. A touch kiosk can still send people this way, and the walking times on screens without touch may be wrong too. Put a sign where the way is closed.';
 
 /** Under the picker, for paths the map file gave no reference: only a new import can name them. */
 export const pathsNotOffered = (count: number): string =>
@@ -216,6 +216,124 @@ export function closureLines(closure: ClosedRefs, map: ClosureMap | null): strin
   return gone === 0 ? found : [...found, `${String(gone)} no longer on the published map`];
 }
 
+/** What is closed now and what is to be, by the keys of `ClosureItem`; closed now wins. */
+export function closedKeys(
+  closures: readonly WayfindingClosureDto[],
+): ReadonlyMap<string, 'current' | 'coming'> {
+  const keys = new Map<string, 'current' | 'coming'>();
+  for (const state of ['current', 'coming'] as const) {
+    for (const closure of closures.filter((item) => item.state === state)) {
+      for (const key of closureKeys(closure)) if (!keys.has(key)) keys.set(key, state);
+    }
+  }
+  return keys;
+}
+
+/** What other closures in force now close of `closure` too, so that ending it opens nothing. */
+export function stillClosed(
+  closure: WayfindingClosureDto,
+  closures: readonly WayfindingClosureDto[],
+): { readonly refs: ClosedRefs; readonly closure: WayfindingClosureDto }[] {
+  const own = new Set(closureKeys(closure));
+  const shared = (layer: Layer, refs: readonly string[]) =>
+    refs.filter((ref) => own.has(itemKey(layer, ref)));
+  return closures.flatMap((other) => {
+    if (other.id === closure.id || other.state !== 'current') return [];
+    const refs = {
+      pathRefs: shared('path', other.pathRefs),
+      connectorRefs: shared('connector', other.connectorRefs),
+    };
+    return refs.pathRefs.length + refs.connectorRefs.length === 0 ? [] : [{ refs, closure: other }];
+  });
+}
+
+/** Up to this far (degrees, a tenth of a metre) two points are one: a file written anew trembles. */
+const SAME_POINT = 1e-6;
+
+/** Whether a path or a connector stands where it stood, on the levels it had. */
+function sameWay(a: DrawnItem, b: DrawnItem): boolean {
+  if (a.levels.join('\n') !== b.levels.join('\n') || a.at.length !== b.at.length) return false;
+  const along = (other: readonly Point[]) =>
+    a.at.every((point, n) => {
+      const to = other[n];
+      return (
+        to !== undefined &&
+        Math.abs(point[0] - to[0]) <= SAME_POINT &&
+        Math.abs(point[1] - to[1]) <= SAME_POINT
+      );
+    });
+  // Drawn from its other end a path is the same way.
+  return along(b.at) || along([...b.at].reverse());
+}
+
+interface DrawnItem {
+  readonly levels: readonly string[];
+  readonly at: readonly Point[];
+}
+
+function drawnItems({ map }: ClosureMap): ReadonlyMap<string, DrawnItem> {
+  return new Map([
+    ...map.connectors.features.map(({ geometry, properties }): [string, DrawnItem] => [
+      itemKey('connector', properties.ref),
+      { levels: properties.levels, at: geometry.coordinates },
+    ]),
+    ...map.paths.features.flatMap(({ geometry, properties }): [string, DrawnItem][] =>
+      properties.ref === null
+        ? []
+        : [
+            [
+              itemKey('path', properties.ref),
+              { levels: [properties.level], at: geometry.coordinates },
+            ],
+          ],
+    ),
+  ]);
+}
+
+/** A closure that names something a version lacks: visitors would be sent that way again. */
+export interface ReopenedClosure {
+  readonly closure: WayfindingClosureDto;
+  /** What it closed that the version lacks. */
+  readonly lines: readonly string[];
+}
+
+/**
+ * What publishing `next` does to the closures in force and to come, against what visitors see
+ * `now` (null while nothing is published, or while that is not known). `reopened` is what the
+ * server refuses until the member accepts each; `moved` names what keeps its reference but not
+ * its place, or cannot be compared: there the closure may close another way than was meant.
+ */
+export function closuresAtPublish(
+  closures: readonly WayfindingClosureDto[],
+  next: ClosureMap,
+  now: ClosureMap | null,
+): { readonly reopened: readonly ReopenedClosure[]; readonly moved: readonly string[] } {
+  const open = closures.filter(({ state }) => state !== 'ended');
+  const nextItems = drawnItems(next);
+  const lacks = (layer: Layer) => (ref: string) => !nextItems.has(itemKey(layer, ref));
+  const reopened = open.flatMap((closure): ReopenedClosure[] => {
+    const refs = {
+      pathRefs: closure.pathRefs.filter(lacks('path')),
+      connectorRefs: closure.connectorRefs.filter(lacks('connector')),
+    };
+    return refs.pathRefs.length + refs.connectorRefs.length === 0
+      ? []
+      : [{ closure, lines: closureLines(refs, now) }];
+  });
+  const nowItems = now === null ? null : drawnItems(now);
+  const named = new Set(open.flatMap(closureKeys));
+  const nextNames = new Map(next.items.map((item) => [item.key, item.name]));
+  const moved = (now ?? next).items.flatMap(({ key, name }) => {
+    const there = nextItems.get(key);
+    const here = nowItems?.get(key);
+    if (!named.has(key) || there === undefined) return [];
+    if (here !== undefined && sameWay(here, there)) return [];
+    const nextName = nextNames.get(key) ?? name;
+    return [nextName === name ? name : `${name}, now ${nextName}`];
+  });
+  return { reopened, moved };
+}
+
 // ------------------------------------------------------------------------------------- times
 
 /** The zone a map's times are read in: its site's, else (no site, or a zone unknown here) this browser's. */
@@ -271,6 +389,14 @@ export interface ClosureTimeFaults {
 const SKIPPED = 'The clocks go forward over this time on that day. Choose another.';
 const UNFINISHED = 'Finish the date and the time.';
 
+/** A year that cannot be meant: "0026", "20261", "2206". Any other time gets the usual words. */
+function yearFault(wall: string, nowYear: number): string | undefined {
+  const typed = /^(\d+)-/.exec(wall)?.[1];
+  return typed === undefined || (typed.length === 4 && Math.abs(Number(typed) - nowYear) <= 1)
+    ? undefined
+    : `Check the year: “${typed}” is typed here.`;
+}
+
 /**
  * The instants of the two fields, or what is wrong with them. `wall` is what a `datetime-local`
  * gave; `unfinished` stands for one filled in part, which such a field reports as empty: taking it
@@ -288,9 +414,14 @@ export function closureTimes(
   | { readonly ok: false; readonly faults: ClosureTimeFaults } {
   const starts = from === '' ? nowMs : instantsOf(from, zone)[0];
   const ends = instantsOf(until, zone).at(-1);
-  const startFault = from === unfinished ? UNFINISHED : starts === undefined ? SKIPPED : undefined;
+  const nowYear = Number(localWallClock(nowMs, zone)?.stamp.slice(0, 4));
+  const startFault =
+    from === unfinished
+      ? UNFINISHED
+      : (yearFault(from, nowYear) ?? (starts === undefined ? SKIPPED : undefined));
   const endFault =
-    until === ''
+    yearFault(until, nowYear) ??
+    (until === ''
       ? 'Choose when it opens again.'
       : until === unfinished
         ? UNFINISHED
@@ -300,7 +431,7 @@ export function closureTimes(
             ? 'Choose an end that is still to come.'
             : starts !== undefined && ends <= starts
               ? 'Choose an end after the start.'
-              : undefined;
+              : undefined);
   if (
     starts === undefined ||
     ends === undefined ||
@@ -329,7 +460,8 @@ export function closureTimes(
 /**
  * What closing `chosen` for `times` cuts off, together with every other closure of the same time
  * (`others`, the map's list), from the entrances and from `startRefs`: the question the server
- * asks before it takes the closure.
+ * asks before it takes the closure. What is in force now is the server's word (`state`), not this
+ * browser's clock's, which may be wrong.
  */
 export function effectOf(
   map: ClosureMap,
@@ -337,15 +469,14 @@ export function effectOf(
   times: ClosureTimes,
   others: readonly WayfindingClosureDto[],
   startRefs: readonly string[],
-  nowMs: number,
 ): WayfindingClosureEffect | null {
-  const starts = times.startsAt === null ? nowMs : Date.parse(times.startsAt);
+  const { startsAt } = times;
   const ends = Date.parse(times.endsAt);
   const meanwhile = others.filter(
     (other) =>
       other.state !== 'ended' &&
-      Date.parse(other.startsAt) < ends &&
-      Date.parse(other.endsAt) > starts,
+      (other.state === 'current' || Date.parse(other.startsAt) < ends) &&
+      (startsAt === null || Date.parse(other.endsAt) > Date.parse(startsAt)),
   );
   const refs = (layer: Layer) =>
     chosen.filter((item) => item.layer === layer).map(({ ref }) => ref);
@@ -365,7 +496,7 @@ export interface EffectLine {
 }
 
 export const EFFECT_UNKNOWN =
-  'What this cuts off cannot be worked out: the map shows no entrance, or it is too large. Look at the map and check that visitors can still get where they need to.';
+  'What this cuts off cannot be worked out: the map shows no entrance, or it is too large. Look at the map and check that visitors can still get where they need to, and out again.';
 
 /** What an effect means, one sentence for each way of getting about the map serves. */
 export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): EffectLine[] {
@@ -378,21 +509,39 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
       ? `${words.join(', ')} and ${String(refs.length - NAMED)} more`
       : listed(words);
   };
-  return effect.losses.map(({ profile, served, cutOff, from }) => {
+  return effect.losses.map(({ profile, served, cutOff, from, noWayOut, outBy }) => {
     const who = PROFILE_LABELS[profile];
     if (from.length === 0) {
-      return { harm: false, text: `${who}: ${reaches(served)} can still be reached.` };
+      if (noWayOut.length > 0) {
+        return {
+          harm: true,
+          text: `${who}: every place can still be reached, but nobody can get back out from ${String(noWayOut.length)} of them: ${some(noWayOut)}.`,
+        };
+      }
+      if (outBy.length > 0) {
+        return {
+          harm: true,
+          text: `${who}: every place can still be reached and has a way out, but not by every entrance. Up to ${plural(outBy[0]?.lost ?? 0, 'place')} have no way back to ${some(outBy.map(({ exit }) => exit))}.`,
+        };
+      }
+      return { harm: false, text: `${who}: ${reaches(served)} can still be reached and left.` };
     }
+    const out =
+      noWayOut.length === 0
+        ? ''
+        : noWayOut.join('\n') === cutOff.join('\n')
+          ? ' Nobody there can get back out.'
+          : ` Nobody can get back out from ${plural(noWayOut.length, 'place')}: ${some(noWayOut)}.`;
     if (cutOff.length === 0) {
       const most = from[0]?.lost ?? 0;
       return {
         harm: true,
-        text: `${who}: every place can still be reached from somewhere, but not from everywhere. Up to ${plural(most, 'place')} can no longer be reached from ${some(from.map(({ start }) => start))}.`,
+        text: `${who}: every place can still be reached from somewhere, but not from everywhere. Up to ${plural(most, 'place')} can no longer be reached from ${some(from.map(({ start }) => start))}.${out}`,
       };
     }
     return {
       harm: true,
-      text: `${who}: ${String(cutOff.length)} of ${plural(served, 'place')} can no longer be reached: ${some(cutOff)}.`,
+      text: `${who}: ${String(cutOff.length)} of ${plural(served, 'place')} can no longer be reached: ${some(cutOff)}.${out}`,
     };
   });
 }
@@ -402,7 +551,7 @@ const reaches = (served: number): string =>
 
 /** Where the effect was asked from. */
 export const effectBasis = (effect: WayfindingClosureEffect): string =>
-  `Worked out from ${plural(effect.starts.length, 'starting place')}: the entrances and gates, and where your screens stand and your links start. Anything else closed at that time is counted too.`;
+  `Worked out from ${plural(effect.starts.length, 'starting place')}: the entrances and gates, and where your screens stand and your links start. The way out is an entrance or a gate. Anything else closed at that time is counted too.`;
 
 // ------------------------------------------------------------------------------- the picture
 

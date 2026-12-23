@@ -54,6 +54,7 @@ import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
 import { PlaceListDialog } from './features/wayfinding/PlaceListDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import { AddClosureDialog } from './features/wayfinding/AddClosureDialog.tsx';
+import { EndAllClosuresDialog } from './features/wayfinding/EndAllClosuresDialog.tsx';
 import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
 import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
 import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
@@ -212,6 +213,7 @@ const closureDialog = () => (
         refreshError: null,
         fetchedAt: 0,
       }}
+      closures={[wayfindingClosure(1, { connectorRefs: ['stairs'], pathRefs: ['west'] })]}
       zone="Australia/Sydney"
       zoneOfSite
       onClose={noop}
@@ -1630,6 +1632,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         name: 'wayfinding publish dialog',
         serve: () => {
           vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+          serveClosures();
         },
         element: () => (
           <Host>
@@ -1637,6 +1640,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: inventedPreview() }}
               links={[]}
+              zone="Australia/Sydney"
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -1659,6 +1663,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           vi.mocked(api.listWayfindingApps).mockResolvedValue([
             wayfindingApp(5, { name: 'Loading dock screen', mapId: WID(101), hereRef: 'dock' }),
           ]);
+          serveClosures();
         },
         ready: (screen) => screen.getByText('Loading dock screen'),
         element: () => (
@@ -1673,6 +1678,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
                 checked: inventedPreview(),
               }}
               links={[wayfindingLink(1, { label: 'Dock sign', startRef: 'dock' })]}
+              zone="Australia/Sydney"
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -1687,6 +1693,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         serve: () => {
           vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
           vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+          serveClosures();
         },
         ready: (screen) => screen.getByText('Left out as hidden'),
         element: () => (
@@ -1695,6 +1702,43 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: null }}
               links={[]}
+              zone="Australia/Sydney"
+              onClose={noop}
+              onPublished={noop}
+              onStale={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'PublishMapDialog',
+        name: 'wayfinding publish dialog, closures it would open again',
+        serve: () => {
+          vi.mocked(api.getWayfindingVersionDocument).mockImplementation((_map, version) => {
+            const hall = inventedHall();
+            if (version !== WID(202)) {
+              const { features } = hall['paths'] as { features: { properties: object }[] };
+              Object.assign(features[0]!.properties, { ref: 'west-a' });
+              Object.assign(features[1]!.properties, { ref: 'upper' });
+              Object.assign(features[3]!.properties, { ref: 'east' });
+            }
+            return Promise.resolve(hall);
+          });
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+          vi.mocked(api.listWayfindingClosures).mockResolvedValue({
+            items: [wayfindingClosure(1, { connectorRefs: [], pathRefs: ['west', 'east'] })],
+            startRefs: [],
+          });
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-publish-moved'),
+        element: () => (
+          <Host>
+            <PublishMapDialog
+              map={wayfindingMap(1, { publishedVersionId: WID(202) })}
+              target={{ version: wayfindingVersion(1), checked: null }}
+              links={[]}
+              zone="Australia/Sydney"
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -1868,7 +1912,9 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         act: async (screen) => {
           await screen.getByTestId('wayfinding-closure-item-connector:lift').click();
           await screen.getByTestId('wayfinding-closure-reason').selectOptions('works');
-          await screen.getByTestId('wayfinding-closure-until').fill('2099-01-10T09:00');
+          await screen
+            .getByTestId('wayfinding-closure-until')
+            .fill(`${String(new Date().getUTCFullYear() + 1)}-01-10T09:00`);
           await screen.getByTestId('wayfinding-closure-submit').click();
           await screen.getByTestId('wayfinding-closure-confirm').click();
         },
@@ -1886,9 +1932,32 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <EndClosureDialog
               closure={wayfindingClosure(1)}
               map={closureMapOf(inventedHall())}
+              closures={[wayfindingClosure(1), wayfindingClosure(2)]}
+              zone="Australia/Sydney"
               onClose={noop}
               onEnded={noop}
               returnFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/EndAllClosuresDialog.tsx': {
+    scans: [
+      {
+        dialog: 'EndAllClosuresDialog',
+        name: 'end all wayfinding closures dialog',
+        element: () => (
+          <Host>
+            <EndAllClosuresDialog
+              closures={[
+                wayfindingClosure(1),
+                wayfindingClosure(2, { state: 'coming', connectorRefs: [], pathRefs: ['west'] }),
+              ]}
+              map={closureMapOf(inventedHall())}
+              onClose={noop}
+              onEnded={noop}
             />
           </Host>
         ),

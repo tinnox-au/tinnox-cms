@@ -29,6 +29,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../api/index.ts', () => ({ api }));
 
+/** Next year: the dialog takes no year further off, and asks about it. */
+const YEAR = String(new Date().getUTCFullYear() + 1);
 const VERSION = WID(201);
 const MAP = wayfindingMap(1, { publishedVersionId: VERSION, siteId: WID(9) });
 const SITES: LoadState<readonly SiteDto[]> = {
@@ -39,18 +41,19 @@ const SITES: LoadState<readonly SiteDto[]> = {
 };
 const onReread = vi.fn();
 
+const page = (role: Role, on: boolean, map: WayfindingMapDto) => (
+  <AuthenticatedProvider
+    session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
+  >
+    <ToastProvider>
+      <main>
+        <MapClosures map={map} sites={SITES} onReread={onReread} />
+      </main>
+    </ToastProvider>
+  </AuthenticatedProvider>
+);
 const show = (role: Role = 'editor', on = true, map: WayfindingMapDto = MAP) =>
-  render(
-    <AuthenticatedProvider
-      session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
-    >
-      <ToastProvider>
-        <main>
-          <MapClosures map={map} sites={SITES} onReread={onReread} />
-        </main>
-      </ToastProvider>
-    </AuthenticatedProvider>,
-  );
+  render(page(role, on, map));
 type Screen = Awaited<ReturnType<typeof show>>;
 
 beforeEach(() => {
@@ -70,14 +73,14 @@ async function fill(screen: Screen, item: string): Promise<void> {
   await screen.getByTestId('wayfinding-close-something').click();
   await screen.getByTestId(`wayfinding-closure-item-${item}`).click();
   await screen.getByTestId('wayfinding-closure-reason').selectOptions('works');
-  await screen.getByTestId('wayfinding-closure-until').fill('2099-01-10T09:00');
+  await screen.getByTestId('wayfinding-closure-until').fill(`${YEAR}-01-10T09:00`);
 }
 
 describe('the list', () => {
   it('names what is closed to an Editor, in the site’s time, and offers the end of each', async () => {
     api.listWayfindingClosures.mockResolvedValue({
       items: [
-        wayfindingClosure(1, { endsAt: '2099-01-09T22:00:00.000Z' }),
+        wayfindingClosure(1, { endsAt: `${YEAR}-01-09T22:00:00.000Z` }),
         wayfindingClosure(2, { state: 'coming', connectorRefs: [], pathRefs: ['gone'] }),
         wayfindingClosure(3, { state: 'ended', clearedAt: '2026-12-19T03:00:00.000Z' }),
       ],
@@ -86,7 +89,7 @@ describe('the list', () => {
     const screen = await show();
     const row = (n: number) => screen.getByTestId(`wayfinding-closure-${WID(400 + n)}`);
     await expect.element(row(1)).toMatchTextContent('North lift (lift, Ground and Level 1)');
-    await expect.element(row(1)).toMatchTextContent('10 Jan 2099');
+    await expect.element(row(1)).toMatchTextContent(`10 Jan ${YEAR}`);
     await expect.element(row(1)).toMatchTextContent('AEDT');
     await expect.element(row(1)).toMatchTextContent('Closed now');
     await expect.element(row(2)).toMatchTextContent('1 no longer on the published map');
@@ -131,8 +134,11 @@ describe('closing something', () => {
     const effect = screen.getByTestId('wayfinding-closure-effect');
     await expect.element(effect).toMatchTextContent('Step-free: 1 of 2 places can no longer');
     await expect.element(effect).toMatchTextContent('Library');
-    await expect.element(effect).toMatchTextContent('Closed from now until 10 Jan 2099');
+    await expect.element(effect).toMatchTextContent(`Closed from now until 10 Jan ${YEAR}`);
     await expect.element(effect).toMatchTextContent('Screens and kiosks do not know');
+    await expect
+      .element(effect)
+      .toMatchTextContent('walking times on screens without touch may be wrong too');
     await expect.element(effect.getByRole('heading')).toHaveFocus();
     await submit(screen).click();
     await expect.element(screen.getByText('Tick this to close anyway.')).toBeVisible();
@@ -151,7 +157,7 @@ describe('closing something', () => {
             reason: 'works',
             startsAt: null,
             // 9:00 in Sydney's summer time.
-            endsAt: '2099-01-09T22:00:00.000Z',
+            endsAt: `${YEAR}-01-09T22:00:00.000Z`,
             confirmsCutOff: true,
           },
         ],
@@ -163,7 +169,9 @@ describe('closing something', () => {
     const screen = await show();
     await fill(screen, 'connector:stairs');
     await submit(screen).click();
-    await expect.element(screen.getByText('Every place can still be reached')).toBeVisible();
+    await expect
+      .element(screen.getByText('Every place can still be reached and left'))
+      .toBeVisible();
     expect(screen.getByTestId('wayfinding-closure-confirm').query()).toBeNull();
     await submit(screen).click();
     await expect.poll(() => api.createWayfindingClosure.mock.calls.length).toBe(1);
@@ -190,6 +198,131 @@ describe('closing something', () => {
     await expect.element(submit(screen)).toMatchTextContent('Check what it does');
     await submit(screen).click();
     await expect.element(screen.getByTestId('wayfinding-closure-confirm')).not.toBeChecked();
+  });
+
+  it('drops an answer that comes after the draft changed', async () => {
+    const screen = await show();
+    await fill(screen, 'connector:lift');
+    let answer: (value: object) => void = () => undefined;
+    api.listWayfindingClosures.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await submit(screen).click();
+    await screen.getByTestId('wayfinding-closure-item-path:west').click();
+    answer({ items: [], startRefs: [] });
+    await expect.element(submit(screen)).not.toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByTestId('wayfinding-closure-effect').query()).toBeNull();
+    await expect.element(submit(screen)).toMatchTextContent('Check what it does');
+  });
+
+  it('forgets a check that failed when the dialog is opened again', async () => {
+    const screen = await show();
+    await fill(screen, 'connector:lift');
+    api.listWayfindingClosures.mockRejectedValueOnce(new Error('offline'));
+    await submit(screen).click();
+    const failed = screen.getByText('What it does could not be worked out');
+    await expect.element(failed).toBeVisible();
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    await screen.getByTestId('wayfinding-close-something').click();
+    await expect.element(screen.getByTestId('wayfinding-closure-picture')).toBeInTheDocument();
+    expect(failed.query()).toBeNull();
+  });
+
+  it('works out again what it does when another version is published meanwhile', async () => {
+    const card = (map: WayfindingMapDto) => page('editor', true, map);
+    const screen = await render(card(MAP));
+    await fill(screen, 'connector:lift');
+    await submit(screen).click();
+    await screen.getByTestId('wayfinding-closure-confirm').click();
+    await screen.rerender(card({ ...MAP, publishedVersionId: WID(202) }));
+    await expect.element(submit(screen)).toMatchTextContent('Check what it does');
+    expect(screen.getByTestId('wayfinding-closure-effect').query()).toBeNull();
+    await submit(screen).click();
+    await expect.element(screen.getByTestId('wayfinding-closure-confirm')).not.toBeChecked();
+    expect(api.createWayfindingClosure).not.toHaveBeenCalled();
+  });
+
+  it('takes at most 200 at a time', async () => {
+    const hall = inventedHall();
+    const { features } = hall['paths'] as {
+      features: { properties: Record<string, unknown>; geometry: { coordinates: number[][] } }[];
+    };
+    const east = features[1];
+    if (east === undefined) throw new Error('the hall has two paths');
+    // One long way south, in pieces of two metres.
+    const pieces = Array.from({ length: 201 }, (_, n) => ({
+      ...structuredClone(east),
+      properties: { ...east.properties, ref: `piece-${String(n)}`, name: null },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [135.0002, -30 - n * 0.00002],
+          [135.0002, -30 - (n + 1) * 0.00002],
+        ],
+      },
+    }));
+    features.push(...pieces);
+    api.getWayfindingVersionDocument.mockResolvedValue(hall);
+    const screen = await show();
+    await fill(screen, 'path:piece-0');
+    for (let n = 1; n < 201; n += 1) {
+      const box = screen.getByTestId(`wayfinding-closure-item-path:piece-${String(n)}`).element();
+      (box as HTMLInputElement).click();
+    }
+    const asked = api.listWayfindingClosures.mock.calls.length;
+    await submit(screen).click();
+    await expect.element(screen.getByText('Choose at most 200 at a time.')).toHaveFocus();
+    expect(api.listWayfindingClosures.mock.calls.length).toBe(asked);
+  });
+
+  it('shows the server’s fault at the field it names, and asks what it does again', async () => {
+    api.createWayfindingClosure.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'validation_failed',
+        message: 'The closure is not valid.',
+        requestId: 'req_3',
+        fromApi: true,
+        details: [{ path: 'endsAt', message: 'Choose an end at most 180 days after the start.' }],
+      }),
+    );
+    const screen = await show();
+    await fill(screen, 'connector:stairs');
+    await submit(screen).click();
+    await expect.element(submit(screen)).toMatchTextContent('Close it');
+    await submit(screen).click();
+    const until = screen.getByTestId('wayfinding-closure-until');
+    await expect.element(until).toHaveFocus();
+    await expect.element(until).toHaveAttribute('aria-invalid', 'true');
+    await expect
+      .element(until)
+      .toHaveAccessibleDescription(/Choose an end at most 180 days after the start\./);
+    await expect.element(submit(screen)).toMatchTextContent('Check what it does');
+  });
+
+  it('marks what is closed already, in the list and on the picture', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(1, { pathRefs: ['WEST'] }),
+        wayfindingClosure(2, { state: 'coming', connectorRefs: ['stairs'] }),
+        wayfindingClosure(3, { state: 'ended', connectorRefs: [], pathRefs: ['east'] }),
+      ],
+      startRefs: [],
+    });
+    const screen = await show();
+    await screen.getByTestId('wayfinding-close-something').click();
+    const item = (key: string) => screen.getByTestId(`wayfinding-closure-item-${key}`);
+    await expect.element(item('connector:lift')).toHaveAccessibleName(/Closed now$/);
+    await expect.element(item('connector:stairs')).toHaveAccessibleName(/To be closed$/);
+    await expect.element(item('path:west')).toHaveAccessibleName(/Closed now$/);
+    await expect.element(item('path:east')).not.toHaveAccessibleName(/closed/i);
+    const picture = screen.getByTestId('wayfinding-closure-picture').element();
+    const titles = [...picture.querySelectorAll('title')].map((title) => title.textContent);
+    expect(titles).toContain('Path near Main entrance (Ground), closed now');
+    // It may be chosen all the same: a closure can be needed for longer.
+    await expect.element(item('connector:lift')).toBeEnabled();
   });
 
   it('names each field that is missing and asks nothing of the server', async () => {
@@ -284,6 +417,36 @@ describe('ending one', () => {
     await expect.element(screen.getByText('Closure ended')).toBeVisible();
   });
 
+  it('says when another closure still closes the same thing', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(1),
+        wayfindingClosure(2, {
+          connectorRefs: ['lift', 'stairs'],
+          endsAt: '2099-01-09T22:00:00.000Z',
+        }),
+      ],
+      startRefs: [],
+    });
+    const screen = await show();
+    const end = (n: number) =>
+      screen
+        .getByTestId(`wayfinding-closure-${WID(400 + n)}`)
+        .getByTestId('wayfinding-closure-end');
+    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+    await end(1).click();
+    await expect
+      .element(dialog)
+      .toMatchTextContent(/Another closure still closes North lift .* until 10 Jan 2099/);
+    // All of it stays closed: nothing opens at this press.
+    await expect.element(dialog).toMatchTextContent('Nothing opens yet');
+    await expect.element(dialog).not.toMatchTextContent('sent this way again at once');
+    await dialog.getByRole('button', { name: 'Keep it' }).click();
+    await end(2).click();
+    await expect.element(dialog).toMatchTextContent('Another closure still closes North lift');
+    await expect.element(dialog).toMatchTextContent('the rest of this way again at once');
+  });
+
   it('says so when it had already ended', async () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
     api.clearWayfindingClosure.mockRejectedValue(
@@ -299,5 +462,81 @@ describe('ending one', () => {
     await screen.getByTestId('wayfinding-closure-end').click();
     await screen.getByTestId('wayfinding-end-closure-confirm').click();
     await expect.element(screen.getByText('This closure had already ended')).toBeVisible();
+  });
+});
+
+describe('ending all of them', () => {
+  const refused = (status: number, code: 'not_found' | 'service_unavailable', message: string) =>
+    new ApiRequestError({ status, code, message, requestId: 'req_4', fromApi: true });
+  const several = () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(1),
+        wayfindingClosure(2, { connectorRefs: ['stairs'] }),
+        wayfindingClosure(3, { state: 'coming', connectorRefs: [], pathRefs: ['west'] }),
+        wayfindingClosure(4, { state: 'ended' }),
+      ],
+      startRefs: [],
+    });
+  };
+
+  it('is offered when more than one stands, to who may end one', async () => {
+    api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
+    const one = await show();
+    await expect.element(one.getByTestId('wayfinding-closure-end')).toBeVisible();
+    expect(one.getByTestId('wayfinding-closures-end-all').query()).toBeNull();
+    await one.unmount();
+    several();
+    const viewer = await show('viewer');
+    await expect.element(viewer.getByText('To come')).toBeVisible();
+    expect(viewer.getByTestId('wayfinding-closures-end-all').query()).toBeNull();
+    await viewer.unmount();
+    // One account can close much, so taking it back works also while wayfinding is off (T29).
+    const off = await show('editor', false);
+    await expect.element(off.getByTestId('wayfinding-closures-end-all')).toBeVisible();
+  });
+
+  it('names what opens, ends each after one confirmation, and one ended already is no fault', async () => {
+    several();
+    api.clearWayfindingClosure.mockImplementation((id: string) =>
+      id === WID(402)
+        ? Promise.reject(refused(404, 'not_found', 'The closure was not found.'))
+        : Promise.resolve(wayfindingClosure(1, { state: 'ended' })),
+    );
+    const screen = await show();
+    await screen.getByTestId('wayfinding-closures-end-all').click();
+    const dialog = screen.getByTestId('wayfinding-end-all-closures-dialog');
+    await expect.element(dialog).toMatchTextContent('North lift');
+    await expect.element(dialog).toMatchTextContent('Path near Main entrance');
+    await expect.element(dialog.getByRole('button', { name: 'Keep them' })).toHaveFocus();
+    expect(api.clearWayfindingClosure).not.toHaveBeenCalled();
+    await screen.getByTestId('wayfinding-end-all-closures-confirm').click();
+    await expect
+      .poll(() => api.clearWayfindingClosure.mock.calls)
+      .toEqual([[WID(401)], [WID(402)], [WID(403)]]);
+    await expect.element(screen.getByText('3 closures ended')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('wayfinding-end-all-closures-confirm'))
+      .not.toBeInTheDocument();
+  });
+
+  it('names those that did not end, and tries only them again', async () => {
+    several();
+    api.clearWayfindingClosure.mockImplementation((id: string) =>
+      id === WID(402)
+        ? Promise.reject(refused(503, 'service_unavailable', 'Try again in a moment.'))
+        : Promise.resolve(wayfindingClosure(1, { state: 'ended' })),
+    );
+    const screen = await show();
+    await screen.getByTestId('wayfinding-closures-end-all').click();
+    await screen.getByTestId('wayfinding-end-all-closures-confirm').click();
+    const dialog = screen.getByTestId('wayfinding-end-all-closures-dialog');
+    await expect.element(dialog).toMatchTextContent('2 closures were ended.');
+    await expect.element(dialog).toMatchTextContent('Stairs near Main entrance');
+    api.clearWayfindingClosure.mockClear();
+    api.clearWayfindingClosure.mockResolvedValue(wayfindingClosure(2, { state: 'ended' }));
+    await dialog.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => api.clearWayfindingClosure.mock.calls).toEqual([[WID(402)]]);
+    await expect.element(screen.getByText('3 closures ended')).toBeVisible();
   });
 });

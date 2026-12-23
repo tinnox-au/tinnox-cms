@@ -8,10 +8,13 @@ export interface ClosurePickerProps {
   readonly map: ClosureMap;
   /** The keys of what is chosen. */
   readonly chosen: ReadonlySet<string>;
+  /** What a closure closes already, now or later, by the same keys: said, and still offered. */
+  readonly closed: ReadonlyMap<string, 'current' | 'coming'>;
   readonly locked: boolean;
   readonly onToggle: (key: string) => void;
 }
 
+const CLOSED_ALREADY = { current: 'Closed now', coming: 'To be closed' } as const;
 /** From this many paths on a level, a search narrows the list. */
 const SEARCH_FROM = 12;
 /** Up to this many places a level's picture writes their names; above, the names would cover it. */
@@ -22,7 +25,7 @@ const NAMES_UP_TO = 25;
  * of one level on which a press chooses too. The lists hold everything the picture does, so the
  * picture is for the eye and the pointer only (which is told what it is over) and is kept from assistive technology.
  */
-export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerProps) {
+export function ClosurePicker({ map, chosen, closed, locked, onToggle }: ClosurePickerProps) {
   const [level, setLevel] = useState(map.levels[0]?.ref ?? '');
   const [query, setQuery] = useState('');
   const picture = useMemo(() => levelPicture(map, level), [map, level]);
@@ -33,6 +36,14 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
   const levelName = map.levels.find((item) => item.ref === level)?.name ?? '';
 
   const nameOf = new Map(map.items.map((item) => [item.key, item.name]));
+  const closedWords = (key: string) => {
+    const state = closed.get(key);
+    return state === undefined ? undefined : CLOSED_ALREADY[state];
+  };
+  const title = (key: string) => {
+    const words = closedWords(key);
+    return `${nameOf.get(key) ?? ''}${words === undefined ? '' : `, ${words.toLowerCase()}`}`;
+  };
 
   const boxes = (items: typeof paths) => (
     <div className="tx-wf-closure-list">
@@ -42,6 +53,7 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
           checked={chosen.has(item.key)}
           disabled={locked}
           label={item.name}
+          hint={closedWords(item.key)}
           data-testid={`wayfinding-closure-item-${item.key}`}
           onChange={() => {
             onToggle(item.key);
@@ -106,11 +118,12 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
             className={cx(
               'tx-wf-closure-picture__path',
               key === null && 'tx-wf-closure-picture__path--fixed',
+              key !== null && closed.has(key) && 'tx-wf-closure-picture__path--closed',
               key !== null && chosen.has(key) && 'tx-wf-closure-picture__path--chosen',
             )}
             onClick={key === null ? undefined : press(key)}
           >
-            {key !== null && <title>{nameOf.get(key)}</title>}
+            {key !== null && <title>{title(key)}</title>}
             <path d={d} />
             {key !== null && <path className="tx-wf-closure-picture__reach" d={d} />}
           </g>
@@ -130,6 +143,7 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
             key={key}
             className={cx(
               'tx-wf-closure-picture__connector',
+              closed.has(key) && 'tx-wf-closure-picture__connector--closed',
               chosen.has(key) && 'tx-wf-closure-picture__connector--chosen',
             )}
             x={x - 7}
@@ -139,7 +153,7 @@ export function ClosurePicker({ map, chosen, locked, onToggle }: ClosurePickerPr
             rx={3}
             onClick={press(key)}
           >
-            <title>{nameOf.get(key)}</title>
+            <title>{title(key)}</title>
           </rect>
         ))}
       </svg>

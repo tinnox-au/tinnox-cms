@@ -5,14 +5,17 @@ import {
   wayfindingClosure,
 } from '../features/wayfinding/wayfinding.test-support.ts';
 import {
+  closedKeys,
   closureLines,
   closureMapOf,
+  closuresAtPublish,
   closureTimes,
   closureZone,
   effectLines,
   effectOf,
   instantsOf,
   levelPicture,
+  stillClosed,
   zoneTime,
   type ClosureMap,
 } from './wayfindingClosures.ts';
@@ -126,6 +129,26 @@ describe('times in the site’s zone', () => {
     });
   });
 
+  it('says a mistyped year by itself, whatever else would be said of such a time', () => {
+    const now = Date.parse('2026-12-20T00:00:00Z');
+    const year = (typed: string) => `Check the year: “${typed}” is typed here.`;
+    for (const [until, typed] of [
+      ['0026-12-24T09:00', '0026'],
+      ['20261-12-24T09:00', '20261'],
+      ['2206-12-24T09:00', '2206'],
+      ['2016-12-24T09:00', '2016'],
+    ] as const) {
+      const result = closureTimes(until, until, 'half', SYDNEY, now);
+      expect(result).toEqual({ ok: false, faults: { startsAt: year(typed), endsAt: year(typed) } });
+    }
+    // Next year is no mistake in December, and last year's date has words of its own.
+    expect(closureTimes('', '2027-01-04T09:00', 'half', SYDNEY, now).ok).toBe(true);
+    expect(closureTimes('', '2025-12-24T09:00', 'half', SYDNEY, now)).toEqual({
+      ok: false,
+      faults: { endsAt: 'Choose an end that is still to come.' },
+    });
+  });
+
   it('shows an instant with the zone’s name at that instant, and falls back to a zone it knows', () => {
     expect(zoneTime('2027-04-03T15:30:00.000Z', SYDNEY)).toMatch(/4 Apr 2027.*2:30.am AEDT/);
     expect(zoneTime('2027-04-03T16:30:00.000Z', SYDNEY)).toMatch(/4 Apr 2027.*2:30.am AEST/);
@@ -137,22 +160,24 @@ describe('times in the site’s zone', () => {
 
 describe('what a closure does', () => {
   const hall = closureMapOf(inventedHall());
-  const NOW = Date.parse('2026-12-20T00:00:00Z');
   const times = { startsAt: null, endsAt: '2026-12-20T05:00:00.000Z' };
   const pick = (map: ClosureMap, ...keys: string[]) =>
     map.items.filter((item) => keys.includes(item.key));
   const lines = (keys: string[], others = [wayfindingClosure(9, { state: 'ended' })]) => {
-    const effect = effectOf(hall, pick(hall, ...keys), times, others, [], NOW);
+    const effect = effectOf(hall, pick(hall, ...keys), times, others, []);
     return effect === null ? null : effectLines(hall, effect);
   };
 
   it('says for each way of getting about which places are cut off', () => {
     expect(lines(['connector:lift'])).toEqual([
-      { harm: false, text: 'On foot: all 2 places can still be reached.' },
-      { harm: true, text: 'Step-free: 1 of 2 places can no longer be reached: Library.' },
+      { harm: false, text: 'On foot: all 2 places can still be reached and left.' },
+      {
+        harm: true,
+        text: 'Step-free: 1 of 2 places can no longer be reached: Library. Nobody there can get back out.',
+      },
     ]);
     expect(lines(['path:west'])?.[0]?.text).toBe(
-      'On foot: 2 of 2 places can no longer be reached: Cafe and Library.',
+      'On foot: 2 of 2 places can no longer be reached: Cafe and Library. Nobody there can get back out.',
     );
     expect(lines(['connector:stairs'])?.map(({ harm }) => harm)).toEqual([false, false]);
   });
@@ -167,6 +192,56 @@ describe('what a closure does', () => {
     expect(lift('2026-12-20T05:00:00.000Z', '2026-12-20T09:00:00.000Z')).toBe(false);
   });
 
+  it('takes the server’s word for what is closed now, whatever this browser’s clock says', () => {
+    // By a clock that runs fast, this one ended long ago.
+    const others = [
+      wayfindingClosure(1, {
+        startsAt: '2020-01-01T00:00:00.000Z',
+        endsAt: '2020-01-02T00:00:00.000Z',
+      }),
+    ];
+    expect(lines(['connector:stairs'], others)?.[0]?.harm).toBe(true);
+  });
+
+  it('says from where nobody gets back out, though every place can still be reached', () => {
+    const document = inventedHall();
+    const { features } = document['connectors'] as {
+      features: { properties: Record<string, unknown> }[];
+    };
+    for (const [n, direction] of ['forward', 'backward'].entries()) {
+      Object.assign(features[n]?.properties ?? {}, { direction, kind: 'escalator' });
+    }
+    const escalators = closureMapOf(document);
+    const effect = effectOf(escalators, pick(escalators, 'connector:stairs'), times, [], []);
+    if (effect === null) throw new Error('the hall has an entrance');
+    expect(effectLines(escalators, effect)[0]).toEqual({
+      harm: true,
+      text: 'On foot: every place can still be reached, but nobody can get back out from 1 of them: Library.',
+    });
+  });
+
+  it('says when a way out is lost and another is left', () => {
+    const effect = {
+      starts: ['entrance', 'cafe'],
+      losses: [
+        {
+          profile: 'walk' as const,
+          served: 2,
+          cutOff: [],
+          from: [],
+          noWayOut: [],
+          outBy: [{ exit: 'entrance', lost: 2 }],
+        },
+      ],
+    };
+    expect(effectLines(hall, effect)).toEqual([
+      {
+        harm: true,
+        text: 'On foot: every place can still be reached and has a way out, but not by every entrance. Up to 2 places have no way back to Main entrance.',
+      },
+    ]);
+  });
+
   it('says when a place is lost from one starting place and not from another', () => {
     // A screen stands in the library: the cafe is still reached from the entrance.
     const effect = effectOf(
@@ -175,16 +250,114 @@ describe('what a closure does', () => {
       times,
       [],
       ['library', 'cafe'],
-      NOW,
     );
     if (effect === null) throw new Error('the hall has an entrance');
     expect(effect.starts).toEqual(['entrance', 'cafe', 'library']);
     expect(effectLines(hall, effect)[0]).toEqual({
       harm: true,
-      text: 'On foot: 1 of 3 places can no longer be reached: Library.',
+      text: 'On foot: 1 of 3 places can no longer be reached: Library. Nobody there can get back out.',
     });
-    const west = effectOf(hall, pick(hall, 'path:upper'), times, [], ['library'], NOW);
+    const west = effectOf(hall, pick(hall, 'path:upper'), times, [], ['library']);
     expect(west?.losses[0]?.from.map(({ start }) => start)).toContain('library');
+  });
+});
+
+describe('more than one closure of the same thing', () => {
+  it('knows what is closed now and what is to be', () => {
+    const closed = closedKeys([
+      wayfindingClosure(1, { connectorRefs: ['LIFT'], pathRefs: ['west'] }),
+      wayfindingClosure(2, { state: 'coming', connectorRefs: ['lift'], pathRefs: ['east'] }),
+      wayfindingClosure(3, { state: 'ended', connectorRefs: ['stairs'] }),
+    ]);
+    expect([...closed]).toEqual([
+      ['connector:lift', 'current'],
+      ['path:west', 'current'],
+      ['path:east', 'coming'],
+    ]);
+  });
+
+  it('says what another closure goes on closing when this one is ended', () => {
+    const one = wayfindingClosure(1, { connectorRefs: ['lift'], pathRefs: ['west'] });
+    const other = (more: Parameters<typeof wayfindingClosure>[1]) =>
+      stillClosed(one, [one, wayfindingClosure(2, more)]).map(({ refs, closure }) => [
+        refs,
+        closure.id,
+      ]);
+    const lift = { connectorRefs: ['Lift'], pathRefs: [] };
+    expect(other(lift)).toEqual([
+      [{ connectorRefs: ['Lift'], pathRefs: [] }, wayfindingClosure(2).id],
+    ]);
+    expect(other({ connectorRefs: ['stairs'] })).toEqual([]);
+    expect(other({ ...lift, state: 'ended' })).toEqual([]);
+    // One still to come opens nothing late: until then visitors are sent this way.
+    expect(other({ ...lift, state: 'coming' })).toEqual([]);
+  });
+});
+
+describe('what a publish does to the closures', () => {
+  const changedHall = (change: (path: Record<string, unknown>, line: number[][]) => void) => {
+    const document = inventedHall();
+    const { features } = document['paths'] as {
+      features: { properties: Record<string, unknown>; geometry: { coordinates: number[][] } }[];
+    };
+    for (const { properties, geometry } of features) change(properties, geometry.coordinates);
+    return closureMapOf(document);
+  };
+  const now = closureMapOf(inventedHall());
+  const west = wayfindingClosure(1, { connectorRefs: [], pathRefs: ['WEST', 'east'] });
+
+  it('finds those that close something the version lacks, and names only what it lacks', () => {
+    const next = changedHall((path) => {
+      if (path['ref'] === 'west') path['ref'] = 'west-a';
+    });
+    const ended = wayfindingClosure(2, { state: 'ended', pathRefs: ['west'] });
+    const lift = wayfindingClosure(3);
+    expect(closuresAtPublish([west, ended, lift], next, now)).toEqual({
+      reopened: [{ closure: west, lines: ['Path near Main entrance (Ground)'] }],
+      moved: [],
+    });
+    // A hidden path is one visitors do not have.
+    const hidden = changedHall((path) => {
+      if (path['ref'] === 'east') path['audience'] = 'hidden';
+    });
+    expect(closuresAtPublish([west], hidden, now).reopened.map(({ lines }) => lines)).toEqual([
+      ['Long hall, between Main entrance and Cafe (Ground)'],
+    ]);
+    expect(closuresAtPublish([west, lift], now, now)).toEqual({ reopened: [], moved: [] });
+  });
+
+  it('warns of a reference that names another path, level or lift now, and not of a trembling digit', () => {
+    const elsewhere = changedHall((path, line) => {
+      if (path['ref'] === 'west') line.splice(1, 0, [135.0001, -30.0001]);
+    });
+    expect(closuresAtPublish([west], elsewhere, now).moved).toEqual([
+      'Path near Main entrance (Ground)',
+    ]);
+    const swapped = changedHall((path) => {
+      if (path['ref'] === 'east') path['ref'] = 'other';
+      else if (path['ref'] === 'upper') path['ref'] = 'east';
+    });
+    expect(closuresAtPublish([west], swapped, now).moved).toEqual([
+      'Long hall, between Main entrance and Cafe (Ground), now Path near Library (Level 1)',
+    ]);
+    // The same way, drawn from its other end.
+    const bent = (lat: number, back = false) =>
+      changedHall((path, line) => {
+        if (path['ref'] !== 'west') return;
+        line.splice(1, 0, [135.0001, lat]);
+        if (back) line.reverse();
+      });
+    expect(closuresAtPublish([west], bent(-30.0001000001, true), bent(-30.0001)).moved).toEqual([]);
+  });
+
+  it('with nothing to compare against, asks for a look at every one the version has', () => {
+    expect(closuresAtPublish([west], now, null)).toEqual({
+      reopened: [],
+      moved: [
+        'Long hall, between Main entrance and Cafe (Ground)',
+        'Path near Main entrance (Ground)',
+      ],
+    });
   });
 });
 

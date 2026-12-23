@@ -32,6 +32,7 @@ const api = vi.hoisted(() => ({
   listWayfindingLinks: vi.fn(),
   publishWayfindingMap: vi.fn(),
   listWayfindingApps: vi.fn(),
+  listWayfindingClosures: vi.fn(),
   getWayfindingMapScreens: vi.fn(),
   listMemberNames: vi.fn(),
 }));
@@ -112,6 +113,7 @@ beforeEach(() => {
   api.listWayfindingVersions.mockResolvedValue([DRAFT, NOW, FIRST]);
   api.listWayfindingLinks.mockResolvedValue([]);
   api.listWayfindingApps.mockResolvedValue([]);
+  api.listWayfindingClosures.mockResolvedValue({ items: [], startRefs: [] });
   api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
   api.listMemberNames.mockResolvedValue([
     { id: WID(1), displayName: 'Dana Lee', removed: false, renamedAt: null },
