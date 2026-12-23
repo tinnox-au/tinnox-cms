@@ -16,7 +16,9 @@
  *   nesting before it is parsed, then the format 2 checker. The browser's check is never trusted.
  * - The publish derives the public document from the stored one at the publish, never at an
  *   open, names the version it replaces (409 `stale` otherwise, D24), and records the sentence
- *   confirmed (W4). It never changes a screen by itself (DEC-33).
+ *   confirmed (W4). It never changes a screen by itself (DEC-33). A version published before is
+ *   published again (step 5.3) by naming it once more: its row never changes (0027), so its
+ *   stored public document is shown, and only where today's rules would derive the same one.
  * - A link's starting place is sent to visitors as stored (step 2.3) and cannot be changed, so a
  *   link may name only a place of the published public part, and a publish whose public part
  *   lacks the starting place of an active link is refused (audited) until that link is revoked.
@@ -66,6 +68,7 @@ import {
   type WayfindingVersionListResponse,
 } from '@tinnox/contracts';
 import { readOrg, withCountedLimit, type Change, type OrgReadTx, type OrgTx } from '@tinnox/db';
+import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { assertLicenceAllows, changeAsOperator, licenceRequired } from '../auth/permissions.ts';
 import { readLicenceState } from '../licence.ts';
@@ -539,7 +542,33 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
            LIMIT $2`,
           [id, WAYFINDING_VERSIONS_PER_MAP_MAX],
         );
-        return { items: rows.map(toVersionDto) };
+        // A version's row keeps its first publish and never changes (0027), so the last one is
+        // read from the audit row each publish commits with. Where retention has removed that
+        // row, the version's own columns are left.
+        const last = await tx.query<{
+          version_id: string;
+          occurred_at: Date;
+          actor_id: string;
+        }>(
+          `SELECT DISTINCT ON (detail ->> 'versionId')
+                  detail ->> 'versionId' AS version_id, occurred_at, actor_id
+           FROM audit_event
+           WHERE org_id = app_org_id() AND category = 'wayfinding'
+             AND action = 'wayfinding.publish' AND result = 'success' AND object_id = $1::text
+           ORDER BY detail ->> 'versionId', id DESC`,
+          [id],
+        );
+        const published = new Map(last.rows.map((row) => [row.version_id, row]));
+        return {
+          items: rows.map((row) => {
+            const again = published.get(row.id);
+            return toVersionDto(
+              again === undefined
+                ? row
+                : { ...row, published_at: again.occurred_at, published_by: again.actor_id },
+            );
+          }),
+        };
       });
     },
   );
@@ -735,7 +764,9 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
    * refusal is an attempt at publishing and commits its denied row (D3): the read-only rule
    * (`licence_required`; ROUTE_PERMISSIONS gives this route the `route` rule, so it decides it
    * here, after the lookup, as the playlist publish does), the switch (`switched_off`), and then
-   * `already_published`, `stale`, `not_checked`, `check_failed` and `link_start_hidden`.
+   * `already_published`, `stale`, `not_checked`, `check_failed` and `link_start_hidden`. A
+   * version published before goes through the same checks when the request says `again`, and is
+   * `already_published` when it does not or when it is the one published now.
    */
   app.post(ROUTES.wayfindingMapPublishPattern, async (request): Promise<WayfindingMapDto> => {
     const session = operatorOf(request);
@@ -755,21 +786,21 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       },
     });
 
-    // The document of a version that can still be published, or null when the write refuses it
+    // The document of a version that can be published, or null when the write refuses it
     // whatever the check would say: already published, the organisation read-only, or wayfinding
     // switched off. An unknown map or version is 404 here, as in the write.
     const stored = await readOrg(db, session.orgId, async (tx) => {
-      const map = await tx.query(
-        `SELECT 1 FROM wayfinding_map
+      const map = await tx.query<{ published_version_id: string | null }>(
+        `SELECT published_version_id FROM wayfinding_map
          WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL`,
         [id],
       );
-      if (map.rowCount !== 1) throw notFound(MAP);
+      const current = found(map.rows[0], MAP).published_version_id;
       const { rows } = await tx.query<{ document: Buffer | null }>(
-        `SELECT CASE WHEN published_at IS NULL THEN document END AS document
+        `SELECT CASE WHEN published_at IS NULL OR $3 THEN document END AS document
          FROM wayfinding_map_version
          WHERE id = $1 AND map_id = $2 AND org_id = app_org_id()`,
-        [body.versionId, id],
+        [body.versionId, id, body.again === true && current !== body.versionId],
       );
       const document = found(rows[0], VERSION).document;
       if (document === null) return null;
@@ -795,19 +826,27 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       request,
       async (tx) => {
         const map = await lockLiveMap(tx, id, 'update');
-        const version = await tx.query<{ published: boolean }>(
-          `SELECT published_at IS NOT NULL AS published FROM wayfinding_map_version
+        const version = await tx.query<{
+          public_sha256: string | null;
+          public_bytes: number | null;
+        }>(
+          `SELECT encode(public_sha256, 'hex') AS public_sha256, public_bytes
+           FROM wayfinding_map_version
            WHERE id = $1 AND map_id = $2 AND org_id = app_org_id() FOR UPDATE`,
           [body.versionId, id],
         );
-        const published = found(version.rows[0], VERSION).published;
+        // Both null until its first publish, which sets them (0027).
+        const before = found(version.rows[0], VERSION);
         // By the API's clock, as the read-only gate reads it (assertLicenceAllows).
         const { state, trial } = await readLicenceState(tx, ctx.now());
         if (state !== 'active') return denied('licence_required', licenceRequired(state, trial));
         if (!(await wayfindingSwitchedOn(tx))) {
           return denied('switched_off', new HttpError('conflict', WAYFINDING_OFF_MESSAGE));
         }
-        if (published) {
+        if (
+          before.public_sha256 !== null &&
+          (body.again !== true || map.published_version_id === body.versionId)
+        ) {
           return denied(
             'already_published',
             new HttpError(
@@ -826,7 +865,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
           );
         }
         // Not checked before the write because the organisation was read-only or switched off
-        // then, and is not now: nothing is refused, so nothing is recorded; the member sends it
+        // then, or this version was the one published, and is not now: nothing is refused, so nothing is recorded; the member sends it
         // again.
         if (derived === null) {
           throw new HttpError(
@@ -843,6 +882,21 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
               'conflict',
               'This version no longer passes the map checker. Import the map again.',
               refusal.details === undefined ? {} : { details: refusal.details },
+            ),
+          );
+        }
+        // Published before: visitors get the public part stored then, which never changes. Where
+        // today's rules would leave something else out, it is not shown again.
+        if (
+          before.public_sha256 !== null &&
+          before.public_sha256 !==
+            createHash('sha256').update(derived.publicDocument, 'utf8').digest('hex')
+        ) {
+          return denied(
+            'check_failed',
+            new HttpError(
+              'conflict',
+              'The rules for what visitors may see have changed since this version was published. Download it, import it again and publish the new version.',
             ),
           );
         }
@@ -875,22 +929,26 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
             ),
           );
         }
-        const set = await tx.query<{ public_bytes: number }>(
-          `UPDATE wayfinding_map_version
-         SET public_document = $3, published_by = $4, published_at = now(),
-             publish_confirmation = $5
-         WHERE id = $1 AND map_id = $2 AND org_id = app_org_id() AND published_at IS NULL
-         RETURNING public_bytes`,
-          [
-            body.versionId,
-            id,
-            Buffer.from(derived.publicDocument, 'utf8'),
-            session.membershipId,
-            body.confirmation,
-          ],
-        );
-        const publicBytes = set.rows[0]?.public_bytes;
-        if (publicBytes === undefined) throw new Error('a version locked unpublished was not set');
+        let publicBytes = before.public_bytes;
+        if (publicBytes === null) {
+          const set = await tx.query<{ public_bytes: number }>(
+            `UPDATE wayfinding_map_version
+             SET public_document = $3, published_by = $4, published_at = now(),
+                 publish_confirmation = $5
+             WHERE id = $1 AND map_id = $2 AND org_id = app_org_id() AND published_at IS NULL
+             RETURNING public_bytes`,
+            [
+              body.versionId,
+              id,
+              Buffer.from(derived.publicDocument, 'utf8'),
+              session.membershipId,
+              body.confirmation,
+            ],
+          );
+          const row = set.rows[0];
+          if (row === undefined) throw new Error('a version locked unpublished was not set');
+          publicBytes = row.public_bytes;
+        }
         await tx.query(
           `UPDATE wayfinding_map SET published_version_id = $2
          WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL`,

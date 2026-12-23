@@ -812,8 +812,10 @@ export interface AuditEventShapes {
   };
   /**
    * In the class "every attempt, whatever its result" (D3; plan section 7.3, item 3): a publish
-   * refused because another came first (`stale`), because the version is already published,
-   * because the stored document no longer passes the checker (`check_failed`) or because its
+   * refused because another came first (`stale`), because the version is already published (or was,
+   * and the request does not say `again`), because the stored document no longer passes the
+   * checker or today's rules would show visitors something else than the public part stored when
+   * it was published before (`check_failed`) or because its
    * public part lacks the starting place of an active link (`link_start_hidden`) commits its row
    * as the value of its change, as a refused playlist publish does; so does one refused by the
    * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or

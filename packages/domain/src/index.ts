@@ -29,4 +29,5 @@ export {
 } from './wayfinding-checked.ts';
 export * from './wayfinding-check-v2.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
+export * from './wayfinding-difference.ts';
 export * from './wayfinding-screen-v2.ts';
