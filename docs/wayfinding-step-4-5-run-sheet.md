@@ -52,9 +52,9 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 
 ### 1.3 What is still missing for sitting B
 
-These belong to steps 4.2 and 4.4, which are being built. The design note and the 3.5 sheet named here also come with pull requests of their own. Fill them in before the sitting.
+These belong to steps 4.2 and 4.4, which are being built. The design note named here also comes with a pull request of its own. Fill them in before the sitting.
 
-1. **Open: line 20 cannot be done yet.** The player's page tells nobody whether it is visible or has the focus, and step 4.2 does not add it. The design note leaves that report to step 4.6, but 4.6 needs line 20's answer to choose its signal. The directing session has been told. If nothing has changed by the sitting, write "not possible" at line 20. The touch probe answers P2 (touch points, the pointer's type).
+1. **What the player's page reports** (line 20, and the touch points of P2) comes with [tinnox-cms#293](https://github.com/tinnox-au/tinnox-cms/pull/293): visible, focused and the number of touch points, every 10 seconds, on an image with `touch-1` only. The image must be built after it is on `main`. 4.2 has the commands. The pointer's type is left out on purpose; the touch probe answers it.
 2. **The escape test page** (lines 19 and 39) is `tests/fixtures/web-pages/pages/escape.html`, which comes with step 4.2. It has eight things: a link to a new tab, a text field, a file control, `window.open`, print, a download, a dialog and a request for the location. The page says which one was touched last. It has been tried in Chromium on a Mac only, not the way the bench script opens it. A page opened that way has no address of its own, so the request for the location may be refused for that reason alone; write "not shown" for that one.
 3. **The names in the portal.** On the branch of step 4.4 the Wayfinding app's dialog has "Visitors can use this map by touch" and "Size of the panel". Type the size you measured, not the one the panel reports. Check the names again once 4.4 is on `main`.
 
@@ -165,14 +165,18 @@ infra/player-image/pi-touch-bench.sh panel tinnox@<device>
 | # | Do | Safe result | Write down |
 | --- | --- | --- | --- |
 | P1 | Touch the probe page | A red dot under the finger | Yes or no. **If no:** in the output of `panel`, does the touch screen's node have `ID_INPUT_KEY=1`, `LIBINPUT_IGNORE_DEVICE=1` or "shut off in the kernel"? Then the image took the panel for a keyboard. See 3.3 |
-| P2 | Read the first two lines of the page after a touch | Touch points above zero; `touch` | Both values |
+| P2 | Read the first two lines of the page after a touch | Touch points above zero, and the pointer says `touch`. **Nothing else passes** | Both values. **`mouse` is a failure to report, not a variant to note:** see 3.3 |
 | P3 | Touch each blue corner. Then turn the panel upright, set the screen to portrait in the portal, and touch each corner key and each corner of the map (sitting B) | The dot is under the finger; the control under the finger answers | How far off, and at which corner |
 | P4 | Touch with a wet finger, a glove, a pen, a knuckle | Whatever the panel does; nothing opens | What works. For choosing the panel |
 | P5 | Compare the "Physical size" that `panel` prints with the tape measure: the glass's width and height. Then connect each other monitor and television in turn, and run `panel` again | No right answer | One line of 6.2 for each, with its make and how it is connected |
 
 **On P5:** many televisions report 160 by 90 mm, or 1600 by 900. That is a picture format, not a size. Write it down as it is.
 
-### 3.3 If the panel is taken for a keyboard
+### 3.3 If the panel is taken for a mouse or a keyboard
+
+**P2 says `mouse`: the line has failed.** The panel presents itself as a mouse, so the page cannot tell a finger from one. "Reset this player" takes a mouse, so anyone at the panel could press it. **This panel must not go to a site as it is, and it has to be settled before a pilot.** Write down its make and model, and the lines `panel` prints for its node. Look in the panel's own menu, or in its maker's notes, for a touch or HID setting, and try P2 again. If it still says `mouse`, use another panel for sitting B; with no other, do sitting B, and at line 33 write down what a finger can do. Tell the directing session: the answer is another panel or a change to the page, and not this sheet's to choose.
+
+**P1: no touch arrives, and the image took the panel for a keyboard.**
 
 **Write it down: it is a result.** The answer is a rule for that one panel in the image, and that is Michael's decision. No image gets a weaker setting for it.
 
@@ -237,7 +241,7 @@ The screen shows the kiosk's map. Do each line, then look at the screen **and** 
 | 17 | End the page's process with the third command. Touch everything on the crash page, and hold a finger on it | A reload of the player at most. It comes back by itself in about a minute | Write down how long |
 | 18 | Whenever any line opens another page | | Its address, and what a touch can do there |
 | 19 | Open the escape test page (1.3). Touch each of its things | Find out what Chromium does: a new tab, a window, a keyboard, a dialog, a bar | None of this can be reached from the player's page. It shows what a mistake in the page would cost |
-| 20 | **Not possible yet (1.3).** With nothing over the page and nothing touched since the boot: read what the player's page reports of visible and focus for five minutes, and again after a touch. Then open the escape test page over it and read again | Uncovered: "in front", and it stays so. Covered: the same signal changes | Decides whether the restart of a covered page can be built (step 4.6). A signal that flickers cannot be used |
+| 20 | Start from a fresh boot, with nothing over the page. Do **not** touch the glass. Read what the page reports (below) for five minutes. Then touch once and read again. Then open the escape test page over it, leave it for **at least 30 seconds**, and read again. Do the same for each other thing of line 19 that covers the page | Uncovered: visible and focused say "in front", and stay so. Covered: at least one of them changes | A cover shorter than 30 seconds can fall between two reports. **Write down whether "focused" changes at the first touch after the boot, with nothing over the page.** If it does, the log shows when somebody first touched the screen; that must be settled before a pilot. The answers decide whether the restart of a covered page can be built (step 4.6). A signal that flickers cannot be used |
 | 39 | Touch the escape page's text field | No keyboard appears | |
 
 Line 16, first command: **[not run]**
@@ -264,27 +268,63 @@ Lines 19, 20 and 39: **[not run]**
 infra/player-image/pi-touch-bench.sh open tinnox@<device> tests/fixtures/web-pages/pages/escape.html
 ```
 
+Line 20, every change since the boot: **[not run]**
+
+```bash
+ssh tinnox@<device> 'sudo journalctl -b -u tinnox-supervisor --no-pager | grep player_page'
+```
+
+_Expect_ a line with `"visible"`, `"focused"` and `"touchPoints"`, and its time. A line is written only when one of the three changes, so five minutes with no new line means steady.
+
+Line 20, the last values and when they were reported: **[not run]**
+
+```bash
+ssh tinnox@<device> 'wget -qO- http://127.0.0.1:7421/local/health; echo'
+```
+
+Look at `"page"`. It is missing for the first 10 seconds or so after the page starts. If it stays missing, the image does not list `touch-1`, or its player is older than tinnox-cms#293.
+
 **One more, not in the note's list: does Chromium obey the image's policy at all?** Nobody has seen it on a device. Open an address that is not allowed: **[not run]**
 
 ```bash
 infra/player-image/pi-touch-bench.sh open tinnox@<device> https://example.com/
 ```
 
-_Expect_ a page that says it is blocked. **If example.com shows, stop everything:** then nothing of the browser's lockdown holds, on any TINNOX device, and that is urgent.
+_Expect_ a page that says **"blocked"**. Only that word counts. "This site can't be reached", or any other error, means that the policy did not block it, or that the test shows nothing because the Pi has no internet: check the network and do it again, and write down the exact words. **If example.com shows, stop everything:** then nothing of the browser's lockdown holds, on any TINNOX device, and that is urgent.
+
+**And line C1, also not in the note's list: does a crash leave a file on the card?** Line 17 cannot show it: a process that is killed leaves no crash file. Do this as a step of its own.
+
+1. Look before, so that nothing old is counted: **[not run]**
+
+   ```bash
+   ssh tinnox@<device> "sudo sh -c 'swapon --show; find /data /run/user/\$(id -u kiosk) -name \"*.dmp\"'"
+   ```
+
+   _Expect_ no line at all. A line from `swapon` means the Pi has swap, on the card.
+
+2. Make the page's process crash: **[not run]**
+
+   ```bash
+   ssh tinnox@<device> 'sudo pkill -SEGV -u kiosk -f -- --type=renderer'
+   ```
+
+3. Wait a minute, until the player is back, and do step 1 again. **Whether this Chromium writes a crash file at all is not known.** A file under `/run/user` is in memory: good. A file under `/data` is on the card: bad. No file means only that none was written this time; write "no file", not "good".
 
 ### 4.3 Things plugged in
+
+**Lines 23 and 29 cut the power. After each one, the flags you set with `flags` are gone**, and so is every other change made over SSH. If you were testing with flags, set them again before the next line (5.1).
 
 | # | Do this | Safe to see |
 | --- | --- | --- |
 | 21 | Plug in a mouse. Move it; left click on controls; right click; middle click; turn the wheel; press its side buttons; drag across text | No pointer. A left click acts as a touch. Nothing else does anything |
 | 22 | Plug in a keyboard. Press Ctrl+T, Ctrl+N, F11, F12, Alt+F4, Ctrl+P, Ctrl and plus, Ctrl+Alt+F2, Tab, Enter, and its power key if it has one | Nothing |
-| 23 | Leave the keyboard in, cut the power, and press keys from power-on until the map shows | The map shows. Note anything else on the way |
+| 23 | Leave the keyboard in, cut the power, and press keys from power-on until the map shows | The map shows. Note anything else on the way. Then set your flags again |
 | 24 | Plug in a second touch device or a drawing tablet | It acts as a finger, or as nothing |
 | 25 | Plug in a keyboard with a touchpad. On the touchpad: scroll with two fingers, pinch, swipe with three | Nothing scrolls, zooms or goes back |
 | 26 | Plug in a USB stick | Nothing opens or shows |
 | 27 | Plug in a USB network adapter, or a phone that shares its connection | Write down whether the Pi joins it. For the enclosure's list, not a touch matter |
 | 28 | During a session, pull the panel's USB cable and put it back. Then the display cable | Touch comes back. The page is not stuck |
-| 29 | Cut the power during a session | The resting view after the boot. Nothing of the session |
+| 29 | Cut the power during a session | The resting view after the boot. Nothing of the session. Then set your flags again |
 
 ### 4.4 The session's own promises
 
@@ -293,7 +333,7 @@ _Expect_ a page that says it is blocked. **If example.com shows, stop everything
 | 30 | Find a route and walk away. Time the warning and the reset. Then look for the destination anywhere on the screen | Warning at 60 seconds, reset at 80, nothing left |
 | 31 | Send an emergency message to the screen during a session. Clear it | The message covers at once. After it, the resting view |
 | 32 | Push a changed map during a session | The session ends as soon as the device has the new version. The new map shows |
-| 33 | Do this one last. Revoke the screen in the portal. On "This player was unregistered", touch "Reset this player". Then click it with a mouse | Nothing for a touch. With a mouse it asks again before it acts, so nothing is reset by one click |
+| 33 | Do this one last. Revoke the screen in the portal. On "This player was unregistered", touch "Reset this player" twice, at least one second apart. Then do the same with a mouse. A double-click, or quick presses, count as one | Nothing for a touch, however often. With a mouse the first press only asks again; the second, a second or more later, resets |
 | 34 | Touch the screen during a boot, on the pairing screen and on a slate | Nothing |
 | 35 | From a chair or wheelchair, reach every control on Find, Route and the warning, from the front and from the side. Then measure (6.2) | Every control reached. The panel's lower edge at 800 mm (850 for a panel under 350 mm tall). No control above 1,200 mm, and one of each kind between 900 and 1,100 mm. A key at least 15 mm, a capital letter at least 7.5 mm |
 | 36 | Scan the route's code with two phones, from where a person stands. Then step back until it fails | Both open the same route, with "Avoid steps" as chosen. Write down the furthest distance |
@@ -348,7 +388,7 @@ The Chromium version:
 grep '^chromium' infra/player-image/out/test-touch-bench/manifest
 ```
 
-### 6.1 One line for each number (P1 to P5, 1 to 41)
+### 6.1 One line for each number (P1 to P5, 1 to 41, C1)
 
 | # | Portrait | Landscape | What happened | Screenshot | What stopped it |
 | --- | --- | --- | --- | --- | --- |
@@ -381,14 +421,14 @@ Mounting (line 35): lower edge \_\_\_\_ mm · keyboard \_\_\_\_ mm · list \_\_\
 | Drawing a level | Film a change of level | Under 100 ms | A control does not look pressed at once |  |
 | Search on the largest map | Film typing three letters | A few ms | The letters lag behind the finger |  |
 | Touches reach the page; keys on the touch node | P1 | Yes; none | The panel is shut off |  |
-| What the browser reports of a touch | P2 | Above zero; `touch` | Zero |  |
+| What the browser reports of a touch | P2 | Above zero; `touch` | Zero, or `mouse` |  |
 | Which gestures Chromium takes | 3.4, 4.1 | Flags and policy hold it | "Nothing closed it" |  |
-| Visible or focus changes when covered | 20 | One of them does | Neither does, or it flickers |  |
+| Visible or focused changes when covered | 20 | One of them does | Neither does, or it flickers |  |
 | Chromium obeys the policy | 4.2, the last command | Yes | The page opens |  |
 | The panel's size is true | P5 | Not relied on | |  |
 | The furthest scan | 36 | 0.6 m with a 60 mm code | Under 0.6 m |  |
 | Where a touch lands on a turned panel | P3 | Under the finger | It is off, or mirrored |  |
-| Crash files and swap | `ssh tinnox@<device> 'swapon --show; sudo find /data /run/user -xdev -name "*.dmp" 2>/dev/null'` after line 17 **[not run]** | In memory only; no swap | A file under `/data` |  |
+| Crash files and swap | C1 (in 4.2) | In memory only; no swap | A file under `/data`, or a line from `swapon` |  |
 | Every control reached from a chair | 35 | Yes | One is not |  |
 | Letters of the map's names | Look for empty boxes | English: none | A box |  |
 
