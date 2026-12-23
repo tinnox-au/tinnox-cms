@@ -1636,11 +1636,12 @@ Built to section 13 of the kiosk's design note (`docs/wayfinding-kiosk-design.md
 
 ### 21.4 Trying flags at the bench
 
-`pi-touch-bench.sh` runs on the Mac and is no part of any image. `find` looks a flag or a policy key up in the image's own Chromium. `flags` restarts the browser with flags to try: it copies the image's own `kiosk-browser` from the read-only root, adds the flags and writes the copy into the RAM layer (16.1), so a restart of the device undoes it. `open` puts a test page over the player. `panel` prints the size the panel reports and what the image makes of each input device. It refuses `--remote-*` and `--no-sandbox`.
+`pi-touch-bench.sh` runs on the Mac and is no part of any image. `find` looks a flag or a policy key up in the image's own Chromium. `flags` restarts the browser with flags to try: it copies the image's own `kiosk-browser` from the read-only root, adds the flags and writes the copy into the RAM layer (16.1), so a restart of the device undoes it. `open` puts a test page over the player. `panel` prints the size the panel reports and what the image makes of each input device. It refuses `--remote-*`, `--no-sandbox`, `--disable-setuid-sandbox` and `--load-extension`.
 
 ### 21.5 What was run, and what was not
 
 - **Run, in the builder container, on the root of an older field image brought up to this recipe:** `postbuild10-check-variant` whole, and the features part of `postbuild20-check-supervisor` alone, against every planted fault of G1 to G4, the features' own, and the passes. All were caught, each by its own check. The device part of `pi-touch-bench.sh`: `find` against that image's Chromium, `flags` against a stand-in for systemd. `open` with a stand-in for `ssh`, and the probe page in Chromium on the Mac.
 - **Not run:** `test-guards.sh` as a whole; `pi-touch-bench.sh` on a Pi; everything about a touch panel.
 - **Found by CI's first build of a touch image:** `inspect-image.sh` stopped on every image without window mode, because it read the web window's units without asking whether they are there. So `web_window: n` (20.8) had never made a whole image. Fixed.
+- **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 12b05d0a (and at 12fdcb45 for 14.6), by reading and by running the variant guard on a stand-in root: no Critical or High; one Medium (the crash-file reading in the run sheet) and three Lows, fixed. Unverified: `test-guards.sh` as a whole, G4's part in the supervisor guard except by reading, and everything on a Pi or a panel.
 - **Left out, for after step 4.5:** the touch flags and keys and their checks; the gestures played by a made touch device (G5); the restart of a page that something covers.

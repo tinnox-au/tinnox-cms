@@ -174,7 +174,7 @@ for word in "$@"; do
     exit 64
   fi
   case $action:$word in
-    flags:--remote-* | flags:--no-sandbox*)
+    flags:--remote-* | flags:--no-sandbox* | flags:--disable-setuid-sandbox* | flags:--load-extension*)
       echo "pi-touch-bench.sh: no build of the image has $word, the bench's neither (README.md section 14.6)" >&2
       exit 64
       ;;

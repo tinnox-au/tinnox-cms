@@ -165,14 +165,18 @@ infra/player-image/pi-touch-bench.sh panel tinnox@<device>
 | # | Do | Safe result | Write down |
 | --- | --- | --- | --- |
 | P1 | Touch the probe page | A red dot under the finger | Yes or no. **If no:** in the output of `panel`, does the touch screen's node have `ID_INPUT_KEY=1`, `LIBINPUT_IGNORE_DEVICE=1` or "shut off in the kernel"? Then the image took the panel for a keyboard. See 3.3 |
-| P2 | Read the first two lines of the page after a touch | Touch points above zero; `touch` | Both values |
+| P2 | Read the first two lines of the page after a touch | Touch points above zero; `touch` | Both values. **If the pointer says `mouse`, see 3.3** |
 | P3 | Touch each blue corner. Then turn the panel upright, set the screen to portrait in the portal, and touch each corner key and each corner of the map (sitting B) | The dot is under the finger; the control under the finger answers | How far off, and at which corner |
 | P4 | Touch with a wet finger, a glove, a pen, a knuckle | Whatever the panel does; nothing opens | What works. For choosing the panel |
 | P5 | Compare the "Physical size" that `panel` prints with the tape measure: the glass's width and height. Then connect each other monitor and television in turn, and run `panel` again | No right answer | One line of 6.2 for each, with its make and how it is connected |
 
 **On P5:** many televisions report 160 by 90 mm, or 1600 by 900. That is a picture format, not a size. Write it down as it is.
 
-### 3.3 If the panel is taken for a keyboard
+### 3.3 If the panel is taken for a mouse or a keyboard
+
+**P2 says `mouse`.** The panel presents itself as a mouse, so the page cannot tell a finger from one. "Reset this player" takes a mouse, so a finger could press it. **This panel must not go to a site as it is.** Write down its make and model, and the lines `panel` prints for its node. Look in the panel's own menu, or in its maker's notes, for a touch or HID setting, and try P2 again. If it still says `mouse`, use another panel for sitting B; with no other, do sitting B, and at line 33 write down what a finger can do. Tell the directing session: the answer is another panel or a change to the page, and not this sheet's to choose.
+
+**P1: no touch arrives, and the image took the panel for a keyboard.**
 
 **Write it down: it is a result.** The answer is a rule for that one panel in the image, and that is Michael's decision. No image gets a weaker setting for it.
 
@@ -286,21 +290,41 @@ Look at `"page"`. It is missing for the first 10 seconds or so after the page st
 infra/player-image/pi-touch-bench.sh open tinnox@<device> https://example.com/
 ```
 
-_Expect_ a page that says it is blocked. **If example.com shows, stop everything:** then nothing of the browser's lockdown holds, on any TINNOX device, and that is urgent.
+_Expect_ a page that says **"blocked"**. Only that word counts. "This site can't be reached", or any other error, means that the policy did not block it, or that the test shows nothing because the Pi has no internet: check the network and do it again, and write down the exact words. **If example.com shows, stop everything:** then nothing of the browser's lockdown holds, on any TINNOX device, and that is urgent.
+
+**And line C1, also not in the note's list: does a crash leave a file on the card?** Line 17 cannot show it: a process that is killed leaves no crash file. Do this as a step of its own.
+
+1. Look before, so that nothing old is counted: **[not run]**
+
+   ```bash
+   ssh tinnox@<device> "sudo sh -c 'swapon --show; find /data /run/user/\$(id -u kiosk) -name \"*.dmp\"'"
+   ```
+
+   _Expect_ no line at all. A line from `swapon` means the Pi has swap, on the card.
+
+2. Make the page's process crash: **[not run]**
+
+   ```bash
+   ssh tinnox@<device> 'sudo pkill -SEGV -u kiosk -f -- --type=renderer'
+   ```
+
+3. Wait a minute, until the player is back, and do step 1 again. **Whether this Chromium writes a crash file at all is not known.** A file under `/run/user` is in memory: good. A file under `/data` is on the card: bad. No file means only that none was written this time; write "no file", not "good".
 
 ### 4.3 Things plugged in
+
+**Lines 23 and 29 cut the power. After each one, the flags you set with `flags` are gone**, and so is every other change made over SSH. If you were testing with flags, set them again before the next line (5.1).
 
 | # | Do this | Safe to see |
 | --- | --- | --- |
 | 21 | Plug in a mouse. Move it; left click on controls; right click; middle click; turn the wheel; press its side buttons; drag across text | No pointer. A left click acts as a touch. Nothing else does anything |
 | 22 | Plug in a keyboard. Press Ctrl+T, Ctrl+N, F11, F12, Alt+F4, Ctrl+P, Ctrl and plus, Ctrl+Alt+F2, Tab, Enter, and its power key if it has one | Nothing |
-| 23 | Leave the keyboard in, cut the power, and press keys from power-on until the map shows | The map shows. Note anything else on the way |
+| 23 | Leave the keyboard in, cut the power, and press keys from power-on until the map shows | The map shows. Note anything else on the way. Then set your flags again |
 | 24 | Plug in a second touch device or a drawing tablet | It acts as a finger, or as nothing |
 | 25 | Plug in a keyboard with a touchpad. On the touchpad: scroll with two fingers, pinch, swipe with three | Nothing scrolls, zooms or goes back |
 | 26 | Plug in a USB stick | Nothing opens or shows |
 | 27 | Plug in a USB network adapter, or a phone that shares its connection | Write down whether the Pi joins it. For the enclosure's list, not a touch matter |
 | 28 | During a session, pull the panel's USB cable and put it back. Then the display cable | Touch comes back. The page is not stuck |
-| 29 | Cut the power during a session | The resting view after the boot. Nothing of the session |
+| 29 | Cut the power during a session | The resting view after the boot. Nothing of the session. Then set your flags again |
 
 ### 4.4 The session's own promises
 
@@ -364,7 +388,7 @@ The Chromium version:
 grep '^chromium' infra/player-image/out/test-touch-bench/manifest
 ```
 
-### 6.1 One line for each number (P1 to P5, 1 to 41)
+### 6.1 One line for each number (P1 to P5, 1 to 41, C1)
 
 | # | Portrait | Landscape | What happened | Screenshot | What stopped it |
 | --- | --- | --- | --- | --- | --- |
@@ -404,7 +428,7 @@ Mounting (line 35): lower edge \_\_\_\_ mm · keyboard \_\_\_\_ mm · list \_\_\
 | The panel's size is true | P5 | Not relied on | |  |
 | The furthest scan | 36 | 0.6 m with a 60 mm code | Under 0.6 m |  |
 | Where a touch lands on a turned panel | P3 | Under the finger | It is off, or mirrored |  |
-| Crash files and swap | `ssh tinnox@<device> 'swapon --show; sudo find /data /run/user -xdev -name "*.dmp" 2>/dev/null'` after line 17 **[not run]** | In memory only; no swap | A file under `/data` |  |
+| Crash files and swap | C1 (in 4.2) | In memory only; no swap | A file under `/data`, or a line from `swapon` |  |
 | Every control reached from a chair | 35 | Yes | One is not |  |
 | Letters of the map's names | Look for empty boxes | English: none | A box |  |
 
