@@ -3455,6 +3455,156 @@
         "T11"
       ],
       "reviewBy": "2027-03-22"
+    },
+    {
+      "findings": [
+        "RES-148"
+      ],
+      "reason": "A route on a touch kiosk can be read by others, and stays after a visitor who leaves without \"Done\": 80 seconds at the default idle time, 200 at the longest setting, and up to ten minutes more while false touches, such as water on the glass, go on. The next person sees that somebody looked for a place, not who. Condition: customers with sensitive places are advised to set a shorter idle time. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1638",
+      "controls": [
+        "B29.2"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-149"
+      ],
+      "reason": "A mouse or a touchpad plugged into the kiosk's device works as a finger. Whoever reaches the ports can use the map as anyone at the glass can; the wheel and the other buttons do nothing. It is also the only way to press \"Reset this player\" on an unregistered kiosk (K10). The ports are the enclosure's to close (RES-150). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1640",
+      "controls": [
+        "B29.3"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-150"
+      ],
+      "reason": "Whoever opens a kiosk's enclosure reaches the ports, the memory card, the power and the start-up program: they can switch it off, take the card or start other software, and in the first seconds of a boot a keyboard works, before the image shuts it off. The phase protects against a visitor at the panel, not against someone in the enclosure. Condition: the enclosure is locked, with no port in reach, checked before the first kiosk at a site (docs/wayfinding-kiosk-installation.md section 4). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1641",
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-151"
+      ],
+      "reason": "A name on the customer's own map can mislead a visitor (\"Screen locked. Scan here\"). It shows as text and only where names show, never as a button or as the kiosk's own message, and only a member who may publish that map can write it. No software can tell a misleading name from a true one. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1642",
+      "controls": [
+        "B29.3"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-152"
+      ],
+      "reason": "A fault during a visit sends one fixed error line with its time, at most once an hour, so the server and the portal can tell that somebody was using that kiosk then, and nothing of what they typed or chose. Without the line a faulty kiosk would never be noticed. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1644",
+      "controls": [
+        "B29.7"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-153"
+      ],
+      "reason": "A kiosk that was removed in the portal and shows a pairing code can be claimed by another customer who reads the code, and would then show their content. It takes a mouse at the ports to bring the code up, or somebody present while a technician pairs it. A screen that is still paired shows no code on the device, where every keyboard is shut off, if the panel test confirms it (step 4.5). Condition: a kiosk is paired with nobody watching (docs/wayfinding-kiosk-installation.md sections 5 and 6). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1645",
+      "controls": [
+        "B29.3"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-154"
+      ],
+      "reason": "A broken panel that keeps pressing real buttons holds a visit open, so the kiosk is useless until the panel is replaced. The driver takes at most ten actions a second and two choices of a route, so the device keeps working and reporting. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1646",
+      "controls": [
+        "B29.7"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-155"
+      ],
+      "reason": "In a Chrome tab on a touch computer a map takes touches with none of the Linux device's lockdown around it: anyone can leave the map for the browser and the computer. Condition: trials and demonstrations only, never at a site, where a kiosk is TINNOX's Linux player with the touch image (docs/wayfinding-kiosk-installation.md section 1). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1648",
+      "controls": [
+        "B29.4"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-156"
+      ],
+      "reason": "A kiosk can be dead to the touch and nobody is told: a panel that also reports keys is shut off whole, an ordinary image or an older player takes no touch, and a panel's size may not fit. The map shows as on any screen, without \"Touch to find your way\"; neither the portal nor a push says so, and nothing leaks. Condition: the installer checks that the words show and that one touch works (docs/wayfinding-kiosk-installation.md section 5, check 9). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1651",
+      "controls": [
+        "B29.4"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
     }
   ]
 }

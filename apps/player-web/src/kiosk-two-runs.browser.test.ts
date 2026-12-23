@@ -158,6 +158,13 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation((name, value) => {
     said_('web storage', [name, value]);
   });
+  // The browser keeps both in the page's memory; the fake clock's own do nothing.
+  for (const name of ['mark', 'measure'] as const) {
+    vi.spyOn(performance, name).mockImplementation((...args: unknown[]) => {
+      said_(`performance.${name}`, args);
+      return {} as PerformanceMark & PerformanceMeasure;
+    });
+  }
   vi.spyOn(navigator, 'sendBeacon').mockImplementation((url) => {
     said_('sendBeacon', String(url));
     return true;

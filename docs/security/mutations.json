@@ -6848,6 +6848,23 @@
       "digest": "bb19e872bf244300d26d5d06a7290d2e2e19e8509735c35b1d57b19bbc0c7bcb"
     },
     {
+      "id": "kiosk-session-marked",
+      "change": "The presenter, which no lint rule of a session covers, leaves each action of a visitor among the browser's own performance marks, in the page's memory",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "        driver.act(action);\n",
+          "replace": "        performance.mark(JSON.stringify(action));\n        driver.act(action);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ]
+    },
+    {
       "id": "kiosk-modules-unlinted",
       "change": "Lint no longer keeps the modules of a visitor's session from the console, the stores and the page's channels",
       "edits": [

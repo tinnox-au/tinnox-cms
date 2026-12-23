@@ -91,6 +91,7 @@ describe('[B29.1] the modules of a touch session', () => {
       'window',
       'self',
       'process',
+      'performance',
     ])('does not name %s', async (name) => {
       expect(await rulesBroken(path, `void ${name};`)).toEqual(['no-restricted-globals']);
     });

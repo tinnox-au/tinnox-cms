@@ -2501,7 +2501,7 @@ const KIOSK_GLOBALS = [
   ...[
     ...['indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker'],
     ...['Image', 'Audio', 'reportError', 'postMessage', 'navigator', 'location', 'history'],
-    ...['globalThis', 'window', 'self', 'process'],
+    ...['globalThis', 'window', 'self', 'process', 'performance'],
   ].map((name) => ({ name, message: KIOSK_SESSION_MESSAGE })),
 ];
 const NO_KIOSK_WAY_OUT = [
