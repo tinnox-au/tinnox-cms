@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 162
+next_id: 163
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -79,6 +79,7 @@ None.
 | CMS-159 | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | Michael 23 Dec | - | 23 Dec |
 | CMS-160 | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | Michael 23 Dec | - | 23 Dec |
 | CMS-161 | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | Michael 23 Dec | - | 23 Dec |
+| CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 
 ## In review
 
@@ -812,3 +813,6 @@ from: CMS-112
 
 ### CMS-156
 from: CMS-112
+
+### CMS-162
+from: CMS-105
