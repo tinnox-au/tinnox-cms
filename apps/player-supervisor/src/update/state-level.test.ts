@@ -253,7 +253,8 @@ function manifestsByVersion(): Readonly<
     | 'v6zones'
     | 'v7'
     | 'v7scheduled'
-    | 'v7zones',
+    | 'v7zones'
+    | 'v7touch',
     Fields
   >
 > {
@@ -356,7 +357,16 @@ function manifestsByVersion(): Readonly<
   const v7 = { ...v2, schemaVersion: 7, assets: [...windowed.slice(0, 1), mapItem, directoryApp] };
   const v7scheduled = { ...v4, schemaVersion: 7, assets: [windowed[0], mapItem] };
   const v7zones = { ...v5, schemaVersion: 7, assets: [mapItem, directoryApp] };
-  return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones, v7, v7scheduled, v7zones };
+  // The optional touch object (CMS-118): with the panel's size and height, and with neither given.
+  const v7touch = {
+    ...v2,
+    schemaVersion: 7,
+    assets: [
+      { ...mapItem, touch: { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 } },
+      { ...mapItem, touch: { idleSeconds: 180, panelDiagonalMm: null, panelLowerEdgeMm: null } },
+    ],
+  };
+  return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones, v7, v7scheduled, v7zones, v7touch };
 }
 
 /** For each refinement a manifest passes through, a record that only it refuses. */
@@ -784,6 +794,55 @@ describe('[B19.5] the stored-state level', () => {
     }
   });
 
+  it('stores under level 3 exactly the formats that the release before it, 0.10.0, reads', async () => {
+    // A device goes back from this release to 0.10.0, which must read all that was stored. So a
+    // format that changes here, an optional field too, needs a new level and not this folder
+    // written again: 0.10.0 would refuse the record and the device would lose its content.
+    const first = levelsOf(2, [1, 2, 3]);
+    const second = levelsOf(3, [1, 2, 3]);
+    expect(await pinFiles(first)).not.toEqual([]);
+    expect(await pinFiles(second)).toEqual(await pinFiles(first));
+    for (const name of await pinFiles(first)) {
+      const [before, now] = await Promise.all(
+        [first, second].map((levels) => readFile(join(PINS_DIR, levels, name), 'utf8')),
+      );
+      expect(now === before, `${second}/${name} differs from ${first}/${name}: ${RAISE}`).toBe(
+        true,
+      );
+    }
+  });
+
+  it('reads a stored manifest of versions 1 to 6 exactly as release 0.9.0 does', async () => {
+    // 0.9.0's own pins, which no change here may touch: its schema for each version, and what it
+    // answers for each record. Version 7 came after it.
+    const pinned = async (name: string): Promise<unknown> =>
+      JSON.parse(await readFile(join(PINS_DIR, levelsOf(2, [1, 2]), `${name}.txt`), 'utf8'));
+    const Described = z.looseObject({
+      properties: z.looseObject({ manifest: z.object({ oneOf: z.array(z.unknown()) }) }),
+    });
+    const before = z
+      .looseObject({
+        schemas: z.looseObject({ activeVersion: Described, stagingVersion: Described }),
+      })
+      .parse(await pinned('records')).schemas;
+    const answered = z
+      .record(z.string(), z.array(z.tuple([z.string(), z.unknown()])))
+      .parse(await pinned('recordProbes'));
+    for (const name of ['activeVersion', 'stagingVersion'] as const) {
+      const versions = before[name].properties.manifest.oneOf;
+      expect(versions).toHaveLength(6);
+      const schema = STORED_SCHEMAS[name];
+      if (schema === undefined) throw new Error(`no schema for ${name}`);
+      const now = Described.parse(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'output' }));
+      expect(now.properties.manifest.oneOf.slice(0, 6).map(stable)).toEqual(versions.map(stable));
+      const probes = new Map(recordProbes()[name]);
+      expect(answered[name]?.length).toBeGreaterThan(6);
+      for (const [label, answer] of answered[name] ?? []) {
+        expect(stable(probe(schema, probes.get(label))), `${name}: ${label}`).toBe(stable(answer));
+      }
+    }
+  });
+
   it('writes a manifest version only once the level it writes holds it', () => {
     // Level 1 is manifest versions 1 to 5; level 2 adds version 6; level 3 adds version 7
     // (state-level.ts). The state routes refuse a write above DEVICE_STORED_MANIFEST_VERSION
@@ -794,35 +853,24 @@ describe('[B19.5] the stored-state level', () => {
     expect(Math.max(...STATE_READS)).toBe(3);
   });
 
-  it('replaces, and goes back to, only a release that reads level 2: 0.8.0, 0.9.0, and none before them', () => {
+  it('replaces, and goes back to, only the first release of level 3: 0.10.0, and none before it', () => {
     // The rule the supervisor and the launcher both apply to two manifests (selection.ts), on
-    // this release's own numbers. 0.8.0 read level 2 and wrote level 1; 0.9.0 read levels 1 and
-    // 2 and wrote 2; every release before 0.8.0 read and wrote level 1.
+    // this release's own numbers. 0.10.0 read levels 1 to 3 and wrote 2; 0.9.0 read 1 and 2 and
+    // wrote 2; 0.8.0 read 1 and 2 and wrote 1; every release before 0.8.0 read and wrote level 1.
     const running = { reads: STATE_READS, writes: STATE_WRITES };
-    const first = { reads: [1, 2], writes: 1 };
-    const second = { reads: [1, 2], writes: 2 };
-    const before = { reads: [1], writes: 1 };
-    // Forward: this release offered to a device that runs the other one.
+    const first = { reads: [1, 2, 3], writes: 2 };
+    // Forward: this release offered to a device that runs the other one. Back: the other one
+    // offered to a device that runs this release.
     expect(statesCompatible(first, running)).toBe(true);
-    expect(statesCompatible(second, running)).toBe(true);
-    expect(statesCompatible(before, running)).toBe(false);
-    // Back: the other one offered to a device that runs this release.
     expect(statesCompatible(running, first)).toBe(true);
-    expect(statesCompatible(running, second)).toBe(true);
-    expect(statesCompatible(running, before)).toBe(false);
-  });
-
-  it('is the release a device must have run before the one that writes level 3', () => {
-    // The second release of level 3 (writes 3; it reads 2 and 3, and may still read 1) is
-    // offered to a device that runs this release and to none that runs 0.9.0, and goes back to
-    // this release only.
-    const running = { reads: STATE_READS, writes: STATE_WRITES };
-    const next = { reads: [1, 2, 3], writes: 3 };
-    const second = { reads: [1, 2], writes: 2 };
-    expect(statesCompatible(running, next)).toBe(true);
-    expect(statesCompatible(next, running)).toBe(true);
-    expect(statesCompatible(second, next)).toBe(false);
-    expect(statesCompatible(next, second)).toBe(false);
+    for (const older of [
+      { reads: [1, 2], writes: 2 },
+      { reads: [1, 2], writes: 1 },
+      { reads: [1], writes: 1 },
+    ]) {
+      expect(statesCompatible(older, running), JSON.stringify(older)).toBe(false);
+      expect(statesCompatible(running, older), JSON.stringify(older)).toBe(false);
+    }
   });
 
   it('writes one text for a description, whatever the order of its keys', () => {

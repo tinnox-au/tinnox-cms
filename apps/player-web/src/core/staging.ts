@@ -14,8 +14,8 @@ import { readStoredMap } from './maps.ts';
 /**
  * The newest manifest version the player's code reads: 7, with maps and directories (CMS-117,
  * CMS-142). What a running player takes from the server is its platform's `manifestVersion`,
- * which on the device is what its supervisor may store (PlayerPlatform): 6 since release 0.9.0,
- * and still 6 in the release that first reads stored-state level 3.
+ * which on the device is what its supervisor may store (PlayerPlatform): 7 since release 0.11.0,
+ * and still 6 in 0.10.0, which first read stored-state level 3.
  */
 export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V7;
 import { retryAfterMsOf } from './retry-after.ts';

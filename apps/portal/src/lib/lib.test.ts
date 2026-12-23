@@ -288,6 +288,7 @@ function view(change: Partial<DeliveryStatusView> = {}): DeliveryStatusView {
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    playerSoftware: null,
     asOf: '2026-11-14T03:10:00.000Z',
     ...change,
   };
@@ -552,6 +553,7 @@ describe('playlist draft', () => {
       facingDegrees: 90,
       categories: [],
       linkId: null,
+      touch: null,
       usageCount: 1,
       createdAt: T,
       updatedAt: T,

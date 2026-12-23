@@ -597,7 +597,8 @@ clearing the site's data in the browser).
 ### Local reset
 
 Available in the diagnostics panel (two clicks: arm, then confirm) and on the
-unregistered screen. It:
+unregistered screen (two presses at least a second apart, the second within ten seconds of the
+first). It:
 
 1. stops all loops and clears the screen;
 2. if registered, calls `DELETE /player/registration` once (3 s limit) so the server
@@ -735,11 +736,11 @@ A wayfinding item draws a map of the Wayfinding app (CMS-117; `docs/wayfinding-p
 sections 6.5 and 14.22), and a Directory app is a built-in app that only version 7 carries
 (CMS-142).
 
-**Which build shows them.** The Chrome-tab player reads version 7 from the release built with
-step 3.3 (`PLAYER_MANIFEST_VERSION`). The device player still takes version 6: its supervisor
-reads stored-state level 3 and writes level 2 in this first of the two releases, so
-`DEVICE_STORED_MANIFEST_VERSION` stays 6 and version 7 is reported as
-`manifest_unsupported_version`. The second release raises both numbers.
+**Which build shows them.** The Chrome-tab player reads version 7 since 0.10.0
+(`PLAYER_MANIFEST_VERSION`), the device player since 0.11.0, whose supervisor writes stored-state
+level 3 (`DEVICE_STORED_MANIFEST_VERSION` is 7). The device player of 0.10.0 took version 6: its
+supervisor read level 3 and still wrote level 2, so version 7 was reported as
+`manifest_unsupported_version`. A device takes 0.11.0 only after it has run 0.10.0.
 
 **The map is a file of the publication** (`manifestItemDownloads` of `@tinnox/contracts`: a
 media item's file, a web item's fallback image and a wayfinding item's map, typed
@@ -848,8 +849,8 @@ fakes for the state store, the asset store, the API and the presenter, plus
   `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
   (`core/maps.test-support.ts`);
 - manifest v2 to v7 accepted in sync, version 8 refused, and version 6 refused by a player
-  whose platform stores versions 1 to 5 (the device in 0.8.0; from 0.9.0 the device platform
-  takes version 6, `platform/local-transport.test.ts`); a refused manifest's
+  whose platform stores versions 1 to 5 (the device in 0.8.0; from 0.11.0 the device platform
+  takes version 7, `platform/local-transport.test.ts`); a refused manifest's
   publication is remembered, so a heartbeat hint for it does not wake the loop; a stored
   v1 record and a stored v4 record load from IndexedDB. Test data: `makeManifest` in
   `core/fakes.test-support.ts` builds v1, `makeManifestV2` builds v2, `makeManifestV3`

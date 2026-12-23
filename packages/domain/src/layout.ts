@@ -2,6 +2,7 @@ import { ABSOLUTE, rectsOverlap, type Canvas, type LayoutBox, type Rect } from '
 import { effectiveContentRect, zoneRect } from './geometry.ts';
 import type { PlanPublicationResult } from './manifest.ts';
 import { markPlanned } from './planned.ts';
+import { touchWithWebIssues } from './playlist.ts';
 import { planSources, type PlanPlaylist } from './sources.ts';
 import type { PublicationDraft, PublicationValidator, PublishIssue } from './types.ts';
 
@@ -59,7 +60,8 @@ function zoneSetIssues(zones: readonly LayoutBox[]): PublishIssue[] {
  * blocks the display (`zone_too_small` at `zones[n]`) and nothing is planned. Then every zone's
  * playlist is planned on its own (`planSources`, issues at `zones[n].playlist` or
  * `zones[n].items[k]`, the total at `layout`), and the draft holds every zone's items in one list, main zone first, with one
- * `zones` entry per zone. The route judges the combined draft last (`layout`).
+ * `zones` entry per zone. The combined draft is judged last (`layout`): touch beside a web page,
+ * then the route.
  */
 export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationResult {
   const shape = zoneSetIssues(input.zones);
@@ -149,7 +151,7 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
       return { rect, count: d.items.length, transition: d.transition, shuffle: d.shuffle };
     }),
   };
-  const issues = input.route.validate(combined);
+  const issues = [...touchWithWebIssues(combined.items), ...input.route.validate(combined)];
   if (issues.length > 0) {
     return { ok: false, issues: issues.map((issue) => ({ ...issue, path: 'layout' })) };
   }

@@ -61,7 +61,8 @@ function page(zones = 1, change?: (view: WayfindingScreenView) => WayfindingScre
   const stage = new DomStage(root);
   const store = new CountingStore();
   const screens = new MapScreens(store);
-  const maps: Pick<MapScreens, 'screenFor'> = {
+  const maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> = {
+    kioskFor: (item, idleSeconds) => screens.kioskFor(item, idleSeconds),
     screenFor: async (item): Promise<WayfindingScreen> => {
       const screen = await screens.screenFor(item);
       return screen.ok && change !== undefined ? { ok: true, view: change(screen.view) } : screen;
@@ -111,6 +112,23 @@ describe('a map in a version 7 manifest', () => {
     // The map fills its zone's box.
     const box = layer!.getBoundingClientRect();
     expect([box.width, box.height]).toEqual([960, 540]);
+  });
+
+  it('is drawn the same with the touch object and without it', async () => {
+    const yard = await makeMap();
+    const item = makeWayfindingItem(yard.map);
+    const drawn: string[] = [];
+    for (const shown of [
+      item,
+      { ...item, touch: { idleSeconds: 60, panelDiagonalMm: null, panelLowerEdgeMm: null } },
+    ]) {
+      const p = page();
+      keep(p.store, yard);
+      expect(await p.show(shown, makeManifestV7([shown]))).toEqual({ finished: null });
+      drawn.push(new XMLSerializer().serializeToString(p.root));
+    }
+    expect(drawn[0]).toContain('You are here');
+    expect(drawn[1]).toBe(drawn[0]);
   });
 
   it('reads and works the map out once, however often its turn comes', async () => {

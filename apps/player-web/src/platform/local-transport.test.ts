@@ -37,6 +37,7 @@ import {
   pageRelease,
   reportedResult,
   startAliveReports,
+  touchImageFacts,
   type PageDocument,
   startStatusReads,
   UPDATE_STATUS_INTERVAL_MS,
@@ -388,13 +389,13 @@ describe('the device platform', () => {
     expect(platform.version).toBe(DEVICE_PLAYER_VERSION);
   });
 
-  it('takes from the server the manifest version its supervisor stores, version 6', () => {
+  it('takes from the server the manifest version its supervisor stores, version 7', () => {
     const platform = createDevicePlatform(new LocalTransport(ORIGIN, hangingFetch));
     // The rule is the stored version, not the newest the player's code reads
     // (PLAYER_MANIFEST_VERSION): the two differ in the first release of a new format, when the
     // code reads a version the supervisor does not yet write and the release before cannot read.
     expect(platform.manifestVersion).toBe(DEVICE_STORED_MANIFEST_VERSION);
-    expect(platform.manifestVersion).toBe(6);
+    expect(platform.manifestVersion).toBe(7);
   });
 
   it('fails its first read when the supervisor is not running, and says to try again', async () => {
@@ -678,6 +679,90 @@ describe('the alive report', () => {
     ]);
   });
 
+  describe('what the page says of itself', () => {
+    const facts = { visible: true, focused: false, touchPoints: 10 };
+    const start = (answer: (body: unknown) => Response) => {
+      const fake = fakeFetch(({ init }) =>
+        answer(JSON.parse(typeof init.body === 'string' ? init.body : '')),
+      );
+      const timers = manualTimers();
+      let now: typeof facts | null = null;
+      startAliveReports(
+        new LocalTransport(ORIGIN, fake.fetch),
+        pageOf(() => 'playing'),
+        timers,
+        13,
+        () => now,
+      );
+      return {
+        bodies: () => aliveBodies(fake.sent),
+        say: (next: typeof facts | null) => (now = next),
+        /** One interval, and the reports of it. */
+        tick: async (reports: number) => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          timers.tick(ALIVE_INTERVAL_MS);
+          await vi.waitFor(() => expect(aliveBodies(fake.sent)).toHaveLength(reports));
+        },
+      };
+    };
+    const plain = { state: 'playing', sequence: 13 };
+
+    it('is in each report from when it is known', async () => {
+      const page = start(() => json(200, {}));
+      await page.tick(2);
+      page.say(facts);
+      await page.tick(3);
+      page.say({ ...facts, focused: true });
+      await page.tick(4);
+      expect(page.bodies()).toEqual([
+        plain,
+        plain,
+        { ...plain, page: facts },
+        { ...plain, page: { ...facts, focused: true } },
+      ]);
+      for (const body of page.bodies()) expect(AliveRequestSchema.parse(body)).toEqual(body);
+    });
+
+    it('is left out for good once a supervisor of an older release refuses it, and no report is lost', async () => {
+      // As its strict schema does: a field it does not know is a 400, which nobody counts.
+      const old = (body: unknown): Response =>
+        Object.hasOwn(body as object, 'page')
+          ? json(400, { error: 'invalid_request' })
+          : json(200, {});
+      const page = start(old);
+      await page.tick(2);
+      page.say(facts);
+      await page.tick(4);
+      await page.tick(5);
+      expect(page.bodies()).toEqual([plain, plain, { ...plain, page: facts }, plain, plain]);
+    });
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+    [null, false],
+  ])('is asked for on a touch image only: touch %s', async (touch, said) => {
+    vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => true });
+    vi.stubGlobal('navigator', { maxTouchPoints: 5 });
+    let asked = 0;
+    const facts = touchImageFacts({
+      window: null,
+      features: () => {
+        asked += 1;
+        return Promise.resolve({ window: false, frame: false, touch });
+      },
+    });
+    expect(facts()).toBeNull();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(facts()).toEqual(said ? { visible: false, focused: true, touchPoints: 5 } : null);
+    facts();
+    // The image does not change under a page: a yes or a no is asked for once.
+    expect(asked).toBe(touch === null ? 3 : 1);
+    vi.unstubAllGlobals();
+  });
+
   it('stops reporting at a 409 of another release, with no retry, and says so once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fake = fakeFetch(() => json(409, { error: 'other_release' }));
@@ -748,7 +833,7 @@ describe('the version string', () => {
     );
   });
 
-  it('keeps the result exactly while the whole string fits: with 0.7.0, 9 and 8 digits, not 9 and 9', () => {
+  it('keeps the result exactly while the whole string fits: with 0.11.0, 8 and 8 digits, not 8 and 9', () => {
     const base = `player-device/${PLAYER_RELEASE}`;
     for (let release = 1; release <= 15; release += 1) {
       for (const result of [release - 1, release, release + 1].filter((d) => d >= 1 && d <= 15)) {
@@ -767,10 +852,14 @@ describe('the version string', () => {
         ).toBe(expected);
       }
     }
-    // The figures for today's release: `player-device/0.7.0 r999999999 f99999999` is 40
-    // characters; a ninth digit in the result makes 41, and the result is left out.
-    expect(`player-device/0.7.0 r${'9'.repeat(9)} f${'9'.repeat(8)}`).toHaveLength(40);
-    expect(`player-device/0.7.0 r${'9'.repeat(9)} f${'9'.repeat(9)}`).toHaveLength(41);
+    // The figures for 0.11.0, a release of six characters: the longest sequences the staff
+    // tool records (8 digits each, RES-117) make exactly 40 characters, so a result still fits;
+    // one digit more in either and it is left out.
+    const failed = (sequence: number) => launcher({ result: 'failed', sequence });
+    expect(deviceVersion(99_999_999, failed(99_999_999))).toBe(
+      'player-device/0.11.0 r99999999 f99999999',
+    );
+    expect(deviceVersion(99_999_999, failed(999_999_999))).toBe('player-device/0.11.0 r99999999');
   });
 });
 

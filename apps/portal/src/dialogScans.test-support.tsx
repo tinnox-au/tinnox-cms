@@ -425,6 +425,7 @@ function parkedStatus(displayId: string): DeliveryStatusView {
     summary: 'nothing_published',
     parked: true,
     parkedFrom: null,
+    playerSoftware: null,
     asOf: T,
   };
 }
@@ -1385,6 +1386,28 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
   },
   'features/wayfinding/EditWayfindingAppDialog.tsx': {
     scans: [
+      {
+        dialog: 'EditWayfindingAppDialog',
+        name: 'edit wayfinding app dialog, with touch on, no link and a small panel',
+        serve: serveWayfindingApp,
+        element: () => (
+          <Host>
+            <EditWayfindingAppDialog
+              app={wayfindingApp(5, {
+                mapId: WID(101),
+                hereRef: 'kiosk',
+                touch: { idleSeconds: 60, panelDiagonalMm: 483, panelLowerEdgeMm: null },
+              })}
+              maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={noop}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByTestId('wayfinding-app-panel-note'),
+      },
       {
         dialog: 'EditWayfindingAppDialog',
         name: 'edit wayfinding app dialog',

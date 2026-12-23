@@ -119,6 +119,7 @@ const status: DeliveryStatusView = {
   summary: 'unpaired',
   parked: false,
   parkedFrom: null,
+  playerSoftware: null,
   asOf: AT,
 };
 

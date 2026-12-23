@@ -12,8 +12,10 @@ import {
   library,
   limits,
   planLayout,
+  planSchedule,
   playback,
   route,
+  WEEKDAYS,
   type FixturePlaylist,
 } from './fixtures.test-support.ts';
 import { validatePlaylist } from './playlist.ts';
@@ -131,6 +133,7 @@ describe('a draft with a map', () => {
     ['facingDegrees', { facingDegrees: 270 }],
     ['categories', { categories: ['food'] }],
     ['categories', { categories: ['services', 'food'] }],
+    ['touch', { touch: { idleSeconds: 60, panelDiagonalMm: null, panelLowerEdgeMm: null } }],
     ['code', { code: null }],
     ['code', { code: `https://map.example.com/#t=${'B'.repeat(43)}` }],
   ])('offers a push when its %s changed', (field, change) => {
@@ -142,6 +145,38 @@ describe('a draft with a map', () => {
       index: 1,
       field,
     });
+  });
+
+  it('carries the touch object into the manifest, and writes no key for a map without one', () => {
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    const written = buildManifest(draftWith([image], { ...MAP, touch }), identity).assets[1];
+    expect(written).toEqual({ ...MAP, touch });
+    const without = buildManifest(draftWith([image]), identity).assets[1] ?? {};
+    // The same keys in the same order as before the object existed, so the same bytes.
+    expect(Object.keys(without)).toEqual([
+      'kind',
+      'appId',
+      'durationMs',
+      'map',
+      'hereRef',
+      'facingDegrees',
+      'categories',
+      'code',
+    ]);
+  });
+
+  it('offers a push when touch was switched off, or one of its three facts changed', () => {
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    const pushed = buildManifest(draftWith([image], { ...MAP, touch }), identity);
+    const difference = (map: ResolvedWayfindingItem) =>
+      firstDraftManifestDifference(draftWith([image], map), pushed);
+    expect(difference({ ...MAP, touch: { ...touch } })).toBeNull();
+    const changed = { kind: 'item', index: 1, field: 'touch' };
+    expect(difference(MAP)).toEqual(changed);
+    expect(difference({ ...MAP, touch: { ...touch, idleSeconds: 90 } })).toEqual(changed);
+    expect(difference({ ...MAP, touch: { ...touch, panelDiagonalMm: null } })).toEqual(changed);
+    expect(difference({ ...MAP, touch: { ...touch, panelLowerEdgeMm: 850 } })).toEqual(changed);
+    expect(difference({ ...MAP, touch: { ...touch, panelLowerEdgeMm: null } })).toEqual(changed);
   });
 
   it('offers a push when a map took the place of another kind of item, and the other way', () => {
@@ -215,6 +250,13 @@ describe('a Wayfinding app in a playlist', () => {
     expect(buildManifest(planned.draft, identity).assets[1]).toEqual({ ...MAP, appId: APP_ID });
   });
 
+  it('is pushed with the touch object its row resolved to', () => {
+    const touch = { idleSeconds: 45, panelDiagonalMm: null, panelLowerEdgeMm: 850 };
+    const planned = planWith([mapItem], withApp(mapApp({ ok: true, ...RESOLVED, touch })));
+    if (!planned.ok) throw new Error(planned.issues.map((issue) => issue.message).join('; '));
+    expect(planned.draft.items[0]).toEqual({ ...MAP, appId: APP_ID, touch });
+  });
+
   it.each([
     ['not_enabled', 'wayfinding_not_enabled', 'wayfinding is not switched on'],
     ['map_unavailable', 'wayfinding_map_unavailable', 'deleted or has nothing published'],
@@ -262,5 +304,91 @@ describe('a Wayfinding app in a playlist', () => {
     expect(two.issues).toMatchObject([
       { index: null, code: 'wayfinding_in_two_zones', path: 'zones[1].playlist' },
     ]);
+  });
+});
+
+describe('a map with touch on and a web page in one publication', () => {
+  const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+  const on = withApp(mapApp({ ok: true, ...RESOLVED, touch }));
+  const off = withApp(mapApp());
+  const playlist = (...items: DraftItem[]): FixturePlaylist => ({ name: 'Foyer', items });
+  const MESSAGE =
+    'A map that visitors can touch cannot be sent to a screen together with a web page. Remove every web page, or switch touch off in the Wayfinding app.';
+
+  // Where the two can meet: one playlist, two of a schedule, two zones of a layout.
+  const zones = bandZones(20, ID.listDefault, ID.listBand);
+  const lunch = {
+    defaultPlaylistId: ID.listDefault,
+    events: [{ playlistId: ID.listLunch, days: WEEKDAYS, start: '11:30', end: '14:00' }],
+  };
+  const plans = (first: DraftItem, second: DraftItem, appsById: Map<string, AppRecord>) => {
+    const options = { appsById, webPagesEnabled: true };
+    return {
+      playlist: planSchedule(
+        { [ID.listDefault]: playlist(first, image, second) },
+        { defaultPlaylistId: ID.listDefault, events: [] },
+        options,
+      ),
+      schedule: planSchedule(
+        { [ID.listDefault]: playlist(first), [ID.listLunch]: playlist(image, second) },
+        lunch,
+        options,
+      ),
+      layout: planLayout(
+        { [ID.listDefault]: playlist(first), [ID.listBand]: playlist(image, second) },
+        zones,
+        options,
+      ),
+    };
+  };
+
+  it('[B29.6] is refused in a playlist, a schedule and a layout, whichever comes first, in one sentence', () => {
+    for (const [first, second] of [
+      [mapItem, web],
+      [web, mapItem],
+    ] as const) {
+      const refused = plans(first, second, on);
+      const issue = { index: null, code: 'wayfinding_touch_with_web' };
+      expect(refused.playlist).toEqual({
+        ok: false,
+        issues: [
+          {
+            ...issue,
+            path: 'default.playlist',
+            message: `In playlist "Foyer": ${MESSAGE}`,
+          },
+        ],
+      });
+      expect(refused.schedule).toEqual({
+        ok: false,
+        issues: [{ ...issue, path: 'schedule', message: MESSAGE }],
+      });
+      expect(refused.layout).toEqual({
+        ok: false,
+        issues: [{ ...issue, path: 'layout', message: MESSAGE }],
+      });
+    }
+  });
+
+  it('[B29.6] is refused when it is pushed as a playlist of its own', () => {
+    const planned = planPublication({
+      display: display(),
+      items: [mapItem, web],
+      mediaById: library(),
+      appsById: on,
+      limits,
+      playback,
+      route: route(),
+      webPagesEnabled: true,
+    });
+    expect(planned).toEqual({
+      ok: false,
+      issues: [{ index: null, code: 'wayfinding_touch_with_web', message: MESSAGE }],
+    });
+  });
+
+  it('is no matter with touch off, and a touch map plays beside anything that is no web page', () => {
+    for (const planned of Object.values(plans(mapItem, web, off))) expect(planned.ok).toBe(true);
+    for (const planned of Object.values(plans(mapItem, clock, on))) expect(planned.ok).toBe(true);
   });
 });

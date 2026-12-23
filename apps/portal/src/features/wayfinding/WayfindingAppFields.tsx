@@ -15,12 +15,19 @@ import {
   CATEGORY_LABELS,
   chooseMapDraft,
   FACING_POINTS,
+  IDLE_HINT,
+  LOWER_EDGE_HINT,
   NO_PUBLISHED_MAPS,
+  PANEL_HINT,
   publishedMaps,
   SCREENS_KEEP_NOTE,
   screenDescription,
   type ScreenWords,
   toggleCategory,
+  TOUCH_HINT,
+  TOUCH_LIMITS,
+  TOUCH_WITHOUT_LINK,
+  touchSizeNote,
   type AppErrors,
   type WayfindingAppDraft,
 } from '../../lib/wayfindingApps.ts';
@@ -81,8 +88,8 @@ function pointValue(text: string): string {
 /**
  * The fields of a Wayfinding app, shared by the add and edit dialogs (CMS-117, step 3.4): a name,
  * one of the published maps, then, once the map is chosen, the place the screen stands at, the
- * direction its viewer faces, the directory's categories, the link whose code it shows, and a
- * preview with its words. The API judges the map, the place and the link together at every
+ * direction its viewer faces, the directory's categories, the link whose code it shows, whether
+ * visitors may use it by touch (CMS-118), and a preview with its words. The API judges the map, the place and the link together at every
  * save: what it refuses is shown at the field it names, in its own sentence.
  */
 export function WayfindingAppFields({
@@ -216,7 +223,8 @@ interface ChosenMapProps {
 /**
  * Everything that depends on the chosen map: its public places and links, read when the map is
  * chosen (mounted under a key of the map and its published version, so another map starts from
- * loading), the place, the direction, the categories, the link, and the preview with its words.
+ * loading), the place, the direction, the categories, the link, touch, and the preview with its
+ * words.
  */
 function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMapProps) {
   const part = usePublicPart(map.id, versionId);
@@ -433,6 +441,8 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
         </Field>
       </div>
 
+      <TouchFields draft={draft} errors={errors} locked={locked} onChange={onChange} />
+
       <section className="tx-wf-app-preview" aria-labelledby="wayfinding-app-preview-title">
         <h3 id="wayfinding-app-preview-title" className="tx-wf-app-preview__title">
           Preview
@@ -492,5 +502,124 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
         </p>
       </section>
     </>
+  );
+}
+
+/**
+ * Whether visitors may use the map by touch (docs/wayfinding-kiosk-design.md section 12.1). What
+ * was typed stays in the form while touch is off, and is sent only with it on.
+ */
+function TouchFields({
+  draft,
+  errors,
+  locked,
+  onChange,
+}: Pick<ChosenMapProps, 'draft' | 'errors' | 'locked' | 'onChange'>) {
+  const sizeNote = touchSizeNote(draft.panelText);
+  return (
+    <div data-testid="wayfinding-app-touch-field">
+      <FieldGroup legend="Touch" error={errors.touch} className="tx-wf-app-touch">
+        <Checkbox
+          checked={draft.touch}
+          disabled={locked}
+          aria-invalid={errors.touch === undefined ? undefined : true}
+          label="Visitors can use this map by touch"
+          hint={TOUCH_HINT}
+          data-testid="wayfinding-app-touch"
+          onChange={(touch) => {
+            onChange({ ...draft, touch });
+          }}
+        />
+        {draft.touch && (
+          <div className="tx-stack" data-testid="wayfinding-app-touch-settings">
+            <Banner tone="info" title="What touch needs, and what it does not do">
+              <ul className="tx-wf-app-touch__limits" data-testid="wayfinding-app-touch-limits">
+                {TOUCH_LIMITS.map((limit) => (
+                  <li key={limit}>{limit}</li>
+                ))}
+              </ul>
+            </Banner>
+            {draft.linkId === '' && (
+              <div data-testid="wayfinding-app-touch-no-link">
+                <Banner tone="warn" live="polite">
+                  {TOUCH_WITHOUT_LINK}
+                </Banner>
+              </div>
+            )}
+            <Field
+              label="Size of the panel"
+              error={errors['touch.panelDiagonalMm']}
+              hint={PANEL_HINT}
+              required
+            >
+              {(control) => (
+                <TextInput
+                  {...control}
+                  numeric
+                  inputMode="decimal"
+                  suffix="inches"
+                  width="sm"
+                  value={draft.panelText}
+                  autoComplete="off"
+                  readOnly={locked}
+                  data-testid="wayfinding-app-panel"
+                  onChange={(event) => {
+                    onChange({ ...draft, panelText: event.target.value });
+                  }}
+                />
+              )}
+            </Field>
+            {sizeNote !== null && (
+              <div data-testid="wayfinding-app-panel-note">
+                <Banner tone="warn" live="polite">
+                  {sizeNote}
+                </Banner>
+              </div>
+            )}
+            <Field
+              label="Height of the panel’s lower edge"
+              optional
+              error={errors['touch.panelLowerEdgeMm']}
+              hint={LOWER_EDGE_HINT}
+            >
+              {(control) => (
+                <TextInput
+                  {...control}
+                  numeric
+                  inputMode="numeric"
+                  suffix="mm"
+                  width="sm"
+                  value={draft.lowerEdgeText}
+                  autoComplete="off"
+                  readOnly={locked}
+                  data-testid="wayfinding-app-lower-edge"
+                  onChange={(event) => {
+                    onChange({ ...draft, lowerEdgeText: event.target.value });
+                  }}
+                />
+              )}
+            </Field>
+            <Field label="Idle time" error={errors['touch.idleSeconds']} hint={IDLE_HINT} required>
+              {(control) => (
+                <TextInput
+                  {...control}
+                  numeric
+                  inputMode="numeric"
+                  suffix="seconds"
+                  width="sm"
+                  value={draft.idleText}
+                  autoComplete="off"
+                  readOnly={locked}
+                  data-testid="wayfinding-app-idle"
+                  onChange={(event) => {
+                    onChange({ ...draft, idleText: event.target.value });
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+        )}
+      </FieldGroup>
+    </div>
   );
 }

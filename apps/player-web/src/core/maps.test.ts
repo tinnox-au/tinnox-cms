@@ -59,6 +59,36 @@ describe('MapScreens', () => {
     expect(store.reads).toBe(1);
   });
 
+  it('shows the same screen for a map that takes touch: this player reads the object and ignores it', async () => {
+    const screens = new MapScreens(store);
+    const item = makeWayfindingItem(yard.map);
+    const resting = await screens.screenFor(item);
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    expect(await screens.screenFor({ ...item, touch })).toBe(resting);
+    // And when it is the first to be worked out.
+    expect(await new MapScreens(store).screenFor({ ...item, touch })).toEqual(resting);
+  });
+
+  it('makes a map ready for touch once, for its idle time, with the same resting view', async () => {
+    const screens = new MapScreens(store);
+    const item = makeWayfindingItem(yard.map);
+    const resting = await screens.screenFor(item);
+    const kiosk = await screens.kioskFor(item, 60);
+    expect(kiosk.ok && { ok: true, view: kiosk.kiosk.screen }).toEqual(resting);
+    expect(await screens.kioskFor({ ...item, appId: crypto.randomUUID() }, 60)).toBe(kiosk);
+    expect(store.reads).toBe(2);
+    expect(await screens.kioskFor(item, 90)).not.toBe(kiosk);
+  });
+
+  it('gives no kiosk for a map that cannot be read, and asks again at the next turn', async () => {
+    store.blobs.clear();
+    const screens = new MapScreens(store);
+    const item = makeWayfindingItem(yard.map);
+    expect(await screens.kioskFor(item, 60)).toEqual({ ok: false, reason: 'failed' });
+    keep(store, yard);
+    expect((await screens.kioskFor(item, 60)).ok).toBe(true);
+  });
+
   it('prepares again for other settings of the same map', async () => {
     const screens = new MapScreens(store);
     const north = await screens.screenFor(makeWayfindingItem(yard.map));

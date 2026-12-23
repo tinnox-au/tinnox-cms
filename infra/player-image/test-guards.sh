@@ -22,7 +22,8 @@
 #      copy without a fault must pass, each fault must make a guard fail, and each line named
 #      EXPECT-PASS must pass. A fault whose plant no longer applies shows as MISSED. A fault named
 #      `oom: ...` must be refused with a message that names OOMPolicy (the kiosk units' check),
-#      since other guards also refuse some of the files it plants.
+#      since other guards also refuse some of the files it plants; `G1: ...` to
+#      `G4: ...` (the lockdown checks of docs/wayfinding-kiosk-design.md 13.4) likewise by theirs.
 #
 # The field image must be one built from trust files with a plain root, as `ci.sh check` builds
 # it. Prints one line per check and a summary naming the
@@ -442,6 +443,18 @@ features: web-window-1 listed without the firewall's chain for its user|sed -i -
 features: web-window-1 listed without the supervisor's settings|rm $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
 EXPECT-PASS: window mode alone (web_frame off: no https on the allowlist, no web-frame-1)|echo 'export IGconf_tinnox_web_frame=n' > /w/env && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["URLAllowlist"].remove("https://*"); f = open(sys.argv[1], "w"); json.dump(p, f, indent=2); f.write("\n")' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && printf 'fetcher-1\nweb-window-1\n' > $fs/opt/tinnox/image-features
 EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display $fs/usr/libexec/tinnox/web-memory $fs/usr/lib/tmpfiles.d/tinnox-web.conf && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
+# A touch kiosk's image (CMS-118, README.md section 21; G4 of docs/wayfinding-kiosk-design.md 13.4).
+# touch_image makes the field image one, as TINNOX_TOUCH=on builds it.
+EXPECT-PASS: a touch image (no web pages; touch-1 not listed)|touch_image
+G4: touch-1 listed by an ordinary image|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\nweb-frame-1\nweb-window-1\n' > $f; done
+G4: touch-1 listed by a touch image that is not the bench's|touch_image && for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\n' > $f; done
+G4: the bench's switch on the field build|touch_image && echo 'export IGconf_tinnox_touch_bench=y' >> /w/env && for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ntouch-1\n' > $f; done
+G4: the bench's switch without touch|printf 'export IGconf_tinnox_%s\n' variant=test touch_bench=y >> /w/env
+G4: a touch image that takes key presses|touch_image && echo 'export IGconf_tinnox_kiosk_keys=y' >> /w/env
+G4: a touch image with the web window|touch_image && echo 'export IGconf_tinnox_web_window=y' >> /w/env
+G4: a touch image with web pages in frames|touch_image && echo 'export IGconf_tinnox_web_frame=y' >> /w/env
+G4: a touch image without the address allowlist|touch_image && echo 'export IGconf_tinnox_url_allowlist=n' >> /w/env
+G2: a touch image with https on its allowlist|touch_image && sed -i 's|"data:\*"|&, "https://*"|' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -q '"https://\*"' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
 # The player's page may frame https addresses and nothing else (CMS-18, design 3.1): the release's
 # own records are made to agree with the changed page, so only the guard's reading of the page's
 # policy can tell
@@ -516,6 +529,61 @@ oom: a drop-in of the browser's in /etc/systemd/system.attached sets it back|mkd
 oom: /etc/systemd/system.attached a link to a folder with a drop-in that sets it back|mkdir -p $fs/usr/share/tinnox-oom/tinnox-compositor.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/usr/share/tinnox-oom/tinnox-compositor.service.d/90-oom.conf && ln -s /usr/share/tinnox-oom $fs/etc/systemd/system.attached
 oom: another name for the compositor's unit, with a drop-in that sets it back|ln -s /usr/lib/systemd/system/tinnox-compositor.service $fs/etc/systemd/system/kiosk-display.service && mkdir -p $fs/etc/systemd/system/kiosk-display.service.d && printf '[Service]\nOOMPolicy=stop\n' > $fs/etc/systemd/system/kiosk-display.service.d/90-oom.conf
 oom: the browser's unit file a link to a copy|mv $fs/usr/lib/systemd/system/tinnox-browser.service $fs/usr/lib/systemd/system/tinnox-browser.service.copy && ln -s tinnox-browser.service.copy $fs/usr/lib/systemd/system/tinnox-browser.service
+# The kiosk browser's command line, flag by flag, and nothing beside it (G1 of
+# docs/wayfinding-kiosk-design.md 13.4; the flags with a line of their own above are the four of CMS-18)
+FAULTS
+  local flag key
+  # shellcheck disable=SC2016 # the faults' own $fs, expanded when one is planted
+  for flag in --ozone-platform=wayland --use-angle=gles --enable-gpu-rasterization --disable-pings --media-router=0 --disable-extensions \
+    --disable-background-networking --disable-component-update --kiosk --noerrdialogs --no-first-run --no-default-browser-check \
+    --password-store=basic --disable-session-crashed-bubble --hide-crash-restore-bubble --check-for-update-interval=31536000; do
+    printf 'G1: no %s|sed -i "/^  %s /d" $fs/usr/libexec/tinnox/kiosk-browser\n' "$flag" "$flag"
+  done
+  cat << 'FAULTS'
+G1: --kiosk in a comment only|sed -i 's/^  --kiosk \\$/  `: --kiosk` \\/' $fs/usr/libexec/tinnox/kiosk-browser && grep -q '`: --kiosk`' $fs/usr/libexec/tinnox/kiosk-browser
+G1: extensions back, by a later flag|sed -i 's/^  --noerrdialogs \\$/&\n  --enable-remote-extensions \\/' $fs/usr/libexec/tinnox/kiosk-browser && grep -q enable-remote-extensions $fs/usr/libexec/tinnox/kiosk-browser
+G1: a flag after the address|sed -i 's/^  "\$url"$/  "$url" --start-maximized/' $fs/usr/libexec/tinnox/kiosk-browser && grep -q start-maximized $fs/usr/libexec/tinnox/kiosk-browser
+G1: more than its one flag in $shm|sed -i 's/^  shm=--disable-dev-shm-usage$/  shm="--disable-dev-shm-usage --disable-web-security"/' $fs/usr/libexec/tinnox/kiosk-browser && grep -q disable-web-security $fs/usr/libexec/tinnox/kiosk-browser
+G1: another start of Chromium before the reviewed one|sed -i 's|^GOOGLE_API_KEY=no$|&\n[ ! -e /data/kiosk/open ] \|\| /usr/lib/chromium/chromium "$url"|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q /data/kiosk/open $fs/usr/libexec/tinnox/kiosk-browser
+G1: another start of Chromium, by its bare name|sed -i 's|^GOOGLE_API_KEY=no$|&\n[ ! -e /data/kiosk/open ] \|\| chromium "$url"|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q /data/kiosk/open $fs/usr/libexec/tinnox/kiosk-browser
+G1: a flag in the address's place|sed -i 's|^exec /usr/lib/chromium|url=--disable-web-security\n&|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q '^url=--disable-web' $fs/usr/libexec/tinnox/kiosk-browser
+G1: the browser's unit starts Chromium itself|sed -i 's|^ExecStart=.*|ExecStart=/usr/lib/chromium/chromium http://127.0.0.1:7421/|' $fs/usr/lib/systemd/system/tinnox-browser.service
+G1: a drop-in of the browser's starts something else|printf '[Service]\nExecStart=\nExecStart=/usr/bin/chromium http://127.0.0.1:7421/\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-start.conf
+G1: a drop-in puts another policy directory over the browser's|printf '[Service]\nBindReadOnlyPaths=/usr/share/tinnox/web/policy:/etc/chromium/policies/managed\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-policy.conf
+# The managed policy: exactly the listed keys at their values, and no other file (G2)
+FAULTS
+  # shellcheck disable=SC2016 # as above
+  for key in TranslateEnabled PasswordManagerEnabled AutofillAddressEnabled AutofillCreditCardEnabled BrowserSignin SyncDisabled \
+    MetricsReportingEnabled DefaultBrowserSettingEnabled PromotionalTabsEnabled SpellcheckEnabled DefaultNotificationsSetting DefaultGeolocationSetting; do
+    printf 'G2: no %s|sed -i "/%s/d" $fs/etc/chromium/policies/managed/tinnox-kiosk.json\n' "$key" "$key"
+  done
+  cat << 'FAULTS'
+G1: a drop-in hides the policy from the browser|printf '[Service]\nInaccessiblePaths=/etc/chromium/policies\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-policy.conf
+G1: a drop-in hides the policy from the browser, by the old name|printf '[Service]\nInaccessibleDirectories=/etc/chromium/policies\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/90-policy.conf
+G2: notifications ask|sed -i 's/"DefaultNotificationsSetting": 2/"DefaultNotificationsSetting": 3/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+G2: sync allowed|sed -i 's/"SyncDisabled": true/"SyncDisabled": false/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+G2: a value of another type|sed -i 's/"BrowserSignin": 0/"BrowserSignin": false/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+G2: a key nobody reviewed|sed -i 's/^  "RemoteDebuggingAllowed": false,$/&\n  "ExtensionInstallForcelist": ["x"],/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -q Forcelist $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+G2: a key nobody reviewed, in another managed file|echo '{"HomepageLocation": "https://example.com"}' > $fs/etc/chromium/policies/managed/zz.json
+G2: a key nobody reviewed, in a recommended file|mkdir -p $fs/etc/chromium/policies/recommended && echo '{"RestoreOnStartup": 1}' > $fs/etc/chromium/policies/recommended/zz.json
+G2: a recommended folder that is a link|mkdir $fs/etc/chromium/more && echo '{"RestoreOnStartup": 1}' > $fs/etc/chromium/more/zz.json && ln -s ../more $fs/etc/chromium/policies/recommended
+G2: the managed folder is a link|mv $fs/etc/chromium/policies/managed $fs/etc/chromium/more && ln -s ../more $fs/etc/chromium/policies/managed
+G2: the policy file is a link|mv $fs/etc/chromium/policies/managed/tinnox-kiosk.json $fs/etc/chromium/ && ln -s ../../tinnox-kiosk.json $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+G2: the policies folder is a link|mv $fs/etc/chromium/policies $fs/etc/chromium/more && ln -s more $fs/etc/chromium/policies
+G2: one more site on the allowlist|sed -i 's|"data:\*"|&, "http://example.com"|' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -q example.com $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+# The compositor: its files exactly, and the unit that starts it with them (G3)
+G3: no key binding, so labwc loads its own|sed -i '/^  <keyboard>$/,/^  <\/keyboard>$/d' $fs/usr/share/tinnox/labwc/rc.xml && ! grep -q keybind $fs/usr/share/tinnox/labwc/rc.xml
+G3: no mouse binding, so labwc loads its own|sed -i '/^  <mouse>$/,/^  <\/mouse>$/d' $fs/usr/share/tinnox/labwc/rc.xml && ! grep -q mousebind $fs/usr/share/tinnox/labwc/rc.xml
+G3: the default bindings asked for|sed -i 's|^  <mouse>$|&\n    <default />|' $fs/usr/share/tinnox/labwc/rc.xml && grep -q '<default />' $fs/usr/share/tinnox/labwc/rc.xml
+G3: the root menu on a right click|sed -i '/<mousebind/,/<\/mousebind>/s|<action name="None" />|<action name="ShowMenu" menu="root-menu" />|' $fs/usr/share/tinnox/labwc/rc.xml && grep -q ShowMenu $fs/usr/share/tinnox/labwc/rc.xml
+G3: a touch element|sed -i 's|^  <windowRules>$|  <touch deviceName="" mapToOutput="HDMI-A-1" mouseEmulation="yes" />\n&|' $fs/usr/share/tinnox/labwc/rc.xml && grep -q mouseEmulation $fs/usr/share/tinnox/labwc/rc.xml
+G3: a libinput element for touch devices|sed -i 's|^  <windowRules>$|  <libinput><device category="touch"><tap>yes</tap></device></libinput>\n&|' $fs/usr/share/tinnox/labwc/rc.xml && grep -q libinput $fs/usr/share/tinnox/labwc/rc.xml
+G3: rc.xml not XML|echo '<' >> $fs/usr/share/tinnox/labwc/rc.xml
+G3: a file labwc runs at its start|echo 'foot &' > $fs/usr/share/tinnox/labwc/autostart
+G3: a menu file|echo '<openbox_menu/>' > $fs/usr/share/tinnox/labwc/menu.xml
+G3: one more line in its environment|echo 'LABWC_FALLBACK_OUTPUT=NOOP-fallback' >> $fs/usr/share/tinnox/labwc/environment
+G3: the unit starts labwc with its own defaults|sed -i 's|^ExecStart=.*|ExecStart=/usr/bin/labwc|' $fs/usr/lib/systemd/system/tinnox-compositor.service
+G3: a drop-in starts labwc with another directory|printf '[Service]\nExecStart=\nExecStart=/usr/bin/labwc --config-dir /data/kiosk/labwc\n' > $fs/usr/lib/systemd/system/tinnox-compositor.service.d/90-start.conf
 # The device setup
 setup: a reader that takes UTC|sed -i 's|^      if \[\[ \${timezone,,} =~ .*|      if false \&\& [[ x =~ x ]] \&\& false \|\||; s|^         cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC .*|         false; then|' $fs/usr/libexec/tinnox/device-setup
 setup: a reader that takes UTC under another name|sed -i 's|cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC \|\| cmp -s "\$zone" /usr/share/zoneinfo/Etc/GMT|false|; s#(utc|uct|universal|zulu|gmt|gmt\[+-\]?0|greenwich)#(utc)#' $fs/usr/libexec/tinnox/device-setup
@@ -590,6 +658,16 @@ in_container() {
       find "$fs/opt/tinnox/factory" -type f -exec chmod 0644 {} + &&
       sed -i "s|^release: .*|$line|" "$fs/opt/tinnox/BUILD-INFO" "$app/factory.BUILD-INFO" &&
       grep -qxF "$line" "$fs/opt/tinnox/BUILD-INFO"
+  }
+  # For a fault: the field image made a touch kiosk's, as TINNOX_TOUCH=on builds it: what the two
+  # EXPECT-PASS lines for the web switches do, together, with the switches they leave.
+  touch_image() {
+    local part
+    for part in 'no web window' 'window mode alone'; do
+      eval "$(faults | sed -n "s/^EXPECT-PASS: $part [^|]*|//p")" || return 1
+    done
+    printf 'fetcher-1\n' > "$fs/opt/tinnox/image-features"
+    printf 'export IGconf_tinnox_%s\n' web_window=n web_frame=n touch=y > /w/env
   }
   # For a fault: the factory release's page made to frame something else than https, in the image
   # and the app directory, with the release's own records made to agree (the page's hash in the
@@ -673,6 +751,12 @@ EOF
       if [[ $name == oom:* && $refusal != *OOMPolicy* ]]; then
         echo "REFUSED FOR ANOTHER REASON: $name: $(printf '%s' "$refusal" | cut -c1-220)"
         bad=$((bad + 1))
+      # A G1:, G2:, G3: or G4: fault by the lockdown check of that name, for the same reason.
+      elif { [[ $name == G4:* && $refusal != *touch* ]] ||
+        [[ $name == G1:* && $refusal != *kiosk-browser* && $refusal != *tinnox-browser.service* ]] ||
+        [[ $name == G2:* && $refusal != *"Chromium's policy"* ]] || [[ $name == G3:* && $refusal != *labwc* && $refusal != *tinnox-compositor.service* ]]; }; then
+        echo "REFUSED FOR ANOTHER REASON: $name: $(printf '%s' "$refusal" | cut -c1-220)"
+        bad=$((bad + 1))
       else
         echo "caught: $name: $(printf '%s' "$refusal" | cut -c1-220)"
         caught=$((caught + 1))
@@ -747,7 +831,7 @@ refuses() { # name, a text the output must hold, then the command with its envir
   local name=$1 want=$2 out rc=0
   shift 2
   out=$(env -u TINNOX_FILE_HOST -u TINNOX_FACTORY_SEQUENCE -u TINNOX_TRUST_DIR -u TINNOX_TRUST_DEVELOPMENT_ROOT \
-    -u TINNOX_SSH_PUBKEY -u TINNOX_RELEASE_TAG -u TINNOX_RELEASE_PUBKEY -u TINNOX_HOSTNAME -u TINNOX_WIFI_SAE TINNOX_WIFI_FILE=none \
+    -u TINNOX_SSH_PUBKEY -u TINNOX_RELEASE_TAG -u TINNOX_RELEASE_PUBKEY -u TINNOX_HOSTNAME -u TINNOX_WIFI_SAE -u TINNOX_TOUCH TINNOX_WIFI_FILE=none \
     PATH="$inputs/bin:$PATH" "$@" 2>&1) || rc=$?
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 97 ] && printf '%s\n' "$out" | grep -qF -- "$want"; then
     echo "refused: $name"
@@ -776,6 +860,9 @@ refuses "build.sh: WPA3 kept on a field build" 'TINNOX_WIFI_SAE must be off or o
   TINNOX_WIFI_SAE=on "$here/build.sh" field
 refuses "build.sh: TINNOX_WIFI_SAE neither off nor on" 'TINNOX_WIFI_SAE must be off or on' \
   TINNOX_WIFI_SAE=yes "$here/build.sh" field
+refuses "build.sh: the bench's touch on a field build" 'TINNOX_TOUCH must be off, on or bench, and bench only for the test build' \
+  TINNOX_TOUCH=bench "$here/build.sh" field
+refuses "build.sh: TINNOX_TOUCH none of its values" 'TINNOX_TOUCH must be off, on or bench' TINNOX_TOUCH=y "$here/build.sh" test
 refuses "ci.sh release: no file host" 'TINNOX_FILE_HOST must name' "$here/ci.sh" release
 refuses "ci.sh release: an http file host" 'must be an https address' TINNOX_FILE_HOST=http://files.example.com "$here/ci.sh" release
 refuses "ci.sh release: the placeholder host" 'which is never resolved' TINNOX_FILE_HOST=https://player-releases.invalid "$here/ci.sh" release
