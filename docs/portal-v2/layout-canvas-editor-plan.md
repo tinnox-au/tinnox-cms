@@ -263,10 +263,10 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
 - **History belongs to the stored version.**
   - It is kept across the person's own save (`onSaved`, `LayoutEditor.tsx:130`).
-  - It is emptied when a re-read or "Load the current version" brings in another version, that is, when `saved.updatedAt` changes for another reason.
+  - It is emptied when a re-read or "Load the current version" brings in another version, that is, when `saved.updatedAt` changes for another reason. Confirming "Load the current version" empties it at once, also when the page already holds that version: the steps lead back to the draft that is given up.
   - A re-read that finds the same version keeps it. `laterOf` returns a new object when `updatedAt` is equal (`apps/portal/src/hooks/useReread.ts:42-44`), so history is keyed on `updatedAt`, not on object identity.
 - An Undo after a save makes the draft dirty. The next save names the version saved last (`apps/portal/src/hooks/useDraftSave.ts:365-378`), so `expectedUpdatedAt` still refuses a stale write.
-- Undo and Redo do nothing while a drag is active.
+- Undo and Redo do nothing while a drag is active, and neither does Save or any other edit: the drag writes the zones from its press.
 - Each is announced, for example "Undone: band resized."
 - A Viewer does not get them; they are not rendered.
 
@@ -332,6 +332,7 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 ### 5.2 Canvas pixels to basis points
 
 - At pointer-down, measure the content box once with `getBoundingClientRect` on `layout-preview-content` (`CanvasFrame.tsx:72`). Call its size W by H CSS px.
+- The offset is where the pointer is on the content box, less where it was at the press. So a page that scrolls during a drag keeps the edge under the pointer.
 - A pointer offset of dx by dy px is `Math.round(dx × 10000 / W)` by `Math.round(dy × 10000 / H)` bp. The two axes are separate, as `zoneRect` scales them (`packages/domain/src/geometry.ts:68-74`).
 - Every move is computed from the boxes at pointer-down plus the whole offset. It is never added up step by step. So rounding does not drift, and a fast drag cannot jump over a neighbour.
 - Only whole numbers reach the draft.
@@ -415,6 +416,10 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/LayoutPreview.tsx` | changed | 1, 2, 4 | It takes the shape, its options and the per-zone boxes as props, draws the zones that read, and gets a neutral empty text (1). In edit mode: selection, the drag hook, the handle overlay, the hatch and overlap marks, the hint (2). Default shape and screen warnings (4). The SH-36 comment stays word for word. |
 | `apps/portal/src/features/layouts/LayoutZoneFields.tsx` | changed | 1, 2 | Four edge Steppers, the size line and the actions `Menu` (1). "Selected" and selection on focus (2). |
 | `apps/portal/src/features/layouts/LayoutEditor.tsx` | changed | 1, 2 | The shape state and displays read lifted from the preview; `editLayout`; history; Undo and Redo; the announcer; the main-zone fact line; the custom note removed; doc comment updated (1). Selection (2). |
+| `apps/portal/src/features/layouts/useLayoutEdits.ts` | new | CMS-161 | Split from `LayoutEditor.tsx`: every change of the draft with its history, messages, selection, focus and announcement. It uses `useZoneDrag`. |
+| `apps/portal/src/features/layouts/useLayoutShape.ts` | new | CMS-161 | Split from `LayoutEditor.tsx`: the displays read, the chosen shape and the least zone size |
+| `apps/portal/src/features/layouts/LayoutZoneActions.tsx`, `LayoutZoneNotices.tsx`, `LayoutSizeWarnings.tsx` | new | CMS-161 | Split from `LayoutEditor.tsx`: a zone's menu; what the chosen playlists mean together; the zones under 16 px |
+| `apps/portal/src/features/layouts/StepperField.tsx` | new | CMS-161 | One per cent field: its Stepper, and when a visit to it ends |
 | `apps/portal/src/features/layouts/layouts.css` | changed | 1, 2 | The edge-field grid (1). The selected outline, handle overlay, hatch, `touch-action` on handles, `user-select` during a drag (2). Existing tokens only; geometry through `cssVars`. |
 | `apps/portal/src/ui/Stepper.tsx` | changed | 1 | Honour a passed `inputMode` (`:83`). One line. |
 | `apps/portal/src/ui/icons.ts` | changed | 1, 3 | Split, main and remove icons from lucide, and `Redo2` (1); a fill icon (3) |
@@ -580,7 +585,7 @@ Behaviour that changes in `lib/layouts.ts`:
 ### 6.3 State
 
 - **The draft** (`useDraftSave`, saved): `LayoutDraft { name, description, bandPercent, zones }`. Geometry lives only in `zones`, as text.
-- **Page state in `LayoutEditor`** (never saved):
+- **Page state** (never saved), since CMS-161 in `useLayoutEdits` and, for `shapeValue` and `displays`, `useLayoutShape`:
   - `errors` (exists, `LayoutEditor.tsx:107`);
   - `shapeValue: string | null`, lifted from `LayoutPreview.tsx:37` (null means automatic from slice 4; Landscape before that);
   - `displays`: the `useLoad(loadDisplays)` lifted from `LayoutPreview.tsx:12`, `:38`;
@@ -592,7 +597,7 @@ Behaviour that changes in `lib/layouts.ts`:
 
 ### 6.4 From input to draft
 
-Every write goes through one function in `LayoutEditor`:
+Every write goes through one function in `LayoutEditor` (since CMS-161 `edit` in `useLayoutEdits`; a drag, Undo, Redo and leaving a field call `form.edit` themselves):
 
 ```ts
 const editLayout = (next: LayoutDraft, label: string, group: string | null, record = true): boolean => {
