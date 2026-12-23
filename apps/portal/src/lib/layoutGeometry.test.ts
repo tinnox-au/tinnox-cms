@@ -142,6 +142,25 @@ describe('mergeTargets and merged', () => {
     expect(mergeTargets(shape, 0)).toBeNull();
     expect(merged(shape, 0)).toEqual(shape.slice(1));
   });
+
+  it('two neighbours that overlap each other still cover the side, in either order', () => {
+    const wide = { x: 0, y: 0, width: 5000, height: 10_000 };
+    const typed = { x: 2000, y: 0, width: 3000, height: 5000 };
+    const gone = { x: 5000, y: 0, width: 5000, height: 10_000 };
+    const both = { side: 'left', zones: [0, 1] };
+    expect(mergeTargets([wide, typed, gone], 2)).toEqual(both);
+    expect(mergeTargets([typed, wide, gone], 2)).toEqual(both);
+  });
+
+  it('a zone typed over the removed one leaves a gap, so no neighbour grows over it', () => {
+    const shape = [
+      { x: 0, y: 0, width: 5000, height: 10_000 },
+      { x: 5000, y: 0, width: 2500, height: 10_000 },
+      { x: 5000, y: 0, width: 5000, height: 10_000 },
+    ];
+    expect(mergeTargets(shape, 1)).toBeNull();
+    expect(merged(shape, 1)).toEqual([shape[0], shape[2]]);
+  });
 });
 
 describe('overlapsOf', () => {
@@ -394,6 +413,62 @@ describe('joinedEdges', () => {
     expect(dragged(hairline, 1, 'n', 0, 30, DRAG)).toEqual(PRESET);
   });
 
+  it('a typed hairline overlap joins like a hairline gap, and the drag closes it', () => {
+    const typed = [
+      { x: 0, y: 0, width: 10_000, height: 8010 },
+      { x: 0, y: 8000, width: 10_000, height: 2000 },
+    ];
+    const at7000 = [
+      { x: 0, y: 0, width: 10_000, height: 7000 },
+      { x: 0, y: 7000, width: 10_000, height: 3000 },
+    ];
+    expect(dragged(typed, 0, 's', 0, -1000, DRAG)).toEqual(at7000);
+    expect(dragged(typed, 1, 'n', 0, -1000, DRAG)).toEqual(at7000);
+  });
+
+  it('a thin band the main zone was typed over joins by its facing edge, not the border one', () => {
+    const typed = [
+      { x: 0, y: 0, width: 10_000, height: 9920 },
+      { x: 0, y: 9800, width: 10_000, height: 200 },
+    ];
+    expect(dragged(typed, 0, 's', 0, -3000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 10_000, height: 6900 },
+      { x: 0, y: 6900, width: 10_000, height: 3100 },
+    ]);
+  });
+
+  it('three edges near one line join from each of its handles', () => {
+    const shape = [
+      { x: 0, y: 0, width: 5000, height: 8000 },
+      { x: 5000, y: 0, width: 5000, height: 7990 },
+      { x: 0, y: 8000, width: 10_000, height: 2000 },
+    ];
+    for (const [index, handle] of [
+      [0, 's'],
+      [1, 's'],
+      [2, 'n'],
+    ] as const) {
+      expect(dragged(shape, index, handle, 0, -1000, DRAG), `${index} ${handle}`).toEqual([
+        { x: 0, y: 0, width: 5000, height: 7000 },
+        { x: 5000, y: 0, width: 5000, height: 7000 },
+        { x: 0, y: 7000, width: 10_000, height: 3000 },
+      ]);
+    }
+  });
+
+  it('touching edges join also where a third zone was typed over their line', () => {
+    const typed = [
+      { x: 0, y: 0, width: 10_000, height: 8500 },
+      { x: 0, y: 8500, width: 10_000, height: 1500 },
+      { x: 4000, y: 8000, width: 2000, height: 1000 },
+    ];
+    expect(dragged(typed, 1, 'n', 0, 500, DRAG)).toEqual([
+      { x: 0, y: 0, width: 10_000, height: 9000 },
+      { x: 0, y: 9000, width: 10_000, height: 1000 },
+      typed[2],
+    ]);
+  });
+
   it('an edge on the far side of a strip thinner than the tolerance does not join', () => {
     expect(joinedEdges(STRIP, 1, 'top', TOL)).toEqual([
       { index: 1, side: 'top' },
@@ -563,6 +638,20 @@ describe('dragged', () => {
       { x: 0, y: 7000, width: 5000, height: 3000 },
       GRID_2X2[3],
     ]);
+  });
+
+  it('a corner snaps to a target that moving its other line opens the way to', () => {
+    // The start's right edge is over zone 1; at 3500 the way down to the border is free.
+    const boxes = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 4000, y: 6000, width: 2000, height: 1000 },
+    ];
+    expect(dragged(boxes, 0, 'se', -1500, 4850, DRAG)[0]).toEqual({
+      x: 0,
+      y: 0,
+      width: 3500,
+      height: 10_000,
+    });
   });
 });
 
