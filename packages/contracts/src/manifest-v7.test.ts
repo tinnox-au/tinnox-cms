@@ -189,6 +189,45 @@ describe('manifest v7: the wayfinding item', () => {
     }
   });
 
+  it('may say that the map takes touch: both facts, whole numbers within their bounds, and no other', () => {
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092 };
+    for (const ok of [
+      touch,
+      { idleSeconds: 30, panelDiagonalMm: 250 },
+      { idleSeconds: 180, panelDiagonalMm: 3000 },
+      { ...touch, panelDiagonalMm: null },
+    ]) {
+      expect(itemIssues(wayfinding({ touch: ok })), JSON.stringify(ok)).toEqual([]);
+    }
+    for (const bad of [
+      { ...touch, idleSeconds: 29 },
+      { ...touch, idleSeconds: 181 },
+      { ...touch, idleSeconds: 60.5 },
+      { ...touch, idleSeconds: null },
+      { ...touch, idleSeconds: '60' },
+      { ...touch, panelDiagonalMm: 249 },
+      { ...touch, panelDiagonalMm: 3001 },
+      { ...touch, panelDiagonalMm: 1092.2 },
+      { idleSeconds: 60 },
+      { panelDiagonalMm: 1092 },
+      { ...touch, warnSeconds: 20 },
+      {},
+      null,
+      true,
+    ]) {
+      expect(itemIssues(wayfinding({ touch: bad })), JSON.stringify(bad)).not.toEqual([]);
+    }
+  });
+
+  it('is given back as it came, with the touch object and without it', () => {
+    const items = [wayfinding(), wayfinding({ touch: { idleSeconds: 60, panelDiagonalMm: null } })];
+    // As text: an absent object is not written as `undefined` or null.
+    const text = JSON.stringify(v7({ assets: items }));
+    expect(JSON.stringify(ManifestV7Schema.parse(JSON.parse(text)).assets)).toBe(
+      JSON.stringify(items),
+    );
+  });
+
   it('takes a place reference, and the known categories at most once each', () => {
     expect(itemIssues(wayfinding({ hereRef: 'B1.G-01' }))).toEqual([]);
     expect(itemIssues(wayfinding({ hereRef: 'main gate' }))).not.toEqual([]);

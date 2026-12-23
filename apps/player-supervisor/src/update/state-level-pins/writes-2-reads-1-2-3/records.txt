@@ -4327,6 +4327,33 @@
                               "sha256"
                             ],
                             "type": "object"
+                          },
+                          "touch": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "idleSeconds": {
+                                "maximum": 180,
+                                "minimum": 30,
+                                "type": "integer"
+                              },
+                              "panelDiagonalMm": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 3000,
+                                    "minimum": 250,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "idleSeconds",
+                              "panelDiagonalMm"
+                            ],
+                            "type": "object"
                           }
                         },
                         "required": [
@@ -9258,6 +9285,33 @@
                               "assetId",
                               "bytes",
                               "sha256"
+                            ],
+                            "type": "object"
+                          },
+                          "touch": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "idleSeconds": {
+                                "maximum": 180,
+                                "minimum": 30,
+                                "type": "integer"
+                              },
+                              "panelDiagonalMm": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 3000,
+                                    "minimum": 250,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "idleSeconds",
+                              "panelDiagonalMm"
                             ],
                             "type": "object"
                           }

@@ -467,6 +467,11 @@ const MUTATIONS: Readonly<
     ...a,
     categories: a.categories.length === 0 ? ['food'] : a.categories.slice(1),
   })),
+  touch: eachMap((a) =>
+    a.touch === undefined
+      ? { ...a, touch: { idleSeconds: 60, panelDiagonalMm: null } }
+      : { ...a, touch: { ...a.touch, idleSeconds: a.touch.idleSeconds === 60 ? 90 : 60 } },
+  ),
   code: eachMap((a) => ({
     ...a,
     code: a.code === null ? `https://map.example.com/#t=${'A'.repeat(43)}` : null,
