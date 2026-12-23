@@ -103,7 +103,7 @@ const retypedArb = fc
       right: { x, y, width: 1 + (at % (LAYOUT_UNITS - x)), height },
       y: { x, y: at % bottom, width, height: bottom - (at % bottom) },
       bottom: { x, y, width, height: 1 + (at % (LAYOUT_UNITS - y)) },
-    }[edge]!;
+    }[edge];
     return boxes.with(n, typed);
   });
 
