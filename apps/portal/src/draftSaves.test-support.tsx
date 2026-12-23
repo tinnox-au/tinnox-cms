@@ -52,6 +52,9 @@ import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
 import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { sessionFor } from './session/session.test-support.tsx';
+import { WayfindingPlacesPage } from './features/wayfinding/WayfindingPlacesPage.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import {
   inventedMap,
@@ -2611,6 +2614,56 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       leave: leaveByRouter,
       settled: async (screen) => {
         await expect.element(screen.getByTestId('wayfinding-import-file')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/PlaceEditor.tsx': [
+    {
+      form: 'form',
+      name: 'Edit the places of a wayfinding map',
+      path: '/apps/wayfinding/:id/places',
+      at: `/apps/wayfinding/${WID(101)}/places`,
+      // The page edits only while wayfinding is on for the organisation.
+      element: () => (
+        <AuthenticatedProvider
+          session={sessionFor('owner', {
+            features: { webPages: false, wayfinding: true, directory: true },
+          })}
+        >
+          <WayfindingPlacesPage />
+        </AuthenticatedProvider>
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.getWayfindingMap).mockResolvedValue(wayfindingMap(1));
+        vi.mocked(api.listWayfindingVersions).mockResolvedValue([wayfindingVersion(1)]);
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      // The fields show once a place is chosen in the list.
+      field: (screen) => screen.getByTestId('places-search'),
+      formRoot: (screen) => screen.getByTestId('place-fields'),
+      change: async (screen) => {
+        await screen.getByRole('button', { name: /Visitor kiosk/ }).click();
+        await screen.getByTestId('place-name').fill('Help desk');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('place-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('place-name')),
+      saveButton: (screen) => screen.getByTestId('places-save'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('places-changes').query() !== null,
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'listWayfindingVersions' },
+      refreshesPush: false,
+      guard: 'unsaved',
+      // The map's page opens, where an Admin publishes the draft.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByText(`Landed on /apps/wayfinding/${WID(101)}`))
+          .toBeVisible();
       },
     },
   ],

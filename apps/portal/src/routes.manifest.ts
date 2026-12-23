@@ -50,6 +50,13 @@ export const ROUTE_MANIFEST = [
   // address while it is off, the page says so. A static segment, so it wins over `/apps/:id`.
   { path: '/apps/wayfinding', kind: 'page' },
   { path: '/apps/wayfinding/:id', kind: 'page', idFrom: 'map' },
+  // The place editor (step 5.1) reads the map's hidden places, which the API gives to map.write.
+  {
+    path: '/apps/wayfinding/:id/places',
+    kind: 'page',
+    permission: 'map.write',
+    idFrom: 'map',
+  },
   { path: '/apps/:id', kind: 'page', idFrom: 'app' },
   { path: '/layouts', kind: 'page' },
   { path: '/layouts/:id', kind: 'page', idFrom: 'layout' },

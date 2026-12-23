@@ -2,7 +2,7 @@ import type { WayfindingMapV2, WayfindingPlaceEdit } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
 import type { CheckedWayfindingMap } from './wayfinding-checked.ts';
-import { applyWayfindingPlaceEdits } from './wayfinding-place-edits.ts';
+import { applyWayfindingPlaceEdits, wayfindingMapMetres } from './wayfinding-place-edits.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 import {
   box,
@@ -44,6 +44,19 @@ function refusals(edits: readonly WayfindingPlaceEdit[], from = base) {
 }
 const place = (map: CheckedWayfindingMap, ref: string) =>
   map.map.places.features.find(({ properties }) => properties.ref === ref);
+
+describe('wayfindingMapMetres', () => {
+  it('gives each place back where it stands, and a metre east and north as a metre', () => {
+    const { pointOf, coordinateOf } = wayfindingMapMetres(base.map);
+    for (const { geometry } of base.map.places.features) {
+      expect(coordinateOf(pointOf(geometry.coordinates))).toEqual(geometry.coordinates);
+    }
+    const from = pointOf(at(0, 0));
+    const to = pointOf(at(3, 4));
+    expect(to.eastM - from.eastM).toBeCloseTo(3, 1);
+    expect(to.northM - from.northM).toBeCloseTo(4, 1);
+  });
+});
 
 describe('edits that can be done', () => {
   it('sets what each edit names and leaves everything else as it was', () => {

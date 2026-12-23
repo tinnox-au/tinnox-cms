@@ -25,6 +25,7 @@ import {
   WayfindingLinkLabelSchema,
   WayfindingMapNameSchema,
   WayfindingPublicTitleSchema,
+  wayfindingRefKey,
   type ApiErrorDetail,
   type WayfindingLayerV2,
   type WayfindingVersionStatus,
@@ -38,6 +39,7 @@ import {
   type WayfindingCheckProfile,
   type WayfindingFinding,
   type WayfindingFindingV2,
+  type WayfindingReachabilityV2,
 } from '@tinnox/domain';
 import type { z } from 'zod';
 
@@ -227,6 +229,15 @@ export function placesByLevel(places: readonly PublicPlace[]): PublicLevelPlaces
   return [...levels.values()];
 }
 
+/** The places of `next` that visitors do not see in `now`, what is published today (threat T24). */
+export function newlyPublic(
+  next: readonly PublicPlace[],
+  now: readonly PublicPlace[],
+): readonly PublicPlace[] {
+  const seen = new Set(now.map((place) => wayfindingRefKey(place.ref)));
+  return next.filter((place) => !seen.has(wayfindingRefKey(place.ref)));
+}
+
 /** How many places a profile serves on the public part, and how many reach one another. */
 export interface PublicReach {
   readonly profile: WayfindingCheckProfile;
@@ -357,6 +368,25 @@ export function checkStoredDocument(value: unknown): CheckedHere {
     preview: publicPreview(result.checked, result.reachability),
     warnings: result.warnings.map(fromV2),
   };
+}
+
+/** A stored version as the place editor needs it: the map itself, and what the checker said. */
+export interface EditingCheck {
+  readonly checked: CheckedWayfindingMap;
+  readonly warnings: readonly MapFinding[];
+  readonly reachability: readonly WayfindingReachabilityV2[];
+}
+
+export const mapWarnings = (warnings: readonly WayfindingFindingV2<string>[]): MapFinding[] =>
+  warnings.map(fromV2);
+
+/** The check of a stored document that is to be edited; a fault as `checkStoredDocument` says it. */
+export function checkForEditing(value: unknown): EditingCheck {
+  const result = checkWayfindingMapV2(value);
+  if (!result.ok)
+    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const { checked, warnings, reachability } = result;
+  return { checked, warnings: mapWarnings(warnings), reachability };
 }
 
 // ------------------------------------------------------------------------------- the import
