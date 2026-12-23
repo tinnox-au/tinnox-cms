@@ -7,7 +7,7 @@
 // (server.ts), and the answer goes out through reply.ts. Nothing of a request is logged but the
 // route's name: not the store, not the hash.
 import { Readable } from 'node:stream';
-import { ABSOLUTE } from '@tinnox/contracts';
+import { ABSOLUTE, MAP_FILE_MEDIA_TYPE } from '@tinnox/contracts';
 import {
   ASSET_BYTES_PARAM,
   ASSET_ERROR,
@@ -74,9 +74,20 @@ const forHash = (
     return handle(store, sha256, request);
   });
 
-async function read(store: FileAssetStore, sha256: string, request: LocalRequest) {
+async function read(
+  store: FileAssetStore,
+  sha256: string,
+  request: LocalRequest,
+  forElement = false,
+) {
   const opened = await store.openRead(sha256);
   if (opened === null) return refusal('not_found');
+  // No media element plays a map's document, which the page reads with the local header: to an
+  // element it is a file the store does not have.
+  if (forElement && opened.mediaType === MAP_FILE_MEDIA_TYPE) {
+    await opened.close();
+    return refusal('not_found');
+  }
   const range = parseRange(request.header('range'), opened.size);
   if (range.kind === 'unsatisfiable') {
     await opened.close();
@@ -205,8 +216,9 @@ export function assetRoutes(media: MediaDirectory | PromiseLike<MediaDirectory>)
       handle: handled(HANDLERS[name]),
     };
   });
-  // The same read for a <video> or <img> element of the page, which streams the file, whole or
-  // in ranges, and keeps no second copy of it (the top of @tinnox/player-state/asset-routes).
+  // The same read, of media only, for a <video> or <img> element of the page, which streams the
+  // file, whole or in ranges, and keeps no second copy of it (the top of
+  // @tinnox/player-state/asset-routes).
   // guard.ts lets a media element reach this path and nothing else.
   routes.push({
     method: 'GET',
@@ -215,7 +227,7 @@ export function assetRoutes(media: MediaDirectory | PromiseLike<MediaDirectory>)
     // The element reads the file for as long as the video plays (server.ts).
     paced: true,
     body: { kind: 'none' },
-    handle: handled(HANDLERS.read),
+    handle: handled(forHash((store, sha256, request) => read(store, sha256, request, true))),
   });
   return routes;
 }
