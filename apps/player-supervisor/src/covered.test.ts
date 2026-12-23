@@ -272,6 +272,35 @@ describe('a covered page', () => {
   });
 });
 
+describe("the ladder's memory across a restart", () => {
+  it('forgets what a page said before its silence: one report after it is not the second in a row', async () => {
+    const k = await kiosk({ settings: VISIBLE });
+    await k.load();
+    await k.reports(FRONT, COVERED);
+    // Silent past the start grace: the browser is restarted. That fails, and the same load reports
+    // again, still covered. It has not said "in front" since.
+    await k.wait(START_GRACE_MS / 1_000);
+    expect(k.restarts).toHaveLength(1);
+    await k.reports(COVERED, COVERED, COVERED);
+    expect(k.restarts).toHaveLength(1);
+  });
+
+  it('counts the hour that arms the device restart from the restart, not from before it', async () => {
+    const k = await kiosk({ settings: VISIBLE });
+    const armed = () => k.events.some((e) => e.event === 'watchdog_rearmed');
+    await k.load();
+    // 50 minutes of reports, a restart, and the new load is back within half a minute.
+    await k.reports(...times(300, FRONT), COVERED, COVERED);
+    expect(k.restarts).toHaveLength(1);
+    await k.wait(20);
+    await k.load();
+    await k.reports(...times(350, FRONT));
+    expect(armed()).toBe(false);
+    await k.reports(...times(12, FRONT));
+    expect(armed()).toBe(true);
+  });
+});
+
 describe('the restart is off until step 4.5 has proved a signal', () => {
   it('has no signal that counts, so a covered page on a touch image restarts nothing', async () => {
     // Line 20 of the escape list decides what goes in here (docs/wayfinding-kiosk-design.md, 8.11

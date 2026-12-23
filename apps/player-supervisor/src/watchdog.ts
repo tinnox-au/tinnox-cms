@@ -49,7 +49,8 @@ export const REARM_MS = 60 * 60_000;
  * ever covered and the restart is off. Line 20 of the kiosk's escape list (step 4.5 of
  * docs/wayfinding-plan.md, on a real panel) decides what goes in: only a signal seen to say "in
  * front", and to stay so, on a healthy kiosk with nothing over it, and to change when a tab or a
- * window covers the page. This list is the one place that turns the restart on.
+ * window covers the page. This list is the one place that turns the restart on; what must be true
+ * first is in docs/wayfinding-plan.md, 14.39.
  */
 export const IN_FRONT_SIGNALS: readonly InFrontSignal[] = [];
 export type InFrontSignal = 'visible' | 'focused';

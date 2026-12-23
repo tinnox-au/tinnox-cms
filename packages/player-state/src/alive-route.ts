@@ -56,8 +56,9 @@ export const ALIVE_SEQUENCE_MAX = 999_999_999_999_999;
  * facts of the browser, side by side, and no judgement of whether the page is in front, since
  * which of them changes when something covers the page is not known yet (line 20 of the note's
  * escape list). The supervisor's watchdog acts on those in its IN_FRONT_SIGNALS, which is empty
- * until then. Read when a report is sent and at no touch, and nothing of a visitor: the kind of the
- * last pointer would say that somebody had touched the screen.
+ * until then. Read when a report is sent and at no touch. The kind of the last pointer is left out:
+ * it would say that somebody had touched the screen. `focused` very probably says so too, once for
+ * each start of the browser, and goes before a pilot (docs/wayfinding-plan.md, 14.39).
  */
 export const AlivePageSchema = z
   .object({

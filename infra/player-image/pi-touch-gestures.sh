@@ -22,6 +22,9 @@
 # script waits for you. It ends with a table, and with 1 if any line was not
 # as it should be.
 #
+# NOT YET TRIED: nobody has run it over SSH or on a Raspberry Pi. Its touch panel was tried in a
+# container (infra/player-image/README.md, 21.6).
+#
 # What it shows: that a gesture known to be closed is still closed, after a change of the image or
 # of Chromium. It finds no new one, and a made panel is not a real one: no palm, no wet glass, no
 # edge of a frame. The list by hand on a real panel (G6) is still needed.
