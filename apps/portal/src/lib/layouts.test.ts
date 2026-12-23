@@ -82,6 +82,13 @@ const CUSTOM_ZONES = [
   zone(CLOCK, 'Clock', { x: 0, y: 8000, width: 10_000, height: 2000 }),
 ];
 
+/** What a display carries about the layout it shows. */
+function assignedTo(layoutId: string | null) {
+  return layoutId === null
+    ? null
+    : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } };
+}
+
 function shape(
   width: number,
   height: number,
@@ -695,10 +702,7 @@ describe('zone sizes', () => {
       name,
       canvas: { width: 1920, height: 1080 },
       contentRect,
-      assignedLayout:
-        layoutId === null
-          ? null
-          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+      assignedLayout: assignedTo(layoutId),
     });
     expect(
       assignedAreas(
@@ -728,10 +732,7 @@ describe('zone sizes', () => {
       name,
       canvas,
       contentRect,
-      assignedLayout:
-        layoutId === null
-          ? null
-          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+      assignedLayout: assignedTo(layoutId),
     });
     const main = { x: 0, y: 0, width: 10_000, height: 8500 };
     const band = { x: 0, y: 8500, width: 10_000, height: 1500 };
@@ -770,10 +771,7 @@ describe('zone sizes', () => {
   it('opens the preview on the first screen that uses the layout, otherwise Landscape', () => {
     const using = (id: string, layoutId: string | null) => ({
       id,
-      assignedLayout:
-        layoutId === null
-          ? null
-          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+      assignedLayout: assignedTo(layoutId),
     });
     const displays = [
       using(ID(1), null),
