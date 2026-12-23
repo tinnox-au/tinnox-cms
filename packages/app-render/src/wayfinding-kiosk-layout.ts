@@ -50,6 +50,13 @@ export const KIOSK = {
   capitalPart: 1409 / 2048,
 } as const;
 
+/**
+ * The size of a session's text, in millimetres. Linux draws a letter's height in whole pixels, so
+ * a capital is the next whole number of them that is `KIOSK.capital` or more.
+ */
+export const kioskFont = (pxPerMm: number): number =>
+  Math.ceil(KIOSK.capital * pxPerMm) / pxPerMm / KIOSK.capitalPart;
+
 /** The line height of a session's text. */
 export const KIOSK_LINE = 1.2;
 
@@ -113,7 +120,7 @@ function layoutFor(box: KioskBox, keyMm: number): KioskLayout | null {
       map: beside ? { x: 0, y: 0, w: width - w, h: height } : { x: 0, y: 0, w: width, h: y },
       over: beside ? { x: controls.x, y: 0, w, h: y } : null,
       columns: w >= KIOSK.twoColumns ? 2 : 1,
-      sizes: { key, control, font: KIOSK.capital / KIOSK.capitalPart },
+      sizes: { key, control, font: kioskFont(pxPerMm) },
     };
   };
   // Wide as the resting view judges it (wayfinding.ts), the other way when only that has room.

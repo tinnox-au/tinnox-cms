@@ -1355,6 +1355,7 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 | Controls with 19 mm keys | 246 mm, never over 255 | 246 mm; 260.5 mm on 43 in at 1920 px, where 44 px is 21.8 mm and is the larger rule |
 | The lift on a panel of 350 mm or more | 45 mm | 45 mm; 40 mm on that same panel, so that "Done" still ends 300 mm up |
 | Steps in the smallest box | Five lines | Five lines, one fewer in DejaVu Sans when "Done clears this route from the screen." takes two |
+| Capitals | 7.5 mm | 7.5 mm rounded up to a whole pixel, 7.9 mm at most: Linux draws a letter's height in whole pixels, and on 32 in at 1920 px the exact size came out at 7.38 mm |
 | The code | About 70 mm | 73 to 79 mm with its white edge, because each module is a whole number of pixels |
 | 65 in at 1920 px | Not named | Refused: 44 px controls put "Done" over 300 mm |
 
@@ -1372,7 +1373,7 @@ The player's `MapScreens` names the settings that decide what is drawn and leave
 - **A sentence of ours is a row that the engine does not count.** A list can so have one page more than its rows alone; a test holds it to that one. The drawing cannot go to a page that the view does not offer, so the engine counts the row (step 4.2).
 - **On 15.6 inches a group's name in the box can be cut** beside "All groups" and "Done".
 
-**Tests.** Seam S5 (`wayfinding-kiosk.browser.test.ts`, 89 tests in Chromium): what the page is made of, hostile names, one own action for each finished touch and none for the rest, nothing left after a session, a change of size, faults, what is left after `dispose`, the sentences, the sizes at 12 panels in two fonts, contrast. 14 faults were planted in the code one at a time, and each fails it. The layout has 27 unit tests. On the smallest panel the pictures showed a destination's name running off the map in DejaVu Sans; a session now keeps such a name in. S5 found two faults that the pictures had not shown: the route's line had no length when its movement was set, so it never moved; and in DejaVu Sans "Previous steps" wrapped over the steps.
+**Tests.** Seam S5 (`wayfinding-kiosk.browser.test.ts`, 89 tests in Chromium): what the page is made of, hostile names, one own action for each finished touch and none for the rest, nothing left after a session, a change of size, faults, what is left after `dispose`, the sentences, the sizes at 12 panels in two fonts, contrast. 14 faults were planted in the code one at a time, and each fails it. The layout has 40 unit tests. Beside them the screens were drawn once in Linux's Chromium with the real Liberation Sans and DejaVu Sans at the 12 panels: no capital is under 7.5 mm and nothing overflows. On the smallest panel the pictures showed a destination's name running off the map in DejaVu Sans; a session now keeps such a name in. S5 found two faults that the pictures had not shown: the route's line had no length when its movement was set, so it never moved; and in DejaVu Sans "Previous steps" wrapped over the steps.
 
 **Limits.** S5 names the device's fonts and falls back to Arial and Verdana, of about the same widths, on a computer without them. On the resting view, which is unchanged, names are placed by an estimate of their width; in DejaVu Sans a few touch each other and one can run past the map's edge. No migration, grant, residual, allow-list entry, shortcut or dependency.
 

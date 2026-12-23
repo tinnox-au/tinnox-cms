@@ -33,6 +33,7 @@ import {
 } from './wayfinding.ts';
 import {
   KIOSK,
+  kioskFont,
   KIOSK_LINE,
   kioskBox,
   kioskLayout,
@@ -985,7 +986,7 @@ export function renderWayfindingKiosk(
     const usable = rest?.drawn === true && kioskLayout(kioskBox(size, env)) !== null;
     const invites = usable && env.touchPanel;
     const u = Math.min(size.width, size.height) / 100 / env.pxPerMm;
-    const font = Math.max(KIOSK.capital / KIOSK.capitalPart, 4.5 * u);
+    const font = Math.max(kioskFont(env.pxPerMm), 4.5 * u);
     const strip = invites ? Math.max(KIOSK.control, 2 * font) : 0;
     restBox.style.setProperty('bottom', mm(strip));
     if (!usable) return;
