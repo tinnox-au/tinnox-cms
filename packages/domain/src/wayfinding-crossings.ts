@@ -139,51 +139,25 @@ export function segmentContact(
   return null;
 }
 
+const NONE = -1;
+
+/** The segments the sweep line cuts, in order from south to north. */
+interface SweepOrder {
+  insert(segment: number): void;
+  remove(segment: number): void;
+  /** The segment next to `segment` in the order, northwards or southwards; NONE at the edge. */
+  neighbour(segment: number, northwards: boolean): number;
+  /** Whether `segment` is in the order now. */
+  holds(segment: number): boolean;
+}
+
 /**
- * Contacts among `segments`, each given as the index of its first vertex in `xs` and `ys`
- * (its other end is the next vertex). At most `limit` are returned. See the top of the file for
- * what the list is, and `segmentContact` for when the arithmetic is exact. A segment of no
- * length is left out.
+ * An empty order for up to `count` segments, kept in an AVL tree: never a structure whose
+ * balance depends on luck. `north(t, s)` says whether segment `t`, being put in, lies north of
+ * `s`, which is in the order already.
  */
-export function findSegmentContacts(
-  xs: Numbers,
-  ys: Numbers,
-  segments: Numbers,
-  limit: number,
-): SegmentContact[] {
-  const count = segments.length;
-  const found: SegmentContact[] = [];
-  if (count < 2 || limit <= 0) return found;
-
-  // Each segment's western vertex (the southern one when it is upright), and its other one.
-  const west = new Int32Array(count);
-  const east = new Int32Array(count);
-  const events = new Int32Array(2 * count);
-  let listed = 0;
-  for (let k = 0; k < count; k += 1) {
-    const a = at(segments, k);
-    const b = a + 1;
-    const [ax, ay, bx, by] = [at(xs, a), at(ys, a), at(xs, b), at(ys, b)];
-    if (ax === bx && ay === by) continue;
-    const forward = before(ax, ay, bx, by);
-    west[k] = forward ? a : b;
-    east[k] = forward ? b : a;
-    // An event is a segment's start (2k) or its end (2k + 1).
-    events[listed] = 2 * k;
-    events[listed + 1] = 2 * k + 1;
-    listed += 2;
-  }
-  const vertexOf = (event: number) => at(event % 2 === 1 ? east : west, event >> 1);
-  // From west to east, then south to north; at one point the ends before the starts, so that a
-  // segment that ends there is gone before one that starts there is placed.
-  const order = events.subarray(0, listed).sort((p, q) => {
-    const [vp, vq] = [vertexOf(p), vertexOf(q)];
-    return at(xs, vp) - at(xs, vq) || at(ys, vp) - at(ys, vq) || (q % 2) - (p % 2) || p - q;
-  });
-
-  // The segments the sweep line cuts, from south to north, in an AVL tree. A slot is a node; it
-  // holds a segment, and `slotOf` finds the slot of a segment.
-  const NONE = -1;
+function sweepOrder(count: number, north: (t: number, s: number) => boolean): SweepOrder {
+  // A slot is a node of the tree; it holds a segment, and `slotOf` finds the slot of a segment.
   const low = new Int32Array(count).fill(NONE);
   const high = new Int32Array(count).fill(NONE);
   const parent = new Int32Array(count).fill(NONE);
@@ -239,24 +213,6 @@ export function findSegmentContacts(
     }
   };
 
-  /**
-   * True when segment `t`, which starts at the sweep's point, lies north of `s`, which the
-   * sweep line already cuts. Decided by the point; when the point is on `s`, by where `t` goes
-   * from there; and when `t` goes along `s`, by their numbers: the two are then neighbours and
-   * are reported as an overlap.
-   */
-  const north = (t: number, s: number): boolean => {
-    const [sw, se] = [at(west, s), at(east, s)];
-    const [sx, sy, ex, ey] = [at(xs, sw), at(ys, sw), at(xs, se), at(ys, se)];
-    const start = at(west, t);
-    const here = side(sx, sy, ex, ey, at(xs, start), at(ys, start));
-    if (here !== 0) return here > 0;
-    const end = at(east, t);
-    const beyond = side(sx, sy, ex, ey, at(xs, end), at(ys, end));
-    if (beyond !== 0) return beyond > 0;
-    return t > s;
-  };
-
   const insert = (segment: number) => {
     const slot = used;
     used += 1;
@@ -303,7 +259,6 @@ export function findSegmentContacts(
     settle(above);
   };
 
-  /** The segment next to `segment` in the order, northwards or southwards; NONE at the edge. */
   const neighbour = (segment: number, northwards: boolean): number => {
     const [near, far] = northwards ? [high, low] : [low, high];
     let slot = link(slotOf, segment);
@@ -318,6 +273,71 @@ export function findSegmentContacts(
     }
     return NONE;
   };
+
+  return { insert, remove, neighbour, holds: (segment) => link(slotOf, segment) !== NONE };
+}
+
+/**
+ * Contacts among `segments`, each given as the index of its first vertex in `xs` and `ys`
+ * (its other end is the next vertex). At most `limit` are returned. See the top of the file for
+ * what the list is, and `segmentContact` for when the arithmetic is exact. A segment of no
+ * length is left out.
+ */
+export function findSegmentContacts(
+  xs: Numbers,
+  ys: Numbers,
+  segments: Numbers,
+  limit: number,
+): SegmentContact[] {
+  const count = segments.length;
+  const found: SegmentContact[] = [];
+  if (count < 2 || limit <= 0) return found;
+
+  // Each segment's western vertex (the southern one when it is upright), and its other one.
+  const west = new Int32Array(count);
+  const east = new Int32Array(count);
+  const events = new Int32Array(2 * count);
+  let listed = 0;
+  for (let k = 0; k < count; k += 1) {
+    const a = at(segments, k);
+    const b = a + 1;
+    const [ax, ay, bx, by] = [at(xs, a), at(ys, a), at(xs, b), at(ys, b)];
+    if (ax === bx && ay === by) continue;
+    const forward = before(ax, ay, bx, by);
+    west[k] = forward ? a : b;
+    east[k] = forward ? b : a;
+    // An event is a segment's start (2k) or its end (2k + 1).
+    events[listed] = 2 * k;
+    events[listed + 1] = 2 * k + 1;
+    listed += 2;
+  }
+  const vertexOf = (event: number) => at(event % 2 === 1 ? east : west, event >> 1);
+  // From west to east, then south to north; at one point the ends before the starts, so that a
+  // segment that ends there is gone before one that starts there is placed.
+  const order = events.subarray(0, listed).sort((p, q) => {
+    const [vp, vq] = [vertexOf(p), vertexOf(q)];
+    return at(xs, vp) - at(xs, vq) || at(ys, vp) - at(ys, vq) || (q % 2) - (p % 2) || p - q;
+  });
+
+  /**
+   * True when segment `t`, which starts at the sweep's point, lies north of `s`, which the
+   * sweep line already cuts. Decided by the point; when the point is on `s`, by where `t` goes
+   * from there; and when `t` goes along `s`, by their numbers: the two are then neighbours and
+   * are reported as an overlap.
+   */
+  const north = (t: number, s: number): boolean => {
+    const [sw, se] = [at(west, s), at(east, s)];
+    const [sx, sy, ex, ey] = [at(xs, sw), at(ys, sw), at(xs, se), at(ys, se)];
+    const start = at(west, t);
+    const here = side(sx, sy, ex, ey, at(xs, start), at(ys, start));
+    if (here !== 0) return here > 0;
+    const end = at(east, t);
+    const beyond = side(sx, sy, ex, ey, at(xs, end), at(ys, end));
+    if (beyond !== 0) return beyond > 0;
+    return t > s;
+  };
+
+  const cut = sweepOrder(count, north);
 
   /**
    * Lists the contact of two neighbours, if they have one, and returns the one of the two that
@@ -341,9 +361,9 @@ export function findSegmentContacts(
   const takeOut = (segment: number) => {
     let leaving = segment;
     while (leaving !== NONE) {
-      const south = neighbour(leaving, false);
-      const northOf = neighbour(leaving, true);
-      remove(leaving);
+      const south = cut.neighbour(leaving, false);
+      const northOf = cut.neighbour(leaving, true);
+      cut.remove(leaving);
       if (south === NONE || northOf === NONE || found.length >= limit) return;
       leaving = contact(south, northOf);
     }
@@ -354,15 +374,15 @@ export function findSegmentContacts(
     const segment = event >> 1;
     if (event % 2 === 1) {
       // Its end. A segment taken out for a contact is no longer in the order.
-      if (link(slotOf, segment) !== NONE) takeOut(segment);
+      if (cut.holds(segment)) takeOut(segment);
       continue;
     }
-    insert(segment);
+    cut.insert(segment);
     // Compared with its neighbour to the south, then to the north, again after each one that
     // leaves, until it has left itself or touches neither.
-    while (link(slotOf, segment) !== NONE && found.length < limit) {
-      const south = neighbour(segment, false);
-      const northOf = neighbour(segment, true);
+    while (cut.holds(segment) && found.length < limit) {
+      const south = cut.neighbour(segment, false);
+      const northOf = cut.neighbour(segment, true);
       let leaving = south === NONE ? NONE : contact(south, segment);
       if (leaving === NONE && northOf !== NONE && found.length < limit) {
         leaving = contact(segment, northOf);
