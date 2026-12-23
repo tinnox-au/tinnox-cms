@@ -10,11 +10,14 @@ import {
   linkLabelError,
   mapErrorsFromApi,
   mapFieldErrors,
+  newlyPublic,
   placesByLevel,
   previewLine,
   reachLine,
+  relabelled,
   shortHost,
   type MapFileCheck,
+  type PublicPlace,
 } from './wayfinding.ts';
 
 const file = (name: string, value: unknown) => ({ name, text: JSON.stringify(value) });
@@ -175,6 +178,34 @@ describe('the forms', () => {
     expect(shortHost('https://map.tinnox-one.com.au/#t=abc')).toBe('map.tinnox-one.com.au');
     expect(shortHost('http://localhost:5175/#t=abc')).toBe('localhost:5175');
     expect(shortHost('not an address')).toBeNull();
+  });
+});
+
+describe('what a publish changes of the places visitors see now (T24)', () => {
+  const place = (ref: string, name: string, more: Partial<PublicPlace> = {}): PublicPlace => ({
+    ref,
+    name,
+    level: 'Ground',
+    levelRef: 'g',
+    code: null,
+    ...more,
+  });
+
+  it('lists a place with another name, code or level, and leaves out the same and the new', () => {
+    const now = [place('A', 'Store'), place('b', 'Desk'), place('c', 'Lab'), place('d', 'Gate')];
+    const next = [
+      place('a', 'Cash office'),
+      place('b', 'Desk', { code: 'G.1' }),
+      place('c', 'Lab', { level: 'First', levelRef: 'l1' }),
+      place('d', 'Gate'),
+      place('e', 'New'),
+    ];
+    expect(relabelled(next, now)).toEqual([
+      { ref: 'a', from: 'Store (Ground)', to: 'Cash office (Ground)' },
+      { ref: 'b', from: 'Desk (Ground)', to: 'Desk G.1 (Ground)' },
+      { ref: 'c', from: 'Lab (Ground)', to: 'Lab (First)' },
+    ]);
+    expect(newlyPublic(next, now).map(({ ref }) => ref)).toEqual(['e']);
   });
 });
 

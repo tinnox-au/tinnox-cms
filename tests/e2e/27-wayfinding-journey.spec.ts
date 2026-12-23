@@ -12,7 +12,9 @@
  *    violation.
  * 5. An Editor renames a shop and changes its hours in the place editor (step 5.1). The phone
  *    keeps the old name until an Admin publishes the draft, then shows the new one.
- * 6. The link is revoked, and the same address shows the fixed sentence for a link that does not
+ * 6. Two members change places at once: the second save is refused, put on the first one's draft,
+ *    and the newest draft then holds both changes.
+ * 7. The link is revoked, and the same address shows the fixed sentence for a link that does not
  *    open a map.
  *
  * The map is INVENTED (made-up names around longitude 135, latitude -30): no real map enters the
@@ -202,6 +204,13 @@ test('an Editor renames a shop and changes its hours, an Admin publishes, and th
   await expect(
     dialog.getByText('No place becomes public that visitors do not see now'),
   ).toBeVisible();
+  // The shop's new name, and the room drawn for it, which keeps the old one (T24).
+  await expect(dialog.getByTestId('wayfinding-publish-relabelled')).toContainText(
+    'Night Owl Coffee',
+  );
+  await expect(dialog.getByTestId('wayfinding-publish-rooms')).toContainText(
+    'The room “Bean Theory” keeps its name',
+  );
   await dialog.getByText(CONFIRMATION).click();
   await dialog.getByTestId('wayfinding-publish-submit').click();
   await expect(dialog).toBeHidden();
@@ -215,6 +224,42 @@ test('an Editor renames a shop and changes its hours, an Admin publishes, and th
   await expect(visitor.locator('#steps-panel')).toBeVisible();
   expect(await cspViolations(visitor)).toEqual([]);
   await visitor.close();
+});
+
+test('two members change places at once, and neither loses the other’s work', async () => {
+  const [first, second] = [editor.page, admin.page];
+  const rename = async (page: Page, from: string, to: string) => {
+    await page.getByTestId('places-search').fill(from);
+    await page.getByTestId('places-list').getByRole('button', { name: from }).click();
+    await page.getByTestId('places-search').fill('');
+    await page.getByTestId('place-name').fill(to);
+  };
+  for (const page of [first, second]) {
+    await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}/places`);
+    await expect(page.getByTestId('places-list')).toBeVisible();
+  }
+  const published = await first.getByTestId('places-start-from').inputValue();
+  await rename(second, 'Volt Mobile', 'Second member’s shop');
+  await second.getByTestId('places-save').click();
+  await expect(second.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+
+  await rename(first, 'Orbit Toys', 'First member’s shop');
+  await first.getByTestId('places-save').click();
+  await expect(first.getByTestId('places-put-on-newest')).toBeVisible();
+  // The other member's draft opens under the change, which is still here.
+  await first.getByTestId('places-put-on-newest').click();
+  await expect(first.getByTestId('places-put-on-newest')).toBeHidden();
+  await expect(first.getByTestId('places-start-from')).not.toHaveValue(published);
+  await expect(first.getByTestId('places-list')).toContainText('Second member’s shop');
+  await expect(first.getByTestId('places-changes')).toContainText('First member’s shop');
+  await first.getByTestId('places-save').click();
+  await expect(first.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+
+  // The newest draft holds both.
+  await first.getByTestId('wayfinding-edit-places').click();
+  await expect(first.getByTestId('places-list')).toContainText('Second member’s shop');
+  await expect(first.getByTestId('places-list')).toContainText('First member’s shop');
+  expect(await cspViolations(first)).toEqual([]);
 });
 
 test('once the link is revoked, the same address shows the sentence for a link that does not open', async () => {

@@ -1,7 +1,7 @@
 import type { WayfindingPlaceListMatch } from '@tinnox/domain';
 import { WAYFINDING_PLACE_LIST_LIMITS } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
-import { inventedMap } from '../features/wayfinding/wayfinding.test-support.ts';
+import { inventedMap, withRoom } from '../features/wayfinding/wayfinding.test-support.ts';
 import {
   editsOf,
   PLACE_LIST_NOT_UTF8,
@@ -11,6 +11,7 @@ import {
   readPlaceFile,
   readPlaceText,
   refusedPlaces,
+  roomsOfList,
 } from './placeList.ts';
 import { checkForEditing } from './wayfinding.ts';
 import { PLACE_KIND_LABELS } from './wayfindingPlaces.ts';
@@ -92,6 +93,26 @@ const MATCHES: readonly WayfindingPlaceListMatch[] = [
   { outcome: 'refused', row: 6, label: 'e', message: 'No.' },
   { outcome: 'refused', row: 7, label: 'f', message: 'No.' },
 ];
+
+describe('roomsOfList (T24)', () => {
+  const lines = (text: string, kept: readonly string[], room = 'Visitor kiosk') => {
+    const base = checkForEditing(withRoom(inventedMap(), room)).checked;
+    const list = readPlaceText(text, base);
+    return roomsOfList(base.map, list.ok ? list.matches : [], new Set(kept)).map(
+      ({ message }) => message,
+    );
+  };
+
+  it('names the room of a kept rename, and none of a row taken out or a room with the new name', () => {
+    const rename = 'Reference,Name\nkiosk,Desk\n';
+    expect(lines(rename, ['2'])).toEqual([
+      'The room “Visitor kiosk” keeps its name on the visitors’ map (Ground), although its place is now “Desk”.',
+    ]);
+    expect(lines(rename, [])).toEqual([]);
+    expect(lines(rename, ['2'], 'Desk')).toEqual([]);
+    expect(lines('Reference,Use\nkiosk,cafe\n', ['2'])).toEqual([]);
+  });
+});
 
 describe('refusedPlaces', () => {
   it('gives a fault at a place its row and name, and leaves the others as they are', () => {

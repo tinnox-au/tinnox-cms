@@ -12,7 +12,12 @@ import { ApiRequestError } from '../../api/client.ts';
 import { PLACE_LIST_NOT_UTF8 } from '../../lib/placeList.ts';
 import { ToastProvider } from '../../ui/index.ts';
 import { PlaceListCard } from './PlaceListCard.tsx';
-import { inventedMap, wayfindingMap, wayfindingVersion } from './wayfinding.test-support.ts';
+import {
+  inventedMap,
+  wayfindingMap,
+  wayfindingVersion,
+  withRoom,
+} from './wayfinding.test-support.ts';
 
 const api = vi.hoisted(() => ({
   getWayfindingVersionDocument: vi.fn(),
@@ -197,6 +202,20 @@ describe('a list of places', () => {
     await expect
       .element(dialog.getByText('“helipad” is not a use the map knows, so the use stays as it is.'))
       .toBeVisible();
+  });
+
+  it('T24: says before the save that a room keeps the name its place loses, while the row is kept', async () => {
+    api.getWayfindingVersionDocument.mockResolvedValue(withRoom(inventedMap(), 'Visitor kiosk'));
+    const { dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Welcome desk\nfront-gate,North gate\n');
+    const rooms = dialog.getByTestId('wayfinding-place-list-rooms');
+    await expect
+      .element(rooms)
+      .toHaveTextContent(
+        'The room “Visitor kiosk” keeps its name on the visitors’ map (Ground), although its place is now “Welcome desk”.',
+      );
+    await dialog.getByRole('checkbox', { name: 'Select row 2, Visitor kiosk' }).click();
+    await expect.element(rooms).not.toBeInTheDocument();
   });
 
   it('opens on the rows left out when no row changes a place', async () => {

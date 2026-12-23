@@ -35,6 +35,7 @@ import {
   checkWayfindingMapV2,
   convertWayfindingFormat1,
   deriveWayfindingPublicMap,
+  wayfindingRoomsLeftPublic,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingFinding,
@@ -238,6 +239,74 @@ export function newlyPublic(
   return next.filter((place) => !seen.has(wayfindingRefKey(place.ref)));
 }
 
+/** A public place that visitors see now under another name or code, or on another level. */
+export interface RelabelledPlace {
+  readonly ref: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The places visitors see now and would see with another name, code or level (threat T24). */
+export function relabelled(
+  next: readonly PublicPlace[],
+  now: readonly PublicPlace[],
+): readonly RelabelledPlace[] {
+  const seen = new Map(now.map((place) => [wayfindingRefKey(place.ref), place]));
+  return next.flatMap((place) => {
+    const was = seen.get(wayfindingRefKey(place.ref));
+    if (was === undefined) return [];
+    const [from, to] = [placeLabel(was), placeLabel(place)];
+    return from === to && was.levelRef === place.levelRef ? [] : [{ ref: place.ref, from, to }];
+  });
+}
+
+/** A room that visitors still see as it was, in a sentence. */
+export interface RoomLine {
+  readonly key: string;
+  readonly roomRef: string;
+  readonly message: string;
+}
+
+/**
+ * The rooms that stay on the visitors' map though their place is hidden, or keep the name it no
+ * longer has (threat T24): a room is a feature of its own, and hiding or renaming a place does
+ * not change it. `oldNames` says what places were called before, by reference key.
+ */
+export function roomsLeftPublic(
+  map: CheckedWayfindingMap['map'],
+  oldNames: ReadonlyMap<string, string>,
+  touched?: ReadonlySet<string>,
+): RoomLine[] {
+  const levels = new Map(
+    map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
+  );
+  return wayfindingRoomsLeftPublic(map, oldNames, touched).map(({ why, place, room }) => {
+    const level = levels.get(room.properties.level) ?? room.properties.level;
+    const { name } = room.properties;
+    const its = place.properties.name;
+    const message =
+      name === null
+        ? `A room with no name stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see that a room is there.`
+        : why === 'hidden'
+          ? `The room “${name}” stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see it and its name.`
+          : `The room “${name}” keeps its name on the visitors’ map (${level}), although its place is now “${its}”.`;
+    return {
+      key: `${wayfindingRefKey(place.properties.ref)}:${wayfindingRefKey(room.properties.ref)}`,
+      roomRef: room.properties.ref,
+      message,
+    };
+  });
+}
+
+/** What a place is called on a map, by its reference's key. */
+export const placeNames = (map: CheckedWayfindingMap['map']): ReadonlyMap<string, string> =>
+  new Map(
+    map.places.features.map(({ properties }) => [
+      wayfindingRefKey(properties.ref),
+      properties.name,
+    ]),
+  );
+
 /** How many places a profile serves on the public part, and how many reach one another. */
 export interface PublicReach {
   readonly profile: WayfindingCheckProfile;
@@ -254,6 +323,8 @@ export interface PublicPreview {
   /** The places visitors see, by level and then name. */
   readonly places: readonly PublicPlace[];
   readonly reach: readonly PublicReach[];
+  /** The whole map, hidden features too: for the rooms a hidden or renamed place leaves public. */
+  readonly map: CheckedWayfindingMap['map'];
 }
 
 type LayerCounts = { [L in WayfindingLayerV2]: number };
@@ -303,7 +374,7 @@ export function publicPreview(
   const reach = reachability
     .filter((report) => report.scope === 'public' && report.places > 0)
     .map(({ profile, places: served, connected }) => ({ profile, places: served, connected }));
-  return { shown, hidden, places, reach };
+  return { shown, hidden, places, reach, map: checked.map };
 }
 
 /** "12 places on 3 levels, 40 paths": the public part in one line. */

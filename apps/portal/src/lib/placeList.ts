@@ -14,7 +14,13 @@ import {
   type CheckedWayfindingMap,
   type WayfindingPlaceListMatch,
 } from '@tinnox/domain';
-import { findingsFromApi, type MapFinding } from './wayfinding.ts';
+import {
+  findingsFromApi,
+  placeNames,
+  roomsLeftPublic,
+  type MapFinding,
+  type RoomLine,
+} from './wayfinding.ts';
 
 export const PLACE_LIST_ACCEPT = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain';
 /** The same for every map: no text of a map or a file goes into a file's name. */
@@ -103,6 +109,34 @@ export function editsOf(
         : [{ edit: 'kind' as const, ref: place.ref, to: change.kind }]),
     ];
   });
+}
+
+/**
+ * The rooms that visitors would still see as they were, once the kept rows are saved (threat T24):
+ * a room is a feature of its own, and a list changes places alone.
+ */
+export function roomsOfList(
+  map: CheckedWayfindingMap['map'],
+  matches: readonly WayfindingPlaceListMatch[],
+  kept: ReadonlySet<string>,
+): RoomLine[] {
+  const edits = editsOf(matches, kept);
+  const names = new Map(edits.flatMap(({ edit, ref, to }) => (edit === 'name' ? [[ref, to]] : [])));
+  const next: typeof map = {
+    ...map,
+    places: {
+      ...map.places,
+      features: map.places.features.map((place) => {
+        const name = names.get(place.properties.ref);
+        return name === undefined ? place : { ...place, properties: { ...place.properties, name } };
+      }),
+    },
+  };
+  return roomsLeftPublic(
+    next,
+    placeNames(map),
+    new Set(edits.map(({ ref }) => wayfindingRefKey(ref))),
+  );
 }
 
 /** Where a member finds a place that was refused: its row, and its name as the row shows it. */

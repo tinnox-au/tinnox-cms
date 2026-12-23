@@ -32,6 +32,7 @@ export * from './wayfinding-place-edits.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 export * from './delimited-text.ts';
 export * from './wayfinding-place-list.ts';
+export * from './wayfinding-rooms.ts';
 export * from './wayfinding-search.ts';
 export {
   prepareWayfindingScreenV2,

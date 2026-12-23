@@ -4,7 +4,7 @@ import {
   type CheckedWayfindingMap,
   type WayfindingPlaceListMatch,
 } from '@tinnox/domain';
-import { useId, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -18,6 +18,7 @@ import {
   readPlaceFile,
   readPlaceText,
   refusedPlaces,
+  roomsOfList,
   whereOfPlace,
   viewOf,
   type PlaceListRead,
@@ -83,6 +84,8 @@ const startDraft = (): ListDraft => START;
 const changed = (draft: ListDraft) => draft.picked !== null;
 
 const PAGE_SIZE = 50;
+/** Rooms named one by one; the publish names every one again. */
+const ROOMS_SAID = 10;
 const NO_MATCHES: readonly WayfindingPlaceListMatch[] = [];
 const listed = (picked: ListDraft['picked']) =>
   picked?.read.ok === true ? picked.read.matches : NO_MATCHES;
@@ -201,6 +204,10 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
   const { picked, pasted, kept, faults } = form.draft;
   const read = picked?.read ?? null;
   const matches = listed(picked);
+  const rooms = useMemo(
+    () => (base === null ? [] : roomsOfList(base.checked.map, matches, kept)),
+    [base, matches, kept],
+  );
   const ready = kept.size > 0 && faults.length === 0 && !reading;
 
   const show = (name: string | null, text: string, next: PlaceListRead) => {
@@ -385,6 +392,17 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
           tone="fault"
           testId="wayfinding-place-list-faults"
         />
+        {!reading && rooms.length > 0 && (
+          <Banner tone="warn" title="Rooms that do not follow their places">
+            <ul data-testid="wayfinding-place-list-rooms">
+              {rooms.slice(0, ROOMS_SAID).map(({ key, message }) => (
+                <li key={key}>{message}</li>
+              ))}
+              {rooms.length > ROOMS_SAID && <li>And {String(rooms.length - ROOMS_SAID)} more.</li>}
+            </ul>
+            <p>To change a room, change it in the map file and import the map again.</p>
+          </Banner>
+        )}
         {!reading && read?.ok === true && (
           <>
             <Segmented

@@ -149,7 +149,7 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
       </Field>
       <FieldGroup
         legend="Who sees it"
-        hint="A hidden place stays in your map. Visitors never get it."
+        hint="Visitors do not get a hidden place: not in the list, the search or a route. A room drawn for it stays on their map, with its own name."
         error={errors.get('audience')}
       >
         <Segmented

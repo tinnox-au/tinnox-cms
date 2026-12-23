@@ -15,10 +15,13 @@ import {
   hiddenLines,
   newlyPublic,
   placeLabel,
+  placeNames,
   placesByLevel,
   previewLine,
   PUBLISH_CONFIRMATION_SENTENCE,
   reachLine,
+  relabelled,
+  roomsLeftPublic,
   type CheckedHere,
 } from '../../lib/wayfinding.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
@@ -85,8 +88,9 @@ const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
  * Publishes a draft (`map.publish`: Admin and Owner, decision W4; plan 6.2). It shows what
- * visitors will see (the public part: its counts, every public place by level, and what is left
- * out as hidden), how many places reach each other, and the checker's warnings; then the member
+ * visitors will see (the public part: its counts, every public place by level, what is left out
+ * as hidden, and against what they see now the places that are new or get another name, with the
+ * rooms that a hidden or renamed place leaves as they were: T24), how many places reach each other, and the checker's warnings; then the member
  * confirms the sentence of W4, which is recorded with the publish as the code
  * `public_and_safe_1`. The publish names the version it replaces, so another publish or a
  * withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
@@ -140,10 +144,18 @@ export function PublishMapDialog({
   // What visitors see now, to name the places this publish makes public (T24).
   const now = useCheckedVersion(map.id, version === null ? null : map.publishedVersionId, null);
   const compared = now.status !== 'loading';
-  const added =
-    checked === null || now.status !== 'ready' || now.data === null
-      ? []
-      : newlyPublic(checked.preview.places, now.data.preview.places);
+  const known = now.status === 'ready' ? now.data : null;
+  const { added, renamed, rooms } = useMemo(() => {
+    if (checked === null || !compared) return { added: [], renamed: [], rooms: [] };
+    const [next, seen] = [checked.preview, known?.preview ?? null];
+    return {
+      added: seen === null ? [] : newlyPublic(next.places, seen.places),
+      renamed: seen === null ? [] : relabelled(next.places, seen.places),
+      // Every one, not only what this publish adds: a room is easily taken for hidden.
+      rooms: roomsLeftPublic(next.map, seen === null ? new Map() : placeNames(seen.map)),
+    };
+  }, [checked, compared, known]);
+  const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -262,9 +274,7 @@ export function PublishMapDialog({
           </Facts>
           {checked !== null && compared && (
             <Banner
-              tone={
-                now.status === 'ready' && now.data !== null && added.length === 0 ? 'info' : 'warn'
-              }
+              tone={known !== null && added.length + renamed.length === 0 ? 'info' : 'warn'}
               title={
                 now.status === 'error'
                   ? 'What visitors see now could not be read'
@@ -288,6 +298,32 @@ export function PublishMapDialog({
                   ))}
                 </ul>
               )}
+              {renamed.length > 0 && (
+                <>
+                  <p>
+                    {renamed.length === 1
+                      ? '1 place that visitors see now gets another name, code or level:'
+                      : `${String(renamed.length)} places that visitors see now get another name, code or level:`}
+                  </p>
+                  <ul data-testid="wayfinding-publish-relabelled">
+                    {renamed.map(({ ref, from, to }) => (
+                      <li key={ref}>
+                        {from} → {to}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Banner>
+          )}
+          {rooms.length > 0 && (
+            <Banner tone="warn" title="Rooms that do not follow their places">
+              <ul data-testid="wayfinding-publish-rooms">
+                {rooms.map(({ key, message }) => (
+                  <li key={key}>{message}</li>
+                ))}
+              </ul>
+              <p>To change a room, change it in the map file and import the map again.</p>
             </Banner>
           )}
           {checked !== null && checked.preview.reach.length > 0 && (
@@ -334,7 +370,10 @@ export function PublishMapDialog({
         </section>
         {checked !== null && (
           <MapFindings
-            findings={checked.warnings}
+            findings={checked.warnings.filter(
+              ({ code, feature }) =>
+                code !== 'hidden_place_room_public' || !saidRooms.has(feature ?? ''),
+            )}
             label="Warnings"
             tone="warning"
             testId="wayfinding-publish-warnings"

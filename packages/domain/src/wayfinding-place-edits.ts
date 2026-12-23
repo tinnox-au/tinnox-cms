@@ -79,21 +79,32 @@ const VALUE_NAMES: Record<WayfindingPlaceEditKind, string> = {
   position: 'The position',
 };
 
+const WAYFINDING_PLACE_EDIT_KINDS = Object.keys(VALUE_NAMES) as WayfindingPlaceEditKind[];
+
 const named = (place: Place) => `“${place.properties.name}”`;
 
-/** What is wrong with an edit's value, from the format's own rule for it. */
-function valueMessage(edit: WayfindingPlaceEdit): string | null {
-  const read = WayfindingPlaceEditSchema.safeParse(edit);
-  if (read.success) return null;
-  const issue = read.error.issues[0];
-  const what = VALUE_NAMES[edit.edit];
-  if (issue?.code === 'too_big' && issue.origin === 'string') {
+type EditIssue = NonNullable<
+  ReturnType<typeof WayfindingPlaceEditSchema.safeParse>['error']
+>['issues'][number];
+
+/** The members of what was given as an edit, which may be no edit at all. */
+const membersOf = (given: unknown): Readonly<Partial<Record<string, unknown>>> =>
+  typeof given === 'object' && given !== null ? { ...given } : {};
+
+/** What is wrong with an edit the schema refused, from the format's own rule for its value. */
+function valueMessage(given: unknown, issue: EditIssue | undefined): string {
+  const { edit, to } = membersOf(given);
+  const kind = WAYFINDING_PLACE_EDIT_KINDS.find((one) => one === edit);
+  if (kind === undefined || issue?.path[0] !== 'to')
+    return 'This is not a change a place can have.';
+  const what = VALUE_NAMES[kind];
+  if (issue.code === 'too_big' && issue.origin === 'string') {
     return `${what} can be at most ${String(issue.maximum)} characters.`;
   }
   // The label rules write their own sentences; the rest (a kind that is not in the list, a
   // coordinate that is no number) come from no form.
-  const own = typeof edit.to === 'string' && ['name', 'code', 'hours'].includes(edit.edit);
-  if (!own || issue === undefined) return `${what} is not one a map can have.`;
+  const own = typeof to === 'string' && ['name', 'code', 'hours'].includes(kind);
+  if (!own) return `${what} is not one a map can have.`;
   return `${issue.message.charAt(0).toUpperCase()}${issue.message.slice(1)}.`;
 }
 
@@ -164,21 +175,29 @@ export function applyWayfindingPlaceEdits(
   };
 
   edits.forEach((given, index) => {
-    const n = indexOf.get(wayfindingRefKey(given.ref));
+    // Parsed before anything of it is used: a list may come from a file or another program.
+    const read = WayfindingPlaceEditSchema.safeParse(given);
+    if (!read.success) {
+      const { ref } = membersOf(given);
+      const n = typeof ref === 'string' ? indexOf.get(wayfindingRefKey(ref)) : undefined;
+      refusals.push({
+        index,
+        ref: n === undefined ? null : (places[n]?.properties.ref ?? null),
+        code: 'value_refused',
+        message: valueMessage(given, read.error.issues[0]),
+      });
+      return;
+    }
+    const edit = read.data;
+    const n = indexOf.get(wayfindingRefKey(edit.ref));
     const place = n === undefined ? undefined : map.places.features[n];
     const refuse = (code: WayfindingPlaceEditRefusalCode, message: string) => {
-      refusals.push({ index, ref: place?.properties.ref ?? given.ref, code, message });
+      refusals.push({ index, ref: place?.properties.ref ?? edit.ref, code, message });
     };
     if (n === undefined || place === undefined) {
       refuse('place_unknown', 'This map has no place with this reference.');
       return;
     }
-    const problem = valueMessage(given);
-    if (problem !== null) {
-      refuse('value_refused', problem);
-      return;
-    }
-    const edit = WayfindingPlaceEditSchema.parse(given);
     const set = setBy.get(n) ?? new Map<WayfindingPlaceEditKind, number>();
     setBy.set(n, set);
     if (set.has(edit.edit)) {
