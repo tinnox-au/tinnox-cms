@@ -34,7 +34,14 @@ describe('percentText and unitsFromPercentText', () => {
   });
 
   it('refuse more than two decimals, an empty field and values outside 0 to 100', () => {
-    for (const text of ['33.333', '', '-1', '101']) expect(unitsFromPercentText(text)).toBeNull();
+    for (const text of ['33.333', '', '-1', '100.01', '101']) {
+      expect(unitsFromPercentText(text), text).toBeNull();
+    }
+  });
+
+  it('read a number as people type it, and never give minus zero', () => {
+    expect(['1.', '.5', '+5', ' 5.25 '].map(unitsFromPercentText)).toEqual([100, 50, 500, 525]);
+    expect(Object.is(unitsFromPercentText('-0'), 0)).toBe(true);
   });
 });
 
@@ -91,6 +98,18 @@ describe('leastSize', () => {
       min: { x: 149, y: 149 },
       by: { x: portrait.label, y: landscape.label },
     });
+  });
+
+  it('names the first area on a tie, also where 1 % sets the floor', () => {
+    const square = (label: string, side: number) => ({
+      label,
+      area: { width: side, height: side },
+    });
+    expect(leastSize([square('A', 1600), square('B', 1600)])).toEqual({
+      min: { x: 100, y: 100 },
+      by: { x: 'A', y: 'A' },
+    });
+    expect(leastSize([square('A', 192), square('B', 192)]).by).toEqual({ x: 'A', y: 'A' });
   });
 });
 
@@ -161,6 +180,27 @@ describe('mergeTargets and merged', () => {
     expect(mergeTargets(shape, 1)).toBeNull();
     expect(merged(shape, 1)).toEqual([shape[0], shape[2]]);
   });
+
+  it('grows only the zones inside the span of the side, in order along it', () => {
+    const above = [
+      { x: 0, y: 0, width: 5000, height: 7000 },
+      { x: 0, y: 7000, width: 5000, height: 3000 },
+      { x: 5000, y: 0, width: 5000, height: 7000 },
+    ];
+    expect(merged(above, 2)).toEqual([{ x: 0, y: 0, width: 10_000, height: 7000 }, above[1]]);
+    const below = [
+      { x: 0, y: 0, width: 5000, height: 3000 },
+      { x: 0, y: 3000, width: 5000, height: 7000 },
+      { x: 5000, y: 3000, width: 5000, height: 7000 },
+    ];
+    expect(merged(below, 2)).toEqual([below[0], { x: 0, y: 3000, width: 10_000, height: 7000 }]);
+    const reversed = [
+      { x: 0, y: 0, width: 6000, height: 10_000 },
+      { x: 6000, y: 5000, width: 4000, height: 5000 },
+      { x: 6000, y: 0, width: 4000, height: 5000 },
+    ];
+    expect(mergeTargets(reversed, 0)).toEqual({ side: 'right', zones: [2, 1] });
+  });
 });
 
 describe('overlapsOf', () => {
@@ -197,7 +237,7 @@ describe('overlapsOf', () => {
   });
 });
 
-// Slice 2: the canvas.
+// The canvas.
 const PRESET: readonly LayoutBox[] = [
   { x: 0, y: 0, width: 10_000, height: 8000 },
   { x: 0, y: 8000, width: 10_000, height: 2000 },
@@ -229,6 +269,7 @@ describe('unitsFromPixels', () => {
   it('scales a pointer offset to the content side, in whole bp', () => {
     expect(unitsFromPixels(150, 300)).toBe(5000);
     expect(unitsFromPixels(1, 3)).toBe(3333);
+    expect(unitsFromPixels(2, 3)).toBe(6667);
     expect(unitsFromPixels(-150, 300)).toBe(-5000);
     expect(Object.is(unitsFromPixels(-0.001, 300), 0)).toBe(true);
     expect(unitsFromPixels(10, 0)).toBe(0);
@@ -271,6 +312,17 @@ describe('canMove', () => {
     expect(canMove(boxes, 1)).toBe(true);
     expect(canMove(boxes, 0)).toBe(true);
   });
+
+  it('is true with 1 bp of room on any one side', () => {
+    for (const box of [
+      { x: 1, y: 0, width: 9999, height: 10_000 },
+      { x: 0, y: 1, width: 10_000, height: 9999 },
+      { x: 0, y: 0, width: 9999, height: 10_000 },
+      { x: 0, y: 0, width: 10_000, height: 9999 },
+    ]) {
+      expect(canMove([box], 0), JSON.stringify(box)).toBe(true);
+    }
+  });
 });
 
 describe('handlesOf', () => {
@@ -312,6 +364,14 @@ describe('handlesOf', () => {
       'w',
       'e',
     ]);
+  });
+
+  it('holds both 48 px limits and "strictly inside" at their exact values', () => {
+    const wide = [{ x: 1000, y: 0, width: 8000, height: 10_000 }];
+    const at = (width: number) => handlesOf(wide, 0, { width, height: 400 });
+    expect([at(47.9), at(48), at(59.9), at(60)]).toEqual([[], ['w'], ['w'], ['w', 'e']]);
+    const inside = [{ x: 1, y: 0, width: 9998, height: 10_000 }];
+    expect(handlesOf(inside, 0, LANDSCAPE_BOX)).toEqual(['w', 'e']);
   });
 
   it('a 3840 × 270 shape in a 300 px column gives no handles on y', () => {
@@ -359,6 +419,24 @@ describe('handlesOf', () => {
         });
       }
     }
+  });
+
+  it('each handle is centred on its own edge or corner', () => {
+    const box = { x: 2000, y: 1000, width: 4000, height: 6000 };
+    const centre = (handle: Parameters<typeof handleHitBox>[1]) => {
+      const hit = handleHitBox(box, handle, { width: 1000, height: 500 });
+      return [hit.x + 12, hit.y + 12];
+    };
+    expect((['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'] as const).map(centre)).toEqual([
+      [400, 50],
+      [400, 350],
+      [200, 200],
+      [600, 200],
+      [200, 50],
+      [600, 50],
+      [200, 350],
+      [600, 350],
+    ]);
   });
 
   it('a hit box is 24 × 24 px, centred on its handle where it fits', () => {
@@ -411,6 +489,30 @@ describe('joinedEdges', () => {
     ]);
     expect(joinedEdges(hairline, 1, 'top', { x: 0, y: 0 })).toEqual([{ index: 1, side: 'top' }]);
     expect(dragged(hairline, 1, 'n', 0, 30, DRAG)).toEqual(PRESET);
+  });
+
+  it('an edge at exactly the tolerance joins, and a zone beyond the span is not in the way', () => {
+    const gap = [
+      { x: 0, y: 0, width: 10_000, height: 8000 },
+      { x: 0, y: 8200, width: 10_000, height: 1800 },
+    ];
+    expect(joinedEdges(gap, 1, 'top', TOL)).toHaveLength(2);
+    // Two zones to the right of the line, and a band under all three.
+    const vertical = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 5000, y: 0, width: 5000, height: 2000 },
+      { x: 5000, y: 2000, width: 5000, height: 3000 },
+      { x: 0, y: 5000, width: 10_000, height: 5000 },
+    ];
+    expect(joinedEdges(vertical, 0, 'right', TOL)).toHaveLength(3);
+    // Two zones under the line, and a panel beside all three.
+    const horizontal = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 0, y: 5000, width: 2000, height: 5000 },
+      { x: 2000, y: 5000, width: 3000, height: 5000 },
+      { x: 5000, y: 0, width: 5000, height: 10_000 },
+    ];
+    expect(joinedEdges(horizontal, 0, 'bottom', TOL)).toHaveLength(3);
   });
 
   it('a typed hairline overlap joins like a hairline gap, and the drag closes it', () => {
@@ -509,6 +611,12 @@ describe('dragged', () => {
       inset[0],
       { x: 2000, y: 2000, width: 3333, height: 3000 },
     ]);
+    // Ahead too, however far the pointer goes.
+    const ahead = [
+      { x: 0, y: 0, width: 2000, height: 10_000 },
+      { x: 8000, y: 0, width: 2000, height: 10_000 },
+    ];
+    expect(dragged(ahead, 0, 'move', 9000, 0, DRAG)[0]!.x).toBe(6000);
   });
 
   it('a zone that already overlaps is no obstacle, so it can be dragged clear', () => {
@@ -524,6 +632,20 @@ describe('dragged', () => {
     });
   });
 
+  it('a move takes the smaller of its two edges’ corrections, and never its own old edge', () => {
+    const boxes = [
+      { x: 0, y: 0, width: 2000, height: 5000 },
+      { x: 5100, y: 0, width: 4900, height: 5000 },
+      { x: 4000, y: 6000, width: 3000, height: 3000 },
+    ];
+    // Left at 2070 is 70 from 2000, right at 5070 is 30 from 5100: the right one wins.
+    expect(dragged(boxes, 2, 'move', -1930, 0, DRAG)[2]!.x).toBe(2100);
+    // Left at 2030 is 30 from 2000, right at 5030 is 70 from 5100: the left one wins.
+    expect(dragged(boxes, 2, 'move', -1970, 0, DRAG)[2]!.x).toBe(2000);
+    // 160 bp from where it began, inside the tolerance: the grid, not the start.
+    expect(dragged(inset, 1, 'move', 160, 0, DRAG)[1]!.x).toBe(5200);
+  });
+
   it('a move clamps in both orders and keeps the result nearer the pointer', () => {
     const boxes = [
       { x: 0, y: 0, width: 2000, height: 2000 },
@@ -531,6 +653,14 @@ describe('dragged', () => {
     ];
     // x first stops at (10-30, 40-60); y first slides under B to the target.
     expect(dragged(boxes, 0, 'move', 4000, 4000, DRAG)[0]).toEqual({
+      x: 4000,
+      y: 4000,
+      width: 2000,
+      height: 2000,
+    });
+    // The same with B below: y first stops at it, x first slides beside it.
+    const below = [boxes[0]!, { x: 0, y: 3000, width: 2000, height: 2000 }];
+    expect(dragged(below, 0, 'move', 4000, 4000, DRAG)[0]).toEqual({
       x: 4000,
       y: 4000,
       width: 2000,
@@ -560,6 +690,11 @@ describe('dragged', () => {
       { x: 0, y: 9950, width: 10_000, height: 50 },
     ];
     expect(dragged(thin, 1, 'n', 0, 100, DRAG)).toEqual(thin);
+    const column = [
+      { x: 0, y: 0, width: 9950, height: 10_000 },
+      { x: 9950, y: 0, width: 50, height: 10_000 },
+    ];
+    expect(dragged(column, 1, 'w', 100, 0, DRAG)).toEqual(column);
     expect(dragged(thin, 1, 'n', 0, -1000, DRAG)[1]).toEqual({
       x: 0,
       y: 9000,
@@ -605,6 +740,42 @@ describe('dragged', () => {
     });
   });
 
+  it('of two targets inside the tolerance the nearer wins, in either zone order', () => {
+    const start = { x: 0, y: 0, width: 3000, height: 5000 };
+    const upper = { x: 5000, y: 0, width: 5000, height: 6000 };
+    const lower = { x: 5000, y: 6150, width: 5000, height: 3850 };
+    for (const boxes of [
+      [start, upper, lower],
+      [start, lower, upper],
+    ]) {
+      expect(dragged(boxes, 0, 's', 0, 1100, DRAG)[0]!.height).toBe(6150);
+      expect(dragged(boxes, 0, 's', 0, 1060, DRAG)[0]!.height).toBe(6000);
+    }
+  });
+
+  it('snaps to the border on all four sides', () => {
+    const one = [{ x: 1000, y: 1000, width: 8000, height: 8000 }];
+    expect(dragged(one, 0, 'nw', -800, -850, DRAG)).toEqual([
+      { x: 0, y: 0, width: 9000, height: 9000 },
+    ]);
+    expect(dragged(one, 0, 'se', 800, 850, DRAG)).toEqual([
+      { x: 1000, y: 1000, width: 9000, height: 9000 },
+    ]);
+  });
+
+  it('a line does not stick to where it began', () => {
+    expect(dragged(PRESET, 1, 'n', 0, -110, DRAG)[1]!.y).toBe(7900);
+  });
+
+  it('stays put when typed overlaps leave the line no lawful position', () => {
+    // Both are under the least size, so neither shrinks: the line needs 5050 or more, and 5000 or less.
+    const typed = [
+      { x: 0, y: 4990, width: 10_000, height: 60 },
+      { x: 0, y: 5000, width: 10_000, height: 40 },
+    ];
+    for (const dy of [-1000, 1000]) expect(dragged(typed, 1, 'n', 0, dy, DRAG)).toEqual(typed);
+  });
+
   it('every handle on either line of a strip thinner than the tolerance moves', () => {
     for (const [index, handle] of [
       [0, 's'],
@@ -628,6 +799,12 @@ describe('dragged', () => {
     ];
     // 8700 is 200 bp from the middle row's top, which only its least size could reach.
     expect(dragged(rows, 2, 'n', 0, -300, DRAG)[2]!.y).toBe(8700);
+    const mirrored = [
+      { x: 0, y: 0, width: 10_000, height: 1000 },
+      { x: 0, y: 1000, width: 10_000, height: 500 },
+      { x: 0, y: 1500, width: 10_000, height: 8500 },
+    ];
+    expect(dragged(mirrored, 0, 's', 0, 300, DRAG)[0]!.height).toBe(1300);
   });
 
   it('a corner moves two lines, clamped in both orders', () => {
@@ -636,6 +813,13 @@ describe('dragged', () => {
       { x: 0, y: 0, width: 5000, height: 7000 },
       GRID_2X2[1],
       { x: 0, y: 7000, width: 5000, height: 3000 },
+      GRID_2X2[3],
+    ]);
+    // Toward (70 %, 60 %): the other order is nearer.
+    expect(dragged(GRID_2X2, 0, 'se', 2000, 1000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 7000, height: 5000 },
+      { x: 7000, y: 0, width: 3000, height: 5000 },
+      GRID_2X2[2],
       GRID_2X2[3],
     ]);
   });
@@ -655,7 +839,6 @@ describe('dragged', () => {
   });
 });
 
-// Slice 3: Fill.
 describe('fillBox', () => {
   const MAIN = { x: 0, y: 0, width: 10_000, height: 8500 };
 
