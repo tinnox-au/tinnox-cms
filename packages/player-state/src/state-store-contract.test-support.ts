@@ -180,7 +180,7 @@ export function contractWebManifest(n: number): Manifest {
 
 /**
  * A version 7 manifest (maps, CMS-117; stored-state level 3 on the device): two maps that take
- * touch, one with the panel's size and one without, and a map that does not.
+ * touch, one with the panel's size and height and one without, and a map that does not.
  */
 export function contractTouchManifest(n: number): Manifest {
   const map = {
@@ -211,8 +211,16 @@ export function contractTouchManifest(n: number): Manifest {
     rotation: 0,
     workingHours: null,
     assets: [
-      { ...map, categories: [], touch: { idleSeconds: 60, panelDiagonalMm: 1092 } },
-      { ...map, categories: [], touch: { idleSeconds: 180, panelDiagonalMm: null } },
+      {
+        ...map,
+        categories: [],
+        touch: { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 },
+      },
+      {
+        ...map,
+        categories: [],
+        touch: { idleSeconds: 180, panelDiagonalMm: null, panelLowerEdgeMm: null },
+      },
       { ...map, categories: [] },
     ],
   };
