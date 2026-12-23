@@ -52,7 +52,8 @@ export type ComparedItemField =
   | 'hereRef'
   | 'facingDegrees'
   | 'categories'
-  | 'code';
+  | 'code'
+  | 'touch';
 
 export type PlaybackField =
   | 'schemaVersion'
@@ -284,7 +285,7 @@ export function firstDraftManifestDifference(
       continue;
     }
     // A map (wayfinding, version 7): its row, time, map version and bytes, place, direction,
-    // categories in their order, and the address its code says.
+    // categories in their order, the address its code says, and whether and how it takes touch.
     if (item.kind === 'wayfinding' || isWayfindingItem(entry)) {
       if (item.kind !== 'wayfinding' || !isWayfindingItem(entry)) {
         return { kind: 'item', index, field: 'kind' };
@@ -311,6 +312,12 @@ export function firstDraftManifestDifference(
         return { kind: 'item', index, field: 'categories' };
       }
       if (item.code !== entry.code) return { kind: 'item', index, field: 'code' };
+      if (
+        item.touch?.idleSeconds !== entry.touch?.idleSeconds ||
+        item.touch?.panelDiagonalMm !== entry.touch?.panelDiagonalMm
+      ) {
+        return { kind: 'item', index, field: 'touch' };
+      }
       continue;
     }
     const asset: ManifestAssetV1 &

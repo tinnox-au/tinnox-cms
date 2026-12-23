@@ -540,6 +540,7 @@ export function buildPublicationDraft(
           facingDegrees: app.resolved.facingDegrees,
           categories: app.resolved.categories,
           code: app.resolved.code,
+          ...(app.resolved.touch === undefined ? {} : { touch: app.resolved.touch }),
         });
         return;
       }
