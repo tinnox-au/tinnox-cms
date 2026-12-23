@@ -1257,11 +1257,16 @@ No case ended in a database error or a deadlock, a refused push wrote its failur
 - K8: no session in the portal's preview in the first version.
 - K9: with a player too old for touch the map shows without it, and a push gives no warning. The refusal named in step 4.4 is not built.
 
-**Open.**
+**The last two, the same day.** Asked: "Do you accept both, or would you change either?", put as: "1. Panel size: staff type it in first. Automatic reading comes after the touch panel test, if panels report their size truthfully. 2. Re-pairing a kiosk removed from the portal: the button works only with a mouse plugged in, so a visitor can't use it to take over the screen." His words: "Yes, we can accept both, and please plan the model routing and use the you can use Opus 5.6 for all tasks. You can turn on the Ultra code and open subsessions with remote control. We want to speed it up."
 
-- K3: where the panel's size comes from. Rewritten for his question (section 16.1 of the note). Recommended: typed by staff in the first version, with step 4.5 recording what real panels report beside a tape measure; then the device's own reading, with a typed size overriding it, if panels are truthful.
-- K10: how an unregistered touch kiosk is paired again, since a pairing code on a public touch screen can be claimed by another organisation. It came out of the review, after the nine were put to him.
-- The residuals of the note's section 8.14 are not accepted by these decisions; they wait for step 4.7.
+- K3: staff type the panel's size, required when touch is on. The device's own reading, with a typed size overriding it, follows step 4.5 if real panels report their size truthfully.
+- K10: on a touch image, "Reset this player" takes a mouse only, never a touch, and asks a second time.
+
+No point of the note is open. The residuals of its section 8.14 are not accepted by these decisions; they wait for step 4.7.
+
+**Who builds the rest of phase 4.** On the same words of Michael's, Opus 5.6 builds and reviews steps 4.2 to 4.8. This replaces the builders and reviewers named in the phase 4 table of section 9, and the rule there that a review never runs on the model that built the step. What stays is that the reviewer is always a fresh one that did not build the work.
+
+**The object of K2** is in pull request 286 (record 14.30). Checked against the note's section 12.2 on 23 December: the same two fields, bounds and null, strict, and the planning code copies and compares it.
 
 **Where the note differs from this plan.**
 
