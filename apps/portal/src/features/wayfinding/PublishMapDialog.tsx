@@ -23,6 +23,7 @@ import {
   relabelled,
   roomsLeftPublic,
   type CheckedHere,
+  type PublicPlace,
 } from '../../lib/wayfinding.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
@@ -37,6 +38,8 @@ import {
   WriteErrorNotice,
 } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
+import { PublishEffects } from './PublishEffects.tsx';
+import { useAppsAtOpening } from './useAppsAtOpening.ts';
 import { useCheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
 
@@ -48,10 +51,12 @@ export interface PublishTarget {
 
 export interface PublishMapDialogProps {
   readonly map: WayfindingMapDto;
-  /** The draft to publish; null keeps the dialog closed. */
+  /** The version to publish, a draft or an earlier one; null keeps the dialog closed. */
   readonly target: PublishTarget | null;
   /** The map's links, to name those a refused publish lists by their label. */
   readonly links: readonly WayfindingLinkDto[];
+  /** The places visitors see now, or null while the page has not read them. */
+  readonly publishedPlaces: readonly PublicPlace[] | null;
   readonly onClose: () => void;
   readonly onPublished: (map: WayfindingMapDto) => void;
   /**
@@ -87,10 +92,13 @@ const PUBLISH_WORDS: WriteErrorWords = {
 const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
- * Publishes a draft (`map.publish`: Admin and Owner, decision W4; plan 6.2). It shows what
- * visitors will see (the public part: its counts, every public place by level, what is left out
- * as hidden, and against what they see now the places that are new or get another name, with the
- * rooms that a hidden or renamed place leaves as they were: T24), how many places reach each other, and the checker's warnings; then the member
+ * Publishes a draft, or an earlier version again (step 5.3: the same checks and confirmation;
+ * `again` tells the server which publish of it the member saw). `map.publish`: Admin and Owner,
+ * decision W4; plan 6.2. It shows what visitors will see (the public part: its counts, every
+ * public place by level, what is left out as hidden, and against what they see now the places that
+ * are new or get another name, with the rooms that a hidden or renamed place leaves as they were:
+ * T24), how many places reach each other, the checker's warnings and what the publish means for
+ * the Wayfinding apps and links; then the member
  * confirms the sentence of W4, which is recorded with the publish as the code
  * `public_and_safe_1`. The publish names the version it replaces, so another publish or a
  * withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
@@ -99,6 +107,7 @@ export function PublishMapDialog({
   map,
   target,
   links,
+  publishedPlaces,
   onClose,
   onPublished,
   onStale,
@@ -137,6 +146,8 @@ export function PublishMapDialog({
   });
   const { confirmed } = form.draft;
   const version = shown?.version ?? null;
+  // The publish of it the member sees on the page: another one since answers 409 `stale`.
+  const seenAt = version?.publishedAt ?? null;
   // The preview is read from the stored document when this tab did not check it: the member
   // confirms only what they were shown (plan 6.2, T24).
   const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
@@ -157,13 +168,19 @@ export function PublishMapDialog({
   }, [checked, compared, known]);
   const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
+  // What the publish means for the Wayfinding apps is said before the confirmation, or that it
+  // is not known: no confirmation while they are being read.
+  const apps = useAppsAtOpening(open, subject);
+  const ready = checked !== null && compared && apps.status !== 'loading';
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (form.locked || version === null || checked === null || !compared || !confirmed) return;
+    if (form.locked || version === null || !ready || !confirmed) return;
     form.submit({
       versionId: version.id,
       replacesVersionId: map.publishedVersionId,
       confirmation: 'public_and_safe_1',
+      ...(seenAt === null ? {} : { again: { publishedAt: seenAt } }),
     });
   };
 
@@ -221,7 +238,9 @@ export function PublishMapDialog({
       open={open}
       onClose={onClose}
       size="lg"
-      title={`Publish ${map.name}?`}
+      title={
+        seenAt !== null ? `Publish an earlier version of ${map.name}?` : `Publish ${map.name}?`
+      }
       description="Check what visitors will see. Publishing changes no screen by itself."
       drafts={[form]}
       testId="wayfinding-publish-dialog"
@@ -235,7 +254,7 @@ export function PublishMapDialog({
             type="submit"
             form={formId}
             busy={form.pending}
-            aria-disabled={!confirmed || checked === null || !compared || undefined}
+            aria-disabled={!confirmed || !ready || undefined}
             data-testid="wayfinding-publish-submit"
           >
             Publish map
@@ -379,9 +398,18 @@ export function PublishMapDialog({
             testId="wayfinding-publish-warnings"
           />
         )}
+        {checked !== null && (
+          <PublishEffects
+            mapId={map.id}
+            places={checked.preview.places}
+            publishedPlaces={map.publishedVersionId === null ? [] : publishedPlaces}
+            links={links}
+            apps={apps}
+          />
+        )}
         <Checkbox
           checked={confirmed}
-          disabled={form.locked || checked === null || !compared}
+          disabled={form.locked || !ready}
           label={PUBLISH_CONFIRMATION_SENTENCE}
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"

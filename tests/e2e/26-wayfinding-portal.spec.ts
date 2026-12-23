@@ -8,18 +8,23 @@
  *    not publish (W4) and the page says who does.
  * 2. An Admin publishes the draft: the dialog shows what visitors will see and what is hidden,
  *    and sends only once the sentence of W4 is confirmed; the audit row records the confirmation.
- * 3. The Editor makes a link and sees its address and code, drawn in the browser with no request
+ * 3. The Admin publishes a second version without the kiosk, then the first one again (step 5.3):
+ *    the dialog names the place that goes, and the list says which version visitors see. The
+ *    Editor downloads that version (step 5.4): the GeoJSON is the file that was imported, and the
+ *    IMDF archive is made in the browser, with no request but the document's.
+ * 4. The Editor makes a link and sees its address and code, drawn in the browser with no request
  *    to the map host; the public route opens the published map with the link's token. The link
  *    is revoked from the portal, and the same token answers 404 from then on.
- * 4. The Editor downloads the map's places as a CSV file, changes a name in it and updates the map
+ * 5. The Editor downloads the map's places as a CSV file, changes a name in it and updates the map
  *    from it (step 5.6): a new draft holds the new name, and what was hidden is still hidden.
  *
  * The map is INVENTED (around longitude 135, latitude -30, made-up names): no real map enters the
  * repository.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import { cspViolations, watchCspViolations } from './support/portal.ts';
 import { API_URL, MAP_URL, PORTAL_URL } from './support/stack.ts';
@@ -132,6 +137,100 @@ test('an Admin publishes the draft after seeing what visitors will see and confi
   expect(published?.detail).toMatchObject({ confirmation: 'public_and_safe_1' });
   expect(JSON.stringify(published)).not.toContain(PUBLIC_TITLE);
   expect(await cspViolations(page)).toEqual([]);
+});
+
+/** Imports a file, publishes the draft it makes, and returns what the publish dialog said goes. */
+async function importAndPublish(page: Page, map: unknown): Promise<string> {
+  await page.getByTestId('wayfinding-import').click();
+  const dialog = page.getByTestId('wayfinding-import-dialog');
+  await dialog.getByTestId('wayfinding-import-file').setInputFiles({
+    name: 'yard-2.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(map), 'utf8'),
+  });
+  await dialog.getByTestId('wayfinding-import-submit').click();
+  await expect(dialog).toBeHidden();
+  await page.getByTestId('wayfinding-version-publish').click();
+  return confirmPublish(page);
+}
+
+async function confirmPublish(page: Page): Promise<string> {
+  const dialog = page.getByTestId('wayfinding-publish-dialog');
+  await expect(dialog.getByTestId('wayfinding-publish-effects')).toBeVisible();
+  const effects = (await dialog.getByTestId('wayfinding-publish-effects').textContent()) ?? '';
+  await dialog.getByText(CONFIRMATION).click();
+  await dialog.getByTestId('wayfinding-publish-submit').click();
+  await expect(dialog).toBeHidden();
+  return effects;
+}
+
+test('an Admin publishes the first version again after a second one, and an Editor downloads it', async () => {
+  const { page } = admin;
+  const second = inventedMap() as { places: { features: { properties: { ref: string } }[] } };
+  second.places.features = second.places.features.filter((f) => f.properties.ref !== 'kiosk');
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  expect(await importAndPublish(page, second)).toContain('Visitor kiosk');
+
+  const again = page.getByTestId('wayfinding-version-publish-again');
+  await expect(again).toHaveCount(1);
+  await again.click();
+  await expect(
+    page.getByRole('heading', { name: `Publish an earlier version of ${MAP_NAME}?` }),
+  ).toBeVisible();
+  expect(await confirmPublish(page)).not.toContain('Visitor kiosk');
+  const list = (await (await admin.api.get(`/api/wayfinding/maps/${mapId}/versions`)).json()) as {
+    items: { status: string; importedAt: string }[];
+  };
+  const oldest = [...list.items].sort((a, b) => a.importedAt.localeCompare(b.importedAt));
+  expect(oldest.map((version) => version.status)).toEqual(['published', 'earlier']);
+  expect(await cspViolations(page)).toEqual([]);
+
+  const { page: mine } = editor;
+  await mine.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  const published = mine
+    .getByTestId(/^wayfinding-version-[0-9a-f]{8}-/)
+    .filter({ has: mine.getByText('Published', { exact: true }) });
+  await published.getByTestId('wayfinding-version-menu').click();
+  await mine.getByRole('menuitem', { name: 'Download' }).click();
+  const dialog = mine.getByTestId('wayfinding-export-dialog');
+  await expect(dialog.getByTestId('wayfinding-export-hidden')).toBeVisible();
+  const saved = async () => {
+    const download = mine.waitForEvent('download');
+    await dialog.getByTestId('wayfinding-export-submit').click();
+    const file = await download;
+    return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
+  };
+  const geojson = await saved();
+  expect(geojson.name).toMatch(/^wayfinding-map-\d{4}-\d\d-\d\d-[0-9a-f]{8}\.geojson$/);
+  const whole = JSON.parse(geojson.bytes.toString('utf8')) as {
+    type: string;
+    features: { properties: { layer: string } }[];
+  };
+  expect(whole.type).toBe('FeatureCollection');
+  const { format, ...layers } = inventedMap() as {
+    format: number;
+    [layer: string]: unknown;
+  };
+  expect(whole).toMatchObject({ format });
+  for (const [layer, collection] of Object.entries(layers)) {
+    const features = whole.features
+      .filter(({ properties }) => properties.layer === layer)
+      .map(({ properties: { layer: _, ...properties }, ...feature }) => ({
+        ...feature,
+        properties,
+      }));
+    expect({ type: 'FeatureCollection', features }).toEqual(collection);
+  }
+
+  await dialog.getByRole('radio', { name: 'IMDF' }).check();
+  await dialog.getByTestId('wayfinding-export-category').selectOption('businesscampus');
+  await dialog.getByTestId('wayfinding-export-address').fill('1 Made Up Street');
+  await dialog.getByTestId('wayfinding-export-locality').fill('Nowhere');
+  const imdf = await saved();
+  expect(imdf.name).toMatch(/^wayfinding-map-\d{4}-\d\d-\d\d-[0-9a-f]{8}-imdf\.zip$/);
+  expect(imdf.bytes.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 3, 4]));
+  await expect(dialog.getByTestId('wayfinding-export-left-out')).toContainText('Paths: 2');
+  expect(await cspViolations(mine)).toEqual([]);
 });
 
 test('an Editor makes a link, sees its address and code, and revokes it; the public route follows', async () => {

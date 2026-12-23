@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { checkStoredDocument, type CheckedHere } from '../../lib/wayfinding.ts';
@@ -30,6 +31,7 @@ export function useCheckedVersion(
         const document = await api.getWayfindingVersionDocument(mapId, versionId, signal);
         return { of: versionId, found: { status: 'ready', data: checkStoredDocument(document) } };
       } catch (error) {
+        if (isAbort(error)) throw error;
         return { of: versionId, found: { status: 'error', error } };
       }
     },

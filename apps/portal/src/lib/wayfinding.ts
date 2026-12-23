@@ -42,6 +42,7 @@ import {
   type WayfindingFindingV2,
   type WayfindingReachabilityV2,
 } from '@tinnox/domain';
+import { fromGeojson, isMapGeojson, LAYER_MEMBER_BYTES } from './wayfindingGeojson.ts';
 import type { z } from 'zod';
 
 // ------------------------------------------------------------------------------------ words
@@ -487,9 +488,16 @@ export type MapFileCheck =
 /** File name extensions the picker offers. */
 export const MAP_FILE_ACCEPT = '.json,.geojson,application/json,application/geo+json';
 
-/** Whether files of these sizes, together, are larger than any map may be. */
+/**
+ * Whether files of these sizes, together, are larger than any map may be. A map downloaded as
+ * GeoJSON is a little larger than its document (`toGeojson`), and the largest one must still
+ * import again; the server measures the document itself.
+ */
 export function filesTooLarge(sizes: readonly number[]): boolean {
-  return sizes.reduce((sum, size) => sum + size, 0) > WAYFINDING_V2_LIMITS.maxDocumentBytes;
+  return (
+    sizes.reduce((sum, size) => sum + size, 0) >
+    WAYFINDING_V2_LIMITS.maxDocumentBytes + WAYFINDING_V2_LIMITS.maxFeatures * LAYER_MEMBER_BYTES
+  );
 }
 
 export const TOO_LARGE_MESSAGE = `The files are larger than ${String(WAYFINDING_V2_LIMITS.maxDocumentBytes / 1024 / 1024)} MiB together, more than any map may be. Export the map again without photos or other data it does not need.`;
@@ -547,7 +555,8 @@ function checkV2(value: unknown, format: 1 | 2): MapFileCheck {
 }
 
 /**
- * Checks what a person picked: one format 2 file, or the roads, places and areas files of a
+ * Checks what a person picked: one format 2 file, a map downloaded here as GeoJSON
+ * (`wayfindingGeojson.ts`), or the roads, places and areas files of a
  * format 1 map. An IMDF archive is not read here (`IMDF_NOT_YET`).
  */
 export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
@@ -560,6 +569,16 @@ export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
     if (file === undefined) return refused(fault('Choose the map file to import.'));
     const read = parsed(file);
     if (!read.ok) return refused(read.fault);
+    if (isMapGeojson(read.value)) {
+      const map = fromGeojson(read.value);
+      if (map.ok) return checkV2(map.document, 2);
+      return refused(
+        fault(
+          `Feature ${String(map.at)} of this file does not say which layer of the map it belongs to: its property "layer" is one of ${WAYFINDING_V2_LAYERS.join(', ')}. Download the map again.`,
+          file.name,
+        ),
+      );
+    }
     if (isRecord(read.value) && read.value['type'] === 'FeatureCollection') {
       return refused(
         fault(

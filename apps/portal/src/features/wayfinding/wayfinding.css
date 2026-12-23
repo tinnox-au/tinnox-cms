@@ -352,3 +352,31 @@
 .tx-wf-list__cell--place {
   min-inline-size: 5.5rem;
 }
+
+/* ---------- A map's history ---------- */
+
+.tx-wf-version-by {
+  display: block;
+  max-inline-size: 28ch;
+  color: var(--ink-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tx-wf-changes {
+  margin: var(--s-2) 0;
+  padding-inline-start: var(--s-5);
+}
+
+.tx-wf-version-actions {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+@media (max-width: 559px) {
+  .tx-wf-version-actions {
+    flex-wrap: wrap;
+  }
+}

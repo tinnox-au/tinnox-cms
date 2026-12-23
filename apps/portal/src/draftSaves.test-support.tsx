@@ -2742,6 +2742,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
               map={wayfindingMap(1)}
               target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
               links={[]}
+              publishedPlaces={null}
               onClose={onClose}
               onPublished={() => undefined}
               onStale={() => undefined}
@@ -2751,6 +2752,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         />
       ),
       serve: (held) => {
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
         vi.mocked(api.publishWayfindingMap).mockImplementation(
           (...args) => held.read(...args) as Promise<WayfindingMapDto>,
         );

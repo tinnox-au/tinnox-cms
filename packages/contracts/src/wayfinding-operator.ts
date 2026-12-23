@@ -131,13 +131,18 @@ export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
 /**
  * `POST /api/wayfinding/maps/:id/publish` (`map.publish`). `replacesVersionId` is the version the
  * member saw published, null for none: another publish or a withdrawal since answers 409 `stale`
- * (D24). `confirmation` is the code of the sentence the member confirmed (W4).
+ * (D24). `confirmation` is the code of the sentence the member confirmed (W4). `again` says the
+ * member chose a version published before (step 5.3), and carries when they saw it published last
+ * (`publishedAt` of the versions list). Without it such a version is refused, and with another
+ * time than its last publish now, 409 `stale`: so a repeated request, or a page loaded before a
+ * publish or a withdrawal, never brings a map back.
  */
 export const WayfindingPublishRequestSchema = z
   .object({
     versionId: BodyIdSchema,
     replacesVersionId: BodyIdSchema.nullable(),
     confirmation: WayfindingPublishConfirmationSchema,
+    again: z.object({ publishedAt: UtcTimestampSchema }).strict().optional(),
   })
   .strict();
 export type WayfindingPublishRequest = z.infer<typeof WayfindingPublishRequestSchema>;
@@ -193,8 +198,8 @@ export type WayfindingMapListResponse = z.infer<typeof WayfindingMapListResponse
 
 /**
  * Where a version stands: `draft` (never published), `published` (what visitors see now) or
- * `earlier` (published once, since replaced or withdrawn). A published version is never a draft
- * again: its publish columns are set once (0027).
+ * `earlier` (published before, since replaced or withdrawn; it may be published again). A
+ * published version is never a draft again: its publish columns are set once (0027).
  */
 export const WAYFINDING_VERSION_STATUSES = ['draft', 'published', 'earlier'] as const;
 export const WayfindingVersionStatusSchema = z.enum(WAYFINDING_VERSION_STATUSES);
@@ -217,6 +222,7 @@ export const WayfindingVersionDtoSchema = z
     documentBytes: z.number().int().min(2).max(WAYFINDING_V2_LIMITS.maxDocumentBytes),
     importedAt: UtcTimestampSchema,
     importedBy: UuidSchema,
+    /** When it was published last, and by whom; both null for a draft. */
     publishedAt: UtcTimestampSchema.nullable(),
     publishedBy: UuidSchema.nullable(),
     publishConfirmation: WayfindingPublishConfirmationSchema.nullable(),
