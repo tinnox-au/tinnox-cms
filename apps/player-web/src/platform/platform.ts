@@ -63,6 +63,12 @@ export interface PlayerPlatform {
   /** Web pages (CMS-18): the device's second browser, and whether frames may be shown here. */
   readonly web: PlatformWeb;
   /**
+   * The Linux device, which nobody but its installer may take out of the player: the input rules
+   * hold for the whole page from its first script (ui/input-rules.ts), and "Reset this player"
+   * takes no touch on a touch image (docs/wayfinding-kiosk-design.md 8.3, K10).
+   */
+  readonly device: boolean;
+  /**
    * Starts what runs beside the player for the life of the page once it holds the player lock:
    * the shell's service worker in the browser, the alive report to the supervisor on the device.
    * `phase` is null while the page is stuck (on a fatal screen, or after start-up failed): then

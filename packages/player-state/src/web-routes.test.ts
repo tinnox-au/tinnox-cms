@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 import {
+  TOUCH_IMAGE_FEATURE,
   WEB_IMAGE_FEATURES,
   WEB_PREPARE_LEASE_MS,
   WEB_PRELOAD_MS,
@@ -31,9 +32,10 @@ describe('WEB_ROUTES', () => {
       expect(route.path.startsWith(LOCAL_PATH_PREFIX)).toBe(true);
   });
 
-  it('names the five states, the two features and the refusals', () => {
+  it('names the five states, the features and the refusals', () => {
     expect(WEB_WINDOW_STATES).toEqual(['none', 'preparing', 'ready', 'showing', 'failed']);
     expect(WEB_IMAGE_FEATURES).toEqual(['web-window-1', 'web-frame-1']);
+    expect(TOUCH_IMAGE_FEATURE).toBe('touch-1');
     expect(WEB_ROUTE_ERRORS.every((code) => /^[a-z_]{1,64}$/.test(code))).toBe(true);
   });
 
@@ -51,7 +53,7 @@ describe('WEB_ROUTES', () => {
 });
 
 describe('the bodies', () => {
-  const features = { 'web-window-1': true, 'web-frame-1': false };
+  const features = { 'web-window-1': true, 'web-frame-1': false, 'touch-1': false };
 
   it('status gives a ticket exactly when there is a window', () => {
     expect(valid(WebStatusResponseSchema, { state: 'none', ticket: null, features })).toBe(true);
@@ -63,9 +65,17 @@ describe('the bodies', () => {
       valid(WebStatusResponseSchema, {
         state: 'none',
         ticket: null,
-        features: { 'web-window-1': true },
+        features: { 'web-window-1': true, 'touch-1': false },
       }),
     ).toBe(false);
+    // A supervisor of an older release says nothing of touch: its web features still count.
+    expect(
+      valid(WebStatusResponseSchema, {
+        state: 'none',
+        ticket: null,
+        features: { 'web-window-1': true, 'web-frame-1': false },
+      }),
+    ).toBe(true);
     // No address in any answer.
     expect(
       valid(WebStatusResponseSchema, {

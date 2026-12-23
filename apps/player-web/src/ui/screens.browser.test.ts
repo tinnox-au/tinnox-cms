@@ -6,10 +6,11 @@
 // updates. Runs in the component project, in headless Chromium.
 import { formatPairingCode } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Screens, signalSize } from './screens.ts';
+import { RESET_ASK_MS, RESET_PRESS_GAP_MS, Screens, signalSize } from './screens.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -116,7 +117,8 @@ describe('the unregistered corner (MC-B)', () => {
   it('keeps the centred page and its Reset button, and adds a corner outside the card', () => {
     const { root, screens: shown } = screens();
     const onReset = vi.fn();
-    shown.revoked('Reception lobby', onReset);
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    shown.revoked('Reception lobby', onReset, () => false);
     const card = root.querySelector('.card');
     expect(card?.querySelector('[data-testid="revoked-title"]')?.textContent).toBe(
       'This player was unregistered',
@@ -136,13 +138,78 @@ describe('the unregistered corner (MC-B)', () => {
     // The corner is not a control: the button alone resets, once.
     expect(corner?.querySelector('button')).toBeNull();
     button?.click();
+    expect(onReset).not.toHaveBeenCalled();
+    expect(button?.textContent).toBe('Press again to reset this player');
+    // A double-click, or presses in a row, are one press.
+    for (let n = 0; n < 5; n += 1) {
+      vi.advanceTimersByTime(RESET_PRESS_GAP_MS - 1);
+      button?.click();
+    }
+    expect(onReset).not.toHaveBeenCalled();
+    for (let n = 0; n < 2; n += 1) {
+      vi.advanceTimersByTime(RESET_PRESS_GAP_MS);
+      button?.click();
+    }
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a mouse and nothing else on a touch image, and still asks twice (K10)', () => {
+    const { root, screens: shown } = screens();
+    const onReset = vi.fn();
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    let touchImage = true;
+    shown.revoked('Reception lobby', onReset, () => touchImage);
+    const button = root.querySelector<HTMLButtonElement>('[data-testid="reset-player"]');
+    const press = (pointerType: string) =>
+      button?.dispatchEvent(new PointerEvent('click', { pointerType, bubbles: true }));
+    for (const pointer of ['touch', 'pen', '', 'touch', 'pen', '']) press(pointer);
+    expect(button?.textContent).toBe('Reset this player');
+    press('mouse');
+    vi.advanceTimersByTime(RESET_PRESS_GAP_MS);
+    press('touch');
+    expect(onReset).not.toHaveBeenCalled();
+    press('mouse');
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    // Where the image is known to take no touches, a finger resets it as before, in two presses.
+    touchImage = false;
+    shown.revoked('Reception lobby', onReset, () => touchImage);
+    const again = root.querySelector<HTMLButtonElement>('[data-testid="reset-player"]');
+    for (let n = 0; n < 2; n += 1) {
+      again?.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', bubbles: true }));
+      vi.advanceTimersByTime(RESET_PRESS_GAP_MS);
+    }
+    expect(onReset).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops waiting for the second press after some seconds, and asks again', () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    const { root, screens: shown } = screens();
+    const onReset = vi.fn();
+    shown.revoked('Reception lobby', onReset, () => false);
+    const button = root.querySelector<HTMLButtonElement>('[data-testid="reset-player"]');
+    button?.click();
+    vi.advanceTimersByTime(RESET_ASK_MS - 1);
+    expect(button?.textContent).toBe('Press again to reset this player');
+    vi.advanceTimersByTime(1);
+    expect(button?.textContent).toBe('Reset this player');
+    button?.click();
+    expect(onReset).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(RESET_ASK_MS - 1);
     button?.click();
     expect(onReset).toHaveBeenCalledTimes(1);
+    // Reset, it is done: no timer puts the words back.
+    vi.advanceTimersByTime(RESET_ASK_MS);
+    expect(button?.textContent).toBe('Press again to reset this player');
   });
 
   it('draws the corner when no display name is known', () => {
     const { root, screens: shown } = screens();
-    shown.revoked(null, () => undefined);
+    shown.revoked(
+      null,
+      () => undefined,
+      () => false,
+    );
     expect(root.querySelectorAll('.wall-corner')).toHaveLength(1);
     expect(root.querySelector('[data-testid="revoked-corner-text"]')?.textContent).toBe(
       'Unregistered',
@@ -151,11 +218,19 @@ describe('the unregistered corner (MC-B)', () => {
 
   it('leaves no corner behind when another screen follows or the screen is hidden', () => {
     const { root, screens: shown } = screens();
-    shown.revoked('Reception lobby', () => undefined);
+    shown.revoked(
+      'Reception lobby',
+      () => undefined,
+      () => false,
+    );
     shown.pairing('ABCDEFGH', 581, null);
     expect(root.querySelector('.revoked-corner')).toBeNull();
     expect(root.querySelectorAll('.wall-corner')).toHaveLength(1);
-    shown.revoked('Reception lobby', () => undefined);
+    shown.revoked(
+      'Reception lobby',
+      () => undefined,
+      () => false,
+    );
     expect(root.querySelector('.pairing-corner')).toBeNull();
     shown.hide();
     expect(root.querySelector('.wall-corner')).toBeNull();
