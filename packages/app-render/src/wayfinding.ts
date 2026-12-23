@@ -829,7 +829,7 @@ function directoryRow(
   if (isWayfindingEmergencyKind(row.kind)) {
     // Only the level's name gives way: the words beside it keep their width.
     setStyles(detail, { display: 'flex', 'white-space': 'pre' });
-    setStyles(level, { 'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis' });
+    setStyles(level, { 'min-width': '0', overflow: 'hidden' });
     el.style.setProperty('grid-template-columns', 'auto minmax(0, 1fr) auto auto');
     el.append(symbolMark(row.kind, 4.6 * u));
   }
