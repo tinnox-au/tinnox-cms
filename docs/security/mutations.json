@@ -6665,7 +6665,9 @@
           "file": "apps/api/test/wayfinding-bounds.integration.test.ts",
           "title": "[B28.3] gives each screen the bytes of its own map version, kept in memory or not: two maps of two organisations, each fetched twice"
         }
-      ]
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "11c6fd041ed0f64c445a72cb503d4bbc0da5934943d9457254ab1a8a86d5d733"
     },
     {
       "id": "stored-map-hash-unchecked",
