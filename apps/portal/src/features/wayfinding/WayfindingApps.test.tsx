@@ -1260,7 +1260,7 @@ describe('leaving the app form: "Discard what you entered?" (Michael, 24 Decembe
     const ways = [
       () => dialog.getByRole('button', { name: 'Cancel' }).click(),
       () => dialog.getByRole('button', { name: 'Close' }).click(),
-      () => userEvent.keyboard('{Escape}'),
+      () => userEvent.type(name, '{Escape}'),
     ];
     for (const leave of ways) {
       await leave();
