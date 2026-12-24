@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Question 8 is answered. Question 7 is open.
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. The sections below describe the four slices as planned; question 7 records what it adds to them.
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -83,7 +83,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 - One playlist per zone (`layout.ts:62-64`).
 - One whole-document PUT with `expectedUpdatedAt` through `useDraftSave` (`apps/portal/src/features/layouts/LayoutEditor.tsx:121-147`).
 
-**Non-goals.** Each needs a migration, a contract or API change, or a new manifest version (open question 7):
+**Non-goals of the four slices.** Each needs a migration, a contract or API change, or a new manifest version (question 7, whose answer has since added zone names):
 - overlap, z-order, transparency, a background colour, a fit setting per zone, zone names;
 - more than 4 zones, or one zone;
 - a stored design resolution;
@@ -1025,7 +1025,20 @@ After slice 2, a mouse-only pointer handler on an element without `touch-action:
 
 **7. Things beyond today's contract.**
 
-Each needs work this plan does not do:
+**Answered 2026-12-24 by Michael: build what is useful, makes sense to have, is not too complex and opens no security hole.** Judged against the code, two pass and the rest stay deferred (CMS-172).
+
+Built:
+- **Zone names.** An optional name of up to 40 characters for each zone, for people only. Migration 0033 adds `layout_zone.name`, nullable, with two CHECKs and no new grant; Michael approved its outline the same day. The label stays and the name follows it ("Zone 2 · Ticker"), because a push refusal says "Zone 2". The name is not in the manifest, and not in an audit row.
+- **Edges in pixels.** "Zone edges in" switches the edge fields between per cent and whole pixels of the content area chosen in "Preview on". It is a way to type: the layout keeps basis points, and neither the unit nor the shape is saved. **No design size is stored**, so there is no migration for it. "Preview on" already opens on a screen that uses the layout, and a stored size would suggest that a layout is exact in pixels on every screen. A typed pixel comes back as the same pixel on a side of up to 10000 px; on a longer side it may land one pixel away (risk 13). The band height and the drag announcements stay in per cent.
+
+Deferred:
+- **Overlap, z-order and transparency:** the manifest refuses zones that overlap (`packages/contracts/src/manifest.ts`), so it takes a new manifest version, a player release and a reload of the screens in the field.
+- **A background colour:** a gap is black by the player's rule (`player-protocol-v1.md:313`). It takes a manifest field and a player that draws it.
+- **A fit setting per zone:** every playlist item already has its own fit, and apps take none, so a zone's fit would be a third setting for the same thing. It gains only one case: one playlist in two zones with a different fit in each. The advice below that it needs a new manifest version is wrong: each asset carries its own `fit`, which the planner sets (`packages/domain/src/playlist.ts`).
+- **A media item or an app placed straight in a zone:** a playlist of one item does the same today. `layout_zone.playlist_id` is NOT NULL, and the planner, the delete guards and the play records all work by playlist.
+- **More than 4 zones, or one zone:** the manifest, the player's capability profile, the play records and the database CHECK all stop at 4, and three or four zones with video are still untested on real hardware (DEC-22, test T1). For one zone, assign the playlist to the screen.
+
+The question as it was asked: each needs work this plan does not do:
 - overlap, z-order or transparency: the contract, the planner, a new manifest version (v7 or later, `player-protocol-v1.md:507`), a player release, and perhaps a `z` column;
 - a background colour: a migration, contract fields and a new manifest version (gaps are black today, `:313`);
 - a fit setting per zone, or a media item or app placed straight in a zone: a migration (`layout_zone.playlist_id` is NOT NULL, `db/migrations/0011_stage_b_layouts.sql:35-56`), the contract and the planner. A fit setting also needs a new manifest version;

@@ -1,18 +1,28 @@
-import type { PlaylistSummaryDto } from '@tinnox/contracts';
-import type { ReactNode } from 'react';
+import { ABSOLUTE, type PlaylistSummaryDto } from '@tinnox/contracts';
+import { useState, type ReactNode } from 'react';
 import { guidanceText, LAYOUT_BAND_HINT } from '../../lib/guidance.ts';
 import type { Side } from '../../lib/layoutGeometry.ts';
-import { ZONE_SIDES, type LayoutZoneDraft, type LayoutZoneErrors } from '../../lib/layouts.ts';
-import { Field } from '../../ui/index.ts';
+import {
+  edgeFromPixels,
+  edgeInPixels,
+  edgeMessage,
+  sidePixels,
+  ZONE_SIDES,
+  zoneTitle,
+  type EdgePixels,
+  type LayoutZoneDraft,
+  type LayoutZoneErrors,
+} from '../../lib/layouts.ts';
+import { Field, TextInput } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
-import { StepperField } from './StepperField.tsx';
+import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import './layouts.css';
 
 const SIDE_LABELS: Readonly<Record<Side, string>> = {
-  left: 'Left (%)',
-  right: 'Right (%)',
-  top: 'Top (%)',
-  bottom: 'Bottom (%)',
+  left: 'Left',
+  right: 'Right',
+  top: 'Top',
+  bottom: 'Bottom',
 };
 
 export interface LayoutZoneFieldsProps {
@@ -24,6 +34,8 @@ export interface LayoutZoneFieldsProps {
   readonly band: boolean;
   readonly zone: LayoutZoneDraft;
   readonly errors: LayoutZoneErrors | undefined;
+  /** What the edge fields count in. */
+  readonly pixels: EdgePixels;
   /** The zone's size on the chosen shape, in words (`zoneSizeLine`). */
   readonly sizeLine: string;
   readonly playlists: readonly PlaylistSummaryDto[];
@@ -32,11 +44,12 @@ export interface LayoutZoneFieldsProps {
   readonly disabled: boolean;
   /** The role cannot change the layout: the band's hint states the fact only (SCR-18). */
   readonly readOnly: boolean;
+  readonly onName: (name: string) => void;
   readonly onPlaylist: (playlistId: string) => void;
   /** `settled`: no blur will end the visit (`StepperField`). */
   readonly onEdge: (side: Side, text: string, settled: boolean) => void;
-  /** Focus left an edge field. */
-  readonly onEdgeBlur: () => void;
+  /** Focus left the name or an edge field. */
+  readonly onLeave: () => void;
   /** The zone's actions menu; none when read-only. */
   readonly actions: ReactNode;
   /** The zone is selected on the preview: the fieldset says so after its legend. */
@@ -45,11 +58,70 @@ export interface LayoutZoneFieldsProps {
   readonly onSelect: (() => void) | undefined;
 }
 
+interface EdgeFieldProps extends Pick<
+  StepperFieldProps,
+  'label' | 'error' | 'stepLabel' | 'disabled' | 'testId' | 'onChange' | 'onLeave'
+> {
+  /** The draft's text, in per cent. */
+  readonly edge: string;
+  /** The side in pixels when the field counts in pixels; null in per cent. */
+  readonly sidePx: number | null;
+}
+
+/** One edge, in per cent or in whole pixels of the side it is measured along. */
+function EdgeField({ label, error, edge, sidePx, onChange, onLeave, ...stepper }: EdgeFieldProps) {
+  // The pixels as typed, for this visit: over 10 000 px a pixel may round to its neighbour, which
+  // must not rewrite the field under the typing. True only for the side it was typed for.
+  const [typed, setTyped] = useState<{
+    readonly text: string;
+    readonly edge: string;
+    readonly sidePx: number;
+  } | null>(null);
+  if (sidePx === null) {
+    return (
+      <StepperField
+        {...stepper}
+        label={`${label} (%)`}
+        error={error}
+        value={edge}
+        min={0}
+        max={100}
+        inputMode="decimal"
+        onChange={onChange}
+        onLeave={onLeave}
+      />
+    );
+  }
+  return (
+    <StepperField
+      {...stepper}
+      label={`${label} (px)`}
+      unit="px"
+      error={error === undefined ? undefined : edgeMessage(error, sidePx)}
+      value={
+        typed?.edge === edge && typed.sidePx === sidePx ? typed.text : edgeInPixels(edge, sidePx)
+      }
+      min={0}
+      max={sidePx}
+      onChange={(text, settled) => {
+        const next = edgeFromPixels(text, sidePx);
+        setTyped(settled ? null : { text, edge: next, sidePx });
+        onChange(next, settled);
+      }}
+      onLeave={() => {
+        setTyped(null);
+        onLeave();
+      }}
+    />
+  );
+}
+
 /**
- * One zone of the layout editor: a fieldset named after the zone, so its Playlist select, its
- * four edge Steppers and the link beside them have a name of their own however many zones the
- * layout has. The edges are the keyboard form of the whole editor; the size line says in words
- * what the preview draws. Focus coming into the fieldset selects the zone on the preview.
+ * One zone of the layout editor: a fieldset named after the zone (`zoneTitle`), so its name field,
+ * its Playlist select, its four edge Steppers and the link beside them have a name of their own
+ * however many zones the layout has. The edges are the keyboard form of the whole editor; the size
+ * line says in words what the preview draws. Focus coming into the fieldset selects the zone on
+ * the preview.
  */
 export function LayoutZoneFields({
   index,
@@ -57,14 +129,16 @@ export function LayoutZoneFields({
   band,
   zone,
   errors,
+  pixels,
   sizeLine,
   playlists,
   knownNames,
   disabled,
   readOnly,
+  onName,
   onPlaylist,
   onEdge,
-  onEdgeBlur,
+  onLeave,
   actions,
   selected,
   onSelect,
@@ -73,7 +147,7 @@ export function LayoutZoneFields({
   return (
     <div className="tx-layout-zone">
       <fieldset className="tx-layout-zone__fields" data-testid={testId} onFocus={onSelect}>
-        <legend className="tx-layout-zone__legend">{label}</legend>
+        <legend className="tx-layout-zone__legend">{zoneTitle(label, zone.name)}</legend>
         {/* Outside the legend, so the group's name stays the zone's. Always there for an
             editor, so selecting on focus moves no control from under a press. */}
         {!readOnly && (
@@ -81,6 +155,23 @@ export function LayoutZoneFields({
             {selected && <span data-testid={`${testId}-selected`}>Selected</span>}
           </p>
         )}
+        <Field label="Zone name" optional error={errors?.name}>
+          {(control) => (
+            <TextInput
+              {...control}
+              width="full"
+              value={zone.name}
+              maxLength={ABSOLUTE.maxZoneNameLength}
+              autoComplete="off"
+              readOnly={disabled}
+              data-testid={`${testId}-name`}
+              onChange={(event) => {
+                onName(event.target.value);
+              }}
+              onBlur={onLeave}
+            />
+          )}
+        </Field>
         <Field
           label="Playlist"
           error={errors?.playlistId}
@@ -102,21 +193,19 @@ export function LayoutZoneFields({
         </Field>
         <div className="tx-layout-zone__edges">
           {ZONE_SIDES.map((side) => (
-            <StepperField
+            <EdgeField
               key={side}
               label={SIDE_LABELS[side]}
               error={errors?.[side]}
-              value={zone[side]}
-              min={0}
-              max={100}
-              inputMode="decimal"
+              edge={zone[side]}
+              sidePx={sidePixels(pixels, side)}
               stepLabel={`${label.toLowerCase()} ${side} edge`}
               disabled={disabled}
               testId={`${testId}-${side}`}
               onChange={(text, settled) => {
                 onEdge(side, text, settled);
               }}
-              onLeave={onEdgeBlur}
+              onLeave={onLeave}
             />
           ))}
         </div>

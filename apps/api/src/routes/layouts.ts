@@ -33,6 +33,7 @@ interface LayoutZoneRow {
   assigned_display_count: string;
   playlist_id: string;
   playlist_name: string;
+  zone_name: string | null;
   x_bp: number;
   y_bp: number;
   width_bp: number;
@@ -57,7 +58,8 @@ async function loadLayouts(tx: OrgReadTx, id: string | null): Promise<LayoutDto[
        LIMIT $1
      )
      SELECT l.id, l.name, l.description, l.created_at, l.updated_at, l.assigned_display_count,
-            p.id AS playlist_id, p.name AS playlist_name, z.x_bp, z.y_bp, z.width_bp, z.height_bp
+            p.id AS playlist_id, p.name AS playlist_name, z.name AS zone_name,
+            z.x_bp, z.y_bp, z.width_bp, z.height_bp
      FROM l
      JOIN layout_zone z ON z.layout_id = l.id AND z.org_id = app_org_id()
      JOIN playlist p ON p.id = z.playlist_id AND p.org_id = z.org_id
@@ -68,6 +70,7 @@ async function loadLayouts(tx: OrgReadTx, id: string | null): Promise<LayoutDto[
   for (const row of rows) {
     const zone = {
       playlist: { id: row.playlist_id, name: row.playlist_name },
+      name: row.zone_name,
       x: row.x_bp,
       y: row.y_bp,
       width: row.width_bp,
@@ -168,13 +171,14 @@ async function saveLayout(
   }
   // Position 0 is the main zone.
   await tx.query(
-    `INSERT INTO layout_zone (layout_id, position, org_id, playlist_id, x_bp, y_bp, width_bp, height_bp)
-     SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.x_bp, t.y_bp, t.width_bp, t.height_bp
-     FROM unnest($2::uuid[], $3::int[], $4::int[], $5::int[], $6::int[])
-          WITH ORDINALITY AS t(playlist_id, x_bp, y_bp, width_bp, height_bp, ordinal)`,
+    `INSERT INTO layout_zone (layout_id, position, org_id, playlist_id, name, x_bp, y_bp, width_bp, height_bp)
+     SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.name, t.x_bp, t.y_bp, t.width_bp, t.height_bp
+     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::int[], $6::int[], $7::int[])
+          WITH ORDINALITY AS t(playlist_id, name, x_bp, y_bp, width_bp, height_bp, ordinal)`,
     [
       layoutId,
       zones.map((zone) => zone.playlistId),
+      zones.map((zone) => zone.name ?? null),
       zones.map((zone) => zone.x),
       zones.map((zone) => zone.y),
       zones.map((zone) => zone.width),

@@ -34,7 +34,8 @@ gaps between them and one inset zone, each in its box, the gaps black. Its slice
 to `e2e/12-layouts-portal.spec.ts`: zones sized by their edge fields, split, made the main zone,
 removed and brought back with Undo, and stored to the basis point. Its slice 2 added another:
 a band resized by dragging the edge it shares with the main zone, both zones following, and the
-stored basis points following the drag.
+stored basis points following the drag. Its question 7 added a third: a zone named and an edge
+typed in pixels, both stored, the edges in per cent again after a reload.
 
 Stage B slice 3 (schedules) added `e2e/09-schedules-portal.spec.ts` (creating a schedule
 through the dialog by keyboard; an event with no playlist refused, with the error summary

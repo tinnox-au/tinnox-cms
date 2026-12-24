@@ -1228,8 +1228,8 @@ describe('layouts', () => {
     name: 'Foyer with band',
     description: null,
     zones: [
-      { playlist, ...box(0, 8500) },
-      { playlist: band, ...box(8500, 1500) },
+      { playlist, name: null, ...box(0, 8500) },
+      { playlist: band, name: 'Ticker', ...box(8500, 1500) },
     ],
     assignedDisplayCount: 0,
     createdAt: NOW,
@@ -1265,12 +1265,29 @@ describe('layouts', () => {
       input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), x: -1 }) }),
       input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), y: 8500.5 }) }),
       input({ zones: zones({ ...box(8500, 1500) }) }),
-      input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), name: 'Band' }) }),
+      input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), label: 'Band' }) }),
       input({ zones: zones({ playlist: band, ...box(8500, 1500) }) }),
       input({ id: U(80) }),
       input({ orgId: U(1) }),
     ])
       expect(ok(LayoutInputSchema, bad), JSON.stringify(bad).slice(0, 120)).toBe(false);
+  });
+
+  it('takes an optional name for each zone, trimmed, up to 40 characters; blank is none', () => {
+    const named = (name: unknown) =>
+      input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), name }) });
+    const stored = (name: unknown) => LayoutInputSchema.parse(named(name)).zones[1]?.name;
+    expect(stored('  Ticker ')).toBe('Ticker');
+    expect(stored('x'.repeat(40))).toBe('x'.repeat(40));
+    for (const none of [null, '', '  ']) expect(stored(none)).toBeNull();
+    expect(LayoutInputSchema.parse(input()).zones[1]?.name).toBeUndefined();
+    // The two zones may have the same name: the position is a zone's identity.
+    expect(
+      ok(LayoutInputSchema, input({ zones: input().zones.map((z) => ({ ...z, name: 'Same' })) })),
+    ).toBe(true);
+    for (const bad of ['x'.repeat(41), 'a\nb', 'a\u202eb', 7]) {
+      expect(paths(named(bad)), JSON.stringify(bad)).toEqual(['zones.1.name']);
+    }
   });
 
   it('names a refused field by its path in the body, and says which zones overlap', () => {
@@ -1319,8 +1336,10 @@ describe('layouts', () => {
     const bad = [
       dto({ description: '' }),
       dto({ zones: [dto().zones[0]] }),
-      dto({ zones: [{ playlistId: U(40), ...box(0, 8500) }, dto().zones[1]] }),
-      dto({ zones: [{ playlist: U(40), ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlistId: U(40), name: null, ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlist: U(40), name: null, ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlist, ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlist, name: '', ...box(0, 8500) }, dto().zones[1]] }),
       dto({ assignedDisplayCount: -1 }),
       dto({ mainPlaylist: playlist }),
     ];

@@ -23,6 +23,7 @@ import {
   withoutLayoutError,
   withPresetDerived,
   withZoneEdit,
+  withZoneName,
   zoneAnnouncement,
   zoneDraftOf,
   zoneEditOf,
@@ -52,9 +53,7 @@ function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): Layo
   const before = allBoxes(start);
   const zones = start.zones.map((zone, index) => {
     const box = boxes[index];
-    return box === undefined || sameBox(box, before?.[index])
-      ? zone
-      : zoneDraftOf(box, zone.playlistId);
+    return box === undefined || sameBox(box, before?.[index]) ? zone : zoneDraftOf(box, zone);
   });
   return zones.every((zone, index) => zone === start.zones[index])
     ? start
@@ -96,12 +95,14 @@ export interface LayoutEdits {
   readonly drag: ZoneDrag;
   readonly changeDetail: (slot: 'name' | 'description', text: string) => void;
   readonly changePlaylist: (index: number, playlistId: string) => void;
+  /** One visit to the field is one step, as with an edge; `leaveField` ends it. */
+  readonly changeZoneName: (index: number, name: string) => void;
   /** `settled`: no blur will end the visit (`StepperField`), so the change is a step of its own. */
   readonly changeEdge: (index: number, side: Side, text: string, settled: boolean) => void;
   readonly changeBand: (text: string, settled: boolean) => void;
   /**
-   * Leaving an edge or the band height ends its step, and puts the draft back in the preset when
-   * the zones are exactly it again (the label changes and the band height appears).
+   * Leaving a zone's name, an edge or the band height ends its step, and puts the draft back in
+   * the preset when the zones are exactly it again (the label changes and the band height appears).
    */
   readonly leaveField: () => void;
   readonly actions: ZoneActions;
@@ -234,6 +235,13 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
         },
         { label: `${labels[index] ?? ''} playlist changed`, group: null },
         (held) => withoutLayoutError(held, { zone: index, field: 'playlistId' }),
+      );
+    },
+    changeZoneName: (index, name) => {
+      edit(
+        withZoneName(draft, index, name),
+        { label: `${labels[index] ?? ''} name changed`, group: `name:${String(index)}` },
+        (held) => withoutLayoutError(held, { zone: index, field: 'name' }),
       );
     },
     changeEdge: (index, side, text, settled) => {

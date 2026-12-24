@@ -29,8 +29,10 @@ import {
   merged,
   overlapsOf,
   percentText,
+  pixelsOf,
   splitBox,
   unitsFromPercentText,
+  unitsFromPixels,
   type NamedArea,
   type PerAxis,
   type Side,
@@ -94,13 +96,27 @@ export function zoneLabel(index: number, preset: boolean): string {
   return `Zone ${String(index + 1)}`;
 }
 
+/** "Zone 2 · Ticker": the name the team gave the zone after its label, whose number push messages use. */
+export function zoneTitle(label: string, name: string): string {
+  const trimmed = name.trim();
+  return trimmed === '' ? label : `${label} · ${trimmed}`;
+}
+
 // ---------------------------------------------------------------------------
 // The editor's draft
 
-/** One zone as the form holds it: each edge in per cent of each screen's content area, as typed. */
-export interface LayoutZoneDraft {
+/** What a zone holds beside its edges. It goes with the zone through every change of the zones. */
+export interface ZoneContent {
   /** '' while no playlist is chosen. */
   readonly playlistId: string;
+  /** The team's own name for the zone, as typed; '' for none. */
+  readonly name: string;
+}
+
+const NO_CONTENT: ZoneContent = { playlistId: '', name: '' };
+
+/** One zone as the form holds it: each edge in per cent of each screen's content area, as typed. */
+export interface LayoutZoneDraft extends ZoneContent {
   readonly left: string;
   readonly top: string;
   readonly right: string;
@@ -118,9 +134,10 @@ export interface LayoutDraft {
 
 export const ZONE_SIDES: readonly Side[] = ['left', 'right', 'top', 'bottom'];
 
-export function zoneDraftOf(box: LayoutBox, playlistId: string): LayoutZoneDraft {
+export function zoneDraftOf(box: LayoutBox, { playlistId, name }: ZoneContent): LayoutZoneDraft {
   return {
     playlistId,
+    name,
     left: percentText(box.x),
     top: percentText(box.y),
     right: percentText(box.x + box.width),
@@ -134,7 +151,9 @@ export function layoutDraftFromDto(layout: LayoutDto): LayoutDraft {
     name: layout.name,
     description: layout.description ?? '',
     bandPercent: percent === null ? null : String(percent),
-    zones: layout.zones.map((zone) => zoneDraftOf(zone, zone.playlist.id)),
+    zones: layout.zones.map((zone) =>
+      zoneDraftOf(zone, { playlistId: zone.playlist.id, name: zone.name ?? '' }),
+    ),
   };
 }
 
@@ -163,7 +182,15 @@ export function draftInputZones(draft: LayoutDraft): LayoutZoneInput[] | null {
   const boxes = allBoxes(draft);
   return boxes === null
     ? null
-    : boxes.map((box, index) => ({ playlistId: draft.zones[index]?.playlistId ?? '', ...box }));
+    : boxes.map((box, index) => {
+        const { playlistId, name } = draft.zones[index] ?? NO_CONTENT;
+        return { playlistId, name: nameToSave(name), ...box };
+      });
+}
+
+function nameToSave(text: string): string | null {
+  const trimmed = text.trim();
+  return trimmed === '' ? null : trimmed;
 }
 
 // The rule of the playlist editor's private `descriptionToSave` (lib/playlistEditor.ts).
@@ -179,7 +206,7 @@ function bandDoesNotRead(draft: LayoutDraft): boolean {
 
 /**
  * True when the draft holds something other than the saved layout: another name, description,
- * playlist, zone count or box, an edge that does not read, or a band height that is not 5 to 50.
+ * playlist, zone name, zone count or box, an edge that does not read, or a band height that is not 5 to 50.
  * The text itself is not compared, so "085" for 85 is clean.
  */
 export function layoutIsDirty(saved: LayoutDto, draft: LayoutDraft): boolean {
@@ -195,6 +222,7 @@ export function layoutIsDirty(saved: LayoutDto, draft: LayoutDraft): boolean {
         other === undefined ||
         box === null ||
         zone.playlistId !== other.playlist.id ||
+        nameToSave(zone.name) !== other.name ||
         !sameBox(box, other)
       );
     })
@@ -211,8 +239,16 @@ export function withBand(draft: LayoutDraft, text: string): LayoutDraft {
     bandPercent: text,
     zones: draft.zones.map((zone, index) => {
       const box = preset[index];
-      return box === undefined ? zone : zoneDraftOf(box, zone.playlistId);
+      return box === undefined ? zone : zoneDraftOf(box, zone);
     }),
+  };
+}
+
+/** A zone's name typed. The geometry stays as it is, the preset too. */
+export function withZoneName(draft: LayoutDraft, index: number, name: string): LayoutDraft {
+  return {
+    ...draft,
+    zones: draft.zones.map((zone, at) => (at === index ? { ...zone, name } : zone)),
   };
 }
 
@@ -238,7 +274,7 @@ function withZones(draft: LayoutDraft, zones: readonly LayoutZoneDraft[]): Layou
   return withPresetDerived({ ...draft, bandPercent: null, zones });
 }
 
-/** Zone `index` halved: the first half keeps the playlist, the second goes last with none. Null when it cannot be split. */
+/** Zone `index` halved: the first half keeps the playlist and the name, the second goes last with neither. Null when it cannot be split. */
 export function splitZone(
   draft: LayoutDraft,
   index: number,
@@ -251,19 +287,19 @@ export function splitZone(
   const halves = splitBox(box, into, min);
   if (halves === null) return null;
   const zones = boxes.map((each, at) =>
-    zoneDraftOf(at === index ? halves[0] : each, draft.zones[at]?.playlistId ?? ''),
+    zoneDraftOf(at === index ? halves[0] : each, draft.zones[at] ?? NO_CONTENT),
   );
-  return withZones(draft, [...zones, zoneDraftOf(halves[1], '')]);
+  return withZones(draft, [...zones, zoneDraftOf(halves[1], NO_CONTENT)]);
 }
 
 /** Zone `index` removed; its space goes to the zones `mergeTargets` names, else it is a gap. Null at two zones. */
 export function removeZone(draft: LayoutDraft, index: number): LayoutDraft | null {
   const boxes = allBoxes(draft);
   if (boxes === null || boxes.length <= 2 || boxes[index] === undefined) return null;
-  const playlists = draft.zones.flatMap((zone, at) => (at === index ? [] : [zone.playlistId]));
+  const kept = draft.zones.filter((_zone, at) => at !== index);
   return withZones(
     draft,
-    merged(boxes, index).map((box, at) => zoneDraftOf(box, playlists[at] ?? '')),
+    merged(boxes, index).map((box, at) => zoneDraftOf(box, kept[at] ?? NO_CONTENT)),
   );
 }
 
@@ -280,10 +316,48 @@ export function fillZone(draft: LayoutDraft, index: number, axis: 'x' | 'y'): La
   const zone = draft.zones[index];
   const box = boxes === null ? null : fillBox(boxes, index, axis);
   if (box === null || zone === undefined) return null;
-  return withZones(draft, draft.zones.with(index, zoneDraftOf(box, zone.playlistId)));
+  return withZones(draft, draft.zones.with(index, zoneDraftOf(box, zone)));
 }
 
-/** What undo restores: the zones and the band text, never the name or the description. */
+// ---------------------------------------------------------------------------
+// Edges in pixels
+
+/** What the edge fields count in: the pixels of this content area, or per cent when null. */
+export type EdgePixels = { readonly width: number; readonly height: number } | null;
+
+/** The side an edge is measured along, in pixels; null in per cent. */
+export function sidePixels(area: EdgePixels, side: Side): number | null {
+  if (area === null) return null;
+  return side === 'left' || side === 'right' ? area.width : area.height;
+}
+
+/**
+ * The draft's edge for a pixel typed on a side of `sidePx` px: "640" of 1920 gives "33.33". Text
+ * that is not a whole number on the side keeps a "px", so it never reads as per cent.
+ */
+export function edgeFromPixels(text: string, sidePx: number): string {
+  const px = parseStepperValue(text);
+  return px !== null && Number.isInteger(px) && px >= 0 && px <= sidePx
+    ? percentText(unitsFromPixels(px, sidePx))
+    : `${text}px`;
+}
+
+/** The pixel of a draft's edge, or its text while it does not read ("150%" for a per cent that does not). */
+export function edgeInPixels(edge: string, sidePx: number): string {
+  const units = unitsFromPercentText(edge);
+  if (units !== null) return String(pixelsOf(units, sidePx));
+  if (edge.endsWith('px')) return edge.slice(0, -2);
+  return edge === '' ? '' : `${edge}%`;
+}
+
+/** An edge's message in the unit of its field. */
+export function edgeMessage(message: string, sidePx: number | null): string {
+  return message === EDGE_PROBLEM && sidePx !== null
+    ? `Enter a whole number from 0 to ${String(sidePx)}.`
+    : message;
+}
+
+/** What undo restores: the zones, their names included, and the band text; never the layout's name or description. */
 export type ZoneEdit = Pick<LayoutDraft, 'bandPercent' | 'zones'>;
 
 export function zoneEditOf(draft: LayoutDraft): ZoneEdit {
@@ -310,7 +384,7 @@ export const VIDEO_IN_ZONES_NOTE =
 // ---------------------------------------------------------------------------
 // Checks
 
-export type ZoneField = 'playlistId' | Side;
+export type ZoneField = 'name' | 'playlistId' | Side;
 
 /** The messages of one zone, under their controls. */
 export type LayoutZoneErrors = Partial<Record<ZoneField, string>>;
@@ -377,19 +451,26 @@ function geometryErrors(draft: LayoutDraft): Map<number, LayoutZoneErrors> {
 /**
  * Where a dotted path of `LayoutInputSchema` belongs: `zones.1.x` at Left, `y` at Top, `width`
  * at Right, `height` at Bottom, `zones.1` (an overlap) at Left, `zones.1.playlistId` at the
- * Playlist select. Null for any other path, or an index with no zone.
+ * Playlist select, `zones.1.name` at the zone's name. Null for any other path, or an index with no zone.
  */
 export function zoneFieldOfPath(
   path: string,
   zoneCount: number,
 ): { readonly zone: number; readonly field: ZoneField } | null {
-  const match = /^zones\.(\d+)(?:\.(x|y|width|height|playlistId))?$/.exec(path);
+  const match = /^zones\.(\d+)(?:\.(x|y|width|height|playlistId|name))?$/.exec(path);
   if (match === null) return null;
   const zone = Number(match[1]);
   if (zone >= zoneCount) return null;
   const field = (
-    { x: 'left', y: 'top', width: 'right', height: 'bottom', playlistId: 'playlistId' } as const
-  )[(match[2] ?? 'x') as 'x' | 'y' | 'width' | 'height' | 'playlistId'];
+    {
+      x: 'left',
+      y: 'top',
+      width: 'right',
+      height: 'bottom',
+      playlistId: 'playlistId',
+      name: 'name',
+    } as const
+  )[(match[2] ?? 'x') as 'x' | 'y' | 'width' | 'height' | 'playlistId' | 'name'];
   return { zone, field };
 }
 
@@ -509,7 +590,7 @@ export function recheckedGeometry(before: LayoutErrors, draft: LayoutDraft): Lay
   for (const [index, held] of errors.zones) {
     const kept: Partial<Record<ZoneField, string>> = {};
     for (const [field, message] of Object.entries(held) as [ZoneField, string][]) {
-      const now = field === 'playlistId' ? message : still.get(index)?.[field];
+      const now = field === 'playlistId' || field === 'name' ? message : still.get(index)?.[field];
       if (now !== undefined) kept[field] = now;
       if (now !== message) changed = true;
     }
@@ -528,12 +609,13 @@ export interface LayoutErrorEntry {
   readonly target: string | null;
 }
 
-const FIELD_ORDER: readonly ZoneField[] = ['playlistId', ...ZONE_SIDES];
+const FIELD_ORDER: readonly ZoneField[] = ['name', 'playlistId', ...ZONE_SIDES];
 
-/** The error summary, top to bottom in the order of the form. */
+/** The error summary, top to bottom in the order of the form, in the unit of the edge fields. */
 export function layoutErrorEntries(
   errors: LayoutErrors,
   draft: LayoutDraft,
+  pixels: EdgePixels = null,
 ): readonly LayoutErrorEntry[] {
   const entries: LayoutErrorEntry[] = [];
   if (errors.name !== undefined) {
@@ -555,10 +637,13 @@ export function layoutErrorEntries(
       const n = String(index);
       entries.push({
         id: `zone-${n}-${field}`,
-        text:
+        text: `${labels[index] ?? ''}${
           field === 'playlistId'
-            ? `${labels[index] ?? ''}: ${message}`
-            : `${labels[index] ?? ''}, ${field} edge: ${message}`,
+            ? `: ${message}`
+            : field === 'name'
+              ? `, name: ${message}`
+              : `, ${field} edge: ${edgeMessage(message, sidePixels(pixels, field))}`
+        }`,
         target: `layout-zone-${n}-${field === 'playlistId' ? 'playlist' : field}`,
       });
     }
@@ -587,7 +672,7 @@ export interface ZoneSize {
 }
 
 /** Where content goes on the shape: a content rectangle outside its canvas counts as the whole canvas. */
-function contentArea(shape: CanvasPreviewShape): Rect {
+export function contentArea(shape: CanvasPreviewShape): Rect {
   return effectiveContentRect(
     shape.canvas,
     shape.contentRectOutOfBounds ? null : shape.contentRect,

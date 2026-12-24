@@ -143,6 +143,11 @@
       "file": "0032_play_totals.sql",
       "test": "packages/db/test/migration-0032.integration.test.ts",
       "reason": "It changes no existing row, column or constraint: it adds two tenant tables, play_quarter and play_day, with SELECT for tinnox_app, a trigger on play_record that adds each stored record to them, and one function, sec.play_total_purge, and it fills both tables from the play records already stored. The test upgrades a database at 0031 seeded by every level, with play records of two organisations and three displays added, of media items and apps, of every obscured value, certain and not, on and beside the edges of a quarter hour and of a UTC day, checks that no batch, record, display or organisation changed, that both tables equal the sums it works out from the records itself, and that the read of the records the backfill was granted is gone, then judges the trigger, two transactions at once, the grants, isolation, constraints and purge, and that in every time zone the server knows a local day starts on a quarter hour of UTC."
+    },
+    {
+      "file": "0033_layout_zone_names.sql",
+      "test": "packages/db/test/migration-0033.integration.test.ts",
+      "reason": "It adds one nullable column, layout_zone.name, with two checks, and changes no row, grant or policy. The test upgrades a database at 0032 seeded by every level, whose level 0011 leaves a layout of two zones, checks that every layout and zone is as it was with no name, that no other constraint, no policy and no grant changed, and that the insert of an API from before 0033 still stores a zone, then judges, as the runtime role, the names taken and refused, that another organisation reads none and that nobody may update one."
     }
   ]
 }

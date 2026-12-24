@@ -65,12 +65,14 @@ function placed(layout: StageLayout, stage: Size, box: FloatRect): FloatRect {
   });
 }
 
-/** Two edges, each rounded to the nearest 1/64 px. */
-const TOLERANCE = 1 / 64 + 1e-9;
+/** An edge is rounded to the nearest whole pixel, and a size lies between two of them. */
+const TOLERANCE = { x: 0.5 + 1e-9, y: 0.5 + 1e-9, width: 1 + 1e-9, height: 1 + 1e-9 };
 
 function expectNear(actual: FloatRect, expected: FloatRect, what: string): void {
   for (const key of ['x', 'y', 'width', 'height'] as const) {
-    expect(Math.abs(actual[key] - expected[key]), `${what}: ${key}`).toBeLessThanOrEqual(TOLERANCE);
+    expect(Math.abs(actual[key] - expected[key]), `${what}: ${key}`).toBeLessThanOrEqual(
+      TOLERANCE[key],
+    );
   }
 }
 
@@ -194,10 +196,10 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
       rotation: 0,
       placement: { kind: 'fitted' },
       prefix: '',
-      // 437.5 to 842.5, rounded outwards.
-      canvas: { x: 437, y: 0, width: 405.5, height: 720 },
+      // 437.5 to 842.5, each rounded.
+      canvas: { x: 438, y: 0, width: 405, height: 720 },
       label: '1080x1920',
-      boxes: new Map([[0, { x: 0.5, y: 0, width: 405, height: 612 }]]),
+      boxes: new Map([[0, { x: 0, y: 0, width: 405, height: 612 }]]),
     });
     // Once the band adopts the new publication it is laid out again, under the main zone.
     const adopted = layoutBoxes(
@@ -209,7 +211,7 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
       stage,
       null,
     );
-    expect(adopted?.boxes.get(1)).toEqual({ x: 0.5, y: 612, width: 405, height: 108 });
+    expect(adopted?.boxes.get(1)).toEqual({ x: 0, y: 612, width: 405, height: 108 });
   });
 });
 
@@ -332,12 +334,23 @@ describe('layoutBoxes: properties (LYX-01)', () => {
         expect(canvas.y).toBeGreaterThanOrEqual(0);
         expect(canvas.x + canvas.width).toBeLessThanOrEqual(viewport.width);
         expect(canvas.y + canvas.height).toBeLessThanOrEqual(viewport.height);
-        // It starts on a whole pixel, so that a turned canvas is not blurred over the edges of its
-        // zones, and is less than a pixel larger than the exact fit for it.
-        expect([canvas.x, canvas.y].filter((value) => !Number.isInteger(value))).toEqual([]);
-        const { scale } = canvasToViewport(frame.canvas, viewport);
-        expect(canvas.width - frame.canvas.width * scale).toBeLessThan(1 + TOLERANCE);
-        expect(canvas.height - frame.canvas.height * scale).toBeLessThan(1 + TOLERANCE);
+        // On whole pixels, the canvas and every box: at a fraction of one, Chromium can leave a
+        // black line between two zones that touch.
+        const lengths = [canvas, ...layout.boxes.values()].flatMap(({ x, y, width, height }) => [
+          x,
+          y,
+          width,
+          height,
+        ]);
+        expect(lengths.filter((value) => !Number.isInteger(value))).toEqual([]);
+        const { offsetX, offsetY, scale } = canvasToViewport(frame.canvas, viewport);
+        const exact = {
+          x: offsetX,
+          y: offsetY,
+          width: frame.canvas.width * scale,
+          height: frame.canvas.height * scale,
+        };
+        expectNear(canvas, exact, 'the canvas');
         for (const [zone, box] of layout.boxes) {
           const view = views.get(zone);
           expect(view, `zone ${zone} has a box but shows nothing`).toBeDefined();

@@ -1,11 +1,10 @@
 import type { DisplayDto } from '@tinnox/contracts';
-import { effectiveContentRect } from '@tinnox/domain';
 import { useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { previewShapes, type PreviewShapeOption } from '../../lib/apps.ts';
 import { leastSize } from '../../lib/layoutGeometry.ts';
-import { assignedAreas, defaultShapeValue } from '../../lib/layouts.ts';
+import { assignedAreas, contentArea, defaultShapeValue } from '../../lib/layouts.ts';
 
 const loadDisplays = (signal: AbortSignal) => api.listDisplays(signal);
 
@@ -35,10 +34,7 @@ export function useLayoutShape(layoutId: string): LayoutShape {
       : [
           {
             label: option.label,
-            area: effectiveContentRect(
-              option.shape.canvas,
-              option.shape.contentRectOutOfBounds ? null : option.shape.contentRect,
-            ),
+            area: contentArea(option.shape),
           },
         ]),
     ...assignedAreas(displays, layoutId),
