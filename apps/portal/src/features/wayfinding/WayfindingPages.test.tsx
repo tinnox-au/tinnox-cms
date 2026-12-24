@@ -633,6 +633,71 @@ describe('import and publish', () => {
     );
   });
 
+  it('T24: names a place that gets another use or moves, a level with nothing on it, and counts the ways that stop being step-free', async () => {
+    type Feature = { geometry: { coordinates: number[] }; properties: Record<string, unknown> };
+    const next = inventedMap() as unknown as Record<
+      'levels' | 'places' | 'paths',
+      { features: Feature[] }
+    >;
+    const [ground] = next.levels.features;
+    const [gate, kiosk] = next.places.features;
+    const [path] = next.paths.features;
+    if (ground === undefined || gate === undefined || kiosk === undefined || path === undefined)
+      throw new Error('yard');
+    // The kiosk becomes a defibrillator, the gate moves 9.6 m east, the path gets a step, and a
+    // roof with nothing on it is public.
+    kiosk.properties['kind'] = 'aed';
+    gate.geometry.coordinates[0] = 135.00011;
+    path.properties['step_free'] = false;
+    next.levels.features.push({
+      ...ground,
+      properties: { ...ground.properties, ref: 'roof', ordinal: 1, name: 'Roof', short_name: 'R' },
+    });
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? next : inventedMap()),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(
+      publish.getByTestId('wayfinding-publish-reused'),
+      'Visitor kiosk (Ground): Information → Defibrillator',
+    );
+    await shows(publish.getByTestId('wayfinding-publish-moved'), 'Front gate (Ground): 10 m');
+    await shows(publish.getByTestId('wayfinding-publish-empty-levels'), 'Roof');
+    await expect
+      .element(publish.getByTestId('wayfinding-publish-stepped'))
+      .toHaveTextContent(
+        '1 path that visitors use now is no longer step-free. See below how many places still reach each other step-free.',
+      );
+    await expect
+      .element(publish.getByText('No place becomes public, but other parts of the map do'))
+      .toBeVisible();
+    await shows(publish, '1 place that visitors see now gets another use:');
+    await shows(publish, '1 place that visitors see now moves by a metre or more:');
+    await shows(publish, '1 level becomes public with no place or room on it:');
+  });
+
+  it('T24: a place that only gets another use is a warning, not a publish that changes nothing', async () => {
+    const next = inventedMap() as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of next.places.features) {
+      if (properties['ref'] === 'kiosk') properties['kind'] = 'first_aid';
+    }
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? next : inventedMap()),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    const list = publish.getByTestId('wayfinding-publish-reused');
+    await shows(list, 'Visitor kiosk (Ground): Information → First aid');
+    expect(list.element().closest('.tx-banner')?.classList.contains('tx-banner--warn')).toBe(true);
+  });
+
   it('T24: names a room that becomes public, counts the paths that do, and does not say that it stays', async () => {
     // The kiosk is hidden in both. Its room and the second path are hidden now and public next.
     const version = (audience: 'public' | 'hidden') => {
