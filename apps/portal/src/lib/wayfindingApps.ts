@@ -560,10 +560,11 @@ export function screenDescription(words: ScreenWords): string {
 /**
  * Said where maps play in more than one zone of a layout: a push is refused
  * (`wayfinding_in_two_zones`; Michael, 22 December 2026). Each map is a full drawing with its
- * own directory, heavy on a small device, and one is what a visitor reads.
+ * own directory, heavy on a small device, and one is what a visitor reads. What plays is named
+ * as everywhere else, a Wayfinding app (24 December 2026).
  */
 export const MAPS_IN_TWO_ZONES =
-  'Maps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds a map.';
+  'Wayfinding apps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds one.';
 
 /** How many zones of a layout play a playlist that holds a map. */
 export function wayfindingZoneCount(

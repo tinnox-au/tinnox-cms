@@ -15,6 +15,7 @@ import {
   screenDescription,
   appDraftFromDto,
   LOWER_EDGE_HINT,
+  MAPS_IN_TWO_ZONES,
   touchSizeNote,
   touchWithWebNote,
   withoutErrorsOf,
@@ -432,6 +433,16 @@ describe('what the preview shows, in words', () => {
 
   it('has a name for every category the format has', () => {
     expect(Object.keys(CATEGORY_LABELS).sort()).toEqual([...WAYFINDING_V2_CATEGORIES].sort());
+  });
+});
+
+describe('maps in two zones of a layout', () => {
+  it('names what plays as a Wayfinding app, as every other place does', () => {
+    // The directing session's decision of 24 December 2026, beside Michael's for the playlist
+    // editor: one name for one thing in one editor.
+    expect(MAPS_IN_TWO_ZONES).toBe(
+      'Wayfinding apps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds one.',
+    );
   });
 });
 
