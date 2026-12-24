@@ -138,6 +138,9 @@ export function createMapView(
   container: HTMLElement,
   checked: CheckedWayfindingMap,
   onPlaceTapped: (ref: string) => void,
+  // The logos a map names are files beside it, which only the files mode has: through a link
+  // nothing serves them (plan 5.2.1), and asking would be a request for each that can only fail.
+  { logos }: { readonly logos: boolean } = { logos: false },
 ): MapView | null {
   const map = checked.map;
   addStylesheet();
@@ -213,7 +216,7 @@ export function createMapView(
   const placeOfArea = new Map<unknown, string>();
   for (const place of map.places.features) {
     const [lon, lat] = place.geometry.coordinates;
-    const marker = placeMarker(place.properties);
+    const marker = placeMarker(logos ? place.properties : { ...place.properties, logo: undefined });
     const area = marker.amenity
       ? null
       : smallestAreaAt(

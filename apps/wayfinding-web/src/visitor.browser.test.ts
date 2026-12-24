@@ -1,7 +1,10 @@
 // What a visitor notices on the page as it is laid out (plan record 14.51), with a real DOM: the
 // page's own index.html and styles, in headless Chromium.
+// The test browser's provider: it gives `cdp()` the Chrome DevTools Protocol's `send`.
+import type {} from '@vitest/browser-playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
+import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import centreText from '../test-site/shopping-centre.json?raw';
 import { mountWhole, startWhole } from './app.test-support.ts';
 import type { AppDependencies } from './app.ts';
@@ -9,6 +12,7 @@ import { parseFragment } from './core/fragment.ts';
 import { checkSite } from './core/site.ts';
 import type { LinkLoad, PageLoad } from './platform/page-source.ts';
 import './styles.css';
+import { createMapView } from './ui/map-view.ts';
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_';
 
@@ -167,5 +171,45 @@ describe('a page that could not reach the map (no connection, a late or failed a
   it('has none on a page with a map', async () => {
     await open('');
     expect(seen(byId('try-again'))).toBe(false);
+  });
+});
+
+describe('the logos a map names', { timeout: 30_000 }, () => {
+  // The demo centre names a logo for 31 of its shops.
+  const demo = () => {
+    const checked = checkSite({ kind: 'v2', document: JSON.parse(demoText) as unknown });
+    if (!checked.ok)
+      throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
+    return checked.checked;
+  };
+  const asked = () => {
+    const set = vi.spyOn(HTMLImageElement.prototype, 'src', 'set');
+    return () => set.mock.calls.map(([address]) => address).filter((a) => a.includes('logos/'));
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('are not asked for through a link: nothing serves them there, and each would be a 404', async () => {
+    const logos = asked();
+    startWhole({ ...centre(), checked: demo() }, { createMapView });
+    await vi.waitFor(() => {
+      expect(document.querySelectorAll('.map-shop').length).toBeGreaterThan(30);
+    }, 10_000);
+    expect(logos()).toEqual([]);
+    // Each shop has its initials, as one with no logo has.
+    expect(document.querySelectorAll('.map-shop__initials').length).toBe(
+      document.querySelectorAll('.map-shop').length,
+    );
+  });
+
+  it('are asked for from the page’s own folder where the map is read from files', () => {
+    const logos = asked();
+    const host = document.createElement('div');
+    host.style.setProperty('width', '360px');
+    host.style.setProperty('height', '360px');
+    document.body.append(host);
+    const view = createMapView(host, demo(), () => undefined, { logos: true });
+    expect(view).not.toBeNull();
+    expect(logos()).toHaveLength(31);
+    expect(logos().every((address) => /^map\/logos\/[a-z0-9-]+\.svg$/.test(address))).toBe(true);
   });
 });

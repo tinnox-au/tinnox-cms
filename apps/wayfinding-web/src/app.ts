@@ -50,6 +50,8 @@ export interface AppDependencies {
     container: HTMLElement,
     map: CheckedWayfindingMap,
     onPlaceTapped: (ref: string) => void,
+    /** `logos`: whether the logos the map names can be had, as files beside it. */
+    options: { readonly logos: boolean },
   ) => MapView | null;
   readonly clock: () => number;
   /** Loads the page again from its address, as it is now. */
@@ -577,7 +579,7 @@ export function startApp(deps: AppDependencies): void {
       setLine(pageHost, deps.host);
       about.hidden = false;
     }
-    mapView = deps.createMapView(mapContainer, checked, choosePlace);
+    mapView = deps.createMapView(mapContainer, checked, choosePlace, { logos: link === null });
     if (mapView === null) {
       mapContainer.hidden = true;
       setLine(
