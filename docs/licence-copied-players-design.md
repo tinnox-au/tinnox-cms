@@ -1,6 +1,6 @@
 # Copied players: detection design
 
-Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-copied-players-635ddc`. Board: none yet (the work that residual RES-137 and section 3.6 of `docs/licence-phase-1-build-spec.md` leave for later). Status: **APPROVED** by Michael on 2026-12-18 ("Approve all"; section 8). Nothing is built yet. Step 1 is built after the e-mail phase has merged to `main`, since that phase changes the heartbeat first. Step 2 waits for his word after the pilot.
+Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-copied-players-635ddc`. Board: none yet (the work that residual RES-137 and section 3.6 of `docs/licence-phase-1-build-spec.md` leave for later). Status: **APPROVED** by Michael on 2026-12-18 ("Approve all"; section 8). **Changed** by Michael on 2026-12-24 ("Accept all recommendations"): the run that is dropped beyond 16 (section 6.3, step 5), where `licence-list` reads the episodes (section 6.4) and the text of RES-137 (section 7). Slices 1 and 4 are built on this branch and not merged. The rest of step 1 is built after the e-mail phase has merged to `main`, since that phase changes the heartbeat first. Step 2 waits for his word after the pilot.
 
 **Place in the licence phases.** Michael set the build order on 2026-12-18 ("Yes, that order"): parked screens, trials, the e-mail phase, then this design, step 1 only, then Stripe. So this design takes migration 0031 (main took 0027 for wayfinding maps in PR #214, which moved every licence phase up by one) and control part B26.9, and builds on the e-mail phase's heartbeat change (section 6.1). The revision of 2026-12-18 follows an independent review of the five licence designs side by side: it words the advice by licence state, keeps the heartbeat's audit rule as it is, builds in two steps, shows copies to staff before mail runs, and uses the shared address lists. The same day Michael approved all sixteen shared decisions of the later licence phases ("Approve all"); what they settle here is marked in section 8.
 
@@ -99,7 +99,7 @@ Four families. For each: what it catches, what it misses, what it costs the play
 - One player that restarts: the old run stops and a new one starts. No return, or a few if requests of the old run reach the server after the new run's first report (after a client timeout, more than one can still be on its way).
 - A crash loop: every run is new. No return.
 - Two copies: almost every report is a return, about 7 a minute at 15 s each.
-- Three or more copies: the same, as long as the server remembers more runs than there are copies (16, section 6.3).
+- Three or more copies: the same. The server remembers 16 runs, and still sees a larger group (section 6.3).
 - A report with no run (a player on an older release) counts as one run of its own, "none". So an old copy that was never updated, next to an updated original, is caught too.
 
 **Catches.** Every copy that runs the player as released and reports at the same time as the original: a copied profile, a copied card, a copied card in another board, on one network or on two, whatever the clocks say. It catches a copy whose reports are all ignored as stale (section 6.3 counts ignored reports too). That matters most on the Linux device, where the copy behind is ignored for up to an hour after a restart (A2).
@@ -260,12 +260,12 @@ With checks that NULL cannot pass (written `IS TRUE`, or on `NOT NULL` columns),
 
 **The rule**, a pure function in `packages/domain` (beside `reduceHeartbeat`), run on every report that passed every check that can refuse it: the credential, the schema, the display, and the publications, which since the e-mail phase accept the screen's holding id. It runs for a report accepted or ignored as stale:
 
-1. A report of a registration other than `reporting_registration_id` (a new pairing) starts afresh: every run column is cleared, and so are the three `copies_*` columns.
+1. A report of a registration other than `reporting_registration_id` (a new pairing) starts afresh: every run column is cleared, and so are the three `copies_*` columns. The audit rows of earlier episodes stay, so `licence-list` still shows them (section 6.4).
 2. Entries of `recent_runs` older than 10 minutes are dropped.
 3. The report's run is X (`null` for a report without one). The previous report's run is the first entry of `recent_runs`.
 4. **A return**: X differs from the previous run, and X is in `recent_runs`. Then, if `run_returns_since` is more than 10 minutes ago or empty, the window restarts (`run_returns = 1`, `run_returns_since = now`); otherwise `run_returns` goes up by one.
-5. X moves to the front of `recent_runs`, with its time in `recent_runs_at` set to now, and the oldest entry beyond 16 is dropped.
-6. **Copies seen**: `run_returns` reaches 10 within its window. A new episode starts (`copies_first_seen_at = now`) if `copies_first_seen_at` is empty, or the previous `copies_last_seen_at` is more than 24 hours old. Then `copies_last_seen_at = now`. The `copy_episodes` job records the new episode (section 6.4).
+5. X moves to the front of `recent_runs`, with its time in `recent_runs_at` set to now, and when there are more than 16, the ninth newest is dropped. The eight newer entries keep a slow copy beside a player that restarts. The eight older ones are those that return when more than 16 copies report in turn; dropping the oldest would never let them.
+6. **Copies seen**: `run_returns` reaches 10 within its window. A new episode starts (`copies_first_seen_at = now`) if `copies_first_seen_at` is empty, or the previous `copies_last_seen_at` is more than 24 hours old. Then `copies_last_seen_at = now`. The `copy_episodes` job records the new episode (section 6.4). The columns hold the latest episode only; its audit row outlives them.
 7. "Now" is the API's clock at receipt, as `last_heartbeat_at` is. No player time takes part.
 
 **The numbers, checked.**
@@ -273,7 +273,10 @@ With checks that NULL cannot pass (written `IS TRUE`, or on `NOT NULL` columns),
 - Two copies at 15 s each: nearly every report is a return, so 10 returns take about 75 to 90 seconds. A copy backing off to one report a minute still gives about 2 returns a minute: about 5 minutes.
 - A restart gives no return, or a few when requests of the old run reach the server after the new run's first report. The browser player has one heartbeat in flight at a time and gives up on it after 15 s, but the server can still receive it later, and after a timeout more than one can be on its way. Ten returns in ten minutes would need several restarts in ten minutes, each followed by late requests of the page that stopped. A Linux trial of a release with the run, rolled back to one without, gives one or two (none, then X, then none).
 - A crash loop (one start every 30 s on the device, `docs/linux-player-build-plan.md` section 14) gives new runs only: 0 returns.
-- Three copies, or up to 16, all return. More than 16 copies of one registration that report in a strict cycle would never return; section 7 says so.
+- Three copies, or up to 16, all return. Of a larger group a part returns, and that is enough: 17 and 32 copies in a strict turn reach the threshold in the second round.
+- After a crash loop the older eight places can hold runs that ended, for up to 10 minutes. A group of 9 to 16 copies is then seen in about six or seven minutes instead of half a minute.
+- All copies of one credential share its limit of 120 heartbeats a minute, and a refused report does not count. A simulation of 2026-12-24 with that limit and the player's own waiting times (not a test) saw groups of 17 to 60 in about 30 seconds and 100 in a minute. It typically saw 300 in three minutes. Groups of 1,000 take longer, and some were not seen within half an hour.
+- A copy that reports once a minute beside a player that restarts every 15 seconds is seen in about ten minutes. Two slower cases are not seen: one where eight other runs report between two reports of a copy, once 16 runs are remembered (other copies count among the eight, as new starts do); and one that is the only run to return and reports less often than about every 66 seconds, since that gives fewer than 10 returns in 10 minutes.
 
 **Writes.**
 
@@ -315,7 +318,7 @@ RETURNING dd.display_id, dd.copies_first_seen_at
 - **Locks.** The claim takes row locks on `display_delivery`, the first job to do so. Heartbeats wait behind its short transaction, for at most 5 s, then answer 503.
 - **A concurrent revocation.** One that commits while the claim runs can still let the claim through, as the offline alert's own shortcut says. The cost is one stray row and one staff e-mail.
 
-**The staff tool.** `licence-list --org <id>` (`scripts/lib/provision.ts:1385-1409`) also prints the organisation's copy episodes from the last 30 days: screen, site, first seen and last seen. It reads them inside the named organisation, as it reads the licences: no grant, no audit row, no new command.
+**The staff tool.** `licence-list --org <id>` (`scripts/lib/provision.ts:1385-1409`) also prints the organisation's copy episodes from the last 30 days: screen, site and first seen. It reads them from the `org.licence_copies_seen` audit rows of the named organisation; the time is when the job recorded the episode, normally up to a minute after the first sign. For the episode still on the screen's record it also prints last seen. An episode whose player was revoked or paired again before the job's next run has no row. No grant, no audit row of its own, no new command.
 
 **Draft: to TINNOX staff.**
 
@@ -429,7 +432,9 @@ This is a role- and state-dependent sentence, which section 5 of `AGENTS.md` ask
   - "none" counts as a run;
   - a new registration starts afresh;
   - the window and the 24-hour episode;
-  - 16 runs.
+  - 16 runs, and groups of 17 and 32 in a strict turn;
+  - a copy at 15 s beside a player restarting every 30 s, and one at 60 s beside a player restarting every 15 s;
+  - a copy returns after seven other runs and not after eight.
 - **API, integration**, on a private database (never the shared `tinnox_test`):
   - two runs sending in turn open an episode within the threshold;
   - reports ignored as stale count, as two Linux copies send them after a restart;
@@ -446,7 +451,7 @@ This is a role- and state-dependent sentence, which section 5 of `AGENTS.md` ask
   - a new episode after 24 hours;
   - nothing for a revoked registration;
   - the activity route leaves `org.licence_copies_seen` out of the customer's activity log.
-- **The staff tool:** `licence-list` prints the episodes of the named organisation only.
+- **The staff tool:** `licence-list` prints the episodes of the named organisation only, an episode of the last 30 days whose screen has been paired again included, and last seen only for the episode still on the screen's record.
 - **End to end:** the test T7 has always named, "two contexts with one token". Two browser contexts run with one copied player storage, and the job's audit row appears.
 - **Mutations** (`docs/security/mutations.json`):
   - the rule ignores returns;
@@ -508,7 +513,7 @@ Proposed text of RES-137 after step 1 (item 16):
 > - a copy that is offline;
 > - two copies that both run a release older than the run id;
 > - a copy that runs only while the original is off;
-> - more than 16 copies of one registration reporting in a strict cycle.
+> - a copy that reports so slowly that eight new starts of other players of the same registration fall between two of its reports, once 16 are remembered.
 >
 > A detected copy keeps working until a person revokes the player. Binding the credential to the device would close the gap of a changed player on the Linux device (the Raspberry Pi's one-time-programmable key with secure boot, or a TPM, phase 4 of docs/linux-player-build-plan.md). The browser player cannot be bound.
 
@@ -543,19 +548,19 @@ They settle items 10, 12, 17 and 19, and parts of items 7, 8, 9, 14 and 16, mark
 | 1 | **The approach**: option B, two runs taking turns (sections 3.2 and 5), built in two steps: step 1 records copies and shows them to staff; step 2 tells the customer | Yes | C1 (rotate the token: stops changed copies, risks unpairing real screens); A4 as a sign (no protocol change, weaker); nothing (keep RES-137 as it is) |
 | 2 | **Protocol amendment**: a new heartbeat version, version 2 plus `run`, reply unchanged, fallback to 2 then 1; every version test that means "can carry an emergency message" reads "2 or later"; the run is counted only after every check that can refuse the report, the e-mail phase's holding id included; an ignored report records its run (section 6.1) | Yes, as version 3. DEC-40 (the telemetry), DEC-46 (the LED output report, CMS-85) and `docs/player-protocol-v1.md:454` then say "a later heartbeat version", in words Michael approves. A later version carries `run` either way | Version 4, leaving 3 reserved and the decisions unchanged. The later version 3 must then carry `run` too, or devices that send it lose detection |
 | 3 | **Migration 0031**: eight columns on `display_delivery` (section 6.3), checks that NULL cannot pass, and one partial index, with a `-- Locks:` line and a `db/upgrade-tests.json` entry. No new table, no grant (`tinnox_app` already holds table-wide `INSERT`, `SELECT` and `UPDATE` on it), no `sec.*` function, no trigger. `copies_alerted_for` stays unused until step 2 | Yes | Step 2's column in a migration of its own |
-| 4 | **The numbers**: 10 returns in 10 minutes; up to 16 runs remembered; an episode ends after 24 hours without copies seen. The pilot logs returns before step 2 | Yes | Other numbers |
+| 4 | **The numbers**: 10 returns in 10 minutes; up to 16 runs remembered, and beyond that the ninth newest dropped (**changed** by Michael, 2026-12-24; it was the oldest); an episode ends after 24 hours without copies seen. The pilot logs returns before step 2 | Yes | Other numbers |
 | 5 | **The audit rule stays as it is.** The heartbeat keeps its statement "none: telemetry", and the detection is recorded by the job of item 6 | Yes | Change the rule so a route may state actions and also a reason for runs that write none: `packages/db/src/change.ts:327-343`, the statement types and `OTHER_ROUTE_AUDIT` in `apps/api/src/route-audit.ts`, their tests (`apps/api/src/route-audit.test.ts`, the change's tests, `tests/integration/audit-failure.test.ts`) and a mutation. Then the heartbeat writes the row in the same transaction as the detection |
 | 6 | **A new job, `copy_episodes`** (section 6.4): a `JOB_AUDIT` row, a loop in `apps/api/src/main.ts` that runs with or without a mail server, a new session lock name `copy_episodes`, and `sec.display_alert_orgs` called by a second job (its register entry names it) | Yes | One loop for both jobs, which would change when the display alerts loop runs |
 | 7 | **Two new audit actions**: `org.licence_copies_seen` (step 1, by the job; detail: the staff count) and `org.licence_copy_alert` (step 2, by the display alerts job; detail: the recipient count), with their contract types, statements, activity-log words and audit-failure cases. The names are **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 11: `org.licence_*`). The actions themselves still need his yes | Yes | |
 | 8 | **Step 1's row in the customer's activity log.** Until the mail provider review passes, it is left out: copy alerts show only in the staff `licence-list`, **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 16). Still open: keep it out until step 2, with a filter on the activity route (`apps/api/src/routes/audit.ts`), then show it in words that accuse nobody | Yes | Show it from the review on, before step 2 |
-| 9 | **Staff see copies before mail runs.** `licence-list` prints the organisation's episodes of the last 30 days, read inside the named organisation: **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 16). Still open: the API logs one warning per episode with the organisation and display ids, the one view across organisations | Yes | No log line: `licence-list` only |
+| 9 | **Staff see copies before mail runs.** `licence-list` prints the organisation's episodes of the last 30 days, read inside the named organisation: **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 16); from the audit rows, with last seen only for the episode still on the screen's record: **DECIDED** by Michael, 2026-12-24. Still open: the API logs one warning per episode with the organisation and display ids, the one view across organisations | Yes | No log line: `licence-list` only |
 | 10 | **The staff address list**: `LICENCE_STAFF_EMAILS`, the one TINNOX staff list for every licence matter. This design adds no setting of its own, and `PLAYER_COPY_ALERT_EMAILS` is not added. **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 7) | **DECIDED** | |
 | 11 | **Step 2 waits for the pilot**: built only after Michael says the threshold held | Yes | Build it now behind a runtime setting that starts off (a new name in `RUNTIME_ENV_NAMES`) |
 | 12 | **Step 2's recipients**: the organisation's confirmed licence contacts, not the screen alert addresses. **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 6) | **DECIDED** | |
 | 13 | **The words**: the staff e-mail; the customer e-mail and the portal notice, whose advice depends on licence state (revoke and pair again only when active with a licence free, otherwise contact TINNOX first); the activity-log lines of both actions (sections 6.4 and 6.5) | Approve the drafts, or change them | |
 | 14 | **The status contract**: `copies` in `DeliveryStatusView` (step 2), also the item of the screens list's status; a release note to reload open portal tabs, grouped with other releases. The grouping, one reload note for each group, is **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 13). The field itself still needs his yes | Yes | No portal notice: e-mail only |
 | 15 | **On detection**: no automatic revocation, no licence counted; staff contact the customer. Counting a copy against the licence (`sec.screens_in_use`) is decided later, with real cases | Yes | Count it now (a `sec.*` change) |
-| 16 | **RES-137 narrowed** to the text of section 7 after step 1, and again after step 2; owner Michael. The review date, 2027-03-12, is **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 15). The text still needs his yes | Yes | Retire it (not honest: section 7's gaps stay) |
+| 16 | **RES-137 narrowed** to the text of section 7 after step 1 (its last limit reworded by Michael, 2026-12-24), and again after step 2; owner Michael. The review date, 2027-03-12, is **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 15). The text still needs his yes | Yes | Retire it (not honest: section 7's gaps stay) |
 | 17 | **RES-114 widened** to name the copy e-mails: without a mail server none is sent. One approval turns on production mail for notices, holds and copy alerts together, and until then copy alerts show only in `licence-list`. Step 1's record commits without mail. **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 16) | **DECIDED** | |
 | 18 | **Control and threats**: control part B26.9 (copies detected and recorded) with tagged tests and mutations; T7 and T23 updated; the T7 test "two contexts with one token" run at last | Yes | A part of B6 instead |
 | 19 | **A decision-register row**, for Michael's words, drafted in one pass over the register in build order. The single pass is **DECIDED** by Michael, 2026-12-18 ("Approve all", shared decision 12). Nobody edits `docs/decisions-2026-11.md` without his ask | **DECIDED** | |

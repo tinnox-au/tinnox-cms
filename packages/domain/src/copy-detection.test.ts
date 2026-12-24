@@ -62,16 +62,101 @@ describe('reduceRuns: copies seen', () => {
     expect(seenAt).toEqual([82.5 * SECOND]);
   });
 
-  it('sixteen copies in a strict cycle all return; seventeen never do', () => {
-    const cycle = (copies: number) => {
+  /** `copies` copies in a strict turn, one report a second, `rounds` times round. */
+  const strictTurn = (copies: number, rounds: number) => {
+    const reports: [number, string][] = [];
+    for (let i = 0; i < copies * rounds; i++) reports.push([i * SECOND, run(100 + (i % copies))]);
+    return feed(reports);
+  };
+
+  it('sixteen copies in a strict turn all return', () => {
+    expect(strictTurn(16, 3).state.runReturns).toBe(32);
+  });
+
+  it.each([17, 32])('%i copies in a strict turn are seen in the second round', (copies) => {
+    const { state, seenAt } = strictTurn(copies, 3);
+    expect(seenAt[0]).toBeLessThan(copies * 2 * SECOND);
+    expect(state.recentRuns).toHaveLength(16);
+  });
+});
+
+/** The times, from `from` on, at which a report of `reports` counted as a return. */
+function returnsAfter(from: number, reports: readonly (readonly [number, string])[]) {
+  let state = EMPTY_RUN_STATE;
+  const at: number[] = [];
+  for (const [t, r] of reports) {
+    const next = reduceRuns(state, { registrationId: REG, run: r, receivedAt: new Date(T0 + t) });
+    const counted =
+      next.runReturns !== state.runReturns || next.runReturnsSince !== state.runReturnsSince;
+    if (counted && t >= from) at.push(t);
+    state = next;
+  }
+  return at;
+}
+
+describe('reduceRuns: a copy beside a player that keeps restarting', () => {
+  /** A player that starts a new run every `everyMs` and reports every 15 s, for `untilMs`. */
+  function restarting(everyMs: number, untilMs: number) {
+    const reports: [number, string][] = [];
+    for (let t = 0; t < untilMs; t += 15 * SECOND)
+      reports.push([t, run(1000 + Math.floor(t / everyMs))]);
+    return reports;
+  }
+  /** The restarting player and a copy C that reports every `copyMs`, first at `offsetMs`. */
+  function withCopy(everyMs: number, copyMs: number, offsetMs: number, untilMs: number) {
+    const reports = restarting(everyMs, untilMs);
+    for (let t = offsetMs; t < untilMs; t += copyMs) reports.push([t, A]);
+    return reports.sort((x, y) => x[0] - y[0]);
+  }
+
+  it('a copy at 15 s beside a player restarting every 30 s still returns at every report after 16 runs', () => {
+    const reports = withCopy(30 * SECOND, 15 * SECOND, 7 * SECOND, 30 * MINUTE);
+    expect(feed(reports).seenAt[0]).toBeLessThan(2 * MINUTE);
+    // Sixteen runs are remembered after eight minutes. The copy returns 80 times in the last 20.
+    const late = returnsAfter(10 * MINUTE, reports);
+    expect(late.filter((t) => t % (15 * SECOND) === 7 * SECOND)).toHaveLength(80);
+  });
+
+  it('a copy at 60 s beside a player restarting every 15 s is seen, wherever it starts', () => {
+    for (let offset = 1; offset < 60; offset += 3) {
+      const { seenAt } = feed(withCopy(15 * SECOND, MINUTE, offset * SECOND, 30 * MINUTE));
+      expect(seenAt[0], `offset ${String(offset)} s`).toBeLessThan(11 * MINUTE);
+      // Seen again in a later window, long after 16 runs are remembered (four minutes).
+      expect(seenAt.at(-1), `offset ${String(offset)} s`).toBeGreaterThan(20 * MINUTE);
+    }
+  });
+
+  it('the seventeenth run drops the ninth newest, with its time', () => {
+    const { state } = feed(Array.from({ length: 17 }, (_, i) => [i * SECOND, run(i)] as const));
+    // Newest first: 16 to 9, then 7 to 0. Run 8 is the ninth newest.
+    const kept = [16, 15, 14, 13, 12, 11, 10, 9, 7, 6, 5, 4, 3, 2, 1, 0];
+    expect(state.recentRuns).toEqual(kept.map(run));
+    expect(state.recentRunsAt).toEqual(kept.map((i) => new Date(T0 + i * SECOND)));
+  });
+
+  it('once 16 runs are remembered, a copy returns after seven other runs and not after eight', () => {
+    // Ten rounds, each the copies in turn and then `newRuns` new starts.
+    const returns = (copies: number, newRuns: number) => {
       const reports: [number, string][] = [];
-      for (let i = 0; i < copies * 3; i++) reports.push([i * SECOND, run(100 + (i % copies))]);
-      return feed(reports).state;
+      for (let i = 0; i < 16; i++) reports.push([i * SECOND, run(500 + i)]);
+      const round = copies + newRuns;
+      for (let i = 0; i < 10 * round; i++)
+        reports.push([(16 + i) * SECOND, run(i % round < copies ? i % round : 1000 + i)]);
+      return feed(reports).state.runReturns;
     };
-    expect(cycle(16).runReturns).toBe(32);
-    expect(cycle(16).copiesFirstSeenAt).not.toBeNull();
-    expect(cycle(17).runReturns).toBe(0);
-    expect(cycle(17).recentRuns).toHaveLength(16);
+    expect(returns(1, 7)).toBe(9);
+    expect(returns(2, 6)).toBe(18);
+    // The limit of section 6.3: the other copies count among the eight, as new starts do.
+    expect(returns(1, 8)).toBe(0);
+    expect(returns(2, 7)).toBe(0);
+  });
+
+  it('a player that only restarts is never reported, however often', () => {
+    for (const every of [15 * SECOND, 30 * SECOND, MINUTE]) {
+      const { state } = feed(restarting(every, 4 * HOUR));
+      expect(state).toMatchObject({ runReturns: 0, copiesFirstSeenAt: null });
+      expect(state.recentRuns.length).toBeLessThanOrEqual(16);
+    }
   });
 });
 
@@ -134,6 +219,37 @@ describe('reduceRuns: windows and episodes', () => {
     expect(state.runReturns).toBe(0);
     expect(state.recentRuns).toEqual([A, B]);
     expect(state.recentRunsAt).toEqual([new Date(T0 + 10 * MINUTE + 1), new Date(T0 + 5 * MINUTE)]);
+  });
+
+  it('keeps each run with its own time when runs return out of order', () => {
+    const { state } = feed([
+      [0, A],
+      [SECOND, B],
+      [2 * SECOND, null],
+      [3 * SECOND, B],
+    ]);
+    expect(state.recentRuns).toEqual([B, null, A]);
+    expect(state.recentRunsAt).toEqual([3, 2, 0].map((t) => new Date(T0 + t * SECOND)));
+  });
+
+  it('forgets the old runs before it counts to 16, those past the ninth too', () => {
+    // Runs 0 to 15 a second apart; the next report comes when 0 to 3 are over 10 minutes old.
+    const reports = Array.from({ length: 16 }, (_, i) => [i * SECOND, run(i)] as const);
+    const at = 10 * MINUTE + 3 * SECOND + 1;
+    const { state } = feed([...reports, [at, run(16)]]);
+    const kept = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4];
+    expect(state.recentRuns).toEqual([run(16), ...kept.map(run)]);
+    expect(state.recentRunsAt).toEqual(
+      [at, ...kept.map((i) => i * SECOND)].map((t) => new Date(T0 + t)),
+    );
+  });
+
+  it('a clock that steps back forgets nothing, and "none" is dropped only as the ninth newest', () => {
+    // "None" first, then runs 1 to 15, then run 16 after the clock went back an hour.
+    const reports = Array.from({ length: 16 }, (_, i) => [i * SECOND, i ? run(i) : null] as const);
+    const { state } = feed([...reports, [-HOUR, run(16)]]);
+    const kept = [16, 15, 14, 13, 12, 11, 10, 9, 7, 6, 5, 4, 3, 2, 1];
+    expect(state.recentRuns).toEqual([...kept.map(run), null]);
   });
 
   it('restarts the count when its window is more than 10 minutes old', () => {

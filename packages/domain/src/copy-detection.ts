@@ -9,8 +9,14 @@ import type { Heartbeat } from '@tinnox/contracts';
 export const RUN_WINDOW_MS = 10 * 60_000;
 /** Returns within one window that mean copies are seen. */
 export const RUN_RETURNS_THRESHOLD = 10;
-/** Runs remembered: more copies than this in a strict cycle never return (section 7). */
+/** Runs remembered. */
 export const RECENT_RUNS_MAX = 16;
+/**
+ * Where the run dropped beyond the limit stands, newest first: the ninth newest. The eight newer
+ * keep a slow copy beside a player that restarts; the eight older are the ones that return when
+ * more copies than the limit report in turn, which dropping the oldest never let them do.
+ */
+const DROPPED_RUN_INDEX = 8;
 /** An episode ends after this long without copies seen. */
 export const COPIES_EPISODE_GAP_MS = 24 * 60 * 60_000;
 
@@ -90,7 +96,7 @@ export function reduceRuns(current: RunState, event: RunEvent): RunState {
       runReturns += 1;
     }
   }
-  // 5. The run moves to the front; the oldest beyond the limit is dropped.
+  // 5. The run moves to the front; beyond the limit the ninth newest is dropped.
   const at = runs.indexOf(x);
   if (at !== -1) {
     runs.splice(at, 1);
@@ -98,6 +104,10 @@ export function reduceRuns(current: RunState, event: RunEvent): RunState {
   }
   runs.unshift(x);
   runsAt.unshift(event.receivedAt);
+  if (runs.length > RECENT_RUNS_MAX) {
+    runs.splice(DROPPED_RUN_INDEX, 1);
+    runsAt.splice(DROPPED_RUN_INDEX, 1);
+  }
   // 6. Copies seen; a new episode after a day without.
   let copiesFirstSeenAt = start.copiesFirstSeenAt;
   let copiesLastSeenAt = start.copiesLastSeenAt;
@@ -113,8 +123,8 @@ export function reduceRuns(current: RunState, event: RunEvent): RunState {
   }
   return {
     registrationId: event.registrationId,
-    recentRuns: runs.slice(0, RECENT_RUNS_MAX),
-    recentRunsAt: runsAt.slice(0, RECENT_RUNS_MAX),
+    recentRuns: runs,
+    recentRunsAt: runsAt,
     runReturns,
     runReturnsSince,
     copiesFirstSeenAt,
