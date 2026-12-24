@@ -68,7 +68,7 @@
       "what": "The Activity page filters by category, not by action, so an Editor sees every action of a category they may see.",
       "why": "The category is the unit the role rules already use; the marker names pairing.lock as the action that would force a split.",
       "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
-      "source": "docs/portal-v2/stage-c.md:1189",
+      "source": "docs/portal-v2/stage-c.md:1195",
       "removedBy": "Split the filter by action if pairing.lock must leave the Editors' view."
     },
     {
@@ -158,7 +158,7 @@
       "what": "A push refused part-way (role lowered, sessions ended or a screen deleted during the loop) answers 403, 401 or 404 without the per-screen results so far; the screens already pushed stay pushed and audited.",
       "why": "Nothing is lost or hidden: each push is audited with its own publication.create row.",
       "residual": "SCR-33",
-      "source": "docs/portal-v2/stage-c.md:1129",
+      "source": "docs/portal-v2/stage-c.md:1135",
       "removedBy": "Return per-screen results with a 'refused' or 'gone' outcome if people ask what happened."
     },
     {

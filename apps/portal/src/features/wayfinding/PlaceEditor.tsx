@@ -187,7 +187,11 @@ export function PlaceEditor({
       });
       void navigate(mapPage);
     },
-    reread,
+    // Not when a read-only page becomes editable (nothing is changed yet then): the version shown
+    // stays, and a save made on an old one is refused.
+    reread: () => {
+      if (form.draft.length > 0) reread();
+    },
   });
   const { draft: edits, dirty } = form;
   // Another version is on its way: an edit made now would be judged on the one before it.

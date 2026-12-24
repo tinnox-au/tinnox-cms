@@ -1049,7 +1049,10 @@ describe('a form refused by the licence while it is open', () => {
   });
 });
 
-/** Every page that opens read-only as a whole: a field locked then, and a control left out. */
+/**
+ * Every page that opens read-only as a whole: a field locked then, and a control left out. The
+ * place editor of a map, which reads nothing again, has its own test (PlaceEditor.test.tsx).
+ */
 const LOCKED_PAGES = [
   ['a playlist', `/playlists/${ID(8)}`, 'Playlist name', 'playlist-editor-library'],
   ['a schedule', `/schedules/${ID(1)}`, 'Name', 'schedule-add-event'],
