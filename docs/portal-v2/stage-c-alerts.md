@@ -61,7 +61,7 @@ A display has `alert_offline_minutes` (NULL means off; else 30 to 2880 in steps 
 
 - **Offline.** Subject `Screen not reporting: <screen name>`. Body: the screen name, site, organisation, "Last report: <time in the site's time zone>", "This alert was sent because the screen has not reported for <delay>.", a link to the screen page (`<portal origin>/screens/<id>`, no token), and the footer.
 - **Back online.** Subject `Screen reporting again: <screen name>`. Body: the name, site, the time it reported again, the link, the footer.
-- **Confirmation.** Subject `Confirm alert e-mails from TINNOX CMS`. Body: who added it is not named; "<organisation> asked to send screen alerts to this address. To agree, open this link within 7 days: <portal origin>/alerts/confirm#<token>. If you did not expect this, ignore this e-mail and nothing more will be sent."
+- **Confirmation.** Subject `Confirm alert e-mails from TINNOX CMS`. Body: who added it is not named; "<organisation> asked to send screen alerts to this address. To agree, open this link within 7 days and press "Confirm this address": <portal origin>/alerts/confirm#<token>. If you did not expect this, ignore this e-mail and nothing more will be sent."
 - **Footer.** "You receive this because this address is on the alert list of <organisation> in TINNOX CMS. To stop, ask an Admin of that organisation to remove it."
 - Wording says "not reporting", never "offline because…" or "online" (DEC-33 honesty rule).
 
