@@ -17,6 +17,7 @@ import {
 } from '../../lib/wayfindingApps.ts';
 import { savedWords } from '../../lib/writeFailure.ts';
 import { Button, Dialog, useToast, WriteErrorNotice } from '../../ui/index.ts';
+import { useAskBeforeDiscard } from './useAskBeforeDiscard.tsx';
 import { focusFirstInvalid, WayfindingAppFields } from './WayfindingAppFields.tsx';
 import './wayfinding.css';
 
@@ -90,7 +91,8 @@ export function EditWayfindingAppDialog({
     saved: current,
     draftOf,
     isDirty,
-    // A change costs little to make again: leaving asks only while it is being saved.
+    // A navigation is held only while the change is being saved; closing the window with a
+    // change in it asks first (`useAskBeforeDiscard`).
     guard: 'pending',
     subject,
     save: ({ value }: Submitted<WayfindingAppDto | null, EditDraft, Change>) =>
@@ -116,6 +118,12 @@ export function EditWayfindingAppDialog({
   });
   const { fields, errors } = form.draft;
   const unchanged = current === null || !isDirty(form.draft, current);
+  const leaving = useAskBeforeDiscard({
+    entered: !unchanged,
+    onClose,
+    lost: `Your changes to ${current?.name ?? 'this Wayfinding app'} are not saved.`,
+    testId: 'wayfinding-app-edit-discard',
+  });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -133,47 +141,54 @@ export function EditWayfindingAppDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title={current === null ? 'Edit Wayfinding app' : `Edit ${current.name}`}
-      description="Screens that already show the map keep what their last push gave them until their next push."
-      drafts={[form]}
-      testId="wayfinding-app-edit-dialog"
-      footer={
-        <>
-          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            type="submit"
-            form={formId}
-            busy={form.pending}
-            aria-disabled={unchanged || undefined}
-            data-testid="wayfinding-app-edit-submit"
-          >
-            Save Wayfinding app
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
-        <WriteErrorNotice failure={form.failure} {...SAVE_WORDS} onDismiss={form.dismissFailure} />
-        <WayfindingAppFields
-          draft={fields}
-          errors={errors}
-          locked={form.locked}
-          maps={maps}
-          readSeq={readSeq}
-          onReadAgain={readAgain}
-          stored={current}
-          onChange={(next) => {
-            form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });
-          }}
-        />
-      </form>
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onClose={leaving.requestClose}
+        size="lg"
+        title={current === null ? 'Edit Wayfinding app' : `Edit ${current.name}`}
+        description="Screens that already show the map keep what their last push gave them until their next push."
+        drafts={[form]}
+        testId="wayfinding-app-edit-dialog"
+        footer={
+          <>
+            <Button onClick={leaving.requestClose} aria-disabled={form.pending || undefined}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form={formId}
+              busy={form.pending}
+              aria-disabled={unchanged || undefined}
+              data-testid="wayfinding-app-edit-submit"
+            >
+              Save Wayfinding app
+            </Button>
+          </>
+        }
+      >
+        <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
+          <WriteErrorNotice
+            failure={form.failure}
+            {...SAVE_WORDS}
+            onDismiss={form.dismissFailure}
+          />
+          <WayfindingAppFields
+            draft={fields}
+            errors={errors}
+            locked={form.locked}
+            maps={maps}
+            readSeq={readSeq}
+            onReadAgain={readAgain}
+            stored={current}
+            onChange={(next) => {
+              form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });
+            }}
+          />
+        </form>
+      </Dialog>
+      {leaving.question}
+    </>
   );
 }

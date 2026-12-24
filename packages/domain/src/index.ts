@@ -13,8 +13,6 @@ export * from './viewer-wording.ts';
 export * from './licence.ts';
 export * from './licence-keys.ts';
 export * from './wayfinding-import.ts';
-export * from './wayfinding-graph.ts';
-export * from './wayfinding-route.ts';
 export * from './wayfinding-convert.ts';
 export * from './wayfinding-graph-v2.ts';
 export * from './wayfinding-imdf.ts';

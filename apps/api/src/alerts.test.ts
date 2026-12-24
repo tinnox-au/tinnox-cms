@@ -92,7 +92,7 @@ describe('[B17] alert e-mails', () => {
     expect(confirmationEmail('Acme Pty Ltd', 'https://portal.example', 'TOKEN', 7)).toStrictEqual({
       subject: 'Confirm alert e-mails from TINNOX CMS',
       text: [
-        'Acme Pty Ltd asked to send screen alerts to this address. To agree, open this link within 7 days:',
+        'Acme Pty Ltd asked to send screen alerts to this address. To agree, open this link within 7 days and press "Confirm this address":',
         '',
         'https://portal.example/alerts/confirm#TOKEN',
         '',

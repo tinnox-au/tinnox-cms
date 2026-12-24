@@ -56,6 +56,7 @@ const NULL_TESTS_ONLY = 'Built from IS NULL and IS NOT NULL tests, which are nev
 const NOT_VALIDATED_YET =
   'NULL until the worker has validated the file; media_ready_is_complete requires it for ready media.';
 const NO_DESCRIPTION = 'NULL means no description.';
+const NO_ZONE_NAME = 'NULL means the zone has no name.';
 const INVITE_DETAILS =
   'The name and address are deleted when the invite closes; member_invite_open requires both while it is pending.';
 const NO_NAME_YET = 'NULL until TINNOX names the member (provision-member set-name).';
@@ -176,6 +177,16 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'CHECK (((char_length(description) >= 1) AND (char_length(description) <= 500)))',
     ['description'],
     NO_DESCRIPTION,
+  ),
+  'public.layout_zone.layout_zone_name_length': optional(
+    'CHECK (((char_length(name) >= 1) AND (char_length(name) <= 40)))',
+    ['name'],
+    NO_ZONE_NAME,
+  ),
+  'public.layout_zone.layout_zone_name_trimmed': optional(
+    'CHECK ((name = btrim(name)))',
+    ['name'],
+    NO_ZONE_NAME,
   ),
 
   'public.login_state.login_state_return_to_check': optional(

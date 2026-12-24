@@ -7,7 +7,17 @@ import {
 } from '@tinnox/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { dragged, fillBox, merged, mergeTargets, splitBox, type Handle } from './layoutGeometry.ts';
+import { zoneRect } from '@tinnox/domain';
+import {
+  dragged,
+  fillBox,
+  merged,
+  mergeTargets,
+  pixelsOf,
+  splitBox,
+  unitsFromPixels,
+  type Handle,
+} from './layoutGeometry.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 
 // Plan section 8.1, and D11: every run draws a fresh seed, and a failure prints the seed and the
@@ -335,6 +345,22 @@ describe('fillBox: properties', () => {
           if (k === n) return;
           if (!rectsOverlap(box, other)) expect(rectsOverlap(grown, other), String(k)).toBe(false);
         });
+      }),
+    );
+  });
+});
+
+describe('pixels', () => {
+  it('give the pixel back for every whole pixel of a side up to 10 000 px, as a push rounds it', () => {
+    const onSide = fc
+      .integer({ min: ABSOLUTE.minCanvasSidePx, max: LAYOUT_UNITS })
+      .chain((side) => fc.record({ side: fc.constant(side), px: fc.nat({ max: side }) }));
+    fc.assert(
+      fc.property(onSide, ({ side, px }) => {
+        const units = unitsFromPixels(px, side);
+        expect(pixelsOf(units, side)).toBe(px);
+        const area = { x: 0, y: 0, width: side, height: side };
+        if (units > 0) expect(zoneRect(area, { ...WHOLE, width: units }).width).toBe(px);
       }),
     );
   });

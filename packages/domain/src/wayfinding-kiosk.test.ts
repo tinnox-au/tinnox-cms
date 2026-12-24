@@ -211,6 +211,54 @@ describe('Find', () => {
     expect(at.act({ kind: 'delete' }).find.full).toBe(false);
   });
 
+  it('takes a character only from one of its own 37 keys, whatever an action says', () => {
+    const at = visitor().act(OPEN).type('A');
+    for (const key of ['<', 'a', 'é', 'AB', 'x'.repeat(40), '', 7, null]) {
+      at.act({ kind: 'key', key } as unknown as WayfindingKioskAction);
+    }
+    expect(at.find.typed).toBe('A');
+    expect(at.act({ kind: 'key', key: ' ' }, { kind: 'key', key: '7' }).find.typed).toBe('A 7');
+  });
+
+  it('is not changed, and not ended, by an action that is none of the closed list', () => {
+    const kiosk = kioskOf();
+    const faults: number[] = [];
+    const foreign = [
+      { kind: 'avoid_steps', on: 'yes' },
+      { kind: 'group', group: null },
+      { kind: 'group', group: { by: 'category' } },
+      { kind: 'place', ref: { toString: () => 'cafe' } },
+      { kind: 'level', ref: 7 },
+      { kind: 'open', more: true },
+      { kind: 'reset' },
+      {},
+      null,
+      'done',
+    ];
+    const through = (state: WayfindingKioskState): void => {
+      for (const action of foreign) {
+        const event = {
+          kind: 'act',
+          action: action as WayfindingKioskAction,
+          atMs: 1_000_500,
+        } as const;
+        expect(
+          kiosk.step(state, event, () => faults.push(1)),
+          JSON.stringify(action),
+        ).toBe(state);
+      }
+    };
+    through(kiosk.rest);
+    const find = visitor(kiosk).act(OPEN).type('CA');
+    through(find.state);
+    through(find.act({ kind: 'place', ref: 'cafe' }).state);
+    expect(find.view.screen).toBe('route');
+    expect(faults).toEqual([]);
+    // "Done" clears in whatever shape it comes.
+    const done = { kind: 'done', more: true } as unknown as WayfindingKioskAction;
+    expect(kiosk.step(find.state, { kind: 'act', action: done, atMs: 1_000_500 })).toBe(kiosk.rest);
+  });
+
   it('says when nothing matches, and shows the groups; spaces alone match nothing', () => {
     const at = visitor().act(OPEN).type('ZZ');
     expect(at.find.list).toMatchObject({ of: 'groups', noMatch: true });
@@ -532,6 +580,22 @@ describe('the idle rule', () => {
     slept.atMs += 3_600_000;
     expect(slept.wait(1).view.screen).toBe('rest');
   });
+});
+
+describe('a time that is no time', () => {
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'opens no session and ends the one that is open: %d',
+    (atMs) => {
+      const kiosk = kioskOf();
+      expect(kiosk.step(kiosk.rest, { kind: 'act', action: OPEN, atMs })).toBe(kiosk.rest);
+      const { state } = visitor(kiosk).act(OPEN).type('CA');
+      expect(kiosk.step(state, { kind: 'tick', atMs })).toBe(kiosk.rest);
+      expect(kiosk.step(state, { kind: 'touch', atMs })).toBe(kiosk.rest);
+      expect(kiosk.step(state, { kind: 'act', action: { kind: 'key', key: 'F' }, atMs })).toBe(
+        kiosk.rest,
+      );
+    },
+  );
 });
 
 describe('[B29.2] every ending', () => {

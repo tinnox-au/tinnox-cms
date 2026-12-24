@@ -100,7 +100,7 @@ const WAYFINDING_MAP =
 const WAYFINDING_DOCUMENT =
   "Holds what the server produces from an import, never a request field stored as it came: the normalised document the checker passed and the public document derived from it, as JSON text of at most WAYFINDING_V2_LIMITS.maxDocumentBytes (packages/contracts/src/wayfinding-v2.ts) in which no object has a key twice and no string holds a NUL escape or half a surrogate pair (the label rules of packages/contracts/src/wayfinding.ts refuse both, so no checked map holds either; packages/contracts/src/wayfinding-v2.test.ts pins that); the checker's version; and the codes of its warnings (WAYFINDING_V2_WARNING_CODES of packages/domain, held to WAYFINDING_WARNING_CODE_PATTERN and WAYFINDING_VERSION_MAX_WARNING_CODES by packages/domain/src/wayfinding-check-v2.test.ts). The import route (apps/api/src/routes/wayfinding.ts; CMS-116 step 2.2) refuses an upload over the limit before it reads it whole, measures its nesting before it parses it, checks it in a worker (apps/api/src/wayfinding-documents.ts), and holds the normalised text and the public document to the limit again; the publish sets the four publish columns together. A violation is a bug in that code, a 500.";
 const WAYFINDING_CLOSURE =
-  'Twin of WayfindingClosureCreateSchema of packages/contracts/src/wayfinding-closure.ts, the request of the one route that writes a closure (apps/api/src/routes/wayfinding-closures.ts, 0033): lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts; the route itself refuses an end that is not after the start, by the clock of the database. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-closure.test.ts and wayfinding-map.test.ts the contract.';
+  'Twin of WayfindingClosureCreateSchema of packages/contracts/src/wayfinding-closure.ts, the request of the one route that writes a closure (apps/api/src/routes/wayfinding-closures.ts, 0034): lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts; the route itself refuses an end that is not after the start, by the clock of the database. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-closure.test.ts and wayfinding-map.test.ts the contract.';
 
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
@@ -181,6 +181,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.layout.layout_name_length': { reason: LABEL },
   'public.layout.layout_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_in_bounds': { pair: 'layout zones' },
+  'public.layout_zone.layout_zone_name_length': { reason: LABEL },
+  'public.layout_zone.layout_zone_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_position_range': { pair: 'layout zones' },
 
   'public.licence_grant.licence_grant_created_by_length': { reason: LICENCE },

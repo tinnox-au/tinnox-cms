@@ -65,6 +65,7 @@ import { PickRow, PickRowSkeletons } from '../shared/PickRow.tsx';
 import { ScreenStatusPill } from '../shared/ScreenStatusPill.tsx';
 import { TagFilter } from '../shared/TagFilter.tsx';
 import { useLoadWhileOpen } from '../shared/useLoadWhileOpen.ts';
+import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import { useTags } from '../shared/useTags.ts';
 import { MessagePreview, SEVERITY_ICON } from './parts.tsx';
 
@@ -712,6 +713,8 @@ function ScreenChooser({
               onClick={() => {
                 setQuery('');
                 setTagIds(new Set());
+                // This button goes with the empty state.
+                elementByTestId('emergency-send-search')()?.focus();
               }}
             >
               Clear filters

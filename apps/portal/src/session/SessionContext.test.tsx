@@ -377,6 +377,33 @@ describe('SessionProvider: the silent refresh', () => {
     expect(memberElement(screen)).toBe(member);
   });
 
+  it.each([
+    { how: 'on focus', come: () => window.dispatchEvent(new Event('focus')) },
+    {
+      how: 'when the tab is shown',
+      come: () => document.dispatchEvent(new Event('visibilitychange')),
+    },
+  ])('refreshes $how after the computer set its clock back', async ({ come }) => {
+    await signedIn(
+      () => Promise.resolve(EDITOR),
+      () => Promise.resolve(EDITOR),
+    );
+    // The clock was an hour fast when the portal loaded, and is corrected.
+    const corrected = START.getTime() - 3_600_000;
+    vi.setSystemTime(corrected);
+    come();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    await settle();
+    // Every 10 s again, counted from the corrected time.
+    vi.setSystemTime(corrected + SESSION_REFRESH_MIN_MS - 1_000);
+    come();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(corrected + SESSION_REFRESH_MIN_MS);
+    come();
+    expect(loadSession).toHaveBeenCalledTimes(2);
+    await settle();
+  });
+
   it('loads the session once for several refusals during one refresh', async () => {
     const pending = deferred<SessionResponse>();
     const screen = await signedIn(() => pending.promise);

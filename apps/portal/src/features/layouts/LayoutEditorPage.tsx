@@ -16,13 +16,12 @@ import {
   SkeletonGroup,
 } from '../../ui/index.ts';
 import { LayoutEditor, LAYOUTS_BACK } from './LayoutEditor.tsx';
-import './layouts.css';
 
 /**
  * The layout editor page: loads the layout and the playlists its selects list, and keeps the
  * frame while it does; the editor itself is `LayoutEditor.tsx`, mounted afresh for each
- * layout. The screens for "Preview on" are read by the preview, so a failure there never
- * keeps the editor from opening.
+ * layout. The screens for "Preview on" are read by the editor, so a failure there never
+ * keeps it from opening.
  */
 export function LayoutEditorPage() {
   const { id = '' } = useParams();

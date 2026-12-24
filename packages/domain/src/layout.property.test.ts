@@ -12,7 +12,13 @@ import {
   type LayoutBox,
 } from '@tinnox/contracts';
 import { ID, display, planLayout, route, type FixturePlaylist } from './fixtures.test-support.ts';
-import { schemaZonesArb, screenArb, storedZonesArb, type Screen } from './layout.test-support.ts';
+import {
+  gappedZonesArb,
+  schemaZonesArb,
+  screenArb,
+  storedZonesArb,
+  type Screen,
+} from './layout.test-support.ts';
 import { buildManifest, type PlanPublicationResult } from './manifest.ts';
 
 // Adoption plan section 4.4, property 5, and D11: every run draws a fresh seed, and a failure
@@ -64,11 +70,21 @@ describe('layout generators: self-checks', () => {
 
   it('schema-shaped zone sets parse with LayoutInputSchema', () => {
     fc.assert(
-      fc.property(schemaZonesArb, (zones) => {
+      fc.property(fc.oneof(schemaZonesArb, gappedZonesArb), (zones) => {
         const parsed = LayoutInputSchema.safeParse({ name: 'Layout', zones: withPlaylists(zones) });
         expect(parsed.error?.issues ?? []).toEqual([]);
       }),
     );
+  });
+
+  it('gapped zone sets leave part of the screen uncovered, with two, three and four zones', () => {
+    const gapped = fc
+      .sample(gappedZonesArb, 400)
+      .filter(
+        (zones) =>
+          zones.reduce((area, zone) => area + zone.width * zone.height, 0) < LAYOUT_UNITS ** 2,
+      );
+    expect([...new Set(gapped.map((zones) => zones.length))].sort()).toEqual([2, 3, 4]);
   });
 
   it('database-shaped zone sets are what layout_zone holds: at most four, each inside the square', () => {
@@ -195,7 +211,7 @@ describe('planLayoutPublication: properties', () => {
 
   it('a zone set the schema accepts is refused only for a zone too small on that screen', () => {
     fc.assert(
-      fc.property(screenArb, schemaZonesArb, (screen, zones) => {
+      fc.property(screenArb, fc.oneof(schemaZonesArb, gappedZonesArb), (screen, zones) => {
         const plan = planOn(screen, zones);
         if (!plan.ok) {
           expect(plan.issues.map((issue) => issue.code)).toEqual(

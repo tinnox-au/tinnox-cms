@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ManifestV5Schema, manifestZones } from '@tinnox/contracts';
 import {
   ID,
+  appsWithWeb,
   bandZones,
   display,
   planLayout,
@@ -16,7 +17,7 @@ import {
   type PlanPublicationResult,
   type PlannedPublication,
 } from './manifest.ts';
-import type { DraftItem, PublishIssue } from './types.ts';
+import type { AppRecord, DraftItem, PublishIssue } from './types.ts';
 
 const image = (mediaId: string, durationMs = 5000): DraftItem => ({
   mediaId,
@@ -50,6 +51,43 @@ function issuesOf(plan: PlanPublicationResult): readonly PublishIssue[] {
 /** The draft of one playlist on its own. */
 const alone = (id: string) =>
   draftOf(planSchedule(PLAYLISTS, { defaultPlaylistId: id, events: [] }));
+
+/** Four columns; `special` names the zones, from 0, that play `item`. The others play an image. */
+function fourZones(special: readonly number[], item: DraftItem): PlanPublicationResult {
+  const playlists = {
+    [ID.listDefault]: MAIN,
+    [ID.listBand]: { name: 'Special', items: [item] },
+  };
+  const zones = [0, 1, 2, 3].map((n) => ({
+    playlistId: special.includes(n) ? ID.listBand : ID.listDefault,
+    x: n * 2500,
+    y: 0,
+    width: 2500,
+    height: 10_000,
+  }));
+  const map: AppRecord = {
+    id: MAP_APP,
+    wayfinding: true,
+    resolved: {
+      ok: true,
+      map: {
+        assetId: '66666666-6666-4666-8666-000000000001',
+        bytes: 2048,
+        sha256: 'cd'.repeat(32),
+      },
+      hereRef: 'main-gate',
+      facingDegrees: 90,
+      categories: [],
+      code: null,
+    },
+  };
+  return planLayout(playlists, zones, {
+    route: ROUTE,
+    webPagesEnabled: true,
+    appsById: appsWithWeb().set(MAP_APP, map),
+  });
+}
+const MAP_APP = '55555555-5555-4555-8555-000000000040';
 
 describe('planLayoutPublication', () => {
   it('puts every zone into one list, the main zone first, with its rectangle and options', () => {
@@ -178,6 +216,35 @@ describe('planLayoutPublication', () => {
     expect(planned).toBe(0);
   });
 
+  it.each([
+    { axis: 'column', extent: 1000, px: 16 },
+    { axis: 'column', extent: 940, px: 15 },
+    { axis: 'row', extent: 1000, px: 16 },
+    { axis: 'row', extent: 940, px: 15 },
+  ])('a $axis of $px px: 16 px plays, 15 px is refused', ({ axis, extent, px }) => {
+    const column = axis === 'column';
+    const zones = [ID.listDefault, ID.listBand].map((playlistId, n) => ({
+      playlistId,
+      x: column ? n * extent : 0,
+      y: column ? 0 : n * extent,
+      width: column ? extent : 10_000,
+      height: column ? 10_000 : extent,
+    }));
+    const plan = planLayout(PLAYLISTS, zones, {
+      route: ROUTE,
+      display: display({ canvas: { width: 160, height: 160 } }),
+    });
+    if (px === 15) {
+      expect(issuesOf(plan).map(({ code, path }) => [code, path])).toEqual([
+        ['zone_too_small', 'zones[0]'],
+        ['zone_too_small', 'zones[1]'],
+      ]);
+      return;
+    }
+    const sides = draftOf(plan).zones?.map(({ rect }) => (column ? rect.width : rect.height));
+    expect(sides).toEqual([16, 16]);
+  });
+
   it('refuses a zone whose playlist no longer exists', () => {
     const plan = planLayout(
       { [ID.listDefault]: MAIN },
@@ -245,4 +312,34 @@ describe('planLayoutPublication', () => {
       },
     ]);
   });
+
+  it.each([
+    {
+      kind: 'web page',
+      appId: ID.web,
+      code: 'web_in_more_than_one_zone',
+      message: (n: number) =>
+        `Zone ${n} of the layout plays a web page, and so does zone 2. Web pages can play in one zone of a layout only: remove them from the other zones' playlists, or assign other content.`,
+    },
+    {
+      kind: 'map',
+      appId: MAP_APP,
+      code: 'wayfinding_in_two_zones',
+      message: (n: number) =>
+        `Zone ${n} of the layout shows a map, and so does zone 2. Maps can play in one zone of a layout only: choose a playlist without maps for every other zone, or assign other content.`,
+    },
+  ])(
+    'takes a $kind in one zone, whichever it is, and names every zone after the first that has one',
+    ({ appId, code, message }) => {
+      const item = { appId, durationMs: 60_000 };
+      expect(fourZones([2], item).ok).toBe(true);
+      expect(issuesOf(fourZones([1, 2], item)).map((issue) => issue.path)).toEqual([
+        'zones[2].playlist',
+      ]);
+      expect(issuesOf(fourZones([1, 2, 3], item))).toEqual([
+        { index: null, code, path: 'zones[2].playlist', message: message(3) },
+        { index: null, code, path: 'zones[3].playlist', message: message(4) },
+      ]);
+    },
+  );
 });

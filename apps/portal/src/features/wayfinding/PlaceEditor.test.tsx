@@ -14,6 +14,7 @@ import {
   usePortalDocument,
 } from '../../a11y.test-support.ts';
 import { ApiRequestError } from '../../api/client.ts';
+import { READ_ONLY_ORGANISATION_NOTE } from '../../lib/licence.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
@@ -699,13 +700,8 @@ describe('the version it starts from', () => {
     ]);
     const screen = await open(true, LOCKED_LICENCE);
     const editor = screen.getByTestId('place-editor');
-    await expect
-      .element(
-        editor.getByText(
-          'You can look at this map’s places. Nothing can be changed while this organisation is read-only.',
-        ),
-      )
-      .toBeVisible();
+    // Every read-only note of a locked organisation says the one sentence (lib/licence.ts).
+    await expect.element(editor.getByText(READ_ONLY_ORGANISATION_NOTE)).toBeVisible();
     expect(screen.getByTestId('places-save').query()).toBeNull();
     // Nothing is on its way: a screen reader is not told to wait.
     await expect.element(editor).not.toHaveAttribute('aria-busy');

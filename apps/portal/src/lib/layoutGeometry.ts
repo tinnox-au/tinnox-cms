@@ -291,10 +291,15 @@ function targetsOn(
   ];
 }
 
-/** A pointer offset in CSS px as bp of a content side `sidePx` px long (section 5.2). */
+/** An offset in px (a pointer's in CSS px, or an edge typed) as bp of a content side `sidePx` px long (section 5.2). */
 export function unitsFromPixels(px: number, sidePx: number): number {
   // `+ 0` turns "-0" into 0.
   return sidePx > 0 ? Math.round((px * LAYOUT_UNITS) / sidePx) + 0 : 0;
+}
+
+/** The pixel an edge at `units` falls on across a side of `sidePx` px, rounded as a push rounds it (`zoneRect`). */
+export function pixelsOf(units: number, sidePx: number): number {
+  return Math.round((units * sidePx) / LAYOUT_UNITS);
 }
 
 /** min(8 px, 200 bp) on each axis, for a content box of this size in CSS px. */

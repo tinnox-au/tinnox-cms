@@ -1,72 +1,89 @@
 /**
- * Migration 0033: the grants a closure's two writes need (step 5.2 of docs/wayfinding-plan.md).
+ * Migration 0033: a layout's zone may have a name (CMS-172; question 7 of
+ * docs/portal-v2/layout-canvas-editor-plan.md). It adds one nullable column, layout_zone.name,
+ * with two CHECKs, and changes nothing else.
  *
  * Builds a database at the level before 0033 with the seeders of the migrate-forward chain
- * (levels.ts, atLevel), which leaves a closure in force and a cleared one (seed-0027), shows that
- * the level refuses both writes, applies 0033 with the real runner, and checks that no closure
- * changed, that the grants are exactly the ten, and what the runtime role can write with them
- * and still cannot. The table's checks, guard and policy are migration-0027.integration.test.ts's.
+ * (levels.ts, atLevel), whose level 0011 leaves a layout of two zones. It applies 0033 with the
+ * real runner and checks that every layout and zone is as it was, with no name; that the grants,
+ * the policies and every other constraint of the table did not change; that the statement of an
+ * API from before 0033 still stores a zone; and, as the runtime role, which names are taken and
+ * which are refused, and that no other organisation reads one.
  *
- * The database is this file's own, dropped in `afterAll`.
+ * The database is atLevel's own, dropped in `afterAll`; the shared integration-test database is
+ * not touched.
  */
+import { readdir } from 'node:fs/promises';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MigrationResult } from '../src/migrate.ts';
+import type { OrgTx } from '../src/tx.ts';
 import { withOrg, type Pool } from '../src/testing.ts';
-import { atLevel, currentLevels, type LevelDatabase } from './levels.ts';
-import { BEFORE_ALERTS_A as A, BEFORE_ALERTS_B as B } from './levels/seed-0013.ts';
-import { CLOSURES, MAPS } from './levels/seed-0027.ts';
-import { PG, appPool, pgCode, pgViolation, testOrgId } from './support.ts';
+import type { MigrationResult } from '../src/migrate.ts';
+import { MIGRATIONS, atLevel, currentLevels, type LevelDatabase } from './levels.ts';
+import { A, B } from './levels/seed-0004.ts';
+import { LAYOUT } from './levels/seed-0011.ts';
+import { PG, appPool, pgViolation, testOrgId } from './support.ts';
 
-const TARGET = '0033_wayfinding_closures.sql';
-const DATABASE = 'tinnox_closure_grants_test';
-const orgA = testOrgId(A.org);
-const orgB = testOrgId(B.org);
+const TARGET = '0033_layout_zone_names.sql';
 
 let level: LevelDatabase | undefined;
 let admin: pg.Client | undefined;
 let pool: Pool | undefined;
 let upgrade: MigrationResult;
 let previous: string;
-let closuresBefore: unknown[];
-let addBefore: string;
-let clearBefore: string;
+let before: TableFacts;
+let after: TableFacts;
 
-const run = (sql: string, values: unknown[] = [], org = orgA) => {
-  if (pool === undefined) throw new Error('beforeAll did not finish');
-  return withOrg(pool, org, (tx) => tx.query<{ id: string }>(sql, values));
-};
+const orgA = testOrgId(A.org);
 
-const ADD = `INSERT INTO wayfinding_closure
-    (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
-  VALUES ($1, $2, '{p-1}', '{lift-a}', 'works', now(), now() + interval '1 hour', $3)
-  RETURNING id`;
-const add = async (): Promise<string> => {
-  const { rows } = await run(ADD, [A.org, MAPS.campus.id, A.editor]);
-  return rows[0]?.id ?? '';
-};
-const CLEAR = 'UPDATE wayfinding_closure SET cleared_at = now(), cleared_by = $2 WHERE id = $1';
-
-async function closures(): Promise<unknown[]> {
-  if (admin === undefined) throw new Error('beforeAll did not finish');
-  const { rows } = await admin.query<{ row: unknown }>(
-    'SELECT to_jsonb(c) AS row FROM wayfinding_closure c ORDER BY id',
-  );
-  return rows;
+function clients(): { level: LevelDatabase; admin: pg.Client; pool: Pool } {
+  if (level === undefined || admin === undefined || pool === undefined) {
+    throw new Error('beforeAll did not finish');
+  }
+  return { level, admin, pool };
 }
 
+interface TableFacts {
+  readonly layouts: Record<string, unknown>[];
+  readonly zones: Record<string, unknown>[];
+  readonly constraints: Record<string, unknown>[];
+  readonly policies: Record<string, unknown>[];
+  readonly grants: Record<string, unknown>[];
+}
+
+/** The rows of both tables, and what guards layout_zone, read as the administrator. */
+async function facts(client: pg.Client): Promise<TableFacts> {
+  const rows = async (sql: string) => (await client.query<Record<string, unknown>>(sql)).rows;
+  return {
+    layouts: await rows('SELECT * FROM layout ORDER BY id'),
+    zones: await rows('SELECT * FROM layout_zone ORDER BY layout_id, position'),
+    constraints: await rows(
+      `SELECT conname AS name, pg_get_constraintdef(oid) AS definition
+       FROM pg_constraint WHERE conrelid = 'public.layout_zone'::regclass ORDER BY conname`,
+    ),
+    policies: await rows("SELECT * FROM pg_policies WHERE tablename = 'layout_zone'"),
+    grants: await rows(
+      `SELECT grantee::text, privilege_type::text FROM information_schema.table_privileges
+       WHERE table_schema = 'public' AND table_name = 'layout_zone' ORDER BY 1, 2`,
+    ),
+  };
+}
+
+const NEW_CHECKS = ['layout_zone_name_length', 'layout_zone_name_trimmed'];
+
 beforeAll(async () => {
+  const names = (await readdir(MIGRATIONS)).filter((n) => n.endsWith('.sql')).sort();
+  expect(names).toContain(TARGET);
   const levels = await currentLevels();
   const prior = levels[levels.findIndex((l) => l.file === TARGET) - 1];
   if (prior === undefined) throw new Error(`${TARGET} has no level before it`);
   previous = prior.file;
-  level = await atLevel(prior.level, { seed: true, database: DATABASE });
+  level = await atLevel(prior.level, { seed: true });
   admin = await level.administrator();
-  pool = appPool('writes closures as the runtime role around 0033', 2, level.appUrl);
-  addBefore = await pgCode(add());
-  clearBefore = await pgCode(run(CLEAR, [CLOSURES.inForce, A.editor]));
-  closuresBefore = await closures();
+  pool = appPool('names zones as the runtime role after 0033', 2, level.appUrl);
+  before = await facts(admin);
   upgrade = await level.upgrade();
+  after = await facts(admin);
 }, 60_000);
 
 afterAll(async () => {
@@ -75,98 +92,98 @@ afterAll(async () => {
   await level?.drop();
 });
 
-describe('migration 0033 on a database that already holds closures', () => {
-  it('is applied on top of the level before it, which refused both writes', async () => {
+/** A zone at position 3 of 0011's layout, as the runtime role; null when stored, else the violation. */
+const store = (name: string | null) =>
+  pgViolation(
+    withOrg(clients().pool, orgA, async (tx) => {
+      await clearZone(tx);
+      await tx.query(
+        `INSERT INTO layout_zone (layout_id, position, org_id, playlist_id, name, x_bp, y_bp, width_bp, height_bp)
+         VALUES ($1, 3, app_org_id(), $2, $3, 0, 0, 1, 1)`,
+        [LAYOUT, A.playlist1, name],
+      );
+    }),
+  );
+
+const clearZone = (tx: OrgTx) =>
+  tx.query('DELETE FROM layout_zone WHERE layout_id = $1 AND position = 3', [LAYOUT]);
+
+describe('migration 0033 on a database that already holds a layout', () => {
+  it('is applied on top of the level before it, once', async () => {
+    const later = (await readdir(MIGRATIONS)).filter((n) => n.endsWith('.sql') && n > TARGET);
     expect(upgrade.alreadyApplied.at(-1)).toBe(previous);
-    expect(upgrade.applied[0]).toBe(TARGET);
-    expect([addBefore, clearBefore]).toEqual([PG.insufficientPrivilege, PG.insufficientPrivilege]);
-    expect(closuresBefore).toHaveLength(2);
-    expect(await closures()).toEqual(closuresBefore);
+    expect(upgrade.applied).toEqual([TARGET, ...later.sort()]);
+    const again = await clients().level.upgrade();
+    expect(again.applied).toEqual([]);
+    expect(again.alreadyApplied).toContain(TARGET);
   });
 
-  it('grants the runtime role eight columns to add with and the clearing pair, no more', async () => {
-    const { rows } = await (admin as pg.Client).query<{ held: string }>(
-      `SELECT x.privilege_type || ' ' || a.attname AS held
-       FROM pg_attribute a CROSS JOIN LATERAL aclexplode(a.attacl) x
-       WHERE a.attrelid = 'public.wayfinding_closure'::regclass
-         AND x.grantee = 'tinnox_app'::regrole ORDER BY 1`,
+  it('keeps every layout and zone to the value, each zone with no name', () => {
+    expect(before.zones.map((zone) => zone.layout_id)).toEqual([LAYOUT, LAYOUT]);
+    expect(after.layouts).toEqual(before.layouts);
+    expect(after.zones).toEqual(before.zones.map((zone) => ({ ...zone, name: null })));
+  });
+
+  it('adds two checks and changes no other constraint, no policy and no grant', () => {
+    expect(after.constraints.filter(({ name }) => !NEW_CHECKS.includes(String(name)))).toEqual(
+      before.constraints,
     );
-    expect(rows.map((row) => row.held)).toEqual([
-      'INSERT connector_refs',
-      'INSERT created_by',
-      'INSERT ends_at',
-      'INSERT map_id',
-      'INSERT org_id',
-      'INSERT path_refs',
-      'INSERT reason',
-      'INSERT starts_at',
-      'UPDATE cleared_at',
-      'UPDATE cleared_by',
-    ]);
+    expect(after.constraints).toHaveLength(before.constraints.length + NEW_CHECKS.length);
+    expect(before.policies.length).toBeGreaterThan(0);
+    expect(after.policies).toEqual(before.policies);
+    expect(after.grants).toEqual(before.grants);
+    expect(
+      after.grants
+        .filter(({ grantee }) => grantee === 'tinnox_app')
+        .map(({ privilege_type }) => privilege_type),
+    ).toEqual(['DELETE', 'INSERT', 'SELECT']);
   });
 });
 
-describe('a closure written by the runtime role', () => {
-  it('is added, cleared once, and never again', async () => {
-    const id = await add();
-    expect((await run(CLEAR, [id, A.owner])).rowCount).toBe(1);
-    expect(await pgViolation(run(CLEAR, [id, A.owner]))).toEqual({
-      code: PG.restrict,
-      constraint: 'wayfinding_closure_guard',
-    });
-    // The one an earlier level left in force is cleared the same way.
-    expect((await run(CLEAR, [CLOSURES.inForce, A.owner])).rowCount).toBe(1);
+describe('zone names after 0033, as the runtime role', () => {
+  it('takes no name, and a name of 1 to 40 characters', async () => {
+    for (const name of [null, 'M', 'Menu board', 'é'.repeat(40)]) {
+      expect(await store(name), String(name)).toBeNull();
+    }
   });
 
-  it('cannot be born cleared or with an id or a time of its own choosing', async () => {
-    for (const [column, value] of [
-      ['id', 'gen_random_uuid()'],
-      ['created_at', "now() - interval '1 day'"],
-      ['cleared_at', 'now()'],
+  it('refuses an empty name, a long one and one with a space at either end', async () => {
+    for (const [name, constraint] of [
+      ['', 'layout_zone_name_length'],
+      ['x'.repeat(41), 'layout_zone_name_length'],
+      [' Menu', 'layout_zone_name_trimmed'],
+      ['Menu ', 'layout_zone_name_trimmed'],
     ] as const) {
-      const sql = ADD.replace('created_by)', `created_by, ${column})`).replace(
-        '$3)',
-        `$3, ${value})`,
-      );
-      expect(await pgCode(run(sql, [A.org, MAPS.campus.id, A.editor])), column).toBe(
-        PG.insufficientPrivilege,
-      );
+      expect(await store(name), JSON.stringify(name)).toEqual({ code: PG.check, constraint });
     }
   });
 
-  it('cannot be widened, lengthened, moved, given another maker or deleted', async () => {
-    const id = await add();
-    for (const change of [
-      "path_refs = '{p-9}'",
-      "connector_refs = '{}'",
-      "reason = 'event'",
-      'starts_at = now()',
-      "ends_at = now() + interval '1 year'",
-      `map_id = '${MAPS.deleted.id}'`,
-      `org_id = '${B.org}'`,
-      'created_by = created_by',
-    ]) {
-      expect(
-        await pgCode(run(`UPDATE wayfinding_closure SET ${change} WHERE id = $1`, [id])),
-        change,
-      ).toBe(PG.insufficientPrivilege);
-    }
-    expect(await pgCode(run('DELETE FROM wayfinding_closure WHERE id = $1', [id]))).toBe(
-      PG.insufficientPrivilege,
-    );
-  });
-
-  it("is never another organisation's, to add or to clear", async () => {
-    const id = await add();
-    expect((await run(CLEAR, [id, B.owner], orgB)).rowCount).toBe(0);
-    // Into A's organisation from B's context: the tenant policy refuses the row.
-    expect(await pgCode(run(ADD, [A.org, MAPS.campus.id, A.editor], orgB))).toBe(
-      PG.insufficientPrivilege,
-    );
-    // On A's map in B's own organisation: the key of the map carries the organisation.
-    expect(await pgViolation(run(ADD, [B.org, MAPS.campus.id, B.owner], orgB))).toEqual({
-      code: PG.foreignKey,
-      constraint: 'wayfinding_closure_map_fk',
+  it('still stores a zone from an API that does not know the column', async () => {
+    const names = await withOrg(clients().pool, orgA, async (tx) => {
+      await clearZone(tx);
+      const { rows } = await tx.query<{ name: string | null }>(
+        `INSERT INTO layout_zone (layout_id, position, org_id, playlist_id, x_bp, y_bp, width_bp, height_bp)
+         VALUES ($1, 3, app_org_id(), $2, 0, 0, 1, 1) RETURNING name`,
+        [LAYOUT, A.playlist1],
+      );
+      return rows;
     });
+    expect(names).toEqual([{ name: null }]);
+  });
+
+  it('shows a name to its own organisation only, and lets nobody update one', async () => {
+    expect(await store('Menu board')).toBeNull();
+    const read = (org: string) =>
+      withOrg(clients().pool, testOrgId(org), async (tx) => {
+        const { rows } = await tx.query("SELECT 1 FROM layout_zone WHERE name = 'Menu board'");
+        return rows.length;
+      });
+    expect(await read(A.org)).toBe(1);
+    expect(await read(B.org)).toBe(0);
+    expect(
+      await pgViolation(
+        withOrg(clients().pool, orgA, (tx) => tx.query("UPDATE layout_zone SET name = 'Other'")),
+      ),
+    ).toMatchObject({ code: PG.insufficientPrivilege });
   });
 });

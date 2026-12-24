@@ -577,6 +577,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'The kit sample: it sends nothing; the dialogs built on it are scanned in their states.',
   'load the current version dialog':
     'A question after a 409 stale: it is the state, and sends nothing.',
+  'wayfinding discard question':
+    'Asks before a long form is closed with something entered; it sends nothing, and the forms it stands over are scanned in their states.',
   'navigation drawer': 'Navigation, no write.',
   'discard playlist changes dialog': 'A question, no write.',
   'discard playlist changes dialog after a stale save': 'A question, no write.',

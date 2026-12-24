@@ -1,6 +1,7 @@
 import type {
   AppDto,
   FolderDto,
+  MediaDto,
   MediaListResponse,
   TagDto,
   WayfindingAppDto,
@@ -11,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { LoadResult } from '../../../hooks/useLoad.ts';
 import type { EditorDraft, LibraryEntry } from '../../../lib/playlistEditor.ts';
-import { app, ID, wayfindingApp, webPage } from '../../../lib/mediaLibrary.test-support.ts';
+import { app, ID, media, wayfindingApp, webPage } from '../../../lib/mediaLibrary.test-support.ts';
 import type { DragSource } from './dragSource.ts';
 import { LibraryCard } from './LibraryCard.tsx';
 
@@ -44,6 +45,7 @@ function renderCard(
   onAdd: (entry: LibraryEntry) => number | null = () => null,
   maps: LoadResult<WayfindingAppDto[]> | null = null,
   dragSource: { current: DragSource | null } = { current: null },
+  files: MediaDto[] = [],
 ) {
   listTags.mockResolvedValue([TAG]);
   listFolders.mockResolvedValue([]);
@@ -51,7 +53,7 @@ function renderCard(
     <MemoryRouter>
       <LibraryCard
         media={ready<MediaListResponse>({
-          items: [],
+          items: files,
           storage: { usedBytes: 0, limitBytes: 1_000_000 },
         })}
         apps={ready<AppDto[]>([app(1)])}
@@ -147,7 +149,7 @@ describe('LibraryCard: maps (CMS-117, step 3.4)', () => {
     const screen = await renderCard(null, () => null, null);
     await expect.element(screen.getByTestId('playlist-editor-library-app')).toBeVisible();
     await expect
-      .element(screen.getByRole('button', { name: 'Maps', exact: true }))
+      .element(screen.getByRole('button', { name: 'Wayfinding', exact: true }))
       .not.toBeInTheDocument();
     await expect.element(screen.getByTestId('playlist-editor-library-map')).not.toBeInTheDocument();
   });
@@ -164,13 +166,42 @@ describe('LibraryCard: maps (CMS-117, step 3.4)', () => {
       ready([made]),
     );
     const card = screen.getByTestId('playlist-editor-library-map');
-    await expect.element(card).toHaveAccessibleName('Add Foyer map , Map');
-    await screen.getByRole('button', { name: 'Maps', exact: true }).click();
+    // What Apps › Wayfinding calls a Wayfinding app has that name here too (Michael, 24 December
+    // 2026): the chip is "Wayfinding", the card says "Wayfinding app", and no chip says "Maps".
+    await expect.element(card).toHaveAccessibleName('Add Foyer map , Wayfinding app');
+    await expect
+      .element(screen.getByRole('button', { name: 'Maps', exact: true }))
+      .not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Wayfinding', exact: true }).click();
     await expect
       .element(screen.getByTestId('playlist-editor-library-apps-note'))
-      .toHaveTextContent('Maps have no folder or tags.');
+      .toHaveTextContent('Wayfinding apps have no folder or tags.');
     await expect.element(screen.getByTestId('playlist-editor-library-app')).not.toBeInTheDocument();
     await card.click();
     expect(added).toEqual([{ kind: 'wayfinding', wayfindingApp: made }]);
+  });
+
+  it('names them as Wayfinding apps where a tag filter leaves them out of "All"', async () => {
+    // One file carries the tag, so the list is not empty and says what it leaves out.
+    const screen = await renderCard(
+      null,
+      () => null,
+      ready([wayfindingApp(6, { name: 'Foyer map' })]),
+      undefined,
+      [media(3, 'image', { tagIds: [TAG.id] })],
+    );
+    await expect.element(screen.getByTestId('playlist-editor-library-map')).toBeVisible();
+    await screen
+      .getByRole('group', { name: 'Filter by tag' })
+      .getByRole('button', { name: 'Summer' })
+      .click();
+    await expect
+      .element(
+        screen.getByText(
+          'Apps, web pages and Wayfinding apps have no folder or tags, so they are not listed while those filters are on.',
+        ),
+      )
+      .toBeVisible();
+    await expect.element(screen.getByTestId('playlist-editor-library-map')).not.toBeInTheDocument();
   });
 });

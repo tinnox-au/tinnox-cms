@@ -78,6 +78,8 @@ interface Scan {
   readonly name: string;
   /** Prepares what the screen needs (an answer of the API) and returns the element to render. */
   readonly element: () => ReactElement;
+  /** What a person does before the state is scanned, such as a press; nothing when absent. */
+  readonly act?: (screen: Screen) => Promise<unknown>;
   /** What shows once the screen is drawn: the scan waits for it. */
   readonly ready: (screen: Screen) => Locator;
 }
@@ -121,6 +123,10 @@ function alertConfirm(answer: () => Promise<void>): ReactElement {
   window.history.replaceState(null, '', `${window.location.pathname}#${TOKEN}`);
   return <AlertConfirmPage />;
 }
+
+/** The alert confirmation page sends only on a press of its button (CMS-134). */
+const pressConfirm = (screen: Screen) =>
+  screen.getByRole('button', { name: 'Confirm this address' }).click();
 
 const networkError = new ApiRequestError({
   status: 0,
@@ -230,13 +236,25 @@ const SCANS = {
   ],
   AlertConfirmPage: [
     {
+      name: 'alert confirmation, before the press',
+      element: () => alertConfirm(() => Promise.resolve()),
+      ready: (screen) => screen.getByRole('button', { name: 'Confirm this address' }),
+    },
+    {
       name: 'alert confirmation, confirming',
       element: () => alertConfirm(() => new Promise<void>(() => undefined)),
-      ready: (screen) => screen.getByText('Confirming the address…'),
+      act: async (screen) => {
+        await pressConfirm(screen);
+        await expect
+          .element(screen.getByRole('button', { name: 'Confirm this address' }))
+          .toHaveAttribute('aria-busy', 'true');
+      },
+      ready: (screen) => screen.getByRole('button', { name: 'Confirm this address' }),
     },
     {
       name: 'alert confirmation, confirmed',
       element: () => alertConfirm(() => Promise.resolve()),
+      act: pressConfirm,
       ready: (screen) => screen.getByText('Alerts confirmed'),
     },
     {
@@ -252,11 +270,13 @@ const SCANS = {
             }),
           ),
         ),
+      act: pressConfirm,
       ready: (screen) => screen.getByText(new RegExp(`within ${String(ALERT_CONFIRM_TTL_DAYS)}`)),
     },
     {
       name: 'alert confirmation, failed',
       element: () => alertConfirm(() => Promise.reject(networkError)),
+      act: pressConfirm,
       ready: (screen) => screen.getByText('Turning on alerts could not be confirmed'),
     },
   ],
@@ -340,6 +360,7 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
           const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
           try {
             const screen = await render(scan.element());
+            await scan.act?.(screen);
             await expect.element(scan.ready(screen)).toBeInTheDocument();
             await expectAccessible(`${scan.name} (${scheme})`);
           } finally {

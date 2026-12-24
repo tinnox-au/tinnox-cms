@@ -225,7 +225,7 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     icon: 'account',
   },
   'alert_recipient.confirm': {
-    done: 'Alert address confirmed by its owner',
+    done: 'Alert address confirmed from its link',
     attempt: 'Alert address confirmation',
     icon: 'account',
   },

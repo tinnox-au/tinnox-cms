@@ -154,7 +154,7 @@ Going back to try-out would let a customer get five screens of free signage for 
 | Banner tone | Information; warning from 3 days before the end (shared decision 8: trials warn 3 days and 1 day before) | Warning |
 | Licence page, state | "Trial", and "A trial counts now. It ends on 17 January 2027." | "Trial ended", and "The trial ended on 17 January 2027. The organisation is read-only." |
 | Licence page, the list | The trial's row says "Trial" in a new Kind column ("Licence" or "Trial") | The same |
-| Screens page | "2 of 3 in use", as for any licence | "2 of 0 in use", as for any locked organisation |
+| Screens page | "2 of 3 in use", as for any licence | "Screen licences: none now.", as for any locked organisation (changed from "2 of 0 in use" by Michael, 2026-12-23: "Take all five"); the Licence page says "2 in use" |
 | A refused write (API message) | Not refused | "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence." |
 | The 4th screen of a 3-screen trial | "This trial's 3 screens are in use. Ask TINNOX for a licence, or disconnect a screen." | Not reached: refused as read-only first |
 
