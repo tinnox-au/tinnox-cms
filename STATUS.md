@@ -95,7 +95,6 @@ None.
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
 | CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | #280 | 23 Dec |
 | CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | #287 | 23 Dec |
-| CMS-160 | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | Michael 23 Dec | #305 | 24 Dec |
 | CMS-158 | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | Michael 23 Dec | #306 | 24 Dec |
 | CMS-165 | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | Michael 24 Dec | #318 | 24 Dec |
 
@@ -104,6 +103,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-161 | 24 Dec | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | #304 |
+| CMS-160 | 24 Dec | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | #305 |
 | CMS-159 | 24 Dec | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | #303 |
 | CMS-157 | 24 Dec | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | #302 |
 | CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
@@ -796,6 +796,11 @@ PR 302 merged: the harness reads what the child left; 12,000 runs without a fail
 
 **Evidence**
 Merged with PR 321 after an independent review; CI green
+
+### CMS-160
+
+**Evidence**
+Merged with PR 321 after an independent review; CI green. Known: a thin line between video zones on a turned, scaled screen
 
 ### CMS-161
 
