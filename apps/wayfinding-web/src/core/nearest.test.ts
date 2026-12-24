@@ -596,6 +596,55 @@ describe('the nearest defibrillator', () => {
     });
   });
 
+  describe('where the nearest without steps is another one', () => {
+    // From Sparrow Games on level 1 the least walking is down the escalator to the one on
+    // Ground (137 m); without steps it is up the lift to the one on level 2 (159 m).
+    const STEP_FREE: SessionEvent = { type: 'mode_chosen', mode: 'step_free' };
+    const walking = run([site, from('shop-l1-s07'), NEAREST]);
+
+    it('says, on the way with steps, that "Avoid steps" goes to another', () => {
+      expect(walking.destinationRef).toBe('aed-g');
+      expect(viewSession(walking, 0)).toMatchObject({
+        status: 'Nearest defibrillator: Defibrillator (AED)',
+        statusDetail: 'From Sparrow Games. Avoid steps goes to another defibrillator.',
+      });
+    });
+
+    it('says, on the way without steps, that this is another one', () => {
+      const avoiding = run([STEP_FREE], walking);
+      expect(avoiding.destinationRef).toBe('aed-l2');
+      expect(viewSession(avoiding, 0)).toMatchObject({
+        status: 'Nearest defibrillator: Level 2 lobby',
+        statusDetail:
+          'From Sparrow Games. This is another defibrillator, the nearest without steps.',
+      });
+      // And says the first again when steps are allowed again.
+      expect(viewSession(run([{ type: 'mode_chosen', mode: 'walk' }], avoiding), 0)).toMatchObject({
+        statusDetail: 'From Sparrow Games. Avoid steps goes to another defibrillator.',
+      });
+    });
+
+    it('says neither where both ways lead to the same one', () => {
+      const same = run([site, from('info-g'), NEAREST]);
+      expect(viewSession(same, 0).statusDetail).toBe('From Information Desk.');
+      expect(run([STEP_FREE], same).destinationRef).toBe('aed-g');
+      expect(viewSession(run([STEP_FREE], same), 0).statusDetail).toBe('From Information Desk.');
+    });
+
+    it('says neither of a place chosen by its name, which no press changes', () => {
+      const named = run([site, from('shop-l1-s07'), { type: 'destination_chosen', ref: 'aed-g' }]);
+      expect(viewSession(named, 0).statusDetail).toBe('From Sparrow Games.');
+    });
+
+    it('says neither once the lifts are shut: none can be reached without steps', () => {
+      // Worked out again with the answer, when what is closed changes.
+      const shut = run([close('lift-a', 'lift-b')], walking);
+      expect(shut.destinationRef).toBe('aed-g');
+      expect(viewSession(shut, 0).statusDetail).toBe('From Sparrow Games.');
+      expect(run([STEP_FREE], shut).destinationRef).toBeNull();
+    });
+  });
+
   it('asks a vehicle’s height on a map with no path to walk', () => {
     const yard = run([load(devChecked()), NEAREST]);
     expect(yard.mode).toBe('vehicle');

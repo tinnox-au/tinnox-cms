@@ -229,6 +229,8 @@ export type RoutePlan =
  *   worked out again when a fix comes that says more.
  * - A sure answer stays, whoever moves: a person who walks to one is not sent to another.
  * - With nothing to work it out from, the page names no place and says what it needs.
+ * - On foot, the answer says whether the other way (without steps, or with them) leads from the
+ *   same start to another place; it is worked out with the answer, and only then.
  *
  * The question is put again when it is pressed, when the position is chosen as the start again,
  * when the position is lost for good, and when the ways change.
@@ -253,6 +255,11 @@ export interface NearestAsked {
     readonly travel: string;
     /** None was found, and not all of a great many were tried. */
     readonly cut: boolean;
+    /**
+     * On foot: from the same start, the nearest by the other way (with steps, or without them)
+     * is another place than this one. The page says so, as the kiosk does.
+     */
+    readonly another: boolean;
   } | null;
 }
 
@@ -790,21 +797,35 @@ function withNearest(state: SessionState): SessionState {
   // No place is named. The position of the answer before is kept for the ways to come.
   const none = { ...state, destinationRef: null, nearest: { ...nearest, answered: null } };
   if (start === null || profile === null) return none;
-  const find = (from: WayfindingEndV2) =>
-    nearestWayfindingEmergency(site.graph, { kind, from, profile, closed: state.closed });
+  const find = (from: WayfindingEndV2, by: WayfindingProfileV2 = profile) =>
+    nearestWayfindingEmergency(site.graph, { kind, from, profile: by, closed: state.closed });
+  /** On foot, the way that is not this one: without steps, or with them. */
+  const otherWay: WayfindingProfileV2 | null =
+    profile.kind === 'vehicle' ? null : { kind: profile.kind === 'walk' ? 'step_free' : 'walk' };
   const found = (
+    end: WayfindingEndV2,
     { ref, cut }: WayfindingNearest,
     from: string | null,
     position: NearestAsked['origin'],
-  ): SessionState => ({
-    ...state,
-    destinationRef: ref,
-    nearest: { kind, after, origin: position, answered: { from, travel, cut: cut === true } },
-  });
+  ): SessionState => {
+    const other = ref === null || otherWay === null ? null : find(end, otherWay).ref;
+    const another = other !== null && other !== ref;
+    return {
+      ...state,
+      destinationRef: ref,
+      nearest: {
+        kind,
+        after,
+        origin: position,
+        answered: { from, travel, cut: cut === true, another },
+      },
+    };
+  };
   /** The answer from a position, for the ways of now; null where no path is near it. */
   const fromPosition = (position: NonNullable<NearestAsked['origin']>): SessionState | null => {
-    const nearestThere = find(positionEnd(position.fix, position.levelRef));
-    return nearestThere.offMap ? null : found(nearestThere, null, position);
+    const end = positionEnd(position.fix, position.levelRef);
+    const nearestThere = find(end);
+    return nearestThere.offMap ? null : found(end, nearestThere, null, position);
   };
   if (start.kind === 'gps') {
     // The answer on the page is from a position, for the ways of now.
@@ -832,7 +853,8 @@ function withNearest(state: SessionState): SessionState {
   const place = placeOf(site, start.kind === 'place' ? start.ref : state.fallbackRef);
   if (place !== null) {
     if (answered?.from === place.ref && answered.travel === travel) return state;
-    return found(find(placeEnd(place)), place.ref, start.kind === 'place' ? null : origin);
+    const end = placeEnd(place);
+    return found(end, find(end), place.ref, start.kind === 'place' ? null : origin);
   }
   // Nothing else to start from: the position of the answer before, for the ways of now. Where
   // that fix is from before the question was last put, the page says that it may change.
@@ -1430,15 +1452,25 @@ const MUCH_LONGER = 'Avoiding steps makes this route much longer.';
 const withStepsM = (plan: RoutePlan): number | null =>
   plan.kind === 'route' && !plan.offMap ? (plan.withStepsM ?? null) : null;
 
+/** Said of the nearest of a kind where the other way on foot leads to another one; else null. */
+function anotherNearest(state: SessionState): string | null {
+  const { nearest, destinationRef, mode } = state;
+  if (nearest?.answered?.another !== true || destinationRef === null) return null;
+  const words = WAYFINDING_NEAREST_WORDS[nearest.kind];
+  return mode === 'step_free' ? words.isAnother : words.another;
+}
+
 /**
- * What the status says: of the plan, that a step-free route is much longer, and of an answer of
- * the nearest that may still change.
+ * What the status says: of the plan, that a step-free route is much longer, that the nearest by
+ * the other way on foot is another one, and of an answer of the nearest that may still change.
  */
 function statusParts(state: SessionState, now: number): { status: Parts; detail: Parts | null } {
   const { status, detail } = planParts(state, now);
-  const more = [withStepsM(state.plan) === null ? null : MUCH_LONGER, nearestCaveat(state)].filter(
-    (sentence) => sentence !== null,
-  );
+  const more = [
+    withStepsM(state.plan) === null ? null : MUCH_LONGER,
+    anotherNearest(state),
+    nearestCaveat(state),
+  ].filter((sentence) => sentence !== null);
   if (more.length === 0) return { status, detail };
   const added = more.join(' ');
   return { status, detail: detail === null ? P(added) : [...detail, ...P(` ${added}`)] };
