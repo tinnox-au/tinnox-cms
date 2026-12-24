@@ -95,7 +95,6 @@ None.
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
 | CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | #280 | 23 Dec |
 | CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | #287 | 23 Dec |
-| CMS-158 | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | Michael 23 Dec | #306 | 24 Dec |
 
 ## Done, last 14 days
 
@@ -105,6 +104,7 @@ None.
 | CMS-161 | 24 Dec | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | #304 |
 | CMS-160 | 24 Dec | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | #305 |
 | CMS-159 | 24 Dec | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | #303 |
+| CMS-158 | 24 Dec | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | #306 |
 | CMS-157 | 24 Dec | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | #302 |
 | CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
 | CMS-152 | 23 Dec | Layout editor: true save toast (plan question 8, option b) | #276 |
@@ -793,6 +793,11 @@ from: CMS-112
 
 **Evidence**
 PR 302 merged: the harness reads what the child left; 12,000 runs without a failure on Linux by its author
+
+### CMS-158
+
+**Evidence**
+merged to main 24 Dec; geometry and Undo fixes with their tests, then run with the editor UI changes in #321
 
 ### CMS-159
 
