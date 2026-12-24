@@ -548,6 +548,7 @@ from: CMS-112
 - 22 Dec: PR 265 (step 3.2) is open: prepareWayfindingScreenV2 in packages/domain, renderWayfinding in packages/app-render (contracts only, plan 6.9), the portal preview component, and record 14.21. Fable reviews how map text reaches the page.
 - 22 Dec: Step 3.3 in PR #270: player reads manifest v7, downloads/checks/keeps/draws maps offline, directory plays in v7, map play records; first device release of stored-state level 3 (reads 3, writes 2, still takes v6); record 14.22.
 - 22 Dec: Step 3.4 open as PR 274; plan 14.23.
+- 25 Dec: 24 Dec: Player 0.10.0 (release 8) installed on the bench Pi 5 at 02:00 and was confirmed. Michael: 'Add the note'.
 
 ### CMS-118
 from: CMS-112
