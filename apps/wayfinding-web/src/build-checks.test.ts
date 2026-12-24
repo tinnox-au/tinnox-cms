@@ -20,6 +20,7 @@ import {
   DEFAULT_DEV_MAP_DIR,
   DEVELOPER_TEXT_MARKERS,
   FOREIGN_TABLE_MARKERS,
+  FORMAT_1_MARKERS,
   HEADER_POLICY,
   MAX_SERVED_BYTES,
   devApiProxy,
@@ -346,6 +347,21 @@ describe('the public build and the files build', () => {
       );
     }
     expect(() => assertBuildText(files, () => 'nothing', false)).not.toThrow();
+  });
+
+  // Format 1 reaches the page through the files mode alone, which the public build lacks.
+  it('refuses the format 1 checker in the public build, and names a text only that checker has', () => {
+    const files = ['index.html', 'assets/a.js'];
+    const format1 = repoFile('packages/domain/src/wayfinding-import.ts');
+    const format2 = repoFile('packages/domain/src/wayfinding-check-v2.ts');
+    expect(FORMAT_1_MARKERS.length).toBeGreaterThan(0);
+    for (const marker of FORMAT_1_MARKERS) {
+      expect(format1).toContain(marker);
+      expect(format2).not.toContain(marker);
+      const holding = (file: string) => (file === 'assets/a.js' ? `x${marker}x` : '');
+      expect(() => assertBuildText(files, holding, false)).toThrow(/public build/);
+      expect(() => assertBuildText(files, holding, true)).not.toThrow();
+    }
   });
 });
 

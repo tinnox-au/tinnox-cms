@@ -84,6 +84,7 @@ import {
   type DeliveryRow,
 } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
+import { publicDocumentsOf } from '../map-documents.ts';
 import { playerAssetType, serveObject } from '../media/serve.ts';
 import {
   activeEmergencyForDisplay,
@@ -176,6 +177,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
   const { db, config } = ctx;
   const limits = config.limits;
   const unscoped = poolAsTx(db);
+  const mapDocuments = publicDocumentsOf(ctx);
 
   // D7: exactly the player origin, only under /player, no credentials (the device token
   // travels in the Authorization header, never in a cookie). The device player's loopback
@@ -755,8 +757,13 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           versionId: claims.assetId,
           sha256: asset.map_sha256,
           // By the same three bindings again: the document of the version this publication names.
-          read: () =>
-            readOrg(db, device.orgId, async (tx) => {
+          // Kept in memory once read, as the public open keeps it (../map-documents.ts): the
+          // statement above has just held this address to the version, and a published
+          // version's bytes never change, so a file fetched again costs the database no document.
+          read: async () => {
+            const kept = mapDocuments.get(claims.assetId);
+            if (kept !== undefined) return kept;
+            const document = await readOrg(db, device.orgId, async (tx) => {
               const { rows } = await tx.query<{ public_document: Buffer }>(
                 `SELECT v.public_document
                  FROM publication p
@@ -770,7 +777,10 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
                 [claims.publicationId, device.displayId, claims.assetId],
               );
               return rows[0]?.public_document ?? null;
-            }),
+            });
+            if (document !== null) mapDocuments.put(claims.assetId, document);
+            return document;
+          },
         });
       }
       // The manifest's types only: a library type a manifest never carries (a PDF) is no asset.

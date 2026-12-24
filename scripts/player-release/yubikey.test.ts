@@ -547,29 +547,42 @@ describe('[B19.11] the helper asks for a PIN only for the expected key, and trie
     expect(nfc.events).toEqual(['open', 'close']);
   });
 
-  it('asks for the PIN on its terminal with echo off, never on standard input, and gives echo back when stopped', () => {
-    const TERMINAL = join(dirname(YUBIKEY_HELPER), 'yubikey-terminal.test-support.py');
-    const onTerminal = (action: string) =>
-      JSON.parse(execFileSync('python3', ['-I', '-B', TERMINAL, action], { encoding: 'utf8' })) as {
-        prompt: boolean;
-        echoWhileAsking: boolean;
-        echoAfter: boolean;
-        exit: number | string;
-        shown: string;
-      };
-    const typed = onTerminal('pin');
-    expect(typed).toMatchObject({ prompt: true, echoWhileAsking: false, echoAfter: true, exit: 0 });
-    expect(typed.shown).toContain('read 6 characters, the PIN');
-    expect(typed.shown).not.toContain('135792');
-    for (const signal of ['SIGTERM', 'SIGHUP']) {
-      expect(onTerminal(signal)).toMatchObject({
+  // Three Python runs in one synchronous test: above the default 5 s on a loaded runner, and
+  // above three of the harness's 10 s deadlines, so a hang is reported by the harness.
+  it(
+    'asks for the PIN on its terminal with echo off, never on standard input, and gives echo back when stopped',
+    { timeout: 60_000 },
+    () => {
+      const TERMINAL = join(dirname(YUBIKEY_HELPER), 'yubikey-terminal.test-support.py');
+      const onTerminal = (action: string) =>
+        JSON.parse(
+          execFileSync('python3', ['-I', '-B', TERMINAL, action], { encoding: 'utf8' }),
+        ) as {
+          prompt: boolean;
+          echoWhileAsking: boolean;
+          echoAfter: boolean;
+          exit: number | string;
+          shown: string;
+        };
+      const typed = onTerminal('pin');
+      expect(typed).toMatchObject({
         prompt: true,
         echoWhileAsking: false,
         echoAfter: true,
-        exit: 3,
+        exit: 0,
       });
-    }
-  });
+      expect(typed.shown).toContain('read 6 characters, the PIN');
+      expect(typed.shown).not.toContain('135792');
+      for (const signal of ['SIGTERM', 'SIGHUP']) {
+        expect(onTerminal(signal)).toMatchObject({
+          prompt: true,
+          echoWhileAsking: false,
+          echoAfter: true,
+          exit: 3,
+        });
+      }
+    },
+  );
 
   it('reports the key and how it was made, with no PIN, for public', () => {
     const driven = drive({ argv: ['public', '1'], key: KEY, generated: false });

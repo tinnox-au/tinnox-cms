@@ -114,11 +114,15 @@ function hasVisibleCharacter(name: string): boolean {
  * half as an escape that the database's document rule refuses (migration 0027,
  * wayfinding_map_version_document_json), so an import would otherwise fail in the database
  * instead of being refused here with a message.
+ *
+ * A name over `max` is left to the length rule too: the name is from outside and may be megabytes
+ * long, and looking for a visible character normalises it, which makes it up to 18 times longer
+ * (threat T28).
  */
 export function wayfindingLabelSchema(max: number, what: string) {
   return labelSchema(max, what)
     .regex(WELL_FORMED_TEXT, `${what} contains a broken character`)
-    .refine((name) => name === '' || hasVisibleCharacter(name), {
+    .refine((name) => name === '' || name.length > max || hasVisibleCharacter(name), {
       message: `${what} must contain a visible character`,
     });
 }
@@ -239,6 +243,8 @@ export const WayfindingPlacesSchema = collection(WayfindingPlaceSchema, 1).super
   (places, ctx) => {
     const seen = new Set<string>();
     places.features.forEach((place, n) => {
+      // A name over the limit is refused by its length; its key would normalise it (threat T28).
+      if (place.properties.name.length > WAYFINDING_LIMITS.maxNameLength) return;
       const key = wayfindingPlaceNameKey(place.properties.name);
       if (seen.has(key)) {
         ctx.addIssue({
