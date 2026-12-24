@@ -104,6 +104,7 @@ export function startApp(deps: AppDependencies): void {
   const routeSummary = requireElement('route-summary', HTMLParagraphElement);
   const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
   const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
+  const summaryWithSteps = requireElement('summary-with-steps', HTMLParagraphElement);
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
   const positionDetail = requireElement('position-detail', HTMLParagraphElement);
@@ -201,6 +202,7 @@ export function startApp(deps: AppDependencies): void {
     const summary = view.summary;
     routeSummary.hidden = summary === null;
     summaryPace.hidden = summary === null;
+    setLine(summaryWithSteps, view.withSteps);
     if (summary !== null) {
       if (summaryDistance.textContent !== summary.distance) {
         summaryDistance.textContent = summary.distance;

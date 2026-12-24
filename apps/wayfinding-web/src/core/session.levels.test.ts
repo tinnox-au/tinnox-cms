@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   INITIAL_SESSION,
+  isMuchLonger,
   reduceSession,
   viewSession,
   type SessionEvent,
@@ -155,6 +156,52 @@ describe('the way of travelling', () => {
     expect(viewSession(tall, 0).statusDetail).toMatch(/a vehicle 2\.5 m high/);
     // The height is kept when the way of travelling changes and comes back.
     expect(run([mode('walk'), mode('vehicle')], tall).heightM).toBe(2.5);
+  });
+});
+
+describe('a step-free route much longer than the way with steps (plan section 8)', () => {
+  const avoiding = (a: string, b: string) => run([load, from(a), to(b), mode('step_free')]);
+
+  it('says so, and how long the way with steps is', () => {
+    // The route finder's lengths: 26 m with steps, 138 m without.
+    const state = avoiding('Quill & Ink Stationery', 'Tansy Tea House');
+    const view = viewSession(state, 0);
+    expect(view.summary?.distance).toBe('138 m');
+    expect(view.statusDetail).toBe(
+      'From Quill & Ink Stationery. Avoiding steps makes this route much longer.',
+    );
+    expect(view.withSteps).toBe('With steps it is 26 m.');
+    // The announced line holds no length: from a position one changes with every fix.
+    expect(view.statusDetail).not.toMatch(/\d/);
+  });
+
+  it('says nothing of one that is longer, but not much', () => {
+    // 200 m and 298 m: 98 m more, and not half as long again.
+    const far = viewSession(avoiding('Bay B1-01', 'Main Gate'), 0);
+    expect(far.summary?.distance).toBe('298 m');
+    expect(far.statusDetail).toBe('From Bay B1-01.');
+    expect(far.withSteps).toBeNull();
+    // 91.5 m and 140.5 m: half as long again, and 49 m more.
+    const near = viewSession(avoiding('Thistle Toys', 'Orchard Fresh Juice'), 0);
+    expect(near.statusDetail).toBe('From Thistle Toys.');
+    expect(near.withSteps).toBeNull();
+  });
+
+  it('says it of a step-free route only', () => {
+    const walking = run([load, from('Quill & Ink Stationery'), to('Tansy Tea House')]);
+    expect(viewSession(walking, 0).statusDetail).toBe('From Quill & Ink Stationery.');
+    expect(viewSession(walking, 0).withSteps).toBeNull();
+    expect(viewSession(run([load]), 0).withSteps).toBeNull();
+  });
+
+  it('draws the line at 50 m more and half as long again, both', () => {
+    expect(isMuchLonger(150, 100)).toBe(true);
+    expect(isMuchLonger(75, 25)).toBe(true);
+    // 49.9 m more, three times as long.
+    expect(isMuchLonger(74.9, 25)).toBe(false);
+    // 98 m more, 1.49 times as long.
+    expect(isMuchLonger(298, 200)).toBe(false);
+    expect(isMuchLonger(100, 100)).toBe(false);
   });
 });
 

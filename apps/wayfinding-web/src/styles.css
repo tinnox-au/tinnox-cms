@@ -544,6 +544,11 @@ button:disabled {
   color: var(--muted);
 }
 
+.summary-with-steps {
+  margin: 0.125rem 0 0;
+  font-weight: 600;
+}
+
 .level-note {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;

@@ -51,7 +51,7 @@ import {
   type StepView,
   type TextPart,
 } from './steps.ts';
-import { routeSummary, type RouteSummary } from './summary.ts';
+import { formatDistance, routeSummary, type RouteSummary } from './summary.ts';
 
 // Every decision of the phone page, with no DOM and no map library: a reducer over the events the
 // page sees (map loaded or failed, a start, a destination, a way of travelling, a level or a step
@@ -99,6 +99,12 @@ export const SESSION_LIMITS = Object.freeze({
   freshFixMs: 5_000,
   /** The fixes kept for the trail behind the dot, the current one included. */
   trailLength: 6,
+  /**
+   * A step-free route is "much longer" than the way with steps when it is at least this many
+   * metres longer and at least this many times as long, both (plan section 8).
+   */
+  muchLongerM: 50,
+  muchLongerTimes: 1.5,
 });
 
 /** One position from the phone. `at` is in milliseconds on the same clock as `now`. */
@@ -190,6 +196,11 @@ export type RoutePlan =
       readonly indoors: boolean;
       readonly route: WayfindingRouteV2;
       readonly steps: readonly WayfindingStepV2[];
+      /**
+       * The length of the way with steps between the same ends, set when this is a step-free
+       * route much longer than it (`isMuchLonger`).
+       */
+      readonly withStepsM?: number;
     }
   | {
       readonly kind: 'no_route';
@@ -517,6 +528,14 @@ function profileOf(mode: TravelMode, heightM: number | null): WayfindingProfileV
   return { kind: mode };
 }
 
+/** Whether a step-free route of this length is much longer than the way with steps. */
+export function isMuchLonger(stepFreeM: number, withStepsM: number): boolean {
+  return (
+    stepFreeM - withStepsM >= SESSION_LIMITS.muchLongerM &&
+    stepFreeM >= withStepsM * SESSION_LIMITS.muchLongerTimes
+  );
+}
+
 type Planned = Extract<RoutePlan, { kind: 'route' | 'no_route' }> | 'off_map';
 
 /** Finds the route and, when there is one, its steps; or says why there is none. */
@@ -532,20 +551,27 @@ function routeBetween(
   },
   closed: ClosedRefs = NO_CLOSED,
 ): Planned {
-  const found = findWayfindingRouteV2(site.graph, {
-    from,
-    to: { kind: 'place', ref: to.ref },
-    profile,
-    audience: 'public',
-    closed,
-  });
+  const find = (by: WayfindingProfileV2) =>
+    findWayfindingRouteV2(site.graph, {
+      from,
+      to: { kind: 'place', ref: to.ref },
+      profile: by,
+      audience: 'public',
+      closed,
+    });
+  const found = find(profile);
   if (found.kind === 'route') {
+    // Without steps: the way with them between the same ends, to say when this is much longer.
+    const withSteps = profile.kind === 'step_free' ? find({ kind: 'walk' }) : null;
     return {
       kind: 'route',
       from: origin,
       ...flags,
       route: found,
       steps: describeWayfindingRouteV2(found, site.graph),
+      ...(withSteps?.kind === 'route' && isMuchLonger(found.lengthM, withSteps.lengthM)
+        ? { withStepsM: withSteps.lengthM }
+        : {}),
     };
   }
   if (found.reason === 'off_map' && found.end === 'from') return 'off_map';
@@ -1107,6 +1133,11 @@ export interface SessionView {
   readonly routeLength: string | null;
   /** How far, about how long and whether there are steps, for the same route; null with none. */
   readonly summary: RouteSummary | null;
+  /**
+   * Under the summary of a step-free route much longer than the way with steps, that way's
+   * length: `With steps it is 26 m.`; null otherwise. Not announced, as the route's length is not.
+   */
+  readonly withSteps: string | null;
   /** True when the start and the destination can change places. */
   readonly canSwap: boolean;
   /** A problem with the position, announced when it changes; null when there is none. */
@@ -1386,12 +1417,31 @@ function nearestParts(
   };
 }
 
-/** What the status says: of the plan, and of an answer of the nearest that may still change. */
+/**
+ * Said of a step-free route much longer than the way with steps. It holds no length: one from
+ * a position changes with every fix, and this line is announced (`SessionView.withSteps` has it).
+ */
+const MUCH_LONGER = 'Avoiding steps makes this route much longer.';
+
+/**
+ * The length of the way with steps, where the page says that the step-free route is much longer;
+ * else null. Not of a route shown from another start than asked for: that has no summary.
+ */
+const withStepsM = (plan: RoutePlan): number | null =>
+  plan.kind === 'route' && !plan.offMap ? (plan.withStepsM ?? null) : null;
+
+/**
+ * What the status says: of the plan, that a step-free route is much longer, and of an answer of
+ * the nearest that may still change.
+ */
 function statusParts(state: SessionState, now: number): { status: Parts; detail: Parts | null } {
   const { status, detail } = planParts(state, now);
-  const caveat = nearestCaveat(state);
-  if (caveat === null) return { status, detail };
-  return { status, detail: detail === null ? P(caveat) : [...detail, ...P(` ${caveat}`)] };
+  const more = [withStepsM(state.plan) === null ? null : MUCH_LONGER, nearestCaveat(state)].filter(
+    (sentence) => sentence !== null,
+  );
+  if (more.length === 0) return { status, detail };
+  const added = more.join(' ');
+  return { status, detail: detail === null ? P(added) : [...detail, ...P(` ${added}`)] };
 }
 
 /** What the status says about a plan that came from the fallback place or the position. */
@@ -1568,6 +1618,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
   const indoors =
     site !== null && state.fix !== null && isIndoors(site, state.fix, positionLevel ?? null);
   const route = plan.kind === 'route' ? plan : null;
+  const longer = withStepsM(plan);
   return {
     status: partsText(status),
     statusParts: status,
@@ -1578,6 +1629,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
       route !== null && !route.offMap && site !== null
         ? routeSummary(route.route, site.checked.map)
         : null,
+    withSteps: longer === null ? null : `With steps it is ${formatDistance(longer)}.`,
     canSwap: canSwap(state),
     positionAlert:
       position.alert ??
