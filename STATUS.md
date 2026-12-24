@@ -96,12 +96,12 @@ None.
 | CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | #280 | 23 Dec |
 | CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | #287 | 23 Dec |
 | CMS-158 | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | Michael 23 Dec | #306 | 24 Dec |
-| CMS-165 | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | Michael 24 Dec | #318 | 24 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-165 | 24 Dec | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | #318 |
 | CMS-161 | 24 Dec | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | #304 |
 | CMS-160 | 24 Dec | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | #305 |
 | CMS-159 | 24 Dec | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | #303 |
@@ -827,6 +827,9 @@ from: CMS-161
 
 **Notes**
 - 24 Dec: Built and in PR #318 (all three parts, 29 tests); waits for Michael to agree the card before it can move to review
+
+**Evidence**
+Merged after an independent review; CI green. Not tried with a screen reader
 
 ### CMS-166
 from: CMS-162
