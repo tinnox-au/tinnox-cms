@@ -164,6 +164,7 @@ function ContentStepHost() {
     onAssigned: nothing,
     onClaimed: nothing,
     onReread: nothing,
+    readOnly: false,
   });
   return (
     <ContentStep
