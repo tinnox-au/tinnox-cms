@@ -1,8 +1,9 @@
 import type { DisplayDto } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
+import { emulateColorScheme } from '../../a11y.test-support.ts';
 import { withTouch } from '../../touchScreen.test-support.ts';
-import { renderLayoutEditor } from './layoutEditor.test-support.tsx';
+import { renderLayoutEditor, type EditorScreen } from './layoutEditor.test-support.tsx';
 import '../../styles/index.css';
 
 const { listDisplays } = vi.hoisted(() => ({
@@ -16,8 +17,18 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
 
 const FRAME = { width: window.innerWidth, height: window.innerHeight };
 
+/** As with a contrast theme of Windows: the browser puts its own colours over the page's. */
+async function emulateForcedColors(on: boolean): Promise<void> {
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }],
+  });
+  expect(window.matchMedia('(forced-colors: active)').matches).toBe(on);
+}
+
 afterEach(async () => {
   await page.viewport(FRAME.width, FRAME.height);
+  await emulateColorScheme(null);
+  await emulateForcedColors(false);
 });
 
 describe('LayoutEditor: the edge fields with the portal’s styles', () => {
@@ -51,4 +62,53 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
     });
   });
+});
+
+/** Where the hint and the Zones card start on the page, however far it has scrolled. */
+function below(screen: EditorScreen): readonly number[] {
+  const top = (element: Element) => element.getBoundingClientRect().top;
+  const form = top(screen.getByTestId('layout-editor').element());
+  return [
+    screen.getByTestId('layout-preview-hint').element(),
+    screen.getByRole('region', { name: 'Zones' }).element(),
+  ].map((element) => top(element) - form);
+}
+
+describe('LayoutEditor: the preview with the portal’s styles', () => {
+  it.each(['light', 'dark', 'forced colours'] as const)(
+    'fills a zone, so a gap looks different from one, in %s',
+    async (mode) => {
+      listDisplays.mockResolvedValue([]);
+      const screen = await renderLayoutEditor();
+      if (mode === 'forced colours') await emulateForcedColors(true);
+      else await emulateColorScheme(mode);
+      const zone = getComputedStyle(screen.getByTestId('layout-preview-zone-1').element());
+      const content = getComputedStyle(screen.getByTestId('layout-preview-content').element());
+      expect(zone.backgroundColor).not.toBe(content.backgroundColor);
+      // The system's own colours would paint every background the same.
+      expect(zone.forcedColorAdjust).toBe(mode === 'forced colours' ? 'none' : 'auto');
+    },
+  );
+
+  it.each([1280, 390])(
+    'says under the frame that a part with no zone stays black, and moves nothing below, at %i px',
+    async (width) => {
+      await page.viewport(width, 900);
+      listDisplays.mockResolvedValue([]);
+      const screen = await renderLayoutEditor();
+      const note = screen.getByTestId('layout-preview-gap');
+      const bottom = screen.getByTestId('layout-zone-0-bottom');
+      await expect.element(note).not.toBeVisible();
+      const at = below(screen);
+      await bottom.fill('70');
+      await expect.element(note).toBeVisible();
+      await expect
+        .element(note)
+        .toHaveTextContent('Part of the screen has no zone and stays black.');
+      await expect
+        .element(screen.getByTestId('layout-preview'))
+        .toHaveAttribute('aria-label', expect.stringMatching(/has no zone and stays black\.$/));
+      expect(below(screen)).toEqual(at);
+    },
+  );
 });

@@ -4,7 +4,13 @@ import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
 import { guidanceText, LAYOUT_CANVAS_HINT } from '../../lib/guidance.ts';
 import { canMove, handleHitBox, handlesOf, overlapsOf } from '../../lib/layoutGeometry.ts';
-import { zoneSizes, zoneSizeSentence, zoneTitle } from '../../lib/layouts.ts';
+import {
+  leavesGap,
+  ZONE_GAP_NOTE,
+  zoneSizes,
+  zoneSizeSentence,
+  zoneTitle,
+} from '../../lib/layouts.ts';
 import { Card, CardHeader, cssVars, cx, Field, Select, Truncate } from '../../ui/index.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import type { ZoneDrag } from './useZoneDrag.ts';
@@ -68,8 +74,9 @@ function useContentSize() {
  * of the organisation's screens with its content rectangle. Each zone whose edges read is an
  * outline placed from the pixel rectangle a push would give it (`zoneSizes`), so the preview
  * rounds as the player does; the others are left out and keep their index. The frame is a
- * picture: its accessible description gives the pixel sizes and the overlaps, and a zone under
- * 16 px is named in a warning, never shown by colour alone. For an editor (plan slice 2) the
+ * picture: its accessible description gives the pixel sizes, the overlaps and a part no zone
+ * covers, which a line under the frame says too, and a zone under 16 px is named in a warning,
+ * never shown by colour alone. For an editor (plan slice 2) the
  * selected zone is outlined solid, and its handles sit on its inner edges in an overlay over it;
  * a press drags an edge, or the zone where it has room. Nothing in the frame takes focus: the
  * edge fields are the keyboard form of every drag.
@@ -202,11 +209,21 @@ export function LayoutPreview({
             </div>
           )}
         </CanvasFrame>
-        {hint !== null && (
-          <p className="tx-layout-editor__help" data-testid="layout-preview-hint">
-            {hint}
+        <div className="tx-layout-preview__notes">
+          {/* Always here, hidden while it is not true, so nothing below it moves. */}
+          <p
+            className="tx-layout-editor__help"
+            data-off={shown === null || !leavesGap(shown, boxes) || undefined}
+            data-testid="layout-preview-gap"
+          >
+            {ZONE_GAP_NOTE}
           </p>
-        )}
+          {hint !== null && (
+            <p className="tx-layout-editor__help" data-testid="layout-preview-hint">
+              {hint}
+            </p>
+          )}
+        </div>
       </div>
     </Card>
   );

@@ -225,9 +225,21 @@
   min-inline-size: 0;
 }
 
+/* What the frame does not say by itself. A line that is not true now keeps its room. */
+.tx-layout-preview__notes {
+  display: grid;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.tx-layout-preview__notes > [data-off] {
+  visibility: hidden;
+}
+
 /*
  * A zone in the preview: an outline placed in the content area of the frame from its pixel
- * rectangle. The label is light on the dark panel in both themes (as canvasDiagram.css).
+ * rectangle, with the faint tint of canvasDiagram.css, so the bare panel is a part no zone covers.
+ * The label is light on the dark panel in both themes (as canvasDiagram.css).
  */
 .tx-layout-preview__zone,
 .tx-layout-preview__handles {
@@ -245,6 +257,7 @@
   overflow: hidden;
   outline: 1px dashed var(--tx-canvas-mark);
   outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--tx-canvas-mark) 26%, transparent);
   color: var(--tx-zone-ink);
   container-type: size;
 }
@@ -260,6 +273,16 @@
   .tx-layout-preview__zone,
   .tx-layout-preview__handles {
     --tx-zone-ink: var(--ink);
+  }
+}
+
+/* A contrast theme would paint a zone and a gap alike, so a zone tints itself from its colours. */
+@media (forced-colors: active) {
+  .tx-layout-preview__zone {
+    --tx-zone-ink: CanvasText;
+    --tx-canvas-mark: GrayText;
+
+    forced-color-adjust: none;
   }
 }
 

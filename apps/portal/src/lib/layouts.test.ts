@@ -23,6 +23,7 @@ import {
   layoutErrorsFromApi,
   layoutIsDirty,
   layoutSummaryLabel,
+  leavesGap,
   mainFirst,
   NO_LAYOUT_ERRORS,
   recheckedGeometry,
@@ -806,6 +807,28 @@ describe('zone sizes', () => {
     ).toBe(
       'On 1920 × 1080: main zone 1920 × 918 px, zone 3 960 × 540 px. Zone 3 overlaps the main zone.',
     );
+  });
+
+  it('says that a part no zone covers stays black, once every zone reads and none overlaps', () => {
+    const [main, band] = preset;
+    if (main === undefined || band === undefined) throw new Error('two zones expected');
+    const wide = shape(1920, 1080);
+    expect(leavesGap(wide, preset)).toBe(false);
+    const short = { ...main, height: 7000 };
+    expect(leavesGap(wide, [short, band])).toBe(true);
+    expect(zoneSizeSentence(wide, [short, band], ['Main zone', 'Zone 2'])).toBe(
+      'On 1920 × 1080: main zone 1920 × 756 px, zone 2 1920 × 162 px. Part of the screen has no zone and stays black.',
+    );
+    // An overlap hides how much is covered, and a zone that does not read may yet cover it.
+    expect(leavesGap(wide, [short, { ...band, y: 6000 }])).toBe(false);
+    expect(leavesGap(wide, [short, null])).toBe(false);
+    // A gap of 0.01 % is no pixel on this shape, and one on a wider screen.
+    const hairline = [
+      { ...main, width: 3333, height: 10_000 },
+      { ...main, x: 3334, width: 6666, height: 10_000 },
+    ];
+    expect(leavesGap(wide, hairline)).toBe(false);
+    expect(leavesGap(shape(7680, 1080), hairline)).toBe(true);
   });
 
   it('says one zone’s size in per cent and pixels', () => {
