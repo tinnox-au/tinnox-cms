@@ -8,6 +8,7 @@ import {
   destinationAsked,
   INITIAL_SESSION,
   reduceSession,
+  SESSION_LIMITS,
   viewSession,
   type SessionEvent,
   type SessionState,
@@ -259,6 +260,118 @@ describe('the nearest defibrillator', () => {
         'This is from your last position and may change.',
       ]);
       expect(said(run([at(16, 61_000)], again), 61_000)[2]).toBeNull();
+    });
+
+    // With no kiosk and no place chosen as the start, there is nothing to go back to.
+    it.each(['denied', 'unsupported', 'insecure'] as const)(
+      'keeps the last place, as one that may change, when the position is lost (%s) and there is no other start',
+      (reason) => {
+        const found = run([pair, GPS, TRACK, NEAREST, at(-18, 1000)]);
+        expect(found.destinationRef).toBe('aed-a');
+        const lost = run([{ type: 'position_failed', reason }], found);
+        expect(said(lost, 2000)).toEqual([
+          'aed-a',
+          'Nearest defibrillator: A west',
+          'Tap “Show my position” to start the route from where you are. This is from your last position and may change.',
+        ]);
+        // The next usable position works it out again.
+        expect(run([at(15, 5000)], lost).destinationRef).toBe('aed-b');
+      },
+    );
+
+    it('keeps the last place when the position is chosen as the start again on a rough fix', () => {
+      const rough = run([pair, GPS, TRACK, NEAREST, at(-18, 1000), at(15, 60_000, 400)]);
+      expect(rough.destinationRef).toBe('aed-a');
+      const again = run([GPS], rough);
+      expect(said(again, 60_000)).toEqual([
+        'aed-a',
+        'Nearest defibrillator: A west',
+        'Waiting for a more precise position. This is from your last position and may change.',
+      ]);
+      const here = run([at(15, 61_000)], again);
+      expect(said(here, 61_000)).toEqual(['aed-b', 'Nearest defibrillator: B east', null]);
+    });
+
+    it('does not take a place chosen by its name, or the nearest of another kind, for the answer', () => {
+      const chosen = run([pair, GPS, TRACK, { type: 'destination_chosen', ref: 'aed-b' }]);
+      expect(chosen.destinationRef).toBe('aed-b');
+      expect(said(run([NEAREST], chosen), 0)).toEqual([
+        null,
+        'Nearest defibrillator',
+        'Waiting for your position.',
+      ]);
+      const lost = run([
+        pair,
+        GPS,
+        TRACK,
+        NEAREST,
+        at(-18, 1000),
+        { type: 'position_failed', reason: 'denied' },
+      ]);
+      const other = run([{ type: 'nearest_chosen', kind: 'first_aid' }], lost);
+      expect(other.destinationRef).toBeNull();
+    });
+
+    it('takes a good fix of a few seconds ago for where the person is', () => {
+      const pressed = (now: number): SessionEvent => ({ type: 'nearest_chosen', kind: 'aed', now });
+      // Asked half a second after a live fix: the answer is theirs at once, and stays.
+      const live = run([pair, GPS, TRACK, at(-18, 1000), pressed(1500)]);
+      expect(said(live, 1500)).toEqual(['aed-a', 'Nearest defibrillator: A west', null]);
+      expect(run([at(15, 2500)], live).destinationRef).toBe('aed-a');
+      // Asked after the limit, the same fix is the last position only.
+      const late = run([
+        pair,
+        GPS,
+        TRACK,
+        at(-18, 1000),
+        pressed(1000 + SESSION_LIMITS.freshFixMs),
+      ]);
+      expect(said(late, 7000)[2]).toBe('This is from your last position and may change.');
+      expect(run([at(15, 7000)], late).destinationRef).toBe('aed-b');
+      // The same for the position chosen as the start again.
+      const again = run(
+        [{ type: 'start_chosen', start: { kind: 'gps' }, now: 60_400 }],
+        run([pair, GPS, TRACK, NEAREST, at(-18, 1000), at(15, 60_000)]),
+      );
+      expect(said(again, 60_400)).toEqual(['aed-b', 'Nearest defibrillator: B east', null]);
+      expect(run([at(-18, 61_000)], again).destinationRef).toBe('aed-b');
+    });
+
+    it('does not keep an answer worked out again, for another way of travelling, from an old fix', () => {
+      const found = run([pair, GPS, TRACK, NEAREST, at(-18, 1000)]);
+      expect(said(found, 1000)).toEqual(['aed-a', 'Nearest defibrillator: A west', null]);
+      // Ten minutes away, then "Avoid steps": the answer is from where the person was.
+      const away = run([{ type: 'mode_chosen', mode: 'step_free', now: 600_000 }], found);
+      expect(said(away, 600_000)).toEqual([
+        'aed-a',
+        'Nearest defibrillator: A west',
+        'This is from your last position and may change.',
+      ]);
+      expect(run([at(15, 601_000)], away).destinationRef).toBe('aed-b');
+      // A closure that ends while the page is away does the same.
+      const works: SessionEvent = {
+        type: 'closures_set',
+        closures: [
+          {
+            pathRefs: ['outside-560_95-400_95'],
+            connectorRefs: [],
+            reason: 'works',
+            endsAtMs: 300_000,
+          },
+        ],
+        now: 0,
+      };
+      const closed = run([pair, works, GPS, TRACK, NEAREST, at(-18, 1000)]);
+      const ended = run([{ type: 'closures_checked', now: 600_000 }], closed);
+      expect(said(ended, 600_000)[2]).toBe('This is from your last position and may change.');
+      expect(run([at(15, 601_000)], ended).destinationRef).toBe('aed-b');
+      // With the fixes still coming, the answer for the new way is theirs at once.
+      const walking = run(
+        [at(-18, 599_800), { type: 'mode_chosen', mode: 'step_free', now: 600_000 }],
+        found,
+      );
+      expect(said(walking, 600_000)).toEqual(['aed-a', 'Nearest defibrillator: A west', null]);
+      expect(run([at(15, 601_000)], walking).destinationRef).toBe('aed-a');
     });
 
     it('goes back to the start before it when the position is lost for good', () => {

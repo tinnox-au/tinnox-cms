@@ -358,11 +358,11 @@ export function startApp(deps: AppDependencies): void {
     const chosen = mode.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value;
     const next = MODES.find((candidate) => candidate === chosen);
     if (next === undefined) return;
-    dispatch({ type: 'mode_chosen', mode: next });
+    dispatch({ type: 'mode_chosen', mode: next, now: deps.clock() });
   });
   // The height is asked once and kept for the visit; it is read from the field as it is typed.
   height.addEventListener('input', () => {
-    dispatch({ type: 'height_set', heightM: parseHeightText(height.value) });
+    dispatch({ type: 'height_set', heightM: parseHeightText(height.value), now: deps.clock() });
   });
 
   /**
@@ -497,7 +497,7 @@ export function startApp(deps: AppDependencies): void {
               note: 'GPS works outdoors only. Your position stays on this phone.',
               // From the tap, as "Show my position" is: Safari asks only in a user gesture.
               onChoose: () => {
-                dispatch({ type: 'start_chosen', start: { kind: 'gps' } });
+                dispatch({ type: 'start_chosen', start: { kind: 'gps' }, now: deps.clock() });
                 watchPosition();
                 afterChoice(startField);
               },
@@ -514,7 +514,7 @@ export function startApp(deps: AppDependencies): void {
         afterChoice(destinationField);
       },
       onNearest: (kind) => {
-        dispatch({ type: 'nearest_chosen', kind });
+        dispatch({ type: 'nearest_chosen', kind, now: deps.clock() });
         afterChoice(destinationField);
       },
       onClose: () => closePicker(destinationField),
