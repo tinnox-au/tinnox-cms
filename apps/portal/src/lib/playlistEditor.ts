@@ -685,7 +685,7 @@ export function webPageMetaLabel(webPage: Pick<WebPageDto, 'url'>): string {
 
 /**
  * The Wayfinding apps that pass the search and filters, as `filterWebPages` judges web pages:
- * "All" lists them only when no folder or tag filter is on; "Maps" ignores those filters.
+ * "All" lists them only when no folder or tag filter is on; "Wayfinding" ignores those filters.
  */
 export function filterWayfindingApps(
   maps: readonly WayfindingAppDto[],
@@ -696,8 +696,8 @@ export function filterWayfindingApps(
   return maps.filter((map) => matchesSearch([map.name], filters.query));
 }
 
-/** The line under a map card's name. */
-export const WAYFINDING_META_LABEL = 'Map';
+/** The line under the name of a Wayfinding app, on its card in the library and in the sequence. */
+export const WAYFINDING_META_LABEL = 'Wayfinding app';
 
 /** The line under an app card's name: its type. */
 export function appMetaLabel(app: Pick<AppDto, 'content'>): string {

@@ -443,7 +443,7 @@ describe('a map with touch on and a web page together', () => {
 
   it('is said when the content holds both, wherever each of them is, and else not', () => {
     const said =
-      'This layout holds a map with touch on and a web page. A push is refused while it holds both.';
+      'This layout holds a Wayfinding app with touch on and a web page. A push is refused while it holds both.';
     expect(touchWithWebNote('layout', [holding(true, false), holding(false, true)])).toBe(said);
     expect(touchWithWebNote('layout', [holding(true, true)])).toBe(said);
     expect(touchWithWebNote('layout', [holding(true, false), holding(false, false)])).toBeNull();

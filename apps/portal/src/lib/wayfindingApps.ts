@@ -506,9 +506,9 @@ export function touchSizeNote(panelText: string): string | null {
 }
 
 /**
- * Said in the playlist and the layout editor when their content holds a map with touch on and a
- * web page, which a push refuses (`wayfinding_touch_with_web`): a fact for every role. `held` is
- * what each playlist of the content holds.
+ * Said in the playlist and the layout editor when their content holds a Wayfinding app with
+ * touch on and a web page, which a push refuses (`wayfinding_touch_with_web`): a fact for every
+ * role. `held` is what each playlist of the content holds.
  */
 export function touchWithWebNote(
   content: 'playlist' | 'layout',
@@ -517,7 +517,7 @@ export function touchWithWebNote(
   const both =
     held.some((one) => one.holdsWebPage === true) && held.some((one) => one.holdsTouchMap === true);
   return both
-    ? `This ${content} holds a map with touch on and a web page. A push is refused while it holds both.`
+    ? `This ${content} holds a Wayfinding app with touch on and a web page. A push is refused while it holds both.`
     : null;
 }
 

@@ -99,7 +99,7 @@ describe('LayoutEditor: a map with touch on beside a web page (CMS-118)', () => 
       await expect
         .element(both.getByTestId('layout-touch-web'))
         .toHaveTextContent(
-          'This layout holds a map with touch on and a web page. A push is refused while it holds both.',
+          'This layout holds a Wayfinding app with touch on and a web page. A push is refused while it holds both.',
         );
       await both.unmount();
     }

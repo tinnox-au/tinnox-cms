@@ -79,8 +79,11 @@ const KIND_CHOICES: readonly { readonly value: KindFilter; readonly label: strin
 /** Offered only while the organisation's switch for web pages is on. */
 const WEB_CHOICE = { value: 'web', label: 'Web pages' } as const;
 
-/** Offered only while the organisation's wayfinding is switched on (W16). */
-const MAP_CHOICE = { value: 'wayfinding', label: 'Maps' } as const;
+/**
+ * Offered only while the organisation's wayfinding is switched on (W16). Named as on Apps ›
+ * Wayfinding, where these are made: a Wayfinding app, not a map (Michael, 24 December 2026).
+ */
+const MAP_CHOICE = { value: 'wayfinding', label: 'Wayfinding' } as const;
 
 const NO_APPS: readonly AppDto[] = [];
 const NO_MAPS: readonly WayfindingAppDto[] = [];
@@ -96,7 +99,7 @@ export interface LibraryCardProps {
   readonly webPages: LoadResult<WebPageDto[]> | null;
   /**
    * The organisation's Wayfinding apps (CMS-117), or null while its wayfinding is switched off:
-   * then no map is offered and the kind filter has no "Maps".
+   * then no map is offered and the kind filter has no "Wayfinding".
    */
   readonly maps: LoadResult<WayfindingAppDto[]> | null;
   readonly draft: EditorDraft;
@@ -281,7 +284,11 @@ export function LibraryCard({
           className="tx-small tx-muted"
           data-testid="playlist-editor-library-apps-note"
         >
-          {filters.kind === 'web' ? 'Web pages' : filters.kind === 'wayfinding' ? 'Maps' : 'Apps'}{' '}
+          {filters.kind === 'web'
+            ? 'Web pages'
+            : filters.kind === 'wayfinding'
+              ? 'Wayfinding apps'
+              : 'Apps'}{' '}
           have no folder or tags.
         </p>
       )}
@@ -409,7 +416,7 @@ export function LibraryCard({
               {mediaOnlyFilters(effective) && filters.kind === 'all' && otherCount > 0 && (
                 <p className="tx-small tx-muted">
                   {webList.length > 0 || mapList.length > 0
-                    ? 'Apps, web pages and maps have no folder or tags, so they are not listed while those filters are on.'
+                    ? 'Apps, web pages and Wayfinding apps have no folder or tags, so they are not listed while those filters are on.'
                     : 'Apps have no folder or tags, so they are not listed while those filters are on.'}
                 </p>
               )}
