@@ -137,7 +137,7 @@ Going back to try-out would let a customer get five screens of free signage for 
 - `licence-grant` without `--from`, while a trial counts, starts the licence at the first instant after the trial ends and says so. The customer keeps the rest of the trial, and the cover runs on without a break, so the organisation never locks in between.
 - `--from <date>` overrides it, today included.
 - The Stripe design's offers follow the same default under the same decision: `licence-offer` for an organisation with a running trial sets the offer's first day (`not_before`) to the day after the trial, unless staff give one. That is the Stripe design's command, so it is a change for that design (section 8).
-- **With (b), an earlier first day means the two add up** until the trial ends: a 3-screen trial and a 2-screen licence give 5 screens until the trial's last day, then 2. The tool says so and prints the command that ends the trial now (`licence-end --now`, which writes its own audit row).
+- **With (b), an earlier first day means the two add up** until the trial ends: a 3-screen trial and a 2-screen licence give 5 screens until the trial's last day, then 2. The tool says so and prints the command that ends the trial (`licence-end`, which writes its own audit row): with `--now` when the licence starts today, and with `--until <the day before the licence's first day>` when it starts later. A warning comes first when the licence ends before the trial does and no other licence counts then (decided by Michael, 2026-12-24; before, always `--now`).
 - **With (c), an earlier first day stops the trial** the moment the licence starts, with no further command.
 
 ### 3.7 What the customer sees
@@ -250,7 +250,7 @@ Either way, the read-only gate, the claim's limit and the upload, publish and pu
 - Parsing: `--trial` takes `7` or `30`, and refuses `--until`, `--from` and `--reason` beside it; `--reason trial` without `--trial` is refused; `--screens` above 5 is refused for a trial.
 - The trial's period: starts at the database's now; ends at `endOfSydneyDay` of the day that is 7 or 30 days after the Sydney day of the start (`packages/domain/src/licence.ts:221`).
 - Before the insert, inside the organisation: refuse unless the state is try-out, and refuse when a trial that is not void exists. The unique index is the backstop against two runs at once; a conflict there is reported as "already has a trial", not as a fault.
-- A licence granted without `--from` while a trial counts starts at the trial's end (3.6). With (b) and an earlier `--from`, the report says the two add up until the trial's last day and prints the `licence-end --now` command for the trial.
+- A licence granted without `--from` while a trial counts starts at the trial's end (3.6). With (b) and an earlier `--from`, the report says the two add up until the earlier of their last days and prints the command that ends the trial: with `--now` when the licence starts today, and with `--until <the day before the licence's first day>` when it starts later.
 - `licence-end --until` on a trial: refused when the new last day is more than 30 days after the trial's first day.
 - `licence-end --void`: refused for a licence that has started (shared decision 2, decided), unless an earlier slice has built it.
 - The forward warning of section 3.8.
