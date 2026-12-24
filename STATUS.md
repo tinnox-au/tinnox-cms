@@ -820,6 +820,7 @@ from: CMS-156
 - 24 Dec: Michael, 24 Dec: release file becomes .img.xz; bootloader tools (rpi-eeprom, raspi-utils, raspi-config, sudo) leave the field build and stay on the test build, rewording the 2 Dec 'the packages stay'; no compressed root in this batch.
 - 24 Dec: Michael, 24 Dec: Pi-only trims and smaller boot and data partitions go in, each revertible; a release is refused until a bench Pi pass is recorded. The build container's resolv.conf in the image and every confirmed review finding are fixed in this batch.
 - 24 Dec: 24 Dec: safety net S01-S06, the QEMU boot test and the kiosk test are committed on the branch and reviewed; both tests pass on field, test and touch bench. S07-S11 and S14 are building. Nothing pushed.
+- 24 Dec: 24 Dec, Michael on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
 
 ### CMS-165
 from: CMS-161
