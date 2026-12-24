@@ -621,17 +621,20 @@ describe('SessionProvider: signing out', () => {
     expect(leaveToSpy).not.toHaveBeenCalled();
   });
 
-  it('leaves for an address leaveTo follows, without the notice', async () => {
+  // The page is cleared then too (Michael, 2026-12-24): the browser keeps a page it leaves in
+  // memory, and its Back button would show the last one again, with what it said.
+  it('leaves for an address leaveTo follows, and clears the page', async () => {
+    let shown: string | null | undefined;
     // Stands in for the page load, which would end the test page.
-    leaveToSpy.mockImplementationOnce(() => true);
-    const screen = await signedInThenSignOut('https://idp.example/logout');
-    await vi.waitFor(() => {
-      expect(clearSession).toHaveBeenCalledTimes(1);
+    leaveToSpy.mockImplementationOnce(() => {
+      shown = document.querySelector('[data-testid="probe"]')?.textContent;
+      return true;
     });
+    const screen = await signedInThenSignOut('https://idp.example/logout');
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:signed_out');
     expect(leaveToSpy.mock.calls).toEqual([['https://idp.example/logout']]);
-    // A notice set after leaving would have rendered by now.
-    await settle();
-    await settle();
-    expect(screen.getByTestId('probe').element()).toHaveTextContent('authenticated');
+    expect(clearSession).toHaveBeenCalledTimes(1);
+    // Only then: a page with unsaved changes is still there to have the browser ask.
+    expect(shown).toBe('authenticated');
   });
 });

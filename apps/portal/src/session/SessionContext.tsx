@@ -240,8 +240,11 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     apiClient.clearSession();
     // Ends the identity-provider session too; the provider sends the browser back here with
     // state=signed_out, which the session load above turns into the signed-out notice. leaveTo
-    // follows only an absolute http(s) address; for anything else the notice shows here.
-    if (redirectTo !== null && leaveTo(redirectTo)) return;
+    // follows only an absolute http(s) address.
+    if (redirectTo !== null) leaveTo(redirectTo);
+    // The notice shows here in either case: it stays when there is no address to follow, and else
+    // clears the page before the browser leaves it, so that its Back button has nothing of the
+    // organisation to show. After leaveTo, so a page with unsaved changes still has the browser ask.
     setState({ status: 'anonymous', reason: 'signed_out', authError: null });
   }, []);
 
