@@ -353,6 +353,8 @@ export function PlaylistsPage() {
           onClick={() => {
             setQuery('');
             setPage(1);
+            // This button goes with the empty state.
+            elementByTestId('playlists-search')()?.focus();
           }}
         >
           Clear search

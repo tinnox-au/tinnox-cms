@@ -59,16 +59,19 @@ export const SECURITY_HEADERS = Object.freeze({
  */
 export function resolveDevMapDir(value) {
   if (value === undefined || value === '') return DEFAULT_DEV_MAP_DIR;
-  if (!isAbsolute(value)) {
-    throw new Error('WAYFINDING_DEV_MAP_DIR must be an absolute path');
-  }
+  return absoluteDirectory(value, 'WAYFINDING_DEV_MAP_DIR');
+}
+
+/** `value` when it is an absolute path to a directory; else an error that names the variable. */
+function absoluteDirectory(value, variable) {
+  if (!isAbsolute(value)) throw new Error(`${variable} must be an absolute path`);
   let isDirectory;
   try {
     isDirectory = statSync(value).isDirectory();
   } catch {
     isDirectory = false;
   }
-  if (!isDirectory) throw new Error('WAYFINDING_DEV_MAP_DIR is not a directory');
+  if (!isDirectory) throw new Error(`${variable} is not a directory`);
   return value;
 }
 
@@ -82,16 +85,7 @@ export function resolveDevMapDir(value) {
  */
 export function resolveDevSiteDir(value) {
   if (value === undefined || value === '') return null;
-  if (!isAbsolute(value)) {
-    throw new Error('WAYFINDING_DEV_SITE_DIR must be an absolute path');
-  }
-  let isDirectory;
-  try {
-    isDirectory = statSync(value).isDirectory();
-  } catch {
-    isDirectory = false;
-  }
-  if (!isDirectory) throw new Error('WAYFINDING_DEV_SITE_DIR is not a directory');
+  absoluteDirectory(value, 'WAYFINDING_DEV_SITE_DIR');
   let entry;
   try {
     entry = lstatSync(join(value, SITE_FILE_NAME));
@@ -172,19 +166,21 @@ export function mapFileFor(rawUrl) {
 export const MAX_SERVED_BYTES = 8 * 1024 * 1024;
 
 /**
- * The bytes of a map file, or null when it is missing, is not a regular file, or is larger than
- * MAX_SERVED_BYTES. The file is opened without following a link (O_NOFOLLOW) and without blocking (O_NONBLOCK, so a named pipe under a map name cannot hang a request, and is refused as not a regular file), and what is checked
- * (`fstat`) and read is that open file, so nothing can be put in its place between the check and
- * the read: a symbolic link, which could point at any file this user can read, is refused.
- * Only the file itself is looked at: a map directory that is a link, or is under one, is
- * followed, since the person who starts the server names it.
+ * The bytes of a file the servers serve (a map file, a logo), or null when it is missing, is not
+ * a regular file, or is larger than `maxBytes`. The file is opened without following a link
+ * (O_NOFOLLOW) and without blocking (O_NONBLOCK, so a named pipe under a map name cannot hang a
+ * request, and is refused as not a regular file), and what is checked (`fstat`) and read is that
+ * open file, so nothing can be put in its place between the check and the read: a symbolic link,
+ * which could point at any file this user can read, is refused. Only the file itself is looked
+ * at: a directory that is a link, or is under one, is followed, since the person who starts the
+ * server names it.
  */
-async function readMapFile(path) {
+export async function readRegularFile(path, maxBytes) {
   let handle;
   try {
     handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = await handle.stat();
-    if (!info.isFile() || info.size > MAX_SERVED_BYTES) return null;
+    if (!info.isFile() || info.size > maxBytes) return null;
     return await handle.readFile();
   } catch {
     return null;
@@ -212,26 +208,19 @@ function wayfindingMiddleware(dir, siteDir) {
       res.setHeader('Content-Type', type);
       res.end(body);
     };
+    const notFound = () => send(404, 'text/plain; charset=utf-8', 'Not found\n');
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       send(405, 'text/plain; charset=utf-8', 'Method not allowed\n');
       return;
     }
-    if (answer.status !== 200) {
-      send(404, 'text/plain; charset=utf-8', 'Not found\n');
+    const isSite = answer.status === 200 && answer.name === SITE_FILE_NAME;
+    const from = isSite ? siteDir : dir;
+    if (answer.status !== 200 || from === null) {
+      notFound();
       return;
     }
-    const isSite = answer.name === SITE_FILE_NAME;
-    const path = isSite
-      ? siteDir === null
-        ? null
-        : join(siteDir, SITE_FILE_NAME)
-      : join(dir, answer.name);
-    if (path === null) {
-      send(404, 'text/plain; charset=utf-8', 'Not found\n');
-      return;
-    }
-    void readMapFile(path).then((bytes) => {
-      if (bytes === null) send(404, 'text/plain; charset=utf-8', 'Not found\n');
+    void readRegularFile(join(from, answer.name), MAX_SERVED_BYTES).then((bytes) => {
+      if (bytes === null) notFound();
       else {
         send(
           200,
@@ -369,6 +358,13 @@ export const DEVELOPER_TEXT_MARKERS = Object.freeze([
 ]);
 
 /**
+ * A finding of the format 1 checker alone (packages/domain/src/wayfinding-import.ts). Format 1
+ * comes only through the files mode, so the public build holds none of that checker or of the
+ * converter behind it: a visitor's phone does not download what it cannot reach.
+ */
+export const FORMAT_1_MARKERS = Object.freeze(['roads_cross_without_junction']);
+
+/**
  * Text of tables the page has no use for: an API route of the portal or the player, and a
  * permission key of the roles (packages/domain/src/permissions.ts). No build holds any.
  */
@@ -376,12 +372,13 @@ export const FOREIGN_TABLE_MARKERS = Object.freeze(['/api/', '/player/', 'conten
 
 /**
  * Throws when a script or page of the build holds a foreign table, or, in the public build
- * (`developerText` false), any developer text. `read` gives a built file's text by its name.
+ * (`developerText` false), any developer text or any of the format 1 checker. `read` gives a
+ * built file's text by its name.
  */
 export function assertBuildText(files, read, developerText) {
   const markers = developerText
     ? FOREIGN_TABLE_MARKERS
-    : [...FOREIGN_TABLE_MARKERS, ...DEVELOPER_TEXT_MARKERS];
+    : [...FOREIGN_TABLE_MARKERS, ...DEVELOPER_TEXT_MARKERS, ...FORMAT_1_MARKERS];
   const found = files
     .filter((file) => /\.(?:m?js|html)$/.test(file))
     .flatMap((file) => {

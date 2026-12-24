@@ -258,6 +258,8 @@ for (const scheme of ['light', 'dark'] as const) {
       try {
         const visitor = await context.newPage();
         await visitor.goto(`${PORTAL_URL}/alerts/confirm#not-a-valid-code`);
+        // The page sends the code only on this press (CMS-134).
+        await visitor.getByRole('button', { name: 'Confirm this address' }).click();
         await expect(
           visitor.getByText('This link is not valid any more', { exact: true }),
         ).toBeVisible();

@@ -329,6 +329,8 @@ export function SchedulesPage() {
                   <Button
                     onClick={() => {
                       setQuery('');
+                      // This button goes with the empty state.
+                      elementByTestId('schedules-search')()?.focus();
                     }}
                   >
                     Clear search

@@ -1877,7 +1877,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:715",
+      "source": "apps/api/src/routes/player.ts:717",
       "controls": [
         "B4",
         "B7"
@@ -2722,7 +2722,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/features/users/UsersPage.tsx:594",
+      "source": "apps/portal/src/features/users/UsersPage.tsx:596",
       "reviewBy": "2027-02-19"
     },
     {

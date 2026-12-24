@@ -76,6 +76,7 @@ import {
 } from '../../ui/icons.ts';
 import { Guidance } from '../shared/Guidance.tsx';
 import { PushStatePill } from '../shared/PushStatePill.tsx';
+import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import './push.css';
 
 export interface PushDialogProps {
@@ -428,6 +429,8 @@ export function PushDialog({
                       <Button
                         onClick={() => {
                           setQuery('');
+                          // This button goes with the empty state.
+                          elementByTestId('push-search')()?.focus();
                         }}
                       >
                         Clear search

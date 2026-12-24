@@ -269,6 +269,8 @@ export function TagsPage() {
           onClick={() => {
             setQuery('');
             setPage(1);
+            // This button goes with the empty state.
+            elementByTestId('settings-tags-search')()?.focus();
           }}
         >
           Clear search

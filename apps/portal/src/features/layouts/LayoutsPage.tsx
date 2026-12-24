@@ -315,6 +315,8 @@ export function LayoutsPage() {
                   <Button
                     onClick={() => {
                       setQuery('');
+                      // This button goes with the empty state.
+                      elementByTestId('layouts-search')()?.focus();
                     }}
                   >
                     Clear search

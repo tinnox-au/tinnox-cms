@@ -410,6 +410,8 @@ export function WebPagesPage() {
                 <Button
                   onClick={() => {
                     setQuery('');
+                    // This button goes with the empty state.
+                    elementByTestId('web-pages-search')()?.focus();
                   }}
                 >
                   Clear search

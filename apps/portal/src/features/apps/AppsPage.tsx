@@ -82,6 +82,8 @@ export function AppsPage() {
   const clearFilters = () => {
     setQuery('');
     setType(null);
+    // The button that calls this goes with the filters.
+    elementByTestId('apps-search')()?.focus();
   };
 
   const now = new Date();

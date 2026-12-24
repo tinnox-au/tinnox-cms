@@ -29,7 +29,7 @@ import {
 } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 import { PickRow, PickRowSkeletons } from '../../shared/PickRow.tsx';
-import { PlaylistMosaic, PushStatePill } from '../../shared/index.ts';
+import { elementByTestId, PlaylistMosaic, PushStatePill } from '../../shared/index.ts';
 import { StepFooter, StepPanel } from './StepPanel.tsx';
 import type { ContentForm } from './useWizardDrafts.ts';
 import './wizard.css';
@@ -265,6 +265,8 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
                 <Button
                   onClick={() => {
                     setQuery('');
+                    // This button goes with the empty state.
+                    elementByTestId('screen-wizard-playlist-search')()?.focus();
                   }}
                 >
                   Clear search

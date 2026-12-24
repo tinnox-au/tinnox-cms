@@ -435,6 +435,8 @@ export function ScreensList() {
     setQuery('');
     setTagFilter(new Set());
     setStatusFilter(new Set());
+    // The button that calls this goes with the filters.
+    elementByTestId('screens-search')()?.focus();
   };
 
   /** Reads all that a revoked player or a deleted screen changes, the licence's count included. */

@@ -133,11 +133,6 @@ export const PLACE = {
   office: 5,
 } as const;
 
-/** The length of the East Road, which bends, in metres. */
-export const EAST_ROAD_M = 2 * Math.hypot(10, 50);
-/** The length of the dock road, which bends, in metres. */
-export const DOCK_ROAD_M = 2 * Math.hypot(4, 40);
-
 /** The fixture map, built afresh on every call so that a test may change its copy. */
 export function wayfindingFixture(): WayfindingMap {
   const line = (...points: (readonly [number, number])[]) => points.map(([x, y]) => at(x, y));

@@ -31,6 +31,7 @@ import { ScreenStatusPill } from './ScreenStatusPill.tsx';
 import { TagFilter } from './TagFilter.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
+import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
 import { useTags } from './useTags.ts';
 import { PICKER_WORDS } from './pickerWords.ts';
@@ -365,6 +366,8 @@ export function ScreenPickerDialog({
                     onClick={() => {
                       setQuery('');
                       setTagIds(new Set());
+                      // This button goes with the empty state.
+                      elementByTestId(`${testId}-search`)()?.focus();
                     }}
                   >
                     {tagFilter ? 'Clear filters' : 'Clear search'}

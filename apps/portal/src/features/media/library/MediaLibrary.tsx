@@ -426,6 +426,8 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
       <Button
         onClick={() => {
           replace(clearLibraryFilters(query));
+          // This button goes with the empty state.
+          elementByTestId('media-library-search')()?.focus();
         }}
         data-testid="media-library-clear-filters"
       >

@@ -258,15 +258,15 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - History holds the zones and the band text only. The name and the description are never part of a step.
 - One step is one of these:
   - one drag, recorded on release, and only if the boxes changed;
-  - one visit to one field: every change in it until focus leaves;
+  - one visit to one field: every change in it until focus leaves. A press of a Stepper button that takes no focus (Safari) is a step of its own;
   - one action: Split, Remove, Make main zone, Fill, or a playlist choice.
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
 - **History belongs to the stored version.**
   - It is kept across the person's own save (`onSaved`, `LayoutEditor.tsx:130`).
-  - It is emptied when a re-read or "Load the current version" brings in another version, that is, when `saved.updatedAt` changes for another reason.
+  - It is emptied when a re-read or "Load the current version" brings in another version, that is, when `saved.updatedAt` changes for another reason. "Load the current version" empties it when the read has answered and the draft is dropped, also when the page already holds that version: the steps lead back to the draft that is given up. A read that fails, or a reload called off by typing, keeps the draft and its steps.
   - A re-read that finds the same version keeps it. `laterOf` returns a new object when `updatedAt` is equal (`apps/portal/src/hooks/useReread.ts:42-44`), so history is keyed on `updatedAt`, not on object identity.
 - An Undo after a save makes the draft dirty. The next save names the version saved last (`apps/portal/src/hooks/useDraftSave.ts:365-378`), so `expectedUpdatedAt` still refuses a stale write.
-- Undo and Redo do nothing while a drag is active.
+- Undo and Redo do nothing while a drag is active, and neither does Save or any other edit: the drag writes the zones from its press.
 - Each is announced, for example "Undone: band resized."
 - A Viewer does not get them; they are not rendered.
 
@@ -331,8 +331,9 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 
 ### 5.2 Canvas pixels to basis points
 
-- At pointer-down, measure the content box once with `getBoundingClientRect` on `layout-preview-content` (`CanvasFrame.tsx:72`). Call its size W by H CSS px.
-- A pointer offset of dx by dy px is `Math.round(dx × 10000 / W)` by `Math.round(dy × 10000 / H)` bp. The two axes are separate, as `zoneRect` scales them (`packages/domain/src/geometry.ts:68-74`).
+- At every pointer event, measure the content box with `getBoundingClientRect` on `layout-preview-content` (`CanvasFrame.tsx:72`). Call its size W by H CSS px.
+- The offset is where the pointer is on the content box, as a part of W and H, less where it was at the press. So the edge stays under the pointer when the page scrolls, or the preview takes another size or shape, during a drag. The 3 px threshold counts only the pointer's own movement on the screen.
+- While the box keeps its size, a pointer offset of dx by dy px is `Math.round(dx × 10000 / W)` by `Math.round(dy × 10000 / H)` bp. The two axes are separate, as `zoneRect` scales them (`packages/domain/src/geometry.ts:68-74`).
 - Every move is computed from the boxes at pointer-down plus the whole offset. It is never added up step by step. So rounding does not drift, and a fast drag cannot jump over a neighbour.
 - Only whole numbers reach the draft.
 
@@ -415,6 +416,10 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/LayoutPreview.tsx` | changed | 1, 2, 4 | It takes the shape, its options and the per-zone boxes as props, draws the zones that read, and gets a neutral empty text (1). In edit mode: selection, the drag hook, the handle overlay, the hatch and overlap marks, the hint (2). Default shape and screen warnings (4). The SH-36 comment stays word for word. |
 | `apps/portal/src/features/layouts/LayoutZoneFields.tsx` | changed | 1, 2 | Four edge Steppers, the size line and the actions `Menu` (1). "Selected" and selection on focus (2). |
 | `apps/portal/src/features/layouts/LayoutEditor.tsx` | changed | 1, 2 | The shape state and displays read lifted from the preview; `editLayout`; history; Undo and Redo; the announcer; the main-zone fact line; the custom note removed; doc comment updated (1). Selection (2). |
+| `apps/portal/src/features/layouts/useLayoutEdits.ts` | new | CMS-161 | Split from `LayoutEditor.tsx`: every change of the draft with its history, messages, selection, focus and announcement. It uses `useZoneDrag`. |
+| `apps/portal/src/features/layouts/useLayoutShape.ts` | new | CMS-161 | Split from `LayoutEditor.tsx`: the displays read, the chosen shape and the least zone size |
+| `apps/portal/src/features/layouts/LayoutZoneActions.tsx`, `LayoutZoneNotices.tsx`, `LayoutSizeWarnings.tsx` | new | CMS-161 | Split from `LayoutEditor.tsx`: a zone's menu; what the chosen playlists mean together; the zones under 16 px |
+| `apps/portal/src/features/layouts/StepperField.tsx` | new | CMS-161 | One per cent field: its Stepper, and when a visit to it ends |
 | `apps/portal/src/features/layouts/layouts.css` | changed | 1, 2 | The edge-field grid (1). The selected outline, handle overlay, hatch, `touch-action` on handles, `user-select` during a drag (2). Existing tokens only; geometry through `cssVars`. |
 | `apps/portal/src/ui/Stepper.tsx` | changed | 1 | Honour a passed `inputMode` (`:83`). One line. |
 | `apps/portal/src/ui/icons.ts` | changed | 1, 3 | Split, main and remove icons from lucide, and `Redo2` (1); a fill icon (3) |
@@ -580,19 +585,19 @@ Behaviour that changes in `lib/layouts.ts`:
 ### 6.3 State
 
 - **The draft** (`useDraftSave`, saved): `LayoutDraft { name, description, bandPercent, zones }`. Geometry lives only in `zones`, as text.
-- **Page state in `LayoutEditor`** (never saved):
+- **Page state** (never saved), since CMS-161 in `useLayoutEdits` and, for `shapeValue` and `displays`, `useLayoutShape`:
   - `errors` (exists, `LayoutEditor.tsx:107`);
   - `shapeValue: string | null`, lifted from `LayoutPreview.tsx:37` (null means automatic from slice 4; Landscape before that);
   - `displays`: the `useLoad(loadDisplays)` lifted from `LayoutPreview.tsx:12`, `:38`;
   - `selected: number | null`: 0 for an editor at the start, null when read-only, clamped to the zone count;
   - `history: { at: string; h: History<ZoneEdit> }`, read as empty when `at !== saved.updatedAt`. `onSaved` sets `at` to the new version and keeps `h`;
   - `announcement: { text, seq }`, as the playlist editor's live region (`apps/portal/src/features/playlists/editor/PlaylistEditor.tsx:124`, `:325-331`).
-- **`LayoutPreview`** holds no state of its own.
-- **The drag** is a ref in `useZoneDrag`: `{ pointerId, pointerType, index, handle, startDraft, startBoxes, size }`, or null when no drag is active.
+- **`LayoutPreview`** holds only the measured size of its content box, for the handles.
+- **The drag** is a ref in `useZoneDrag` (its `Drag` type), or null when no drag is active. A press that has written nothing is dropped when the stored layout is read again, since the read may have discarded the draft it holds.
 
 ### 6.4 From input to draft
 
-Every write goes through one function in `LayoutEditor`:
+Every write goes through one function in `LayoutEditor` (since CMS-161 `edit` in `useLayoutEdits`; a drag, Undo, Redo and leaving a field call `form.edit` themselves):
 
 ```ts
 const editLayout = (next: LayoutDraft, label: string, group: string | null, record = true): boolean => {
@@ -624,7 +629,7 @@ const editLayout = (next: LayoutDraft, label: string, group: string | null, reco
   - Otherwise `undone(...)` gives a value, and the button calls `form.edit(withZoneEdit(draft, value))`.
   - History moves only if the edit is taken.
   - Then clear the zone messages, clamp the selection and announce.
-  - Focus stays on the button (it is soft-disabled, not disabled). If `document.activeElement` is no longer connected, focus the Undo button.
+  - Focus stays on the button (it is soft-disabled, not disabled).
 
 ### 6.5 Fit with `useDraftSave` and the held-save table
 
@@ -675,7 +680,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - after Split: the new zone's Playlist select;
   - after Remove: the actions button of the first zone that took its place, otherwise of the main zone;
   - after Make main zone: the moved zone's actions button;
-  - after Undo or Redo: it stays on the button, or goes to Undo if the focused element is gone;
+  - after Undo or Redo: it stays on the button;
   - a failed Save still focuses the summary (`LayoutEditor.tsx:179-190`).
 - **Announcements.** One polite live region. It speaks:
   - the new edges after a drag, a Fill or a Split;
@@ -1089,7 +1094,7 @@ Geometry-and-UX critic:
 2. A move goes nowhere in a full tiling: **fixed** (choice 7, 4.4: move only with room, no move cursor otherwise; swapping is later work).
 3. "A neighbour that shares a whole side" leaves gaps in ordinary tilings: **fixed** (4.9: exact cover of one side by several zones; L-shape and stacked tests).
 4. Leaving the preset is driven by events: **fixed** (4.10: the preset is worked out at commit points; `withBoxes` returns the same draft when equal; a no-op press records nothing).
-5. Undo can remove the focused element: **fixed** (Undo is by button only, soft-disabled; a fallback to Undo if focus is lost).
+5. Undo can remove the focused element: **fixed** (Undo is by button only, soft-disabled, so it keeps the focus).
 6. The touch design does not work: **fixed** (only handles carry `touch-action: none`, from render; the body selects on click).
 7. Tolerance and handles break on very wide or thin frames: **fixed** (4.5: the 48 px rules; 4.13: tolerance capped at 200 bp; 3840 × 270 unit cases).
 8. "Touching" is undefined at end points, and a typed hairline blocks drags: **fixed** (4.5: overlap of more than 0 bp, plus joining within the tolerance; 2 × 2 and hairline tests).

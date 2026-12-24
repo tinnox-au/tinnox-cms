@@ -17,7 +17,12 @@
  * whole budget is not kept) and by age, so that a row changed by something other than the API
  * (a later migration's backfill, which must lift the guard to do it) is read again within
  * minutes even if the process is not restarted. In memory and per process.
+ *
+ * The player's file route (routes/player.ts) serves the same bytes to a screen whose publication
+ * names the version, so it takes them from the same cache, by the same rule: first its own read
+ * of what the signed address may have, then the document of that version.
  */
+import type { AppContext } from './context.ts';
 
 /** Eight documents of the largest size a version may have (WAYFINDING_V2_LIMITS.maxDocumentBytes). */
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
@@ -86,4 +91,16 @@ export class PublicDocumentCache {
   get size(): number {
     return this.#held.size;
   }
+}
+
+const caches = new WeakMap<AppContext, PublicDocumentCache>();
+
+/** The one cache of an application, by its clock: the public open and the player's file route share it. */
+export function publicDocumentsOf(ctx: AppContext): PublicDocumentCache {
+  let cache = caches.get(ctx);
+  if (cache === undefined) {
+    cache = new PublicDocumentCache({ now: () => ctx.now().getTime() });
+    caches.set(ctx, cache);
+  }
+  return cache;
 }
