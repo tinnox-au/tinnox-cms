@@ -373,14 +373,17 @@ export function handleHitBox(
 /**
  * The edges that move with edge `side` of zone `index` (4.5): every edge within `tolerance` of
  * its line (on it included) whose span overlaps a joined edge's span by more than 0 bp, gathered
- * until nothing joins. Spans that meet at a point do not join. A zone joins by one edge at
- * most; the dragged edge comes first.
+ * until nothing joins. Spans that meet at a point do not join, but for a drag of a corner: `corner`
+ * is where it lies along the line, and an edge on the line that ends exactly there joins too, so
+ * the full lines through it move and no hole opens where four zones meet. A zone joins by one
+ * edge at most; the dragged edge comes first.
  */
 export function joinedEdges(
   boxes: readonly LayoutBox[],
   index: number,
   side: Side,
   tolerance: PerAxis,
+  corner: number | null = null,
 ): readonly ZoneEdge[] {
   const box = boxes[index];
   if (box === undefined) return [];
@@ -415,7 +418,15 @@ export function joinedEdges(
       (!rectsOverlap(zone, other) || (edgeOf(zone, first) >= from && edgeOf(zone, second) <= to));
     return boxes.some(inTheWay) ? [] : [{ edge, span }];
   });
-  const joined = [{ edge: { index, side }, span: spanOf(box, side) }];
+  const joined = [
+    { edge: { index, side }, span: spanOf(box, side) },
+    ...near.filter(
+      ({ edge, span }) =>
+        corner !== null &&
+        span.includes(corner) &&
+        edgeOf(boxes[edge.index] ?? box, edge.side) === line,
+    ),
+  ];
   for (let grew = true; grew;) {
     grew = false;
     for (const candidate of near) {
@@ -543,7 +554,8 @@ function moved(
  * All boxes after a drag of (dx, dy) bp from `start` (5.3, 5.4). Every result is computed from
  * `start`, never step by step, so rounding does not drift. A resize moves the dragged edge and
  * its joined edges as one line: snapped to a target within the tolerance, else to the grid, then
- * clamped. A corner moves two lines, clamped in both orders like a move. Nothing is pushed.
+ * clamped. A corner moves two lines, each with the edges that end at the corner, clamped in both
+ * orders like a move. Nothing is pushed.
  */
 export function dragged(
   start: readonly LayoutBox[],
@@ -556,14 +568,16 @@ export function dragged(
   const box = start[index];
   if (box === undefined) return start;
   if (handle === 'move') return moved(start, index, box, dx, dy, options.tolerance);
-  const lines = [...handle].map((c) => {
-    const side = COMPASS[c as keyof typeof COMPASS];
+  const sides = [...handle].map((c) => COMPASS[c as keyof typeof COMPASS]);
+  const lines = sides.map((side) => {
     const axis = AXIS[side];
-    let joined = joinedEdges(start, index, side, options.tolerance);
+    const other = sides.find((each) => each !== side);
+    const corner = other === undefined ? null : edgeOf(box, other);
+    let joined = joinedEdges(start, index, side, options.tolerance, corner);
     let [lo, hi] = sizeRange(start, joined, options.min);
     if (lo > hi) {
       // Edges only near the line leave it no lawful position: move those on it alone.
-      joined = joinedEdges(start, index, side, { x: 0, y: 0 });
+      joined = joinedEdges(start, index, side, { x: 0, y: 0 }, corner);
       [lo, hi] = sizeRange(start, joined, options.min);
     }
     // A target past a least size, such as a joined zone's far edge, would only land the line on

@@ -897,20 +897,55 @@ describe('dragged', () => {
     expect(dragged(mirrored, 0, 's', 0, 300, DRAG)[0]!.height).toBe(1300);
   });
 
-  it('a corner moves two lines, clamped in both orders', () => {
-    // Toward (60 %, 70 %): x first stops y at 50 %; y first stops x at 50 % and is nearer.
-    expect(dragged(GRID_2X2, 0, 'se', 1000, 2000, DRAG)).toEqual([
-      { x: 0, y: 0, width: 5000, height: 7000 },
+  it.each([
+    { zone: 0, handle: 'se' },
+    { zone: 1, handle: 'sw' },
+    { zone: 2, handle: 'ne' },
+    { zone: 3, handle: 'nw' },
+  ] as const)(
+    'the $handle corner of zone $zone moves both full lines of a 2 × 2 grid, on every diagonal',
+    ({ zone, handle }) => {
+      for (const [dx, dy] of [
+        [-1000, -2000],
+        [1000, -2000],
+        [-1000, 2000],
+        [1000, 2000],
+      ] as const) {
+        const [x, y] = [5000 + dx, 5000 + dy];
+        expect(dragged(GRID_2X2, zone, handle, dx, dy, DRAG), `${dx} ${dy}`).toEqual([
+          { x: 0, y: 0, width: x, height: y },
+          { x, y: 0, width: 10_000 - x, height: y },
+          { x: 0, y, width: x, height: 10_000 - y },
+          { x, y, width: 10_000 - x, height: 10_000 - y },
+        ]);
+      }
+    },
+  );
+
+  it('an edge of a 2 × 2 grid moves alone, so the grid can be staggered', () => {
+    expect(dragged(GRID_2X2, 0, 's', 0, 1000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 5000, height: 6000 },
       GRID_2X2[1],
-      { x: 0, y: 7000, width: 5000, height: 3000 },
+      { x: 0, y: 6000, width: 5000, height: 4000 },
       GRID_2X2[3],
     ]);
+  });
+
+  it('a corner moves two lines, clamped in both orders', () => {
+    // Zone 1 lies diagonally off the corner and does not touch it.
+    const apart = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 5500, y: 5500, width: 4500, height: 4500 },
+    ];
+    // Toward (60 %, 70 %): x first stops y at 55 %; y first stops x at 55 % and is nearer.
+    expect(dragged(apart, 0, 'se', 1000, 2000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 5500, height: 7000 },
+      apart[1],
+    ]);
     // Toward (70 %, 60 %): the other order is nearer.
-    expect(dragged(GRID_2X2, 0, 'se', 2000, 1000, DRAG)).toEqual([
-      { x: 0, y: 0, width: 7000, height: 5000 },
-      { x: 7000, y: 0, width: 3000, height: 5000 },
-      GRID_2X2[2],
-      GRID_2X2[3],
+    expect(dragged(apart, 0, 'se', 2000, 1000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 7000, height: 5500 },
+      apart[1],
     ]);
   });
 
