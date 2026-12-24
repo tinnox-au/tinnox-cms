@@ -212,7 +212,7 @@ interface TagsDialogProps {
   items: readonly TagsDialogItem[]; // one or many; read when the dialog opens
   tags: TagsResource; // its scope decides what is saved: 'media' → patchMedia, 'display' → patchDisplay
   onSaved?: (updatedIds: readonly string[]) => void; // per attempt that changed at least one item
-  allowCreate?: boolean; // "Create tag" in the list; default true
+  allowCreate?: boolean; // "Create tag" in the list; default true; read when the dialog opens
   testId?: string; // default 'shared-tags-dialog'
 }
 ```
@@ -227,7 +227,7 @@ const [tagTarget, setTagTarget] = useState<readonly MediaDto[] | null>(null);
   items={tagTarget ?? []} tags={tags} onSaved={() => reload()} />
 ```
 
-The same searchable list as `TagPicker`, with tag creation. One item: its tags are ticked. Several items: a tag on all of them is ticked, a tag on some shows a dash and "Some" and is left as each item has it unless it is pressed (first press: on all; second: off all). "Save tags" sends the ids to add and remove for each selected item, one after another, with "Saving 2 of 5" in the footer; the dialog cannot be dismissed meanwhile. All saved: it calls `onSaved`, closes, and raises the toast "Tags saved for 3 files" (or "… screens", or the item's name). Some failed: it stays open and lists each failed item with the server's message and error code (an item whose answer was lost says it "could not be confirmed", under the title "Some changes could not be confirmed", and the page's list is read again), says what was saved, and offers "Try again" for the failed ones only. After a refusal by role (`isRoleRefusal`: 403 "Your role doesn't allow this.") there is no "Try again", because every retry would be refused the same way; only Close is left. It reloads `tags` after every attempt.
+The same searchable list as `TagPicker`, with tag creation. One item: its tags are ticked. Several items: a tag on all of them is ticked, a tag on some shows a dash and "Some" and is left as each item has it unless it is pressed (first press: on all; second: off all). "Save tags" sends the ids to add and remove for each selected item, one after another, with "Saving 2 of 5" in the footer; the dialog cannot be dismissed meanwhile. All saved: it calls `onSaved`, closes, and raises the toast "Tags saved for 3 files" (or "… screens", or the item's name). Some failed: it stays open and lists each failed item with the server's message and error code (an item whose answer was lost says it "could not be confirmed", under the title "Some changes could not be confirmed", and the page's list is read again), says what was saved, and offers "Try again" for the failed ones only. After a refusal by role or by a read-only organisation (`isRefusedForAll`: 403 "Your role doesn't allow this.", 409 `licence_required`) there is no "Try again", because every retry would be refused the same way; only Close is left. It reloads `tags` after every attempt.
 
 Test ids: `shared-tags-dialog`, `-save`, `-retry`, `-checklist…` (as in `TagPicker`).
 
@@ -279,7 +279,7 @@ interface MoveToFolderDialogProps {
   items: readonly MoveToFolderItem[]; // one or many media items; read when the dialog opens
   folders: FoldersResource;
   onMoved?: (movedIds: readonly string[], folderId: string | null) => void; // per attempt that moved at least one
-  allowCreate?: boolean; // the "New folder" button; default true; pass useCan('content.write')
+  allowCreate?: boolean; // the "New folder" button; default true; pass useCan('content.write'); read when the dialog opens
   testId?: string; // default 'shared-move-dialog'
 }
 ```
@@ -294,7 +294,7 @@ interface MoveToFolderDialogProps {
 />
 ```
 
-A radio list: "Library root" and every folder with its file count, a search field from nine folders up, and "New folder" (the new folder becomes the choice; while a move is on its way its small form takes nothing). When all items are in one place the dialog starts on it. "Move here" sends `patchMedia(id, { folderId })` for each item that is not there already, one after another; it is soft-disabled, with a note, when nothing would move. All moved: `onMoved`, close, toast "3 files moved to Promotions". Some failed: the same failure list and "Try again" as `TagsDialog`, and the same rule: no "Try again" after a refusal by role. It reloads `folders` after every attempt. Enter on a chosen radio confirms. `AssignToScreens` (`features/playlists/list/`) hides "Try again" after a refusal by role in the same way.
+A radio list: "Library root" and every folder with its file count, a search field from nine folders up, and "New folder" (the new folder becomes the choice; while a move is on its way its small form takes nothing). When all items are in one place the dialog starts on it. "Move here" sends `patchMedia(id, { folderId })` for each item that is not there already, one after another; it is soft-disabled, with a note, when nothing would move. All moved: `onMoved`, close, toast "3 files moved to Promotions". Some failed: the same failure list and "Try again" as `TagsDialog`, and the same rule: no "Try again" after a refusal that every retry would meet. It reloads `folders` after every attempt. Enter on a chosen radio confirms. `AssignToScreens` (`features/playlists/list/`) and the Screens page's notice of a content assignment hide "Try again" in the same way.
 
 Test ids: `shared-move-dialog`, `-root`, `-folder` (each folder radio), `-search`, `-new`, `-new-form…`, `-confirm`, `-retry`.
 
@@ -628,7 +628,7 @@ The list of what still uses the thing being deleted, in the layout, schedule and
 {failed.some((failure) => isInUseRefusal(failure.error)) && <InUseLicenceNote />}
 ```
 
-Under an in-use refusal (`media_in_use`, `playlist_in_use`, `app_in_use`, `schedule_in_use`, `layout_in_use`) while the organisation is in try-out or locked: one paragraph saying that a read-only organisation can delete only what is not in use, because taking something out of use is a change too, and that a licence (or a renewed one) lets it change the rest (`docs/licence-phase-1-build-spec.md` section 7). Renders nothing while the organisation is active. It takes no props and shows no part of the error: the place that shows the refusal puts it inside that refusal's alert, and only under an in-use refusal (its code, or `isInUseRefusal` of `src/lib/licence.ts`, which a lost answer never satisfies). In every delete dialog that shows an in-use refusal.
+Under an in-use refusal (`media_in_use`, `playlist_in_use`, `app_in_use`, `schedule_in_use`, `layout_in_use`) while the organisation is in try-out or locked: one paragraph saying that a read-only organisation can delete only what is not in use, because taking something out of use is a change too, and that a licence (or a renewed one) lets it change the rest (`docs/licence-phase-1-build-spec.md` section 7). Renders nothing while the organisation is active. It takes no props and shows no part of the error: the place that shows the refusal puts it inside that refusal's alert, and only under an in-use refusal (its code, or `isInUseRefusal` of `src/lib/licence.ts`, which a lost answer never satisfies). In every delete dialog that shows an in-use refusal. The playlist one also shows it before the request, in the warning about one playlist that a screen has assigned, in the place of "Assign other content there first", which nobody can do then.
 
 ## ReadOnlyNote
 
@@ -641,6 +641,14 @@ import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx'; // by its file path, 
 ```
 
 One info `Banner`, first in the body of an editor (or a section of the screen page) that opens read-only (`docs/portal-v2/stage-c.md` section 7.3). One line: what the person can do here and who makes changes, never an instruction to act. That line is for an active organisation, where the role is the reason. In try-out or locked the note shows `READ_ONLY_ORGANISATION_NOTE` of `src/lib/licence.ts` in its place, for every role: "This organisation is read-only, so nothing here can be edited." It reads the licence state from the session, so a test that renders it needs a signed-in session (`WithSession`).
+
+## EditMenuItem
+
+```tsx
+<EditMenuItem to={`/schedules/${schedule.id}`} />
+```
+
+The first item of a list's row menu for a schedule, a layout or an app: the link to its editor, "Edit", or "Open" in try-out or locked, where the editor opens read-only. It reads the licence state itself. A list whose menu says "Open" in every state (Playlists, Media) does not need it.
 
 ## Guidance
 
@@ -656,9 +664,12 @@ import {
 <Guidance text={FOLDERS_EMPTY} permission="content.write" />
 <Guidance text={SCREEN_ALERT_ADDRESSES} permission="alerts.manage" action={<Link to="/settings/alerts">Alert addresses</Link>} />
 hint={guidanceText(CANVAS_RECT_HINT, !readOnly)} // where the page already holds the answer
+guidanceText(TAGS_EMPTY.media, canCreate, useReadOnlyOrganisation()) // an entry with `whileReadOnly`
 ```
 
 Words that depend on what the reader can do (SCR-18 to SCR-20). Each is an entry `{ fact, action?, otherwise? }` of a table in `src/lib/guidance.ts` (or beside its domain: `MEDIA_ERROR_GUIDANCE`, `contrastGuidance`): the fact is for every reader, the action only for a role that can take the step, and `otherwise` says who can, in the action's place, to a role that cannot. `<Guidance permission>` reads `useCan` (as an add or a change, or as `use="look"` for a step that only opens a page, which a read-only organisation may still do) and renders text only; `guidanceText(entry, mayAct)` is the same decision where a page has the flag already (`readOnly`, a prop). A sentence written as one branch of a test on `readOnly`, `mayAct`, `can.<key>` or `useCan(...)` (a string, or the text of a JSX element on either side of `?:`) is refused by lint (`NO_ROLE_TEXT` in `eslint.config.js`). The unit test of `guidance.test.ts` judges every entry by the Viewer walk's rules (`packages/domain/src/viewer-wording.ts`), and `src/viewerTexts.test.tsx` renders the empty and error states of the pages as the Viewer. `ReadOnlyNote` stays the one shape of a read-only line.
+
+A text about a change that nobody can make in try-out or locked ("An editor adds screens.") is a `GuidedByLicence`: it has `whileReadOnly` too, said after the fact to every role in the place of `action` and `otherwise`, for example "This organisation is read-only, so no screen can be added." Empty means the fact alone, or no line at all (`guidanceText` then gives null, so leave out the element that would hold it). The licence's state decides it (`useReadOnlyOrganisation`), never `useCan` being false, which it is for a Viewer of an active organisation too. `<Guidance>` reads the state itself; `guidanceText` does not compile for such an entry without it. An entry whose step stays allowed or whose sentence stays true (an installer's hint, revoking a link, the licence banner) has no `whileReadOnly`.
 
 ---
 

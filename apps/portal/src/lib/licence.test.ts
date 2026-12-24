@@ -28,6 +28,7 @@ import {
   licenceStateLine,
   nextLicenceStart,
   overScreenLimit,
+  pairAgainLimit,
   parkedCount,
   parkedFromLabel,
   parkedFromText,
@@ -217,6 +218,32 @@ describe('the screens in use', () => {
     ).toBe(false);
     // Locked: no licence counts, and the banner says so.
     expect(overScreenLimit(LOCKED_LICENCE)).toBe(false);
+  });
+});
+
+describe('pairing a player again after it was taken from its screen (Michael, 2026-12-24)', () => {
+  const using = (inUse: number) => ({
+    ...OVER_LIMIT_LICENCE,
+    screens: { limit: 20, inUse, drop: null },
+  });
+
+  it('is limited for one player exactly while the organisation is over its limit', () => {
+    for (const inUse of [0, 19, 20, 21, 37]) {
+      expect(pairAgainLimit(using(inUse), 1) !== null, String(inUse)).toBe(
+        overScreenLimit(using(inUse)),
+      );
+    }
+  });
+
+  it('is limited for several while the screens left use every licence', () => {
+    expect(pairAgainLimit(using(23), 3)).toMatch(/they can be paired again/);
+    expect(pairAgainLimit(using(22), 3)).toBeNull();
+  });
+
+  it('is limited whatever the numbers say while the organisation is read-only', () => {
+    for (const licence of [TRYOUT_LICENCE, LOCKED_LICENCE]) {
+      expect(pairAgainLimit(licence, 5)).toMatch(/^This organisation is read-only/);
+    }
   });
 });
 

@@ -1,8 +1,8 @@
 /**
  * Migration 0026: staff-approved licences (CMS-20, CMS-105; docs/licence-phase-1-build-spec.md
  * sections 3.5, 4.1 and 6.2). One tenant table, licence_grant, which only TINNOX's staff tool
- * writes, and sec.screens_in_use. No route or tool reads or writes them yet, so this file is
- * where the table's rules are held until the later slices of the phase.
+ * writes and the API reads, and sec.screens_in_use. This file holds the table's own rules,
+ * whatever the code that writes and reads it does.
  *
  * Builds a database at migration 0025 with the seeders of the migrate-forward chain (levels.ts,
  * atLevel): organisations with paired players and pairing sessions in every state. Then it
@@ -55,8 +55,8 @@ expectTypeOf<(typeof LICENCE_PLANS)[number]>().toEqualTypeOf<LicencePlan>();
 expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<Exclude<LicenceReason, 'trial'>>();
 const LICENCE_SCREENS_MAX = 10000;
 const LICENCE_TERM_MAX_DAYS = 3660;
-// The lengths --request-ref and --executed-by take (REFERENCE and STAFF_ID of
-// scripts/lib/provision.ts), restated: this package does not import the scripts.
+// The lengths --request-ref and --executed-by take (the staff tool's REFERENCE and STAFF_ID),
+// restated: this package does not import the scripts.
 const REQUEST_REF_MAX_LENGTH = 64;
 const STAFF_ID_MIN_LENGTH = 2;
 const STAFF_ID_MAX_LENGTH = 40;
@@ -154,7 +154,7 @@ function asApp<R extends pg.QueryResultRow = pg.QueryResultRow>(
 }
 
 /**
- * One statement as the staff tool will send it: as the migrator (the table's owner) inside an
+ * One statement as the staff tool sends it: as the migrator (the table's owner) inside an
  * organisation, in a transaction of its own.
  */
 async function asStaffIn<R extends pg.QueryResultRow = pg.QueryResultRow>(
@@ -191,7 +191,7 @@ interface Licence {
   orgId?: string | null;
 }
 
-/** The grant as the staff tool will write it: the database gives the id and created_at. */
+/** The grant as the staff tool writes it: the database gives the id and created_at. */
 function grant(org: Org, l: Licence = {}): Promise<pg.QueryResult<{ id: string }>> {
   return asStaffIn<{ id: string }>(
     org.orgId,
@@ -247,7 +247,7 @@ describe('migration 0026 on a database that already holds organisations, players
     expect(await asAdministrator('SELECT 1 FROM licence_grant')).toEqual([]);
   });
 
-  it('counts the players and the claims the levels before it left, organisation by organisation', async () => {
+  it('counts the live players, and none of the cancelled and lapsed claims, the levels before it left', async () => {
     const inUse = (org: string) =>
       withOrg(clients().pool, testOrgId(org), (tx) => screensInUse(tx, null));
     // 0004's first organisation has three displays, one with a paired player.
@@ -360,7 +360,7 @@ describe('what the runtime role can do with a licence', () => {
     id = await granted(a, { plan: 'essential', screens: 12, reason: 'pilot' });
   });
 
-  it('reads the eight columns of its own licences', async () => {
+  it('reads the nine columns of its own licences', async () => {
     const { rows } = await asApp<Record<string, unknown>>(
       a,
       `SELECT ${READABLE.join(', ')}, ends_at = starts_at + interval '1 year' AS a_year

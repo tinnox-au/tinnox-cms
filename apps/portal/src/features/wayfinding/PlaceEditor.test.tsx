@@ -97,11 +97,11 @@ async function open(on = true, licence = ACTIVE_LICENCE) {
     ],
     { initialEntries: [`/apps/wayfinding/${WID(101)}/places`] },
   );
-  const page = (wayfinding: boolean) => (
+  const page = (wayfinding: boolean, held = licence) => (
     <AuthenticatedProvider
       session={sessionFor('editor', {
         features: { webPages: false, wayfinding, directory: true },
-        licence,
+        licence: held,
       })}
     >
       <ToastProvider>
@@ -112,7 +112,10 @@ async function open(on = true, licence = ACTIVE_LICENCE) {
     </AuthenticatedProvider>
   );
   const screen = await render(page(on));
-  return Object.assign(screen, { switched: (to: boolean) => screen.rerender(page(to)) });
+  return Object.assign(screen, {
+    switched: (to: boolean) => screen.rerender(page(to)),
+    renewed: () => screen.rerender(page(on, ACTIVE_LICENCE)),
+  });
 }
 type Screen = Awaited<ReturnType<typeof open>>;
 
@@ -598,6 +601,41 @@ describe('two members at once', () => {
       versionsSeen: 3,
       place: { properties: { code: 'G9' } },
     });
+  });
+
+  it('keeps the version shown when the licence is renewed, so a change on an old one is refused', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open(true, LOCKED_LICENCE);
+    await choose(screen, /Visitor kiosk/);
+    const name = screen.getByTestId('place-name');
+    await expect.element(name).toHaveAttribute('readonly');
+
+    // Another member renamed the kiosk; a read of it answers only after the change here.
+    serve([
+      [THEIRS, yard({ kiosk: { name: 'Welcome point' } })],
+      [DRAFT, yard()],
+    ]);
+    let answer = (_list: readonly WayfindingVersionDto[]): void => undefined;
+    api.listWayfindingVersions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await screen.renewed();
+    await expect.element(name).not.toHaveAttribute('readonly');
+    await name.fill('Help desk');
+    answer([THEIRS, DRAFT]);
+    await new Promise((done) => setTimeout(done, 100));
+    await expect.element(screen.getByTestId('places-start-from')).toHaveValue(DRAFT.id);
+
+    api.listWayfindingVersions.mockReset().mockResolvedValue([THEIRS, DRAFT]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-put-on-newest')).toBeVisible();
+    expect(sent('kiosk').versionsSeen).toBe(1);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.element(screen.getByTestId('places-replaces')).toBeVisible();
   });
 
   it('reads the apps and links again with the version, and keeps the keyboard’s place', async () => {

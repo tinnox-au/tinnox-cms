@@ -1,9 +1,9 @@
 import { ConfirmDialog } from '../ui/index.ts';
 
 /**
- * "Leave without saving?", the question DraftLeaveGuard asks before a navigation leaves a page
- * whose drafts have unsaved changes or a save that has not answered (FCX-04). It says which,
- * since a save that is still on its way can still fail.
+ * "Leave without saving?", the question DraftLeaveGuard asks before a navigation or a sign-out
+ * leaves a page whose drafts have unsaved changes or a save that has not answered (FCX-04). It
+ * says which, since a save that is still on its way can still fail.
  */
 export function LeaveDialog({
   open,

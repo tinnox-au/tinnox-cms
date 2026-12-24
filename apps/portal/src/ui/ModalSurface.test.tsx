@@ -29,6 +29,35 @@ function Held({ busy }: { readonly busy: boolean }) {
   );
 }
 
+/** A control in the corner of the page, which the open modal does not cover. */
+function Opener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        style={{ position: 'fixed', top: 0, left: 0 }}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Open
+      </button>
+      <ModalSurface
+        open={open}
+        aria-label="Question"
+        onClose={() => {
+          onClose();
+          setOpen(false);
+        }}
+        data-testid="surface"
+      >
+        <button type="button">Inside</button>
+      </ModalSurface>
+    </>
+  );
+}
+
 const surface = () => {
   const dialog = document.querySelector('[data-testid="surface"]');
   if (!(dialog instanceof HTMLDialogElement)) throw new Error('no dialog');
@@ -51,6 +80,22 @@ function pressBackdrop(): void {
 afterEach(async () => {
   await cleanup();
   vi.resetAllMocks();
+});
+
+describe('ModalSurface opened by a double click', () => {
+  it('stays open: the second press lands on its backdrop, and is not a press to close it', async () => {
+    const screen = await render(<Opener />);
+    await screen.getByRole('button', { name: 'Open' }).dblClick();
+    // requestClose runs synchronously in the click's handler, so the result is already in.
+    expect(onClose).not.toHaveBeenCalled();
+    expect(surface().open).toBe(true);
+
+    pressBackdrop();
+    await vi.waitFor(() => {
+      expect(surface().open).toBe(false);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ModalSurface held for a save (step 41a)', () => {

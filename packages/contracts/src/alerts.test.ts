@@ -81,6 +81,9 @@ describe('alert recipients', () => {
       'a[b]@corp.com',
       'a\\b@corp.com',
       'a b@corp.com',
+      'a$b@corp.com',
+      'a`b@corp.com',
+      'a&b@corp.com',
     ])
       expect(AlertRecipientCreateSchema.safeParse({ email: bad }).success, bad).toBe(false);
     expect(AlertRecipientCreateSchema.safeParse({ email: 'ops+tv@corp.com' }).success).toBe(true);

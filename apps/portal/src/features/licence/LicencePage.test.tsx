@@ -97,7 +97,9 @@ describe('the Licence page (licence spec section 7)', () => {
     ]);
     await expect
       .element(screen.getByTestId('licence-days-note'))
-      .toMatchTextContent(/^Days are in Sydney time/);
+      .toHaveTextContent(
+        'Days are in Sydney time, as on the paperwork. The last day counts in full, unless TINNOX ended the licence part-way through that day.',
+      );
   });
 
   it('names a trial: the pill, the state line and the Kind column', async () => {

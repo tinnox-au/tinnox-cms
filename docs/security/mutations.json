@@ -5331,12 +5331,17 @@
     },
     {
       "id": "claim-counts-the-claimed-screen",
-      "change": "The pairing claim counts the screen being claimed among the screens in use, so a new player for a broken one on a screen at the limit is refused instead of being free",
+      "change": "The pairing claim counts the screen being claimed among the screens in use and no longer asks whether it already uses a licence, so a new player for a broken one on a screen at the limit is refused instead of being free",
       "edits": [
         {
           "file": "apps/api/src/licence.ts",
           "find": "    count: (tx) => screensInUse(tx, displayId),",
           "replace": "    count: (tx) => screensInUse(tx, null),"
+        },
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    addsNothing: async (tx) => (await displaysInUse(tx)).includes(displayId),\n",
+          "replace": ""
         }
       ],
       "tests": [
@@ -5345,8 +5350,8 @@
           "title": "[B26.2] lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "1b21f6067dbdd324c17abf8842a24c001431ada5c47821e4d67ae0c18b8991f3"
+      "failedOn": "2026-12-24",
+      "digest": "477ecdb0b00a08a9d8a85ff0ad1aef94d0e792801f4a89aa8ccbb51d6333c0ca"
     },
     {
       "id": "claim-without-the-screen-licence-lock",
@@ -5594,8 +5599,8 @@
           "title": "[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "4dbe264670bd7f47f0eb05c7eeb28a809a774bb2f0d521c85e9a94bc2bb3b1e3"
+      "failedOn": "2026-12-24",
+      "digest": "6dfb30788e1a6cdd7e83b4338567767e8f440ac874fbe5682051ceb98217d7f4"
     },
     {
       "id": "trial-granted-outside-try-out",
@@ -6224,8 +6229,8 @@
           "title": "[B27.8] takes the visitor’s address, the headers and a signature out of every line"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "19ef5a5da38a06358d45d40a3535e38263e74e0636e09a95a11a6b73da7f4d8d"
+      "failedOn": "2026-12-24",
+      "digest": "dc669d8ff2374b76e5eb9299b12b99f3c626c5ff148834d4eddb8f730cc934d2"
     },
     {
       "id": "map-row-guard-off",

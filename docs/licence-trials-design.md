@@ -50,7 +50,7 @@ So a trial is something new beside the try-out, not a change to it: a fixed numb
 | The state rule | Unchanged | Unchanged | Changed: the rule the e-mail phase's dates are worked out from |
 | At the end | Locked | Locked | Locked |
 
-**Recommended: (b). APPROVED by Michael, 2026-12-18 ("Approve (b) and all").** It gives Michael's "7d 30d trial function": the customer reads "trial", the database holds the caps and the one-trial rule, and staff have a short command. It leaves the state function's rules as phase 1 built them, which the e-mail phase's dates rely on. With the default of section 3.6 (a licence bought during a trial starts the day after it), the only case (c) adds is the one where staff choose to start a licence early, and then the tool tells them to end the trial with `licence-end --now`.
+**Recommended: (b). APPROVED by Michael, 2026-12-18 ("Approve (b) and all").** It gives Michael's "7d 30d trial function": the customer reads "trial", the database holds the caps and the one-trial rule, and staff have a short command. It leaves the state function's rules as phase 1 built them, which the e-mail phase's dates rely on. With the default of section 3.6 (a licence bought during a trial starts the day after it), the only case (c) adds is the one where staff choose to start a licence early, and then the tool prints the command that ends the trial (section 3.6).
 
 **Until (b) is built, use (a).** Nothing stops staff from giving a 30-day `pilot` licence today; its only faults are the words and the missing caps.
 
@@ -119,7 +119,7 @@ Going back to try-out would let a customer get five screens of free signage for 
 
 - The database holds "one per organisation" with a unique index. The staff tool holds "only in try-out" and says why when it refuses.
 - A trial for an organisation whose licence has ended (to win a customer back) is a normal licence with the reason `pilot` or `staff_exception`.
-- An organisation in try-out with a licence that starts later may have a trial until that licence starts. This is useful: "the contract starts on 1 February, set up the screens now".
+- An organisation in try-out with a licence that starts later may have a trial meanwhile. This is useful: "the contract starts on 1 February, set up the screens now". The trial counts to its own last day, so when the licence starts before that, the two add up; `licence-end --until <the day before the licence's first day>` on the trial prevents it.
 
 **Voiding (shared decision 2, DECIDED by Michael, 2026-12-18 ("Approve all"): "only a licence that was never used may be voided; after first use, staff end it with `--now`").** Today `licence-end --void` accepts any licence that is not void yet, started or not (`plannedEnd`, `scripts/lib/provision.ts`). Voiding a trial that was used would free its one-trial slot and return the organisation to try-out, where screens are never held. The decision closes that for every licence.
 
@@ -137,7 +137,7 @@ Going back to try-out would let a customer get five screens of free signage for 
 - `licence-grant` without `--from`, while a trial counts, starts the licence at the first instant after the trial ends and says so. The customer keeps the rest of the trial, and the cover runs on without a break, so the organisation never locks in between.
 - `--from <date>` overrides it, today included.
 - The Stripe design's offers follow the same default under the same decision: `licence-offer` for an organisation with a running trial sets the offer's first day (`not_before`) to the day after the trial, unless staff give one. That is the Stripe design's command, so it is a change for that design (section 8).
-- **With (b), an earlier first day means the two add up** until the trial ends: a 3-screen trial and a 2-screen licence give 5 screens until the trial's last day, then 2. The tool says so and prints the command that ends the trial now (`licence-end --now`, which writes its own audit row).
+- **With (b), an earlier first day means the two add up** until the trial ends: a 3-screen trial and a 2-screen licence give 5 screens until the trial's last day, then 2. The tool says so and prints the command that ends the trial (`licence-end`, which writes its own audit row): with `--now` when the licence starts today, and with `--until <the day before the licence's first day>` when it starts later. A warning comes first when the licence ends before the trial does and no other licence counts then (decided by Michael, 2026-12-24; before, always `--now`).
 - **With (c), an earlier first day stops the trial** the moment the licence starts, with no further command.
 
 ### 3.7 What the customer sees
@@ -250,7 +250,7 @@ Either way, the read-only gate, the claim's limit and the upload, publish and pu
 - Parsing: `--trial` takes `7` or `30`, and refuses `--until`, `--from` and `--reason` beside it; `--reason trial` without `--trial` is refused; `--screens` above 5 is refused for a trial.
 - The trial's period: starts at the database's now; ends at `endOfSydneyDay` of the day that is 7 or 30 days after the Sydney day of the start (`packages/domain/src/licence.ts:221`).
 - Before the insert, inside the organisation: refuse unless the state is try-out, and refuse when a trial that is not void exists. The unique index is the backstop against two runs at once; a conflict there is reported as "already has a trial", not as a fault.
-- A licence granted without `--from` while a trial counts starts at the trial's end (3.6). With (b) and an earlier `--from`, the report says the two add up until the trial's last day and prints the `licence-end --now` command for the trial.
+- A licence granted without `--from` while a trial counts starts at the trial's end (3.6). With (b) and an earlier `--from`, the report says the two add up until the earlier of their last days and prints the command that ends the trial: with `--now` when the licence starts today, and with `--until <the day before the licence's first day>` when it starts later.
 - `licence-end --until` on a trial: refused when the new last day is more than 30 days after the trial's first day.
 - `licence-end --void`: refused for a licence that has started (shared decision 2, decided), unless an earlier slice has built it.
 - The forward warning of section 3.8.

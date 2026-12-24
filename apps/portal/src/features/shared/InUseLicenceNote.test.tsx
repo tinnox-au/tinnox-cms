@@ -3,7 +3,8 @@
  * 2026-12-17: "Explain it in the portal"), in the delete dialogs that InUseList.test.tsx does not
  * cover: a web page, one file and several from the library, a file from its own page, and several
  * playlists. The note sits inside the refusal's alert, so it is announced with it; it is shown only
- * for an in-use refusal, and only while the organisation is not active.
+ * for an in-use refusal, and only while the organisation is not active. One playlist a screen uses
+ * has the note before the request too, where an active organisation reads what to do first.
  */
 import type { LicenceSummary, MediaDto, PlaylistSummaryDto } from '@tinnox/contracts';
 import { useState, type ReactNode } from 'react';
@@ -220,4 +221,54 @@ describe('the in-use note of a read-only organisation, in every other delete (li
       expect(screen.getByTestId('in-use-licence-note').query()).toBeNull();
     },
   );
+});
+
+describe('deleting one playlist that a screen has assigned, before the request', () => {
+  const FACT = 'A playlist cannot be deleted while a screen has it assigned.';
+  const ASSIGNED = { ...playlist(8), assignedDisplayCount: 1 };
+
+  async function warning(screen: Awaited<ReturnType<typeof frame>>) {
+    const fact = screen.getByText(/^A playlist cannot be deleted while/);
+    await expect.element(fact).toBeVisible();
+    return fact.element().closest('.tx-banner')?.textContent;
+  }
+
+  it.each([
+    ['in a try-out', TRYOUT_LICENCE, NOTE_TRYOUT],
+    ['when locked', LOCKED_LICENCE, NOTE_LOCKED],
+    ['locked after a trial', TRIAL_ENDED_LICENCE, NOTE_TRYOUT],
+  ])('says %s what can be deleted, not to assign other content', async (_state, licence, words) => {
+    const screen = await frame(
+      licence,
+      <DeletePlaylistsDialog targets={[ASSIGNED]} onClose={close} onDeleted={close} />,
+    );
+    expect(await warning(screen)).toBe(`Assigned to 1 screen${FACT}${words}`);
+  });
+
+  it('says to assign other content first while the organisation is active', async () => {
+    const screen = await frame(
+      ACTIVE_LICENCE,
+      <DeletePlaylistsDialog targets={[ASSIGNED]} onClose={close} onDeleted={close} />,
+    );
+    expect(await warning(screen)).toBe(
+      `Assigned to 1 screen${FACT} Assign other content there first, or this delete will be refused.`,
+    );
+  });
+
+  it('says of several, in every state, which of them will be refused', async () => {
+    for (const licence of [ACTIVE_LICENCE, LOCKED_LICENCE]) {
+      const screen = await frame(
+        licence,
+        <DeletePlaylistsDialog
+          targets={[ASSIGNED, playlist(9)]}
+          onClose={close}
+          onDeleted={close}
+        />,
+      );
+      expect(await warning(screen)).toBe(
+        `1 of these is assigned to screens${FACT} Those will be refused and stay as they are; the others will be deleted.`,
+      );
+      await screen.unmount();
+    }
+  });
 });

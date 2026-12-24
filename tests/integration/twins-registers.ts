@@ -54,6 +54,12 @@ export const TWIN_ALLOW_LIST = {
     reason:
       'The contract refuses C0 and C1 control characters and the text-direction marks in every label an Owner or TINNOX staff read (SINGLE_LINE, NO_DIRECTION_CONTROLS); the address checks of the database name only whitespace. NUL never reaches a CHECK: PostgreSQL text cannot hold it (22021).',
   },
+  'characters a command line would run': {
+    kind: 'database looser on character class',
+    pairs: ['invite address', 'alert address'],
+    reason:
+      'The contract refuses COMMAND_CHARACTERS (packages/contracts/src/members.ts) in an address since 24 December 2026, because TINNOX staff copy addresses into commands; the address checks of the database do not name them (alert_recipient_email_shape names < > ( ) \\ ; and the double quote). Addresses stored before stay, and `provision-member pending` shows these characters as "?".',
+  },
   'zone count below two': {
     kind: 'cross-row',
     pairs: ['layout zones'],

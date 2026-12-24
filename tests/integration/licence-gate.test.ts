@@ -4,10 +4,10 @@
  * that is not active may look at everything and remove things, but not add or change: every
  * `active` write answers 409 licence_required with the state's sentence, decided before any
  * lookup and with no audit row; every `always` write still works; every read answers as an active
- * organisation's; the five `route` writes are left to their routes, which slices S7 and S8 give
- * their own refusal with an audit row (each is here; the claim's screen limit is
- * licence-claim.test.ts, and the rest of upload, publish and push licence-content.test.ts; the
- * wayfinding publish is the fifth).
+ * organisation's; the `route` writes are left to their routes. Five of them refuse with an audit
+ * row of their own (each is here; the claim's screen limit is licence-claim.test.ts, and the rest
+ * of upload, publish and push licence-content.test.ts); the sixth, sending an emergency message,
+ * is with the writes that still work.
  * Inside the write, the role is checked before the licence.
  *
  * The answers come from the oracle of routes.ts (`licenceRule`, written from the spec), not from
@@ -406,7 +406,7 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
   ],
 ];
 
-/** The five writes left to their routes. */
+/** The `route` writes that refuse an organisation that is not active. */
 const ROUTE = [
   'POST /api/displays/:id/claim',
   'POST /api/media',

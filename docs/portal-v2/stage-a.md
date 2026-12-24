@@ -111,7 +111,7 @@ Two columns. Left: preview (image, or video with controls), then facts (kind, di
 - **Sequence** card: a horizontal filmstrip of tiles in play order. Each tile: thumbnail, name, position number, a duration stepper in seconds for images, the fixed length for videos, a fit menu (Screen default, Contain, Cover), move earlier, move later and remove buttons, all keyboard operable. Tiles reorder by drag and drop with the HTML drag-and-drop API, with the buttons as the accessible equivalent. Card header shows "N items" and "Loop length m:ss". An empty strip shows a drop target that says to add items from the library below.
 - **Library** card under it: search, kind chips (All, Images, Videos), folder and tag filters, a grid of ready media. Clicking a card, pressing Enter on it, or dragging it to the strip appends it. Images use their default duration, or 10 s.
 - **Push** card: lists the screens that have this playlist assigned with their push state, an "Assign to screens" button (as built: it opens the multi-screen picker, see section 8), and "Push now" (pushes this playlist's screens through `POST /api/push`). Push is disabled while there are unsaved changes. Server refusals are shown in full, as M0 does.
-- Leaving with unsaved changes asks for confirmation (the M0 blocker stays).
+- Leaving with unsaved changes asks for confirmation (the M0 blocker stays). Since 2026-12-24 "Sign out" asks too, before it signs out.
 
 ### 3.6 Screens
 

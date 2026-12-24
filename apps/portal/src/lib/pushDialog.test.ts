@@ -872,7 +872,7 @@ describe('words', () => {
     expect(nothingWaitingNotice([row(4, 'blocked'), row(6, 'blocked')])?.text).toContain(
       '2 screens are blocked',
     );
-    // A parked screen is not told to fix content that is fine (parked screens, section 3.9).
+    // A parked screen is not told to fix its content, which would not unpark it (section 3.9).
     const parked = (n: number): PushPlanRow => ({ ...row(n, 'blocked'), issues: [PARKED_ISSUE] });
     expect(nothingWaitingNotice([row(3, 'up_to_date'), parked(6)])).toEqual({
       tone: 'warn',
