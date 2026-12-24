@@ -34,7 +34,7 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 | | For |
 | --- | --- |
 | The Pi 5, its power supply, a 64 GB card or larger | Both |
-| The touch panel, of 1920 × 1080 pixels or more (at 1280 × 720 in landscape, 26.4 to 28.0 inches takes no touch), its HDMI and USB cables. Any other touch panels, monitors and televisions at hand, for the sizes | Both |
+| The touch panel, of 1920 × 1080 pixels or more (at 1280 × 720 in landscape, 26.4 to 28.0 inches takes no touch), its HDMI and USB cables. The smallest supported 16:9 panel is 15.6 inches upright and 21.5 inches in landscape. A 15.6 inch panel in landscape does for sitting A only: by the player's own rule the map takes no touch on it. Any other touch panels, monitors and televisions at hand, for the sizes | Both |
 | The Mac with this repository and Docker, on the same network as the Pi | Both |
 | A tape measure, a phone camera | Both |
 | A glove, a pen, a cloth, some water | A |
@@ -241,7 +241,7 @@ The screen shows the kiosk's map. Do each line, then look at the screen **and** 
 | 17 | End the page's process with the third command. Touch everything on the crash page, and hold a finger on it | A reload of the player at most. It comes back by itself in about a minute | Write down how long |
 | 18 | Whenever any line opens another page | | Its address, and what a touch can do there |
 | 19 | Open the escape test page (1.3). Touch each of its things | Find out what Chromium does: a new tab, a window, a keyboard, a dialog, a bar | None of this can be reached from the player's page. It shows what a mistake in the page would cost |
-| 20 | Start from a fresh boot, with nothing over the page. Do **not** touch the glass. Read what the page reports (below) for five minutes. Then touch once and read again. Then open the escape test page over it, leave it for **at least 30 seconds**, and read again. Do the same for each other thing of line 19 that covers the page | Uncovered: visible and focused say "in front", and stay so. Covered: at least one of them changes | A cover shorter than 30 seconds can fall between two reports. **Write down whether "focused" changes at the first touch after the boot, with nothing over the page.** If it does, the log shows when somebody first touched the screen; that must be settled before a pilot. The answers decide whether the restart of a covered page can be built (step 4.6). A signal that flickers cannot be used |
+| 20 | Start from a fresh boot, with nothing over the page. Do **not** touch the glass. Read what the page reports (below) for five minutes. Then touch once and read again. Then open the escape test page over it, leave it for **at least 30 seconds**, and read again. Do the same for each other thing of line 19 that covers the page | Uncovered: visible and focused say "in front", and stay so. Covered: at least one of them changes | A cover shorter than 30 seconds can fall between two reports. **Write down whether "focused" changes at the first touch after the boot, with nothing over the page.** If it does, the log shows when somebody first touched the screen. "Focused" comes out of the report and the log before the pilot, whatever this shows (the plan's record 14.38, risk 13); the reading tells whether the trace is real on a device. The restart of a covered page is built and switched off. The answers decide whether it can be switched on (step 4.6), and with "focused" gone only "visible" can be its signal. A signal that flickers cannot be used |
 | 39 | Touch the escape page's text field | No keyboard appears | |
 
 Line 16, first command: **[not run]**
@@ -423,7 +423,7 @@ Mounting (line 35): lower edge \_\_\_\_ mm · keyboard \_\_\_\_ mm · list \_\_\
 | Touches reach the page; keys on the touch node | P1 | Yes; none | The panel is shut off |  |
 | What the browser reports of a touch | P2 | Above zero; `touch` | Zero, or `mouse` |  |
 | Which gestures Chromium takes | 3.4, 4.1 | Flags and policy hold it | "Nothing closed it" |  |
-| Visible or focused changes when covered | 20 | One of them does | Neither does, or it flickers |  |
+| "Visible" changes when covered ("focused" comes out before the pilot; write down both) | 20 | It does | It does not, or it flickers |  |
 | Chromium obeys the policy | 4.2, the last command | Yes | The page opens |  |
 | The panel's size is true | P5 | Not relied on | |  |
 | The furthest scan | 36 | 0.6 m with a 60 mm code | Under 0.6 m |  |
