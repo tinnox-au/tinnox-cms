@@ -796,6 +796,7 @@ from: CMS-112
 - 24 Dec: PR 319 merged, and with it 307, 309, 310, 312, 314 and 316. Left: 313 kiosk, then the work that waits for 297 and 301
 - 24 Dec: PR 321 merged, with the kiosk (313), and PR 320, the app form's discard question. The first round of the review is all in; the rest waits for 297 and 301
 - 24 Dec: PR 324 ("Wayfinding" for "Maps") and PR 325 (322 and 323: Undo after a failed reload, touch in a later zone's first turn) are merged. The rest waits for 297 and 301
+- 24 Dec: PR 330 merged: two landmarks equally far from a turn are a tie. For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
 
 ### CMS-157
 
