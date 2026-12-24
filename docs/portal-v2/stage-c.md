@@ -1356,7 +1356,7 @@ Rules for every editor below:
 - **No path saves:** every submit handler starts `if (readOnly || saving) return;` after `event.preventDefault()`; every explicit Enter-to-save handler returns early when read-only (`MediaDetailForm.tsx:111` `submitOnEnter`, wired at `:202`). Implicit submission (Enter in a single text field) therefore does nothing.
 - No `actions` and no `status` passed to `shell/EditorPage.tsx` (`:47-53`, both optional): no save bar, no "Unsaved changes". `useLeaveGuard(dirty && !readOnly, …)`.
 - Delete menus, add, move and remove buttons, drag handles and drop zones hidden.
-- One line, `features/shared/ReadOnlyNote.tsx` (new): `({ children }) => <Banner tone="info">{children}</Banner>`, first in the page body. Imported by its file path, not through `features/shared/index.ts` (no package owns the barrel).
+- One line, `features/shared/ReadOnlyNote.tsx` (new): `({ children }) => <Banner tone="info">{children}</Banner>`, first in the page body. Imported by its file path, not through `features/shared/index.ts` (no package owns the barrel). Since 2026-12-23 the note texts below show in an active organisation only: in try-out or locked the note says "This organisation is read-only, so nothing here can be edited." in every place, for every role, because the licence is then the reason, not the role (Michael, 2026-12-23: "Take all five").
 - `ui/Segmented.tsx` gains a group `disabled?: boolean` prop (`:16-27`).
 
 | Editor | Files | Key | Note text | Also |
