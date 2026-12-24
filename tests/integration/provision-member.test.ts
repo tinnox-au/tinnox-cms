@@ -2362,33 +2362,40 @@ describe('provision-member licences', () => {
     const [now] = (await licences(org.orgId)).filter((row) => row.request_ref === 'REQ-TL3');
     expect(now?.starts_at).toEqual(new Date(startOfSydneyDay(sydneyDay(0))));
     expect(early.lines).toContain(
-      `The licence and trial ${trial.licenceNumber ?? ''} add up from ${sydneyDay(0)} until the trial's last day, ${sydneyDay(7)} (Sydney): this licence's 1 screen and the trial's 3. To end the trial now:`,
+      `The licence and trial ${trial.licenceNumber ?? ''} add up from ${sydneyDay(0)} until the trial's last day, ${sydneyDay(7)} (Sydney): this licence's 1 screen and the trial's 3. To end the trial now, run this the way you ran this command:`,
     );
     expect(early.lines).toContain(
-      `  npm run provision -- licence-end --org ${org.orgId} --org-name '${name}' --licence ${trial.licenceNumber ?? ''} --now --request-ref <ref> --executed-by <staff>`,
+      `  licence-end --org ${org.orgId} --org-name '${name}' --licence ${trial.licenceNumber ?? ''} --now --request-ref <ref> --executed-by <staff>`,
     );
     expect(early.lines.some((line) => line.startsWith('State: active, limit 4 screens'))).toBe(
       true,
     );
   });
 
-  it('warns that ending the trial locks the organisation until the licence starts, unless another licence counts until then', async () => {
-    const { org, name } = await newOrg('Trial then two licences');
-    await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TG1'));
-    const gap = async (day: number, requestRef: string) =>
-      (
-        await licenceGrant(pool, directory(), {
-          ...licenceArgs(org, name),
-          from: sydneyDay(day),
-          requestRef,
-        })
-      ).lines.filter((line) => line.startsWith('Ending the trial now'));
-    expect(await gap(5, 'REQ-TG2')).toEqual([
-      `Ending the trial now leaves the organisation locked until the licence's first day, ${sydneyDay(5)} (Sydney).`,
+  it('offers the end of the trial on the day before a licence that starts later, and licence-end leaves no time without one', async () => {
+    const { org, name } = await newOrg('Trial then a later licence');
+    const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TG1'));
+    const later = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 2,
+      from: sydneyDay(5),
+      requestRef: 'REQ-TG2',
+    });
+    expect(later.lines.slice(1, 3)).toEqual([
+      `The licence and trial ${trial.licenceNumber ?? ''} add up from ${sydneyDay(5)} until the trial's last day, ${sydneyDay(7)} (Sydney): this licence's 2 screens and the trial's 3. To end the trial the day before the licence starts, run this the way you ran this command:`,
+      `  licence-end --org ${org.orgId} --org-name '${name}' --licence ${trial.licenceNumber ?? ''} --until ${sydneyDay(4)} --request-ref <ref> --executed-by <staff>`,
     ]);
-    expect(await gap(0, 'REQ-TG3')).toEqual([]);
-    // The licence from today counts now: ending the trial locks nothing.
-    expect(await gap(4, 'REQ-TG4')).toEqual([]);
+    await licenceEnd(pool, directory(), {
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber: trial.licenceNumber ?? '',
+      end: { how: 'until', until: sydneyDay(4) },
+      requestRef: 'REQ-TG3',
+      executedBy: STAFF,
+    });
+    const rows = await licences(org.orgId);
+    const at = (ref: string) => rows.find((row) => row.request_ref === ref);
+    expect(at('REQ-TG1')?.ends_at).toEqual(at('REQ-TG2')?.starts_at);
   });
 
   it('two runs at once of one trial under one request reference: one writes it, the other answers already written', async () => {

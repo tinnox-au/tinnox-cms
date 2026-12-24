@@ -5,7 +5,7 @@ import { withOrg, testOrgId, type Pool } from '@tinnox/db/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { keycloakDirectory } from './idp.ts';
 import { LICENCE_NUMBER_PATTERN, LicenceGrantAuditDetailSchema } from '@tinnox/contracts';
-import { endOfSydneyDay, startOfSydneyDay } from '@tinnox/domain';
+import { endOfSydneyDay, startOfSydneyDay, type LicenceGrant } from '@tinnox/domain';
 import {
   LICENCE_TERM_MAX_MS,
   OUTCOME_UNKNOWN,
@@ -1012,9 +1012,9 @@ describe('a licence granted while a trial counts (docs/licence-trials-design.md 
     const period = licencePeriod({ from: '2027-01-15', until: '2028-01-14' }, NOW + HOUR, running);
     expect(period.startsAt).toBe(startOfSydneyDay('2027-01-15'));
     expect(trialNotes({ ...period, screens: 2 }, running, org, NOW + HOUR)).toEqual([
-      "The licence and trial TNX-TR1A-0001 add up from 2027-01-15 until the trial's last day, 2027-01-22 (Sydney): this licence's 2 screens and the trial's 3. To end the trial now:",
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-15 until the trial's last day, 2027-01-22 (Sydney): this licence's 2 screens and the trial's 3. To end the trial now, run this the way you ran this command:",
       // The name is one word of the command line, whatever it holds.
-      `  npm run provision -- licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --now --request-ref <ref> --executed-by <staff>`,
+      `  licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --now --request-ref <ref> --executed-by <staff>`,
     ]);
     // A first day after the trial's last adds nothing up; no trial, nothing to say.
     const later = licencePeriod({ from: '2027-02-01', until: '2028-01-14' }, NOW + HOUR, running);
@@ -1022,13 +1022,44 @@ describe('a licence granted while a trial counts (docs/licence-trials-design.md 
     expect(trialNotes({ ...period, screens: 2 }, undefined, org, NOW + HOUR)).toEqual([]);
   });
 
-  it('names the earlier last day when the licence ends first, and warns of the gap when it starts on a later day of the trial', () => {
-    const short = licencePeriod({ from: '2027-01-18', until: '2027-01-20' }, NOW + HOUR, running);
-    expect(trialNotes({ ...short, screens: 2 }, running, org, NOW + HOUR)).toEqual([
-      "The licence and trial TNX-TR1A-0001 add up from 2027-01-18 until the licence's last day, 2027-01-20 (Sydney): this licence's 2 screens and the trial's 3. To end the trial now:",
-      `  npm run provision -- licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --now --request-ref <ref> --executed-by <staff>`,
-      "Ending the trial now leaves the organisation locked until the licence's first day, 2027-01-18 (Sydney).",
+  it('offers the end of the trial on the day before the licence starts, when that is a later day: never a day with no licence', () => {
+    const later = licencePeriod({ from: '2027-01-18', until: '2028-01-14' }, NOW + HOUR, running);
+    expect(trialNotes({ ...later, screens: 2 }, running, org, NOW + HOUR)).toEqual([
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-18 until the trial's last day, 2027-01-22 (Sydney): this licence's 2 screens and the trial's 3. To end the trial the day before the licence starts, run this the way you ran this command:",
+      `  licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --until 2027-01-17 --request-ref <ref> --executed-by <staff>`,
     ]);
+    // The end it names is the licence's own start, and licence-end takes it.
+    const trial = { ...trialPeriod(7, NOW), trial: true };
+    expect(plannedEnd(trial, { how: 'until', until: '2027-01-17' }, NOW + HOUR)).toEqual({
+      change: true,
+      endsAt: later.startsAt,
+    });
+  });
+
+  it('warns before either command when the licence ends before the trial and no other licence counts then', () => {
+    const notes = (from: string, others: readonly LicenceGrant[] = []): string[] => {
+      const short = licencePeriod({ from, until: '2027-01-20' }, NOW + HOUR, running);
+      return trialNotes({ ...short, screens: 2 }, { ...running, others }, org, NOW + HOUR);
+    };
+    const warning =
+      "Ending the trial early leaves the organisation locked after the licence's last day, 2027-01-20 (Sydney): the trial would have run until 2027-01-22.";
+    expect(notes('2027-01-18')).toEqual([
+      warning,
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-18 until the licence's last day, 2027-01-20 (Sydney): this licence's 2 screens and the trial's 3. To end the trial the day before the licence starts, run this the way you ran this command:",
+      expect.stringContaining(' --until 2027-01-17 '),
+    ]);
+    expect(notes('2027-01-15')).toEqual([
+      warning,
+      expect.stringContaining('To end the trial now, run this the way you ran this command:'),
+      expect.stringContaining(' --now '),
+    ]);
+    const other = (from: string, until: string): LicenceGrant[] => [
+      { screens: 1, ...licencePeriodUnjudged({ from, until }), trial: false },
+    ];
+    expect(notes('2027-01-18', other('2027-01-21', '2027-12-31'))).toHaveLength(2);
+    // One that has ended by then, or starts only after a day with none, keeps nothing open.
+    expect(notes('2027-01-18', other('2027-01-15', '2027-01-20'))[0]).toBe(warning);
+    expect(notes('2027-01-18', other('2027-01-22', '2027-12-31'))[0]).toBe(warning);
   });
 
   it("cleans control and text-direction characters from the organisation's name in the command to copy", () => {
@@ -1037,27 +1068,6 @@ describe('a licence granted while a trial counts (docs/licence-trials-design.md 
     expect(trialNotes({ ...period, screens: 2 }, running, named, NOW + HOUR)[1]).toContain(
       "--org-name 'A?[2J?B' --licence",
     );
-  });
-
-  it('says nothing of a lock when other licences count from now until this one starts, and only then', () => {
-    const topUp = licencePeriod({ from: '2027-01-20', until: '2028-01-14' }, NOW + HOUR, running);
-    const locks = (startsAt: number, endsAt: number): boolean =>
-      trialNotes(
-        { ...topUp, screens: 5 },
-        { ...running, others: [{ screens: 2, startsAt, endsAt, trial: false }] },
-        org,
-        NOW + HOUR,
-      ).some((line) => line.includes('locked until'));
-    const yearEnd = endOfSydneyDay('2027-12-31');
-    expect(locks(startOfSydneyDay('2027-01-15'), yearEnd)).toBe(false);
-    expect(locks(startOfSydneyDay('2027-01-15'), topUp.startsAt)).toBe(false);
-    // One that starts later than now, or ends before this one starts, leaves days with no licence.
-    expect(locks(startOfSydneyDay('2027-01-18'), yearEnd)).toBe(true);
-    expect(locks(startOfSydneyDay('2027-01-15'), endOfSydneyDay('2027-01-16'))).toBe(true);
-    // One that starts with this licence, has ended or is void covers no moment before it.
-    expect(locks(topUp.startsAt, yearEnd)).toBe(true);
-    expect(locks(NOW - HOUR, NOW)).toBe(true);
-    expect(locks(startOfSydneyDay('2027-01-18'), startOfSydneyDay('2027-01-18'))).toBe(true);
   });
 
   it("judges the moved start by the licence's own refusals", () => {

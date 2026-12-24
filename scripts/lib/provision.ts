@@ -1187,18 +1187,50 @@ function describeLicence(row: LicenceRow): string {
 /** `value` as one word of a POSIX shell command line. */
 const shellWord = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
 
+type Organisation = { readonly id: string; readonly name: string };
+
+/**
+ * How to end the trial `running`, which `licence` runs into: the day before the licence starts, or
+ * now when it counts already, so no day before the licence is left without one. When the licence
+ * ends before the trial and no other counts then, a warning comes first. `lead` begins the line
+ * above the command. The command has no `npm run`: on AWS staff start it another way.
+ */
+function endOfTrial(
+  licence: LicencePeriod,
+  running: RunningTrial,
+  org: Organisation,
+  now: number,
+  lead = '',
+): string[] {
+  const [when, end] =
+    licence.startsAt > now
+      ? ['the day before the licence starts', `--until ${lastSydneyDayOf(licence.startsAt)}`]
+      : ['now', '--now'];
+  const locks =
+    licence.endsAt < running.endsAt &&
+    !running.others.some((other) => counts(other, licence.endsAt));
+  return [
+    ...(locks
+      ? [
+          `Ending the trial early leaves the organisation locked after the licence's last day, ${lastSydneyDayOf(licence.endsAt)} (Sydney): the trial would have run until ${lastSydneyDayOf(running.endsAt)}.`,
+        ]
+      : []),
+    `${lead}To end the trial ${when}, run this the way you ran this command:`,
+    `  licence-end --org ${org.id} --org-name ${shellWord(printable(org.name))} --licence ${running.licenceNumber} ${end} --request-ref <ref> --executed-by <staff>`,
+  ];
+}
+
 /**
  * What licence-grant says of a licence written while the trial `running` counts
  * (docs/licence-trials-design.md section 3.6): that it starts when the trial ends, with its first
  * day, or, when it starts earlier, that the two add up until the earlier of their last days, with
- * the command that ends the trial now, and, when the other licences do not cover the time from
- * `now` until the licence starts, that ending the trial now leaves the organisation locked until
- * then. Nothing when no trial counts or the licence starts later.
+ * the command that ends the trial (endOfTrial). Nothing when no trial counts or the licence starts
+ * later.
  */
 export function trialNotes(
   licence: Pick<NewLicence, 'startsAt' | 'endsAt' | 'screens'>,
   running: RunningTrial | undefined,
-  org: { readonly id: string; readonly name: string },
+  org: Organisation,
   now: number,
 ): string[] {
   if (running === undefined || licence.startsAt > running.endsAt) return [];
@@ -1212,18 +1244,13 @@ export function trialNotes(
     licence.endsAt < running.endsAt
       ? `the licence's last day, ${lastSydneyDayOf(licence.endsAt)}`
       : `the trial's last day, ${last}`;
-  const covered = licenceStateOf(running.others, now).activeUntil ?? now;
-  const gap =
-    covered < licence.startsAt
-      ? [
-          `Ending the trial now leaves the organisation locked until the licence's first day, ${sydneyDateOf(licence.startsAt)} (Sydney).`,
-        ]
-      : [];
-  return [
-    `The licence and trial ${running.licenceNumber} add up from ${sydneyDateOf(licence.startsAt)} until ${until} (Sydney): this licence's ${plural(licence.screens, 'screen')} and the trial's ${String(running.screens)}. To end the trial now:`,
-    `  npm run provision -- licence-end --org ${org.id} --org-name ${shellWord(printable(org.name))} --licence ${running.licenceNumber} --now --request-ref <ref> --executed-by <staff>`,
-    ...gap,
-  ];
+  return endOfTrial(
+    licence,
+    running,
+    org,
+    now,
+    `The licence and trial ${running.licenceNumber} add up from ${sydneyDateOf(licence.startsAt)} until ${until} (Sydney): this licence's ${plural(licence.screens, 'screen')} and the trial's ${String(running.screens)}. `,
+  );
 }
 
 /**
