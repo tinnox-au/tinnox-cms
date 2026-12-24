@@ -22,16 +22,20 @@ Measure from the finished floor to **the lower edge of the picture**, not of the
 | The panel, as it hangs | Lower edge above the floor |
 |---|---|
 | 350 mm tall or more | **800 mm** |
+| Upright, 350 mm to under 385 mm tall | **830 mm** |
 | Less than 350 mm tall | **850 mm** |
 
 | For example | How tall it is | Mount it at |
 |---|---|---|
 | 15.6 inches, portrait | 345 mm | 850 mm |
+| 16 inches, portrait | 354 mm | 830 mm |
+| 17.3 inches, portrait | 383 mm | 830 mm |
 | 21.5 inches, landscape | 268 mm | 850 mm |
 | 24 inches, landscape | 299 mm | 850 mm |
 | 32 inches, portrait | 708 mm | 800 mm |
 
 - **Why it matters.** Everything a visitor touches is in the lowest 400 mm of the picture, so that a person in a wheelchair can reach it. The kiosk cannot see how it hangs. Mounted higher, to be read from across a hall, it puts its controls out of reach, and nothing on the screen says so.
+- **Why 830 mm for an upright panel of 350 mm to under 385 mm** (a 16:9 panel from 15.9 to 17.3 inches). On a taller panel the page lifts its controls 45 mm off the lower edge. On this one it cannot lift them that far: the map above them needs its room. Hung 30 mm higher, the top row of keys starts 899 mm above the floor or higher, and "Done" ends at 1,101 mm or lower. The same panel in landscape is not in this row: it hangs by the other two.
 - **No kiosk that stands on the floor with its panel starting lower.** It is not supported yet.
 - That these heights work from a chair is **[not proven]**. The pilot measures it. No Australian Standard was read for them, so do not tell a customer that the kiosk meets one.
 
@@ -70,7 +74,7 @@ The software keeps a visitor at the glass inside the map. **It does not protect 
 
 | # | Check | What it must be |
 |---|---|---|
-| 1 | The lower edge of the picture above the floor | 800 mm, or 850 mm (section 2) |
+| 1 | The lower edge of the picture above the floor | 800 mm, 830 mm or 850 mm (section 2) |
 | 2 | **One letter key, measured on the glass** with the tape, side to side and top to bottom | **At least 15 mm each way.** Less means that the size in the portal is wrong, or the panel is not supported. Do not open the kiosk |
 | 3 | The highest control above the floor | Not above 1,200 mm |
 | 4 | From a chair or wheelchair: touch every control, on the search and on a route | All reached |
