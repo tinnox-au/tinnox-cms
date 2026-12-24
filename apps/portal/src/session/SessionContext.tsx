@@ -244,8 +244,12 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     if (redirectTo !== null) leaveTo(redirectTo);
     // The notice shows here in either case: it stays when there is no address to follow, and else
     // clears the page before the browser leaves it, so that its Back button has nothing of the
-    // organisation to show. After leaveTo, so a page with unsaved changes still has the browser ask;
-    // whoever then stays reads the notice too, since the session has ended.
+    // organisation to show. Only this page is cleared: an earlier full load of the portal in the
+    // same tab can still show with Back, until its next request is refused.
+    // After leaveTo, so that the browser can still ask about unsaved changes; whoever then stays
+    // reads the notice too, since the session has ended. Chromium asks. The WebKit test build asks
+    // only when the provider is on the portal's own site, and once the page is cleared not every
+    // time; with a provider on another site, as today's is, it did not ask before the clearing either.
     setState({ status: 'anonymous', reason: 'signed_out', authError: null });
   }, []);
 

@@ -80,9 +80,9 @@ export interface MediaEditorProps {
  * draft has changes: like the playlist editor's Discard, nothing is thrown away unasked. The draft lives here; the pure
  * rules (what changed, what is sent, what is refused before sending) are in
  * `lib/mediaDetailDraft.ts`. The server stays the authority: its refusal is shown with the
- * error code, and at the field when it names one. Without `content.write` (decided when the
- * page opens) it is read-only: no header actions, every field locked, nothing submits; Delete
- * stays for a role that holds `media.delete`.
+ * error code, and at the field when it names one. Without `content.write` (`useCanOnceGiven`) it
+ * is read-only: no header actions, every field locked, nothing submits; Delete stays for a role
+ * that holds `media.delete`.
  */
 export function MediaEditor({ media, onSaved, onReread, notice }: MediaEditorProps) {
   const { limits } = useSession();
