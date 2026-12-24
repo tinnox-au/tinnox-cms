@@ -404,3 +404,137 @@ describe('the Viewer reads the licence banner and the Licence page (licence spec
     expect(verdict('/licence', main)).toEqual([]);
   });
 });
+
+/**
+ * The same pages while the organisation is read-only: nobody can add anything, so no page says an
+ * editor does. The licence is the reason for every role, so the Owner and the Viewer read the same
+ * (docs/portal-v2/stage-c.md section 7.2).
+ */
+const READ_ONLY_EMPTY_PAGES = [
+  {
+    at: '/dashboard',
+    title: 'No screens yet',
+    says: 'This organisation is read-only, so no screen can be added.',
+  },
+  {
+    at: '/screens',
+    title: 'No screens yet',
+    says: 'This organisation is read-only, so no screen can be added.',
+  },
+  {
+    at: '/media',
+    title: 'No media yet',
+    says: 'This organisation is read-only, so no media can be added.',
+  },
+  {
+    at: '/media/web-pages',
+    title: 'No web pages yet',
+    says: 'This organisation is read-only, so no web page can be added.',
+  },
+  {
+    at: '/playlists',
+    title: 'No playlists yet',
+    says: 'This organisation is read-only, so no playlist can be created.',
+  },
+  {
+    at: '/schedules',
+    title: 'No schedules yet',
+    says: 'This organisation is read-only, so no schedule can be created.',
+  },
+  {
+    at: '/layouts',
+    title: 'No layouts yet',
+    says: 'This organisation is read-only, so no layout can be created.',
+  },
+  {
+    at: '/apps',
+    title: 'No apps yet',
+    says: 'This organisation is read-only, so no app can be created.',
+  },
+  {
+    at: '/settings/tags',
+    title: 'No folders yet',
+    says: 'Folders group files in the media library.',
+  },
+  {
+    at: '/settings/tags',
+    title: 'No media tags yet',
+    says: 'This organisation is read-only, so no tag can be added.',
+  },
+  {
+    at: '/settings/tags?scope=display',
+    title: 'No screen tags yet',
+    says: 'This organisation is read-only, so no tag can be added.',
+  },
+] as const;
+
+const READ_ONLY_READERS = [
+  ['try-out', 'owner', TRYOUT_LICENCE],
+  ['try-out', 'viewer', TRYOUT_LICENCE],
+  ['locked', 'owner', LOCKED_LICENCE],
+  ['locked', 'viewer', LOCKED_LICENCE],
+] as const;
+
+describe.each(READ_ONLY_READERS)(
+  'the empty states of a read-only organisation (%s) as its %s',
+  (_state, role, licence) => {
+    beforeEach(serveNothing);
+
+    async function openReadOnly(at: string, title: string) {
+      const session = sessionFor(role, { licence });
+      vi.mocked(apiClient.loadSession).mockResolvedValue({
+        ...session,
+        features: { ...session.features, webPages: true },
+      });
+      vi.mocked(api.listWebPages).mockResolvedValue([]);
+      const screen = await render(
+        <SessionProvider>
+          <SignedIn at={at} />
+        </SessionProvider>,
+      );
+      await expect.element(screen.getByText(title).first()).toBeInTheDocument();
+      const main = document.querySelector('main');
+      if (main === null) throw new Error(`${at} shows no main area`);
+      return main;
+    }
+
+    it.each(READ_ONLY_EMPTY_PAGES)(
+      '$at, $title: says that the organisation is read-only, not that an editor adds one',
+      async ({ at, title, says }) => {
+        const main = await openReadOnly(at, title);
+        expect(wordsOf(main).blocks).toContain(says);
+        expect(main.innerText).not.toMatch(/\beditor\b/i);
+        expect(verdict(at, main)).toEqual([]);
+      },
+    );
+
+    it('a media kind with no file in a library that has others says the same', async () => {
+      vi.mocked(api.listMedia).mockResolvedValue({
+        items: [media(1, 'video', { name: 'Welcome film' })],
+        storage: { usedBytes: 1000, limitBytes: 1_000_000_000 },
+      });
+      const main = await openReadOnly('/media/images', 'No images yet');
+      expect(wordsOf(main).blocks).toContain(
+        'This organisation is read-only, so no media can be added.',
+      );
+      expect(main.innerText).not.toMatch(/\beditor\b/i);
+    });
+
+    it('an empty media folder has its title and no empty line under it', async () => {
+      vi.mocked(api.listMedia).mockResolvedValue({
+        items: [media(1, 'image', { name: 'Welcome' })],
+        storage: { usedBytes: 1000, limitBytes: 1_000_000_000 },
+      });
+      vi.mocked(api.listFolders).mockResolvedValue([{ id: ID(4), name: 'Menus', itemCount: 0 }]);
+      const main = await openReadOnly(`/media?folder=${ID(4)}`, 'No files in this folder');
+      expect(main.querySelector('.tx-empty')).not.toBeNull();
+      expect(main.querySelector('.tx-empty__text')).toBeNull();
+    });
+
+    it('the "Changes waiting" card of the dashboard says only that there is nothing to push', async () => {
+      await openReadOnly('/dashboard', 'Nothing to push yet');
+      const card = document.querySelector<HTMLElement>('[data-testid="dashboard-push"]');
+      expect(card?.innerText.split(/\s*\n\s*/)).toEqual(['Changes waiting', 'Nothing to push yet']);
+    });
+  },
+);

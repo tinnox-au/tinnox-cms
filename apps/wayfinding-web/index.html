@@ -27,7 +27,7 @@
       rest is a panel on the left. Everything the map shows is also in the sheet, so the page works
       with no map.
     -->
-    <div class="app" id="app">
+    <main class="app" id="app">
       <header id="masthead" class="masthead">
         <!--
           In a link's page the title is the organisation's public title and the host is this
@@ -123,7 +123,24 @@
           <div aria-live="polite" aria-atomic="true">
             <p id="status" class="status">Loading the map…</p>
             <p id="status-detail" class="status-detail" hidden></p>
+            <p id="emergency-call" class="emergency-call" hidden></p>
           </div>
+          <!--
+            Shown with the sentence above, and outside the announced block: a press opens the
+            phone's own dialler with 000 in it. The page never presses it. The sentence stays for
+            a device that cannot call.
+          -->
+          <a id="emergency-dial" class="emergency-dial" href="tel:000" hidden>Call 000</a>
+          <!--
+            For a script that does not arrive or cannot run, which leaves "Loading the map…"
+            above: the stylesheet shows this 20 seconds after the page is drawn (.slow-note), and
+            the page's script hides it once there is a map or a sentence of its own.
+          -->
+          <p id="slow-note" class="slow-note">
+            This is taking a long time. Check that your phone is online, then reload the page. If
+            the map still does not load, this phone’s browser may be too old for it: ask the staff
+            for directions.
+          </p>
           <p id="position-alert" class="position-alert" aria-live="polite" hidden></p>
           <p id="position-detail" class="position-detail" hidden></p>
           <p id="wake-note" class="wake-note" hidden></p>
@@ -131,8 +148,12 @@
         </div>
 
         <section id="problems" class="problems" aria-labelledby="problems-heading" hidden>
-          <h2 id="problems-heading">The map cannot be shown</h2>
+          <!-- The page's first heading while it is shown: the masthead's is then not. -->
+          <h1 id="problems-heading">The map cannot be shown</h1>
           <p id="problem-intro"></p>
+          <button id="try-again" class="action action--primary try-again" type="button" hidden>
+            Try again
+          </button>
           <div id="problem-list"></div>
         </section>
 
@@ -154,6 +175,7 @@
             <span id="summary-distance" class="summary-distance"></span>
             <span id="summary-detail" class="summary-detail"></span>
           </p>
+          <p id="summary-with-steps" class="summary-with-steps" hidden></p>
           <p id="summary-pace" class="summary-pace" hidden></p>
           <div id="level-notes" class="level-notes"></div>
           <p class="steps-intro">Choose a step to see where it is on the map.</p>
@@ -204,7 +226,7 @@
         <button id="locate" type="button" class="action action--primary">Show my position</button>
         <button id="recentre" type="button" class="action">Recentre</button>
       </nav>
-    </div>
+    </main>
     <noscript>Wayfinding needs JavaScript.</noscript>
     <script type="module" src="/src/index.ts"></script>
   </body>

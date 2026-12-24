@@ -97,6 +97,7 @@ export interface DraftSaveOptions<S, D, A, V = void> {
    * made meanwhile answers 409 `stale` instead of being replaced: D24). A dialog on a list page reads the list again; a create dialog the list it creates
    * into, since it cannot know whether the object exists (WriteErrorNotice says to look there
    * first). Never sends the save again: a write without an Idempotency-Key could run twice.
+   * Also called once when `readOnly` ends: the page may have been open for long.
    */
   readonly reread: () => void;
   /** The role may not change this: nothing is taken, nothing is sent, leaving never asks. */
@@ -332,6 +333,15 @@ export function useDraftSave<S, D, A, V = void>(
       mounted.current = false;
     };
   }, []);
+  // A form that opened read-only and may be changed now (useCanOnceGiven) shows `saved` as the page
+  // read it then, perhaps hours ago, and a save could send back what someone else changed since:
+  // what the server holds is read again. The fields are not held until it answers, because a read
+  // that fails shows nothing (RES-59) and would leave them locked.
+  const wasReadOnly = useRef(readOnly);
+  useEffect(() => {
+    if (wasReadOnly.current && !readOnly) latest.current.options.reread();
+    wasReadOnly.current = readOnly;
+  }, [readOnly]);
   const released = useRef(false);
   // The draft the last answer settled, while nothing has replaced it: what the server now holds,
   // whatever `saved` says until the page renders the answer it stored in `onSaved`.

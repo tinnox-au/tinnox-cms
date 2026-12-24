@@ -1,7 +1,5 @@
 import { PLAYBACK_CSV_BOM, PLAYBACK_CSV_CONTENT_TYPE } from '@tinnox/contracts';
-
-/** How long the file's object address lives after the click: long enough for a slow browser. */
-export const SAVE_CSV_REVOKE_MS = 10_000;
+import { saveFile } from '../../lib/saveFile.ts';
 
 const BOM_BYTES = [0xef, 0xbb, 0xbf] as const;
 
@@ -17,16 +15,5 @@ export async function saveCsv(fileName: string, file: Blob): Promise<void> {
   const body = new Blob(marked ? [file] : [PLAYBACK_CSV_BOM, file], {
     type: PLAYBACK_CSV_CONTENT_TYPE,
   });
-  const url = URL.createObjectURL(body);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.hidden = true;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // The browser reads the address when the download starts, which may take a moment.
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, SAVE_CSV_REVOKE_MS);
+  saveFile(fileName, body);
 }

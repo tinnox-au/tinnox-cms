@@ -30,6 +30,8 @@
   --fault-bg: #fde7e6;
   --fault-fg: #5c0b06;
   --focus: #b35c00;
+  /* White on it is 5:1 or more, and it is 3:1 or more against --bg, in both palettes. */
+  --emergency: #14532d;
   --shadow: rgb(20 30 50 / 0.12);
   /* Not the route's blue: the dot sits on the route and must stand out from it. */
   --dot: #111111;
@@ -63,6 +65,7 @@
     --fault-bg: #3d1210;
     --fault-fg: #ffd2cd;
     --focus: #ffb35c;
+    --emergency: #1b7f45;
     --shadow: rgb(0 0 0 / 0.5);
     --dot-stale: #8a8a8a;
     --label-bg: rgb(16 18 20 / 0.9);
@@ -197,8 +200,10 @@ button:disabled {
   font-weight: 600;
 }
 
+/* The card's margins and the swap button's room are in pixels: they do not grow with the text,
+   which on a small phone needs every pixel of the width when it is twice as large. */
 .trip {
-  padding: 0.75rem 0.75rem 0;
+  padding: 12px 12px 0;
 }
 
 /* The start and the destination, one under the other, and the swap button beside them. */
@@ -206,7 +211,8 @@ button:disabled {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding: 0.25rem 3.75rem 0.25rem 0.75rem;
+  /* Room for the swap button: an icon, which stays 44 px however large the text is. */
+  padding: 0.25rem 60px 0.25rem 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg);
@@ -273,13 +279,13 @@ button:disabled {
 
 .swap {
   position: absolute;
-  right: 0.5rem;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
   display: grid;
   place-items: center;
-  width: var(--tap);
-  height: var(--tap);
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
@@ -384,6 +390,42 @@ button:disabled {
   height: min(34dvh, 22rem);
 }
 
+/*
+ * While the emergency places are offered, the map leaves the first of their buttons its room above
+ * the bar of buttons: 29.75rem is all that stands above, between and under them.
+ */
+@media (max-width: 56.1875rem) {
+  .is-choosing:has(#destination-picker:not([hidden]) .emergency) .map {
+    height: clamp(8rem, 100vh - 29.75rem, min(34vh, 22rem));
+    height: clamp(8rem, 100dvh - 29.75rem, min(34dvh, 22rem));
+    min-height: 0;
+  }
+}
+
+/* On the shortest phones that is not enough: the host goes beside the title, and the heading over
+   the buttons, whose own words say it, is for screen readers only. */
+@media (max-height: 38rem) and (max-width: 56.1875rem) {
+  .is-choosing:has(.choose-panel:not([hidden]) .emergency) .masthead.has-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+  }
+
+  .emergency {
+    padding-top: 0.5rem;
+  }
+
+  .emergency .picker-subheading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .map-message {
   margin: 0;
   padding: 0.75rem 1rem;
@@ -450,10 +492,35 @@ button:disabled {
   box-shadow: 0 -4px 14px var(--shadow);
 }
 
+/* The sheet lies over the map's lowest 1.125rem: the zoom buttons stand clear of it. */
+.map .maplibregl-ctrl-bottom-right {
+  bottom: 1.125rem;
+}
+
 .status {
   margin: 0;
   font-size: 1.0625rem;
   font-weight: 700;
+}
+
+/*
+ * Seen 20 seconds after the page is drawn, with no script: while the page's script has not come
+ * or cannot run, nothing else would ever replace "Loading the map…". The script hides it.
+ */
+.slow-note {
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+  visibility: hidden;
+  animation: slow-note 0s 20s forwards;
+}
+
+@keyframes slow-note {
+  to {
+    max-height: 30rem;
+    margin-top: 0.5rem;
+    visibility: visible;
+  }
 }
 
 .status-detail,
@@ -503,6 +570,11 @@ button:disabled {
 
 .summary-detail {
   color: var(--muted);
+}
+
+.summary-with-steps {
+  margin: 0.125rem 0 0;
+  font-weight: 600;
 }
 
 .level-note {
@@ -583,16 +655,20 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
+/* The heading and "Close" in a row; "Close" under the heading where the two do not fit. */
 .picker-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
 .picker-heading {
+  min-width: 0;
   margin: 0;
   font-size: 1.125rem;
+  overflow-wrap: anywhere;
 }
 
 .picker-close {
@@ -647,9 +723,10 @@ button:disabled {
   opacity: 1;
 }
 
+/* Two columns while each is 8.5rem or more, never three; one where they would be narrower. */
 .category-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(8.5rem, 50% - 0.3125rem), 1fr));
   gap: 0.625rem;
 }
 
@@ -664,6 +741,13 @@ button:disabled {
   background: var(--bg);
   font-size: 0.9375rem;
   text-align: left;
+  /*
+   * A name's longest word may run into the right-hand padding (0.5rem of it is given to the
+   * text), and breaks only where it would otherwise leave the button: with a wider font than
+   * this page was drawn in, or text made large.
+   */
+  padding-right: 0.25rem;
+  overflow-wrap: anywhere;
 }
 
 .category-button[aria-pressed='true'] {
@@ -725,9 +809,65 @@ button:disabled {
   margin-top: 0.625rem;
 }
 
+/* One column as wide as the sheet, never as wide as its longest word: that breaks instead. */
 .category-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
+}
+
+/* The emergency places: their words say what they are, and the edge finds the eye. */
+.emergency {
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  border: 2px solid var(--emergency);
+  border-radius: 0.875rem;
+}
+
+.emergency .picker-subheading {
+  margin-top: 0;
+  color: var(--fg);
+}
+
+.emergency-note,
+.emergency-call {
+  margin: 0 0 0.625rem;
+  font-weight: 600;
+}
+
+.emergency-call {
+  margin: 0.25rem 0 0;
+}
+
+/* "Call 000": the look of the "Nearest" buttons, as wide as its words, under the sentence. */
+.emergency-dial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  margin-top: 0.5rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--emergency);
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.emergency-nearest {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.place--emergency {
+  align-items: center;
+  justify-content: center;
+  border-color: var(--emergency);
+  background: var(--emergency);
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .category summary {
@@ -740,6 +880,7 @@ button:disabled {
   background: var(--panel);
   font-weight: 600;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 /* Problems and warnings. */
@@ -751,9 +892,13 @@ button:disabled {
   color: var(--fault-fg);
 }
 
-.problems h2 {
+.problems h1 {
   margin: 0 0 0.25rem;
   font-size: 1.125rem;
+}
+
+.try-again {
+  margin-top: 0.75rem;
 }
 
 .warnings {
@@ -815,12 +960,26 @@ button:disabled {
 }
 
 /* The two position buttons stay within thumb reach at the bottom of the screen. */
+/*
+ * Two buttons in one row, the first twice the second, while both fit; one under the other when
+ * they do not (text twice as large on a small phone), never wider than the screen. The bases
+ * and the growth are both two to one, so the row is what `2fr 1fr` made it; and the bases are
+ * less than any label, so the row breaks only when the two labels' longest words do not fit
+ * side by side, whatever the font.
+ */
 .actions {
   position: sticky;
   z-index: 4;
   bottom: 0;
-  display: grid;
-  grid-template-columns: 2fr 1fr;
+  /*
+   * Held at the foot of the screen only while the screen is 19 text-units wide or more (every
+   * phone at the usual text size). Narrower than that, which is text made large, the buttons
+   * are one under the other and would cover a third of the screen: the offset then puts the
+   * hold a screen below the foot, so the bar stays where it is in the page, at its end.
+   */
+  bottom: clamp(-100vh, (100vw - 19rem) * 9999, 0px);
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
@@ -828,6 +987,7 @@ button:disabled {
 }
 
 .action {
+  flex: 1 1 2.5rem;
   min-height: 3rem;
   padding: 0.5rem 1rem;
   border: 1px solid var(--border);
@@ -838,6 +998,7 @@ button:disabled {
 }
 
 .action--primary {
+  flex: 2 1 5rem;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
@@ -934,6 +1095,11 @@ button:disabled {
     box-shadow: none;
   }
 
+  /* Beside the map here, not over its foot. */
+  .map .maplibregl-ctrl-bottom-right {
+    bottom: 0;
+  }
+
   .masthead,
   .trip,
   .sheet,
@@ -984,5 +1150,10 @@ button:disabled {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Not motion: one line that comes when the page's script has not (above). */
+  .slow-note {
+    animation: slow-note 0s 20s forwards !important;
   }
 }

@@ -69,6 +69,10 @@ import { LogoutResponseSchema, SessionResponseSchema } from './session.ts';
 import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './status.ts';
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
 import { WayfindingOpenResponseSchema } from './wayfinding-map.ts';
+import {
+  WayfindingClosureDtoSchema,
+  WayfindingClosureListResponseSchema,
+} from './wayfinding-closure.ts';
 import { WayfindingMapV2Schema } from './wayfinding-v2.ts';
 import { WayfindingAppDtoSchema, WayfindingAppListResponseSchema } from './wayfinding-screen.ts';
 import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
@@ -273,6 +277,9 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`POST ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkDtoSchema),
   [`GET ${ROUTES.wayfindingMapScreensPattern}`]: json(WayfindingMapScreensResponseSchema),
   [`POST ${ROUTES.wayfindingLinkRevokePattern}`]: json(WayfindingLinkDtoSchema),
+  [`GET ${ROUTES.wayfindingMapClosuresPattern}`]: json(WayfindingClosureListResponseSchema),
+  [`POST ${ROUTES.wayfindingMapClosuresPattern}`]: json(WayfindingClosureDtoSchema),
+  [`POST ${ROUTES.wayfindingClosureClearPattern}`]: json(WayfindingClosureDtoSchema),
 
   [`POST ${ROUTES.playerPairing}`]: json(PairingCreateResponseSchema),
   [`GET ${ROUTES.playerPairingPollPattern}`]: json(PairingPollResponseSchema),

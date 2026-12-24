@@ -43,6 +43,7 @@ import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { report } from './features/reports/playback.test-support.ts';
 import {
   inventedMap,
+  wayfindingClosure,
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
@@ -324,6 +325,19 @@ export function serveOrganisation(): void {
     older: 1,
     olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
   });
+  vi.mocked(api.listWayfindingClosures).mockResolvedValue({
+    items: [
+      wayfindingClosure(1),
+      wayfindingClosure(2, {
+        state: 'coming',
+        reason: 'works',
+        connectorRefs: [],
+        pathRefs: ['a'],
+      }),
+      wayfindingClosure(3, { state: 'ended', reason: 'event' }),
+    ],
+    startRefs: [],
+  });
   vi.mocked(api.listWayfindingLinks).mockResolvedValue([
     wayfindingLink(1, { label: 'Main entrance sign', opensLast30Days: 42 }),
     wayfindingLink(2, {
@@ -511,6 +525,15 @@ export const PAGE_SCANS = {
       screen.getByText('Main entrance sign'),
       screen.getByText('Old gate sign'),
       screen.getByText('Lobby screen'),
+    ],
+  },
+  '/apps/wayfinding/:id/places': {
+    at: `/apps/wayfinding/${WID(101)}/places`,
+    name: 'wayfinding places',
+    features: { webPages: false, wayfinding: true, directory: true },
+    ready: (screen) => [
+      heading('Edit places of Map 1')(screen),
+      screen.getByRole('button', { name: /Visitor kiosk/ }),
     ],
   },
   // The editor pages wait on their heading only: residual RES-100 in docs/security/controls.json.

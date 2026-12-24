@@ -44,7 +44,7 @@ import {
   licenceRequired,
   type ConstraintAnswers,
 } from '../auth/permissions.ts';
-import { recordRefusal } from '../auth/refusal.ts';
+import { recordRefusal, type RefusalEvent } from '../auth/refusal.ts';
 import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { accept, refuse, type Decision } from '../db-helpers.ts';
@@ -84,6 +84,21 @@ const USED_MEANWHILE = {
 /** What a refused upload records: the reason and sizes, never the file or its name. */
 type UploadRefusal = Extract<AuditEventShapes['media.upload']['detail'], { reason: unknown }>;
 
+/** The audit row of a refused upload. It names no media: no row was made. */
+const uploadRefused = (
+  session: OperatorSession,
+  result: 'failure' | 'denied',
+  detail: UploadRefusal,
+): RefusalEvent => ({
+  actorType: 'operator',
+  actorId: session.membershipId,
+  action: 'media.upload',
+  objectType: 'media',
+  objectId: null,
+  result,
+  detail,
+});
+
 /** One live library item of the caller's organisation (never a document's page), or null. */
 async function loadMediaRow(tx: OrgReadTx, id: string): Promise<MediaRow | null> {
   const { rows } = await tx.query<MediaRow>(
@@ -117,15 +132,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
     detail: UploadRefusal,
   ): Promise<void> {
     const ended = await settle(
-      recordRefusal(ctx, request, session, {
-        actorType: 'operator',
-        actorId: session.membershipId,
-        action: 'media.upload',
-        objectType: 'media',
-        objectId: null,
-        result,
-        detail,
-      }),
+      recordRefusal(ctx, request, session, uploadRefused(session, result, detail)),
     );
     switch (ended.end) {
       case 'committed':
@@ -269,15 +276,10 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
         if (state !== 'active') {
           return {
             value: refuse(licenceRequired(state, trial)),
-            audit: {
-              actorType: 'operator',
-              actorId: session.membershipId,
-              action: 'media.upload',
-              objectType: 'media',
-              objectId: null,
-              result: 'denied',
-              detail: { reason: 'licence_required', bytes: received.bytes },
-            },
+            audit: uploadRefused(session, 'denied', {
+              reason: 'licence_required',
+              bytes: received.bytes,
+            }),
           };
         }
         // Serialise uploads per organisation so concurrent requests cannot pass the quota together.
@@ -295,15 +297,10 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
                   `The file does not fit in the remaining storage (${megabytes(Math.max(0, limits.maxOrgStorageBytes - usedNow))} free).`,
                 ),
               ),
-              audit: {
-                actorType: 'operator',
-                actorId: session.membershipId,
-                action: 'media.upload',
-                objectType: 'media',
-                objectId: null,
-                result: 'denied',
-                detail: { reason: 'storage_quota_exceeded', bytes: received.bytes },
-              },
+              audit: uploadRefused(session, 'denied', {
+                reason: 'storage_quota_exceeded',
+                bytes: received.bytes,
+              }),
             }),
           },
           async () => {

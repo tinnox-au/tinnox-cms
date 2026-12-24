@@ -4,21 +4,32 @@ import type {
   WayfindingPublishRequest,
   WayfindingVersionDto,
 } from '@tinnox/contracts';
-import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   findingsFromApi,
   hiddenLines,
+  placeLabel,
+  placeNames,
   placesByLevel,
   previewLine,
   PUBLISH_CONFIRMATION_SENTENCE,
+  publicChange,
   reachLine,
+  roomsLeftPublic,
   type CheckedHere,
+  type PublicChange,
 } from '../../lib/wayfinding.ts';
+import {
+  closureMapOf,
+  closuresAtPublish,
+  opensAtPublish,
+  standingEffect,
+} from '../../lib/wayfindingClosures.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
@@ -31,7 +42,13 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../ui/index.ts';
+import { RefreshCw } from '../../ui/icons.ts';
 import { MapFindings } from './MapFindings.tsx';
+import { PublishClosures } from './PublishClosures.tsx';
+import { PublishEffects } from './PublishEffects.tsx';
+import { RoomsNotice } from './RoomsNotice.tsx';
+import { useAppsAtOpening } from './useAppsAtOpening.ts';
+import { useReadAtOpening } from './useReadAtOpening.ts';
 import { useCheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
 
@@ -43,11 +60,16 @@ export interface PublishTarget {
 
 export interface PublishMapDialogProps {
   readonly map: WayfindingMapDto;
-  /** The draft to publish; null keeps the dialog closed. */
+  /** When the version the map shows as published was published, as the page last read both. */
+  readonly nowPublishedAt: string | null;
+  /** The version to publish, a draft or an earlier one; null keeps the dialog closed. */
   readonly target: PublishTarget | null;
   /** The map's links, to name those a refused publish lists by their label. */
   readonly links: readonly WayfindingLinkDto[];
+  /** The zone the closures' times are shown in, as on the map's page. */
+  readonly zone: string;
   readonly onClose: () => void;
+  /** The version is published: by the answer, or found so after an answer that was lost. */
   readonly onPublished: (map: WayfindingMapDto) => void;
   /**
    * Another publish or a withdrawal came first (409 `stale`): the dialog closes, and the page
@@ -60,11 +82,30 @@ export interface PublishMapDialogProps {
 
 interface ConfirmDraft {
   readonly confirmed: boolean;
+  /** The closures the member accepts opening again, whole or in part, by id (step 5.2). */
+  readonly reopens: readonly string[];
+  /** The reading of what visitors see now that the member confirmed on: no other one is. */
+  readonly against: string;
+  /** The reading of the closures the confirmation was given on, by its count: no other one is. */
+  readonly closuresRead: number;
 }
 
-const START: ConfirmDraft = { confirmed: false };
+const NO_CHANGE: PublicChange = {
+  places: [],
+  renamed: [],
+  areas: [],
+  renamedAreas: [],
+  paths: 0,
+  connectors: 0,
+};
+
+const START: ConfirmDraft = { confirmed: false, reopens: [], against: '', closuresRead: 0 };
 const startDraft = (): ConfirmDraft => START;
-const changed = (draft: ConfirmDraft) => draft.confirmed;
+const changed = (draft: ConfirmDraft) => draft.confirmed || draft.reopens.length > 0;
+/** A refusal for closures the member was not shown, or did not accept (`closure_unseen`, `closure_reopened`). */
+const namesClosures = (error: unknown) =>
+  isApiRequestError(error) &&
+  error.details.some(({ path }) => path === 'closuresSeen' || path === 'reopensClosures');
 
 const PUBLISH_WORDS: WriteErrorWords = {
   refused: 'The map was not published',
@@ -82,17 +123,24 @@ const PUBLISH_WORDS: WriteErrorWords = {
 const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
- * Publishes a draft (`map.publish`: Admin and Owner, decision W4; plan 6.2). It shows what
- * visitors will see (the public part: its counts, every public place by level, and what is left
- * out as hidden), how many places reach each other, and the checker's warnings; then the member
+ * Publishes a draft, or an earlier version again (step 5.3: the same checks and confirmation;
+ * `again` tells the server which publish of it the member saw). `map.publish`: Admin and Owner,
+ * decision W4; plan 6.2. It shows what visitors will see (the public part: its counts, every
+ * public place by level, what is left out as hidden, and against what they see now the places that
+ * are new or get another name, with the rooms that a hidden or renamed place leaves as they were:
+ * T24), how many places reach each other, the checker's warnings and what the publish means for
+ * the Wayfinding apps and links, and every closure with those it changes and what they cut off on
+ * this version; then the member
  * confirms the sentence of W4, which is recorded with the publish as the code
- * `public_and_safe_1`. The publish names the version it replaces, so another publish or a
- * withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
+ * `public_and_safe_1`. The publish names the version it replaces, as the page had it when the
+ * dialog opened, so another publish or a withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
  */
 export function PublishMapDialog({
   map,
+  nowPublishedAt,
   target,
   links,
+  zone,
   onClose,
   onPublished,
   onStale,
@@ -104,6 +152,8 @@ export function PublishMapDialog({
   const subject = useOpening(open);
   const [shown, setShown] = useState(target);
   if (target !== null && target !== shown) setShown(target);
+  // Counted up to read the closures again within one opening.
+  const [closuresRead, setClosuresRead] = useState(0);
   const form = useDraftSave({
     name: null,
     saved: null,
@@ -121,6 +171,8 @@ export function PublishMapDialog({
       });
     },
     onFailed: (reason) => {
+      // A closure was added after the list was read: read again, it stands there.
+      if (namesClosures(reason)) setClosuresRead((n) => n + 1);
       // What visitors see changed since the page was loaded: the page loads it again and says
       // what changed, so the member decides on the map as it is now (D24).
       if (!isStale(reason)) return;
@@ -129,20 +181,143 @@ export function PublishMapDialog({
     },
     reread: onReread,
   });
-  const { confirmed } = form.draft;
   const version = shown?.version ?? null;
+  // The publish of it the member sees on the page: another one since answers 409 `stale`.
+  const seenAt = version?.publishedAt ?? null;
   // The preview is read from the stored document when this tab did not check it: the member
   // confirms only what they were shown (plan 6.2, T24).
-  const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null);
+  const loaded = useCheckedVersion(map.id, version?.id ?? null, shown?.checked ?? null, subject);
   const checked = loaded.status === 'ready' ? loaded.data : null;
+  // What this publish replaces, as the page had it when the dialog opened: the comparison below is
+  // with that version and the request names it. So when the page reads the map again and someone
+  // else has published meanwhile, nothing here changes under the member, the server answers 409
+  // `stale`, and the page says what changed (D24).
+  const replaces = useAtOpening(subject, map.publishedVersionId);
+  // What visitors see now, read once here, for the places this publish makes public (T24) and for
+  // those it takes from them.
+  const now = useCheckedVersion(map.id, version === null ? null : replaces, null, subject);
+  // A comparison read again after a failure is another one: the member confirms it anew, and
+  // accepts anew the closures that change, whose words come from the comparison.
+  const against = now.status;
+  const draft = form.draft.against === against ? form.draft : START;
+  const { reopens } = draft;
+  // Closures read again, after a refusal or a reading that had failed, may say what was not there
+  // when the member confirmed: the confirmation is of what they were shown, so it is given anew.
+  // What they accepted of single closures stays: a closure names the same ways as before.
+  const confirmed = draft.confirmed && draft.closuresRead === closuresRead;
+  const compared = now.status !== 'loading';
+  const known = now.status === 'ready' ? now.data : null;
+  // What visitors see now could not be read: nothing can be called new, or said to stay.
+  const unread = now.status === 'error';
+  const { change, rooms } = useMemo(() => {
+    if (checked === null || !compared) return { change: NO_CHANGE, rooms: [] };
+    // One comparison, of the public part next with the one visitors see now: with nothing
+    // published, or nothing read, that is an empty one, so every public room and path is here.
+    const [next, seen] = [checked.preview, known?.preview ?? null];
+    const change = publicChange(next, seen);
+    const comes = new Set(change.areas.map(({ ref }) => ref));
+    return {
+      change,
+      // Every one, not only what this publish adds: a room is easily taken for hidden.
+      rooms: roomsLeftPublic(
+        next.map,
+        seen === null ? new Map() : placeNames(seen.map),
+        undefined,
+        (ref) => (unread ? 'is' : comes.has(ref) ? 'comes' : 'stays'),
+      ),
+    };
+  }, [checked, compared, known, unread]);
+  // With nothing to compare with, the places are the list below, not said twice.
+  const added = known === null ? [] : change.places;
+  const { renamed, renamedAreas, areas } = change;
+  const count = (n: number, one: string, many: string) =>
+    n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
+  const ways = [
+    ...(change.paths === 0 ? [] : [count(change.paths, 'path', 'paths')]),
+    ...(change.connectors === 0 ? [] : [count(change.connectors, 'connector', 'connectors')]),
+  ].join(' and ');
+  const restCount = areas.length + change.paths + change.connectors;
+  const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
+
+  // What the publish means for the Wayfinding apps is said before the confirmation, or that it
+  // is not known: no confirmation while they are being read.
+  const apps = useAppsAtOpening(open, subject);
+
+  // Every closure is shown, and those this version may open again are accepted one by one before
+  // the confirmation (step 5.2, T29). Not read, that is said, and the server refuses for each.
+  const mapId = map.id;
+  const readClosures = useCallback(
+    (signal: AbortSignal) => api.listWayfindingClosures(mapId, signal),
+    [mapId],
+  );
+  const closures = useReadAtOpening(open, `${subject}:${String(closuresRead)}`, readClosures);
+  const closed = closures.status === 'ready' ? closures.data : null;
+  // What each closure does on this version, and what all of them cut off on it: a closure was
+  // judged on the map of its day, and this version may lack the way it left open.
+  const { effects, next, standing } = useMemo(() => {
+    const none = { effects: [], next: null, standing: 'nothing' as const };
+    if (checked === null || !compared || closed === null) return none;
+    if (closed.items.every(({ state }) => state === 'ended')) return none;
+    const next = closureMapOf(checked.preview.map);
+    return {
+      effects: closuresAtPublish(
+        closed.items,
+        next,
+        known === null ? null : closureMapOf(known.preview.map),
+      ),
+      next,
+      standing: standingEffect(next, closed.items, closed.startRefs),
+    };
+  }, [checked, compared, closed, known]);
+  const accepted = new Set(reopens);
+
+  // What went wrong is said at the top of a long form, and the button is at its end. Again once
+  // the closures are read again after a refusal: the list under it changes its height.
+  const problem = useRef<HTMLDivElement>(null);
+  const closuresStatus = closures.status;
+  useEffect(() => {
+    if (form.failure !== null) problem.current?.scrollIntoView({ block: 'nearest' });
+  }, [form.failure, closuresStatus]);
+  const reopenIds = effects.filter(opensAtPublish).map(({ closure }) => closure.id);
+
+  const read =
+    checked !== null && compared && apps.status !== 'loading' && closures.status !== 'loading';
+  const ready = read && reopenIds.every((id) => accepted.has(id));
+
+  // The answer of the publish was lost and the page has read the map again (SCR-11). When that
+  // shows this version as what visitors see, published at another time than the member saw, the
+  // publish is done: a second one would be refused as `already_published`. The words claim no more
+  // than was read: it may have been a colleague's publish of the same version.
+  const lostAnswer = form.failure?.kind === 'unconfirmed';
+  const tookEffect =
+    lostAnswer &&
+    version !== null &&
+    map.publishedVersionId === version.id &&
+    nowPublishedAt !== seenAt;
+  const closedAt = useRef<string | null>(null);
+  useEffect(() => {
+    // Once for an opening: the page's callbacks change with every render.
+    if (!tookEffect || closedAt.current === subject) return;
+    closedAt.current = subject;
+    onClose();
+    // As after an answer that came: what the page said of the map before is no longer so.
+    onPublished(map);
+    toast.success(`${map.name}: this version is published`, {
+      detail: 'The answer was lost, so the map was read again: visitors see this version now.',
+    });
+  }, [tookEffect, subject, onClose, onPublished, toast, map]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (form.locked || version === null || checked === null || !confirmed) return;
+    if (form.locked || version === null || !ready || !confirmed) return;
     form.submit({
       versionId: version.id,
-      replacesVersionId: map.publishedVersionId,
+      replacesVersionId: replaces,
       confirmation: 'public_and_safe_1',
+      ...(seenAt === null ? {} : { again: { publishedAt: seenAt } }),
+      ...(effects.length === 0
+        ? {}
+        : { closuresSeen: effects.map(({ closure }) => closure.id), reopensClosures: reopenIds }),
     });
   };
 
@@ -174,6 +349,21 @@ export function PublishMapDialog({
         </Banner>
       );
     }
+    if (namesClosures(error)) {
+      return (
+        <Banner
+          tone="danger"
+          live="assertive"
+          title="The closures of this map have to be looked at again"
+        >
+          <p>
+            Nothing was published: this map has a closure that was not shown here, or not as it is
+            now. The closures are read again. Look at them below and confirm again, then publish or
+            go back. <span className="tx-code">{error.code}</span>
+          </p>
+        </Banner>
+      );
+    }
     return (
       <Banner tone="danger" live="assertive" title={PUBLISH_WORDS.refused}>
         <p>
@@ -200,8 +390,10 @@ export function PublishMapDialog({
       open={open}
       onClose={onClose}
       size="lg"
-      title={`Publish ${map.name}?`}
-      description="Check what visitors will see. Publishing changes no screen by itself."
+      title={
+        seenAt !== null ? `Publish an earlier version of ${map.name}?` : `Publish ${map.name}?`
+      }
+      description="Check what visitors will see, and what else changes."
       drafts={[form]}
       testId="wayfinding-publish-dialog"
       footer={
@@ -214,7 +406,7 @@ export function PublishMapDialog({
             type="submit"
             form={formId}
             busy={form.pending}
-            aria-disabled={!confirmed || checked === null || undefined}
+            aria-disabled={!confirmed || !ready || undefined}
             data-testid="wayfinding-publish-submit"
           >
             Publish map
@@ -223,7 +415,9 @@ export function PublishMapDialog({
       }
     >
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-        <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
+        <div ref={problem}>
+          <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
+        </div>
         <section className="tx-wf-preview" aria-labelledby={`${formId}-preview`}>
           {/* The dialog opens here, not at the confirmation under the list: focus on the first
               control would scroll a long list of places out of view before it was read. */}
@@ -251,6 +445,109 @@ export function PublishMapDialog({
               </Fact>
             )}
           </Facts>
+          {checked !== null && compared && (
+            <Banner
+              tone={
+                known !== null &&
+                added.length + renamed.length + renamedAreas.length + restCount === 0
+                  ? 'info'
+                  : 'warn'
+              }
+              title={
+                now.status === 'error'
+                  ? 'What visitors see now could not be read'
+                  : now.data === null
+                    ? 'Every place below becomes public'
+                    : added.length === 0
+                      ? restCount === 0
+                        ? 'No place becomes public that visitors do not see now'
+                        : 'No place becomes public, but other parts of the map do'
+                      : `${String(added.length)} ${added.length === 1 ? 'place becomes' : 'places become'} public that visitors do not see now`
+              }
+              actions={
+                now.status === 'error' ? (
+                  <Button size="sm" icon={RefreshCw} onClick={now.retry}>
+                    Try again
+                  </Button>
+                ) : undefined
+              }
+            >
+              {now.status === 'error' && (
+                <p>
+                  So this cannot say which places, rooms and paths are new, nor which rooms keep the
+                  old name of a place that gets another. Check every place below, and the rooms
+                  here.
+                </p>
+              )}
+              {now.status === 'ready' && now.data === null && (
+                <p>Nothing of this map is published now.</p>
+              )}
+              {added.length > 0 && (
+                <ul data-testid="wayfinding-publish-added">
+                  {added.map((place) => (
+                    <li key={place.ref}>{placeLabel(place)}</li>
+                  ))}
+                </ul>
+              )}
+              {areas.length > 0 && (
+                <>
+                  <p>
+                    {unread
+                      ? `Visitors will see ${count(areas.length, 'room or other area', 'rooms or other areas')}:`
+                      : `${count(areas.length, 'room or other area becomes', 'rooms or other areas become')} public that visitors do not see now:`}
+                  </p>
+                  <ul data-testid="wayfinding-publish-added-areas">
+                    {areas.map(({ ref, label }) => (
+                      <li key={ref}>{label}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {ways !== '' && (
+                <p data-testid="wayfinding-publish-added-ways">
+                  {unread
+                    ? `Visitors will see ${ways}.`
+                    : `${ways} ${change.paths + change.connectors === 1 ? 'becomes' : 'become'} public that visitors do not see now.`}
+                </p>
+              )}
+              {renamed.length > 0 && (
+                <>
+                  <p>
+                    {renamed.length === 1
+                      ? '1 place that visitors see now gets another name, code or level:'
+                      : `${String(renamed.length)} places that visitors see now get another name, code or level:`}
+                  </p>
+                  <ul data-testid="wayfinding-publish-relabelled">
+                    {renamed.map(({ ref, from, to }) => (
+                      <li key={ref}>
+                        {from} → {to}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {renamedAreas.length > 0 && (
+                <>
+                  <p>
+                    {count(
+                      renamedAreas.length,
+                      'room or other area that visitors see now gets',
+                      'rooms or other areas that visitors see now get',
+                    )}{' '}
+                    another name or level:
+                  </p>
+                  <ul data-testid="wayfinding-publish-relabelled-areas">
+                    {renamedAreas.map(({ ref, from, to }) => (
+                      <li key={ref}>
+                        {from} → {to}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Banner>
+          )}
+          <RoomsNotice rooms={rooms} every testId="wayfinding-publish-rooms" />
           {checked !== null && checked.preview.reach.length > 0 && (
             <ul className="tx-wf-preview__reach" data-testid="wayfinding-publish-reach">
               {checked.preview.reach.map((reach) => (
@@ -290,25 +587,61 @@ export function PublishMapDialog({
             <p className="tx-muted">Reading what visitors will see…</p>
           )}
           {loaded.status === 'error' && (
-            <ErrorNotice error={loaded.error} title="What visitors will see could not be read" />
+            <ErrorNotice
+              error={loaded.error}
+              title="What visitors will see could not be read"
+              onRetry={loaded.retry}
+            />
           )}
         </section>
         {checked !== null && (
           <MapFindings
-            findings={checked.warnings}
+            findings={checked.warnings.filter(
+              ({ code, feature }) =>
+                code !== 'hidden_place_room_public' || !saidRooms.has(feature ?? ''),
+            )}
             label="Warnings"
             tone="warning"
             testId="wayfinding-publish-warnings"
           />
         )}
+        {checked !== null && (
+          <PublishEffects
+            mapId={map.id}
+            places={checked.preview.places}
+            now={now}
+            links={links}
+            apps={apps}
+          />
+        )}
+        <PublishClosures
+          closures={closures}
+          onReadAgain={() => {
+            setClosuresRead((n) => n + 1);
+          }}
+          effects={effects}
+          compared={known !== null ? 'published' : unread ? 'unread' : 'none'}
+          next={next}
+          standing={standing}
+          zone={zone}
+          accepted={accepted}
+          locked={form.locked}
+          onToggle={(id) => {
+            form.edit({
+              ...draft,
+              against,
+              reopens: accepted.has(id) ? reopens.filter((item) => item !== id) : [...reopens, id],
+            });
+          }}
+        />
         <Checkbox
           checked={confirmed}
-          disabled={form.locked || checked === null}
+          disabled={form.locked || !read}
           label={PUBLISH_CONFIRMATION_SENTENCE}
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"
           onChange={(next) => {
-            form.edit({ confirmed: next });
+            form.edit({ ...draft, confirmed: next, against, closuresRead });
           }}
         />
       </form>

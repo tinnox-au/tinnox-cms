@@ -88,6 +88,33 @@ export function nearestOnSegment(p: Xy, a: Xy, b: Xy): { t: number; distance: nu
   return { t, distance: Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)) };
 }
 
+function inRing(
+  point: Readonly<WayfindingCoordinate>,
+  ring: readonly Readonly<WayfindingCoordinate>[],
+): boolean {
+  let inside = false;
+  for (let n = 0, m = ring.length - 1; n < ring.length; m = n, n += 1) {
+    const [a, b] = [ring[n], ring[m]];
+    if (a === undefined || b === undefined) continue;
+    if (
+      a[1] > point[1] !== b[1] > point[1] &&
+      point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** True when the point is inside the outer ring and in no hole. */
+export function inPolygon(
+  point: Readonly<WayfindingCoordinate>,
+  rings: readonly (readonly Readonly<WayfindingCoordinate>[])[],
+): boolean {
+  const [outer, ...holes] = rings;
+  return outer !== undefined && inRing(point, outer) && !holes.some((hole) => inRing(point, hole));
+}
+
 /** The point `t` of the way from `a` to `b`. The projection is linear, so this is the same point in metres. */
 export function interpolate(
   a: Readonly<WayfindingCoordinate>,

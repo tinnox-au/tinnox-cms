@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { counts, licenceStateOf, trialCoverOf } from './licence.ts';
-import { grantArb, grantsArb, instantArb, voidGrantArb } from './licence.test-support.ts';
+import { LICENCE_SCREENS_MAX } from '@tinnox/contracts';
+import { counts, licenceStateOf, limitDropsOf, trialCoverOf } from './licence.ts';
+import { STEP, grantArb, grantsArb, instantArb, voidGrantArb } from './licence.test-support.ts';
 
 // docs/licence-phase-1-build-spec.md section 4.2, and D11: every run draws a fresh seed, and a
 // failure prints the seed and the shrunk counterexample. A counterexample is committed below as
@@ -123,6 +124,32 @@ describe('trialCoverOf: properties (docs/licence-trials-design.md section 4.3)',
       fc.property(grantsArb, voidGrantArb, instantArb, (grants, v, now) => {
         expect(trialCoverOf([...grants, v], now)).toBe(trialCoverOf(grants, now));
       }),
+    );
+  });
+});
+
+describe('limitDropsOf: properties (docs/licence-parked-screens-design.md section 3.10)', () => {
+  it('names the drops that a walk of every step finds, up to the lock', () => {
+    fc.assert(
+      fc.property(
+        grantsArb,
+        instantArb,
+        fc.integer({ min: 0, max: 2 * LICENCE_SCREENS_MAX }),
+        (grants, now, inUse) => {
+          // Every drawn instant is on the grid, so the limit changes nowhere between two steps.
+          const found: { at: number; limit: number }[] = [];
+          let state = licenceStateOf(grants, now);
+          let parked = Math.max(0, inUse - state.limit);
+          for (let at = now + STEP; state.state === 'active'; at += STEP) {
+            state = licenceStateOf(grants, at);
+            if (state.state === 'active' && inUse - state.limit > parked) {
+              parked = inUse - state.limit;
+              found.push({ at, limit: state.limit });
+            }
+          }
+          expect(limitDropsOf(grants, now, inUse)).toEqual(found);
+        },
+      ),
     );
   });
 });

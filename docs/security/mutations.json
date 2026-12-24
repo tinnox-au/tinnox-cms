@@ -830,7 +830,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "c391f5a0247b5c93403a3dd794f6bd15b82cfed4763ca387b2e91c4b5844a0dc"
+      "digest": "c5dc0968e4e995805a3151a7f1950ffcc5dd3b56116d38f6dfe59fc9acd28017"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "ee3bc9ea12b496323f5f935b7d7552239b3335813e7cca8229835d2c868bd6c2"
+      "failedOn": "2026-12-23",
+      "digest": "344517f66f14d26227ad8e931a87268b1e00bf7dbf62656c18e55ac529e8e41f"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "122661ea48d285ef97341bedeed4b4f556286362b9ab80f9341d63433e94b3cb"
+      "failedOn": "2026-12-23",
+      "digest": "21bb618c97de0b79748a1c2a89064b18547c9fac8dba81b524409b56d608f202"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "56af356cbe158a647a6dd89ce127865a0de783a6bb4bb050ef524b182fbe3483"
+      "failedOn": "2026-12-23",
+      "digest": "4a965ba099dcc92bae844a4e34df8a59e342232d581760f2589ae7baf0392143"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "e3f3d5764183c207e117d2fca2f799bde61fb81c64b844ab8984456b58df97ec"
+      "failedOn": "2026-12-23",
+      "digest": "3a35b75284fc4b41b1804ccc6af0d6dd98b40754eb7e6ff99dfa6f06fae05431"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "da2ffec741265668a5fe23bc5f42014901de47df30c9537371bac4fe1b060fd7"
+      "failedOn": "2026-12-23",
+      "digest": "07088fc798ceec16f5279b295c78e313520c26086d0da10752c101b7b841e039"
     },
     {
       "id": "editor-triggers-emergency",
@@ -5273,8 +5273,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "d1cecf55b96bcabc48798013b06fc707fc8085199345ad5cb01bc23224df538a"
+      "failedOn": "2026-12-24",
+      "digest": "4677f1ef4a40c68984937f7b7d888d5dcb48211fb9b5326d23bb7d228f2fe21d"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -5331,12 +5331,17 @@
     },
     {
       "id": "claim-counts-the-claimed-screen",
-      "change": "The pairing claim counts the screen being claimed among the screens in use, so a new player for a broken one on a screen at the limit is refused instead of being free",
+      "change": "The pairing claim counts the screen being claimed among the screens in use and no longer asks whether it already uses a licence, so a new player for a broken one on a screen at the limit is refused instead of being free",
       "edits": [
         {
           "file": "apps/api/src/licence.ts",
           "find": "    count: (tx) => screensInUse(tx, displayId),",
           "replace": "    count: (tx) => screensInUse(tx, null),"
+        },
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    addsNothing: async (tx) => (await displaysInUse(tx)).includes(displayId),\n",
+          "replace": ""
         }
       ],
       "tests": [
@@ -5345,8 +5350,8 @@
           "title": "[B26.2] lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "1b21f6067dbdd324c17abf8842a24c001431ada5c47821e4d67ae0c18b8991f3"
+      "failedOn": "2026-12-24",
+      "digest": "477ecdb0b00a08a9d8a85ff0ad1aef94d0e792801f4a89aa8ccbb51d6333c0ca"
     },
     {
       "id": "claim-without-the-screen-licence-lock",
@@ -5594,8 +5599,8 @@
           "title": "[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "4dbe264670bd7f47f0eb05c7eeb28a809a774bb2f0d521c85e9a94bc2bb3b1e3"
+      "failedOn": "2026-12-24",
+      "digest": "6dfb30788e1a6cdd7e83b4338567767e8f440ac874fbe5682051ceb98217d7f4"
     },
     {
       "id": "trial-granted-outside-try-out",
@@ -5987,6 +5992,25 @@
       "digest": "f127aa9dab32736e8a4b1b833d222fc417cfbae1b144c8b5012aa195835e71c7"
     },
     {
+      "id": "wayfinding-again-repeated",
+      "change": "A publish of an earlier version again no longer compares the publish the member saw with the version's last one, so a request sent twice brings back a map a colleague withdrew in between",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "            lastPublish?.getTime() !== Date.parse(body.again.publishedAt))",
+          "replace": "            lastPublish === undefined)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-history.integration.test.ts",
+          "title": "[B27.1] never brings back a map withdrawn after the publish the member saw, however often the request is sent"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "68fe9dfd8373950ba0731e6fa555a45473667ff311bcdf19aa1289e269a8ca3c"
+    },
+    {
       "id": "wayfinding-public-part-keeps-hidden",
       "change": "The publish stores the checked map whole as its public document, so a hidden store and its path reach visitors",
       "edits": [
@@ -6006,8 +6030,8 @@
           "title": "[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "b09e2e273849ad3adfa47166c7c0e04c65b935239b4a1ff91efc89407e657140"
+      "failedOn": "2026-12-23",
+      "digest": "a125929736f165b8f26efba00657ab0f930556a82fed2cd70c2b5e6ac1206522"
     },
     {
       "id": "map-open-malformed-token-told-apart",
@@ -6205,8 +6229,8 @@
           "title": "[B27.8] takes the visitor’s address, the headers and a signature out of every line"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "19ef5a5da38a06358d45d40a3535e38263e74e0636e09a95a11a6b73da7f4d8d"
+      "failedOn": "2026-12-24",
+      "digest": "dc669d8ff2374b76e5eb9299b12b99f3c626c5ff148834d4eddb8f730cc934d2"
     },
     {
       "id": "map-row-guard-off",
@@ -6261,7 +6285,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "256fe3f2c573e45b184c866966a17b57f703489c90d48ceec5e9e29826c984a1"
+      "digest": "7be9d8b5c55a4c23cfc8b9f076076e6e78124eb10c7617559bbd3337dd8a65d9"
     },
     {
       "id": "push-map-unlocked",
@@ -7264,8 +7288,8 @@
       "edits": [
         {
           "file": "packages/domain/src/wayfinding-kiosk.ts",
-          "find": "                  route.avoidSteps,\n                ),",
-          "replace": "                  false,\n                ),"
+          "find": "to.ref, route.avoidSteps),",
+          "replace": "to.ref, false),"
         }
       ],
       "tests": [
@@ -7275,7 +7299,7 @@
         }
       ],
       "failedOn": "2026-12-23",
-      "digest": "0d5319b3fd4855424ddbd028cb84de33ef161da3c5b27dc6f0e0d4b6b05beb1f"
+      "digest": "d01645571a052776eb5f9fcfe990d245369503b2dd03722d7b1b106e28e29a47"
     },
     {
       "id": "kiosk-code-address-written",
@@ -7531,6 +7555,170 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "db4facf42d9d1aede1ede5d1c11cb82896266bc01c26b961d6ae170891f61d0e"
+    },
+    {
+      "id": "wayfinding-closure-names-anything",
+      "change": "A closure keeps the references as the member sent them, whatever the published public map holds, so a hidden path's reference, or any text shaped like one, is sent to visitors",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-documents.ts",
+          "find": "    const refs = asked.map((ref) => byKey.get(wayfindingRefKey(ref)));",
+          "replace": "    const refs = asked.map((ref) => byKey.get(wayfindingRefKey(ref)) ?? ref);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/wayfinding-documents.test.ts",
+          "title": "[B27.9] refuses a hidden path like one that never was, by its place in the request"
+        },
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] takes only what the published public map holds, a hidden path like one that never was"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1517da9e25c8c2d0d8f04d682c28d8dc215d8b718ec5e4eae4d865a990d29d84"
+    },
+    {
+      "id": "wayfinding-closure-cuts-off-unasked",
+      "change": "A closure that takes places away is written without the member's confirmation, so one request quietly closes the way to them",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "      if (mustConfirm && !input.confirmsCutOff) throw notConfirmed(effect);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] refuses what cuts places off until it is confirmed, and says so in the audit row"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "91b5af475384aaec14534986db1752efb0b83236564968e4a74e639973121cf3"
+    },
+    {
+      "id": "wayfinding-closure-asks-the-lowest-vehicle-only",
+      "change": "What a closure cuts off is asked for the lowest vehicle alone, the one a closure hurts least, so one that cuts trucks off under a bar is called harmless and no confirmation is asked",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-closure-effect.ts",
+          "find": "  return [...new Set([LOWEST_VEHICLE_M, ...clearances])];\n",
+          "replace": "  return [LOWEST_VEHICLE_M];\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-closure-effect.test.ts",
+          "title": "[B27.9] asks about vehicles of every height: a truck loses the dock while a car goes under the bar"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "3355c1acf562eb4158533145078416ecafcbc86587b91921f6ca3f55e3de8ff8"
+    },
+    {
+      "id": "wayfinding-closure-judged-on-old-version",
+      "change": "The write no longer looks at the published version again under the map's lock, so a closure judged on one version is written on the version published meanwhile",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "        if (map.published_version_id !== input.versionId) throw stale();\n",
+          "replace": "        void map;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B27.9] a publish that is committing: the closure waits, and is refused as stale"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ca106d48a3ece6ed2db0174428270d6ec557829c6e5a6fab14886841a07068d7"
+    },
+    {
+      "id": "wayfinding-closure-end-needs-the-switch",
+      "change": "Ending a closure asks for the organisation's wayfinding switch, as adding one does, so a closure made before a switch-off cannot be undone",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "    return changeAsOperator(ctx, request, async (tx) => {\n      const { rows } = await tx.query<ClosureRow>(\n        `UPDATE",
+          "replace": "    return changeAsOperator(ctx, request, async (tx) => {\n      await requireSwitchedOn(tx);\n      const { rows } = await tx.query<ClosureRow>(\n        `UPDATE"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is any Editor’s to do, also while wayfinding is switched off; adding one is not"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4650bbc0954b73a29ad8e7b07a053e01429446889095635d2bf00aa6202e0a89"
+    },
+    {
+      "id": "wayfinding-publish-opens-a-closure-unasked",
+      "change": "A publish no longer refuses a version that lacks or draws differently what a closure names, so a path that was renamed or split is open to visitors again and nobody said so",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "        if (unconfirmed.length > 0) {\n",
+          "replace": "        if (unconfirmed.length > 9_999) {\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is refused until the request names every such closure, and the refusal is audited"
+        },
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6e9ec1252475d702fa797d3db5ece526b6d3edaa9c837a2d682bc5a8420df61e"
+    },
+    {
+      "id": "wayfinding-publish-passes-an-unseen-closure",
+      "change": "A publish no longer refuses while a closure is open that the member was not shown, so one added while the dialog was open is passed over",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "        if (unseen.length > 0) {\n",
+          "replace": "        if (unseen.length > 9_999) {\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is refused for a closure added after the member opened the publish, whatever it closes"
+        },
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bdeb284d88f917f59aacd746bb45d9cff25246cdb3e8d194a4fe1142d143b0a5"
+    },
+    {
+      "id": "wayfinding-publish-compares-references-only",
+      "change": "A path that keeps its reference counts as unchanged whatever its line, so one split under its old reference opens in part and nobody said so",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-same-ways.ts",
+          "find": "near(line, before) || near([...line].reverse(), before) ? [key] : []",
+          "replace": "line.length + before.length > 0 ? [key] : []"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ec07a75b25fa2d48427bacb6af0479ce1e5245bc381685c178e85c5e076c7338"
     }
   ]
 }

@@ -13,6 +13,7 @@ import {
   WAYFINDING_MAP_FIELDS,
   WAYFINDING_MAP_NAME_MAX_LENGTH,
   WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
+  WayfindingImportQuerySchema,
   WayfindingLinkCreateSchema,
   WayfindingLinkDtoSchema,
   wayfindingLinkAddress,
@@ -27,6 +28,18 @@ import {
 import { ROUTE_RESPONSE_SCHEMAS } from './responses.ts';
 
 const ID = '7A1C2E3F-1111-4222-8333-444455556666';
+
+describe('the query of an import', () => {
+  it('takes the number of versions the editor saw, or nothing, and no other member', () => {
+    expect(WayfindingImportQuerySchema.parse({})).toEqual({});
+    expect(WayfindingImportQuerySchema.parse({ versionsSeen: '0' })).toEqual({ versionsSeen: 0 });
+    expect(WayfindingImportQuerySchema.parse({ versionsSeen: '50' })).toEqual({ versionsSeen: 50 });
+    for (const bad of ['', '51', '-1', '1.5', '01', ' 1', ['1', '2']]) {
+      expect(WayfindingImportQuerySchema.safeParse({ versionsSeen: bad }).success).toBe(false);
+    }
+    expect(WayfindingImportQuerySchema.safeParse({ versionsseen: '1' }).success).toBe(false);
+  });
+});
 
 describe('map requests', () => {
   it('trims names and titles, and holds them to the limits of 0027', () => {
@@ -80,6 +93,35 @@ describe('the publish and the withdrawal', () => {
       expect(WayfindingPublishRequestSchema.safeParse({ ...body, confirmation }).success).toBe(
         false,
       );
+    }
+    // An earlier version is published again only when the request says which
+    // publish of it the member saw (step 5.3).
+    for (const [again, taken] of [
+      [{ publishedAt: '2026-12-19T00:00:00.000Z' }, true],
+      [undefined, true],
+      [true, false],
+      [{}, false],
+      [{ publishedAt: null }, false],
+      [{ publishedAt: 'yesterday' }, false],
+      // Nothing else: a member the server does not know is not passed over in silence.
+      [{ publishedAt: '2026-12-19T00:00:00.000Z', by: 'me' }, false],
+    ] as const) {
+      expect(WayfindingPublishRequestSchema.safeParse({ ...body, again }).success).toBe(taken);
+    }
+    // The closures the member saw, and those of them accepted as opened again (step 5.2): ids, no
+    // more than a map may have open.
+    for (const [ids, taken] of [
+      [[], true],
+      [Array.from({ length: 50 }, () => ID), true],
+      [Array.from({ length: 51 }, () => ID), false],
+      [['corridor'], false],
+      [true, false],
+    ] as const) {
+      for (const field of ['closuresSeen', 'reopensClosures']) {
+        expect(WayfindingPublishRequestSchema.safeParse({ ...body, [field]: ids }).success).toBe(
+          taken,
+        );
+      }
     }
     // No time, no member: the database stamps both.
     expect(
@@ -179,7 +221,7 @@ describe('audit details (D3)', () => {
       'mapId' | 'reason' | 'faults'
     >();
     expectTypeOf<Extract<Import, { reason: unknown }>['reason']>().toEqualTypeOf<
-      'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked'
+      'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'stale' | 'not_checked'
     >();
     expectTypeOf<Extract<Import, { reason: unknown }>['faults']>().toEqualTypeOf<
       number | undefined
@@ -193,6 +235,8 @@ describe('audit details (D3)', () => {
       | 'already_published'
       | 'check_failed'
       | 'link_start_hidden'
+      | 'closure_unseen'
+      | 'closure_reopened'
       | 'licence_required'
       | 'switched_off'
       | 'not_checked'

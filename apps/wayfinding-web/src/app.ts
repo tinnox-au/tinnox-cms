@@ -5,6 +5,7 @@ import { loadProblemText, type LoadProblem } from './core/findings.ts';
 import type { DeepLink } from './core/fragment.ts';
 import { PAGE_MESSAGES, type PageMessageKey } from './core/page-messages.ts';
 import {
+  destinationAsked,
   INITIAL_SESSION,
   parseHeightText,
   placeOf,
@@ -44,11 +45,16 @@ export interface AppDependencies {
   readonly development: boolean;
   readonly positionWatch: PositionWatch;
   readonly wakeLock: ScreenWakeLock;
-  /** Null when the map cannot be drawn (no WebGL); the page works without it. */
+  /** Null when the map cannot be drawn (no WebGL); the page works without it, as when it throws. */
   readonly createMapView: (
     container: HTMLElement,
     map: CheckedWayfindingMap,
     onPlaceTapped: (ref: string) => void,
+    /**
+     * `logos`: whether the logos the map names can be had, as files beside it. `onFailed` is
+     * called when a map that was made turns out not to draw: the page then goes on without it.
+     */
+    options: { readonly logos: boolean; readonly onFailed: () => void },
   ) => MapView | null;
   readonly clock: () => number;
   /** Loads the page again from its address, as it is now. */
@@ -71,11 +77,11 @@ const MODES: readonly TravelMode[] = ['walk', 'step_free', 'vehicle'];
 type Picking = 'start' | 'destination';
 
 /**
- * The picker on show: the one the person opened, else the destination's while there is none, so
- * a visitor who has not chosen yet finds the search and the categories at once.
+ * The picker on show: the one the person opened, else the destination's while none is asked for,
+ * so a visitor who has not chosen yet finds the search and the categories at once.
  */
-function pickerShown(opened: Picking | null, destinationRef: string | null): Picking | null {
-  return opened ?? (destinationRef === null ? 'destination' : null);
+function pickerShown(opened: Picking | null, state: SessionState): Picking | null {
+  return opened ?? (destinationAsked(state) ? null : 'destination');
 }
 
 export function startApp(deps: AppDependencies): void {
@@ -99,9 +105,13 @@ export function startApp(deps: AppDependencies): void {
   const swapIcon = requireElement('swap-icon', HTMLSpanElement);
   const status = requireElement('status', HTMLParagraphElement);
   const statusDetail = requireElement('status-detail', HTMLParagraphElement);
+  const emergencyCall = requireElement('emergency-call', HTMLParagraphElement);
+  const emergencyDial = requireElement('emergency-dial', HTMLAnchorElement);
+  const slowNote = requireElement('slow-note', HTMLParagraphElement);
   const routeSummary = requireElement('route-summary', HTMLParagraphElement);
   const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
   const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
+  const summaryWithSteps = requireElement('summary-with-steps', HTMLParagraphElement);
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
   const positionDetail = requireElement('position-detail', HTMLParagraphElement);
@@ -187,18 +197,19 @@ export function startApp(deps: AppDependencies): void {
 
   /** The sheet: a picker, or the route's summary and steps. */
   const renderSheet = (view: SessionView) => {
-    const shown = state.site === null ? null : pickerShown(opened, view.destinationRef);
+    const shown = state.site === null ? null : pickerShown(opened, state);
     startHost.hidden = shown !== 'start';
     destinationHost.hidden = shown !== 'destination';
     startField.setAttribute('aria-expanded', String(shown === 'start'));
     destinationField.setAttribute('aria-expanded', String(shown === 'destination'));
     startPicker?.setClosable(true);
-    destinationPicker?.setClosable(view.destinationRef !== null);
+    destinationPicker?.setClosable(destinationAsked(state));
     document.body.classList.toggle('is-choosing', shown !== null);
     stepsPanel.hidden = shown !== null || view.steps.length === 0;
     const summary = view.summary;
     routeSummary.hidden = summary === null;
     summaryPace.hidden = summary === null;
+    setLine(summaryWithSteps, view.withSteps);
     if (summary !== null) {
       if (summaryDistance.textContent !== summary.distance) {
         summaryDistance.textContent = summary.distance;
@@ -299,10 +310,17 @@ export function startApp(deps: AppDependencies): void {
     const view: SessionView = viewSession(state, deps.clock());
     setParts(status, view.statusParts);
     setParts(statusDetail, view.statusDetailParts);
+    setLine(emergencyCall, view.emergencyCall);
+    emergencyDial.hidden = view.emergencyCall === null;
+    // The stylesheet's line for a script that never started: not once there is a map, or none.
+    slowNote.hidden = state.site !== null || state.mapFailed;
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
     setLine(wakeNote, view.wakeLockNote);
-    setLine(closureNoteLine, closureNote(state.closures, closureNow()));
+    setLine(
+      closureNoteLine,
+      state.site === null ? null : closureNote(state.closures, closureNow(), state.site.graph),
+    );
     positionAlert.classList.toggle('is-warning', view.positionAlert !== null);
     // The way of travelling follows the state: a map of roads alone opens on the vehicle.
     for (const radio of mode.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {
@@ -355,11 +373,11 @@ export function startApp(deps: AppDependencies): void {
     const chosen = mode.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value;
     const next = MODES.find((candidate) => candidate === chosen);
     if (next === undefined) return;
-    dispatch({ type: 'mode_chosen', mode: next });
+    dispatch({ type: 'mode_chosen', mode: next, at: deps.clock() });
   });
   // The height is asked once and kept for the visit; it is read from the field as it is typed.
   height.addEventListener('input', () => {
-    dispatch({ type: 'height_set', heightM: parseHeightText(height.value) });
+    dispatch({ type: 'height_set', heightM: parseHeightText(height.value), at: deps.clock() });
   });
 
   /**
@@ -369,7 +387,7 @@ export function startApp(deps: AppDependencies): void {
   const tick = () => {
     const now = closureNow();
     if (state.closures.some((closure) => closure.endsAtMs <= now)) {
-      dispatch({ type: 'closures_checked', now });
+      dispatch({ type: 'closures_checked', now, at: deps.clock() });
     } else {
       render();
     }
@@ -405,6 +423,11 @@ export function startApp(deps: AppDependencies): void {
     const message = PAGE_MESSAGES[key];
     requireElement('problems-heading', HTMLHeadingElement).textContent = message.heading;
     showProblems(message.body, deps.development ? detail : []);
+    // Only where trying again may get another answer: the page is loaded again, which opens
+    // the same link once more.
+    const tryAgain = requireElement('try-again', HTMLButtonElement);
+    tryAgain.hidden = key !== 'try_again';
+    tryAgain.addEventListener('click', deps.restart);
     // The sentence is the whole page: no status line that points at a list, and no position buttons.
     requireElement('status-panel', HTMLElement).hidden = true;
     requireElement('actions', HTMLElement).hidden = true;
@@ -419,11 +442,11 @@ export function startApp(deps: AppDependencies): void {
 
   /** Opens a picker (or closes it, when it is the one open) and moves the focus into it. */
   const openPicker = (which: Picking) => {
-    const shown = pickerShown(opened, state.destinationRef);
+    const shown = pickerShown(opened, state);
     opened = shown === which && opened === which ? null : which;
     render();
     const picker = which === 'start' ? startPicker : destinationPicker;
-    if (pickerShown(opened, state.destinationRef) === which) picker?.focus();
+    if (pickerShown(opened, state) === which) picker?.focus();
   };
 
   /**
@@ -432,7 +455,7 @@ export function startApp(deps: AppDependencies): void {
    * reader who asked for reduced motion.
    */
   const afterChoice = (field: HTMLButtonElement) => {
-    opened = state.destinationRef !== null && state.start === null ? 'start' : null;
+    opened = destinationAsked(state) && state.start === null ? 'start' : null;
     render();
     if (opened === 'start') {
       startPicker?.focus();
@@ -454,7 +477,7 @@ export function startApp(deps: AppDependencies): void {
    */
   const choosePlace = (ref: string) => {
     const before = state;
-    if (pickerShown(opened, state.destinationRef) === 'start') {
+    if (pickerShown(opened, state) === 'start') {
       dispatch({ type: 'start_chosen', start: { kind: 'place', ref } });
       if (state !== before) afterChoice(startField);
     } else {
@@ -494,7 +517,7 @@ export function startApp(deps: AppDependencies): void {
               note: 'GPS works outdoors only. Your position stays on this phone.',
               // From the tap, as "Show my position" is: Safari asks only in a user gesture.
               onChoose: () => {
-                dispatch({ type: 'start_chosen', start: { kind: 'gps' } });
+                dispatch({ type: 'start_chosen', start: { kind: 'gps' }, at: deps.clock() });
                 watchPosition();
                 afterChoice(startField);
               },
@@ -508,6 +531,10 @@ export function startApp(deps: AppDependencies): void {
       places: site.destinations,
       onChoose: (ref) => {
         dispatch({ type: 'destination_chosen', ref });
+        afterChoice(destinationField);
+      },
+      onNearest: (kind) => {
+        dispatch({ type: 'nearest_chosen', kind, at: deps.clock() });
         afterChoice(destinationField);
       },
       onClose: () => closePicker(destinationField),
@@ -538,7 +565,12 @@ export function startApp(deps: AppDependencies): void {
     showChoices();
     if (link !== null) {
       clockOffsetMs = link.clockOffsetMs;
-      dispatch({ type: 'closures_set', closures: link.closures, now: closureNow() });
+      dispatch({
+        type: 'closures_set',
+        closures: link.closures,
+        now: closureNow(),
+        at: deps.clock(),
+      });
       // The link's own starting place, then the fragment's values over it (deep-link.ts).
       if (state.site !== null) {
         for (const event of deepLinkEvents(state.site, deps.link, link.startRef)) dispatch(event);
@@ -552,15 +584,27 @@ export function startApp(deps: AppDependencies): void {
       setLine(pageHost, deps.host);
       about.hidden = false;
     }
-    mapView = deps.createMapView(mapContainer, checked, choosePlace);
-    if (mapView === null) {
+    // The page works without a map: where the browser cannot make one (no WebGL), where making
+    // it fails, and where the map's own file does not arrive after the page's (a poor signal).
+    const withoutMap = () => {
+      mapView = null;
       mapContainer.hidden = true;
       setLine(
         mapMessage,
-        'The map cannot be drawn on this phone (WebGL is not available). Choosing places, the steps and your position still work.',
+        'The map cannot be drawn. Choosing places, the steps and your position still work.',
       );
       recentre.disabled = true;
+    };
+    try {
+      mapView = deps.createMapView(mapContainer, checked, choosePlace, {
+        logos: link === null,
+        onFailed: withoutMap,
+      });
+    } catch (error) {
+      console.warn('The map could not be made', error);
+      mapView = null;
     }
+    if (mapView === null) withoutMap();
     render();
   };
 

@@ -14,7 +14,8 @@ import {
   contentStepPlaylistMeta,
   contentStepPlaylists,
 } from '../../../lib/screenWizard.ts';
-import { useCan } from '../../../session/AuthenticatedSession.tsx';
+import { isParkedPlanRow } from '../../../lib/screenStatusPush.ts';
+import { useCan, useCanOnceGiven } from '../../../session/AuthenticatedSession.tsx';
 import { ArrowLeft, Check, ListVideo, SearchX, Send } from '../../../ui/icons.ts';
 import {
   Banner,
@@ -62,7 +63,7 @@ const ASSIGN_WORDS: WriteErrorWords = {
  */
 export function ContentStep({ display, form, focusHeading, onBack, onFinish }: ContentStepProps) {
   const push = usePush();
-  const canAssign = useCan('screen.assign');
+  const canAssign = useCanOnceGiven('screen.assign');
   const canPush = useCan('push.publish');
   const load = useCallback((signal: AbortSignal) => api.listPlaylists(signal), []);
   const { state, reload } = useLoad(load);
@@ -86,6 +87,7 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
     : playlists;
   const action = contentStepAction(chosen, assignedId);
   const pushRow = push.plan?.items.find((row) => row.display.id === display.id) ?? null;
+  const parked = pushRow !== null && isParkedPlanRow(pushRow);
   const pushBlock = assignedPushBlock(
     pushRow,
     playlists.find((playlist) => playlist.id === assignedId) ?? null,
@@ -113,7 +115,8 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
             icon={pushBlock === null ? Check : undefined}
             title={`Assigned: ${display.assignedPlaylist.name}`}
             actions={
-              pushBlock === null && !canPush ? undefined : pushBlock !== null ? (
+              // Nothing in the playlist would unpark a parked screen (parked screens, section 3.9).
+              parked || (pushBlock === null && !canPush) ? undefined : pushBlock !== null ? (
                 <ButtonLink
                   size="sm"
                   to={`/playlists/${display.assignedPlaylist.id}`}
@@ -139,7 +142,11 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
               <span data-testid="screen-wizard-assigned-note">{pushBlock ?? ASSIGNED_NOTE}</span>
               {pushRow !== null && (
                 <span>
-                  <PushStatePill state={pushRow.state} testId="screen-wizard-push-state" />
+                  <PushStatePill
+                    state={pushRow.state}
+                    parked={parked}
+                    testId="screen-wizard-push-state"
+                  />
                 </span>
               )}
             </span>

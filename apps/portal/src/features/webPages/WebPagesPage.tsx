@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { usedInLabel } from '../../lib/apps.ts';
+import { WEB_PAGES_EMPTY } from '../../lib/guidance.ts';
 import { sortRows, type SortState } from '../../lib/listView.ts';
 import {
   DEFAULT_WEB_PAGE_SORT,
@@ -44,7 +45,7 @@ import {
   VisuallyHidden,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { elementByTestId, rowByTestId } from '../shared/index.ts';
+import { elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { AddWebPageDialog } from './AddWebPageDialog.tsx';
 import { DeleteWebPageDialog } from './DeleteWebPageDialog.tsx';
 import { EditWebPageDialog } from './EditWebPageDialog.tsx';
@@ -326,9 +327,7 @@ export function WebPagesPage() {
             title="No web pages yet"
             action={canWrite ? addButton('lg') : undefined}
           >
-            {canWrite
-              ? 'Add a web page by its public address, then put it into a playlist like an image.'
-              : 'An editor adds web pages by their public address.'}
+            <Guidance text={WEB_PAGES_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}

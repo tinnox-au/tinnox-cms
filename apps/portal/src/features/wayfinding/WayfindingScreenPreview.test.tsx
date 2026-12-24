@@ -5,7 +5,7 @@
  */
 import { WayfindingMapV2Schema } from '@tinnox/contracts';
 import { checkWayfindingMapV2, deriveWayfindingPublicMap } from '@tinnox/domain';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WayfindingScreenPreview } from './WayfindingScreenPreview.tsx';
 import { inventedMap } from './wayfinding.test-support.ts';
@@ -57,6 +57,31 @@ describe('WayfindingScreenPreview', () => {
     const preview = screen.getByTestId('wayfinding-screen-preview');
     await expect.element(preview).toHaveAttribute('data-state', 'cannot-show');
     expect(previewText()).toBe('This map cannot be shown.');
+  });
+
+  it('counts the emergency places the screen does not list among those not listed', async () => {
+    const map = WayfindingMapV2Schema.parse(inventedMap());
+    const [gate] = map.places.features;
+    for (let n = 0; n < 8 && gate !== undefined; n += 1) {
+      const place = structuredClone(gate);
+      Object.assign(place.properties, { ref: `aid-${String(n)}`, kind: 'first_aid' });
+      map.places.features.push(place);
+    }
+    const checked = checkWayfindingMapV2(map);
+    if (!checked.ok) throw new Error('the invented yard no longer checks');
+    const onListed = vi.fn();
+    await render(
+      <WayfindingScreenPreview
+        document={JSON.parse(JSON.stringify(deriveWayfindingPublicMap(checked.checked))) as unknown}
+        hereRef="kiosk"
+        facingDegrees={90}
+        categories={NONE}
+        code={null}
+        onListed={onListed}
+      />,
+    );
+    // The six emergency places a screen lists, and the front gate.
+    await expect.poll(() => onListed.mock.lastCall).toEqual([{ rows: 7, notListed: 2 }]);
   });
 
   it('takes the drawing away when it is removed', async () => {

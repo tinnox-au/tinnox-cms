@@ -525,21 +525,22 @@ type EndResult = Anchor | WayfindingNoRouteV2;
  * away; otherwise the place cannot be reached by this profile now. A public place whose door is
  * on a hidden path is not reached in public by a path that only passes 40 m from it.
  */
-function placeAnchor(rules: Rules, index: number, side: 'from' | 'to'): EndResult {
+function placeAnchor(
+  rules: Rules,
+  index: number,
+  side: 'from' | 'to',
+  atTheDoor?: readonly Hit[],
+): EndResult {
   const { graph } = rules;
   const place = item(graph.places, index);
   let door: Hit | null = null;
   let usable: Hit | null = null;
-  eachHit(
-    graph,
-    place.level,
-    place.xy,
-    () => true,
-    (hit) => {
-      if (nearer(graph, hit, door)) door = hit;
-      if (pathAdmits(rules, hit.edge) && nearer(graph, hit, usable)) usable = hit;
-    },
-  );
+  const take = (hit: Hit) => {
+    if (nearer(graph, hit, door)) door = hit;
+    if (pathAdmits(rules, hit.edge) && nearer(graph, hit, usable)) usable = hit;
+  };
+  if (atTheDoor === undefined) eachHit(graph, place.level, place.xy, () => true, take);
+  else atTheDoor.forEach(take);
   const [atDoor, chosen] = [door as Hit | null, usable as Hit | null];
   if (
     atDoor === null ||
@@ -830,6 +831,31 @@ export function findWayfindingRouteV2(
   if (!WayfindingGraphV2.is(graph)) {
     throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
   }
+  const rules = rulesOf(graph, request);
+  if ('kind' in rules) return rules;
+  const offMapM =
+    isFiniteNumber(request.offMapM) && request.offMapM >= 0
+      ? Math.min(request.offMapM, WAYFINDING_V2_ROUTING.maxOffMapM)
+      : WAYFINDING_V2_ROUTING.offMapM;
+  const start = resolveEnd(rules, request.from, 'from', offMapM);
+  if ('kind' in start) return start;
+  const end = resolveEnd(rules, request.to, 'to', offMapM);
+  if ('kind' in end) return end;
+
+  const reached = search(rules, start, end);
+  const moves = movesBack(rules, reached, start, end);
+  if (moves === null) return { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
+  return assemble(graph, rules, request.audience === 'all' ? 'all' : 'public', start, end, moves);
+}
+
+/**
+ * The rules of one request: its profile, its audience and what is closed; or why the profile is
+ * none. Throws a TypeError for closures that are not lists of references.
+ */
+function rulesOf(
+  graph: WayfindingGraphV2,
+  request: WayfindingRouteRequestV2,
+): Rules | WayfindingNoRouteV2 {
   const profile: unknown = request.profile;
   const kind: unknown =
     typeof profile === 'object' && profile !== null && 'kind' in profile ? profile.kind : null;
@@ -849,7 +875,7 @@ export function findWayfindingRouteV2(
   }
   const listed = (what: 'paths' | 'connectors'): unknown =>
     closed !== undefined && what in closed ? (closed as Record<string, unknown>)[what] : undefined;
-  const rules: Rules = {
+  return {
     profile: checkedProfile,
     publicOnly: request.audience !== 'all',
     closedEdges: closedIds(listed('paths'), 'paths', (ref) => graph.edgeIndex(ref)),
@@ -858,17 +884,16 @@ export function findWayfindingRouteV2(
     ),
     graph,
   };
-  const offMapM =
-    isFiniteNumber(request.offMapM) && request.offMapM >= 0
-      ? Math.min(request.offMapM, WAYFINDING_V2_ROUTING.maxOffMapM)
-      : WAYFINDING_V2_ROUTING.offMapM;
-  const start = resolveEnd(rules, request.from, 'from', offMapM);
-  if ('kind' in start) return start;
-  const end = resolveEnd(rules, request.to, 'to', offMapM);
-  if ('kind' in end) return end;
+}
 
-  const pace = paceOf(checkedProfile);
-  const vehicle = checkedProfile.kind === 'vehicle';
+/**
+ * The search: for each node (the destination is the last, one past the graph's own), how it was
+ * reached at its lowest cost, or null when it was not.
+ */
+function search(rules: Rules, start: Anchor, end: Anchor): (Reached | null)[] {
+  const { graph } = rules;
+  const pace = paceOf(rules.profile);
+  const vehicle = rules.profile.kind === 'vehicle';
   const tie = WAYFINDING_V2_COSTS.tieS;
   const startEdge = item(graph.edges, start.edge);
   const endEdge = item(graph.edges, end.edge);
@@ -972,12 +997,20 @@ export function findWayfindingRouteV2(
       offer(target, here + seconds, hereRides, how);
     }
   }
-  const finish = reached[target];
-  if (finish === null || finish === undefined) {
-    return { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
-  }
+  return reached;
+}
 
-  // The moves, gathered from the destination back to the start.
+/** The moves of the route, from the start to the destination; null when the search did not reach it. */
+function movesBack(
+  rules: Rules,
+  reached: readonly (Reached | null)[],
+  start: Anchor,
+  end: Anchor,
+): Move[] | null {
+  const finish = reached[reached.length - 1];
+  if (finish === null || finish === undefined) return null;
+  const { graph } = rules;
+  const [startEdge, endEdge] = [item(graph.edges, start.edge), item(graph.edges, end.edge)];
   const moves: Move[] = [];
   let node: number | null = null;
   if (finish.by === 'direct') {
@@ -1019,8 +1052,7 @@ export function findWayfindingRouteV2(
     node = how.from;
   }
   moves.reverse();
-
-  return assemble(graph, rules, request.audience === 'all' ? 'all' : 'public', start, end, moves);
+  return moves;
 }
 
 function levelInfo(rules: Rules, index: number): WayfindingRouteLevelV2 {
@@ -1131,4 +1163,151 @@ function assemble(
     timeS: sum(legs, 'timeS') + sum(changes, 'timeS'),
     lowestClearanceM: lowest,
   };
+}
+
+/**
+ * For each place, the hits of `eachHit` that `placeAnchor` can choose from: those no further than
+ * the nearest plus `standInM`, in the same order (with a hair more, for equal distances). They
+ * depend on the map alone, so one graph's are worked out once: comparing every place with every
+ * path is what takes the time on a large map. A path whose box is too far is not measured.
+ */
+const doorHitsOf = new WeakMap<WayfindingGraphV2, readonly (readonly Hit[])[]>();
+
+function doorHits(graph: WayfindingGraphV2): readonly (readonly Hit[])[] {
+  const known = doorHitsOf.get(graph);
+  if (known !== undefined) return known;
+  const boxes = graph.edges.map(({ xy }) => {
+    const [xs, ys] = [xy.map((at) => at.x), xy.map((at) => at.y)];
+    return {
+      minX: Math.min(...xs),
+      maxX: Math.max(...xs),
+      minY: Math.min(...ys),
+      maxY: Math.max(...ys),
+    };
+  });
+  const window = WAYFINDING_V2_ROUTING.standInM + 2 * SAME_DISTANCE_M;
+  const hits = graph.places.map(({ level, xy: { x, y } }) => {
+    let nearest = Infinity;
+    const near: Hit[] = [];
+    const inReach = (edge: number) => {
+      const box = item(boxes, edge);
+      const dx = Math.max(box.minX - x, 0, x - box.maxX);
+      const dy = Math.max(box.minY - y, 0, y - box.maxY);
+      return Math.hypot(dx, dy) <= nearest + window;
+    };
+    eachHit(graph, level, { x, y }, inReach, (hit) => {
+      if (hit.distance > nearest + window) return;
+      nearest = Math.min(nearest, hit.distance);
+      near.push(hit);
+    });
+    return near.filter((hit) => hit.distance <= nearest + window);
+  });
+  doorHitsOf.set(graph, hits);
+  return hits;
+}
+
+/** What `wayfindingReachV2` is asked: `findWayfindingRouteV2`'s question, for many places at once. */
+export interface WayfindingReachRequestV2 {
+  /** The places to start from, by reference; one the public map lacks reaches nothing. */
+  readonly from: readonly string[];
+  readonly profile: WayfindingProfileV2;
+  readonly closed?: WayfindingClosuresV2 | undefined;
+  /** True: asks for the ways back instead, the places that have a route TO each of `from`. */
+  readonly towards?: boolean | undefined;
+}
+
+/**
+ * For each start of `request.from`, in order, every public place the route finder gives a route
+ * to, as indexes into `graph.places`: exactly the places `findWayfindingRouteV2` answers with a
+ * route for the same profile and closures under the public audience (`towards`: every place it
+ * answers with a route from, to that start), found with one walk of the
+ * network for each start instead of one search for each pair. The rules of whom a path or a
+ * connector admits, and of a place's door, are the route finder's own functions; a property test
+ * holds the two to the same answer.
+ *
+ * Throws a TypeError for a graph `buildWayfindingGraphV2` did not make, for a profile that is
+ * not one of the three, for a vehicle with no height, and for closures that are not lists of
+ * references.
+ */
+export function wayfindingReachV2(
+  graph: WayfindingGraphV2,
+  request: WayfindingReachRequestV2,
+): ReadonlySet<number>[] {
+  if (!WayfindingGraphV2.is(graph)) {
+    throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
+  }
+  const { profile, closed, towards = false } = request;
+  // Anything else would pass the rules below as a walker, stairs and all.
+  if (!WAYFINDING_V2_PROFILES.some((known) => known === profile.kind)) {
+    throw new TypeError('a profile is walk, step_free or vehicle');
+  }
+  if (profile.kind === 'vehicle' && !(isFiniteNumber(profile.heightM) && profile.heightM > 0)) {
+    throw new TypeError('a vehicle needs a height');
+  }
+  const rules: Rules = {
+    profile,
+    publicOnly: true,
+    closedEdges: closedIds(closed?.paths, 'paths', (ref) => graph.edgeIndex(ref)),
+    closedConnectors: closedIds(closed?.connectors, 'connectors', (ref) =>
+      graph.connectorIndex(ref),
+    ),
+    graph,
+  };
+  // A place's door depends on the profile and the closures alone, so it is found once.
+  const near = doorHits(graph);
+  const ends = graph.places.map((place, index): Anchor | null => {
+    if (place.audience === 'hidden') return null;
+    const end = placeAnchor(rules, index, 'to', near[index]);
+    return 'kind' in end ? null : end;
+  });
+  return request.from.map((ref) => {
+    const index = graph.placeIndex(ref);
+    const start = index === undefined ? null : (ends[index] ?? null);
+    const reached = new Set<number>();
+    if (start === null) return reached;
+    const seen = new Uint8Array(graph.nodes.length);
+    const open: number[] = [];
+    const visit = (node: number) => {
+      if (seen[node] === 1) return;
+      seen[node] = 1;
+      open.push(node);
+    };
+    if (start.node !== null) visit(start.node);
+    else {
+      // Off along the path as it is drawn; towards a start, in along it, so the ends change over.
+      const { from, to } = item(graph.edges, start.edge);
+      visit(towards ? from : to);
+      if (pathAdmitsBackward(rules, start.edge)) visit(towards ? to : from);
+    }
+    for (let node = open.pop(); node !== undefined; node = open.pop()) {
+      for (const link of item(graph.links, node)) {
+        if (link.kind === 'path') {
+          if (!pathAdmits(rules, link.edge)) continue;
+          if (link.forward !== towards || pathAdmitsBackward(rules, link.edge)) visit(link.to);
+          continue;
+        }
+        item(graph.connectors, link.connector).points.forEach((point, toPoint) => {
+          if (toPoint === link.point) return;
+          const [on, off] = towards ? [toPoint, link.point] : [link.point, toPoint];
+          if (rideAdmits(rules, link.connector, on, off)) visit(point.node);
+        });
+      }
+    }
+    ends.forEach((end, place) => {
+      if (end === null) return;
+      const back = pathAdmitsBackward(rules, end.edge);
+      const { from, to } = item(graph.edges, end.edge);
+      const arrives =
+        end.node !== null
+          ? seen[end.node] === 1
+          : seen[towards ? to : from] === 1 || (back && seen[towards ? from : to] === 1);
+      const alongOnePath =
+        start.edge === end.edge &&
+        start.node === null &&
+        end.node === null &&
+        ((towards ? start.alongM >= end.alongM : end.alongM >= start.alongM) || back);
+      if (arrives || alongOnePath) reached.add(place);
+    });
+    return reached;
+  });
 }

@@ -26,7 +26,7 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
-import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Redo2, Trash, Undo2 } from '../../ui/icons.ts';
 import {
@@ -104,7 +104,7 @@ const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
  * release. Every change of the draft is in `useLayoutEdits`, the pointer in `useZoneDrag`, the
  * shape of the preview in `useLayoutShape`; the pure rules (what changed, what is sent, the
  * plain-words checks) are in `lib/layouts.ts` and `lib/layoutGeometry.ts`; the server stays the
- * authority. Without `content.write` (decided when the page opens) it is read-only: no Cancel or
+ * authority. Without `content.write` (`useCanOnceGiven`) it is read-only: no Cancel or
  * Save, every field locked, no zone actions, no Undo and no selection or handles, nothing
  * submits; Delete stays for a role that holds `content.delete`.
  */
@@ -113,7 +113,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const push = usePush();
   const navigate = useNavigate();
   const baseId = useId();
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);

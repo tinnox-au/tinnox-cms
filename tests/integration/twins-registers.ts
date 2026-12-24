@@ -54,6 +54,12 @@ export const TWIN_ALLOW_LIST = {
     reason:
       'The contract refuses C0 and C1 control characters and the text-direction marks in every label an Owner or TINNOX staff read (SINGLE_LINE, NO_DIRECTION_CONTROLS); the address checks of the database name only whitespace. NUL never reaches a CHECK: PostgreSQL text cannot hold it (22021).',
   },
+  'characters a command line would run': {
+    kind: 'database looser on character class',
+    pairs: ['invite address', 'alert address'],
+    reason:
+      'The contract refuses COMMAND_CHARACTERS (packages/contracts/src/members.ts) in an address since 24 December 2026, because TINNOX staff copy addresses into commands; the address checks of the database do not name them (alert_recipient_email_shape names < > ( ) \\ ; and the double quote). Addresses stored before stay, and `provision-member pending` shows these characters as "?".',
+  },
   'zone count below two': {
     kind: 'cross-row',
     pairs: ['layout zones'],
@@ -100,7 +106,7 @@ const WAYFINDING_MAP =
 const WAYFINDING_DOCUMENT =
   "Holds what the server produces from an import, never a request field stored as it came: the normalised document the checker passed and the public document derived from it, as JSON text of at most WAYFINDING_V2_LIMITS.maxDocumentBytes (packages/contracts/src/wayfinding-v2.ts) in which no object has a key twice and no string holds a NUL escape or half a surrogate pair (the label rules of packages/contracts/src/wayfinding.ts refuse both, so no checked map holds either; packages/contracts/src/wayfinding-v2.test.ts pins that); the checker's version; and the codes of its warnings (WAYFINDING_V2_WARNING_CODES of packages/domain, held to WAYFINDING_WARNING_CODE_PATTERN and WAYFINDING_VERSION_MAX_WARNING_CODES by packages/domain/src/wayfinding-check-v2.test.ts). The import route (apps/api/src/routes/wayfinding.ts; CMS-116 step 2.2) refuses an upload over the limit before it reads it whole, measures its nesting before it parses it, checks it in a worker (apps/api/src/wayfinding-documents.ts), and holds the normalised text and the public document to the limit again; the publish sets the four publish columns together. A violation is a bug in that code, a 500.";
 const WAYFINDING_CLOSURE =
-  'Holds the rules of a closure, which no route writes: tinnox_app cannot write wayfinding_closure, and phase 5 of docs/wayfinding-plan.md brings the routes, their grants and their request contract. That contract will be built on what the database holds here: lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts, and an end after its start. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-map.test.ts pins the list and the count.';
+  'Twin of WayfindingClosureCreateSchema of packages/contracts/src/wayfinding-closure.ts, the request of the one route that writes a closure (apps/api/src/routes/wayfinding-closures.ts, 0034): lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts; the route itself refuses an end that is not after the start, by the clock of the database. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-closure.test.ts and wayfinding-map.test.ts the contract.';
 
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';

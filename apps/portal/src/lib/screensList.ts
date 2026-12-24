@@ -292,8 +292,8 @@ export function pushMarkerFor(row: Pick<ScreenRow, 'display' | 'push'>): PushSta
     assigned.kind === planned.kind &&
     idKey(assigned.id) === idKey(planned.id);
   if (!planIsAboutIt) return null;
-  // A parked screen's Status column carries the Parked badge already, and its content is fine:
-  // no "Blocked" marker here (docs/licence-parked-screens-design.md section 3.9).
+  // A parked screen's Status column carries the Parked badge already, and it is not its content
+  // that stops a push: no "Blocked" marker here (docs/licence-parked-screens-design.md section 3.9).
   if (isParkedPlanRow(push)) return null;
   return showsPushMarker(push.state) ? push.state : null;
 }

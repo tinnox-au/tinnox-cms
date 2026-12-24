@@ -156,6 +156,18 @@ describe('describeActivity', () => {
     ).toBe(
       'Wayfinding map published in place of the version before, confirmed as public and safe to follow',
     );
+    expect(
+      text({
+        action: 'wayfinding.publish',
+        detail: {
+          versionId: ID(2),
+          replacedVersionId: ID(1),
+          confirmation: 'public_and_safe_1',
+          publicBytes: 900,
+          closuresReopened: 2,
+        },
+      }).text,
+    ).toMatch(/; it may open again what was closed for a time$/);
     const stale = text({
       action: 'wayfinding.publish',
       result: 'denied',
@@ -177,6 +189,39 @@ describe('describeActivity', () => {
     expect(link({ action: 'wayfinding.link_revoke', detail: { mapId: MAP } })).toBe(
       'Wayfinding map link revoked',
     );
+    const closure = (change: Partial<AuditEventDto>) =>
+      describeActivity(event({ objectType: 'wayfinding_closure', objectId: ID(6), ...change }))
+        .text;
+    const counts = { mapId: MAP, paths: 2, connectors: 1 };
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, confirmed: true, cutOff: { walk: 0, stepFree: 2, vehicle: 0 } },
+      }),
+    ).toBe(
+      'Part of a wayfinding map closed: 1 lift, stairs or door and 2 paths, confirmed as cutting places off',
+    );
+    // The effect could not be worked out: the member confirmed that, not a list of places.
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, confirmed: true, cutOff: null },
+      }),
+    ).toBe(
+      'Part of a wayfinding map closed: 1 lift, stairs or door and 2 paths, confirmed without knowing what it cuts off',
+    );
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, connectors: 0, confirmed: false },
+      }),
+    ).toBe('Part of a wayfinding map closed: 2 paths');
+    expect(
+      closure({ action: 'wayfinding.closure_clear', detail: { ...counts, inForce: true } }),
+    ).toBe('Wayfinding map closure ended early: 1 lift, stairs or door and 2 paths');
+    expect(
+      closure({ action: 'wayfinding.closure_clear', detail: { ...counts, inForce: false } }),
+    ).toBe('Wayfinding map closure called off before it began: 1 lift, stairs or door and 2 paths');
     // No map has a name or a page in the activity: the rows hold ids only.
     expect(text({ action: 'wayfinding.map_create', detail: { siteId: null } }).subject).toBeNull();
   });

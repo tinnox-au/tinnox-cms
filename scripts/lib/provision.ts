@@ -23,12 +23,14 @@
  *   touches membership or member_invite, as the API's member changes do. The licence commands
  *   touch neither.
  * Output goes to the staff terminal only; only pending prints people's names and e-mail
- * addresses. The licence commands print the organisation's name and its licences.
+ * addresses. The licence commands print the organisation's name and its licences; set-name,
+ * mfa-reset and restore-owner print its name too.
  */
 import { randomBytes } from 'node:crypto';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import {
   ABSOLUTE,
+  COMMAND_CHARACTERS,
   LICENCE_NUMBER_PATTERN,
   LICENCE_PLANS,
   LICENCE_REASONS,
@@ -126,8 +128,9 @@ export const USAGE = `Usage: npm run provision -- <command> [options]
 Staff ids: a-z, 0-9, ".", "_", "-" (2 to 40). References: no "@" or space (1 to 64).
 Licences: --plan ${LICENCE_PLANS.join(', ')}; --reason ${STAFF_REASONS.join(', ')}; --screens 1 to ${String(LICENCE_SCREENS_MAX)}.
 A date is YYYY-MM-DD, a day in Sydney time: --from starts at its first instant (without --from,
-now; never before today), --until ends after its last. --trial ${LICENCE_TRIAL_DAYS.join(' or ')} grants a
-trial: from now to the end of the 7th or 30th Sydney day after today, 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, one per
+now, or the day after a running trial's last day; never before today), --until ends after its
+last. --trial ${LICENCE_TRIAL_DAYS.join(' or ')} grants a trial: from now to the end of the 7th or
+30th Sydney day after today, 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, one per
 organisation, only while it is in try-out. --org is the organisation's id, and
 --org-name its name exactly as stored. A licence number looks like TNX-7K3M-9QWZ.`;
 
@@ -846,6 +849,8 @@ export interface RunningTrial {
   readonly licenceNumber: string;
   readonly screens: number;
   readonly endsAt: number;
+  /** The organisation's other licences. */
+  readonly others: readonly LicenceGrant[];
 }
 
 /**
@@ -1184,18 +1189,50 @@ function describeLicence(row: LicenceRow): string {
 /** `value` as one word of a POSIX shell command line. */
 const shellWord = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
 
+type Organisation = { readonly id: string; readonly name: string };
+
+/**
+ * How to end the trial `running`, which `licence` runs into: the day before the licence starts, or
+ * now when it counts already, so no day before the licence is left without one. When the licence
+ * ends before the trial and no other counts then, a warning comes first. `lead` begins the line
+ * above the command. The command has no `npm run`: on AWS staff start it another way.
+ */
+function endOfTrial(
+  licence: LicencePeriod,
+  running: RunningTrial,
+  org: Organisation,
+  now: number,
+  lead = '',
+): string[] {
+  const [when, end] =
+    licence.startsAt > now
+      ? ['the day before the licence starts', `--until ${lastSydneyDayOf(licence.startsAt)}`]
+      : ['now', '--now'];
+  const locks =
+    licence.endsAt < running.endsAt &&
+    !running.others.some((other) => counts(other, licence.endsAt));
+  return [
+    ...(locks
+      ? [
+          `Ending the trial early leaves the organisation locked after the licence's last day, ${lastSydneyDayOf(licence.endsAt)} (Sydney): the trial would have run until ${lastSydneyDayOf(running.endsAt)}.`,
+        ]
+      : []),
+    `${lead}To end the trial ${when}, run this the way you ran this command:`,
+    `  licence-end --org ${org.id} --org-name ${shellWord(printable(org.name))} --licence ${running.licenceNumber} ${end} --request-ref <ref> --executed-by <staff>`,
+  ];
+}
+
 /**
  * What licence-grant says of a licence written while the trial `running` counts
  * (docs/licence-trials-design.md section 3.6): that it starts when the trial ends, with its first
  * day, or, when it starts earlier, that the two add up until the earlier of their last days, with
- * the command that ends the trial now, and, when the licence starts after `now`, that ending the
- * trial now leaves the organisation locked until then. Nothing when no trial counts or the licence
- * starts later.
+ * the command that ends the trial (endOfTrial). Nothing when no trial counts or the licence starts
+ * later.
  */
 export function trialNotes(
   licence: Pick<NewLicence, 'startsAt' | 'endsAt' | 'screens'>,
   running: RunningTrial | undefined,
-  org: { readonly id: string; readonly name: string },
+  org: Organisation,
   now: number,
 ): string[] {
   if (running === undefined || licence.startsAt > running.endsAt) return [];
@@ -1209,17 +1246,13 @@ export function trialNotes(
     licence.endsAt < running.endsAt
       ? `the licence's last day, ${lastSydneyDayOf(licence.endsAt)}`
       : `the trial's last day, ${last}`;
-  const gap =
-    licence.startsAt > now
-      ? [
-          `Ending the trial now leaves the organisation locked until the licence's first day, ${sydneyDateOf(licence.startsAt)} (Sydney).`,
-        ]
-      : [];
-  return [
-    `The licence and trial ${running.licenceNumber} add up from ${sydneyDateOf(licence.startsAt)} until ${until} (Sydney): this licence's ${plural(licence.screens, 'screen')} and the trial's ${String(running.screens)}. To end the trial now:`,
-    `  npm run provision -- licence-end --org ${org.id} --org-name ${shellWord(printable(org.name))} --licence ${running.licenceNumber} --now --request-ref <ref> --executed-by <staff>`,
-    ...gap,
-  ];
+  return endOfTrial(
+    licence,
+    running,
+    org,
+    now,
+    `The licence and trial ${running.licenceNumber} add up from ${sydneyDateOf(licence.startsAt)} until ${until} (Sydney): this licence's ${plural(licence.screens, 'screen')} and the trial's ${String(running.screens)}. `,
+  );
 }
 
 /**
@@ -1546,6 +1579,9 @@ export async function grantLicence(
           licenceNumber: trial.licence_number,
           screens: trial.screens,
           endsAt: trial.ends_at.getTime(),
+          others: (await licenceRows(tx))
+            .filter((row) => row.licence_number !== trial.licence_number)
+            .map(grantOf),
         };
       }
       const licence = newLicence(args, now, running, args);
@@ -1705,6 +1741,10 @@ export interface PendingResult extends Result {
   readonly invites: readonly PendingInvite[];
 }
 
+/** Text a customer typed, as `pending` shows it: "?" also for what a command line would run. */
+const uncommanded = (value: string): string => printable(value).replace(COMMAND_CHARACTERS, '?');
+const holdsCommand = (value: string): boolean => value.search(COMMAND_CHARACTERS) !== -1;
+
 /**
  * The daily run: expires every invite past its date (the guard deletes its name and e-mail
  * address), then lists the pending invites of every organisation.
@@ -1773,11 +1813,19 @@ export async function pending(
         lines: [
           `Expired ${count} invite(s); their names and e-mail addresses are deleted.`,
           `Pending invites: ${invites.length}`,
-          ...invites.map(
-            (i) =>
-              `  ${i.reference}  ${i.role}  ${printable(i.name)} <${printable(i.email)}>  ` +
+          ...invites.flatMap((i) => [
+            `  ${i.reference}  ${i.role}  ${uncommanded(i.name)} <${uncommanded(i.email)}>  ` +
               `${printable(i.orgName)}  requested ${i.createdAt}  expires ${i.expiresAt}  invite ${i.id}`,
-          ),
+            ...(holdsCommand(i.email)
+              ? [
+                  '    This address holds characters that a command line would run. Do not type or paste it into a command. Ask the customer to cancel this invite and send a new one with a plain address.',
+                ]
+              : holdsCommand(i.name)
+                ? [
+                    '    This name holds characters that a command line would run; they are shown as ?. Do not type or paste it into a command.',
+                  ]
+                : []),
+          ]),
         ],
       },
       // One audit row per expired invite, written by the expiry statement itself: changePreOrg
@@ -1957,6 +2005,21 @@ export async function fulfil(
   });
 }
 
+/**
+ * The organisation of `tx`, `"<name>" (<id>)`, read inside it. The commands that find a member by a
+ * username or an id name it first: a mistyped one may be another customer's.
+ */
+async function organisationOf(tx: OrgTx): Promise<string> {
+  const { id, name } = first(
+    (
+      await tx.query<{ id: string; name: string }>(
+        'SELECT id, name FROM organization WHERE id = app_org_id()',
+      )
+    ).rows,
+  );
+  return `${JSON.stringify(printable(name))} (${id})`;
+}
+
 export interface MembershipResult extends Result {
   readonly membershipId: string;
 }
@@ -1995,12 +2058,13 @@ export async function setName(
       )
     ).rows[0];
     if (current === undefined) throw new RefusedError('the member was removed');
+    const heading = `Organisation ${await organisationOf(tx)}:`;
     // As PATCH /api/members/:id: the same name again (a repeated run) writes no row and no audit.
     if (current.display_name === args.name) {
       return {
         value: {
           membershipId: member.id,
-          lines: [`Membership ${member.id} already has this name; nothing changed.`],
+          lines: [heading, `Membership ${member.id} already has this name; nothing changed.`],
         },
         audit: unaudited('nothing_changed'),
       };
@@ -2025,7 +2089,10 @@ export async function setName(
       ]),
     );
     return {
-      value: { membershipId: member.id, lines: [`Name set for membership ${member.id}.`] },
+      value: {
+        membershipId: member.id,
+        lines: [heading, `Name set for membership ${member.id}.`],
+      },
       audit: systemEvent({
         action: 'membership.update',
         objectType: 'membership',
@@ -2045,8 +2112,9 @@ export interface MfaResetResult extends MembershipResult {
 }
 
 /**
- * After staff reset the account at the identity provider: ends the member's sessions and sets
- * the cut-off, so the next sign-in asks for the password and one-time code.
+ * Ends the member's sessions and sets the cut-off, so the next sign-in asks for the password and
+ * one-time code. Staff run it before they reset the account at the identity provider, to read whose
+ * customer it is, and again after it.
  */
 export async function mfaReset(
   pool: MigratorPool,
@@ -2075,6 +2143,7 @@ export async function mfaReset(
       [member.id],
     );
     if (target.rows.length === 0) throw new RefusedError('the member was removed');
+    const organisation = await organisationOf(tx);
     const others = await tx.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM membership
        WHERE org_id = app_org_id() AND id <> $1 AND removed_at IS NULL AND role IN ('owner', 'admin')`,
@@ -2082,7 +2151,7 @@ export async function mfaReset(
     );
     if ((others.rows[0]?.n ?? 0) > 0 && args.confirmedWith === null) {
       throw new RefusedError(
-        'another active Owner or Admin exists: confirm the reset with them first, then pass --confirmed-with <ref>',
+        `organisation ${organisation} has another active Owner or Admin: confirm the reset with them first, then pass --confirmed-with <ref>`,
       );
     }
     // The definer owns sec.session_revoke_membership; the migrator gets no EXECUTE grant.
@@ -2092,6 +2161,7 @@ export async function mfaReset(
         membershipId: member.id,
         sessionsEnded,
         lines: [
+          `Organisation ${organisation}:`,
           `Membership ${member.id}: ${sessionsEnded} session(s) ended; the next sign-in asks for the password and one-time code.`,
           'Sign the user out at the identity provider too.',
         ],
@@ -2177,7 +2247,10 @@ export async function restoreOwner(
           removedId: null,
           sessionsEnded: 0,
           invitesCancelled: 0,
-          lines: [`Membership ${args.membershipId} is now an Owner.`],
+          lines: [
+            `Organisation ${await organisationOf(tx)}:`,
+            `Membership ${args.membershipId} is now an Owner.`,
+          ],
         },
         audit: systemEvent({
           action: 'membership.role_change',
@@ -2262,6 +2335,7 @@ export async function restoreOwner(
         sessionsEnded,
         invitesCancelled: cancelled.rows.length,
         lines: [
+          `Organisation ${await organisationOf(tx)}:`,
           `Owner membership ${ownerId} created; membership ${replaces} removed (${sessionsEnded} session(s) ended, ${cancelled.rows.length} invite(s) cancelled).`,
           "Disable the old Owner's identity-provider account.",
         ],

@@ -11,6 +11,7 @@ import {
   WayfindingLinkTokenSchema,
   WayfindingPublishConfirmationSchema,
 } from './wayfinding-map.ts';
+import { WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX } from './wayfinding-closure.ts';
 import { WAYFINDING_V2_LIMITS, WayfindingRefSchema } from './wayfinding-v2.ts';
 
 /**
@@ -71,6 +72,24 @@ export const WAYFINDING_IMPORTS_PER_MINUTE = 10;
  */
 export const WAYFINDING_LINKS_PER_MINUTE = 30;
 /**
+ * The query of an import. `versionsSeen` is sent with a map edited in the portal (step 5.1): how
+ * many versions the editor's page saw the map have. A version is never changed or removed, so
+ * another number means that somebody added one since, and the import answers 409 `stale` and
+ * stores nothing: two people who edit at once never bury each other's work unseen. A count and
+ * not an id, so the request names nothing of another organisation's. A file import leaves it out.
+ */
+export const WayfindingImportQuerySchema = z
+  .object({
+    versionsSeen: z
+      .string()
+      .regex(/^(0|[1-9]\d?)$/, 'versionsSeen must be a whole number of versions')
+      .transform(Number)
+      .pipe(z.number().max(WAYFINDING_VERSIONS_PER_MAP_MAX))
+      .optional(),
+  })
+  .strict();
+export type WayfindingImportQuery = z.infer<typeof WayfindingImportQuerySchema>;
+/**
  * How deep the import's JSON text may nest: arrays and objects together. A format 2 document
  * nests eight deep (map, layer, features, feature, geometry, coordinates, a polygon's ring, a
  * point), so twice that leaves room for a format that grows; anything deeper is refused before
@@ -113,13 +132,24 @@ export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
 /**
  * `POST /api/wayfinding/maps/:id/publish` (`map.publish`). `replacesVersionId` is the version the
  * member saw published, null for none: another publish or a withdrawal since answers 409 `stale`
- * (D24). `confirmation` is the code of the sentence the member confirmed (W4).
+ * (D24). `confirmation` is the code of the sentence the member confirmed (W4). `again` says the
+ * member chose a version published before (step 5.3), and carries when they saw it published last
+ * (`publishedAt` of the versions list). Without it such a version is refused, and with another
+ * time than its last publish now, 409 `stale`: so a repeated request, or a page loaded before a
+ * publish or a withdrawal, never brings a map back. `closuresSeen` names every closure in force or
+ * to come that the member was shown, and `reopensClosures` those of them that close something this
+ * version lacks or draws differently, each as the member accepted it (step 5.2): visitors may be
+ * sent that way again, so a publish that leaves out one of either is refused. An id that is none
+ * of these changes nothing.
  */
 export const WayfindingPublishRequestSchema = z
   .object({
     versionId: BodyIdSchema,
     replacesVersionId: BodyIdSchema.nullable(),
     confirmation: WayfindingPublishConfirmationSchema,
+    again: z.object({ publishedAt: UtcTimestampSchema }).strict().optional(),
+    closuresSeen: z.array(BodyIdSchema).max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX).optional(),
+    reopensClosures: z.array(BodyIdSchema).max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX).optional(),
   })
   .strict();
 export type WayfindingPublishRequest = z.infer<typeof WayfindingPublishRequestSchema>;
@@ -175,8 +205,8 @@ export type WayfindingMapListResponse = z.infer<typeof WayfindingMapListResponse
 
 /**
  * Where a version stands: `draft` (never published), `published` (what visitors see now) or
- * `earlier` (published once, since replaced or withdrawn). A published version is never a draft
- * again: its publish columns are set once (0027).
+ * `earlier` (published before, since replaced or withdrawn; it may be published again). A
+ * published version is never a draft again: its publish columns are set once (0027).
  */
 export const WAYFINDING_VERSION_STATUSES = ['draft', 'published', 'earlier'] as const;
 export const WayfindingVersionStatusSchema = z.enum(WAYFINDING_VERSION_STATUSES);
@@ -199,6 +229,7 @@ export const WayfindingVersionDtoSchema = z
     documentBytes: z.number().int().min(2).max(WAYFINDING_V2_LIMITS.maxDocumentBytes),
     importedAt: UtcTimestampSchema,
     importedBy: UuidSchema,
+    /** When it was published last, and by whom; both null for a draft. */
     publishedAt: UtcTimestampSchema.nullable(),
     publishedBy: UuidSchema.nullable(),
     publishConfirmation: WayfindingPublishConfirmationSchema.nullable(),

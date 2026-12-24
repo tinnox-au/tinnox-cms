@@ -75,7 +75,7 @@ describe('a page with no map to show', () => {
 });
 
 /** The shopping centre test site opened through a link, one path closed for works until `endsAtMs`. */
-const opened = (endsAtMs: number): LinkLoad => {
+const opened = (endsAtMs: number, clockOffsetMs = 0): LinkLoad => {
   const checked = checkSite({ kind: 'v2', document: JSON.parse(centreText) as unknown });
   if (!checked.ok) throw new Error('test-site/shopping-centre.json no longer passes the checker');
   return {
@@ -85,7 +85,7 @@ const opened = (endsAtMs: number): LinkLoad => {
     closures: [
       { pathRefs: ['outside-240_m40-280_m40'], connectorRefs: [], reason: 'works', endsAtMs },
     ],
-    clockOffsetMs: 0,
+    clockOffsetMs,
     checked: checked.checked,
     warnings: [],
   };
@@ -100,7 +100,7 @@ describe('a page opened through a link', () => {
     const note = () => document.getElementById('closure-note');
     await vi.waitFor(() => {
       expect(note()?.textContent).toBe(
-        'Some paths are closed for now (works). Routes go around them.',
+        'Some paths are closed for now (works). Routes go around them. Follow the signs.',
       );
     });
     // The closure ends at its end time, not after it; the page looks each second.
@@ -109,6 +109,27 @@ describe('a page opened through a link', () => {
     expect(note()?.hidden).toBe(true);
     expect(note()?.textContent).toBe('');
     expect(loadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a closure by the server’s time on a phone whose clock is wrong', async () => {
+    vi.useFakeTimers();
+    // The phone's clock is an hour behind the server's, whose 60 seconds the closure ends at.
+    const HOUR = 3_600_000;
+    let now = 1_000 - HOUR;
+    start(message('no_link'), false, {
+      clock: () => now,
+      loadPage: () => Promise.resolve<PageLoad>(opened(60_000, HOUR)),
+    });
+    const note = () => document.getElementById('closure-note');
+    await vi.waitFor(() => {
+      expect(note()?.textContent).toContain('Some paths are closed for now');
+    });
+    now = 59_000 - HOUR;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(note()?.hidden).toBe(false);
+    now = 60_000 - HOUR;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(note()?.hidden).toBe(true);
   });
 
   it('starts again when the address changes under it, so one link’s map is never under another’s address', () => {

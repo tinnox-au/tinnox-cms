@@ -304,7 +304,19 @@
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE (colour)", "UPDATE (name)"]
       },
       "table public.wayfinding_closure": {
-        "privileges": ["SELECT"]
+        "privileges": [
+          "INSERT (connector_refs)",
+          "INSERT (created_by)",
+          "INSERT (ends_at)",
+          "INSERT (map_id)",
+          "INSERT (org_id)",
+          "INSERT (path_refs)",
+          "INSERT (reason)",
+          "INSERT (starts_at)",
+          "SELECT",
+          "UPDATE (cleared_at)",
+          "UPDATE (cleared_by)"
+        ]
       },
       "table public.wayfinding_link": {
         "privileges": [

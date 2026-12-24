@@ -1,0 +1,233 @@
+/*
+ * The place editor of a wayfinding map (step 5.1): the list, the picture of a level and the fields
+ * of one place. The frame, the cards and the controls come from the kit.
+ */
+
+.tx-places {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.tx-places__column {
+  display: grid;
+  gap: var(--s-6);
+  min-inline-size: 0;
+}
+
+.tx-places__fields {
+  display: grid;
+  gap: var(--s-4);
+}
+
+/* ---------- The list ---------- */
+
+.tx-places-list {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.tx-places-list__rows {
+  max-block-size: 420px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.tx-places-list__row {
+  display: grid;
+  gap: 2px;
+  inline-size: 100%;
+  min-block-size: var(--h-lg);
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tx-places-list__row:hover {
+  background: var(--fill);
+}
+
+.tx-places-list__row[aria-pressed='true'] {
+  background: var(--fill-hover);
+  font-weight: 600;
+}
+
+.tx-places-list__row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tx-places-list__meta {
+  color: var(--ink-2);
+  font: 400 13px/18px var(--font-body);
+}
+
+/* On the chosen row's fill the softer ink is under 4.5:1 in dark. */
+.tx-places-list__row[aria-pressed='true'] .tx-places-list__meta {
+  color: var(--ink);
+}
+
+/* ---------- The picture ---------- */
+
+.tx-places-picture {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.tx-places-picture__svg {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  max-block-size: 440px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  cursor: grab;
+  user-select: none;
+}
+
+.tx-places-picture__svg[data-dragging] {
+  cursor: grabbing;
+}
+
+.tx-places-picture__svg path {
+  vector-effect: non-scaling-stroke;
+}
+
+.tx-places-picture__level {
+  fill: var(--surface);
+  stroke: var(--line-control);
+  stroke-width: 1.5px;
+}
+
+.tx-places-picture__area {
+  fill: var(--surface-3);
+  stroke: var(--line-strong);
+  stroke-width: 1px;
+}
+
+.tx-places-picture__path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2px;
+}
+
+.tx-places-picture__path[data-audience='hidden'] {
+  stroke-dasharray: 5 4;
+}
+
+.tx-places-picture__place {
+  cursor: pointer;
+}
+
+.tx-places-picture__hit {
+  fill: transparent;
+}
+
+.tx-places-picture__mark {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 1.5px;
+}
+
+.tx-places-picture__place[data-audience='hidden'] .tx-places-picture__mark {
+  fill: var(--surface);
+  stroke: var(--ink-2);
+  stroke-width: 2px;
+}
+
+.tx-places-picture__changed {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 2;
+}
+
+.tx-places-picture__ring {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 2.5px;
+}
+
+.tx-places-picture__place text {
+  fill: var(--ink);
+  font: 500 12px/1 var(--font-body);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.tx-places-picture__place--selected text {
+  font-weight: 700;
+}
+
+/* A finger moves the selected place; anywhere else on the picture it scrolls the page. */
+.tx-places-picture__place[data-movable] {
+  cursor: move;
+  touch-action: none;
+}
+
+.tx-places-picture__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tx-places-picture__tools p {
+  margin: 0;
+}
+
+.tx-places-picture__zoom {
+  display: inline-flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+
+/* ---------- The fields, the changes and the checks ---------- */
+
+.tx-places__pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}
+
+.tx-places-changes {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tx-places-changes__row {
+  display: flex;
+  gap: var(--s-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+}
+
+.tx-places-changes__text {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.tx-places-notes {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding-inline-start: var(--s-5);
+  overflow-wrap: anywhere;
+}

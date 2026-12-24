@@ -17,6 +17,8 @@ export * from './wayfinding-convert.ts';
 export * from './wayfinding-graph-v2.ts';
 export * from './wayfinding-imdf.ts';
 export * from './wayfinding-route-v2.ts';
+export * from './wayfinding-closure-effect.ts';
+export * from './wayfinding-same-ways.ts';
 export * from './wayfinding-directions-v2.ts';
 export {
   assertCheckedWayfindingMap,
@@ -26,8 +28,18 @@ export {
   WAYFINDING_PLACE_STAND_IN_M,
 } from './wayfinding-checked.ts';
 export * from './wayfinding-check-v2.ts';
+export * from './wayfinding-place-edits.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
+export * from './delimited-text.ts';
+export * from './wayfinding-place-list.ts';
+export * from './wayfinding-rooms.ts';
+export * from './wayfinding-difference.ts';
 export * from './wayfinding-search.ts';
+export {
+  nearestWayfindingEmergency,
+  type WayfindingNearest,
+  wayfindingEmergencyPlaces,
+} from './wayfinding-emergency.ts';
 export {
   prepareWayfindingScreenV2,
   WAYFINDING_SCREEN_DIRECTORY_MAX,

@@ -156,7 +156,8 @@ export function LicencePage() {
           ) : (
             <>
               <p className="tx-muted" data-testid="licence-days-note">
-                Days are in Sydney time, as on the paperwork. The last day counts in full.
+                Days are in Sydney time, as on the paperwork. The last day counts in full, unless
+                TINNOX ended the licence part-way through that day.
               </p>
               <div data-testid="licence-table">
                 <DataTable

@@ -81,7 +81,9 @@ export interface WayfindingScreenView {
   readonly levels: readonly WayfindingScreenLevel[];
   /** In the order shown: by category, then by kind, each by name. */
   readonly directory: readonly WayfindingDirectoryRow[];
-  /** Places past the most the directory lists. */
+  /** Emergency places past the most a screen lists; absent when all of them are listed. */
+  readonly emergencyNotListed?: number;
+  /** Other places past the most the directory lists. */
   readonly directoryNotListed: number;
   /** The address the screen's QR code says, or null for no code. Drawn as a code and nothing else. */
   readonly code: string | null;

@@ -42,11 +42,14 @@
  *     and a deletion of the map, and a revocation of its link, in both orders
  *     (docs/wayfinding-plan.md sections 14.19 and 14.20). The describe's comment says which
  *     locks decide, and why an edit and a revocation do not meet.
+ *  7. A closure of a map's paths (step 5.2) against a publish and a deletion of the map and
+ *     against another closure, also at the ceiling, and two that end one closure.
  *
  * Rule 2 (AGENTS.md): two of the races have a bystander in another organisation, sent while the
  * winner still holds its locks; it must answer without waiting, and as if it were alone.
  */
 import { randomUUID } from 'node:crypto';
+import { ROUTES } from '@tinnox/contracts';
 import { CONSTRAINTS, type ConstraintName } from '@tinnox/db';
 import type { Pool, PoolClient } from '@tinnox/db/testing';
 import pg from 'pg';
@@ -54,6 +57,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
   appItem,
+  asMigratorIn,
   assignPlaylist,
   CLOCK,
   createApp,
@@ -81,12 +85,14 @@ import {
   switchWebPages,
   versionOf,
   waitForLockWaiters,
+  wayfindingClosureBody,
   wayfindingTestMap,
   withoutWaitingFor,
   webPageBody,
   type AnsweredErrorCode,
   type Operator,
   type PairedPlayer,
+  type PublishedWayfindingMap,
   type StatementMatcher,
   type TestApp,
   type TestOrg,
@@ -2485,5 +2491,123 @@ describe('a map on a screen, against a change to its map or its link (CMS-117)',
         });
       },
     );
+  });
+});
+
+describe('a closure of a wayfinding map against another change (step 5.2)', () => {
+  const add = (
+    map: PublishedWayfindingMap,
+    changes: Readonly<Record<string, unknown>> = {},
+  ): Promise<Response> =>
+    send(
+      owner,
+      'POST',
+      ROUTES.wayfindingMapClosures(map.mapId),
+      wayfindingClosureBody(map.versionId, changes),
+    );
+  const publishNext = (
+    map: PublishedWayfindingMap,
+    versionId: string,
+    more: object = {},
+  ): Promise<Response> =>
+    send(owner, 'POST', ROUTES.wayfindingMapPublish(map.mapId), {
+      versionId,
+      replacesVersionId: map.versionId,
+      confirmation: 'public_and_safe_1',
+      ...more,
+    });
+  const closuresOf = async (map: PublishedWayfindingMap): Promise<number> =>
+    (
+      await administrator<{ n: number }>(
+        'SELECT count(*)::int AS n FROM public.wayfinding_closure WHERE map_id = $1',
+        [map.mapId],
+      )
+    )[0]?.n ?? 0;
+
+  it('[B27.9] a publish that is committing: the closure waits, and is refused as stale', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed while published');
+    const next = await importWayfindingVersion(owner, map.mapId);
+    const { won, lost } = await race(
+      () => publishNext(map, next),
+      () => add(map),
+    );
+    expect(won.status).toBe(200);
+    await expectError(lost, 'stale');
+    expect(await closuresOf(map)).toBe(0);
+  });
+
+  it('[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused', async () => {
+    const map = await publishedWayfindingMap(owner, 'Published while closed');
+    // What it closes is on this version too: only the member who publishes does not know of it.
+    const next = await importWayfindingVersion(owner, map.mapId);
+    const { won, lost } = await race(
+      () => add(map),
+      () => publishNext(map, next, { closuresSeen: [] }),
+    );
+    expect(won.status).toBe(201);
+    const closure = (await won.json()) as { id: string };
+    expect((await expectError(lost, 'conflict')).details).toMatchObject([{ path: 'closuresSeen' }]);
+    // Shown it, the member publishes: the way stays closed, so there is nothing to accept.
+    const again = await publishNext(map, next, { closuresSeen: [closure.id] });
+    expect(again.status).toBe(200);
+  });
+
+  it('a deletion of the map that is committing: the closure waits, and answers 404', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed while deleted');
+    const { won, lost } = await race(
+      () => send(owner, 'DELETE', ROUTES.wayfindingMap(map.mapId)),
+      () => add(map),
+    );
+    expect(won.status).toBe(204);
+    await expectError(lost, 'not_found');
+    expect(await closuresOf(map)).toBe(0);
+  });
+
+  it('another closure of the same time that is committing: the second is judged with it, so it is stale', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed twice');
+    const { won, lost } = await race(
+      () => add(map),
+      () => add(map, { reason: 'event' }),
+      { locktype: 'advisory' },
+    );
+    expect(won.status).toBe(201);
+    await expectError(lost, 'stale');
+    expect(await closuresOf(map)).toBe(1);
+  });
+
+  it('two that would each be the last allowed: one is added, the other finds the map full', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed fifty times');
+    const inHours = (from: number) => ({
+      startsAt: new Date(Date.now() + from * 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + (from + 1) * 3_600_000).toISOString(),
+    });
+    await asMigratorIn(org.orgId, async (client) => {
+      await client.query(
+        `INSERT INTO wayfinding_closure
+           (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+         SELECT $1, $2, '{corridor}', '{}', 'works', now() + interval '20 days',
+                now() + interval '21 days', $3 FROM generate_series(1, 49)`,
+        [org.orgId, map.mapId, org.membershipId],
+      );
+    });
+    const { won, lost } = await race(
+      () => add(map, inHours(1)),
+      () => add(map, inHours(5)),
+      { locktype: 'advisory' },
+    );
+    expect(won.status).toBe(201);
+    expect((await expectError(lost, 'conflict')).message).toContain('50 closures');
+    expect(await closuresOf(map)).toBe(50);
+  });
+
+  it('two that end the same closure: one ends it, the other answers 404, one audit row', async () => {
+    const map = await publishedWayfindingMap(owner, 'Ended twice');
+    const id = await created(add(map));
+    const mark = await newestAuditRow();
+    const end = (): Promise<Response> => send(owner, 'POST', ROUTES.wayfindingClosureClear(id));
+    const { won, lost } = await race(end, end);
+    expect(won.status).toBe(200);
+    await expectError(lost, 'not_found');
+    expect(await auditRowsAfter(mark)).toEqual(['wayfinding.closure_clear:success']);
   });
 });

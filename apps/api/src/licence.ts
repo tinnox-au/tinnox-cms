@@ -245,15 +245,14 @@ export const licenceLimitReached = (inUse: number, limit: number, trial: boolean
  * yet); a claim of a screen that uses no licence yet adds one, which must stay within `limit`,
  * the screens of the licences that count now. A claim of a screen that already uses one (a new
  * player for it, or a newer claim before its player collected the older) adds none, so it is
- * never refused, over the limit too (Michael, 2026-12-17: "Yes, allow it"). It uses one when
- * the count with nothing left out is above the count without it, read only when the claim would
- * not fit otherwise. What ends a screen's player in the API (a revocation, which a screen's
- * delete also runs, and a player's reset) takes the same lock first (lockScreenLicences), so it
- * is in both reads or waits until the claim has committed: a screen that uses a licence when the
- * claim decides still uses it when sec.pairing_claim replaces its player. Under the lock only
- * time changes the count (a claim leaves it a minute after its expiry, which no lock holds off),
- * and it only lowers it: between the two reads, that can refuse a new player for a screen, never
- * let a new screen pass the limit.
+ * never refused, over the limit too (Michael, 2026-12-17: "Yes, allow it"). Whether it uses one
+ * is asked by its id, only when the claim would not fit otherwise, and not by a second count:
+ * another screen's claim can end between two reads without this lock (its player polls after the
+ * expiry), and the difference of two counts would then hide this screen. What ends a screen's
+ * player in the API (a revocation, which a screen's delete also runs, and a player's reset)
+ * takes the same lock first (lockScreenLicences), so it is in both reads or waits until the
+ * claim has committed: a screen with a player when the claim decides still has it when
+ * sec.pairing_claim replaces that player.
  * The count is of registrations, not devices: a copy of a paired player shows content on a
  * second screen and uses no second licence, and nothing detects it (RES-137).
  * `whenFull` gets the screens in use, for the refusal, which the claim returns with its audit
@@ -268,7 +267,7 @@ export function screenLimitOfClaim<T>(
     lock: 'screen_licence',
     count: (tx) => screensInUse(tx, displayId),
     max: limit,
-    addsNothing: async (tx, others) => (await screensInUse(tx, null)) > others,
+    addsNothing: async (tx) => (await displaysInUse(tx)).includes(displayId),
     whenFull,
   };
 }

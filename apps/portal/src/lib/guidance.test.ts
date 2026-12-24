@@ -2,13 +2,19 @@ import { instructionsIn } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import { contrastGuidance } from './apps.ts';
 import * as tables from './guidance.ts';
-import { guidanceLine, guidanceText, mediaNameHint, type Guided } from './guidance.ts';
+import {
+  guidanceLine,
+  guidanceText,
+  mediaNameHint,
+  type Guided,
+  type GuidedByLicence,
+} from './guidance.ts';
 import { MEDIA_ERROR_GUIDANCE } from './mediaDetailFacts.ts';
 
 /** Every entry the module exports, by the name it is exported under (a table of entries too). */
-function entries(): { readonly name: string; readonly guided: Guided }[] {
-  const found: { name: string; guided: Guided }[] = [];
-  const isGuided = (value: unknown): value is Guided =>
+function entries(): { readonly name: string; readonly guided: Guided | GuidedByLicence }[] {
+  const found: { name: string; guided: Guided | GuidedByLicence }[] = [];
+  const isGuided = (value: unknown): value is Guided | GuidedByLicence =>
     typeof value === 'object' &&
     value !== null &&
     'fact' in value &&
@@ -50,6 +56,35 @@ describe('guidanceText (SCR-18 to SCR-20)', () => {
     expect(guidanceText(mediaNameHint('menu.png'), false)).toBe(
       'Shown in the library and in playlists.',
     );
+  });
+});
+
+describe('guidanceText while the organisation is read-only', () => {
+  const limited = {
+    fact: 'It is so.',
+    action: 'Do this.',
+    otherwise: 'An editor does this.',
+    whileReadOnly: 'Nobody can do this now.',
+  };
+
+  it('says that instead of the action and of who acts, whatever the role could do', () => {
+    expect(guidanceText(limited, true, true)).toBe('It is so. Nobody can do this now.');
+    expect(guidanceText(limited, false, true)).toBe('It is so. Nobody can do this now.');
+  });
+
+  it('changes nothing in an active organisation', () => {
+    expect(guidanceText(limited, true, false)).toBe('It is so. Do this.');
+    expect(guidanceText(limited, false, false)).toBe('It is so. An editor does this.');
+  });
+
+  it('leaves the line out, or gives the fact alone, where there is nothing to say', () => {
+    expect(guidanceText({ ...limited, fact: '', whileReadOnly: '' }, false, true)).toBeNull();
+    expect(guidanceText({ ...limited, whileReadOnly: '' }, true, true)).toBe('It is so.');
+  });
+
+  it('keeps an entry without such words as it is', () => {
+    const plain: Guided = { fact: 'It is so.', otherwise: 'An installer does this.' };
+    expect(guidanceText(plain, false, true)).toBe('It is so. An installer does this.');
   });
 });
 
@@ -146,8 +181,8 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
   it.each(all)(
     '$name: tells the role that cannot act no instruction, and says something to the one that can',
     ({ guided }) => {
-      const viewer = guidanceText(guided, false);
-      const editor = guidanceText(guided, true);
+      const viewer = guidanceText(guided, false, false);
+      const editor = guidanceText(guided, true, false);
       expect(editor).not.toBeNull();
       // The Viewer walk's own rule (packages/domain/src/viewer-wording.ts).
       expect(instructionsIn(viewer === null ? [] : [viewer])).toEqual([]);
@@ -161,6 +196,39 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
       }
     },
   );
+
+  it('gives every role the same words while the organisation is read-only, and no instruction', () => {
+    const limited = all.filter(({ guided }) => guided.whileReadOnly !== undefined);
+    expect(limited.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(['SCREENS_EMPTY', 'MEDIA_KIND_EMPTY.video', 'PUSH_CARD.changes']),
+    );
+    for (const { name, guided } of limited) {
+      const text = guidanceText(guided, false, true);
+      expect(guidanceText(guided, true, true), name).toBe(text);
+      expect(instructionsIn(text === null ? [] : [text]), name).toEqual([]);
+      expect(text ?? '', name).not.toMatch(/\beditor\b/i);
+    }
+  });
+
+  it('says who else makes a change only with other words for a read-only organisation', () => {
+    const needNone = [
+      // The licence's own notices: who asks TINNOX, which is true in every state.
+      /^(licenceBannerWords|parkingWords)\./,
+      // True while read-only too: an address can still be removed, a link revoked, and part of a
+      // map closed.
+      /^(SCREEN_ALERT_ADDRESSES|LINK_ADDRESS_KEY|MAP_NO_CLOSURES)$/,
+      // Not shown while read-only: the setup steps are left out.
+      /^SETUP_PUSH_STEP$/,
+      // Decided, and still to come: the Wayfinding pages.
+      /^(WAYFINDING_MAPS_EMPTY|WAYFINDING_APPS_EMPTY)$/,
+      /^(MAP_NO_VERSIONS|MAP_DRAFT_WAITING|MAP_NO_LINKS|MAP_PUBLIC_TITLE_HINT)$/,
+    ];
+    const without = all
+      .filter(({ guided }) => /\b(editor|admin|owner)s?\b/i.test(guided.otherwise ?? ''))
+      .filter(({ guided }) => guided.whileReadOnly === undefined)
+      .map((entry) => entry.name);
+    expect(without.filter((name) => !needNone.some((known) => known.test(name)))).toEqual([]);
+  });
 
   it('keeps an instruction out of every fact: a Viewer reads it', () => {
     for (const { name, guided } of all) {

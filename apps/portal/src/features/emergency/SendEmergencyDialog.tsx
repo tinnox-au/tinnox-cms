@@ -12,7 +12,7 @@ import {
   type EmergencyTriggerRequest,
 } from '@tinnox/contracts';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { isAbort } from '../../api/client.ts';
+import { isAbort, licenceRefusalOf } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import {
   bodyProblem,
@@ -284,6 +284,8 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
           setConfirmed((current) => (current === null ? null : { ...current, blocked: true }));
           reloadScreens();
         }
+        // A screen the panel took for live may be parked: its limit shows once the statuses say so.
+        if (licenceRefusalOf(reason) === 'licence_restricted') reloadScreens();
       },
     );
   };

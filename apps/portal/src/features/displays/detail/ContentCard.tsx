@@ -23,7 +23,7 @@ import { formatTimestamp } from '../../../lib/format.ts';
 import { pushRowFor } from '../../../lib/screenDetail.ts';
 import { isParkedPlanRow, presentPushRow, pushIssueText } from '../../../lib/screenStatusPush.ts';
 import type { WriteErrorWords } from '../../../lib/writeFailure.ts';
-import { useCan } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useReadOnlyOrganisation } from '../../../session/AuthenticatedSession.tsx';
 import {
   CalendarDays,
   ChevronDown,
@@ -95,6 +95,8 @@ const REMOVE_WORDS: WriteErrorWords = {
  */
 export function ContentCard({ display, assigned, onReloadAssigned, form }: ContentCardProps) {
   const canAssign = useCan('screen.assign');
+  const readOnlyOrganisation = useReadOnlyOrganisation();
+  const contentNote = guidanceText(SCREEN_CONTENT_NOTE, canAssign, readOnlyOrganisation);
   /** The picker that is open. */
   const [picking, setPicking] = useState<ContentKind | null>(null);
   /**
@@ -217,9 +219,9 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
             ) : (
               <>
                 <span className="tx-screen-detail-playlist__name">Nothing assigned</span>
-                <span className="tx-screen-detail-note">
-                  {guidanceText(SCREEN_CONTENT_NOTE, canAssign)}
-                </span>
+                {contentNote !== null && (
+                  <span className="tx-screen-detail-note">{contentNote}</span>
+                )}
               </>
             )}
           </div>
@@ -442,11 +444,12 @@ function PlaylistMeta({
 
 function PushStatePart({ displayId }: { readonly displayId: string }) {
   const { plan, planError, refresh } = usePush();
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   const row = pushRowFor(plan, displayId);
 
   let body;
   if (row !== null) {
-    const presentation = presentPushRow(row);
+    const presentation = presentPushRow(row, readOnlyOrganisation);
     body = (
       <>
         <p className="tx-screen-detail-pushstate__line">

@@ -112,7 +112,7 @@
     {
       "file": "0026_licence_grant.sql",
       "test": "packages/db/test/migration-0026.integration.test.ts",
-      "reason": "It changes no existing row, column, constraint or grant: it adds one empty tenant table, licence_grant, with a column-limited SELECT for tinnox_app, and one read-only function, sec.screens_in_use. The test upgrades a database at 0025 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation gains a licence and that the new function counts the players and claims those levels left, and then judges the table's grants, isolation and constraints."
+      "reason": "It changes no existing row, column, constraint or grant: it adds one empty tenant table, licence_grant, with a column-limited SELECT for tinnox_app, and one read-only function, sec.screens_in_use. The test upgrades a database at 0025 seeded by every level (organisations with paired players, and pairing sessions in every state), checks that no organisation gains a licence and that the new function counts the live players those levels left and none of their cancelled and lapsed claims, and then judges the table's grants, isolation and constraints."
     },
     {
       "file": "0027_wayfinding_maps.sql",
@@ -148,6 +148,11 @@
       "file": "0033_layout_zone_names.sql",
       "test": "packages/db/test/migration-0033.integration.test.ts",
       "reason": "It adds one nullable column, layout_zone.name, with two checks, and changes no row, grant or policy. The test upgrades a database at 0032 seeded by every level, whose level 0011 leaves a layout of two zones, checks that every layout and zone is as it was with no name, that no other constraint, no policy and no grant changed, and that the insert of an API from before 0033 still stores a zone, then judges, as the runtime role, the names taken and refused, that another organisation reads none and that nobody may update one."
+    },
+    {
+      "file": "0034_wayfinding_closures.sql",
+      "test": "packages/db/test/migration-0034.integration.test.ts",
+      "reason": "It changes no existing row, column, constraint, index or function: it grants tinnox_app INSERT on eight columns of wayfinding_closure and UPDATE on the clearing pair. The test upgrades a database at 0033 seeded by every level (a closure in force and a cleared one among them), shows that the level refuses both writes, checks that no closure changed and that the grants are exactly those ten, and then judges as the runtime role what it can write and still cannot: a closure born cleared, any other column of one that exists, a cleared one again, another organisation's, and a deletion."
     }
   ]
 }

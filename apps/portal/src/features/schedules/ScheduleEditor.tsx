@@ -40,7 +40,7 @@ import {
   type ScheduleEventDraft,
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
-import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Plus, Trash } from '../../ui/icons.ts';
 import {
@@ -97,7 +97,7 @@ const scheduleChanged = (draft: ScheduleDraft, schedule: ScheduleDto): boolean =
  * Save in the header, Delete in its menu. Events are a plain list, not a grid and not a
  * dialog: the order is the priority, and "Move up" and "Move down" change it. The pure rules
  * (what changed, what is sent, the plain-words checks) are in `lib/schedules.ts`; the server
- * stays the authority. Without `content.write` (decided when the page opens) it is read-only:
+ * stays the authority. Without `content.write` (`useCanOnceGiven`) it is read-only:
  * no Cancel or Save, no adding, moving or removing events, nothing submits; Delete stays for a
  * role that holds `content.delete`.
  */
@@ -107,7 +107,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const push = usePush();
   const navigate = useNavigate();
   const baseId = useId();
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);

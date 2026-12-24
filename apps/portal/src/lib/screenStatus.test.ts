@@ -309,9 +309,7 @@ describe('a parked screen in the push plan (docs/licence-parked-screens-design.m
     expect([p.state, p.label, p.tone]).toEqual(['blocked', 'Parked', 'warn']);
     // Not the badge's sentence, which the screen page shows beside the push state already.
     expect(p.detail).not.toBe(PARKED_TEXT);
-    expect(p.detail).toBe(
-      'Nothing is wrong with the assigned content: it can be pushed to this screen once the screen is no longer parked.',
-    );
+    expect(p.detail).toBe('Nothing new can be pushed to this screen while it is parked.');
     expect(p.detail.toLowerCase()).not.toMatch(/fix|problem|display/);
     expect(presentPushRow({ state: 'blocked', issues: [PARKED, EMPTY] }).label).toBe('Blocked');
     expect(presentPushRow({ state: 'changes', issues: [] })).toEqual(presentPushState('changes'));

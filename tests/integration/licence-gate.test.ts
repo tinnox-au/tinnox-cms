@@ -4,10 +4,10 @@
  * that is not active may look at everything and remove things, but not add or change: every
  * `active` write answers 409 licence_required with the state's sentence, decided before any
  * lookup and with no audit row; every `always` write still works; every read answers as an active
- * organisation's; the five `route` writes are left to their routes, which slices S7 and S8 give
- * their own refusal with an audit row (each is here; the claim's screen limit is
- * licence-claim.test.ts, and the rest of upload, publish and push licence-content.test.ts; the
- * wayfinding publish is the fifth).
+ * organisation's; the `route` writes are left to their routes. Five of them refuse with an audit
+ * row of their own (each is here; the claim's screen limit is licence-claim.test.ts, and the rest
+ * of upload, publish and push licence-content.test.ts); the sixth, sending an emergency message,
+ * is with the writes that still work.
  * Inside the write, the role is checked before the licence.
  *
  * The answers come from the oracle of routes.ts (`licenceRule`, written from the spec), not from
@@ -58,6 +58,7 @@ import {
   switchWebPages,
   uploadBytes,
   wayfindingAppBody,
+  wayfindingClosureBody,
   wayfindingTestMap,
   type Operator,
   type TestApp,
@@ -94,6 +95,7 @@ interface Ids {
   readonly wayfindingVersionId: string;
   readonly wayfindingLinkId: string;
   /** A Wayfinding app (CMS-117) on that map. */
+  readonly wayfindingClosureId: string;
   readonly wayfindingAppId: string;
 }
 
@@ -115,6 +117,7 @@ const unknownIds = (): Ids => ({
   wayfindingMapId: randomUUID(),
   wayfindingVersionId: randomUUID(),
   wayfindingLinkId: randomUUID(),
+  wayfindingClosureId: randomUUID(),
   wayfindingAppId: randomUUID(),
 });
 
@@ -365,6 +368,17 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
     204,
     (o, x) => o.fetch(`/api/wayfinding/apps/${x.wayfindingAppId}`, { method: 'DELETE' }),
   ],
+  // A closure is added whatever the licence, while the map is still published: a way that
+  // cannot be used is closed for visitors (Michael, 24 December 2026).
+  [
+    'POST /api/wayfinding/maps/:id/closures',
+    201,
+    (o, x) =>
+      o.fetch(`/api/wayfinding/maps/${x.wayfindingMapId}/closures`, {
+        method: 'POST',
+        json: wayfindingClosureBody(x.wayfindingVersionId),
+      }),
+  ],
   [
     'POST /api/wayfinding/maps/:id/withdraw',
     200,
@@ -373,6 +387,12 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
         method: 'POST',
         json: { versionId: x.wayfindingVersionId },
       }),
+  ],
+  [
+    'POST /api/wayfinding/closures/:id/clear',
+    200,
+    (o, x) =>
+      o.fetch(`/api/wayfinding/closures/${x.wayfindingClosureId}/clear`, { method: 'POST' }),
   ],
   [
     'POST /api/wayfinding/links/:id/revoke',
@@ -386,7 +406,7 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
   ],
 ];
 
-/** The five writes left to their routes. */
+/** The `route` writes that refuse an organisation that is not active. */
 const ROUTE = [
   'POST /api/displays/:id/claim',
   'POST /api/media',
@@ -422,6 +442,7 @@ const OWN_READS: Readonly<Record<string, keyof World>> = {
   'GET /api/wayfinding/maps/:id/versions': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/links': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/screens': 'wayfindingMapId',
+  'GET /api/wayfinding/maps/:id/closures': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions/:versionId/document': 'wayfindingMapId',
   'GET /api/wayfinding/apps/:id': 'wayfindingAppId',
 };
@@ -574,6 +595,12 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
     { mapId: wayfindingMapId, linkId: wayfindingLinkId },
     { name: 'Gate app' },
   );
+  const wayfindingClosureId = await created(
+    owner.fetch(`/api/wayfinding/maps/${wayfindingMapId}/closures`, {
+      method: 'POST',
+      json: wayfindingClosureBody(wayfindingVersionId),
+    }),
+  );
   return {
     siteId: org.siteId,
     displayId: display.id,
@@ -593,6 +620,7 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
     wayfindingVersionId,
     wayfindingLinkId,
     wayfindingAppId: wayfindingApp.id,
+    wayfindingClosureId,
     spareDisplayId: spare.id,
     publishedPlaylistId,
   };
@@ -664,7 +692,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     const writes = registeredRoutes(t.app)
       .filter((route) => operator.has(route) && !route.startsWith('GET '))
       .sort();
-    expect(writes).toHaveLength(52);
+    expect(writes).toHaveLength(54);
     const cases = [...Object.keys(ACTIVE), ...ALWAYS.map(([route]) => route), ...ROUTE].sort();
     expect(cases, 'a write row with no case here, or a case with no row').toEqual(writes);
     const ruleOf = (route: string): string => {
@@ -704,7 +732,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     'answers every read of a %s organisation exactly as an active organisation’s: reads are never refused for a licence',
     async (which) => {
       const { owner } = which === 'fresh' ? fresh : lapsed;
-      expect(READS).toHaveLength(43);
+      expect(READS).toHaveLength(44);
       const wrong: string[] = [];
       for (const [method, pattern] of READS) {
         const path = pattern
@@ -875,7 +903,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     }
   });
 
-  it('still lets a try-out and a locked organisation remove things, and send and clear an emergency message', async () => {
+  it('still lets a try-out and a locked organisation remove things, close part of a map, and send and clear an emergency message', async () => {
     for (const { owner, state, world } of filled) {
       for (const [route, status, send] of ALWAYS) {
         const answer = await send(owner, world);

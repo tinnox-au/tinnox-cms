@@ -58,7 +58,10 @@ export function WayfindingScreenPreview({
   useEffect(() => {
     told.current?.(
       screen.ok
-        ? { rows: screen.view.directory.length, notListed: screen.view.directoryNotListed }
+        ? {
+            rows: screen.view.directory.length,
+            notListed: screen.view.directoryNotListed + (screen.view.emergencyNotListed ?? 0),
+          }
         : null,
     );
   }, [screen]);

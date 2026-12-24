@@ -12,7 +12,7 @@
     "09-review-round-2.spec.ts": 23,
     "09-schedules-portal.spec.ts": 9,
     "10-schedules-player.spec.ts": 4,
-    "11-accessibility.spec.ts": 105,
+    "11-accessibility.spec.ts": 108,
     "12-layouts-portal.spec.ts": 13,
     "13-layouts-player.spec.ts": 11,
     "14-roles.spec.ts": 7,
@@ -27,8 +27,8 @@
     "23-web-pages-portal.spec.ts": 3,
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
-    "26-wayfinding-portal.spec.ts": 3,
-    "27-wayfinding-journey.spec.ts": 5,
+    "26-wayfinding-portal.spec.ts": 5,
+    "27-wayfinding-journey.spec.ts": 8,
     "28-wayfinding-screen.spec.ts": 5,
     "29-wayfinding-kiosk.spec.ts": 4
   },
@@ -37,10 +37,10 @@
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 12082,
+    "unit": 13302,
     "process": 33,
-    "component (chromium)": 1778,
-    "integration": 1500,
-    "api-integration": 731
+    "component (chromium)": 3168,
+    "integration": 2334,
+    "api-integration": 769
   }
 }
