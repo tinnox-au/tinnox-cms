@@ -91,7 +91,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
 
 ## Done, last 14 days
 
@@ -106,6 +105,7 @@ None.
 | CMS-159 | 24 Dec | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | #303 |
 | CMS-158 | 24 Dec | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | #306 |
 | CMS-157 | 24 Dec | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | #302 |
+| CMS-138 | 24 Dec | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | #275 |
 | CMS-134 | 24 Dec | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | #280 |
 | CMS-111 | 24 Dec | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | #287 |
 | CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
@@ -688,6 +688,9 @@ On the pull request Semantic SAST ran tinnox/media-tool-argument clean on the re
 
 ### CMS-138
 from: CMS-136
+
+**Evidence**
+Merged and released to test 23 Dec. On test the login link with prompt=login redirects to Cognito with prompt=login and prompt=none answers 400. Cognito's own form after no access was not tried by hand; Michael closed it on 24 Dec.
 
 ### CMS-139
 
