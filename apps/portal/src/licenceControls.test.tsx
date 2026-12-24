@@ -1006,6 +1006,16 @@ describe('a form refused by the licence while it is open', () => {
     await expect.element(empty.getByText(NO_SCREEN_ADDED, { exact: true })).toBeVisible();
   });
 
+  it('says in an open revoke window that no player can be paired now', async () => {
+    const screen = await open(`/screens/${ID(1)}?tab=pairing`, ACTIVE_LICENCE);
+    await screen.getByTestId('screen-detail-revoke').click();
+    const window = screen.getByRole('dialog');
+    await expect.element(window).toBeVisible();
+    expect(window.getByText(/no player can be paired now/).query()).toBeNull();
+    await readLockedSession(screen);
+    await expect.element(window.getByText(/no player can be paired now\.$/)).toBeVisible();
+  });
+
   it("takes the new tag of a screen's page on a second try, and says so", async () => {
     vi.mocked(api.createTag).mockRejectedValueOnce(refused);
     const screen = await open(`/screens/${ID(1)}?tab=tags`, ACTIVE_LICENCE);
@@ -1106,6 +1116,12 @@ describe('a page that opened read-only', () => {
         await expect.element(screen.getByRole('tabpanel', { name: tab })).toBeVisible();
         expect(screen.getByText(/^Editors |nothing here can be edited/).elements()).toEqual([]);
       }
+      // A new tag too, which has a save of its own.
+      vi.mocked(api.createTag).mockResolvedValueOnce({ ...tag(9, 'display'), name: 'Dinner' });
+      await screen.getByRole('tab', { name: 'Tags' }).click();
+      await screen.getByPlaceholder('Search or create a tag').fill('Dinner');
+      await screen.getByRole('option', { name: /Create tag/ }).click();
+      await expect.element(screen.getByText('Tag Dinner created and added.')).toBeInTheDocument();
     });
 
     it('says of a file that is still being checked nothing of who can edit it', async () => {
