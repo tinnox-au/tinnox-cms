@@ -655,16 +655,20 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
+/* The heading and "Close" in a row; "Close" under the heading where the two do not fit. */
 .picker-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
 .picker-heading {
+  min-width: 0;
   margin: 0;
   font-size: 1.125rem;
+  overflow-wrap: anywhere;
 }
 
 .picker-close {
@@ -737,6 +741,13 @@ button:disabled {
   background: var(--bg);
   font-size: 0.9375rem;
   text-align: left;
+  /*
+   * A name's longest word may run into the right-hand padding (0.5rem of it is given to the
+   * text), and breaks only where it would otherwise leave the button: with a wider font than
+   * this page was drawn in, or text made large.
+   */
+  padding-right: 0.25rem;
+  overflow-wrap: anywhere;
 }
 
 .category-button[aria-pressed='true'] {
@@ -798,8 +809,10 @@ button:disabled {
   margin-top: 0.625rem;
 }
 
+/* One column as wide as the sheet, never as wide as its longest word: that breaks instead. */
 .category-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
@@ -867,6 +880,7 @@ button:disabled {
   background: var(--panel);
   font-weight: 600;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 /* Problems and warnings. */
@@ -949,7 +963,9 @@ button:disabled {
 /*
  * Two buttons in one row, the first twice the second, while both fit; one under the other when
  * they do not (text twice as large on a small phone), never wider than the screen. The bases
- * and the growth are both two to one, so the row is what `2fr 1fr` made it.
+ * and the growth are both two to one, so the row is what `2fr 1fr` made it; and the bases are
+ * less than any label, so the row breaks only when the two labels' longest words do not fit
+ * side by side, whatever the font.
  */
 .actions {
   position: sticky;
@@ -971,7 +987,7 @@ button:disabled {
 }
 
 .action {
-  flex: 1 1 30%;
+  flex: 1 1 2.5rem;
   min-height: 3rem;
   padding: 0.5rem 1rem;
   border: 1px solid var(--border);
@@ -982,7 +998,7 @@ button:disabled {
 }
 
 .action--primary {
-  flex: 2 1 60%;
+  flex: 2 1 5rem;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);

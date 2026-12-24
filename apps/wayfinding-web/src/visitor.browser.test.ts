@@ -319,16 +319,26 @@ describe('the zoom buttons on the map', { timeout: 30_000 }, () => {
   );
 });
 
-describe('text twice as large on a small phone (320 px)', () => {
+// A phone's own font is not this computer's: the test runner's (Linux) and an Android phone's
+// are wider than a Mac's, and what fits here may not fit there. So in the font the browser gives,
+// and in one of the widest there are (DejaVu Sans where it is, else Verdana).
+describe.each([
+  ['the browser’s own font', null],
+  ['a wide font', "'DejaVu Sans', Verdana, sans-serif"],
+] as const)('text twice as large on a small phone (320 px), in %s', (_name, font) => {
   const large = async (percent: number) => {
     await page.viewport(320, 640);
     document.documentElement.style.setProperty('font-size', `${percent}%`);
+    if (font !== null) document.body.style.setProperty('font-family', font);
     startWhole({ ...centre(), checked: demo() });
     await vi.waitFor(() => {
       expect(document.querySelector('#destination-picker .category-button')).not.toBeNull();
     });
   };
-  afterEach(() => document.documentElement.style.removeProperty('font-size'));
+  afterEach(() => {
+    document.documentElement.style.removeProperty('font-size');
+    document.body.style.removeProperty('font-family');
+  });
   const boxOf = (el: Element) => el.getBoundingClientRect();
   const columns = () =>
     new Set(
@@ -355,6 +365,17 @@ describe('text twice as large on a small phone (320 px)', () => {
     window.scrollTo(0, document.documentElement.scrollHeight);
     expect(boxOf(byId('actions')).top).toBeGreaterThanOrEqual(boxOf(byId('sheet')).bottom - 1);
     expect(Math.round(boxOf(byId('actions')).bottom)).toBeLessThanOrEqual(window.innerHeight);
+  });
+
+  it('keeps a picker’s “Close” on the screen, under its heading where they do not fit in a row', async () => {
+    await large(200);
+    byId('start-field').click();
+    const close = document.querySelector('#start-picker .picker-close');
+    if (close === null) throw new Error('no Close in the start’s picker');
+    const root = document.documentElement;
+    expect(boxOf(close).right).toBeLessThanOrEqual(root.clientWidth);
+    expect(boxOf(close).left).toBeGreaterThanOrEqual(0);
+    expect(root.scrollWidth).toBe(root.clientWidth);
   });
 
   it('leaves the names of the start and the destination room for a word', async () => {
