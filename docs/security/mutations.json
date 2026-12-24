@@ -6210,8 +6210,8 @@
           "title": "[B27.8] takes the visitor’s address, the headers and a signature out of every line"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "19ef5a5da38a06358d45d40a3535e38263e74e0636e09a95a11a6b73da7f4d8d"
+      "failedOn": "2026-12-24",
+      "digest": "dc669d8ff2374b76e5eb9299b12b99f3c626c5ff148834d4eddb8f730cc934d2"
     },
     {
       "id": "map-row-guard-off",

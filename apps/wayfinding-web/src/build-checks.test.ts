@@ -262,8 +262,10 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
   });
 
   // Every line Caddy writes goes to CloudWatch; a 502's error line would otherwise hold the
-  // visitor's address, their own network's X-Forwarded-For, and a signed media URL's sig.
-  // Tried against Caddy 2.11.9 (the plan's record of step 2.6).
+  // visitor's address, their own network's X-Forwarded-For, a signed media URL's sig, and the
+  // code and state of a sign-in's callback. Those two are named here, not in
+  // REDACTED_QUERY_PARAMS, which the API's log filter reads too.
+  // Tried against Caddy 2.11.9 (the plan's record of step 2.6; code and state on 2026-12-24).
   it('[B27.8] takes the visitor’s address, the headers and a signature out of every line', () => {
     const global = caddyBlock(DEPLOYED_CADDYFILE, '');
     const start = global.indexOf('\tlog default {');
@@ -277,7 +279,9 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
       '\t\t\t\trequest>client_ip delete',
       '\t\t\t\trequest>headers delete',
       '\t\t\t\trequest>uri query {',
-      ...REDACTED_QUERY_PARAMS.map((name) => `\t\t\t\t\treplace ${name} REDACTED`),
+      ...[...REDACTED_QUERY_PARAMS, 'code', 'state'].map(
+        (name) => `\t\t\t\t\treplace ${name} REDACTED`,
+      ),
       '\t\t\t\t}',
       '\t\t\t}',
       '\t\t}',
