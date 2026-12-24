@@ -59,7 +59,6 @@ None.
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | Michael 9 Dec | - | 9 Dec |
-| CMS-165 | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | Michael 24 Dec | - | 24 Dec |
 
 ## In progress
 
@@ -99,6 +98,7 @@ None.
 | CMS-161 | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | Michael 23 Dec | #304 | 23 Dec |
 | CMS-160 | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | Michael 23 Dec | #305 | 24 Dec |
 | CMS-158 | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | Michael 23 Dec | #306 | 24 Dec |
+| CMS-165 | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | Michael 24 Dec | #318 | 24 Dec |
 
 ## Done, last 14 days
 
