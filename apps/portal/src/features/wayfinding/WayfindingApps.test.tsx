@@ -10,7 +10,7 @@ import type { PushPlanResponse, Role, WayfindingAppDto, WayfindingMapDto } from 
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Locator } from 'vitest/browser';
+import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
@@ -1239,6 +1239,107 @@ describe('one press behind a confirmation: a lost answer, and an answer that it 
     await save.click();
     await expect.poll(() => api.patchWayfindingMap.mock.calls.length).toBe(1);
     expect(api.patchWayfindingMap).toHaveBeenCalledWith(MAP.id, { name: 'Campus yard north' });
+  });
+});
+
+describe('leaving the app form: "Discard what you entered?" (Michael, 24 December 2026)', () => {
+  const QUESTION = 'wayfinding-app-add-discard';
+  const isOpen = (dialog: Locator) => dialog.query()?.hasAttribute('open') ?? false;
+
+  async function openAdd() {
+    const screen = await openList('editor');
+    await screen.getByTestId('wayfinding-apps-add').click();
+    return { screen, dialog: screen.getByTestId('wayfinding-app-add-dialog') };
+  }
+
+  it('asks before an Add form with something entered is closed, by Cancel, the close button or Escape, and keeps it on "Keep editing"', async () => {
+    const { screen, dialog } = await openAdd();
+    const name = dialog.getByTestId('wayfinding-app-name');
+    await name.fill('Lobby map');
+    const question = screen.getByTestId(QUESTION);
+    const ways = [
+      () => dialog.getByRole('button', { name: 'Cancel' }).click(),
+      () => dialog.getByRole('button', { name: 'Close' }).click(),
+      () => userEvent.type(name, '{Escape}'),
+    ];
+    for (const leave of ways) {
+      await leave();
+      await expect.element(question.getByText('Discard what you entered?')).toBeVisible();
+      await shows(question, 'The Wayfinding app is not added');
+      // Focus starts on the careful answer.
+      await expect.element(question.getByRole('button', { name: 'Keep editing' })).toHaveFocus();
+      await question.getByRole('button', { name: 'Keep editing' }).click();
+      await expect.poll(() => isOpen(question)).toBe(false);
+      expect(isOpen(dialog)).toBe(true);
+      await expect.element(name).toHaveValue('Lobby map');
+    }
+  });
+
+  it('closes the Add form and drops what was entered on "Discard", and the next opening is empty', async () => {
+    const { screen, dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    const question = screen.getByTestId(QUESTION);
+    await question.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(question)).toBe(false);
+    expect(api.createWayfindingApp).not.toHaveBeenCalled();
+    await screen.getByTestId('wayfinding-apps-add').click();
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('');
+  });
+
+  it('asks nothing when nothing is entered, or when what was entered was taken out again', async () => {
+    const { screen, dialog } = await openAdd();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(screen.getByTestId(QUESTION))).toBe(false);
+
+    await screen.getByTestId('wayfinding-apps-add').click();
+    const name = dialog.getByTestId('wayfinding-app-name');
+    await name.fill('Lobby map');
+    await name.fill('');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(screen.getByTestId(QUESTION))).toBe(false);
+  });
+
+  it('asks before an Edit form with a change is closed, and nothing when nothing was changed', async () => {
+    const screen = await openList('editor');
+    const openEdit = async () => {
+      await screen.getByRole('button', { name: `Actions for ${FOYER.name}` }).click();
+      await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    };
+    const dialog = screen.getByTestId('wayfinding-app-edit-dialog');
+    const question = screen.getByTestId('wayfinding-app-edit-discard');
+
+    await openEdit();
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).toHaveValue('kiosk');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(question)).toBe(false);
+
+    await openEdit();
+    await dialog.getByTestId('wayfinding-app-name').fill('Foyer map, north');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await shows(question, 'Your changes to Foyer map are not saved');
+    await question.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(api.patchWayfindingApp).not.toHaveBeenCalled();
+    // The next opening shows what is stored.
+    await openEdit();
+    await expect.element(dialog.getByTestId('wayfinding-app-name')).toHaveValue('Foyer map');
+  });
+
+  it('closes without a question once the app was added', async () => {
+    api.createWayfindingApp.mockResolvedValue(wayfindingApp(40, { name: 'Lobby map' }));
+    const { screen, dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-name').fill('Lobby map');
+    await dialog.getByTestId('wayfinding-app-map').selectOptions(MAP.id);
+    await expect.element(dialog.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    await dialog.getByTestId('wayfinding-app-add-submit').click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(screen.getByTestId(QUESTION))).toBe(false);
   });
 });
 
