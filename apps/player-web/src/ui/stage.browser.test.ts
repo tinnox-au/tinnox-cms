@@ -10,6 +10,7 @@ import {
   type Rotation,
 } from '@tinnox/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { page as frame } from 'vitest/browser';
 import { makeAppItem, makeManifestV3, makeManifestV5 } from '../core/fakes.test-support.ts';
 import type { StagePlacement } from '../core/layout-boxes.ts';
 import { ZoneSet } from '../core/zones.ts';
@@ -44,9 +45,9 @@ const rectOf = (el: Element) => {
   return { x: r.x, y: r.y, width: r.width, height: r.height };
 };
 
-let cleanup: (() => void)[] = [];
-afterEach(() => {
-  for (const run of cleanup) run();
+let cleanup: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for (const run of cleanup) await run();
   cleanup = [];
   document.body.replaceChildren();
 });
@@ -167,6 +168,95 @@ describe('DomStage: a zone that shows nothing', () => {
   });
 });
 
+describe('DomStage: two zones that touch, each showing a video, on a turned and scaled screen', () => {
+  /** A video that shows plain white, playing in `box` as the presenter's layer holds it. */
+  async function whiteVideo(box: HTMLElement): Promise<void> {
+    const source = document.createElement('canvas');
+    source.width = 64;
+    source.height = 64;
+    const context = source.getContext('2d');
+    const paint = (): void => {
+      if (context === null) return;
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, source.width, source.height);
+    };
+    paint();
+    const stream = source.captureStream(30);
+    const timer = setInterval(paint, 20);
+    cleanup.push(() => {
+      clearInterval(timer);
+      for (const track of stream.getTracks()) track.stop();
+    });
+    const video = document.createElement('video');
+    video.muted = true;
+    video.style.objectFit = 'fill';
+    video.srcObject = stream;
+    const layer = document.createElement('div');
+    layer.className = 'layer';
+    layer.append(video);
+    box.append(layer);
+    await video.play();
+    await new Promise((resolve) => video.requestVideoFrameCallback(resolve));
+  }
+
+  /** The columns of the window, inside the white picture, that are dark over most of its height. */
+  async function darkColumns(): Promise<number[]> {
+    const base64 = await frame.screenshot({ save: false });
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const copy = document.createElement('canvas');
+    copy.width = image.width;
+    copy.height = image.height;
+    const context = copy.getContext('2d');
+    if (context === null) throw new Error('no 2d context');
+    context.drawImage(image, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
+    const white = Array.from({ length: width }, (_, x) => {
+      let count = 0;
+      for (let y = 0; y < height; y += 1) if ((data[(y * width + x) * 4] ?? 0) > 225) count += 1;
+      return count;
+    });
+    const most = Math.max(...white);
+    expect(most, 'the videos are on the picture').toBeGreaterThan(height / 2);
+    const lit = (count: number): boolean => count > most / 2;
+    const [first, last] = [white.findIndex(lit), white.findLastIndex(lit)];
+    return white.flatMap((count, x) => (x > first && x < last && !lit(count) ? [x] : []));
+  }
+
+  it.each([
+    { window: [1366, 768], canvas: [1080, 1920], rotation: 90, split: 1152 },
+    { window: [760, 365], canvas: [1920, 1080], rotation: 270, split: 385 },
+  ] as const)(
+    'leaves no black line between them: canvas $canvas in a window of $window, rotation $rotation',
+    async ({ window: [across, down], canvas: [width, height], rotation, split }) => {
+      const before = [innerWidth, innerHeight] as const;
+      await frame.viewport(across, down);
+      cleanup.push(() => frame.viewport(...before));
+      const views = manifestZones(
+        makeManifestV5(
+          [
+            { rect: { x: 0, y: 0, width, height: split }, items: [makeAppItem()] },
+            { rect: { x: 0, y: split, width, height: height - split }, items: [makeAppItem()] },
+          ],
+          { canvas: { width, height }, contentRect: null, rotation },
+        ),
+      );
+      const { stage } = page();
+      // The player's other screens lie over the stage; this page would show only them.
+      document.querySelector('#screen')?.remove();
+      cleanup.push(() => {
+        stage.dispose();
+      });
+      for (const [zone, view] of views.entries()) {
+        await whiteVideo(stage.box(zone));
+        stage.place(zone, view);
+      }
+      expect(await darkColumns()).toEqual([]);
+    },
+  );
+});
+
 describe('DomStage: a content rectangle that does not fit is fitted and said (CMS-87)', () => {
   it('scales the canvas into the window, centred, and reports the area', () => {
     const canvas = { width: 16_000, height: 9_000 };
@@ -183,10 +273,17 @@ describe('DomStage: a content rectangle that does not fit is fitted and said (CM
     expect(placements.at(-1)).toEqual({ kind: 'does-not-fit', area: { x: 0, y: 0, ...canvas } });
     const got = rectOf(box);
     const scale = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
-    expect(got.width).toBeCloseTo(canvas.width * scale, 0);
-    expect(got.height).toBeCloseTo(canvas.height * scale, 0);
-    expect(got.x).toBeCloseTo((innerWidth - canvas.width * scale) / 2, 0);
-    expect(got.y).toBeCloseTo((innerHeight - canvas.height * scale) / 2, 0);
+    // Each side on the nearest whole pixel.
+    const left = (innerWidth - canvas.width * scale) / 2;
+    const top = (innerHeight - canvas.height * scale) / 2;
+    for (const [side, exact] of [
+      [got.x, left],
+      [got.y, top],
+      [got.x + got.width, innerWidth - left],
+      [got.y + got.height, innerHeight - top],
+    ] as const) {
+      expect(Math.abs(side - exact)).toBeLessThanOrEqual(0.5);
+    }
   });
 
   it('a screen with no content rectangle is fitted and says nothing', () => {
