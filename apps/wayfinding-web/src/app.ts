@@ -358,11 +358,11 @@ export function startApp(deps: AppDependencies): void {
     const chosen = mode.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value;
     const next = MODES.find((candidate) => candidate === chosen);
     if (next === undefined) return;
-    dispatch({ type: 'mode_chosen', mode: next, now: deps.clock() });
+    dispatch({ type: 'mode_chosen', mode: next, at: deps.clock() });
   });
   // The height is asked once and kept for the visit; it is read from the field as it is typed.
   height.addEventListener('input', () => {
-    dispatch({ type: 'height_set', heightM: parseHeightText(height.value), now: deps.clock() });
+    dispatch({ type: 'height_set', heightM: parseHeightText(height.value), at: deps.clock() });
   });
 
   /**
@@ -372,7 +372,7 @@ export function startApp(deps: AppDependencies): void {
   const tick = () => {
     const now = closureNow();
     if (state.closures.some((closure) => closure.endsAtMs <= now)) {
-      dispatch({ type: 'closures_checked', now });
+      dispatch({ type: 'closures_checked', now, at: deps.clock() });
     } else {
       render();
     }
@@ -497,7 +497,7 @@ export function startApp(deps: AppDependencies): void {
               note: 'GPS works outdoors only. Your position stays on this phone.',
               // From the tap, as "Show my position" is: Safari asks only in a user gesture.
               onChoose: () => {
-                dispatch({ type: 'start_chosen', start: { kind: 'gps' }, now: deps.clock() });
+                dispatch({ type: 'start_chosen', start: { kind: 'gps' }, at: deps.clock() });
                 watchPosition();
                 afterChoice(startField);
               },
@@ -514,7 +514,7 @@ export function startApp(deps: AppDependencies): void {
         afterChoice(destinationField);
       },
       onNearest: (kind) => {
-        dispatch({ type: 'nearest_chosen', kind, now: deps.clock() });
+        dispatch({ type: 'nearest_chosen', kind, at: deps.clock() });
         afterChoice(destinationField);
       },
       onClose: () => closePicker(destinationField),
@@ -545,7 +545,12 @@ export function startApp(deps: AppDependencies): void {
     showChoices();
     if (link !== null) {
       clockOffsetMs = link.clockOffsetMs;
-      dispatch({ type: 'closures_set', closures: link.closures, now: closureNow() });
+      dispatch({
+        type: 'closures_set',
+        closures: link.closures,
+        now: closureNow(),
+        at: deps.clock(),
+      });
       // The link's own starting place, then the fragment's values over it (deep-link.ts).
       if (state.site !== null) {
         for (const event of deepLinkEvents(state.site, deps.link, link.startRef)) dispatch(event);
