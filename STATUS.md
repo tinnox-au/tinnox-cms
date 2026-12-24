@@ -152,9 +152,6 @@ None.
 | CMS-88 | 11 Dec | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | #160 |
 | CMS-87 | 11 Dec | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | #162 |
 | CMS-86 | 11 Dec | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | #161 |
-| CMS-80 | 10 Dec | Michael's acceptance of residuals RES-122 (purge) and RES-123 (false play history) recorded in the residual register and threat model | #150 |
-| CMS-71 | 10 Dec | E-mail not a required sign-in attribute (DEC-44): trial run, test pool recreated, verify passes | #142 |
-| CMS-36 | 10 Dec | Seven unaudited writes exempted in D3 (Michael 9 Dec); RES-01 and RES-02 closed; pairing.complete denied row kept | #146 |
 
 ## Parked
 
@@ -226,14 +223,6 @@ from: CMS-27
 **Notes**
 - 24 Nov: The list is REVIEWED_SMTP_HOSTS in apps/api/src/config.ts, empty today. Until a host is added, production refuses any SMTP_HOST and the alert job exits 1 there. Related question for TINNOX: CMS-27.
 
-### CMS-36
-from: CMS-30
-
-**Notes**
-- 24 Nov: Until decided, four tests in tests/integration/display-alerts.test.ts and pairing-and-credentials.test.ts pass these writes through whileUnauditedAllowed, marked undecided. Auditing the alert close needs a new audit action and portal wording.
-- 24 Nov: Also for Michael: step 16 added an audit row for a refused pairing completion (pairing.complete, denied), which closes the residual in threat-model T3. Say if you would rather not have it.
-- 24 Nov: Step 20 kept today's behaviour: both writes now give a named reason and write no audit row. Three more of the same kind to decide: the development seed's rows, a publish refused with 409 idempotency_conflict, and a wrong pairing token under the limit.
-
 ### CMS-37
 
 **Notes**
@@ -301,13 +290,6 @@ from: CMS-59
 **Evidence**
 PRs 212, 213, 231 merged; bench Pi on the YubiKey roots
 
-### CMS-71
-from: CMS-70
-
-**Notes**
-- 9 Dec: 9 Dec: Michael chose option b (DEC-44). Template and verify check changed in draft PR; trial (sso-design section 9 items 1-3) waits for an AWS sign-in on Michael's Mac; test pool recreation needs his OK.
-- 9 Dec: 9 Dec: trial run on two throwaway pools (sso-design 9.1): with e-mail required, an SSO user whose provider sends none is refused; not required, signed in; local sign-in with authenticator works (Michael). Pools and Keycloak realm deleted. Left: recreate the test pool.
-
 ### CMS-72
 from: CMS-59
 
@@ -336,9 +318,6 @@ from: CMS-16
 
 ### CMS-79
 from: CMS-68
-
-### CMS-80
-from: CMS-16
 
 ### CMS-82
 
@@ -788,6 +767,7 @@ from: CMS-112
 **Notes**
 - 24 Dec: Michael, 24 Dec, 'Accept all': staff may close a path or lift after a licence lapses; a publish that makes a closure cut places off warns and is not refused; a room follows its hidden or renamed place
 - 24 Dec: Michael, 24 Dec, 'Accept all': closures on touch kiosks are a notice and a sign for now; call 000 is a button on the phone map
+- 25 Dec: PR 297 merged (with 298, 299 and 300): place editing, history, export, emergency places and the place list. Three models reviewed it (Opus 5.5, Opus 5.6, Sonnet 5.6) and agreed. Left: PR 301, closures, with the same three reviews
 
 ### CMS-156
 from: CMS-112
