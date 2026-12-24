@@ -1230,6 +1230,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'pairingPurge',
     'heartbeatLogPurge',
     'playRecordPurge',
+    'playTotalPurge',
     'membershipByOidcSub',
     'wayfindingLinkByTokenHash',
   ];

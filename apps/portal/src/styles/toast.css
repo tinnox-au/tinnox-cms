@@ -5,14 +5,20 @@
 
 .tx-toasts {
   position: fixed;
-  inset: auto 0 calc(var(--s-6) + var(--tx-toast-lift, 0px));
+  /* Above the home indicator, and clear of a notch: the safe area (styles/base.css). */
+  inset: auto env(safe-area-inset-right, 0px)
+    calc(var(--s-6) + var(--tx-toast-lift, 0px) + env(safe-area-inset-bottom, 0px))
+    env(safe-area-inset-left, 0px);
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--s-2);
   inline-size: fit-content;
-  max-inline-size: min(560px, calc(100vw - 32px));
+  max-inline-size: min(
+    560px,
+    calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
+  );
   block-size: auto;
   margin: 0 auto;
   padding: 0;

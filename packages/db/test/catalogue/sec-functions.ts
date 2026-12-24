@@ -115,6 +115,16 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     crossOrg: true,
     why: "Housekeeping removes the play batches of every organisation, and their records with them, by the age of the server's own receive time (at least nine days, so a replayed batch is still refused by the 8-day window), never by anything a player sent; at most the number of batches asked for (1 to 10 000) a call. It reads only play_batch.id and received_at and play_record.batch, and returns two counts (docs/portal-v2/stage-c-playback-report.md section 5.2). What a compromised runtime role could remove with it is residual RES-122.",
   },
+  'sec.play_total_purge(integer,integer)': {
+    returns: 'TABLE(quarters integer, days integer)',
+    crossOrg: true,
+    why: 'Housekeeping removes the running totals of the play records of every organisation by the age of their block (at least nine days, so a block that a record back-dated 8 days could still add to is never removed), at most the number of rows asked for (1 to 100 000) of each table a call. It reads only starts_at of play_quarter and play_day, and returns two counts (docs/portal-v2/stage-c-playback-report.md section 5.7). What a compromised runtime role could remove with it is residual RES-122.',
+  },
+  'sec.play_totals_add()': {
+    returns: 'trigger',
+    crossOrg: true,
+    why: 'The trigger that adds the play records a statement stored to their totals (play_quarter, play_day), so that tinnox_app needs no INSERT or UPDATE on a total and cannot write a false one apart from a record. It takes the organisation and the screen from the stored rows, which passed the tenant policy and the keys of play_record, reads no table but the two totals, and returns nothing. PostgreSQL runs it only from a trigger, never by a call, and tinnox_app owns no table to put one on.',
+  },
   'sec.player_update_target(text,text,bigint)': {
     returns: 'TABLE(sequence bigint, manifest_sha256 text, keyset_version integer)',
     crossOrg: true,

@@ -1699,3 +1699,39 @@ Documentation only. No decision of `docs/wayfinding-kiosk-design.md` changes.
 **Not verified.** No kiosk exists; nobody has followed either paper.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 5e2b63fc, by reading, by running 329 unit tests and by planting 15 faults in a copy (the tests and the faults are of pull requests 293 and 294, reviewed with this one). No Critical or High; three Mediums and four Lows for these papers, fixed. Mediums: that a kiosk comes back by itself after a power cut is not established; on an upright panel the pairing page, and the mouse with it, lie on their side; and the words read to the people named 15 minutes for everyone and did not say that somebody walks behind them. Lows: a person in a wheelchair could have been sent towards a stair; the typed results that stay were not named; the privacy sentence for the customer had no mark that no lawyer has read it; and `focused` must be settled before the pilot. Unverified: everything on a device or a panel.
+
+### 14.50 The phone page reviewed again, fixed and made simpler (2026-12-24)
+
+Michael asked on 23 December for the wayfinding app to be reviewed, fixed and simplified part by part (card CMS-156). This is the public phone page: `apps/wayfinding-web`, the demo site script, the map host's edge and `docs/wayfinding-deep-links.md`, read with fresh eyes by Fable 5.2 on `main` at `79322667` and as pull requests 297 and 301 will leave it.
+
+**What held.** Nothing Critical or High. In every test the page showed no wrong or stale way, and nothing of the token, the position, a search or a destination left it but the token in the one `POST /map/v1/open`:
+
+- 300,000 random and hostile fragments through the parser and the link's events: no throw, a token always of the shape, a reference always a reference, "the first one counts".
+- 390 crafted links opened in the built page: nothing of a fragment in the page, no element that loads, runs or leads away, no request but the token's post, no policy violation.
+- 9,000 random events through the reducer (4,485 routes, 1,212 under closures, 26 arrivals): the plan on screen is always the one the state calls for; no route over a closed path, none with steps on the step-free way, none for a vehicle under something lower, no "arrived" by a weak or stale fix.
+- 12 ways an open can fail, 6 odd addresses and a late answer: the words and requests `page-messages.ts` and the deep-link contract say.
+- A journey with the position granted, indoors, far away, rough and denied, then offline: no request after the open (but the logos, below).
+- The built script holds no storage, cookie, service worker, beacon, WebSocket, `eval` or HTML sink.
+- An hour of use (3,600 fixes and ticks, a step chosen each minute): the heap went from 9.2 MB to 12.0 MB in the first ten minutes and stayed there; 1,568 nodes became 1,573.
+- A route on screen, from a link that names both ends, in Chromium with the processor slowed six times and each answer delayed as on 3G (400 kbit/s, 400 ms): "Loading the map…" after 1.3 s, the route after 9.8 s. Slowed four times on slow 4G (1.6 Mbit/s): 0.5 s and 2.9 s. The page's own work is about a second of that at six times; the rest is the script arriving.
+
+**Tools.** A stricter `tsc` in a temporary config and typescript-eslint's strictest type-aware sets: no fault in the page's files. The built page measured by source (MapLibre 1,011 kB of 1,399 kB). A harness that answers every request of the built page in Chromium, with the deployed edge's headers, and records each one. axe on 8 states and 2 messages, light and dark, at 320 to 430 px and at 200 % text: 120 scans. V8 coverage of the page's own unit tests through the inspector (the repository has no coverage plugin): 92.6 % to 99.7 % of `core/*` and the loaders ran. Unused exports, cycles (none) and styles.
+
+**Findings.** Seven Mediums and eleven Lows; the whole list, with each failing case, is in the pull requests.
+
+- Medium, fixed: a position far from the site emptied the map. Every fit of the outdoor level took in the dot wherever it was, so a visitor who opened the link at home and tapped "Use my position (GPS)" got a map zoomed out until the site was too small to draw, and Recentre did it again.
+- Medium: the places and the steps wait for the map library. The script is 1,368 kB and MapLibre is 1,011 kB of it, though section 8 says the map is a picture of what the text already says; on 3G that is some seven of the ten seconds.
+- Medium: when the page's script does not arrive, or the browser cannot read it (the build holds class static blocks, which Safari reads from 16.4), the page says "Loading the map…" for ever.
+- Medium: "The map could not be reached" has no button; a visitor must find the browser's reload.
+- Medium: at 200 % text on a phone the page scrolls sideways, breaks the trip card's names letter by letter and lays the foot's buttons over it.
+- Medium: through a link the page asks for a logo file for each place that names one, and the map host has none: 31 requests answered 404 on every open of the demo centre.
+- Medium: the page never says that a step-free route is much longer, which section 8 promises.
+- Low: the zoom-out button lies under the sheet or the foot's buttons; a tester's words reach a visitor ("the test link", "while testing", iPhone settings on every phone); a lost map worker leaves a blank map and no word; a fault while the map is drawn leaves the page half made; three best-practice rules of axe; the public build carried the format 1 checker it cannot reach; a connector with no name had no test.
+
+**Fixed so far** (pull request one). The dot is left out of a fit that it would grow past ten times its size, so the map stays on the site; a dot on the site itself always stays in, however short the route (the Opus review's Low: a visitor 660 m from a 40 m route on a 2 km campus) (`recentreBounds`; pictures of a phone 100 km away, before and after: `docs/evidence/wayfinding-phone-far-position-before.png`, `docs/evidence/wayfinding-phone-far-position-after.png`). The public build no longer carries the format 1 checker and converter, 31 kB of its script, and a build check holds it (`FORMAT_1_MARKERS`). A test names a connector with no name for every kind the format has. Everything else touches files that 297 and 301 change, and waits for them.
+
+**Simpler so far** (pull request two), each its own commit, no test edited: the link's start found in one line; the fragment's references checked in one place; how the page asks its own origin written once (`ofOwnOrigin`); the dev servers' one file reader and one folder check. The built page was compared before and after in 31 states at four sizes (three phone sizes, one of them dark, and a desktop): the markup is the same in all 124, and the pictures in 119; the other five differ by the seconds of "last fix 5 s ago", as two runs of one build do.
+
+**Left alone, and why.** `circleTouchesPolygon` is dead, but its assertions sit in a test a refactoring may not edit. The demo site's generator: whether it stays is Michael's. `map-style.ts`, `map-symbols.ts` and `geometry.ts` are tables and small sums already. MapLibre's whole stylesheet rides in the page's (13 kB gzipped): a hand-copied part of it would have to follow every MapLibre release.
+
+**Not verified.** No phone, no Safari, no screen reader: Chromium only, and its slowed processor is not an old phone's. That Safari before 16.4 cannot read the script is from the syntax in the build, not from a device.

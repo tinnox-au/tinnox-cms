@@ -48,12 +48,25 @@ const COLUMNS: readonly DataTableColumn<LicenceSummaryItem>[] = [
       </span>
     ),
   },
-  { id: 'kind', header: 'Kind', cell: (licence) => LICENCE_KIND_LABELS[licence.kind] },
-  { id: 'plan', header: 'Plan', cell: (licence) => LICENCE_PLAN_LABELS[licence.plan] },
+  // Where the columns do not fit (a phone, a tablet in portrait), Plan and First day leave
+  // first, then Kind and Screens, then Last day: the number and its status always stay.
+  {
+    id: 'kind',
+    header: 'Kind',
+    priority: 3,
+    cell: (licence) => LICENCE_KIND_LABELS[licence.kind],
+  },
+  {
+    id: 'plan',
+    header: 'Plan',
+    priority: 4,
+    cell: (licence) => LICENCE_PLAN_LABELS[licence.plan],
+  },
   {
     id: 'screens',
     header: 'Screens',
     numeric: true,
+    priority: 3,
     cell: (licence) => screensLabel(licence.screens),
   },
   {
@@ -61,6 +74,7 @@ const COLUMNS: readonly DataTableColumn<LicenceSummaryItem>[] = [
     header: 'First day',
     numeric: true,
     nowrap: true,
+    priority: 4,
     cell: (licence) =>
       licence.status === 'void' ? NEVER_COUNTED : firstDayLabel(licence.startsAt),
   },
@@ -69,6 +83,7 @@ const COLUMNS: readonly DataTableColumn<LicenceSummaryItem>[] = [
     header: 'Last day',
     numeric: true,
     nowrap: true,
+    priority: 2,
     cell: (licence) => (licence.status === 'void' ? NEVER_COUNTED : lastDayLabel(licence.endsAt)),
   },
   {
@@ -102,28 +117,30 @@ export function LicencePage() {
       <div className="tx-stack" data-testid="licence-page">
         <Card as="section" aria-labelledby="licence-state-title">
           <CardHeader id="licence-state-title" title="This organisation" />
-          <Facts>
-            <Fact label="State" testId="licence-state">
-              <StatusPill tone={LICENCE_STATE_TONES[licence.state]}>
-                {licenceStateLabel(licence)}
-              </StatusPill>
-            </Fact>
-            <Fact label="Screens" testId="licence-screens">
-              {screensInUseText(licence.screens)}
-              {parked > 0 && ` (${formatCount(parked)} parked)`}
-            </Fact>
-          </Facts>
-          <p data-testid="licence-state-line">{licenceStateLine(licence)}</p>
-          {over !== null && (
-            <p data-testid="licence-over-limit">
-              <ParkingText words={over} />
-            </p>
-          )}
-          {soon !== null && (
-            <p data-testid="licence-parking-soon">
-              <ParkingText words={soon} />
-            </p>
-          )}
+          <div className="tx-stack">
+            <Facts>
+              <Fact label="State" testId="licence-state">
+                <StatusPill tone={LICENCE_STATE_TONES[licence.state]}>
+                  {licenceStateLabel(licence)}
+                </StatusPill>
+              </Fact>
+              <Fact label="Screens" testId="licence-screens">
+                {screensInUseText(licence.screens)}
+                {parked > 0 && ` (${formatCount(parked)} parked)`}
+              </Fact>
+            </Facts>
+            <p data-testid="licence-state-line">{licenceStateLine(licence)}</p>
+            {over !== null && (
+              <p data-testid="licence-over-limit">
+                <ParkingText words={over} />
+              </p>
+            )}
+            {soon !== null && (
+              <p data-testid="licence-parking-soon">
+                <ParkingText words={soon} />
+              </p>
+            )}
+          </div>
         </Card>
 
         <section className="tx-stack" aria-labelledby="licence-list-title">
