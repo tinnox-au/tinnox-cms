@@ -445,7 +445,7 @@ export function isInUseRefusal(error: unknown): boolean {
 }
 
 /**
- * Under an in-use refusal while the organisation is read-only (Michael's decision of 2026-12-17,
+ * About an item in use while the organisation is read-only (Michael's decision of 2026-12-17,
  * "Explain it in the portal"): the refusal says to take the item out of use first, and taking it
  * out of use is a change, which read-only refuses too. Null while the organisation is active.
  * After a trial alone (`trial`), as for a try-out: there is no licence to renew
