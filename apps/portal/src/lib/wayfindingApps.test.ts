@@ -15,6 +15,7 @@ import {
   screenDescription,
   appDraftFromDto,
   LOWER_EDGE_HINT,
+  MAPS_IN_TWO_ZONES,
   touchSizeNote,
   touchWithWebNote,
   withoutErrorsOf,
@@ -435,6 +436,16 @@ describe('what the preview shows, in words', () => {
   });
 });
 
+describe('maps in two zones of a layout', () => {
+  it('names what plays as a Wayfinding app, as every other place does', () => {
+    // The directing session's decision of 24 December 2026, beside Michael's for the playlist
+    // editor: one name for one thing in one editor.
+    expect(MAPS_IN_TWO_ZONES).toBe(
+      'Wayfinding apps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds one.',
+    );
+  });
+});
+
 describe('a map with touch on and a web page together', () => {
   const holding = (web: boolean, touch: boolean) => ({
     holdsWebPage: web,
@@ -443,7 +454,7 @@ describe('a map with touch on and a web page together', () => {
 
   it('is said when the content holds both, wherever each of them is, and else not', () => {
     const said =
-      'This layout holds a map with touch on and a web page. A push is refused while it holds both.';
+      'This layout holds a Wayfinding app with touch on and a web page. A push is refused while it holds both.';
     expect(touchWithWebNote('layout', [holding(true, false), holding(false, true)])).toBe(said);
     expect(touchWithWebNote('layout', [holding(true, true)])).toBe(said);
     expect(touchWithWebNote('layout', [holding(true, false), holding(false, false)])).toBeNull();

@@ -129,7 +129,7 @@ describe('PlaylistEditor: a map item', () => {
     const tile = screen.getByTestId('playlist-editor-item');
     await expect.element(tile).toHaveAttribute('data-wayfinding-app-id', MAP.id);
     await expect.element(tile.getByText('Foyer map')).toBeVisible();
-    await expect.element(tile.getByText('Map', { exact: true })).toBeVisible();
+    await expect.element(tile.getByText('Wayfinding app', { exact: true })).toBeVisible();
     // The icon is decoration, as an app's and a web page's: the line beside it says "Map" once.
     expect(tile.getByRole('img').elements()).toHaveLength(0);
     // Nothing of the app but its name.
@@ -172,7 +172,7 @@ describe('PlaylistEditor: adding a map from the library (CMS-117, step 3.4)', ()
     );
     const screen = await renderEditor(true, [OFFERED]);
     const card = screen.getByTestId('playlist-editor-library-map');
-    await expect.element(card).toHaveAccessibleName('Add Lobby map , Map');
+    await expect.element(card).toHaveAccessibleName('Add Lobby map , Wayfinding app');
     await card.click();
     const tiles = screen.getByTestId('playlist-editor-item');
     await expect
@@ -211,7 +211,7 @@ describe('PlaylistEditor: a map with touch on beside a web page (CMS-118)', () =
     await expect
       .element(viewer.getByTestId('playlist-touch-web'))
       .toHaveTextContent(
-        'This playlist holds a map with touch on and a web page. A push is refused while it holds both.',
+        'This playlist holds a Wayfinding app with touch on and a web page. A push is refused while it holds both.',
       );
     await viewer.unmount();
     const editor = await renderEditor(false, [], holding(ON));

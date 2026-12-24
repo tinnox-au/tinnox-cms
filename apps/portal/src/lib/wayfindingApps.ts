@@ -506,9 +506,9 @@ export function touchSizeNote(panelText: string): string | null {
 }
 
 /**
- * Said in the playlist and the layout editor when their content holds a map with touch on and a
- * web page, which a push refuses (`wayfinding_touch_with_web`): a fact for every role. `held` is
- * what each playlist of the content holds.
+ * Said in the playlist and the layout editor when their content holds a Wayfinding app with
+ * touch on and a web page, which a push refuses (`wayfinding_touch_with_web`): a fact for every
+ * role. `held` is what each playlist of the content holds.
  */
 export function touchWithWebNote(
   content: 'playlist' | 'layout',
@@ -517,7 +517,7 @@ export function touchWithWebNote(
   const both =
     held.some((one) => one.holdsWebPage === true) && held.some((one) => one.holdsTouchMap === true);
   return both
-    ? `This ${content} holds a map with touch on and a web page. A push is refused while it holds both.`
+    ? `This ${content} holds a Wayfinding app with touch on and a web page. A push is refused while it holds both.`
     : null;
 }
 
@@ -560,10 +560,11 @@ export function screenDescription(words: ScreenWords): string {
 /**
  * Said where maps play in more than one zone of a layout: a push is refused
  * (`wayfinding_in_two_zones`; Michael, 22 December 2026). Each map is a full drawing with its
- * own directory, heavy on a small device, and one is what a visitor reads.
+ * own directory, heavy on a small device, and one is what a visitor reads. What plays is named
+ * as everywhere else, a Wayfinding app (24 December 2026).
  */
 export const MAPS_IN_TWO_ZONES =
-  'Maps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds a map.';
+  'Wayfinding apps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds one.';
 
 /** How many zones of a layout play a playlist that holds a map. */
 export function wayfindingZoneCount(

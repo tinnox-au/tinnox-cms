@@ -12,6 +12,7 @@ import {
   itemNotReadyMessage,
   libraryMetaLabel,
   videoLengthLabel,
+  WAYFINDING_META_LABEL,
   webPageMetaLabel,
 } from '../../../lib/playlistEditor.ts';
 import { parseImageDuration } from '../../../lib/duration.ts';
@@ -178,7 +179,7 @@ export function SequenceTile({
             : item.source === 'web'
               ? webPageMetaLabel(item.webPage)
               : item.source === 'wayfinding'
-                ? 'Map'
+                ? WAYFINDING_META_LABEL
                 : libraryMetaLabel(item.media)}
         </Truncate>
 
