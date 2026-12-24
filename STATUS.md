@@ -786,6 +786,7 @@ from: CMS-112
 - 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later. PR 311 merged
 - 24 Dec: PR 315 merged; PR 319 joins the last corrections of 316, 310, 314, 309, 312 and 307 for one CI run. Left: 313 kiosk
 - 24 Dec: PR 319 merged, and with it 307, 309, 310, 312, 314 and 316. Left: 313 kiosk, then the work that waits for 297 and 301
+- 24 Dec: PR 321 merged, with the kiosk (313), and PR 320, the app form's discard question. The first round of the review is all in; the rest waits for 297 and 301
 
 ### CMS-157
 
