@@ -2003,6 +2003,21 @@ export async function fulfil(
   });
 }
 
+/**
+ * The organisation of `tx`, `"<name>" (<id>)`, read inside it. The commands that find a member by a
+ * username or an id name it first: a mistyped one may be another customer's.
+ */
+async function organisationOf(tx: OrgTx): Promise<string> {
+  const { id, name } = first(
+    (
+      await tx.query<{ id: string; name: string }>(
+        'SELECT id, name FROM organization WHERE id = app_org_id()',
+      )
+    ).rows,
+  );
+  return `${JSON.stringify(printable(name))} (${id})`;
+}
+
 export interface MembershipResult extends Result {
   readonly membershipId: string;
 }
@@ -2041,12 +2056,13 @@ export async function setName(
       )
     ).rows[0];
     if (current === undefined) throw new RefusedError('the member was removed');
+    const heading = `Organisation ${await organisationOf(tx)}:`;
     // As PATCH /api/members/:id: the same name again (a repeated run) writes no row and no audit.
     if (current.display_name === args.name) {
       return {
         value: {
           membershipId: member.id,
-          lines: [`Membership ${member.id} already has this name; nothing changed.`],
+          lines: [heading, `Membership ${member.id} already has this name; nothing changed.`],
         },
         audit: unaudited('nothing_changed'),
       };
@@ -2071,7 +2087,10 @@ export async function setName(
       ]),
     );
     return {
-      value: { membershipId: member.id, lines: [`Name set for membership ${member.id}.`] },
+      value: {
+        membershipId: member.id,
+        lines: [heading, `Name set for membership ${member.id}.`],
+      },
       audit: systemEvent({
         action: 'membership.update',
         objectType: 'membership',
@@ -2121,6 +2140,7 @@ export async function mfaReset(
       [member.id],
     );
     if (target.rows.length === 0) throw new RefusedError('the member was removed');
+    const organisation = await organisationOf(tx);
     const others = await tx.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM membership
        WHERE org_id = app_org_id() AND id <> $1 AND removed_at IS NULL AND role IN ('owner', 'admin')`,
@@ -2128,7 +2148,7 @@ export async function mfaReset(
     );
     if ((others.rows[0]?.n ?? 0) > 0 && args.confirmedWith === null) {
       throw new RefusedError(
-        'another active Owner or Admin exists: confirm the reset with them first, then pass --confirmed-with <ref>',
+        `organisation ${organisation} has another active Owner or Admin: confirm the reset with them first, then pass --confirmed-with <ref>`,
       );
     }
     // The definer owns sec.session_revoke_membership; the migrator gets no EXECUTE grant.
@@ -2138,6 +2158,7 @@ export async function mfaReset(
         membershipId: member.id,
         sessionsEnded,
         lines: [
+          `Organisation ${organisation}:`,
           `Membership ${member.id}: ${sessionsEnded} session(s) ended; the next sign-in asks for the password and one-time code.`,
           'Sign the user out at the identity provider too.',
         ],
@@ -2223,7 +2244,10 @@ export async function restoreOwner(
           removedId: null,
           sessionsEnded: 0,
           invitesCancelled: 0,
-          lines: [`Membership ${args.membershipId} is now an Owner.`],
+          lines: [
+            `Organisation ${await organisationOf(tx)}:`,
+            `Membership ${args.membershipId} is now an Owner.`,
+          ],
         },
         audit: systemEvent({
           action: 'membership.role_change',
@@ -2308,6 +2332,7 @@ export async function restoreOwner(
         sessionsEnded,
         invitesCancelled: cancelled.rows.length,
         lines: [
+          `Organisation ${await organisationOf(tx)}:`,
           `Owner membership ${ownerId} created; membership ${replaces} removed (${sessionsEnded} session(s) ended, ${cancelled.rows.length} invite(s) cancelled).`,
           "Disable the old Owner's identity-provider account.",
         ],

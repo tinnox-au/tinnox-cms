@@ -931,6 +931,72 @@ describe('provision-member set-name and mfa-reset', () => {
   });
 });
 
+describe('the customer a member command acts on', () => {
+  it('is named in the first line of what set-name, mfa-reset and restore-owner say', async () => {
+    // A mistyped username or id can be another customer's: the line shows whose it was.
+    const name = `Named "first" \u202e${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name);
+    const heading = `Organisation ${JSON.stringify(name.replace('\u202e', '?'))} (${org.orgId}):`;
+    const editor = await addMember(org, 'editor');
+    await signIn(t, editor);
+    const idp = directory({
+      editor: account('editor@example.com', editor.oidcSub),
+      quinn: account('quinn@example.com'),
+    });
+    const rename = () =>
+      setName(pool, idp, {
+        target: { membershipId: editor.membershipId },
+        name: 'Jordan Example',
+        requestRef: 'REQ-41',
+        executedBy: STAFF,
+      });
+    expect((await rename()).lines).toEqual([
+      heading,
+      `Name set for membership ${editor.membershipId}.`,
+    ]);
+    expect((await rename()).lines).toEqual([
+      heading,
+      `Membership ${editor.membershipId} already has this name; nothing changed.`,
+    ]);
+
+    const reset = (confirmedWith: string | null) =>
+      mfaReset(pool, idp, {
+        username: 'editor',
+        requestRef: 'REQ-42',
+        executedBy: STAFF,
+        confirmedWith,
+      });
+    // The refusal too: staff read it before they reset the account at the identity provider.
+    expect(await refusal(() => reset(null))).toBe(
+      `organisation ${JSON.stringify(name.replace('\u202e', '?'))} (${org.orgId}) has another active Owner or Admin: confirm the reset with them first, then pass --confirmed-with <ref>`,
+    );
+    expect((await reset('CALL-2')).lines).toEqual([
+      heading,
+      `Membership ${editor.membershipId}: 1 session(s) ended; the next sign-in asks for the password and one-time code.`,
+      'Sign the user out at the identity provider too.',
+    ]);
+
+    const promoted = await restoreOwner(pool, idp, {
+      ...APPROVAL,
+      mode: 'promote',
+      membershipId: editor.membershipId,
+    });
+    expect(promoted.lines).toEqual([heading, `Membership ${editor.membershipId} is now an Owner.`]);
+
+    const solo = await createOrg('Named first, successor');
+    const restored = await restoreOwner(pool, idp, {
+      ...APPROVAL,
+      mode: 'successor',
+      successor: { username: 'quinn', name: 'Quinn Example' },
+      replaces: solo.membershipId,
+    });
+    expect(restored.lines.slice(0, 2)).toEqual([
+      `Organisation "Named first, successor" (${solo.orgId}):`,
+      `Owner membership ${restored.ownerId} created; membership ${solo.membershipId} removed (0 session(s) ended, 0 invite(s) cancelled).`,
+    ]);
+  });
+});
+
 describe('provision-member org-create', () => {
   it('makes the organisation, its site and its Owners, and refuses an account that already has a membership', async () => {
     // A try-out (--try-out): no licence.
