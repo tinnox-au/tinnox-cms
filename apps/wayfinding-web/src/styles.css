@@ -495,6 +495,26 @@ button:disabled {
   font-weight: 700;
 }
 
+/*
+ * Seen 20 seconds after the page is drawn, with no script: while the page's script has not come
+ * or cannot run, nothing else would ever replace "Loading the map…". The script hides it.
+ */
+.slow-note {
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+  visibility: hidden;
+  animation: slow-note 0s 20s forwards;
+}
+
+@keyframes slow-note {
+  to {
+    max-height: 30rem;
+    margin-top: 0.5rem;
+    visibility: visible;
+  }
+}
+
 .status-detail,
 .position-detail,
 .wake-note,
@@ -838,6 +858,10 @@ button:disabled {
   font-size: 1.125rem;
 }
 
+.try-again {
+  margin-top: 0.75rem;
+}
+
 .warnings {
   margin-top: 0.75rem;
   padding: 0.5rem 0.75rem;
@@ -1066,5 +1090,10 @@ button:disabled {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Not motion: one line that comes when the page's script has not (above). */
+  .slow-note {
+    animation: slow-note 0s 20s forwards !important;
   }
 }

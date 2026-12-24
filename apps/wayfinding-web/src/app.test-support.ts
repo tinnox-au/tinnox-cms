@@ -16,8 +16,13 @@ export function start(
 
 /** The same on the page as it is laid out: the body of index.html, for a test of where things are. */
 export function startWhole(load: PageLoad, overrides: Partial<AppDependencies> = {}): void {
-  document.body.replaceChildren(...bodyOfIndexHtml());
+  mountWhole();
   startWith(load, false, overrides);
+}
+
+/** The body of index.html alone, as a browser has it while the page's script has not run. */
+export function mountWhole(): void {
+  document.body.replaceChildren(...bodyOfIndexHtml());
 }
 
 /** What stands in the body of index.html, built node by node: no string is parsed as markup. */

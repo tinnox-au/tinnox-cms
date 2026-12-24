@@ -125,6 +125,16 @@
             <p id="status-detail" class="status-detail" hidden></p>
             <p id="emergency-call" class="emergency-call" hidden></p>
           </div>
+          <!--
+            For a script that does not arrive or cannot run, which leaves "Loading the map…"
+            above: the stylesheet shows this 20 seconds after the page is drawn (.slow-note), and
+            the page's script hides it once there is a map or a sentence of its own.
+          -->
+          <p id="slow-note" class="slow-note">
+            This is taking a long time. Check that your phone is online, then reload the page. If
+            the map still does not load, this phone’s browser may be too old for it: ask the staff
+            for directions.
+          </p>
           <p id="position-alert" class="position-alert" aria-live="polite" hidden></p>
           <p id="position-detail" class="position-detail" hidden></p>
           <p id="wake-note" class="wake-note" hidden></p>
@@ -134,6 +144,9 @@
         <section id="problems" class="problems" aria-labelledby="problems-heading" hidden>
           <h2 id="problems-heading">The map cannot be shown</h2>
           <p id="problem-intro"></p>
+          <button id="try-again" class="action action--primary try-again" type="button" hidden>
+            Try again
+          </button>
           <div id="problem-list"></div>
         </section>
 

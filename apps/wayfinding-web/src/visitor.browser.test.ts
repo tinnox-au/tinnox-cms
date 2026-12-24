@@ -1,12 +1,13 @@
 // What a visitor notices on the page as it is laid out (plan record 14.51), with a real DOM: the
 // page's own index.html and styles, in headless Chromium.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 import centreText from '../test-site/shopping-centre.json?raw';
-import { startWhole } from './app.test-support.ts';
+import { mountWhole, startWhole } from './app.test-support.ts';
 import type { AppDependencies } from './app.ts';
 import { parseFragment } from './core/fragment.ts';
 import { checkSite } from './core/site.ts';
-import type { LinkLoad } from './platform/page-source.ts';
+import type { LinkLoad, PageLoad } from './platform/page-source.ts';
 import './styles.css';
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_';
@@ -74,5 +75,97 @@ describe('a step-free route much longer than the way with steps', () => {
     expect(byId('summary-distance').textContent).toBe('26 m');
     expect(seen(byId('summary-with-steps'))).toBe(false);
     expect(byId('summary-with-steps').textContent).toBe('');
+  });
+});
+
+describe('a page whose script does not arrive, or cannot run (a poor signal, an old browser)', () => {
+  const SLOW =
+    'This is taking a long time. Check that your phone is online, then reload the page. If the map still does not load, this phone’s browser may be too old for it: ask the staff for directions.';
+
+  /** The note as it is 20 seconds after the page was drawn. */
+  const after20Seconds = (): HTMLElement => {
+    const note = byId('slow-note');
+    for (const animation of note.getAnimations()) animation.finish();
+    return note;
+  };
+
+  it('says so after 20 seconds, by the markup and the stylesheet alone', () => {
+    mountWhole();
+    const note = byId('slow-note');
+    expect(byId('status').textContent).toBe('Loading the map…');
+    expect(note.textContent.replace(/\s+/g, ' ').trim()).toBe(SLOW);
+    // Not at once: a page that loads as it should never shows it.
+    expect(getComputedStyle(note).visibility).toBe('hidden');
+    expect(note.getAnimations().map((animation) => animation.effect?.getTiming().delay)).toEqual([
+      20_000,
+    ]);
+    expect(getComputedStyle(after20Seconds()).visibility).toBe('visible');
+    expect(seen(note)).toBe(true);
+  });
+
+  it('says so for a visitor who asked for reduced motion as well', async () => {
+    const media = (value: string) =>
+      cdp().send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value }],
+      });
+    await media('reduce');
+    try {
+      mountWhole();
+      expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+      expect(getComputedStyle(after20Seconds()).visibility).toBe('visible');
+    } finally {
+      await media('');
+    }
+  });
+
+  it('never says so once the map is there', async () => {
+    await open('');
+    expect(seen(after20Seconds())).toBe(false);
+  });
+
+  it('never says so on a page that has a sentence of its own', async () => {
+    const load: PageLoad = { kind: 'message', message: 'try_again', detail: [] };
+    startWhole(load);
+    await vi.waitFor(() => {
+      expect(byId('problems').hidden).toBe(false);
+    });
+    expect(seen(after20Seconds())).toBe(false);
+  });
+});
+
+describe('a page that could not reach the map (no connection, a late or failed answer)', () => {
+  const says = async (message: 'no_link' | 'not_answering' | 'try_again' | 'cannot_show') => {
+    const restart = vi.fn();
+    startWhole({ kind: 'message', message, detail: [] }, { restart });
+    await vi.waitFor(() => {
+      expect(byId('problems').hidden).toBe(false);
+    });
+    return restart;
+  };
+
+  it('has a button that tries again, under its sentence', async () => {
+    const restart = await says('try_again');
+    const button = byId('try-again');
+    expect(button.textContent.trim()).toBe('Try again');
+    expect(seen(button)).toBe(true);
+    const box = button.getBoundingClientRect();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    expect(box.top).toBeGreaterThanOrEqual(byId('problem-intro').getBoundingClientRect().bottom);
+    expect(restart).not.toHaveBeenCalled();
+    button.click();
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['no_link', 'not_answering', 'cannot_show'] as const)(
+    'has none for %s: the same link would get the same answer',
+    async (message) => {
+      await says(message);
+      expect(seen(byId('try-again'))).toBe(false);
+    },
+  );
+
+  it('has none on a page with a map', async () => {
+    await open('');
+    expect(seen(byId('try-again'))).toBe(false);
   });
 });

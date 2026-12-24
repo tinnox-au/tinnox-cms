@@ -101,6 +101,7 @@ export function startApp(deps: AppDependencies): void {
   const status = requireElement('status', HTMLParagraphElement);
   const statusDetail = requireElement('status-detail', HTMLParagraphElement);
   const emergencyCall = requireElement('emergency-call', HTMLParagraphElement);
+  const slowNote = requireElement('slow-note', HTMLParagraphElement);
   const routeSummary = requireElement('route-summary', HTMLParagraphElement);
   const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
   const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
@@ -304,6 +305,8 @@ export function startApp(deps: AppDependencies): void {
     setParts(status, view.statusParts);
     setParts(statusDetail, view.statusDetailParts);
     setLine(emergencyCall, view.emergencyCall);
+    // The stylesheet's line for a script that never started: not once there is a map, or none.
+    slowNote.hidden = state.site !== null || state.mapFailed;
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
     setLine(wakeNote, view.wakeLockNote);
@@ -413,6 +416,11 @@ export function startApp(deps: AppDependencies): void {
     const message = PAGE_MESSAGES[key];
     requireElement('problems-heading', HTMLHeadingElement).textContent = message.heading;
     showProblems(message.body, deps.development ? detail : []);
+    // Only where trying again may get another answer: the page is loaded again, which opens
+    // the same link once more.
+    const tryAgain = requireElement('try-again', HTMLButtonElement);
+    tryAgain.hidden = key !== 'try_again';
+    tryAgain.addEventListener('click', deps.restart);
     // The sentence is the whole page: no status line that points at a list, and no position buttons.
     requireElement('status-panel', HTMLElement).hidden = true;
     requireElement('actions', HTMLElement).hidden = true;
