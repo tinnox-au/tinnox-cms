@@ -55,7 +55,7 @@ import {
   SkeletonGroup,
   Truncate,
 } from '../../../ui/index.ts';
-import { MediaThumb, TagFilter, useFolders, useTags } from '../../shared/index.ts';
+import { elementByTestId, MediaThumb, TagFilter, useFolders, useTags } from '../../shared/index.ts';
 import { APP_TYPE_ICONS } from '../../apps/appIcons.ts';
 import { MEDIA_DRAG_TYPE, type DragSource } from './dragSource.ts';
 import './playlistEditor.css';
@@ -393,6 +393,8 @@ export function LibraryCard({
                   onClick={() => {
                     setFilters(NO_LIBRARY_FILTERS);
                     setShown(PAGE);
+                    // This button goes with the empty state.
+                    elementByTestId('playlist-editor-library-search')()?.focus();
                   }}
                 >
                   Clear filters

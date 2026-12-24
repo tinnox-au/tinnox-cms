@@ -91,6 +91,7 @@ import {
 } from '../../ui/index.ts';
 import { PreviewThumb } from '../shared/MediaThumb.tsx';
 import { ScreenPickerDialog } from '../shared/ScreenPickerDialog.tsx';
+import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import { saveCsv } from './saveCsv.ts';
 import './reports.css';
 
@@ -713,6 +714,8 @@ export function PlaybackReportPage() {
         <Button
           onClick={() => {
             setQuery('');
+            // This button goes with the empty state.
+            elementByTestId('playback-search')()?.focus();
           }}
         >
           Clear search
