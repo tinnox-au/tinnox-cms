@@ -129,6 +129,44 @@ describe('DomStage: a content rectangle that fits is drawn at scale 1 from 0,0 (
   });
 });
 
+describe('DomStage: a zone that shows nothing', () => {
+  it('leaves nothing of its box over a later layout, and is shown again where it next plays', () => {
+    const half = { width: WALL.width, height: WALL.height / 2 };
+    const top = { x: 0, y: 0, ...half };
+    const bottom = { x: 0, y: half.height, ...half };
+    const viewsOf = (main: typeof top, band: typeof top) =>
+      manifestZones(
+        makeManifestV5(
+          [main, band].map((rect) => ({ rect, items: [makeAppItem()] })),
+          { canvas: WALL, contentRect: null },
+        ),
+      );
+    const [mainBefore, bandBefore] = viewsOf(top, bottom);
+    const [mainAfter, bandAfter] = viewsOf(bottom, top);
+    if (!mainBefore || !bandBefore || !mainAfter || !bandAfter) throw new Error('no views');
+    const { stage } = page();
+    cleanup.push(() => {
+      stage.dispose();
+    });
+    const main = stage.box(0);
+    const band = stage.box(1);
+    stage.place(0, mainBefore);
+    stage.place(1, bandBefore);
+    const bandWas = rectOf(band);
+    // Nothing in the band may play now; the next publication puts the main zone where it was.
+    stage.release(1);
+    stage.place(0, mainAfter);
+    expect(rectOf(main)).toEqual(bandWas);
+    // The band's opaque box takes up no part of the window.
+    expect(rectOf(band)).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+
+    stage.place(1, bandAfter);
+    const back = rectOf(band);
+    expect(back.height).toBe(bandWas.height);
+    expect(back.y + back.height).toBe(bandWas.y);
+  });
+});
+
 describe('DomStage: a content rectangle that does not fit is fitted and said (CMS-87)', () => {
   it('scales the canvas into the window, centred, and reports the area', () => {
     const canvas = { width: 16_000, height: 9_000 };
