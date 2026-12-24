@@ -13,18 +13,16 @@ import { formatTimestamp } from '../../lib/format.ts';
 import {
   findingsFromApi,
   hiddenLines,
-  newlyPublic,
-  newlyPublicRest,
   placeLabel,
   placeNames,
   placesByLevel,
   previewLine,
   PUBLISH_CONFIRMATION_SENTENCE,
+  publicChange,
   reachLine,
-  relabelled,
   roomsLeftPublic,
-  type NewlyPublicRest,
   type CheckedHere,
+  type PublicChange,
 } from '../../lib/wayfinding.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
@@ -61,6 +59,7 @@ export interface PublishMapDialogProps {
   /** The map's links, to name those a refused publish lists by their label. */
   readonly links: readonly WayfindingLinkDto[];
   readonly onClose: () => void;
+  /** The version is published: by the answer, or found so after an answer that was lost. */
   readonly onPublished: (map: WayfindingMapDto) => void;
   /**
    * Another publish or a withdrawal came first (409 `stale`): the dialog closes, and the page
@@ -77,7 +76,14 @@ interface ConfirmDraft {
   readonly against: string;
 }
 
-const NO_REST: NewlyPublicRest = { areas: [], paths: 0, connectors: 0 };
+const NO_CHANGE: PublicChange = {
+  places: [],
+  renamed: [],
+  areas: [],
+  renamedAreas: [],
+  paths: 0,
+  connectors: 0,
+};
 
 const START: ConfirmDraft = { confirmed: false, against: '' };
 const startDraft = (): ConfirmDraft => START;
@@ -171,30 +177,36 @@ export function PublishMapDialog({
   const confirmed = form.draft.confirmed && form.draft.against === against;
   const compared = now.status !== 'loading';
   const known = now.status === 'ready' ? now.data : null;
-  const { added, renamed, rest, rooms } = useMemo(() => {
-    if (checked === null || !compared) return { added: [], renamed: [], rest: NO_REST, rooms: [] };
+  // What visitors see now could not be read: nothing can be called new, or said to stay.
+  const unread = now.status === 'error';
+  const { change, rooms } = useMemo(() => {
+    if (checked === null || !compared) return { change: NO_CHANGE, rooms: [] };
+    // One comparison, of the public part next with the one visitors see now: with nothing
+    // published, or nothing read, that is an empty one, so every public room and path is here.
     const [next, seen] = [checked.preview, known?.preview ?? null];
-    const rest = seen === null ? NO_REST : newlyPublicRest(next.map, seen.map);
+    const change = publicChange(next, seen);
+    const comes = new Set(change.areas.map(({ ref }) => ref));
     return {
-      added: seen === null ? [] : newlyPublic(next.places, seen.places),
-      renamed: seen === null ? [] : relabelled(next.places, seen.places),
-      rest,
+      change,
       // Every one, not only what this publish adds: a room is easily taken for hidden.
       rooms: roomsLeftPublic(
         next.map,
         seen === null ? new Map() : placeNames(seen.map),
         undefined,
-        new Set(rest.areas.map(({ ref }) => ref)),
+        (ref) => (unread ? 'is' : comes.has(ref) ? 'comes' : 'stays'),
       ),
     };
-  }, [checked, compared, known]);
+  }, [checked, compared, known, unread]);
+  // With nothing to compare with, the places are the list below, not said twice.
+  const added = known === null ? [] : change.places;
+  const { renamed, renamedAreas, areas } = change;
+  const count = (n: number, one: string, many: string) =>
+    n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
   const ways = [
-    ...(rest.paths === 0 ? [] : [rest.paths === 1 ? '1 path' : `${String(rest.paths)} paths`]),
-    ...(rest.connectors === 0
-      ? []
-      : [rest.connectors === 1 ? '1 connector' : `${String(rest.connectors)} connectors`]),
-  ];
-  const restCount = rest.areas.length + rest.paths + rest.connectors;
+    ...(change.paths === 0 ? [] : [count(change.paths, 'path', 'paths')]),
+    ...(change.connectors === 0 ? [] : [count(change.connectors, 'connector', 'connectors')]),
+  ].join(' and ');
+  const restCount = areas.length + change.paths + change.connectors;
   const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
   // What the publish means for the Wayfinding apps is said before the confirmation, or that it
@@ -218,10 +230,12 @@ export function PublishMapDialog({
     if (!tookEffect || closedAt.current === subject) return;
     closedAt.current = subject;
     onClose();
+    // As after an answer that came: what the page said of the map before is no longer so.
+    onPublished(map);
     toast.success(`${map.name}: this version is published`, {
       detail: 'The answer was lost, so the map was read again: visitors see this version now.',
     });
-  }, [tookEffect, subject, onClose, toast, map.name]);
+  }, [tookEffect, subject, onClose, onPublished, toast, map]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -344,7 +358,10 @@ export function PublishMapDialog({
           {checked !== null && compared && (
             <Banner
               tone={
-                known !== null && added.length + renamed.length + restCount === 0 ? 'info' : 'warn'
+                known !== null &&
+                added.length + renamed.length + renamedAreas.length + restCount === 0
+                  ? 'info'
+                  : 'warn'
               }
               title={
                 now.status === 'error'
@@ -367,8 +384,9 @@ export function PublishMapDialog({
             >
               {now.status === 'error' && (
                 <p>
-                  So this cannot say which places are new, nor which rooms keep the old name of a
-                  place that gets another. Check every place below.
+                  So this cannot say which places, rooms and paths are new, nor which rooms keep the
+                  old name of a place that gets another. Check every place below, and the rooms
+                  here.
                 </p>
               )}
               {now.status === 'ready' && now.data === null && (
@@ -381,24 +399,25 @@ export function PublishMapDialog({
                   ))}
                 </ul>
               )}
-              {rest.areas.length > 0 && (
+              {areas.length > 0 && (
                 <>
                   <p>
-                    {rest.areas.length === 1
-                      ? '1 room or other area becomes public that visitors do not see now:'
-                      : `${String(rest.areas.length)} rooms or other areas become public that visitors do not see now:`}
+                    {unread
+                      ? `Visitors will see ${count(areas.length, 'room or other area', 'rooms or other areas')}:`
+                      : `${count(areas.length, 'room or other area becomes', 'rooms or other areas become')} public that visitors do not see now:`}
                   </p>
                   <ul data-testid="wayfinding-publish-added-areas">
-                    {rest.areas.map(({ ref, label }) => (
+                    {areas.map(({ ref, label }) => (
                       <li key={ref}>{label}</li>
                     ))}
                   </ul>
                 </>
               )}
-              {ways.length > 0 && (
+              {ways !== '' && (
                 <p data-testid="wayfinding-publish-added-ways">
-                  {ways.join(' and ')} {rest.paths + rest.connectors === 1 ? 'becomes' : 'become'}{' '}
-                  public that visitors do not see now.
+                  {unread
+                    ? `Visitors will see ${ways}.`
+                    : `${ways} ${change.paths + change.connectors === 1 ? 'becomes' : 'become'} public that visitors do not see now.`}
                 </p>
               )}
               {renamed.length > 0 && (
@@ -410,6 +429,25 @@ export function PublishMapDialog({
                   </p>
                   <ul data-testid="wayfinding-publish-relabelled">
                     {renamed.map(({ ref, from, to }) => (
+                      <li key={ref}>
+                        {from} → {to}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {renamedAreas.length > 0 && (
+                <>
+                  <p>
+                    {count(
+                      renamedAreas.length,
+                      'room or other area that visitors see now gets',
+                      'rooms or other areas that visitors see now get',
+                    )}{' '}
+                    another name or level:
+                  </p>
+                  <ul data-testid="wayfinding-publish-relabelled-areas">
+                    {renamedAreas.map(({ ref, from, to }) => (
                       <li key={ref}>
                         {from} → {to}
                       </li>

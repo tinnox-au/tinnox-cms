@@ -659,23 +659,75 @@ describe('import and publish', () => {
     expect(publish.getByText(/stays on the visitors’ map/).query()).toBeNull();
   });
 
-  it('T24: names a hidden place’s room that stays public, once, when nothing is published too', async () => {
+  /** The yard with a public room round its kiosk, which is hidden. */
+  const hiddenKioskInRoom = () => {
     const next = withRoom(inventedMap(), 'visitor KIOSK') as unknown as {
       places: { features: { properties: Record<string, unknown> }[] };
     };
     for (const { properties } of next.places.features) {
       if (properties['ref'] === 'kiosk') properties['audience'] = 'hidden';
     }
+    return next;
+  };
+
+  it('T24: with nothing published, names the rooms and counts the paths that become public, and no room “stays”', async () => {
     serve({ ...MAP, publishedVersionId: null }, [DRAFT]);
-    api.getWayfindingVersionDocument.mockResolvedValue(next);
+    api.getWayfindingVersionDocument.mockResolvedValue(hiddenKioskInRoom());
     const screen = await openMap('admin');
     await screen.getByTestId('wayfinding-version-publish').click();
     const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(publish, 'Every place below becomes public');
+    await shows(publish, '1 room or other area becomes public that visitors do not see now:');
+    await shows(publish.getByTestId('wayfinding-publish-added-areas'), '“visitor KIOSK” (Ground)');
+    await shows(publish, '1 path becomes public that visitors do not see now.');
+    // The places are the list below, not said twice.
+    expect(publish.getByTestId('wayfinding-publish-added').query()).toBeNull();
+    // Visitors see nothing now, so the room of the hidden place does not stay: it comes. Once.
     await shows(
       publish.getByTestId('wayfinding-publish-rooms'),
-      'The room “visitor KIOSK” stays on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors still see it and its name.',
+      'The room “visitor KIOSK” becomes public on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors will see it and its name.',
     );
+    expect(publish.getByText(/stays on the visitors’ map/).query()).toBeNull();
     expect(publish.getByText(/so visitors still see the room and its name/).query()).toBeNull();
+  });
+
+  it('T24: lists the public rooms in neutral words when what visitors see now could not be read', async () => {
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === DRAFT.id
+        ? Promise.resolve(hiddenKioskInRoom())
+        : Promise.reject(new Error('The server could not be reached.')),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(publish, 'What visitors see now could not be read');
+    await shows(publish, 'Visitors will see 1 room or other area:');
+    await shows(publish.getByTestId('wayfinding-publish-added-areas'), '“visitor KIOSK” (Ground)');
+    await shows(publish, 'Visitors will see 1 path.');
+    await shows(
+      publish.getByTestId('wayfinding-publish-rooms'),
+      'The room “visitor KIOSK” is on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors see it and its name.',
+    );
+    // Nothing is called new, and nothing is said to stay: neither is known.
+    expect(publish.getByText(/that visitors do not see now/).query()).toBeNull();
+    expect(publish.getByText(/becomes public|stays on/).query()).toBeNull();
+  });
+
+  it('T24: says a public room that gets another name', async () => {
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(withRoom(inventedMap(), id === DRAFT.id ? 'Cash office' : 'Store')),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(publish, 'No place becomes public that visitors do not see now');
+    await shows(publish, '1 room or other area that visitors see now gets another name or level:');
+    await shows(
+      publish.getByTestId('wayfinding-publish-relabelled-areas'),
+      '“Store” (Ground) → “Cash office” (Ground)',
+    );
   });
 
   it('opens the place editor from the versions, for a role that may change the map', async () => {
@@ -770,6 +822,49 @@ describe('import and publish', () => {
     api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: DRAFT.id });
     await screen.getByTestId('wayfinding-version-publish').first().click();
     await publish.getByTestId('wayfinding-publish-confirm').click();
+    await publish.getByTestId('wayfinding-publish-submit').click();
+    await expect.element(publish).not.toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-changed')).not.toBeInTheDocument();
+  });
+
+  it('takes the note away when a publish whose answer was lost is found done', async () => {
+    serve();
+    api.publishWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'stale',
+        message: 'Another version was published or withdrawn after this page was loaded.',
+        requestId: 'req_2',
+        fromApi: true,
+      }),
+    );
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await publish.getByTestId('wayfinding-publish-confirm').click();
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: null });
+    api.listWayfindingVersions.mockResolvedValue([DRAFT, { ...PUBLISHED, status: 'earlier' }]);
+    await publish.getByTestId('wayfinding-publish-submit').click();
+    await expect
+      .element(screen.getByTestId('wayfinding-changed'))
+      .toHaveTextContent('The map was withdrawn meanwhile: visitors see nothing now.');
+    // The member publishes after all, the answer is lost, and the map read again shows it done.
+    api.publishWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'The server could not be reached.',
+        requestId: null,
+        fromApi: false,
+      }),
+    );
+    await screen.getByTestId('wayfinding-version-publish').first().click();
+    await publish.getByTestId('wayfinding-publish-confirm').click();
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: DRAFT.id });
+    api.listWayfindingVersions.mockResolvedValue([
+      { ...DRAFT, status: 'published', publishedAt: '2026-12-24T03:00:00.000Z' },
+      { ...PUBLISHED, status: 'earlier' },
+    ]);
     await publish.getByTestId('wayfinding-publish-submit').click();
     await expect.element(publish).not.toBeVisible();
     await expect.element(screen.getByTestId('wayfinding-changed')).not.toBeInTheDocument();
