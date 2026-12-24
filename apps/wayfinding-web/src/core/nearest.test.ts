@@ -187,19 +187,52 @@ describe('the nearest defibrillator', () => {
       expect(run([fix(135.0034, -30.00036, 20_000)], east).destinationRef).toBe('aed-g');
     });
 
-    it('is not looked for again from every fix of a phone that has not moved', () => {
+    it('is not looked for again with every fix: at most once in five seconds', () => {
       // Each asking is up to 120 routes: on the largest map, with four out of reach, a quarter
       // of a second of a slow phone's work for every fix, one a second (record 14.51).
-      // 5 m east, then 5 m west of the fix that none could be reached from: the answer stands.
-      const still = run([fix(135.00515, -30.00076, 1000), fix(135.00505, -30.00076, 2000)], east);
-      expect(still.nearest).toBe(east.nearest);
-      expect(viewSession(still, 2000).status).toBe(
+      // One and four seconds after the fix that none could be reached from: the answer stands.
+      const soon = run([fix(135.00515, -30.00076, 1001), fix(135.00505, -30.00076, 4001)], east);
+      expect(soon.nearest).toBe(east.nearest);
+      expect(viewSession(soon, 4001).status).toBe(
         'There is no route to a defibrillator from here.',
       );
-      // 15 m from it: asked again, from there.
-      const moved = run([fix(135.00526, -30.00076, 3000)], still);
-      expect(moved.nearest?.origin?.fix.at).toBe(3000);
-      expect(run([fix(135.0034, -30.00036, 20_000)], still).destinationRef).toBe('aed-g');
+      // Five seconds after it: asked again, from the fix of then, wherever that is.
+      const later = run([fix(135.00505, -30.00076, 5001)], soon);
+      expect(later.nearest?.origin?.fix.at).toBe(5001);
+      expect(run([fix(135.0034, -30.00036, 20_000)], soon).destinationRef).toBe('aed-g');
+    });
+
+    it('is found within five seconds from fixes a few metres on, where there is a way', () => {
+      // The main door and one path are closed. From the first position none can be reached;
+      // 8.6 m from it the route finder gives the one on Ground, 206 m away. How far a fix is
+      // from the last says nothing: nine metres can be the other side of what is closed.
+      const shut: SessionEvent = {
+        type: 'closures_set',
+        closures: [
+          {
+            pathRefs: ['outside-520_m40-560_m40'],
+            connectorRefs: ['door-main'],
+            reason: 'works',
+            endsAtMs: 600_000,
+          },
+        ],
+        now: 0,
+      };
+      const here = (time: number, accuracyM: number) =>
+        fix(135.0056454, -30.0003467, time, accuracyM);
+      const on = (time: number) => fix(135.0055567, -30.000356, time);
+      for (const accuracyM of [40, 25, 5]) {
+        const none = run([load(centre()), GPS, TRACK, shut, NEAREST, here(1000, accuracyM)]);
+        expect(viewSession(none, 1000).status).toBe(
+          'There is no route to a defibrillator from here.',
+        );
+        const walked = run([2000, 3000, 4000, 5000, 6000].map(on), none);
+        expect(walked.destinationRef, `after ± ${String(accuracyM)} m`).toBe('aed-g');
+        expect(viewSession(walked, 6000)).toMatchObject({
+          status: 'Nearest defibrillator: Defibrillator (AED)',
+          summary: { distance: '206 m' },
+        });
+      }
     });
 
     it('is looked for again where the person is, when the ways change or it is pressed again', () => {
