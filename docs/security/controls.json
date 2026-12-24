@@ -1836,7 +1836,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:805",
+      "source": "apps/api/src/auth/permissions.ts:809",
       "reviewBy": "2027-02-15"
     },
     {

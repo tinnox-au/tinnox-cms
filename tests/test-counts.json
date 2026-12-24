@@ -39,7 +39,7 @@
   "vitest": {
     "unit": 12422,
     "process": 33,
-    "component (chromium)": 1976,
+    "component (chromium)": 1977,
     "integration": 1497,
     "api-integration": 743
   }

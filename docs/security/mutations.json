@@ -5273,8 +5273,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "2daa0f085438389e7669a96d29de03af4fad5eff468d162465e1866d5ef5a14f"
+      "failedOn": "2026-12-24",
+      "digest": "4677f1ef4a40c68984937f7b7d888d5dcb48211fb9b5326d23bb7d228f2fe21d"
     },
     {
       "id": "claim-ignores-the-licence-state",
