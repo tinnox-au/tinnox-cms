@@ -200,8 +200,9 @@ const layout: LayoutDto = {
   id: LAYOUT,
   name: 'Menu with band',
   description: null,
-  zones: layoutInput.zones.map(({ playlistId, ...box }) => ({
+  zones: layoutInput.zones.map(({ playlistId, name = null, ...box }) => ({
     playlist: { id: playlistId, name: 'Reception loop' },
+    name,
     ...box,
   })),
   assignedDisplayCount: 1,

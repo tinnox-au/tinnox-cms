@@ -1,9 +1,9 @@
 import type { WayfindingMapDto } from '@tinnox/contracts';
-import { useState } from 'react';
 import { api } from '../../api/index.ts';
-import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
+import { useConfirmedAction } from './useConfirmedAction.ts';
 
 const WITHDRAW_WORDS: WriteErrorWords = {
   refused: 'The map was not withdrawn',
@@ -39,39 +39,23 @@ export function WithdrawMapDialog({
   onStale,
   returnFocus,
 }: WithdrawMapDialogProps) {
-  const [shown, setShown] = useState(map);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  if (map !== null && map !== shown) {
-    setShown(map);
-    setBusy(false);
-    setFailure(null);
-  }
-
-  const confirm = () => {
-    const versionId = shown?.publishedVersionId ?? null;
-    if (busy || shown === null || versionId === null) return;
-    setBusy(true);
-    setFailure(null);
-    api.withdrawWayfindingMap(shown.id, versionId).then(
-      (answer) => {
-        setBusy(false);
-        onClose();
-        onChanged(answer);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        const next = writeFailureOf(reason);
-        if (next.kind === 'stale') {
-          onClose();
-          onStale();
-          return;
-        }
-        setFailure(next);
-        if (next.kind !== 'refused') onChanged(null);
-      },
-    );
-  };
+  const { shown, busy, failure, confirm } = useConfirmedAction(map, {
+    run: ({ id, publishedVersionId }) =>
+      publishedVersionId === null ? undefined : api.withdrawWayfindingMap(id, publishedVersionId),
+    done: (answer) => {
+      onClose();
+      onChanged(answer);
+    },
+    failed: ({ kind }) => {
+      if (kind !== 'stale') return false;
+      onClose();
+      onStale();
+      return true;
+    },
+    reread: () => {
+      onChanged(null);
+    },
+  });
 
   return (
     <ConfirmDialog
@@ -91,7 +75,9 @@ export function WithdrawMapDialog({
         printed codes work again after the next publish.
       </p>
       <p data-testid="wayfinding-withdraw-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it until then.
+        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it, and a push to it is
+        refused, until a version is published again, its Wayfinding app names another published map,
+        or the screen is given other content.
       </p>
       <WriteErrorNotice failure={failure} {...WITHDRAW_WORDS} />
     </ConfirmDialog>

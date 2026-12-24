@@ -35,6 +35,7 @@ import {
   parkingSoonNotice,
   parkingSoonSummary,
   PARKED_TEXT,
+  READ_ONLY_ORGANISATION_NOTE,
   screensInUseText,
 } from './licence.ts';
 
@@ -190,13 +191,22 @@ describe('the licence banner (licence spec section 7)', () => {
 
 describe('the screens in use', () => {
   it('reads "37 of 120 in use", as numbers over the limit too', () => {
-    expect(screensInUseText({ limit: 120, inUse: 37, drop: null })).toBe('37 of 120 in use');
-    expect(screensInUseText({ limit: 20, inUse: 37, drop: null })).toBe('37 of 20 in use');
-    expect(screensInUseText({ limit: 0, inUse: 3, drop: null })).toBe('3 of 0 in use');
+    const active = (limit: number, inUse: number) =>
+      screensInUseText({ ...ACTIVE_LICENCE, screens: { limit, inUse, drop: null } });
+    expect(active(120, 37)).toBe('37 of 120 in use');
+    expect(active(20, 37)).toBe('37 of 20 in use');
     // Grouped as the dashboard and the Screens page's count write numbers.
-    expect(screensInUseText({ limit: 10000, inUse: 1234, drop: null })).toBe(
-      '1,234 of 10,000 in use',
-    );
+    expect(active(10000, 1234)).toBe('1,234 of 10,000 in use');
+  });
+
+  it('names no limit while no licence counts', () => {
+    // A limit the API never sends here: the state decides, not a limit of 0.
+    const locked = (inUse: number) =>
+      screensInUseText({ ...LOCKED_LICENCE, screens: { limit: 5, inUse, drop: null } });
+    expect(locked(1)).toBe('1 in use');
+    expect(locked(1234)).toBe('1,234 in use');
+    expect(screensInUseText(TRIAL_ENDED_LICENCE)).toBe('2 in use');
+    expect(screensInUseText(TRYOUT_LICENCE)).toBe('0 in use');
   });
 
   it('is over the limit only while active with more in use than licensed', () => {
@@ -354,10 +364,11 @@ describe('the words in the product (licence spec section 10, item 20)', () => {
         const read = readings(licence, ENDING_SOON_NOW);
         return [
           licenceStateLine(licence),
-          screensInUseText(licence.screens),
+          screensInUseText(licence),
           ...(read === null ? [] : [read.manager, read.editor, read.viewer ?? '']),
         ];
       }),
+      READ_ONLY_ORGANISATION_NOTE,
       inUseLicenceNote('tryout', false) ?? '',
       inUseLicenceNote('locked', false) ?? '',
       inUseLicenceNote('locked', true) ?? '',

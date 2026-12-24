@@ -125,6 +125,26 @@ describe('usePoll: the rhythm (UTX-03)', () => {
     expect(hook.result.current.state).toMatchObject({ data: { version: 2 }, error: null });
   });
 
+  it.each([
+    ['when the tab comes back', () => document.dispatchEvent(new Event('visibilitychange'))],
+    ['at the next check', () => vi.advanceTimersByTimeAsync(EVERY_MS / 6)],
+  ])('reads %s after the computer set its clock back, then on the rhythm', async (_when, due) => {
+    const hook = await mount();
+    await hook.act(async () => {
+      out().answer({ version: 1 });
+      await settle();
+    });
+    const before = held.all().length;
+    // The clock was an hour fast when the poll last read, and is corrected.
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await hook.act(due);
+    expect(held.all()).toHaveLength(before + 1);
+    await advance(hook, EVERY_MS - EVERY_MS / 6);
+    expect(held.all()).toHaveLength(before + 1);
+    await advance(hook, EVERY_MS / 6);
+    expect(held.all()).toHaveLength(before + 2);
+  });
+
   it('rests while resting() is true, and read() still reads', async () => {
     const hook = await mount();
     await hook.act(async () => {

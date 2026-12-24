@@ -181,10 +181,10 @@ export interface DraftSave<D, V = void, S = unknown> extends AnyDraftSave {
    * names it. Until then the draft and the notice stay, so a read that fails loses nothing and
    * the person can load again. An edit, a discard or a save before the re-read answers calls the
    * reload off: the draft stays, still edited from the version it was, and is refused as stale in
-   * turn. Given to WriteErrorNotice as `onReload`, which asks first. False, and nothing is read,
-   * while a save is pending.
+   * turn. `onDropped` runs only when the draft is dropped. Given to WriteErrorNotice as `onReload`,
+   * which asks first. False, and nothing is read, while a save is pending.
    */
-  readonly reloadCurrent: () => boolean;
+  readonly reloadCurrent: (onDropped?: () => void) => boolean;
   /**
    * The version the draft was edited from, as a save sent now would be handed it
    * (`Submitted.editedFrom`): `saved` while the draft does not differ from it. For a form whose
@@ -381,12 +381,18 @@ export function useDraftSave<S, D, A, V = void>(
   // its 'stale' failure stay until `saved` moves (the re-read answered), so a read that fails
   // loses nothing and the notice, with its "Load the current version", stays. An edit, a discard
   // or a save meanwhile calls it off: the person went on with the draft.
-  const reloading = useRef<{ readonly from: S; readonly store: typeof store } | null>(null);
+  const reloading = useRef<{
+    readonly from: S;
+    readonly store: typeof store;
+    readonly onDropped: (() => void) | undefined;
+  } | null>(null);
   useLayoutEffect(() => {
     const asked = reloading.current;
     if (asked === null || asked.from === saved) return;
     reloading.current = null;
-    if (asked.store === store && !store.snapshot().pending) store.discard();
+    if (asked.store !== store || store.snapshot().pending) return;
+    store.discard();
+    asked.onDropped?.();
   });
 
   const edit = (next: D): boolean => {
@@ -403,9 +409,9 @@ export function useDraftSave<S, D, A, V = void>(
     return true;
   };
 
-  const reloadCurrent = (): boolean => {
+  const reloadCurrent = (onDropped?: () => void): boolean => {
     if (store.snapshot().pending) return false;
-    reloading.current = { from: saved, store };
+    reloading.current = { from: saved, store, onDropped };
     latest.current.options.reread();
     return true;
   };

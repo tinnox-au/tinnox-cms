@@ -535,7 +535,7 @@ export function confirmationEmail(
   return {
     subject: 'Confirm alert e-mails from TINNOX CMS',
     text: [
-      `${orgName} asked to send screen alerts to this address. To agree, open this link within ${days} days:`,
+      `${orgName} asked to send screen alerts to this address. To agree, open this link within ${days} days and press "Confirm this address":`,
       '',
       `${portalOrigin}/alerts/confirm#${token}`,
       '',

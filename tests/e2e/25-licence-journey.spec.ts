@@ -5,7 +5,7 @@
  *
  * 1. The seeded licence (found with `licence-list`) is voided by the test itself
  *    (support/licence.ts: the tool voids only a licence that has not started), so the
- *    organisation is a try-out: the banner says so, the Screens page counts 0 of 0, adding a
+ *    organisation is a try-out: the banner says so, the Screens page counts none, adding a
  *    screen, uploading and pushing are not offered, and reading still works.
  * 2. Staff grant 2 screens until a day more than 60 days ahead (no ending-soon banner): after a
  *    reload the banner is gone and the Screens page reads "0 of 2 in use"; two players pair
@@ -229,7 +229,7 @@ test('staff make the second organisation a try-out: its Owner reads the banner, 
   const banner = page.getByTestId('licence-banner');
   await expect(banner).toContainText('Try-out');
   await expect(page.getByTestId('licence-banner-text')).toHaveText(TRYOUT_TEXT);
-  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 0 of 0 in use.');
+  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: none now.');
   await expectScreensListKnown(page);
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Add screen' })).toHaveCount(0);
@@ -384,8 +384,8 @@ test('staff end the licence now: the Owner reads the locked banner with its last
   await expect(page.getByTestId('licence-banner-text')).toHaveText(
     `Your licence ended on ${lastDay}. Screens keep playing. Nothing can be changed until it is renewed. Ask TINNOX to renew it.`,
   );
-  // The two players stay connected; no licence counts now.
-  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 2 of 0 in use.');
+  // No licence counts now; the two players stay connected, as the Licence page counts below.
+  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: none now.');
   await expectScreensListKnown(page);
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByTestId('push-button')).toHaveCount(0);
@@ -397,6 +397,7 @@ test('staff end the licence now: the Owner reads the locked banner with its last
   await page.goto(`${PORTAL_URL}/licence`);
   await expect(pageHeading(page, 'Licence')).toBeVisible();
   await expect(page.getByTestId('licence-state')).toContainText('Locked');
+  await expect(page.getByTestId('licence-screens')).toHaveText('2 in use');
   await expect(page.getByTestId('licence-state-line')).toHaveText(
     `No licence counts now: the last one ended on ${lastDay}. The organisation is read-only.`,
   );

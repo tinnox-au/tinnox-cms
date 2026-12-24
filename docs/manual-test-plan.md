@@ -841,8 +841,8 @@ Expected:
 - [ ] In the dialog, pressing **Add address** with the field empty says "Enter an e-mail address."; `not-an-address` is refused at the field.
 - [ ] Toast "Confirmation e-mail sent to alerts.test@example.com"; the row reads **Waiting for confirmation** and the count "1 of 20 addresses". Adding the same address again says "This address is already on the alert list."
 - [ ] Mailpit has one e-mail from `alerts@tinnox-dev.invalid`, subject "Confirm alert e-mails from TINNOX CMS", naming **TINNOX Internal** but not who added the address, with a link to http://localhost:5173/alerts/confirm# followed by a long code.
-- [ ] The link opens a page **Alert e-mails** with "Alerts confirmed" and "This address will now receive screen alerts." without asking you to sign in; the code is gone from the address bar.
-- [ ] Open the same link again (copy it from Mailpit): "This link is not valid any more". Back on Settings → Alerts, after a reload the row reads **Confirmed**.
+- [ ] The link opens a page **Alert e-mails** with a **Confirm this address** button, without asking you to sign in; the code is gone from the address bar. In the first tab, reload Settings → Alerts: the row still reads **Waiting for confirmation** (opening the link confirms nothing). Press **Confirm this address**: "Alerts confirmed" and "This address will now receive screen alerts."
+- [ ] Open the same link again (copy it from Mailpit) and press **Confirm this address**: "This link is not valid any more". Back on Settings → Alerts, after a reload the row reads **Confirmed**.
 
 ### T19.2 The screen's Alerts tab
 
@@ -864,7 +864,7 @@ Expected:
 - [ ] Within about a minute after 30 minutes: one e-mail "Screen not reporting: Reception TV" naming the site, the organisation and the last report time in Australia/Melbourne time, saying it was sent because the screen has not reported for 30 minutes, with a link to the screen page and a footer saying how to stop. It never says "offline" or "online".
 - [ ] Only one such e-mail arrives, however long the player stays offline.
 - [ ] After going back online: one e-mail "Screen reporting again: Reception TV" with the time it reported again and the same link.
-- [ ] The audit log (account menu → **Audit log**) lists "Not-reporting alert recorded for screen" and "Reporting-again alert recorded for screen" for Reception TV by **System** (these rows record the change; the e-mails go out after them, and with no confirmed address the row says "(no confirmed address received it)"), and "Alert address added" and "Alert address confirmed by its owner"; no row or detail shows the e-mail address.
+- [ ] The audit log (account menu → **Audit log**) lists "Not-reporting alert recorded for screen" and "Reporting-again alert recorded for screen" for Reception TV by **System** (these rows record the change; the e-mails go out after them, and with no confirmed address the row says "(no confirmed address received it)"), and "Alert address added" and "Alert address confirmed from its link"; no row or detail shows the e-mail address.
 - [ ] **Settings → Alert addresses**, row **Remove** → **Remove address**: toast that the address was removed, and the list is empty again.
 
 ---

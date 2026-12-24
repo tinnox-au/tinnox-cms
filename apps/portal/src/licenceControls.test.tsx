@@ -16,7 +16,7 @@ import { usePortalDocument } from './a11y.test-support.ts';
 import { api, apiClient } from './api/index.ts';
 import { routes } from './App.tsx';
 import { display, tag } from './dialogScans.test-support.tsx';
-import { ID } from './lib/mediaLibrary.test-support.ts';
+import { ID, media } from './lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from './pageScans.test-support.tsx';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
@@ -169,11 +169,21 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     await expect.element(screen.getByText('Reception')).toBeInTheDocument();
     await expect
       .element(screen.getByTestId('screens-licences'))
-      .toHaveTextContent(`Screen licences: ${String(licence.screens.inUse)} of 0 in use.`);
+      .toHaveTextContent('Screen licences: none now.');
     expect(screen.getByTestId('screens-add').query()).toBeNull();
     await screen.getByRole('button', { name: 'Actions for Reception' }).click();
     // Open, then the removals; no Assign content, Push now or Edit tags.
     expect(await menuItems(screen)).toEqual(['Open', 'Revoke player', 'Delete']);
+  });
+
+  it('counts no screen licences by its state, not by a limit of 0', async () => {
+    const screen = await open('/screens', {
+      ...licence,
+      screens: { ...licence.screens, limit: 5 },
+    });
+    await expect
+      .element(screen.getByTestId('screens-licences'))
+      .toHaveTextContent('Screen licences: none now.');
   });
 
   it("hides pairing and pushing on a screen's page, and keeps revoking and deleting it", async () => {
@@ -219,6 +229,93 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     expect(screen.getByTestId('settings-tags-new').query()).toBeNull();
     await screen.getByRole('button', { name: 'Actions for tag Ground floor' }).click();
     expect(await menuItems(screen)).toEqual(['Delete']);
+  });
+});
+
+/** What every read-only note says while the organisation is not active, to every role. */
+const NOTHING_EDITED = 'This organisation is read-only, so nothing here can be edited.';
+
+/** The notes of a screen's page (ReadOnlyNote), as a Viewer of an active organisation reads them. */
+const DETAILS_NOTE = 'Editors change the screen’s name and description.';
+const TAB_NOTES = [
+  ['Canvas', 'Editors change the canvas.'],
+  ['Pairing', 'Editors pair and revoke players.'],
+  ['Tags', 'Editors change this screen’s tags.'],
+  ['Working hours', 'Editors change working hours.'],
+  ['Alerts', 'Editors change this screen’s alerts.'],
+] as const;
+
+/** The notes of the editors; the last is a file that is still being checked. */
+const EDITOR_NOTES = [
+  [`/playlists/${ID(8)}`, 'You can view this playlist. Editors make changes.'],
+  [`/schedules/${ID(1)}`, 'You can view this schedule. Editors make changes.'],
+  [`/layouts/${ID(1)}`, 'You can view this layout. Editors make changes.'],
+  [`/apps/${ID(1)}`, 'You can view this app. Editors make changes.'],
+  [`/media/${ID(1)}`, 'You can view this file. Editors make changes.'],
+  [`/media/${ID(3)}`, 'You can view this file. Editors make changes.'],
+] as const;
+
+function serveFiles() {
+  vi.mocked(api.getMedia).mockImplementation((id) =>
+    Promise.resolve(id === ID(3) ? media(3, 'image', { status: 'processing' }) : media(1, 'image')),
+  );
+}
+
+describe.each(READ_ONLY)(
+  'the read-only notes in a read-only organisation (%s)',
+  (_state, licence) => {
+    it.each(['owner', 'viewer'] as const)(
+      "say on a screen's page that nothing can be edited, not that Editors can (%s)",
+      async (role) => {
+        const screen = await open(`/screens/${ID(1)}`, licence, role);
+        // The card and the open tab each say it, so each is read on its own.
+        await expect
+          .element(screen.getByTestId('screen-detail-details-form').getByText(NOTHING_EDITED))
+          .toBeVisible();
+        for (const [tab] of TAB_NOTES) {
+          await screen.getByRole('tab', { name: tab }).click();
+          await expect
+            .element(screen.getByRole('tabpanel', { name: tab }).getByText(NOTHING_EDITED))
+            .toBeVisible();
+          expect(screen.getByText(/^Editors /).elements()).toEqual([]);
+        }
+      },
+    );
+
+    it.each(['owner', 'viewer'] as const)('say the same in every editor (%s)', async (role) => {
+      serveFiles();
+      for (const [at] of EDITOR_NOTES) {
+        const screen = await open(at, licence, role);
+        await expect.element(screen.getByText(NOTHING_EDITED)).toBeVisible();
+        expect(screen.getByText(/Editors make changes/).elements()).toEqual([]);
+        await cleanup();
+      }
+    });
+  },
+);
+
+describe('the read-only notes in an active organisation', () => {
+  it('tell a Viewer who makes changes, as before', async () => {
+    serveFiles();
+    const screen = await open(`/screens/${ID(1)}`, ACTIVE_LICENCE, 'viewer');
+    await expect
+      .element(screen.getByTestId('screen-detail-details-form').getByText(DETAILS_NOTE))
+      .toBeVisible();
+    for (const [tab, note] of TAB_NOTES) {
+      await screen.getByRole('tab', { name: tab }).click();
+      await expect
+        .element(screen.getByRole('tabpanel', { name: tab }).getByText(note))
+        .toBeVisible();
+    }
+    expect(screen.getByText(NOTHING_EDITED).elements()).toEqual([]);
+    await cleanup();
+
+    for (const [at, note] of EDITOR_NOTES) {
+      const editor = await open(at, ACTIVE_LICENCE, 'viewer');
+      await expect.element(editor.getByText(note)).toBeVisible();
+      expect(editor.getByText(NOTHING_EDITED).elements()).toEqual([]);
+      await cleanup();
+    }
   });
 });
 

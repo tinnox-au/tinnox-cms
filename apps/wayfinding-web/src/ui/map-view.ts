@@ -342,7 +342,7 @@ export function createMapView(
       target.shownLevelRef === null
         ? null
         : (levelOutlineBounds(map, target.shownLevelRef) ?? levelBounds(map, target.shownLevelRef));
-    const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole);
+    const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole, whole);
     if (bounds === null) return;
     if (route.length === 0) fitTo(bounds, LEVEL_MAX_ZOOM);
     else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM);

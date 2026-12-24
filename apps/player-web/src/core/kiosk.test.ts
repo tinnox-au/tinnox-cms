@@ -30,6 +30,8 @@ function rig(
     draw?: (view: WayfindingKioskView) => void;
     /** How long each drawing takes. */
     drawMs?: number;
+    /** What telling of a fault does besides being counted. */
+    told?: () => void;
   } = {},
 ) {
   let nowMs = 5_000;
@@ -56,6 +58,7 @@ function rig(
     },
     onFault: (...args: unknown[]) => {
       faults.push(args);
+      over.told?.();
     },
     held: () => sessions.held,
   });
@@ -134,6 +137,25 @@ describe('the tick', () => {
   });
 });
 
+describe('a second session of the same driver', () => {
+  it.each([
+    ['"Done"', (at: ReturnType<typeof rig>) => at.act({ kind: 'done' })],
+    ['the idle time', (at: ReturnType<typeof rig>) => at.wait(80)],
+    ['an ending from outside', (at: ReturnType<typeof rig>) => (at.driver.end(), at)],
+  ])('has its tick, its warning and its end, after %s ended the first', (_how, end) => {
+    const at = end(rig().act(OPEN).act(key('C')));
+    expect(at.screen).toBe('rest');
+    expect(at.timers.size).toBe(0);
+    at.act(OPEN).act(key('F'));
+    expect([...at.timers].map(({ ms }) => ms)).toEqual([1_000]);
+    at.wait(60);
+    expect(at.drawn.at(-1)).toMatchObject({ screen: 'find', warning: { secondsLeft: 20 } });
+    at.wait(20);
+    expect(at.screen).toBe('rest');
+    expect(at.timers.size).toBe(0);
+  });
+});
+
 describe('the limits (I8)', () => {
   it('[B29.7] drops an action that comes too soon after the last one, and keeps none for later', () => {
     const at = rig().act(OPEN).act(key('C'));
@@ -157,6 +179,16 @@ describe('the limits (I8)', () => {
     expect(at.drawn.at(-1)).toMatchObject({ avoidSteps: { on: false } });
     at.after(1, { kind: 'avoid_steps', on: true });
     expect(at.drawn.at(-1)).toMatchObject({ avoidSteps: { on: true } });
+  });
+
+  it('never drops "Done": it means the same on every screen, and works nothing out', () => {
+    const at = rig({ drawMs: 800 }).act(OPEN).act(key('C'));
+    at.after(KIOSK_ACTION_GAP_MS, CAFE);
+    expect(at.screen).toBe('route');
+    // Pressed while the route was being worked out, so it arrives right behind it.
+    at.after(1, { kind: 'done' });
+    expect(at.screen).toBe('rest');
+    expect(at.timers.size).toBe(0);
   });
 
   it('[B29.7] works out at most one route in half a second', () => {
@@ -259,6 +291,19 @@ describe('a fault', () => {
     expect(saying.timers.size).toBe(0);
     // And the kiosk goes on.
     expect(saying.act(OPEN).screen).toBe('find');
+  });
+
+  it('rests and draws the resting screen also when telling of it throws', () => {
+    const at = rig({
+      draw: (view) => (view.screen === 'route' ? secret() : undefined),
+      told: secret,
+    });
+    at.act(OPEN).act(key('C')).act(CAFE);
+    expect(at.screen).toBe('rest');
+    expect(at.faults).toEqual([[]]);
+    expect(at.timers.size).toBe(0);
+    // And the kiosk goes on.
+    expect(at.act(OPEN).screen).toBe('find');
   });
 
   it('of a drawing that cannot draw at all ends there, with no loop', () => {

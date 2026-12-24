@@ -5,6 +5,7 @@ import {
   deriveWayfindingPublicMap,
   type CheckedWayfindingMap,
 } from '@tinnox/domain';
+import { DEVELOPER_TEXT } from '../developer-text.ts';
 import { findingText, findingTextV2 } from './findings.ts';
 
 // What the page does with the files it was given, before anything is shown: it checks them, and
@@ -57,6 +58,10 @@ export function checkSite(files: SiteFiles): SiteCheck {
   const warnings: string[] = [];
   let document: unknown;
   if (files.kind === 'v1') {
+    // Format 1 comes only through the files mode, which the public build does not have: there
+    // this branch is left out, and the format 1 checker and converter with it (the build fails
+    // if they are not, build/wayfinding-plugin.mjs, FORMAT_1_MARKERS).
+    if (!DEVELOPER_TEXT) return { ok: false, faults: faultLines([]), warnings };
     const imported = checkWayfindingImport({
       roads: files.roads,
       places: files.places,

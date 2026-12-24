@@ -24,10 +24,8 @@ export function deepLinkEvents(
   startRef: string | null,
 ): readonly SessionEvent[] {
   const events: SessionEvent[] = [];
-  const start = [link.from, startRef]
-    .map((ref) => placeOf(site, ref))
-    .find((place) => place !== null);
-  if (start !== undefined && start !== null) {
+  const start = placeOf(site, link.from) ?? placeOf(site, startRef);
+  if (start !== null) {
     events.push({ type: 'start_chosen', start: { kind: 'place', ref: start.ref } });
   }
   const to = link.to === null ? null : placeOf(site, link.to);

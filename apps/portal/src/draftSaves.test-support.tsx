@@ -411,8 +411,22 @@ const LAYOUT: LayoutDto = {
   name: 'Foyer band',
   description: null,
   zones: [
-    { playlist: { id: ID(7), name: 'Foyer loop' }, x: 0, y: 0, width: 10_000, height: 8500 },
-    { playlist: { id: ID(8), name: 'Menu board' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+    {
+      playlist: { id: ID(7), name: 'Foyer loop' },
+      name: null,
+      x: 0,
+      y: 0,
+      width: 10_000,
+      height: 8500,
+    },
+    {
+      playlist: { id: ID(8), name: 'Menu board' },
+      name: null,
+      x: 0,
+      y: 8500,
+      width: 10_000,
+      height: 1500,
+    },
   ],
   assignedDisplayCount: 0,
   createdAt: T,
@@ -1147,11 +1161,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({
         ...LAYOUT,
         zones: (bodyOf(args, 1) as Parameters<typeof api.replaceLayout>[1]).zones.map(
-          ({ playlistId, ...box }) => ({
+          ({ playlistId, name = null, ...box }) => ({
             playlist: {
               id: playlistId,
               name: PLAYLISTS.find((p) => p.id === playlistId)?.name ?? '',
             },
+            name,
             ...box,
           }),
         ),
@@ -1171,6 +1186,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           zones: [
             {
               playlist: { id: ID(7), name: 'Foyer loop' },
+              name: null,
               x: 0,
               y: 0,
               width: 10_000,
@@ -1178,6 +1194,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
             },
             {
               playlist: { id: ID(8), name: 'Menu board' },
+              name: null,
               x: 0,
               y: 8000,
               width: 10_000,

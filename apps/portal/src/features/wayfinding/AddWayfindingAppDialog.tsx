@@ -15,6 +15,7 @@ import {
 } from '../../lib/wayfindingApps.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
 import { Button, Dialog, useToast, WriteErrorNotice } from '../../ui/index.ts';
+import { useAskBeforeDiscard } from './useAskBeforeDiscard.tsx';
 import { focusFirstInvalid, WayfindingAppFields } from './WayfindingAppFields.tsx';
 import './wayfinding.css';
 
@@ -39,7 +40,9 @@ interface AddDraft {
 // Nothing is stored before the app is added: every opening starts empty.
 const START: AddDraft = { fields: EMPTY_APP_DRAFT, errors: {} };
 const startDraft = (): AddDraft => START;
-const changed = (draft: AddDraft) => draft.fields !== EMPTY_APP_DRAFT;
+const NOTHING_ENTERED = JSON.stringify(EMPTY_APP_DRAFT);
+/** Whether anything is entered: fields typed in and emptied again hold nothing. */
+const changed = (draft: AddDraft) => JSON.stringify(draft.fields) !== NOTHING_ENTERED;
 
 const ADD_WORDS = createdWords(
   'The Wayfinding app was not added',
@@ -66,14 +69,18 @@ export function AddWayfindingAppDialog({
   const formRef = useRef<HTMLFormElement>(null);
   // Changes when the maps or places a refusal was about are read again.
   const [readSeq, setReadSeq] = useState(0);
+  const readAgain = () => {
+    setReadSeq((n) => n + 1);
+    onRereadMaps();
+  };
   const subject = useOpening(open);
   const form = useDraftSave({
     name: null,
     saved: null,
     draftOf: startDraft,
     isDirty: changed,
-    // Nothing typed here is kept elsewhere, but it costs little to type again: leaving asks only
-    // while it is being saved, as for the other dialogs that create.
+    // A navigation is held only while the app is being saved, as for the other dialogs that
+    // create; closing the window with something entered asks first (`useAskBeforeDiscard`).
     guard: 'pending',
     subject,
     save: ({ value }: Submitted<null, AddDraft, WayfindingAppCreate>) =>
@@ -93,14 +100,17 @@ export function AddWayfindingAppDialog({
       form.edit({ ...draft, errors });
       focusFirstInvalid(formRef.current);
       // A map or a place the API no longer accepts may be one this page offers from old data.
-      if (errors.mapId !== undefined || errors.hereRef !== undefined) {
-        setReadSeq((n) => n + 1);
-        onRereadMaps();
-      }
+      if (errors.mapId !== undefined || errors.hereRef !== undefined) readAgain();
     },
     reread: onReread,
   });
   const { fields, errors } = form.draft;
+  const leaving = useAskBeforeDiscard({
+    entered: form.dirty,
+    onClose,
+    lost: 'The Wayfinding app is not added, and what you entered in this window is lost.',
+    testId: 'wayfinding-app-add-discard',
+  });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -116,45 +126,49 @@ export function AddWayfindingAppDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title="Add Wayfinding app"
-      description="Put a published map on a screen, then add it to a playlist like an image."
-      drafts={[form]}
-      testId="wayfinding-app-add-dialog"
-      footer={
-        <>
-          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            type="submit"
-            form={formId}
-            busy={form.pending}
-            data-testid="wayfinding-app-add-submit"
-          >
-            Add Wayfinding app
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
-        <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
-        <WayfindingAppFields
-          draft={fields}
-          errors={errors}
-          locked={form.locked}
-          maps={maps}
-          readSeq={readSeq}
-          stored={null}
-          onChange={(next) => {
-            form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });
-          }}
-        />
-      </form>
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onClose={leaving.requestClose}
+        size="lg"
+        title="Add Wayfinding app"
+        description="Put a published map on a screen, then add it to a playlist like an image."
+        drafts={[form]}
+        testId="wayfinding-app-add-dialog"
+        footer={
+          <>
+            <Button onClick={leaving.requestClose} aria-disabled={form.pending || undefined}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form={formId}
+              busy={form.pending}
+              data-testid="wayfinding-app-add-submit"
+            >
+              Add Wayfinding app
+            </Button>
+          </>
+        }
+      >
+        <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
+          <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
+          <WayfindingAppFields
+            draft={fields}
+            errors={errors}
+            locked={form.locked}
+            maps={maps}
+            readSeq={readSeq}
+            onReadAgain={readAgain}
+            stored={null}
+            onChange={(next) => {
+              form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });
+            }}
+          />
+        </form>
+      </Dialog>
+      {leaving.question}
+    </>
   );
 }
