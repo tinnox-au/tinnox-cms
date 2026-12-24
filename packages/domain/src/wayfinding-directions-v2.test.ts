@@ -874,6 +874,28 @@ describe('describeWayfindingRouteV2: landmarks (M1)', () => {
     expect(textsOf(steps)[1]).toBe('Turn left at Cafe A and walk about 30 metres to End Room.');
   });
 
+  it('takes two places as far east as west of the turn as equally near, whatever the float noise', () => {
+    // The offsets are exact in the format's 7 decimals; the distances in metres differ in their
+    // last digits. Seen by the property "turning the map changes no step", once in 30,000 cases.
+    const [lon, lat] = at(...J);
+    const beside = (ref: string, name: string, units: number): WayfindingPlaceV2 => ({
+      ...placeV2(ref, 'f', 'cafe', name, J),
+      geometry: { type: 'Point', coordinates: [Math.round(lon * 1e7 + units) / 1e7, lat] },
+    });
+    for (let units = 20; units <= 200; units += 1) {
+      for (const side of [units, -units]) {
+        const steps = turnSteps(
+          90,
+          [-90],
+          [beside('b-cafe', 'Cafe B', -side), beside('a-cafe', 'Cafe A', side)],
+        );
+        expect(textsOf(steps)[1], `${side} units`).toBe(
+          'Turn left at Cafe A and walk about 30 metres to End Room.',
+        );
+      }
+    }
+  });
+
   it('names a hidden place for the organisation, never for the public', () => {
     const graph = graphOf(
       turnMap(90, [-90], [desk([51.5, -2], { audience: 'hidden', name: 'Security Office' })]),
