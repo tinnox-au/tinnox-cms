@@ -244,7 +244,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     if (redirectTo !== null) leaveTo(redirectTo);
     // The notice shows here in either case: it stays when there is no address to follow, and else
     // clears the page before the browser leaves it, so that its Back button has nothing of the
-    // organisation to show. After leaveTo, so a page with unsaved changes still has the browser ask.
+    // organisation to show. After leaveTo, so a page with unsaved changes still has the browser ask;
+    // whoever then stays reads the notice too, since the session has ended.
     setState({ status: 'anonymous', reason: 'signed_out', authError: null });
   }, []);
 
