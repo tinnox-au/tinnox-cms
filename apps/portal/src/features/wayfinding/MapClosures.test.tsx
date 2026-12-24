@@ -99,6 +99,53 @@ describe('the list', () => {
     expect(row(3).getByRole('button').query()).toBeNull();
   });
 
+  it('says "Not on the map now", not "Closed now", of a closure the published map has nothing of, to who reads the map', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(1, { connectorRefs: [], pathRefs: ['gone'] }),
+        wayfindingClosure(2, { connectorRefs: ['lift'], pathRefs: ['gone'] }),
+      ],
+      startRefs: [],
+    });
+    const screen = await show();
+    const row = (n: number) => screen.getByTestId(`wayfinding-closure-${WID(400 + n)}`);
+    await expect.element(row(1)).toMatchTextContent('1 no longer on the published map');
+    await expect.element(row(1)).toMatchTextContent('Not on the map now');
+    await expect.element(row(1)).not.toMatchTextContent('Closed now');
+    // One way of it is still on the map, and closed.
+    await expect.element(row(2)).toMatchTextContent('Closed now');
+    await screen.unmount();
+    // A Viewer reads counts and not the map: the state the server gives.
+    const viewer = await show('viewer');
+    await expect
+      .element(viewer.getByTestId(`wayfinding-closure-${WID(401)}`))
+      .toMatchTextContent('Closed now');
+  });
+
+  it('says to every member that nothing is closed for visitors while no version is published', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1), wayfindingClosure(2, { state: 'coming' })],
+      startRefs: [],
+    });
+    for (const role of ['viewer', 'editor'] as const) {
+      const screen = await show(role, true, { ...MAP, publishedVersionId: null });
+      const row = (n: number) => screen.getByTestId(`wayfinding-closure-${WID(400 + n)}`);
+      await expect.element(row(1)).toMatchTextContent('No version published');
+      await expect.element(row(1)).not.toMatchTextContent('Closed now');
+      await expect.element(row(2)).toMatchTextContent('To come');
+      await expect
+        .element(screen.getByTestId('wayfinding-closures-unpublished'))
+        .toHaveTextContent(
+          'No version of this map is published, so nothing is closed for visitors now. A closure applies again once a version with the ways it names is published.',
+        );
+      await screen.unmount();
+    }
+    // With a version published, or with no closure standing, there is no such note.
+    const published = await show('viewer');
+    await expect.element(published.getByText('To come')).toBeVisible();
+    expect(published.getByTestId('wayfinding-closures-unpublished').query()).toBeNull();
+  });
+
   it('says of a closure called off before its start that it was called off, and when', async () => {
     api.listWayfindingClosures.mockResolvedValue({
       items: [
