@@ -23,8 +23,8 @@ const NO_DIRECTION_CONTROLS = /^[^\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]*
 /**
  * What can start a command in bash or zsh, bare or between quotes. TINNOX staff copy a customer's
  * words into commands: an address may hold none of these, and `provision-member pending` shows a
- * stored one as "?". * ? [ ] and ~ still pass: they can change an argument, not run one. For
- * `match`, `search` and `replace`, never `test` (it keeps its place).
+ * stored one as "?". In an invite * ? [ ] and ~ still pass: they can change an argument, not run
+ * one. For `match`, `search` and `replace`, never `test` (it keeps its place).
  */
 export const COMMAND_CHARACTERS = /[$`;|&<>(){}\\"!]/g;
 
