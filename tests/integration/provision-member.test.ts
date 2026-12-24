@@ -730,6 +730,42 @@ describe('provision-member pending', () => {
     ).toBe(true);
   });
 
+  it('shows "?" for what a command line would run in an address or a name, and says so', async () => {
+    // Stored before the address rule refused it; the database's own rule still takes it.
+    const org = await createOrg('Provision pending, command characters');
+    const both = await invite(org, {
+      name: 'Ash `id` Example',
+      email: '$(id)@example.com',
+      invitedBy: org.membershipId,
+    });
+    const named = await invite(org, {
+      name: "Pat O'Neil & Co",
+      email: 'pat@example.com',
+      invitedBy: org.membershipId,
+    });
+    const plain = await invite(org, {
+      name: "Kai O'Neil",
+      email: "kai.o'neil@example.com",
+      invitedBy: org.membershipId,
+    });
+
+    const { invites, lines } = await pending(pool, directory(), { executedBy: STAFF });
+
+    const at = (id: string) => lines.findIndex((line) => line.includes(inviteReference(id)));
+    expect(lines[at(both)]).toContain('  Ash ?id? Example <??id?@example.com>  ');
+    expect(lines[at(both) + 1]?.trim()).toBe(
+      'This address holds characters that a command line would run. Do not type or paste it into a command. Ask the customer to cancel this invite and send a new one with a plain address.',
+    );
+    expect(lines[at(named)]).toContain("  Pat O'Neil ? Co <pat@example.com>  ");
+    expect(lines[at(named) + 1]?.trim()).toBe(
+      'This name holds characters that a command line would run; they are shown as ?. Do not type or paste it into a command.',
+    );
+    expect(lines[at(plain)]).toContain("  Kai O'Neil <kai.o'neil@example.com>  ");
+    expect(lines[at(plain) + 1] ?? '').not.toMatch(/characters that a command line/);
+    // What the command found is as stored.
+    expect(invites.find(({ id }) => id === both)).toMatchObject({ email: '$(id)@example.com' });
+  });
+
   // Adoption plan step 20: the expiry statement writes its own audit rows, and a run whose
   // statement wrote none says that nothing changed. It still commits and lists.
   it('with nothing past its date, expires nothing, writes no audit row and lists the rest', async () => {

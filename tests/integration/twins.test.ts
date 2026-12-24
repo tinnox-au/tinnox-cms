@@ -176,6 +176,7 @@ const ADDRESS_CLASSES: readonly (readonly [AllowListName, RegExp])[] = [
     // eslint-disable-next-line no-control-regex -- control characters are what this entry is about
     /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,
   ],
+  ['characters a command line would run', /[$`;|&<>(){}\\"!]/gu],
 ];
 
 /**
@@ -622,6 +623,16 @@ describe('twins: edges and the registers', () => {
         'control and text-direction characters',
         alertPair as Pair<unknown, unknown>,
         'a\u202eb@example.com',
+      ],
+      [
+        'characters a command line would run',
+        invitePair as Pair<unknown, unknown>,
+        'a$(id)`;|&<>{}\\"!b@example.com',
+      ],
+      [
+        'characters a command line would run',
+        alertPair as Pair<unknown, unknown>,
+        'a$`|&{}!b@example.com',
       ],
       ['zone count below two', layoutPair as Pair<unknown, unknown>, []],
       [

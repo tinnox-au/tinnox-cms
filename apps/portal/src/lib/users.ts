@@ -1,5 +1,6 @@
 import {
   ABSOLUTE,
+  COMMAND_CHARACTERS,
   INVITE_ROLES,
   InviteEmailSchema,
   inviteReference,
@@ -250,8 +251,12 @@ export function inviteEmailProblem(email: string): string | null {
   if (trimmed === '') return 'Enter the person’s work e-mail address.';
   if (trimmed.length > 254) return `Use at most 254 characters (now ${trimmed.length}).`;
   const invisible = result.error.issues.some((issue) => /control|direction/.test(issue.message));
-  return invisible
-    ? 'Remove the line breaks, tabs and other invisible characters from the address.'
+  if (invisible) {
+    return 'Remove the line breaks, tabs and other invisible characters from the address.';
+  }
+  const refused = trimmed.match(COMMAND_CHARACTERS);
+  return refused !== null && result.error.issues.length === 1
+    ? `TINNOX does not accept these characters in an address: ${[...new Set(refused)].join(' ')}. Check the address, or use another one.`
     : 'Enter an address like name@example.com.';
 }
 

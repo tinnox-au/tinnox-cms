@@ -21,12 +21,20 @@ const SINGLE_LINE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/;
 const NO_DIRECTION_CONTROLS = /^[^\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]*$/;
 
 /**
+ * What a shell can run or expand, bare or between double quotes. TINNOX staff copy a customer's
+ * words into commands: an address may hold none of these, and `provision-member pending` shows a
+ * stored one as "?". For `match`, `search` and `replace`, never `test` (it keeps its place).
+ */
+export const COMMAND_CHARACTERS = /[$`;|&<>(){}\\"!]/g;
+
+/**
  * A work e-mail address in an invite request. Twin of member_invite_email_length and
  * member_invite_email_shape (0016), which hold this shape with PostgreSQL's [:space:]: the database
- * stores the few whitespace, control and text-direction characters refused here that it does not
- * name (TWIN_ALLOW_LIST, tests/integration/twins-registers.ts), and nothing this accepts is refused.
- * No control or text-direction characters, as every other label: PostgreSQL text cannot hold NUL,
- * and Owners, Admins and TINNOX staff read the address (Users page, `provision-member pending`).
+ * stores the few whitespace, control and text-direction characters and the COMMAND_CHARACTERS
+ * refused here that it does not name (TWIN_ALLOW_LIST, tests/integration/twins-registers.ts), and
+ * nothing this accepts is refused. No control or text-direction characters, as every other label:
+ * PostgreSQL text cannot hold NUL, and Owners, Admins and TINNOX staff read the address (Users
+ * page, `provision-member pending`).
  */
 export const InviteEmailSchema = z
   .string()
@@ -35,7 +43,11 @@ export const InviteEmailSchema = z
   .max(254)
   .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'work e-mail address must look like name@example.com')
   .regex(SINGLE_LINE, 'work e-mail address must not contain control characters')
-  .regex(NO_DIRECTION_CONTROLS, 'work e-mail address must not contain text-direction characters');
+  .regex(NO_DIRECTION_CONTROLS, 'work e-mail address must not contain text-direction characters')
+  .refine(
+    (email) => email.search(COMMAND_CHARACTERS) === -1,
+    'work e-mail address must not contain $ ` ; | & < > ( ) { } \\ " or !',
+  );
 
 const NameOut = z.string().min(1).max(ABSOLUTE.maxNameLength);
 

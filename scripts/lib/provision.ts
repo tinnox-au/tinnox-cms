@@ -29,6 +29,7 @@ import { randomBytes } from 'node:crypto';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import {
   ABSOLUTE,
+  COMMAND_CHARACTERS,
   LICENCE_NUMBER_PATTERN,
   LICENCE_PLANS,
   LICENCE_REASONS,
@@ -1711,6 +1712,10 @@ export interface PendingResult extends Result {
   readonly invites: readonly PendingInvite[];
 }
 
+/** Text a customer typed, as `pending` shows it: "?" also for what a command line would run. */
+const uncommanded = (value: string): string => printable(value).replace(COMMAND_CHARACTERS, '?');
+const holdsCommand = (value: string): boolean => value.search(COMMAND_CHARACTERS) !== -1;
+
 /**
  * The daily run: expires every invite past its date (the guard deletes its name and e-mail
  * address), then lists the pending invites of every organisation.
@@ -1779,11 +1784,19 @@ export async function pending(
         lines: [
           `Expired ${count} invite(s); their names and e-mail addresses are deleted.`,
           `Pending invites: ${invites.length}`,
-          ...invites.map(
-            (i) =>
-              `  ${i.reference}  ${i.role}  ${printable(i.name)} <${printable(i.email)}>  ` +
+          ...invites.flatMap((i) => [
+            `  ${i.reference}  ${i.role}  ${uncommanded(i.name)} <${uncommanded(i.email)}>  ` +
               `${printable(i.orgName)}  requested ${i.createdAt}  expires ${i.expiresAt}  invite ${i.id}`,
-          ),
+            ...(holdsCommand(i.email)
+              ? [
+                  '    This address holds characters that a command line would run. Do not type or paste it into a command. Ask the customer to cancel this invite and send a new one with a plain address.',
+                ]
+              : holdsCommand(i.name)
+                ? [
+                    '    This name holds characters that a command line would run; they are shown as ?. Do not type or paste it into a command.',
+                  ]
+                : []),
+          ]),
         ],
       },
       // One audit row per expired invite, written by the expiry statement itself: changePreOrg
