@@ -5599,8 +5599,8 @@
           "title": "[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "4dbe264670bd7f47f0eb05c7eeb28a809a774bb2f0d521c85e9a94bc2bb3b1e3"
+      "failedOn": "2026-12-24",
+      "digest": "6dfb30788e1a6cdd7e83b4338567767e8f440ac874fbe5682051ceb98217d7f4"
     },
     {
       "id": "trial-granted-outside-try-out",

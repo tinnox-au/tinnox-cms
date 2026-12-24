@@ -287,6 +287,17 @@ describe('names and addresses', () => {
       'Use at most 254 characters (now 262).',
     );
     expect(inviteEmailProblem('dana\u0000@example.com')).toMatch(/invisible characters/);
+    // The characters a command line would run, each named once, and nothing else asked for.
+    expect(inviteEmailProblem('$(dana)$@example.com')).toBe(
+      'TINNOX does not accept these characters in an address: $ ( ). Check the address, or use another one.',
+    );
+    expect(inviteEmailProblem('r&d@example.com')).toBe(
+      'TINNOX does not accept these characters in an address: &. Check the address, or use another one.',
+    );
+    expect(inviteEmailProblem("dana.o'neil@example.com")).toBeNull();
+    expect(inviteEmailProblem('Dana <dana@example.com>')).toBe(
+      'Enter an address like name@example.com.',
+    );
     expect(inviteEmailProblem('dana‮@example.com')).toMatch(/invisible characters/);
   });
 });

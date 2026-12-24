@@ -33,7 +33,7 @@ import {
 } from '@tinnox/db/testing';
 import { endOfSydneyDay, startOfSydneyDay } from '@tinnox/domain';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IdpAccount, IdpDirectory } from '../../scripts/lib/idp.ts';
 import {
   LicenceDiffersError,
@@ -338,6 +338,20 @@ describe('provision-member fulfil', () => {
       }),
     ]);
     expect(result.lines.join('\n')).not.toMatch(/example\.com/i);
+
+    // The invite is used up, and an id that was never issued is refused.
+    const again = (inviteId: string) =>
+      refusal(() =>
+        fulfil(pool, directory({ robin }), {
+          inviteId,
+          username: 'robin',
+          confirmedWith: 'TICKET-1',
+          executedBy: STAFF,
+        }),
+      );
+    expect(await again(id)).toMatch(/not pending \(fulfilled\)/);
+    expect(await again(randomUUID())).toMatch(/no invite has this id/);
+    expect(await members(org.orgId)).toHaveLength(2);
 
     // The new Editor signs in.
     const robinSession = await signIn(t, {
@@ -716,6 +730,42 @@ describe('provision-member pending', () => {
     ).toBe(true);
   });
 
+  it('shows "?" for what a command line would run in an address or a name, and says so', async () => {
+    // Stored before the address rule refused it; the database's own rule still takes it.
+    const org = await createOrg('Provision pending, command characters');
+    const both = await invite(org, {
+      name: 'Ash `id` Example',
+      email: '$(id)@example.com',
+      invitedBy: org.membershipId,
+    });
+    const named = await invite(org, {
+      name: "Pat O'Neil & Co",
+      email: 'pat@example.com',
+      invitedBy: org.membershipId,
+    });
+    const plain = await invite(org, {
+      name: "Kai O'Neil",
+      email: "kai.o'neil@example.com",
+      invitedBy: org.membershipId,
+    });
+
+    const { invites, lines } = await pending(pool, directory(), { executedBy: STAFF });
+
+    const at = (id: string) => lines.findIndex((line) => line.includes(inviteReference(id)));
+    expect(lines[at(both)]).toContain('  Ash ?id? Example <??id?@example.com>  ');
+    expect(lines[at(both) + 1]?.trim()).toBe(
+      'This address holds characters that a command line would run. Do not type or paste it into a command. Ask the customer to cancel this invite and send a new one with a plain address.',
+    );
+    expect(lines[at(named)]).toContain("  Pat O'Neil ? Co <pat@example.com>  ");
+    expect(lines[at(named) + 1]?.trim()).toBe(
+      'This name holds characters that a command line would run; they are shown as ?. Do not type or paste it into a command.',
+    );
+    expect(lines[at(plain)]).toContain("  Kai O'Neil <kai.o'neil@example.com>  ");
+    expect(lines[at(plain) + 1] ?? '').not.toMatch(/characters that a command line/);
+    // What the command found is as stored.
+    expect(invites.find(({ id }) => id === both)).toMatchObject({ email: '$(id)@example.com' });
+  });
+
   // Adoption plan step 20: the expiry statement writes its own audit rows, and a run whose
   // statement wrote none says that nothing changed. It still commits and lists.
   it('with nothing past its date, expires nothing, writes no audit row and lists the rest', async () => {
@@ -858,6 +908,17 @@ describe('provision-member set-name and mfa-reset', () => {
       /reauth/,
     );
 
+    // An Admin can confirm an Owner's reset too.
+    const withAdmin = await createOrg('Provision mfa, one Admin');
+    await addMember(withAdmin, 'admin');
+    const oneOwner = directory({ sole: account('sole@example.com', withAdmin.oidcSub) });
+    expect(
+      await refusal(() =>
+        mfaReset(pool, oneOwner, { ...args, username: 'sole', confirmedWith: null }),
+      ),
+    ).toMatch(/--confirmed-with/);
+    expect((await member(withAdmin.orgId, withAdmin.membershipId)).cut_off).toBeNull();
+
     // Nobody else in the organisation to ask: no confirmation.
     expect(
       await mfaReset(pool, idp, {
@@ -867,6 +928,72 @@ describe('provision-member set-name and mfa-reset', () => {
         confirmedWith: null,
       }),
     ).toMatchObject({ membershipId: lone.membershipId, sessionsEnded: 0 });
+  });
+});
+
+describe('the customer a member command acts on', () => {
+  it('is named in the first line of what set-name, mfa-reset and restore-owner say', async () => {
+    // A mistyped username or id can be another customer's: the line shows whose it was.
+    const name = `Named "first" \u202e${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name);
+    const heading = `Organisation ${JSON.stringify(name.replace('\u202e', '?'))} (${org.orgId}):`;
+    const editor = await addMember(org, 'editor');
+    await signIn(t, editor);
+    const idp = directory({
+      editor: account('editor@example.com', editor.oidcSub),
+      quinn: account('quinn@example.com'),
+    });
+    const rename = () =>
+      setName(pool, idp, {
+        target: { membershipId: editor.membershipId },
+        name: 'Jordan Example',
+        requestRef: 'REQ-41',
+        executedBy: STAFF,
+      });
+    expect((await rename()).lines).toEqual([
+      heading,
+      `Name set for membership ${editor.membershipId}.`,
+    ]);
+    expect((await rename()).lines).toEqual([
+      heading,
+      `Membership ${editor.membershipId} already has this name; nothing changed.`,
+    ]);
+
+    const reset = (confirmedWith: string | null) =>
+      mfaReset(pool, idp, {
+        username: 'editor',
+        requestRef: 'REQ-42',
+        executedBy: STAFF,
+        confirmedWith,
+      });
+    // The refusal too: staff read it before they reset the account at the identity provider.
+    expect(await refusal(() => reset(null))).toBe(
+      `organisation ${JSON.stringify(name.replace('\u202e', '?'))} (${org.orgId}) has another active Owner or Admin: confirm the reset with them first, then pass --confirmed-with <ref>`,
+    );
+    expect((await reset('CALL-2')).lines).toEqual([
+      heading,
+      `Membership ${editor.membershipId}: 1 session(s) ended; the next sign-in asks for the password and one-time code.`,
+      'Sign the user out at the identity provider too.',
+    ]);
+
+    const promoted = await restoreOwner(pool, idp, {
+      ...APPROVAL,
+      mode: 'promote',
+      membershipId: editor.membershipId,
+    });
+    expect(promoted.lines).toEqual([heading, `Membership ${editor.membershipId} is now an Owner.`]);
+
+    const solo = await createOrg('Named first, successor');
+    const restored = await restoreOwner(pool, idp, {
+      ...APPROVAL,
+      mode: 'successor',
+      successor: { username: 'quinn', name: 'Quinn Example' },
+      replaces: solo.membershipId,
+    });
+    expect(restored.lines.slice(0, 2)).toEqual([
+      `Organisation "Named first, successor" (${solo.orgId}):`,
+      `Owner membership ${restored.ownerId} created; membership ${solo.membershipId} removed (0 session(s) ended, 0 invite(s) cancelled).`,
+    ]);
   });
 });
 
@@ -1018,6 +1145,24 @@ describe('provision-member restore-owner', () => {
         ...APPROVAL,
       }),
     ]);
+
+    // Again, now that they are an Owner, and a member who was removed: refused, nothing changed.
+    const removed = await addMember(org, 'editor', 'Remy Removed');
+    await signIn(t, removed);
+    await removeMember(org, removed);
+    const before = await members(org.orgId);
+    expect(await refusal(promote)).toMatch(/already an Owner/);
+    expect(
+      await refusal(() =>
+        restoreOwner(pool, directory(), {
+          ...APPROVAL,
+          mode: 'promote',
+          membershipId: removed.membershipId,
+        }),
+      ),
+    ).toMatch(/was removed/);
+    expect(await members(org.orgId)).toEqual(before);
+    expect(await audits(org.orgId, 'membership.role_change')).toHaveLength(1);
   });
 
   it('--successor leaves exactly one active Owner, the successor', async () => {
@@ -1033,7 +1178,26 @@ describe('provision-member restore-owner', () => {
     });
     const quinn = account('quinn@example.com');
     const rowan = account('rowan@example.com');
-    const idp = directory({ quinn, rowan });
+    const idp = directory({
+      quinn,
+      rowan,
+      disabled: { ...account('disabled@example.com'), enabled: false },
+    });
+
+    // An account that cannot sign in would leave the organisation with no Owner who can.
+    expect(
+      await refusal(() =>
+        restoreOwner(pool, idp, {
+          ...APPROVAL,
+          mode: 'successor',
+          successor: { username: 'disabled', name: 'Dale Disabled' },
+          replaces: org.membershipId,
+        }),
+      ),
+    ).toMatch(/account is disabled/);
+    expect((await members(org.orgId)).filter((m) => !m.removed)).toMatchObject([
+      { id: org.membershipId, role: 'owner' },
+    ]);
 
     const result = await restoreOwner(pool, idp, {
       ...APPROVAL,
@@ -1112,8 +1276,14 @@ type ReadOnlyCommand = (typeof READ_ONLY_PROVISION_COMMANDS)[number];
 const isReadOnly = (command: string): boolean =>
   (READ_ONLY_PROVISION_COMMANDS as readonly string[]).includes(command);
 
-/** The Sydney calendar day `days` days from now, as staff type it. */
-const sydneyDay = (days: number): string => sydneyDateOf(Date.now() + days * 86_400_000);
+/**
+ * The Sydney calendar day `days` days after today, as staff type it and the tool counts it. Not
+ * `days` times 24 hours: across a change of Sydney's clocks that is another day for one hour.
+ */
+const sydneyDay = (days: number, now = Date.now()): string =>
+  new Date(Date.parse(`${sydneyDateOf(now)}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
 /** One read as the database administrator, who sees every organisation's rows. */
 async function administrator<R extends pg.QueryResultRow>(
@@ -1627,6 +1797,13 @@ describe('provision-member licences', () => {
     const name = `${label} ${randomUUID().slice(0, 8)}`;
     return { org: await createOrg(name, { tryOut: true }), name };
   }
+
+  it("counts these cases' days as calendar days across a change of Sydney's clocks", () => {
+    const justAfterMidnight = Date.parse('2027-03-05T13:30:00.000Z'); // 6 March, 00:30 in Sydney
+    expect(sydneyDay(30, justAfterMidnight)).toBe('2027-04-05');
+    const beforeMidnight = Date.parse('2027-09-03T13:30:00.000Z'); // 3 September, 23:30
+    expect(sydneyDay(30, beforeMidnight)).toBe('2027-10-03');
+  });
 
   it('org-create with the licence options writes the organisation, its Owner, its first licence and both audit rows', async () => {
     const quinn = account('quinn@example.com');
@@ -2251,14 +2428,40 @@ describe('provision-member licences', () => {
     const [now] = (await licences(org.orgId)).filter((row) => row.request_ref === 'REQ-TL3');
     expect(now?.starts_at).toEqual(new Date(startOfSydneyDay(sydneyDay(0))));
     expect(early.lines).toContain(
-      `The licence and trial ${trial.licenceNumber ?? ''} add up from ${sydneyDay(0)} until the trial's last day, ${sydneyDay(7)} (Sydney): this licence's 1 screen and the trial's 3. To end the trial now:`,
+      `The licence and trial ${trial.licenceNumber ?? ''} add up from ${sydneyDay(0)} until the trial's last day, ${sydneyDay(7)} (Sydney): this licence's 1 screen and the trial's 3. To end the trial now, run this the way you ran this command:`,
     );
     expect(early.lines).toContain(
-      `  npm run provision -- licence-end --org ${org.orgId} --org-name '${name}' --licence ${trial.licenceNumber ?? ''} --now --request-ref <ref> --executed-by <staff>`,
+      `  licence-end --org ${org.orgId} --org-name '${name}' --licence ${trial.licenceNumber ?? ''} --now --request-ref <ref> --executed-by <staff>`,
     );
     expect(early.lines.some((line) => line.startsWith('State: active, limit 4 screens'))).toBe(
       true,
     );
+  });
+
+  it('offers the end of the trial on the day before a licence that starts later, and licence-end leaves no time without one', async () => {
+    const { org, name } = await newOrg('Trial then a later licence');
+    const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TG1'));
+    const later = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 2,
+      from: sydneyDay(5),
+      requestRef: 'REQ-TG2',
+    });
+    expect(later.lines.slice(1, 3)).toEqual([
+      `The licence and trial ${trial.licenceNumber ?? ''} add up from ${sydneyDay(5)} until the trial's last day, ${sydneyDay(7)} (Sydney): this licence's 2 screens and the trial's 3. To end the trial the day before the licence starts, run this the way you ran this command:`,
+      `  licence-end --org ${org.orgId} --org-name '${name}' --licence ${trial.licenceNumber ?? ''} --until ${sydneyDay(4)} --request-ref <ref> --executed-by <staff>`,
+    ]);
+    await licenceEnd(pool, directory(), {
+      orgId: org.orgId,
+      orgName: name,
+      licenceNumber: trial.licenceNumber ?? '',
+      end: { how: 'until', until: sydneyDay(4) },
+      requestRef: 'REQ-TG3',
+      executedBy: STAFF,
+    });
+    const rows = await licences(org.orgId);
+    const at = (ref: string) => rows.find((row) => row.request_ref === ref);
+    expect(at('REQ-TG1')?.ends_at).toEqual(at('REQ-TG2')?.starts_at);
   });
 
   it('two runs at once of one trial under one request reference: one writes it, the other answers already written', async () => {
@@ -2329,13 +2532,27 @@ describe('provision-member licences', () => {
     const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TY1'));
     // Test only: the trial as if it had been granted two days ago (as the migrator would see it).
     await administrator(
-      `UPDATE licence_grant SET starts_at = starts_at - interval '2 days', ends_at = $2::timestamptz
+      `UPDATE licence_grant
+       SET starts_at = (starts_at AT TIME ZONE 'Australia/Sydney' - interval '2 days')
+             AT TIME ZONE 'Australia/Sydney',
+           ends_at = $2::timestamptz
        WHERE licence_number = $1`,
       [trial.licenceNumber, new Date(endOfSydneyDay(sydneyDay(5))).toISOString()],
     );
     const before = await everywhere();
     const again = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TY1'));
     expect(again).toMatchObject({ licenceNumber: trial.licenceNumber, written: false });
+    // The reference with another length, or with a licence, is not that trial.
+    const differs = async (args: LicenceGrantArgs): Promise<boolean> => {
+      const error = await licenceGrant(pool, directory(), args).then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(LicenceDiffersError);
+      return (error as LicenceDiffersError).endOnly;
+    };
+    expect(await differs({ ...trialOf(org, name, 'REQ-TY1'), trial: 30 })).toBe(true);
+    expect(await differs({ ...licenceArgs(org, name), requestRef: 'REQ-TY1' })).toBe(false);
     expect(await everywhere()).toEqual(before);
   });
 
@@ -2450,12 +2667,28 @@ describe('provision-member licences', () => {
 
   it('licence-end --now ends a current licence at the database clock; --void makes one never count', async () => {
     const { org, name } = await newOrg('Licence now');
-    const current = await licenceGrant(pool, directory(), licenceArgs(org, name));
+    /** Runs a command on a staff computer whose clock is two days slow. */
+    const slowly = async <T>(run: () => Promise<T>): Promise<T> => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 2 * 86_400_000 });
+      try {
+        return await run();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const byNumber = async (number: string) =>
+      (await licences(org.orgId)).find((l) => l.licence_number === number);
+    // Granted first and starts last: the list below is in the order of the starts.
     const upcoming = await licenceGrant(pool, directory(), {
       ...licenceArgs(org, name),
       from: sydneyDay(5),
       requestRef: 'REQ-L2',
     });
+    const args = licenceArgs(org, name);
+    const grantedAt = Date.now();
+    const current = await slowly(() => licenceGrant(pool, directory(), args));
+    const granted = await byNumber(current.licenceNumber);
+    expect(Math.abs((granted?.starts_at.getTime() ?? 0) - grantedAt)).toBeLessThan(60_000);
     const end = (licenceNumber: string, how: 'now' | 'void', requestRef: string) =>
       licenceEnd(pool, directory(), {
         orgId: org.orgId,
@@ -2474,10 +2707,8 @@ describe('provision-member licences', () => {
     expect(await everywhere()).toEqual(before);
 
     const startedAt = Date.now();
-    const ended = await end(current.licenceNumber, 'now', 'REQ-L51');
+    const ended = await slowly(() => end(current.licenceNumber, 'now', 'REQ-L51'));
     expect(ended.written).toBe(true);
-    const byNumber = async (number: string) =>
-      (await licences(org.orgId)).find((l) => l.licence_number === number);
     const now = await byNumber(current.licenceNumber);
     expect(Math.abs((now?.ends_at.getTime() ?? 0) - startedAt)).toBeLessThan(60_000);
     expect(
@@ -2485,6 +2716,12 @@ describe('provision-member licences', () => {
         line.includes(`${current.licenceNumber}  professional  3 screens  ended`),
       ),
     ).toBe(true);
+    // Every licence is listed, in the order of its start, whichever row changed last.
+    expect(ended.lines[1]).toBe(`Organisation ${JSON.stringify(name)} (${org.orgId}): 2 licences.`);
+    expect(ended.lines.slice(2, 4).map((line) => line.trim().split('  ').slice(0, 4))).toEqual([
+      [current.licenceNumber, 'professional', '3 screens', 'ended'],
+      [upcoming.licenceNumber, 'professional', '3 screens', 'upcoming'],
+    ]);
 
     const voided = await end(upcoming.licenceNumber, 'void', 'REQ-L52');
     expect(voided.written).toBe(true);
