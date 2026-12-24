@@ -37,15 +37,18 @@ export const CLOSURE_REASON_LABELS: { readonly [R in WayfindingClosureReason]: s
 export const CLOSURE_PHONES_NOTE =
   'A phone that opens the map is routed around what is closed. A phone that already has the map open learns of it when the map is opened again.';
 /**
- * Why a member who may close cannot now: the organisation is read-only, its wayfinding is
- * switched off, or nothing is published. Facts, for a member who holds `map.write`.
+ * Why a member who may close cannot now: the organisation's wayfinding is switched off, or
+ * nothing is published. Facts, for a member who holds `map.write`. Read-only is no reason: a
+ * closure is added whatever the licence (Michael, 24 December 2026).
  */
-export const closingNotPossible = (licensed: boolean, switchedOn: boolean): string =>
-  !licensed
-    ? 'Nothing can be closed while the organisation is read-only. What is closed can still be ended.'
-    : !switchedOn
-      ? 'Nothing can be closed while wayfinding is switched off. What is closed can still be ended.'
-      : 'Nothing can be closed until a version is published: a closure applies to the map visitors see.';
+export const closingNotPossible = (switchedOn: boolean): string =>
+  !switchedOn
+    ? 'Nothing can be closed while wayfinding is switched off. What is closed can still be ended.'
+    : 'Nothing can be closed until a version is published: a closure applies to the map visitors see.';
+
+/** On the card of a read-only organisation, for a member who holds `map.write`. */
+export const CLOSURES_WHILE_READ_ONLY =
+  'This organisation is read-only, and a path, a lift or a door that cannot be used can still be closed here.';
 
 /** Under the picker, for paths the map file gave no reference: only a new import can name them. */
 export const pathsNotOffered = (count: number): string =>

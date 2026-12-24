@@ -260,11 +260,6 @@ const ACTIVE: Readonly<Record<string, Send>> = {
       method: 'POST',
       json: { label: 'Gate 2', startRef: null },
     }),
-  'POST /api/wayfinding/maps/:id/closures': (o, x) =>
-    o.fetch(`/api/wayfinding/maps/${x.wayfindingMapId}/closures`, {
-      method: 'POST',
-      json: wayfindingClosureBody(x.wayfindingVersionId),
-    }),
   'POST /api/wayfinding/apps': (o, x) =>
     o.fetch('/api/wayfinding/apps', {
       method: 'POST',
@@ -372,6 +367,17 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
     'DELETE /api/wayfinding/apps/:id',
     204,
     (o, x) => o.fetch(`/api/wayfinding/apps/${x.wayfindingAppId}`, { method: 'DELETE' }),
+  ],
+  // A closure is added whatever the licence, while the map is still published: a way that
+  // cannot be used is closed for visitors (Michael, 24 December 2026).
+  [
+    'POST /api/wayfinding/maps/:id/closures',
+    201,
+    (o, x) =>
+      o.fetch(`/api/wayfinding/maps/${x.wayfindingMapId}/closures`, {
+        method: 'POST',
+        json: wayfindingClosureBody(x.wayfindingVersionId),
+      }),
   ],
   [
     'POST /api/wayfinding/maps/:id/withdraw',
@@ -897,7 +903,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     }
   });
 
-  it('still lets a try-out and a locked organisation remove things, and send and clear an emergency message', async () => {
+  it('still lets a try-out and a locked organisation remove things, close part of a map, and send and clear an emergency message', async () => {
     for (const { owner, state, world } of filled) {
       for (const [route, status, send] of ALWAYS) {
         const answer = await send(owner, world);

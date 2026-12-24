@@ -5,6 +5,7 @@ import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { CLOSURE_SCREENS_NOTE, guidanceText, MAP_NO_CLOSURES } from '../../lib/guidance.ts';
 import {
   CLOSURE_PHONES_NOTE,
+  CLOSURES_WHILE_READ_ONLY,
   closingNotPossible,
   CLOSURE_REASON_LABELS,
   closureLines,
@@ -51,11 +52,15 @@ const NAMED = 4;
 export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
   const toast = useToast();
   const on = useSession().features.wayfinding;
-  const mayWrite = useCan('map.write');
+  // Ending a closure and adding one are never refused for a licence (MIXED_KEY_REMOVALS:
+  // 'POST /api/wayfinding/closures/:id/clear' and 'POST /api/wayfinding/maps/:id/closures'), so
+  // both are offered while the organisation is read-only, and that is said.
   const canEnd = useCan('map.write', 'remove');
-  const canClose = mayWrite && on && map.publishedVersionId !== null;
+  const licensed = useCan('map.write');
+  const readOnly = canEnd && !licensed;
+  const canClose = canEnd && on && map.publishedVersionId !== null;
   // A member who holds the key and cannot close now is told why, not that an editor does it.
-  const whyNot = !canEnd || canClose ? null : closingNotPossible(mayWrite, on);
+  const whyNot = !canEnd || canClose ? null : closingNotPossible(on);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<WayfindingClosureDto | null>(null);
   const [endingAll, setEndingAll] = useState<readonly WayfindingClosureDto[] | null>(null);
@@ -196,6 +201,11 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
           {whyNot}
         </p>
       )}
+      {readOnly && canClose && (
+        <p className="tx-wf-card-note" data-testid="wayfinding-closures-read-only">
+          {CLOSURES_WHILE_READ_ONLY}
+        </p>
+      )}
       {state.status === 'loading' && (
         <SkeletonGroup label="Loading closures">
           <Skeleton variant="block" height="80px" />
@@ -247,7 +257,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
           />
         ))}
       <p className="tx-wf-card-note" data-testid="wayfinding-closures-note">
-        {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, mayWrite)}
+        {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, canEnd)}
       </p>
       <AddClosureDialog
         map={adding ? map : null}

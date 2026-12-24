@@ -226,6 +226,8 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'POST /api/wayfinding/maps/:id/withdraw',
     'POST /api/wayfinding/links/:id/revoke',
     'POST /api/wayfinding/closures/:id/clear',
+    // No removal: a way that cannot be used is closed whatever the licence (Michael, 24 Dec 2026).
+    'POST /api/wayfinding/maps/:id/closures',
   ];
   /**
    * The routes whose refusal commits an audit row, so they decide it themselves; sending an
@@ -256,7 +258,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(54);
   });
 
-  it('never refuses exactly the removals, the clearing of an emergency message, the wayfinding withdrawal and the end of a closure', () => {
+  it('never refuses exactly the removals, the clearing of an emergency message, the wayfinding withdrawal, and the end and the add of a closure', () => {
     expect(withRule('always')).toEqual([...ALWAYS].sort());
     // Every DELETE is a removal.
     for (const [key] of rows.filter(([key]) => key.startsWith('DELETE '))) {
@@ -275,7 +277,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       .map(([key]) => key)
       .sort();
     expect(withRule('active')).toEqual(active);
-    expect(active).toHaveLength(28);
+    expect(active).toHaveLength(27);
   });
 
   it('cannot leave a write without its rule, nor give a read one', () => {

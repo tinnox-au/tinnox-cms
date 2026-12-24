@@ -522,7 +522,7 @@
     },
     {
       "id": "B27.9",
-      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; a publish is refused while a closure in force or to come was not shown to the member, and while its version lacks or draws differently what such a closure names, until the member accepts that closure; what the standing closures cut off on a version to be published is shown by the publish dialog before the confirmation, and not refused by the server; and any holder of map.write ends it in one action, also while wayfinding is switched off",
+      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; a publish is refused while a closure in force or to come was not shown to the member, and while its version lacks or draws differently what such a closure names, until the member accepts that closure; what the standing closures cut off on a version to be published is shown by the publish dialog before the confirmation, which is the whole measure, and not refused by the server; and any holder of map.write ends it in one action, also while wayfinding is switched off, and adds one also while the organisation is read-only",
       "threats": [
         "T29",
         "T24"
@@ -2628,7 +2628,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:445",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -2642,7 +2642,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:445",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -3267,7 +3267,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:728",
+      "source": "apps/api/src/auth/permissions.ts:732",
       "controls": [
         "B26.1",
         "B26.2",

@@ -171,6 +171,9 @@ const LICENCE_ALWAYS = new Set([
   'POST /api/wayfinding/maps/:id/withdraw',
   'POST /api/wayfinding/links/:id/revoke',
   'POST /api/wayfinding/closures/:id/clear',
+  // Not a removal: a path or a lift that cannot be used is closed whatever the licence (Michael,
+  // 24 December 2026: "After a licence lapses: staff can still close a path or lift.").
+  'POST /api/wayfinding/maps/:id/closures',
   'DELETE /api/wayfinding/apps/:id',
 ]);
 

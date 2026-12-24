@@ -68,8 +68,13 @@ export async function openClosures(
  * of their own before any worker starts, so a request the write would refuse first is refused
  * here first, with the same answer for every id. The write repeats all three.
  */
-export async function preCheck(ctx: AppContext, tx: OrgReadTx, mapId: string): Promise<void> {
-  await assertLicenceAllows(tx, 'active', ctx.now());
+export async function preCheck(
+  ctx: AppContext,
+  tx: OrgReadTx,
+  mapId: string,
+  licence: 'active' | 'always' = 'active',
+): Promise<void> {
+  await assertLicenceAllows(tx, licence, ctx.now());
   await requireSwitchedOn(tx);
   const map = await tx.query(
     'SELECT 1 FROM wayfinding_map WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL',

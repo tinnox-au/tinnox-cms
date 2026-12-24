@@ -75,10 +75,9 @@ describe('what can be closed', () => {
 });
 
 describe('why nothing can be closed', () => {
-  it('names the first of read-only, switched off and nothing published', () => {
-    expect(closingNotPossible(false, false)).toMatch(/while the organisation is read-only/);
-    expect(closingNotPossible(true, false)).toMatch(/while wayfinding is switched off/);
-    expect(closingNotPossible(true, true)).toMatch(/until a version is published/);
+  it('names the first of switched off and nothing published', () => {
+    expect(closingNotPossible(false)).toMatch(/while wayfinding is switched off/);
+    expect(closingNotPossible(true)).toMatch(/until a version is published/);
   });
 });
 

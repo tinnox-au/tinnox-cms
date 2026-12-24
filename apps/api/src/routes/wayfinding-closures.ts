@@ -12,7 +12,8 @@
  *   closure of the same time, whatever the portal said: a closure that takes places away, or
  *   whose effect nobody can say, is refused until the member confirms it.
  * - It is ended in one action by any holder of map.write, also while the organisation is
- *   read-only or its wayfinding is switched off.
+ *   read-only or its wayfinding is switched off. It is added while read-only too, not while
+ *   switched off: a way that cannot be used is closed whatever the licence.
  *
  * Times are judged by the database's clock, which the open reads too. Every write names a map
  * that is not deleted, under its lock, and another organisation's map or closure answers 404 as
@@ -271,7 +272,8 @@ export function registerWayfindingClosureRoutes(app: FastifyInstance, ctx: AppCo
       const input = parseInput(WayfindingClosureCreateSchema, request.body, 'closure');
 
       const seen = await readOrg(db, session.orgId, async (tx) => {
-        await preCheck(ctx, tx, id);
+        // Whatever the licence: a closure is added while read-only too (its row in ROUTE_PERMISSIONS).
+        await preCheck(ctx, tx, id, 'always');
         await requireSanePeriod(tx, input);
         const { rows } = await tx.query<{ public_document: Buffer }>(
           `SELECT v.public_document FROM wayfinding_map m

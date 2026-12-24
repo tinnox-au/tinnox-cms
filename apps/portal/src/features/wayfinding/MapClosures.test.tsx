@@ -11,7 +11,7 @@ import { userEvent } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
-import { sessionFor } from '../../session/session.test-support.tsx';
+import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { MapClosures } from './MapClosures.tsx';
 import {
@@ -173,6 +173,38 @@ describe('the list', () => {
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.element(row).toMatchTextContent('North lift (lift, Ground and Level 1)');
     expect(screen.getByText('What is closed could not be named').query()).toBeNull();
+  });
+
+  it('offers the closing while the organisation is read-only, and says so', async () => {
+    // "After a licence lapses: staff can still close a path or lift."
+    const locked = (role: Role) =>
+      render(
+        <AuthenticatedProvider
+          session={sessionFor(role, {
+            features: { webPages: false, wayfinding: true, directory: true },
+            licence: LOCKED_LICENCE,
+          })}
+        >
+          <ToastProvider>
+            <main>
+              <MapClosures map={MAP} sites={SITES} onReread={onReread} />
+            </main>
+          </ToastProvider>
+        </AuthenticatedProvider>,
+      );
+    const editor = await locked('editor');
+    await expect.element(editor.getByTestId('wayfinding-close-something')).toBeVisible();
+    await expect
+      .element(editor.getByTestId('wayfinding-closures-read-only'))
+      .toMatchTextContent('This organisation is read-only, and a path, a lift or a door');
+    await expect
+      .element(editor.getByTestId('wayfinding-no-closures'))
+      .toMatchTextContent('close it here');
+    await editor.unmount();
+    const viewer = await locked('viewer');
+    await expect.element(viewer.getByTestId('wayfinding-no-closures')).toBeVisible();
+    expect(viewer.getByTestId('wayfinding-close-something').query()).toBeNull();
+    expect(viewer.getByTestId('wayfinding-closures-read-only').query()).toBeNull();
   });
 
   it('shows no name of the version before while the new version is being read', async () => {
