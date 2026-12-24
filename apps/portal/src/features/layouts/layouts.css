@@ -142,15 +142,16 @@
 
 /*
  * The four edges: Left with Right, then Top with Bottom. A column is never under half the row,
- * so there are at most two; when two Steppers do not fit, they stack one per row.
+ * so there are at most two; when two Steppers do not fit, they stack one per row. 10.25rem holds
+ * "33.33" or a pixel value of four digits on a touch screen, so a zone 340 px wide inside has pairs.
  */
 .tx-layout-zone__edges {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, max(10.5rem, calc((100% - var(--s-4)) / 2))), 1fr)
+    minmax(min(100%, max(10.25rem, calc((100% - var(--s-2)) / 2))), 1fr)
   );
-  gap: var(--s-4);
+  gap: var(--s-4) var(--s-2);
   min-inline-size: 0;
 }
 

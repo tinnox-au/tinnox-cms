@@ -61,6 +61,56 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
     },
   );
 
+  it.each([
+    { input: 'a mouse', touch: false },
+    { input: 'touch', touch: true },
+  ])(
+    'puts Left beside Right and Top beside Bottom in a zone 340 px wide inside, for $input, and cuts no number',
+    async ({ touch }) => {
+      await page.viewport(1100, 900);
+      listDisplays.mockResolvedValue([]);
+      const check = async () => {
+        const screen = await renderLayoutEditor();
+        const input = (side: string) => {
+          const found = screen.getByTestId(`layout-zone-0-${side}`).element();
+          if (!(found instanceof HTMLInputElement)) throw new Error(`${side} is an input`);
+          return found;
+        };
+        const fields = input('left').closest('fieldset');
+        if (fields === null) throw new Error('the zone has a fieldset');
+        fields.style.inlineSize = '340px';
+        const inPairs = () => {
+          for (const [first, second] of [
+            ['left', 'right'],
+            ['top', 'bottom'],
+          ] as const) {
+            const one = input(first).closest('.tx-stepper')?.getBoundingClientRect();
+            const two = input(second).closest('.tx-stepper')?.getBoundingClientRect();
+            if (one === undefined || two === undefined) throw new Error('each edge has a Stepper');
+            expect(two.top).toBe(one.top);
+            expect(two.left).toBeGreaterThan(one.right);
+          }
+          expect(input('top').getBoundingClientRect().top).toBeGreaterThan(
+            input('left').getBoundingClientRect().bottom,
+          );
+          for (const side of ['left', 'right', 'top', 'bottom']) {
+            expect(input(side).scrollWidth, side).toBeLessThanOrEqual(input(side).clientWidth);
+          }
+        };
+        for (const side of ['left', 'right', 'top', 'bottom']) {
+          await screen.getByTestId(`layout-zone-0-${side}`).fill('33.33');
+        }
+        inPairs();
+        await screen.getByRole('radio', { name: 'Pixels' }).click();
+        await expect.element(screen.getByTestId('layout-zone-0-right')).toHaveValue('640');
+        await screen.getByTestId('layout-zone-0-right').fill('1920');
+        inPairs();
+      };
+      if (touch) await withTouch(check);
+      else await check();
+    },
+  );
+
   it('keeps the number of a field at least 24 px wide on a touch screen, and a long one inside its field', async () => {
     await page.viewport(320, 900);
     listDisplays.mockResolvedValue([]);
