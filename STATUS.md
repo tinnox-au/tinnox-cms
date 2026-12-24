@@ -771,6 +771,9 @@ from: CMS-118
 ### CMS-155
 from: CMS-112
 
+**Notes**
+- 24 Dec: Michael, 24 Dec, 'Accept all': staff may close a path or lift after a licence lapses; a publish that makes a closure cut places off warns and is not refused; a room follows its hidden or renamed place
+
 ### CMS-156
 from: CMS-112
 
