@@ -347,6 +347,16 @@ describe('text twice as large on a small phone (320 px)', () => {
     }
   });
 
+  it('does not keep the foot’s buttons, now one under the other, over a third of the screen', async () => {
+    await large(200);
+    // Not held at the foot of the screen over the page: off the screen as the page opens,
+    // and at the page's end, under the sheet, when the visitor has scrolled there.
+    expect(boxOf(byId('actions')).top).toBeGreaterThanOrEqual(window.innerHeight);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    expect(boxOf(byId('actions')).top).toBeGreaterThanOrEqual(boxOf(byId('sheet')).bottom - 1);
+    expect(Math.round(boxOf(byId('actions')).bottom)).toBeLessThanOrEqual(window.innerHeight);
+  });
+
   it('leaves the names of the start and the destination room for a word', async () => {
     await large(200);
     // "Choose" at this size is 105 px wide: 98 px broke every word after three letters.
@@ -366,6 +376,9 @@ describe('text twice as large on a small phone (320 px)', () => {
     await large(100);
     expect(columns()).toBe(2);
     expect(boxOf(byId('locate')).top).toBe(boxOf(byId('recentre')).top);
+    // Held at the foot of the screen, over a page longer than the screen.
+    expect(Math.round(boxOf(byId('actions')).bottom)).toBe(window.innerHeight);
+    expect(document.documentElement.scrollHeight).toBeGreaterThan(window.innerHeight);
     expect(boxOf(byId('locate')).width).toBeGreaterThan(boxOf(byId('recentre')).width);
   });
 });

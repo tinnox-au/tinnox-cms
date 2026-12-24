@@ -956,6 +956,13 @@ button:disabled {
   position: sticky;
   z-index: 4;
   bottom: 0;
+  /*
+   * Held at the foot of the screen only while the screen is 19 text-units wide or more (every
+   * phone at the usual text size). Narrower than that, which is text made large, the buttons
+   * are one under the other and would cover a third of the screen: the offset then puts the
+   * hold a screen below the foot, so the bar stays where it is in the page, at its end.
+   */
+  bottom: clamp(-100vh, (100vw - 19rem) * 9999, 0px);
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
