@@ -387,9 +387,9 @@ The heartbeat stays as it is: no player route reads a licence.
   - Shared decision 13 is DECIDED by Michael, 2026-12-18 ("Approve all"): releases that change what the portal reads are grouped, so customers reload open tabs as few times as possible.
   - So this slice ships with the next such release the build order allows, with one reload note for that release.
 - **No player-facing change.** The manifest, heartbeat and pairing are untouched.
-- **Rolling back.**
-  - Rolling back the API to before this slice lifts parking and the emergency limits, and RES-138 is open again.
-  - Rolling back the migration is not needed: an API that does not call the function is unaffected by it.
+- **Taking the rule out again.**
+  - The normal deploy cannot start a commit from before this slice: the migration runner refuses a database that has a migration the commit lacks, after the API has stopped.
+  - A new commit that removes the rule and keeps every migration file lifts parking and the emergency limits, and RES-138 is open again. An API that does not call the function is unaffected by the migration.
 
 ## 6. Tests and proof
 
