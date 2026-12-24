@@ -160,6 +160,8 @@ export function createMapView(
       ...(whole === null
         ? {}
         : { bounds: asLngLatBounds(whole), fitBoundsOptions: { padding: FIT_MARGIN } }),
+      // The drawing's own name for a screen reader: the part of the page it is in is "Map".
+      locale: { 'Map.Title': 'Map drawing' },
       // No third-party data is shown, so there is nothing to attribute.
       attributionControl: false,
       maplibreLogo: false,

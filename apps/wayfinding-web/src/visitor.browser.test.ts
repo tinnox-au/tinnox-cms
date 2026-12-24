@@ -258,3 +258,39 @@ describe('a map that cannot be drawn', () => {
     expect(view.show.mock.calls.length).toBe(drawn);
   });
 });
+
+describe('what a screen reader is given to find its way by', { timeout: 30_000 }, () => {
+  it('is one main part that holds the whole page', async () => {
+    await open('');
+    const mains = [...document.querySelectorAll('main')];
+    expect(mains).toHaveLength(1);
+    for (const id of ['trip', 'map-panel', 'sheet', 'actions']) {
+      expect(mains[0]?.contains(byId(id))).toBe(true);
+    }
+  });
+
+  it.each(['no_link', 'not_answering', 'try_again', 'cannot_show'] as const)(
+    'is a first-level heading on the page that says %s',
+    async (message) => {
+      startWhole({ kind: 'message', message, detail: [] });
+      await vi.waitFor(() => {
+        expect(byId('problems').hidden).toBe(false);
+      });
+      const first = [...document.querySelectorAll('h1')].filter(seen);
+      expect(first.map((heading) => heading.id)).toEqual(['problems-heading']);
+    },
+  );
+
+  it('is two parts of the map with two names: the part of the page, and the drawing in it', async () => {
+    startWhole(centre(), { createMapView });
+    await vi.waitFor(() => {
+      expect(document.querySelector('#map canvas')).not.toBeNull();
+    }, 10_000);
+    const named = [...document.querySelectorAll('#map-panel, #map [role="region"]')].map(
+      (part) =>
+        part.getAttribute('aria-label') ??
+        document.getElementById(part.getAttribute('aria-labelledby') ?? '')?.textContent,
+    );
+    expect(named).toEqual(['Map', 'Map drawing']);
+  });
+});

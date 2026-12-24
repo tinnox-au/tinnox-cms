@@ -27,7 +27,7 @@
       rest is a panel on the left. Everything the map shows is also in the sheet, so the page works
       with no map.
     -->
-    <div class="app" id="app">
+    <main class="app" id="app">
       <header id="masthead" class="masthead">
         <!--
           In a link's page the title is the organisation's public title and the host is this
@@ -142,7 +142,8 @@
         </div>
 
         <section id="problems" class="problems" aria-labelledby="problems-heading" hidden>
-          <h2 id="problems-heading">The map cannot be shown</h2>
+          <!-- The page's first heading while it is shown: the masthead's is then not. -->
+          <h1 id="problems-heading">The map cannot be shown</h1>
           <p id="problem-intro"></p>
           <button id="try-again" class="action action--primary try-again" type="button" hidden>
             Try again
@@ -219,7 +220,7 @@
         <button id="locate" type="button" class="action action--primary">Show my position</button>
         <button id="recentre" type="button" class="action">Recentre</button>
       </nav>
-    </div>
+    </main>
     <noscript>Wayfinding needs JavaScript.</noscript>
     <script type="module" src="/src/index.ts"></script>
   </body>
